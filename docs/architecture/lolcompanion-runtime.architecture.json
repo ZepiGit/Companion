@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "LoLCompanion — Laufzeitarchitektur",
+    "output": "lolcompanion-runtime.html",
+    "quality_profile": "showcase",
+    "views": [
+      { "id": "hauptpfad", "label": "Hauptpfad LCU → UI", "focus": ["lolClient", "localHttp", "lcuClient", "appState", "mainUi"], "note": "Vom Lockfile des League-Clients über den WebSocket bis zu den Tauri-Events im WebView." },
+      { "id": "spielphase", "label": "Spielphase & Overlay", "focus": ["liveApi", "gameWatcher", "appState", "overlayWindow"], "note": "Poll der Live-Client-Data-API und die Overlay-Ausgabe während einer laufenden Partie." },
+      { "id": "statik", "label": "Statische Daten", "focus": ["ddragon", "opgg", "recommendations", "appState"], "note": "Externe Champion- und Build-Quellen, getrennt vom lokalen Client-Transport." }
+    ]
+  },
+  "components": [
+    { "id": "lolClient", "type": "external", "label": "League Client", "sublabel": "LCU · lockfile", "pos": [40, 120], "size": [140, 64], "tag": "PID:Port:Token" },
+    { "id": "liveApi", "type": "external", "label": "Live Client Data", "sublabel": "127.0.0.1:2999", "pos": [40, 235], "size": [140, 64] },
+    { "id": "ddragon", "type": "cloud", "label": "Data Dragon", "sublabel": "ddragon.leagueoflegends.com", "pos": [40, 335], "size": [140, 64] },
+    { "id": "opgg", "type": "cloud", "label": "op.gg", "sublabel": "Builds & Runen", "pos": [40, 442], "size": [140, 64] },
+    { "id": "localHttp", "type": "security", "label": "local_http", "sublabel": "TLS-Client (self-signed)", "pos": [270, 175], "size": [150, 64], "tag": "Basic Auth" },
+    { "id": "lcuClient", "type": "backend", "label": "lcu_client", "sublabel": "WebSocket-Transport", "pos": [500, 120], "size": [150, 64] },
+    { "id": "gameWatcher", "type": "backend", "label": "game_watcher", "sublabel": "Poll-Loop + Backoff", "pos": [500, 235], "size": [150, 64] },
+    { "id": "recommendations", "type": "backend", "label": "recommendations", "sublabel": "meta · data_dragon", "pos": [500, 395], "size": [150, 64] },
+    { "id": "appState", "type": "backend", "label": "state::AppState", "sublabel": "Laufzeitzustand", "pos": [730, 175], "size": [150, 64] },
+    { "id": "storage", "type": "database", "label": "storage", "sublabel": "SQLite", "pos": [730, 335], "size": [150, 64] },
+    { "id": "mainUi", "type": "frontend", "label": "Haupt-WebView", "sublabel": "ui/main.js", "pos": [950, 120], "size": [140, 64] },
+    { "id": "overlayWindow", "type": "frontend", "label": "Overlay-Fenster", "sublabel": "click-through", "pos": [950, 285], "size": [140, 64] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "LoLCompanion (Tauri-Prozess)", "wraps": ["localHttp", "lcuClient", "gameWatcher", "recommendations", "appState", "storage", "mainUi", "overlayWindow"] },
+    { "kind": "security-group", "label": "Rust-Backend (src-tauri)", "wraps": ["localHttp", "lcuClient", "gameWatcher", "recommendations", "appState", "storage"] }
+  ],
+  "connections": [
+    { "id": "lockfile-lesen", "from": "lolClient", "to": "localHttp", "label": "lockfile lesen", "variant": "emphasis" },
+    { "id": "live-poll", "from": "liveApi", "to": "localHttp", "label": "GET allgamedata (1 s)", "labelAt": [225, 310] },
+    { "id": "lcu-socket", "from": "localHttp", "to": "lcuClient", "label": "wss://127.0.0.1", "variant": "emphasis" },
+    { "id": "phasen-poll", "from": "localHttp", "to": "gameWatcher", "label": "Phasen-Poll" },
+    { "id": "champion-json", "from": "ddragon", "to": "recommendations", "label": "champion.json", "variant": "dashed" },
+    { "id": "build-provider", "from": "opgg", "to": "recommendations", "label": "Build-Abruf", "variant": "dashed" },
+    { "id": "runtime-events", "from": "lcuClient", "to": "appState", "label": "Runtime-Events" },
+    { "id": "spielphase", "from": "gameWatcher", "to": "appState", "label": "Spielphase", "labelDx": -40 },
+    { "id": "empfehlungen", "from": "recommendations", "to": "appState", "label": "Empfehlungen" },
+    { "id": "persistenz", "from": "appState", "to": "storage", "label": "persistieren", "labelAt": [805, 253] },
+    { "id": "tauri-events", "from": "appState", "to": "mainUi", "label": "Tauri-Events", "variant": "emphasis" },
+    { "id": "overlay-payload", "from": "appState", "to": "overlayWindow", "label": "Overlay-Payload" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Client-Anbindung", "items": ["lockfile liefert Port und Auth-Token", "WebSocket wss://127.0.0.1 mit Basic Auth", "Live-Client-Data-API nur während der Partie"] },
+    { "dot": "emerald", "title": "Backend", "items": ["local_http bündelt alle TLS-Aufrufe", "game_watcher pollt mit Idle-Backoff", "AppState ist die einzige Wahrheitsquelle"] },
+    { "dot": "rose", "title": "Ausgabe", "items": ["Haupt-WebView im festen Hochformat 9:16", "Overlay-Fenster als click-through Leinwand", "SQLite hält Verlauf und Einstellungen"] }
+  ]
+}

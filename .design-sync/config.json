@@ -1,0 +1,7 @@
+{
+  "projectId": "6055a835-d4a6-46c6-a01e-37c0b0a4573f",
+  "pkg": "lolcompanion-ui",
+  "shape": "package",
+  "buildCmd": "node .design-sync/build.mjs",
+  "readmeHeader": ".design-sync/conventions.md"
+}

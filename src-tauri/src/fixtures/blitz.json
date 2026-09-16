@@ -1,0 +1,45 @@
+{
+  "data": [
+    {
+      "patch": "14.13",
+      "games": 500,
+      "pick_rate": 0.5,
+      "win_rate": 0.52,
+      "keystone": [
+        { "keystone_id": 8008, "treeId": 8000, "games": 100 }
+      ],
+      "runes": [
+        { "index": 0, "treeId": 8000, "runeId": 9111, "games": 90 },
+        { "index": 1, "treeId": 8000, "runeId": 9104, "games": 80 },
+        { "index": 2, "treeId": 8000, "runeId": 8014, "games": 70 },
+        { "index": 3, "treeId": 8100, "runeId": 8135, "games": 60 },
+        { "index": 4, "treeId": 8100, "runeId": 8106, "games": 50 }
+      ],
+      "shards": {
+        "offenseShard": [{ "shard_id": "5008", "games": 100 }],
+        "flexShard": [{ "shard_id": "5008", "games": 100 }],
+        "defenseShard": [{ "shard_id": "5001", "games": 100 }]
+      },
+      "skillOrders": [
+        {
+          "skillOrder": [1, 2, 1, 3, 1, 4, 1, 2, 1, 2, 4, 2, 3, 3, 4],
+          "games": 100,
+          "pick_rate": 0.5,
+          "win_rate": 0.52
+        }
+      ],
+      "summonerSpells": [
+        { "summonerSpellIds": "4,7", "games": 100, "pick_rate": 0.9, "win_rate": 0.5 }
+      ],
+      "startingItems": [
+        { "itemIds": "1055,2003", "games": 100, "pick_rate": 0.7, "win_rate": 0.5 }
+      ],
+      "coreItems": [
+        { "itemIds": "3153,3006,3031", "games": 100, "pick_rate": 0.4, "win_rate": 0.53 }
+      ],
+      "situationalItems": [
+        { "itemIds": [3072], "games": 50 }
+      ]
+    }
+  ]
+}

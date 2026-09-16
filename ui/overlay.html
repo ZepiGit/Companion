@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Overlay</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <link rel="stylesheet" href="themes.css" />
+  <style>
+    /* AA-Kontrast im Overlay (Live-Suite-Gate): auf dem transluzenten Panel
+       (komponiert ≈ #525257) liegen die Token-Farben unter 4.5:1. Nur in diesem
+       Overlay-Fenster werden Akzent/Akzent2/OK/Danger heller gesetzt — das
+       Hauptfenster bleibt unverändert. Bewusst leicht hellere statt rein schwarze
+       Töne: müßte reines Rot hier AA erreichen, wäre es nicht mehr lesbar rot. */
+    :root {
+      --accent2: #cfc0ff;   /* Titel/Akzent (4.67:1)  */
+      --ok: #52e39c;        /* Alle-/positiv-Werte  (4.74:1) */
+      --danger: #ffb3b3;    /* Gegner-/negativ-Werte (4.57:1) */
+    }
+
+    /* Sichtbarkeit strikt über das hidden-Attribut: overlay.js togglet .hidden
+       auf den Panels. Diese Regel muss die author-display-Regeln unten schlagen
+       (eigener Style-Scope — die [hidden]-Regel aus style.css gilt hier nicht). */
+    [hidden] { display: none !important; }
+    /* Hold-to-Show: zweite Ausblend-Schicht ÜBER der hidden-Logik der Renderer.
+       overlay.js togglet data-holdhidden je nach gedrückter Taste, ohne die
+       Renderer anzufassen (die besitzen weiterhin allein das hidden-Attribut). */
+    [data-holdhidden] { display: none !important; }
+
+    html, body {
+      margin: 0;
+      background: transparent;
+      overflow: hidden;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* Overlay ist ingame eine vollflächige, transparente Klick-durch-Fläche.
+       Jedes Panel ist einzeln frei verschiebbar → absolut positioniert; das
+       alte flex-Stapeln entfällt. overlay.js setzt left/top (gespeicherte oder
+       verankerte Default-Position, siehe PANEL_ANCHOR in overlay.js). */
+    body { position: relative; width: 100vw; height: 100vh; }
+    html[data-preview] body { background: #070a10; }
+    #panel, #skills, #itemdiff, #timers, #mayhem { position: absolute; }
+    #panel {
+      min-width: calc(var(--s-6) * 10);
+      white-space: normal;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       Terminal (Konzept 2d) — Erscheinungsbild aller Overlay-Panels.
+       Kontrast statt Transluzenz — unter dem Overlay läuft ein bewegtes Bild.
+       Rot ist reserviert für Dringlichkeit (unter 30 s, Gegner), nie für
+       Dekoration. --ov-plate setzt overlay.js aus dem Deckkraft-Regler.
+       Struktur (Flex/Position) und Look stehen hier in EINER Schicht: der
+       alte Glas-Look (runde Ecken, Gradient-Hairline, Token-Glas) ist
+       ersetzt, nicht überlagert. Bewusst keine Token-Graustufen: die
+       Terminal-Platte ist bewusst dunkler als jede Kartenfläche, damit sie
+       über jedem Spielfondo AA hält (gemessen ≥ 6:1).
+       ═══════════════════════════════════════════════════════════════════════ */
+    #panel, #timers, #mayhem, .opanel {
+      display: inline-block;
+      border-radius: 0;
+      background: var(--ov-plate, rgba(2, 3, 5, 0.82));
+      border: 1px solid #262626;
+      box-shadow: none;
+      padding: 7px 9px;
+      font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      font-size: 12px;
+      color: #e6e6e6;
+      white-space: nowrap;
+    }
+
+    /* Move-Modus: JEDES Panel greifbar machen (auch leere), gestrichelte
+       Kontur + Verschiebe-Cursor. Erzwingt Sichtbarkeit über hidden- UND
+       hold-Gating hinweg (höhere Spezifität als [hidden]/[data-holdhidden]
+       plus !important). */
+    body.moving #panel, body.moving #skills, body.moving #itemdiff,
+    body.moving #timers, body.moving #mayhem {
+      display: inline-block !important;
+      outline: 2px dashed color-mix(in srgb, var(--accent) 80%, transparent);
+      cursor: move;
+      min-width: 90px;
+      min-height: 22px;
+    }
+    /* Platzhalter-Zeile mit Panel-Namen für leere Panels im Move-Modus. */
+    .op-move-hint {
+      font-size: var(--fs-xs, 11px);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--accent2);
+      white-space: nowrap;
+    }
+
+    /* ── Panel-Titel (Item-Gold / Skill-Order / Mayhem) ──────────────────── */
+    .op-title, .mh-title {
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #8c8c8c;
+      margin: 0 0 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #1c1c1c;
+    }
+
+    /* ── Item-Fortschritt (#panel): das ganze Rezept, jede Zeile mit
+       eigenem Gold-Balken (Ziel-Item + alle offenen Komponenten). ────────── */
+    .orow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 2px 0;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .orow .name {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #ffffff;
+    }
+    /* Komponenten sind der Kontext unter dem Ziel-Item → leiser, eingerückt. */
+    .orow.comp { font-size: 11px; font-weight: 500; }
+    .orow.comp .name { padding-left: 12px; color: #8c8c8c; }
+    .orow .icon {
+      flex: 0 0 22px;
+      width: 22px;
+      height: 22px;
+      border-radius: 0;
+      border: 1px solid #2A2A2A;
+      object-fit: cover;
+    }
+    .orow.comp .icon { width: 18px; height: 18px; flex-basis: 18px; margin-left: 12px; }
+    .orow.icon-mode .bar { flex-basis: 70px; }
+    .orow .bar {
+      flex: 1 1 auto;
+      height: 4px;
+      border-radius: 0;
+      background: #1a1a1a;
+      overflow: hidden;
+    }
+    .orow .fill {
+      height: 100%;
+      border-radius: 0;
+      background: #e6e6e6;
+      transition: width var(--dur-micro, 150ms) var(--ease-out, ease);
+    }
+    /* Restgold ist Währung → Weiß + Monospace, damit die Ziffern ruhig stehen
+       (der alte Gold-Ton ging im Terminal-Monochrom unter). */
+    .orow .gold {
+      flex: 0 0 64px;
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .orow.ready { color: #e6e6e6; }
+    .orow.ready .fill { background: #e6e6e6; }
+    .orow.ready .gold { color: #e6e6e6; font-size: 10px; letter-spacing: 0.06em; }
+    /* Besessene/kaufbare Komponente: weiße Kontur statt grünem Ring. */
+    .orow.comp.ready .icon { border-color: #ffffff; }
+
+    /* ── Skill-Order (#skills): quadratische, monochrome Tasten ─────────── */
+    .sk-keys { display: flex; gap: 5px; }
+    .sk-key {
+      width: 22px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 0;
+      border: 1px solid #181818;
+      background: none;
+      font-size: 11px;
+      font-weight: 600;
+      color: #8c8c8c;
+    }
+    .sk-key.next { border-color: #2A2A2A; color: #ffffff; }
+    .sk-key.max { opacity: 0.4; }
+    .sk-next { margin-top: 5px; font-size: 10px; color: #8c8c8c; }
+    .sk-next b { color: #ffffff; font-weight: 600; }
+
+    /* ── Item-Wert-Differenz (#itemdiff): Werte-Panel in Reinform ───────── */
+    .ivrow {
+      display: flex;
+      align-items: center;
+      gap: var(--s-2, 8px);
+      padding: 2px 0;
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+    .ivrow .iv-val {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .ivrow.ally { color: #e6e6e6; }
+    .ivrow.enemy { color: #8c8c8c; }
+    /* Gegnerwert als einzige rote Fläche neben Dringlichkeit. */
+    .ivrow.enemy .iv-val { color: #FF4444; }
+    .ivrow.diff {
+      color: #ffffff;
+      font-weight: 600;
+      border-top: 1px solid #222222;
+      margin-top: 3px;
+      padding-top: 4px;
+    }
+
+    /* ── Arena-/Mayhem-Augments (#mayhem) ───────────────────────────────── */
+    .maug {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 2px 0;
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+    .maug .mh-name {
+      flex: 1;
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #e6e6e6;
+    }
+    /* Ruhiger Leer-Hinweis, wenn die Augment-Suche nichts findet. */
+    .mh-empty {
+      font-size: 10px;
+      color: #8c8c8c;
+      padding: 2px 0;
+      white-space: normal;
+      max-width: 180px;
+    }
+
+    /* ── Zeitachse (#timers) ───────────────────────────────────────────────
+       Ruhezustand ist ein 1-px-Strich mit Marken: unten "jetzt", nach oben die
+       Zukunft. Eine Marke klappt nur bei einem Ereignis zu einer Zeile auf
+       (Objektiv unter 30 s, Todes-Timer) — deshalb trägt #timers hier weder
+       Platte noch Rahmen. Bewegt wird nichts: der globale Reduced-Motion-Guard
+       aus tokens.css greift auch hier (Balken-Width-Transition). */
+    #timers {
+      background: none;
+      border: 0;
+      box-shadow: none;
+      padding: 0;
+      min-width: 0;
+    }
+    .tmx { position: relative; width: 250px; }
+    .tmx-line { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: #4a4a4a; }
+    .tmx-grid { position: absolute; left: 0; width: 7px; height: 1px; background: #5a5a5a; }
+    .tmx-now { position: absolute; left: -6px; bottom: 0; width: 14px; height: 1px; background: #8c8c8c; }
+    .tmx-nowlbl {
+      position: absolute; left: 0; bottom: -19px;
+      font-size: 10px; letter-spacing: 0.12em; color: #8c8c8c;
+    }
+    .tmx-mark { position: absolute; left: 0; width: 11px; height: 1px; background: #6a6a6a; }
+    .tmx-mark.ally { background: #b4b4b4; }
+    /* Rot ist Dringlichkeit vorbehalten: Objektiv unter 30 s, Gegner-Timer. */
+    .tmx-mark.soon, .tmx-mark.enemy { background: #FF4444; width: 12px; }
+    /* Ruhige Marke: Zeit + Name klein neben dem Tick, kein Plattenrand. */
+    .tmx-quiet {
+      position: absolute; left: 18px;
+      transform: translateY(-50%);
+      font-size: 10px; letter-spacing: 0.04em; color: #8c8c8c;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    /* Aufgeklappte Zeile (Ereignis). */
+    .tmx-row {
+      /* border-box + feste Höhe aus overlay.js: die Zeile muss genau der
+         Stapel-Schrittweite entsprechen, sonst überlappen die Zeilen bei
+         kleiner Fensterhöhe (Padding und Rahmen kamen sonst obendrauf). */
+      box-sizing: border-box;
+      position: absolute; left: 12px;
+      display: flex; align-items: center; gap: 9px;
+      padding: 3px 9px;
+      background: rgba(2, 3, 5, 0.88);
+      border: 1px solid #2A2A2A;
+      white-space: nowrap;
+    }
+    .tmx-row .tmx-lbl { font-size: 12px; color: #e6e6e6; }
+    .tmx-row .tmx-val { font-size: 12px; font-weight: 600; color: #ffffff; font-variant-numeric: tabular-nums; }
+    .tmx-row.soon .tmx-val, .tmx-row.enemy .tmx-val { color: #FF4444; }
+  </style>
+</head>
+<body>
+  <div id="panel" hidden></div>
+  <div id="skills" class="opanel" hidden></div>
+  <div id="itemdiff" class="opanel" hidden></div>
+  <div id="timers" hidden></div>
+  <div id="mayhem" hidden></div>
+  <script src="storage.js" data-entry="overlay"></script>
+</body>
+</html>

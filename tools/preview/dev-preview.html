@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LoLCompanion Preview Scenarios</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; background: #070a12; color: #eef1ff; }
+    body { max-width: 960px; margin: 0 auto; padding: 40px 24px; }
+    h1 { margin: 0 0 8px; font-size: 30px; }
+    p { color: #abb3cc; }
+    .status { display: inline-block; margin: 10px 0 28px; padding: 6px 10px; border: 1px solid #c8aa6e; border-radius: 999px; color: #f0e0b6; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+    a { display: block; min-height: 92px; padding: 16px; border: 1px solid #29314b; border-radius: 12px; background: #111625; color: inherit; text-decoration: none; }
+    a:hover, a:focus-visible { border-color: #8290ff; outline: 2px solid #8290ff; outline-offset: 2px; }
+    strong { display: block; margin-bottom: 6px; }
+    span { color: #abb3cc; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>LoLCompanion Preview Scenarios</h1>
+  <p>Development-only browser states backed by the mock Tauri runtime. These routes are unavailable in release builds.</p>
+  <div class="status">DEV PREVIEW · Runtime: Mock</div>
+  <main class="grid">
+    <h2 style="grid-column:1/-1;margin:24px 0 8px;font-size:20px;">Main Shell</h2>
+    <p style="grid-column:1/-1;margin:0 0 12px;color:#abb3cc;font-size:13px;">Tabs: Live / Champions / Builds / Profile / Settings</p>
+    <a href="/?preview=onboarding"><strong>Onboarding</strong><span>First run: language and region overlay.</span></a>
+    <a href="/?preview=dashboard"><strong>Dashboard</strong><span>Connected client in the main menu.</span></a>
+    <a href="/?preview=disconnected"><strong>Disconnected</strong><span>Main UI without an LCU connection.</span></a>
+    <a href="/?preview=lobby"><strong>Lobby</strong><span>Connected client in lobby.</span></a>
+    <a href="/?preview=matchmaking"><strong>Matchmaking</strong><span>Queue active, searching for match.</span></a>
+    <a href="/?preview=ready-check"><strong>Ready Check</strong><span>Match found, ready prompt shown.</span></a>
+    <a href="/?preview=end-of-game"><strong>End of Game</strong><span>Game complete, "Ending" banner displayed.</span></a>
+    <a href="/?preview=saved-profile"><strong>Saved profile</strong><span>No client: last own profile and favorites restored from storage.</span></a>
+    <a href="/?preview=tier-top20"><strong>Tier list · Top 20</strong><span>25-entry tier list collapsed to the top 20 with expand toggle.</span></a>
+    <a href="/?preview=loading-live"><strong>Loading · Live tab</strong><span>Loading-screen stats shown on the Live tab (complete stats wave).</span></a>
+    <a href="/?preview=loading-roster"><strong>Loading · Roster only</strong><span>Roster committed, stats wave still pending.</span></a>
+    <a href="/?preview=loading-ended"><strong>Loading · Ended</strong><span>Terminal session: nothing re-activates.</span></a>
+    <a href="/?preview=draft-active"><strong>Draft · Active</strong><span>Live draft board with both teams, bans, timer and hover intents.</span></a>
+    <a href="/?preview=draft-empty"><strong>Draft · Empty</strong><span>Ban phase, no picks yet.</span></a>
+    <a href="/?preview=draft-ended"><strong>Draft · Ended</strong><span>Session closed; board hides.</span></a>
+
+    <h2 style="grid-column:1/-1;margin:24px 0 8px;font-size:20px;">Champion Select</h2>
+    <p style="grid-column:1/-1;margin:0 0 12px;color:#abb3cc;font-size:13px;">Tabs: Live / Champions / Builds / Profile / Settings</p>
+    <a href="/?preview=champ-select-prepick"><strong>Champion Select · Pre-pick</strong><span>Pick advisor before the own pick.</span></a>
+    <a href="/?preview=champ-select-ahri"><strong>Champion Select · Ahri</strong><span>Mid-lane recommendation.</span></a>
+    <a href="/?preview=champ-select-nautilus"><strong>Champion Select · Nautilus</strong><span>Support recommendation with non-standard ability filenames.</span></a>
+    <a href="/?preview=champ-select-jinx"><strong>Champion Select · Jinx</strong><span>ADC recommendation.</span></a>
+    <a href="/?preview=degraded-backend"><strong>Degraded backend</strong><span>Champion Select where recommendation/tier/mayhem commands fail.</span></a>
+    <a href="/?preview=ingame-aram-mayhem"><strong>In-game · ARAM Mayhem</strong><span>Live-Mayhem card with champion-specific tiers.</span></a>
+    <a href="/?preview=ingame-jinx"><strong>In-game · Jinx (Rift)</strong><span>Running Summoner's Rift game, bot lane vs Caitlyn/Lulu — design handoff reference 01.</span></a>
+
+    <h2 style="grid-column:1/-1;margin:24px 0 8px;font-size:20px;">Loadscreen</h2>
+    <p style="grid-column:1/-1;margin:0 0 12px;color:#abb3cc;font-size:13px;">Page: /loadscreen.html</p>
+    <a href="/loadscreen.html?preview=loadscreen"><strong>Loadscreen</strong><span>Five players per team. Self: Zeptarus#EUW.</span></a>
+
+    <h2 style="grid-column:1/-1;margin:24px 0 8px;font-size:20px;">In-game Overlay</h2>
+    <p style="grid-column:1/-1;margin:0 0 12px;color:#abb3cc;font-size:13px;">Page: /overlay.html</p>
+    <a href="/overlay.html?preview=ingame-early"><strong>In-game · Early</strong><span>Early-game overlay state.</span></a>
+    <a href="/overlay.html?preview=ingame-mid"><strong>In-game · Mid</strong><span>Mid-game overlay with one completed item.</span></a>
+    <a href="/overlay.html?preview=ingame-late"><strong>In-game · Late</strong><span>Late-game overlay with two completed items.</span></a>
+    <a href="/overlay.html?preview=ingame-gold-short"><strong>In-game · Gold short</strong><span>Target item almost affordable.</span></a>
+    <a href="/overlay.html?preview=ingame-full-build"><strong>In-game · Full build</strong><span>Completed recommendation hides the item panel.</span></a>
+    <a href="/overlay.html?preview=overlay-visible"><strong>Overlay visible</strong><span>Explicit visible-state contract.</span></a>
+    <a href="/overlay.html?preview=overlay-hidden"><strong>Overlay hidden</strong><span>Explicit out-of-game hidden-state contract.</span></a>
+  </main>
+</body>
+</html>

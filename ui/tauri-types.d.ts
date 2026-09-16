@@ -1,0 +1,299 @@
+/**
+ * TypeScript type definitions for Tauri commands
+ * Auto-generated from src-tauri/src/main.rs and related modules
+ */
+
+// ============================================================================
+// Complex Return Types
+// ============================================================================
+
+interface DraftIntelTeam {
+  bans: number[];
+  picks: number[];
+}
+
+interface DraftIntel {
+  blue: DraftIntelTeam;
+  red: DraftIntelTeam;
+  phase: string;
+  timer: number;
+}
+
+interface MatchParticipant {
+  puuid: string;
+  championId: number;
+  championName: string;
+  summonerName: string;
+  kills: number;
+  deaths: number;
+  assists: number;
+  goldEarned: number;
+  totalDamageDealtToChampions: number;
+  items: number[];
+  win: boolean;
+}
+
+interface MatchDetail {
+  gameId: number;
+  gameCreation: number;
+  gameDuration: number;
+  queueId: number;
+  participants: MatchParticipant[];
+}
+
+interface TimelineFrame {
+  timestamp: number;
+  participantFrames: Record<string, any>;
+  events: any[];
+}
+
+interface MatchTimeline {
+  frames: TimelineFrame[];
+  frameInterval: number;
+}
+
+interface SummonerProfile {
+  puuid: string;
+  summonerId: string;
+  accountId: string;
+  name: string;
+  profileIconId: number;
+  summonerLevel: number;
+}
+
+interface StorageChange {
+  key: string;
+  value: any;
+  timestamp: number;
+}
+
+interface Recommendation {
+  provider: string;
+  championId: number;
+  role: string;
+  items: number[];
+  runes: any;
+  spells: number[];
+  winRate?: number;
+  pickRate?: number;
+}
+
+interface LoadingPlayer {
+  team: number;
+  slot: number;
+  self: boolean;
+  championId: number;
+  name: string;
+  bot?: boolean;
+  tier?: string;
+  division?: string;
+  lp?: number;
+  champGames?: number;
+  champWins?: number;
+  recentGames?: number;
+  recentWinRate?: number;
+  recentResults?: Array<{ win: boolean; championId: number | null }>;
+  champKda?: { k: number; d: number; a: number };
+  mainRole?: string;
+}
+
+interface LoadingScreenSnapshot {
+  active: boolean;
+  generation: number;
+  revision: number;
+  mode?: string | null;
+  mapId?: number | null;
+  players: LoadingPlayer[];
+}
+
+interface Synergy {
+  championId: number;
+  winRate: number;
+  games: number;
+}
+
+interface ChampionTrend {
+  championId: number;
+  winRate: number;
+  pickRate: number;
+  banRate: number;
+  tier: string;
+}
+
+interface TierListEntry {
+  championId: number;
+  tier: string;
+  role: string;
+}
+
+interface ProBuild {
+  player: string;
+  championId: number;
+  items: number[];
+  runes: any;
+  spells: number[];
+  matchId: string;
+  timestamp: number;
+}
+
+interface MayhemAugment {
+  id: string;
+  name: string;
+  description: string;
+  tier: number;
+  iconUrl: string;
+}
+
+interface UpdateInfo {
+  version: string;
+  releaseUrl: string;
+  releaseNotes: string;
+  isNewer: boolean;
+}
+
+interface ChampionMeta {
+  championId: string;
+  name: string;
+  title: string;
+  roles: string[];
+  difficulty: number;
+  stats: Record<string, number>;
+}
+
+// ============================================================================
+// Tauri Command Type Declarations
+// ============================================================================
+
+declare module '@tauri-apps/api/core' {
+  // Main window and overlay commands
+  function invoke(cmd: 'set_overlay_move_mode', args: { enable: boolean }): Promise<void>;
+  function invoke(cmd: 'preview_overlay', args: { show: boolean }): Promise<void>;
+  
+  // Loadscreen commands
+  function invoke(cmd: 'set_loadscreen_enabled', args: { enable: boolean }): Promise<void>;
+  function invoke(cmd: 'get_loadscreen_enabled'): Promise<boolean>;
+  function invoke(cmd: 'set_loadscreen_live_enabled', args: { enable: boolean }): Promise<void>;
+  function invoke(cmd: 'get_loadscreen_live_enabled'): Promise<boolean>;
+  function invoke(cmd: 'get_loadscreen_live_only_enabled'): Promise<boolean>;
+  function invoke(cmd: 'set_loadscreen_live_only_enabled', args: { enable: boolean }): Promise<void>;
+  
+  // Game config commands
+  function invoke(cmd: 'check_game_config'): Promise<boolean>;
+  function invoke(cmd: 'get_game_window_mode'): Promise<0 | 1 | 2>;
+  function invoke(cmd: 'set_borderless_windowed'): Promise<boolean>;
+  function invoke(cmd: 'restore_game_config'): Promise<void>;
+  
+  // Runtime state commands
+  function invoke(cmd: 'replay_runtime_snapshot'): Promise<void>;
+  
+  // Game watcher commands
+  function invoke(cmd: 'get_profile'): Promise<SummonerProfile | null>;
+  function invoke(cmd: 'get_match_detail', args: { gameId: number }): Promise<MatchDetail | null>;
+  function invoke(cmd: 'get_match_timeline', args: { gameId: number }): Promise<MatchTimeline | null>;
+  function invoke(cmd: 'search_summoner', args: { query: string }): Promise<any | null>;
+  function invoke(cmd: 'get_profile_for', args: { puuid: string }): Promise<SummonerProfile | null>;
+  function invoke(cmd: 'import_runes', args: { runePageId: number }): Promise<void>;
+  function invoke(cmd: 'import_spells', args: { spell1: number; spell2: number }): Promise<void>;
+  
+  // Match history commands
+  function invoke(cmd: 'sync_match_history'): Promise<any>;
+  function invoke(cmd: 'get_match_history', args: { limit?: number; offset?: number }): Promise<any>;
+  function invoke(cmd: 'get_match_details', args: { gameId: number }): Promise<any>;
+  
+  // Recommendations commands
+  function invoke(cmd: 'fetch_recommendations', args: { 
+    championId: number;
+    position: string;
+    slug: string;
+    tier?: string;
+    region?: string;
+  }): Promise<any>;
+  function invoke(cmd: 'fetch_synergies', args: { slug?: string; position?: string; championId?: number; tier?: string; region?: string }): Promise<any>;
+  function invoke(cmd: 'fetch_champion_trends', args: { slug?: string; position?: string; role?: string; tier?: string; region?: string }): Promise<any>;
+  function invoke(cmd: 'fetch_tier_list', args: { queue?: string; role?: string; tier?: string; region?: string; patch?: string }): Promise<any>;
+  function invoke(cmd: 'fetch_probuilds', args: { slug?: string; championId: number }): Promise<any>;
+  function invoke(cmd: 'fetch_mayhem_augments', args?: { slug?: string; championId?: number }): Promise<any>;
+  
+  // Draft intel command
+  function invoke(cmd: 'get_draft_intel'): Promise<DraftIntel | null>;
+  
+  // Pick advisor command (Phase 4)
+  function invoke(cmd: 'get_pick_suggestions', args: { enemyIds: number[]; position?: string | null; tier?: string; region?: string }): Promise<{ suggestions: Array<{ championId: number; name?: string; score: number; ownWinRate?: number; ownGames: number; ownWins: number; metaWinRate?: number; heuristic: string }>; enemyKnown: boolean; poolSize: number }>;
+  
+  // Mayhem commands
+  function invoke(cmd: 'get_mayhem_tiers'): Promise<any>;
+  
+  // Riot API commands (Phase 2)
+  function invoke(cmd: 'riot_api_status'): Promise<{ valid: boolean; puuid?: string; gameName?: string; tagLine?: string; error?: string } | null>;
+  function invoke(cmd: 'riot_backfill', args: { region: string; count?: number }): Promise<{ synced: number; total: number; stoppedAt: number; error?: string }>;
+  function invoke(cmd: 'get_match_v5_timeline', args: { gameId: number }): Promise<{ participants: Record<string, { gold: Array<{ t: number; g: number }>; events: Array<{ t: number; type: string; killerId?: number; victimId?: number; assists?: number[] }> } }> | null>;
+  
+  // Update commands
+  function invoke(cmd: 'check_update'): Promise<UpdateInfo | null>;
+  function invoke(cmd: 'open_release', args: { url: string }): Promise<void>;
+  
+  // Storage commands
+  function invoke(cmd: 'storage_initialize'): Promise<void>;
+  function invoke(cmd: 'storage_set', args: { key: string; value: any }): Promise<void>;
+  function invoke(cmd: 'storage_remove', args: { key: string }): Promise<void>;
+  function invoke(cmd: 'export_settings'): Promise<string>;
+  function invoke(cmd: 'import_settings', args: { jsonStr: string; mode: 'merge' | 'replace' }): Promise<{ imported: number; mode: string }>;
+  
+  // Meta commands
+  function invoke(cmd: 'fetch_champion_meta', args: { championId: string }): Promise<ChampionMeta>;
+  
+  // Generic fallback for any untyped commands
+  function invoke<T = any>(cmd: string, args?: Record<string, any>): Promise<T>;
+}
+
+// ============================================================================
+// Event Types
+// ============================================================================
+
+declare module '@tauri-apps/api/event' {
+  export interface EventCallback<T = any> {
+    (event: { payload: T }): void;
+  }
+  
+  // LCU Status Events
+  export function listen(
+    event: 'status',
+    handler: EventCallback<{ source: string; state: any }>
+  ): Promise<UnlistenFn>;
+  
+  // Gameflow Events
+  export function listen(event: 'gameflow', handler: EventCallback<any>): Promise<UnlistenFn>;
+  
+  // Locale Events
+  export function listen(event: 'locale', handler: EventCallback<string>): Promise<UnlistenFn>;
+  
+  // Summoner Events
+  export function listen(event: 'summoner', handler: EventCallback<SummonerProfile>): Promise<UnlistenFn>;
+  
+  // Champion Select Events
+  export function listen(event: 'champ-select', handler: EventCallback<any>): Promise<UnlistenFn>;
+  
+  export function listen(event: 'loading-screen', handler: EventCallback<LoadingScreenSnapshot>): Promise<UnlistenFn>;
+
+  // Move Mode Events
+  export function listen(
+    event: 'move-mode',
+    handler: EventCallback<{ on: boolean }>
+  ): Promise<UnlistenFn>;
+  
+  // Key Events
+  export function listen(
+    event: 'key-edge',
+    handler: EventCallback<{ key: string; down: boolean }>
+  ): Promise<UnlistenFn>;
+  
+  // Storage Events
+  export function listen(event: 'storage-change', handler: EventCallback<StorageChange>): Promise<UnlistenFn>;
+  
+  // Generic event listener
+  export function listen<T = any>(event: string, handler: EventCallback<T>): Promise<UnlistenFn>;
+  
+  export type UnlistenFn = () => void;
+}
+
+export {};

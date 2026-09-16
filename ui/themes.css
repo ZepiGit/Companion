@@ -1,0 +1,30 @@
+/* Festes Terminal-Design: keine Paletten- oder Variantenwahl. */
+
+/* ═══════════════ 5) Terminal (vormals EL Weather) — Rot, fast flach, terminalklar ══════════════ */
+/* Der erste Block bleibt absichtlich parser-flach: theme-tokens.test.mjs liest
+   genau diese Deklarationen. OLED-Schwarz statt #0A0A0A, damit das Punkt-Grid
+   nicht auf einer grauen Platte sitzt; --muted/--off bleiben AA-sicher. */
+:root[data-theme="terminal"] {
+  --bg: #000000; --bg2: #000000; --card: #0A0A0A; --card-hi: #111111;
+  --line: #222222; --line-soft: #181818; --line-strong: #2A2A2A;
+  --text: #FFFFFF; --muted: #8c8c8c; --off: #848484;
+  --accent: #FF4444; --accent2: #FF6B6B; --accent-dim: rgba(255, 68, 68, 0.14);
+  --accent2-strong: #FFB0B0;
+  --accent-grad: linear-gradient(#FF4444, #AA2222); --on-accent: #0A0A0A;
+  --ok: #3fcf8e; --warn: #f5c451; --danger: #f06d6d; --gold: #c8aa6e;
+  --hover: rgba(255, 255, 255, 0.04);
+  --rec-fav: rgba(63, 207, 142, 0.14);
+  --bg-rgb: 0, 0, 0;
+  --sh-1: none;
+  --sh-2: 0 0 0 1px var(--line);
+  --sh-pop: 0 0 0 1px var(--line-strong);
+  --sh-glow: 0 0 0 1px var(--accent);
+}
+/* Folgeregeln außerhalb des Parser-Blocks: Karten/Chrome nehmen --bg, damit
+   das Terminal-Raster durchscheint statt grauer Stufen. Kein Button-Fill. */
+:root[data-theme="terminal"] .card,
+:root[data-theme="terminal"] .nav-rail,
+:root[data-theme="terminal"] .app-topbar,
+:root[data-theme="terminal"] .window-titlebar {
+  background: var(--bg);
+}

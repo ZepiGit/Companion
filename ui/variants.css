@@ -1,0 +1,91 @@
+/* Festes Terminal-Design: keine Paletten- oder Variantenwahl. */
+
+/* ═══════════════ 6) Terminal — Punkt-Raster, Hairlines, CLI-Kanten ══════════ */
+/* JetBrains Mono liegt lokal (CSP font-src 'self'); ohne @font-face wäre der
+   Name ein stiller Fallback auf Consolas. OFL: ui/assets/fonts/JetBrainsMono-OFL.txt */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("assets/fonts/JetBrainsMono-Regular.ttf") format("truetype");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("assets/fonts/JetBrainsMono-Bold.ttf") format("truetype");
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+:root[data-variant="terminal"] {
+  --r-sm: 0px;
+  --r-md: 0px;
+  --r-lg: 0px;
+  --r-full: 0px;
+  --font-sans: "JetBrains Mono", "Fira Code", Consolas, monospace;
+  --font-mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+  --card-border-width: 1px;
+}
+:root[data-variant="terminal"] body {
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, #141414 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+/* Das EL-Weather-Gefühl sitzt ausschließlich in der reversiblen Chrom-Schicht:
+   echte Champion- und Item-Grafiken sowie die Informationsarchitektur bleiben unangetastet. */
+:root[data-variant="terminal"] .card,
+:root[data-variant="terminal"] button,
+:root[data-variant="terminal"] .badge,
+:root[data-variant="terminal"] .tag,
+:root[data-variant="terminal"] .tab,
+:root[data-variant="terminal"] .subtab {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-variant="terminal"] button,
+:root[data-variant="terminal"] h2 {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 500;
+}
+:root[data-variant="terminal"] h2::before {
+  content: "> ";
+  color: var(--accent);
+  font-weight: 400;
+}
+/* Native Fensterknöpfe bleiben unclipped und ohne Hairline-Rahmen. */
+:root[data-variant="terminal"] .window-control {
+  border: 0;
+  box-shadow: none;
+  clip-path: none;
+}
+/* Runen-Boards (Live UND Champions-Detail): beide Pfade bleiben gleich breit.
+   Das Champions-Loadout stapelt per Container-Query, bevor diese Mindestbreite
+   mit der Item-Spalte kollidieren kann. Zentrierte Slot-Reihen halten die
+   Auswahl auch bei 3 vs. 4 Keystone-Optionen optisch symmetrisch. */
+:root[data-variant="terminal"] .rune-page-grid,
+:root[data-variant="terminal"] .live-runes-card .rune-page-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+}
+:root[data-variant="terminal"] .rune-page.blitz .rune-slot {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+:root[data-variant="terminal"] .rune-icon,
+:root[data-variant="terminal"] .shard-icon,
+:root[data-variant="terminal"] .rune-path-icon {
+  position: static;
+  flex: none;
+  border-radius: 0;
+  image-rendering: pixelated;
+}
+:root[data-variant="terminal"] .badge:not(.update)::before {
+  border-radius: 0;
+}
+

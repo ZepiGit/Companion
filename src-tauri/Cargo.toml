@@ -1,0 +1,55 @@
+[package]
+name = "lol-companion"
+version = "0.2.0"
+edition = "2021"
+description = "Leichtgewichtige, Vanguard-sichere LoL-Desktop-App: Build-Import, Gold-bis-Item-Overlay, strikt read-only"
+license = "MIT"
+repository = ""
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+tokio = { version = "1", features = ["time", "fs"] }
+tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
+native-tls = "0.2"
+reqwest = { version = "0.12", features = ["json", "gzip"] }
+base64 = "0.22"
+futures-util = "0.3"
+anyhow = "1"
+thiserror = "2.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+# Beide bereits transitiv über Tauri/wry aufgelöst (siehe Cargo.lock) — hier nur
+# als direkte Abhängigkeit deklariert, um Fenstermanager-APIs zu nutzen
+# (SetWinEventHook, GWL_EXSTYLE, EnumWindows/GetClassName). Keine neue,
+# von Tauri unabhängige Dependency.
+raw-window-handle = "0.6"
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Registry",
+] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tempfile = "3"
+
+# plist 1.9.0 bindet quick-xml 0.39.x und damit RUSTSEC-2026-0194/0195 ein.
+# Upstream 1.10.0 hat bereits quick-xml 0.41, ist aber noch nicht auf crates.io;
+# der exakte offizielle Commit hält den Supply-Chain-Pin reproduzierbar.
+[patch.crates-io]
+plist = { git = "https://github.com/ebarnard/rust-plist.git", rev = "2881e175b61f159a8a958765168733c0d5abe641" }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"   # I/O-gebunden → Größe vor CPU-Durchsatz (kleinere Binary)

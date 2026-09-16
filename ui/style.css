@@ -1,0 +1,4539 @@
+/* Komponenten-Styles des Hauptfensters. Palette + Tokens stammen aus
+   tokens.css (gemeinsam mit dem Overlay) — hier bewusst keine :root-Palette. */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* Autoren-display-Regeln (z.B. .tab-panel { display:block }) schlagen sonst
+   die UA-Regel fuer [hidden] — versteckte Panels/Chip blieben sichtbar. */
+[hidden] { display: none !important; }
+
+/* Redesign 2026: body scrollt nicht mehr — der Inhalt scrollt in #main
+   (App-Shell mit fester Höhe: Titelbalken oben, Rail links, Inhalt rechts). */
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  user-select: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* App-Shell: Rail + Inhaltsspalte unter dem Titelbalken. */
+.app-shell { flex: 1 1 auto; min-height: 0; display: flex; }
+.app-content { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+
+/* Links trugen bisher nur die UA-Voreinstellung (Blau + Unterstrich) — im
+   dunklen Theme ein Fremdkörper. Aus dem Design-Port übernommen. */
+a { color: var(--accent2); text-decoration: none; }
+a:hover { color: var(--text); }
+
+/* ---- Accessibility: Focus styles ---- */
+/* Nur Tastatur-Navigation zeigt den Ring (:focus-visible). Früher standen
+   hier var(--primary)/var(--primary-rgb)/var(--accent-rgb) — die Token
+   existierten NIE, die Deklarationen waren invalid-at-computed-value und
+   lieferten KEINEN Outline. Jetzt: --accent + color-mix (theme-fähig). */
+*:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Remove default focus outline for mouse/touch users */
+*:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Enhanced focus for interactive elements */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* Tab buttons get special focus treatment */
+.tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* Customize button focus */
+#customize-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+/* ---- Eigenes Desktop-Fenster-Chrome ---- */
+.window-titlebar {
+  position: sticky;
+  top: 0;
+  z-index: 400;
+  height: 44px;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+}
+.window-titlebar-brand {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.025em;
+}
+.window-titlebar-mark {
+  width: 14px;
+  height: 14px;
+  display: block;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px var(--accent-dim));
+}
+.window-titlebar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: .04em; text-transform: uppercase; }
+.window-controls { display: flex; flex: 0 0 auto; }
+/* Patch-Pill in der Titelleiste (Redesign 2026): zwischen Marke und
+   Fensterknöpfen, vertikal zentriert. */
+.window-titlebar .patch-pill { align-self: center; margin-right: 8px; flex: 0 0 auto; }
+body .window-titlebar button.window-control {
+  width: 46px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-left: 1px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+  cursor: default;
+  transition: background-color var(--dur-state) var(--ease-out);
+}
+.window-control svg { width: 12px; height: 12px; pointer-events: none; }
+body .window-titlebar button.window-control:hover {
+  color: var(--text);
+  background: var(--hover);
+  filter: none;
+}
+body .window-titlebar button.window-control:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+/* Gesperrter Control: sichtbar inaktiv, aber weiterhin fokussierbar. Das
+   `aria-disabled` (statt `disabled`) hält das erklärende Label für
+   Screenreader erreichbar — ein `disabled`-Button nimmt keinen Fokus und
+   sagt seine Begründung deshalb nie an. */
+body .window-titlebar button.window-control[aria-disabled="true"] { opacity: 0.4; }
+body .window-titlebar button.window-control[aria-disabled="true"]:hover {
+  color: var(--muted);
+  background: transparent;
+}
+body .window-titlebar button.window-close:hover {
+  color: #fff;
+  background: var(--danger);
+}
+
+/* ══════════ Topbar: Header + Champion-Banner auf einer Ebene ══════════
+   Claude-Design-Port 2026-08-26. Vorher zwei gestapelte Leisten mit je
+   eigener Trennlinie: header (10px Padding, ~42px hoch) plus .champ-banner
+   (12px Padding, ~66px hoch). Beide tragen dieselbe Fläche --bg2, die
+   Stapelung kostete also nur vertikales Budget ohne Informationsgewinn —
+   auf dem 720px-Pflichtmaß ist das ein Sechstel der Höhe.
+   Das ◆-Markenlogo entfällt ersatzlos (einziger Produzent war index.html),
+   das Champion-Icon rückt in die Zeile.
+   Trägt seit dem Rail-Umbau (Redesign 2026) selbst die untere Trennlinie. */
+.app-topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: var(--s-2) var(--s-4);
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+}
+/* Kein Kind darf die Zeile sprengen — jedes muss schrumpfen dürfen. */
+.app-topbar > * { min-width: 0; }
+.topbar-champ { display: flex; align-items: center; gap: var(--s-3); flex: 0 1 auto; }
+.app-topbar .topbar-modes { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; justify-content: flex-start; }
+/* Matchup-Block sitzt in der Titelzeile direkt neben dem Champion-Namen. */
+.app-topbar .topbar-matchup { display: flex; flex-direction: row; align-items: center; gap: 6px; flex: 0 1 auto; max-width: none; text-align: left; }
+/* Customize · Client · In-Game rechtsbündig (die Gold-Anzeige ist entfallen;
+   Customize hat ihren Platz übernommen). */
+.app-topbar .badges { flex: 0 0 auto; margin-left: auto; }
+/* Kontext-Porträt: 36px, rund (Redesign 2026). */
+.app-topbar .banner-icon {
+  width: 36px;
+  height: 36px;
+  box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 3px var(--accent-dim);
+}
+.app-topbar .banner-info { flex: 0 0 auto; gap: 3px; line-height: 1.15; }
+.banner-title-row { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+/* Handoff §1 Kontextleiste: "· Mid vs Zed" als Muted-Anhang neben dem Namen. */
+.champ-vs { color: var(--muted); font: 500 var(--fs-lg) var(--font-sans); white-space: nowrap; }
+.app-topbar .banner-info strong { font-size: 15px; font-weight: 600; line-height: 1.15; }
+.app-topbar .banner-sub { font-size: 11px; line-height: 1.15; color: var(--off); }
+/* ⋮⋮-Glyphe am Customize-Knopf: als ::before, weil JS das Label per
+   textContent umschreibt (customize.button ↔ customize.done). */
+#customize-btn::before { content: "⋮⋮ "; color: var(--off); }
+
+/* Modus-Umschalter (Header-Mitte): drei Segmente, Rift/Alt aktiv, Classic disabled. */
+.mode-control {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+.mode-btn {
+  margin: 0;
+  padding: 5px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--muted);
+  background: var(--card-hi);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+/* Untergruppe des zweistufigen Selektors (Build 201): sichtbar nur in
+   Alt-Modi; Verstecken übernimmt die globale [hidden]-!important-Regel. */
+.mode-alt-options { display: flex; gap: 6px; }
+.mode-btn:hover:not(:disabled) { color: var(--text); background: var(--hover); border-color: var(--line-strong); }
+.mode-btn.active {
+  color: var(--accent2);
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+.mode-btn.active:hover { background: var(--accent-dim); }
+.mode-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  color: var(--off);
+}
+
+/* Globale Patch-Anzeige — unauffällig, nur Datenpunkt (kein UI-Status). */
+.patch-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 2px 8px;
+  border-radius: 99px;
+  color: var(--muted);
+  background: var(--card-hi);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+h1 {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+
+h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.badges { display: flex; gap: 6px; align-items: center; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--card-hi);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+/* Status-Punkt (Client/In-Game): Zustand auf einen Blick, kein Extra-Text */
+.badge:not(.update)::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.4;
+}
+.badge.on {
+  background: var(--accent-dim);
+  color: var(--accent2);
+  border-color: var(--accent);
+  opacity: 1;
+}
+.badge.on:not(.update)::before { opacity: 1; box-shadow: 0 0 6px currentColor; }
+/* Update-Hinweis: dezenter, klickbarer Akzent-Badge im Header */
+.badge.update {
+  cursor: pointer;
+  background: var(--accent-dim);
+  color: var(--accent2);
+  border-color: var(--accent);
+}
+.badge.update:hover { filter: brightness(1.15); }
+
+/* ---- Champion-Anker (lebt seit dem Design-Port in .app-topbar) ----
+   Die eigene .champ-banner-Leiste ist entfallen; ihre Kinder (Icon, Info,
+   Matchup) sind unverändert geblieben und werden oben von .app-topbar
+   verdichtet. Die Basisregeln stehen weiter hier, damit Overlay und
+   Loadscreen dieselben Bausteine weiternutzen können. */
+/* Anker-Icon: Zwei-Ton-Ring (Akzent + weicher Halo) statt flacher Border */
+.banner-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px var(--accent-dim);
+  object-fit: cover;
+}
+.banner-info { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.banner-info strong { font-size: var(--fs-lg, 15px); font-weight: 700; letter-spacing: -0.01em; }
+.banner-sub { font-size: var(--fs-xs, 11px); color: var(--muted); }
+.banner-right { display: flex; flex-direction: column; gap: 1px; text-align: right; max-width: 62%; justify-content: center; }
+.banner-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+
+/* Kompaktes Live-Matchup im Banner: Eigene Auswahl [+ Partner] VS Gegner. */
+#banner-matchup { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.mu-side { display: flex; align-items: center; gap: 4px; }
+.mu-chip { display: flex; align-items: center; gap: 5px; padding: 2px 7px 2px 2px; border-radius: 99px; background: var(--card-hi); border: 1px solid var(--line); }
+.mu-icon { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
+.mu-chip-text { display: flex; flex-direction: column; gap: 0; line-height: 1.15; min-width: 0; }
+.mu-name { font-size: 11px; font-weight: 700; color: var(--text); max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-role { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.mu-wr { font-size: 9px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mu-wr.good { color: var(--ok); }
+.mu-wr.bad { color: var(--danger); }
+.mu-plus { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 1px; }
+.mu-vs { font-size: 10px; font-weight: 800; color: var(--accent2); background: var(--accent-dim); border: 1px solid var(--accent); border-radius: 99px; padding: 1px 7px; }
+
+/* ---- Nav-Rail (Redesign 2026) ----
+   72px-Icon-Rail links statt horizontaler Tab-Leiste: Live · Champs · Builds ·
+   Profile oben, Settings per margin-top:auto unten angepinnt. Icons 18px,
+   stroke 1.9, currentColor; Label 600 7.5px. Aktiv = --accent-dim-Fläche. */
+.nav-rail {
+  flex: 0 0 72px;
+  width: 72px;
+  background: var(--bg2);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-3) 0;
+}
+.nav-rail .tabs-inner {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.tab {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-1);
+  width: 60px;
+  margin: 0;
+  padding: var(--s-2) var(--s-1);
+  background: transparent;
+  border: none;
+  border-radius: var(--r-md);
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab svg { width: 18px; height: 18px; flex: 0 0 auto; }
+.tab .tab-label {
+  font: 600 var(--rail-label-fs) var(--font-sans);
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+.tab:hover { filter: none; color: var(--text); background: var(--hover); }
+.tab.active {
+  color: var(--text);
+  background: var(--accent-dim);
+}
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+/* Settings ans Rail-Ende drücken (Spacer-frei, axe-konforme tablist). */
+.nav-rail .tab[data-tab="settings"] { margin-top: auto; }
+/* Rail-Profil: Beschwörer-Icon (20px, rund, Akzent-Ring) mit SVG-Fallback,
+   solange kein Account erkannt ist. */
+.rail-avatar-wrap { position: relative; width: 20px; height: 20px; display: grid; place-items: center; }
+.rail-avatar { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1.5px var(--accent); }
+.rail-avatar-wrap .rail-avatar-fallback { width: 18px; height: 18px; }
+.rail-avatar-wrap img:not([hidden]) ~ .rail-avatar-fallback { display: none; }
+/* Der Spielmodus wählt den linken Champions-Inhalt: Mayhem zeigt den
+   Augment-Hub, alle anderen Modi die Tier-Liste. Die linke Spalte bleibt
+   unabhängig vom rechten Champion-Detail sichtbar. */
+body[data-mode="mayhem"] #ov-tiers-host { display: none; }
+body:not([data-mode="mayhem"]) #ov-mayhem-host { display: none; }
+body:not([data-mode="rift"]) #rec-tier { display: none; }
+body[data-mode="rift"] .pos-tab.mode { display: none; }
+body:not([data-mode="rift"]) .pos-tab:not(.mode):not([data-pos="AUTO"]) { display: none; }
+body[data-mode="arena"] #pos-tabs { display: none; }
+
+/* Champions-Referenz: Tier-Liste links persistent, Detailansicht rechts. */
+.champs-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: start;
+  min-width: 0;
+}
+.champs-left,
+.champs-right { min-width: 0; }
+.champs-left.card { margin: 0; }
+.champs-right { display: flex; flex-direction: column; gap: var(--s-3); container-type: inline-size; }
+.champs-left .rec-controls { margin-bottom: var(--s-3); }
+.champs-left #champion-overview-panel { min-width: 0; }
+.rec-champion-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.rec-champion-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+/* Save/Use-in-Live als rechte Aktionsgruppe im Champion-Header. */
+.rec-champion-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-shrink: 0;
+}
+.rec-champion-copy { display: flex; flex-direction: column; min-width: 0; }
+.rec-champion-copy strong { color: var(--text); font-size: var(--fs-xl); }
+.rec-champion-copy span { color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Continuous Scroll (Build 201-Reparatur): Build/Runes/Matchups sind
+   Scroll-Anker über EINER durchgehenden Seite — kein exklusiver View-Gate.
+   scroll-margin hält die Anker beim scrollIntoView von der Kante frei. */
+#champion-build-panel, #sec-runes, #sec-matchups { scroll-margin-top: 12px; }
+
+@media (max-width: 900px) {
+  .champs-split { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Schmale Fenster (Tauri minWidth 360 / minHeight 640): Header kompakter,
+   damit Modus-Bereich + Status-Pills ohne horizontalen Überlauf passen. */
+@media (max-width: 520px) {
+  .app-topbar { padding: 4px 10px; gap: 6px 8px; }
+  .mode-control { justify-content: flex-start; order: 3; flex-basis: 100%; margin-top: 4px; overflow-x: auto; }
+  .mode-btn { padding: 3px 8px; font-size: 10px; }
+  .patch-pill { display: none; }
+  .badge { font-size: 9px; padding: 2px 6px; }
+}
+
+/* Inhalt scrollt intern (Redesign 2026): #main ist der einzige Scroller. */
+main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
+.tab-panel { display: none; flex-direction: column; gap: 12px; }
+.tab-panel.active { display: flex; }
+
+/* ---- Dashboard Grid Layout ---- */
+.dashboard-grid {
+  display: none;
+  /* Redesign 2026: minmax(0,1fr) ist absichtlich doppelt ausgeschrieben.
+     Plain 1fr lässt das Runenbrett seine Spalte um ~53px aufweiten. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-auto-flow: row;
+  gap: 12px;
+  align-items: start;
+}
+.dashboard-grid.active { display: grid; }
+.dashboard-grid > .card { margin: 0; }
+.dashboard-grid .full-width { grid-column: 1 / -1; }
+.dashboard-grid > #live-rec,
+.dashboard-grid > #live-card { width: 100%; min-width: 0; }
+.live-rec,
+.live-rec #live-rec-sections,
+.live-rec .rec-section { min-width: 0; overflow: visible; }
+.live-rec .item-icon-row,
+.live-rec .item-row { max-width: 100%; flex-wrap: wrap; }
+
+/* ── Redesign 2026: Live-Board-Einzelkarten ───────────────────────────────
+   Zwei unabhaengig wachsende Spalten verhindern gemeinsame Grid-Zeilen und
+   damit die grossen Leerraeume zwischen verschieden hohen Karten. */
+#tab-live > .live-board,
+#tab-live > #live-empty { grid-column: 1 / -1; }
+.live-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: start;
+  min-width: 0;
+}
+.live-column { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.live-column > .card { width: 100%; margin: 0; min-width: 0; }
+.live-card-title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-3); }
+.live-card-title-row h2 { margin: 0; }
+
+/* Runes: Header optisch zentriert, Board 2-spaltig; Primaerbaum links,
+   Sekundaerbaum plus Shards rechts. Exakte Icon-Geometrie aus tokens.css. */
+.live-runes-card .live-card-title-row { display: grid; grid-template-columns: 1fr auto 1fr; }
+.live-runes-card .live-card-title-row > :last-child { justify-self: center; }
+.live-runes-card .rune-page.blitz { padding: 0; margin: 0; border: 0; background: transparent; }
+.live-runes-card .rune-page-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--live-rune-page-gap); }
+.live-runes-card .rune-board.primary { grid-column: 1; }
+.live-runes-card .rune-secondary-stack { grid-column: 2; }
+.live-runes-card .rune-page.blitz .rune-icon.keystone { width: var(--live-rune-keystone); height: var(--live-rune-keystone); }
+.live-runes-card .rune-page.blitz .rune-icon:not(.keystone) { width: var(--live-rune-slot); height: var(--live-rune-slot); }
+.live-runes-card .rune-page.blitz .shard-icon { width: var(--live-rune-shard); height: var(--live-rune-shard); }
+.live-runes-card .rune-page.blitz .rune-slot { gap: var(--s-3); justify-content: center; }
+.live-runes-card .rune-page.blitz .rune-board { gap: var(--s-3); padding: var(--s-2); background: transparent; }
+/* Kaskade: bewusst auf .rune-page.blitz-Ebene, damit die Redesign-Werte den
+   älteren Blitz-Block (grayscale+opacity .28, 2px-Accent-Ring, Keystone-Glow,
+   Panel-Hintergründe) sicher überstimmen — Handoff §3. */
+.live-runes-card .rune-page.blitz .rune-icon:not(.on) { filter: grayscale(1) brightness(.55); opacity: 1; }
+.live-runes-card .rune-page.blitz .rune-icon.on,
+.live-runes-card .rune-page.blitz .rune-icon.on.keystone {
+  border-color: var(--tree-tint, var(--accent));
+  box-shadow: 0 0 0 1.5px var(--tree-tint, var(--accent));
+}
+.live-runes-card .rune-page.blitz .rune-board.primary,
+.live-runes-card .rune-page.blitz .rune-board.secondary { background: transparent; }
+.live-runes-card .rune-paths { padding-bottom: var(--s-2); border-bottom: 1px solid var(--line); }
+.live-runes-card .loadout-keychip {
+  border: 0;
+  border-radius: var(--r-md);
+  padding: var(--s-2) var(--s-3);
+  background: var(--card-hi);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.live-runes-card .loadout-keychip.active { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.live-runes-card .loadout-keychip img { width: var(--live-rune-shard); height: var(--live-rune-shard); }
+.live-runes-card .loadout-keychip .wr { font: 600 var(--fs-xs)/1 var(--font-mono); color: var(--ok); }
+.live-runes-card .loadout-keychip .games {
+  font: 500 var(--live-rune-tab-games)/1 var(--font-sans);
+  color: color-mix(in srgb, var(--muted) 72%, var(--text) 28%);
+}
+
+/* Ability max order: Prioritaet ueber dem Raster; 18 Spalten, 15px Zellen,
+   auf 420px begrenzt, damit die Karte ihre Spalte nicht aufweitet. */
+.live-skills-card .skill-head-slot { display: inline-flex; }
+.live-skills-card .skill-head-slot .skill-expl { display: none; }
+.live-skills-card .loadout-skill { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); padding: 0; border: 0; background: transparent; }
+.live-skills-card .loadout-skill-prio img { width: var(--live-ability-priority); height: var(--live-ability-priority); border-radius: var(--r-sm); }
+.live-skills-card .loadout-skill-prio .abil-k b { width: var(--live-ability-key); height: var(--live-ability-key); display: grid; place-items: center; padding: 0; border-radius: var(--r-sm); font: 700 var(--live-skill-key-fs)/1 var(--font-mono); }
+.live-skills-card .loadout-skill-grid { width: 100%; max-width: var(--live-skill-grid-max); }
+.live-skills-card .loadout-skill-grid > div { display: grid; grid-template-columns: 24px repeat(18, minmax(0, 1fr)); gap: 2px; }
+.live-skills-card .loadout-skill-grid .g-head,
+.live-skills-card .loadout-skill-grid .g-head-fallback { width: 24px; height: var(--live-skill-cell); min-width: 0; }
+.live-skills-card .loadout-skill-lv,
+.live-skills-card .rsm-cell { min-width: 0; width: auto; height: var(--live-skill-cell); border-radius: 2px; }
+/* Levelzeile 500 7.5px mono in --off; Zellbuchstabe 700 8px mono (Handoff §3). */
+.live-skills-card .loadout-skill-lv { font: 500 var(--live-skill-head-fs)/1 var(--font-mono); color: var(--off); }
+.live-skills-card .rsm-cell { font: 500 var(--live-skill-head-fs)/1 var(--font-mono); }
+.live-skills-card .rsm-cell.on { font: 700 var(--live-skill-key-fs)/1 var(--font-mono); }
+
+/* Matchups: Favored | 1px divider | Counters. */
+.live-matchup-grid { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: var(--live-matchup-gap); margin-top: var(--s-3); }
+.live-matchup-divider { background: var(--line); }
+.live-matchup-side { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.live-matchup-list { display: flex; flex-direction: column; gap: var(--s-2); }
+.live-matchup-row { display: grid; grid-template-columns: var(--live-matchup-item) minmax(0, 1fr) auto; gap: var(--s-2); align-items: center; min-width: 0; }
+.live-matchup-row img { width: var(--live-matchup-item); height: var(--live-matchup-item); border-radius: 50%; object-fit: cover; }
+.live-matchup-copy { display: flex; flex-direction: column; min-width: 0; }
+.live-matchup-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: var(--fs-xs); }
+.live-matchup-games { color: var(--off); font-size: var(--fs-xs); }
+.live-matchup-wr { font: 600 var(--fs-xs)/1 var(--font-mono); }
+.live-matchup-side:first-child .live-matchup-wr { color: var(--ok); }
+.live-matchup-side:last-child .live-matchup-wr { color: var(--danger); }
+
+/* Next buy: Target 46px, Goldleiste, per-Komponente-Delta und Then-Reihe. */
+.live-nextbuy-card { position: relative; }
+.live-buy-target { display: flex; align-items: center; gap: var(--s-3); }
+.live-buy-icon { width: var(--live-target-item); height: var(--live-target-item); border-radius: var(--r-sm); object-fit: cover; box-shadow: 0 0 0 1.5px var(--accent); }
+.live-buy-main { flex: 1 1 auto; min-width: 0; }
+.live-buy-name-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); }
+.live-buy-name-row #next-name { font: 700 var(--live-target-name-fs)/1 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-buy-name-row #next-total { color: var(--gold); font: 600 var(--fs-lg)/1 var(--font-mono); }
+.live-gold-track { height: var(--s-2); margin-top: var(--s-2); border-radius: var(--r-full); background: var(--card-hi); overflow: hidden; }
+.live-gold-track span { display: block; height: 100%; background: var(--gold); transition: width var(--dur-state) var(--ease-out); }
+.live-buy-missing { display: block; margin-top: var(--s-1); color: var(--off); font-size: var(--fs-xs); }
+.live-components,
+.live-then { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.live-components-head,
+.live-then { display: flex; align-items: baseline; gap: var(--s-2); color: var(--off); font-size: var(--fs-xs); letter-spacing: .07em; }
+/* Nur das Label versal — "1 284 g held" bleibt kleingeschrieben (Handoff §3:
+   "COMPONENTS · 1 284 g held"); Trenner-Punkt vor der Goldangabe. */
+.live-then,
+.live-components-head > span:first-child { text-transform: uppercase; }
+.live-components-head > #next-held::before { content: "· "; }
+.live-component-row,
+.live-then-items { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.live-component-row { margin-top: var(--s-2); }
+.live-component { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); background: var(--card-hi); }
+.live-component img { width: var(--live-component-item); height: var(--live-component-item); border-radius: var(--r-sm); object-fit: cover; box-shadow: inset 0 0 0 1px var(--line); }
+.live-component.affordable img { box-shadow: 0 0 0 1.5px var(--ok); }
+.live-component span { color: var(--gold); font: 600 var(--fs-xs)/1 var(--font-mono); }
+.live-component.affordable span { color: var(--ok); }
+.live-then-items img { width: var(--live-then-item); height: var(--live-then-item); border-radius: var(--r-sm); object-fit: cover; }
+
+/* Overlay-Inline-Vorschau in den Settings (Handoff §8): füllt die Karten-
+   breite (statt Letterbox) und nutzt die Live-Komponenten-Optik. */
+.ov-inline-preview { width: 100%; margin-top: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.ov-inline-preview .ov-prev-name { font: 700 var(--live-target-name-fs)/1 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-inline-preview .ov-prev-total { color: var(--gold); font: 600 var(--fs-lg)/1 var(--font-mono); }
+.ov-inline-preview .ov-prev-note { margin: var(--s-2) 0 0; }
+.ov-inline-preview .live-component-row { margin-top: var(--s-2); }
+/* Preflight-Statuszeile + Change-Aktion (Handoff §8). */
+.preflight-status { margin-top: var(--s-2); font: 700 var(--fs-sm)/1.2 var(--font-sans); letter-spacing: .06em; color: var(--ok); text-transform: uppercase; }
+.preflight-status.off { color: var(--warn); }
+.preflight-row .preflight-action { margin-left: auto; }
+
+/* Summoner-Spells: zwei Kombinationen mit 28px-Icons und eigener Statistik. */
+.live-spell-list { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-3); }
+.live-spell-combo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-2); align-items: center; padding: var(--s-2); border-radius: var(--r-sm); background: var(--card-hi); }
+.live-spell-combo.active { box-shadow: inset 0 0 0 1px var(--accent); }
+.live-spell-icons { display: flex; gap: var(--s-1); }
+.live-spell-icons img { width: var(--live-spell-item); height: var(--live-spell-item); border-radius: var(--r-sm); object-fit: cover; }
+.live-spell-copy { display: flex; flex-direction: column; min-width: 0; }
+.live-spell-name { color: var(--text); font-weight: 600; font-size: var(--fs-sm); }
+.live-spell-note { color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-spell-stats { display: flex; flex-direction: column; align-items: flex-end; font: 600 var(--fs-xs)/1.2 var(--font-mono); }
+.live-spell-pick { color: var(--accent2); }
+.live-spell-wr { color: var(--ok); }
+
+/* Purchases + Power spikes. */
+.live-power-spikes { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-3); }
+.live-power-row { display: grid; grid-template-columns: var(--live-then-item) minmax(0, 1fr) auto; gap: var(--s-2); align-items: center; padding: var(--s-2); border-radius: var(--r-sm); background: var(--card-hi); }
+.live-power-row img { width: var(--live-then-item); height: var(--live-then-item); border-radius: var(--r-sm); object-fit: cover; }
+.live-power-row span:last-child { color: var(--gold); font: 600 var(--fs-xs)/1 var(--font-mono); }
+
+@media (max-width: 900px) {
+  .live-board { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- Customize Edit Mode ---- */
+body.edit-mode .tab-panel.dashboard-grid {
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 8px;
+  padding: 8px;
+  min-height: 400px;
+}
+/* Redesign 2026: Karten liegen verschachtelt in den zwei Live-Spalten —
+   der Edit-Modus-Stil muss deshalb alle [data-reorder]-Karten treffen,
+   nicht nur direkte Grid-Kinder. */
+body.edit-mode .dashboard-grid .card[data-reorder] {
+  border: 2px dashed var(--accent);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  /* Kopffreiheit für die absolut positionierte Werkzeugleiste (▲▼⠿✕, top:8px):
+     ohne sie überlappen die Knöpfe Kartentitel/Action-Row (z. B. "Overlay
+     settings" im Live-Empfehlungs-Header). */
+  padding-top: 44px;
+}
+/* Platz für das unten angedockte Sheet freihalten, damit auch die unterste
+   Karte samt Werkzeugen (Drag-Handle / ▲▼ / ✕) erreichbar bleibt, solange
+   das Sheet offen ist. Früher schob ein margin-right:320px den Inhalt neben
+   einen Seiten-Drawer — auf dem 477px-Portrait-Fenster blieben ~150px
+   Restbreite übrig (Karten unlesbar, Buttons übereinander). */
+/* Seit dem internen #main-Scroller (Redesign 2026) als padding-bottom:
+   margin läge außerhalb der Scrollfläche und schüfe keinen Platz. */
+body.edit-mode main {
+  padding-bottom: 42vh;
+  transition: padding-bottom var(--dur-trans) var(--ease-out);
+}
+.card-drag-handle, .card-remove-btn, .card-move-btn {
+  display: none;
+  position: absolute;
+  top: 8px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 4px;
+  cursor: grab;
+  padding: 2px 6px;
+  font-size: 12px;
+  z-index: 10;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.card-drag-handle { right: 36px; }
+.card-remove-btn { right: 8px; cursor: pointer; color: var(--danger); }
+.card-remove-btn:hover { background: var(--danger); color: white; }
+/* Tastatur-Reorder-Knöpfe: links neben dem Drag-Handle, echte Buttons. */
+.card-move-btn { cursor: pointer; margin: 0; line-height: 1; }
+.card-move-up { right: 92px; }
+.card-move-down { right: 64px; }
+.card-move-btn:hover { border-color: var(--accent); color: var(--accent2); }
+body.edit-mode .card-drag-handle, body.edit-mode .card-remove-btn, body.edit-mode .card-move-btn { display: block; }
+body.edit-mode .card { touch-action: none; user-select: none; -webkit-user-select: none; }
+/* Drop-Indikator der Zielkarte (README Step 10): Akzent-Kante oben. */
+body.edit-mode .live-column > .card.drop-target { box-shadow: inset 0 2px 0 var(--accent); }
+body.edit-mode .live-column > .card.dragging { opacity: .4; }
+/* Handoff §4: gezogene Karte fällt auf opacity .4 — kein zusätzliches
+   Skalieren (Spec nennt nur die Transparenz). */
+body.edit-mode .card.dragging { opacity: 0.4; border-style: solid; z-index: 50; }
+
+/* ---- Customize Drawer ---- */
+/* Bottom-Sheet statt Seiten-Drawer: das Hauptfenster ist Portrait (477×848,
+   min 360×640) — ein 320px breites Seitenpanel würde den Inhalt quetschen.
+   Unten angedockt bleibt die volle Kartenbreite erhalten. */
+.customize-drawer {
+  position: fixed;
+  left: 0;
+  width: 100vw;
+  right: auto;
+  bottom: 0;
+  max-height: 40vh;
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 24px rgba(0,0,0,0.2);
+  z-index: 100;
+  padding: 16px;
+  transform: translateY(110%);
+  transition: transform var(--dur-trans) var(--ease-out);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* Glassmorphism */
+  background: rgba(var(--bg-rgb, 20, 20, 20), 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.customize-drawer.open { transform: translateY(0); }
+.customize-drawer[hidden] { display: none !important; }
+.drawer-header { display: flex; justify-content: space-between; align-items: center; }
+.drawer-header h3 { margin: 0; font-size: 14px; }
+.drawer-widgets { display: flex; flex-direction: column; gap: 8px; flex: 1; overflow-y: auto; }
+.drawer-widget {
+  background: var(--card);
+  border: 1px dashed var(--line);
+  padding: 12px;
+  border-radius: 8px;
+  cursor: grab;
+  font-weight: 600;
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.drawer-widget:hover { border-color: var(--accent); }
+
+/* ---- Generic Side Drawer ---- */
+.side-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 400px;
+  max-width: 90vw;
+  height: 100vh;
+  background: rgba(var(--bg-rgb, 20, 20, 20), 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-left: 1px solid var(--line);
+  box-shadow: -4px 0 24px rgba(0,0,0,0.5);
+  z-index: 200;
+  padding: var(--s-4);
+  transform: translateX(100%);
+  transition: transform var(--dur-trans) var(--ease-out);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  overflow-y: auto;
+}
+.side-drawer.open { transform: translateX(0); }
+.side-drawer[hidden] { display: none !important; }
+
+/* ---- Einstellungen: Sub-Tab-Navigation ----
+   Bewusst dem Haupt-Tab (.tab) untergeordnet: kleiner, Pill-Look statt
+   Unterstrich, gedämpfte Fläche. Horizontal scrollbar, wenn das Fenster
+   zu schmal für alle Reiter ist. */
+.subtab-nav {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 2px;
+}
+.subtab {
+  flex: 0 0 auto;
+  margin: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-full, 999px);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: var(--fs-xs, 11px);
+  padding: 5px 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.subtab:hover { filter: none; color: var(--text); background: var(--hover); }
+.subtab.active {
+  color: var(--accent2);
+  background: var(--accent-dim);
+  border-color: var(--line-strong);
+}
+.subtab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.subtab-panel { display: flex; flex-direction: column; gap: 12px; }
+.subtab-panel[hidden] { display: none; }
+
+/* ---- Cards ---- */
+.card {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg, 14px);
+  padding: var(--s-4, 16px);
+  box-shadow: var(--sh-1, none);
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.row:last-child { border-bottom: none; }
+.row span { color: var(--muted); }
+.row.gold strong { color: var(--gold); font-variant-numeric: tabular-nums; }
+
+textarea {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 8px;
+  resize: vertical;
+}
+
+button {
+  margin-top: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: none;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+button:hover { filter: brightness(1.08); }
+button:disabled { opacity: 0.4; cursor: default; }
+button:disabled:hover { filter: none; }
+
+.btn-row { display: flex; gap: 8px; }
+
+button.mini {
+  margin: 0;
+  padding: 3px 9px;
+  font-size: 11px;
+  background: var(--card-hi);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+button.mini:hover { filter: none; border-color: var(--accent); }
+
+.tag {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--accent2);
+  border: 1px solid rgba(110, 123, 255, 0.35);
+  border-radius: 99px;
+  padding: 2px 8px;
+  margin-left: 8px;
+}
+
+/* ---- Build-Liste ---- */
+#build-list {
+  margin: 10px 0 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  list-style-position: inside;
+}
+.mode-row {
+  display: flex;
+  gap: 16px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mode-row .mode-label { align-self: center; }
+.mode-row label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.mode-row input[type="radio"] { accent-color: var(--accent); margin: 0; }
+
+/* Handoff §6: Champion-Suche im Builds-Kopf exakt 184px — der Wrapper trägt
+   die Breite, damit das absolut positionierte Popover (left/right:0) genau
+   unter dem Feld liegt statt über der ganzen Karte. */
+#tab-builds .champ-search { flex: 0 0 var(--builds-search-w); width: var(--builds-search-w); min-width: 0; }
+.build-drag-handle {
+  color: var(--off);
+  cursor: grab;
+  font-size: var(--fs-sm);
+  letter-spacing: -2px;
+  user-select: none;
+}
+.build-idx, .build-gold {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+/* Handoff §6: Index der Build-Order-Zeile 500 10px mono. */
+.build-idx { font-weight: 500; font-size: var(--builds-idx-fs); }
+#build-list li.dragging { opacity: 0.4; }
+#build-list li.drop-target {
+  box-shadow: inset 0 2px 0 var(--accent), inset 0 0 0 1px var(--accent);
+}
+.build-item-qp { margin: var(--s-2) 0; }
+#build-list .li-icon { width: var(--builds-row-icon); height: var(--builds-row-icon); } /* Handoff §6: 30px */
+
+#build-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: grab;
+}
+#build-list li:hover { background: var(--hover); }
+/* Bleibt VOR li.target: ein manuelles Ziel kann zugleich der nächste Schritt
+   sein und muss den Hintergrund gewinnen. */
+#build-list li.next { background: var(--accent-dim); color: var(--accent2); font-weight: 600; }
+#build-list li.target { background: var(--accent-soft); }
+#build-list li .item-name { flex: 1; cursor: pointer; }
+#build-list li .item-name:hover { text-decoration: underline; }
+#build-list li.target .item-name { color: var(--accent); font-weight: 600; }
+#build-list li.owned { color: var(--ok); text-decoration: line-through; }
+#build-list li.off { color: var(--off); }
+#build-list li.off span { text-decoration: line-through; opacity: 0.6; }
+#build-list input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
+
+.li-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  object-fit: cover;
+}
+#build-list li.owned .li-icon { filter: grayscale(0.7); opacity: 0.55; }
+
+#build-list li .move,
+#build-list li .remove {
+  margin: 0;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 18px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  visibility: hidden;
+}
+#build-list li:hover .move,
+#build-list li:hover .remove { visibility: visible; }
+#build-list li .move:hover { color: var(--text); border-color: var(--accent); }
+#build-list li .remove:hover { color: var(--danger); border-color: var(--danger); }
+
+/* ---- Builds-Referenzlayout (4-builds.png) ---- */
+/* Kopfzeile: Champion-Pill · Suche · Build-Chips · Aktionen auf einer Zeile. */
+.builds-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+  margin: 0 0 var(--s-3);
+}
+.builds-head .champ-search { margin: 0; }
+.builds-head .build-bar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* Aktiv-Build-Marker: schiebt sich (und die Bar-Actions) nach rechts;
+   min-height 24px = WCAG-2.5.8-Untergrenze wie bei den Header-Aktionen. */
+.build-live-btn {
+  margin-left: auto;
+  min-height: 24px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  border-radius: var(--r-sm);
+}
+.build-live-btn.is-active { border-color: var(--accent); color: var(--accent2); }
+.build-champ-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 4px 12px 4px 4px;
+  border-radius: var(--r-full);
+  background: var(--card-hi);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.build-champ-pill img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+.build-champ-pill strong { font-size: var(--fs-sm); color: var(--text); white-space: nowrap; }
+/* Zwei gleiche Spalten; [hidden] muss das Grid explizit schlagen. */
+.builds-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: start;
+  min-width: 0;
+}
+.builds-split[hidden] { display: none; }
+.builds-split > .card { margin: 0; min-width: 0; }
+.builds-side { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.builds-side > .card { margin: 0; }
+.build-total-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.build-total-row strong { color: var(--gold); font: 600 var(--fs-lg)/1 var(--font-mono); }
+
+@media (max-width: 900px) {
+  .builds-split { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- Build-Chips ---- */
+.build-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 12px;
+  padding: 4px 8px 4px 11px;
+  border-radius: 99px;
+}
+.chip:hover { filter: none; border-color: var(--off); }
+.chip.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent2);
+}
+.chip-count {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--card-hi);
+  border-radius: 99px;
+  padding: 1px 6px;
+  font-variant-numeric: tabular-nums;
+}
+/* Herkunft des Builds (op.gg / blitz.gg / Import) als kleines Label */
+.chip-src {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--accent2);
+  border: 1px solid rgba(110, 123, 255, 0.35);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+/* "aus op.gg"-Marker neben der Build-Überschrift */
+.tag.origin {
+  color: var(--muted);
+  border-color: var(--line);
+  background: var(--bg2);
+}
+/* Mini-Tag direkt am Build-Chip (zur Übersicht) */
+.chip-tag {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.build-bar-actions { display: flex; gap: 6px; }
+
+/* ---- Build-Tags (Toggle-Chips: SoloQ/Pro/ARAM/Splitpush + eigene) ---- */
+.build-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.tag-chip {
+  margin: 0;
+  background: var(--bg2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  cursor: pointer;
+}
+.tag-chip:hover { filter: none; border-color: var(--off); color: var(--text); }
+.tag-chip.on {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent2);
+}
+.tag-chip.add { border-style: dashed; color: var(--muted); }
+.mini.danger { color: var(--danger); }
+.mini.danger:hover { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
+
+/* ---- Item-Suche ---- */
+.search-box {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 3px;
+  background: color-mix(in srgb, var(--bg2) 88%, #000 12%);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  transition: border-color var(--dur-state) var(--ease-out), box-shadow var(--dur-state) var(--ease-out);
+}
+.search-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--sh-glow), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+#item-search {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 0;
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 9px 11px;
+}
+#item-search:focus { outline: none; }
+#search-clear { margin: 0; align-self: stretch; }
+
+.item-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.item-cell {
+  margin: 0;
+  position: relative;
+  background: var(--card-hi);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+}
+.item-cell:hover { filter: none; border-color: var(--accent); transform: translateY(-1px); }
+.item-cell.comp { opacity: 0.82; }
+.item-cell img { width: 36px; height: 36px; border-radius: 5px; display: block; }
+.item-cell .cost {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+.grid-empty { color: var(--muted); font-size: 12px; padding: 14px; grid-column: 1 / -1; text-align: center; }
+
+/* ---- Empfehlungen ---- */
+.rec-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+/* Champion-Suchfeld: Lupe-Icon links, abgerundet, Fokus-Glow aus den Tokens.
+   Der Wrapper trägt die Positionierung für Icon + Autocomplete-Dropdown. */
+.champ-search { position: relative; flex: 1; min-width: 150px; display: flex; align-items: center; }
+/* Stand-Alone in einer Karte (.card, ohne .rec-controls-Elternteil) volle
+   Breite — die Regel ist parentunabhängig, nur das Wachsen fehlte dort. */
+.card .champ-search { width: 100%; }
+.champ-search-icon {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--off);
+  pointer-events: none;
+  transition: none;
+}
+.champ-search:focus-within .champ-search-icon { color: var(--accent2); }
+/* Geteilte Suchfeld-Optik: #rec-champ (Champions-Tab) und jedes Input in
+   .champ-search (z. B. Builds-Card, stand-alone) sehen identisch aus —
+   eine Quelle statt zweier Konventionen. */
+#rec-champ,
+.champ-search input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 10px 7px 32px;
+}
+#rec-champ::placeholder,
+.champ-search input::placeholder { color: var(--off); }
+#rec-champ:focus,
+.champ-search input:focus { outline: none; border-color: var(--accent); box-shadow: var(--sh-glow); }
+
+/* Autocomplete-Dropdown (ersetzt <datalist>) — Elevation aus --sh-pop, feste
+   Höhe mit Scroll. Genutzt von #rec-champ-ac und #build-champ-ac. */
+.champ-ac {
+  position: absolute;
+  top: 36px; /* Handoff §6 */
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 288px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--bg2);
+  border-radius: var(--r-md);
+  /* Schatten wörtlich aus dem Handoff §6 (inkl. Inset-Kante statt Border). */
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .5), inset 0 0 0 1px var(--line-strong);
+}
+.champ-ac-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.champ-ac-opt:hover, .champ-ac-opt.active { background: var(--hover); }
+.champ-ac-opt.active { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.champ-ac-icon { width: var(--builds-ac-icon); height: var(--builds-ac-icon); border-radius: 50%; border: 1px solid var(--line); flex: 0 0 auto; object-fit: cover; }
+.champ-ac-name { font: 600 var(--builds-ac-fs)/1.3 var(--font-sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Custom-Icon-Dropdowns (Provider/Rang) — ersetzen native <select>, damit pro
+   Option ein Icon sichtbar ist. Root ist #rec-provider/#rec-tier (.icon-dd),
+   Aufbau/Verdrahtung in createIconDropdown() (main.js). */
+.icon-dd { position: relative; }
+.dd-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  min-width: 132px;
+  margin: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 9px;
+  cursor: pointer;
+}
+.dd-btn:hover { filter: none; border-color: var(--accent); }
+.dd-btn[aria-expanded="true"] { border-color: var(--accent); box-shadow: var(--sh-glow); }
+.dd-btn-icon { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.dd-btn-label { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-caret { color: var(--muted); font-size: 10px; flex: 0 0 auto; transition: transform var(--dur-micro) var(--ease-spring); }
+.dd-btn[aria-expanded="true"] .dd-caret { transform: rotate(180deg); }
+.dd-icon-img { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; display: block; }
+.dd-icon-svg { display: block; color: var(--muted); }
+/* Popup-sichere Karten (Build 201): Glass/Tactical (backdrop-filter) und
+   KDA (clip-path) machen jede .card zum eigenen Stacking-Context — die
+   später gemalte Nachbarkarte übermalt sonst das offene Dropdown/die
+   Autocomplete. Die Karte mit offenem Popup hebt sich per z-index über
+   alle Karten mit z-index:auto (41 > .dd-list 40 im Kartenkontext, unter
+   .card.dragging 50 nur während Drag). .card ist position:relative. */
+.card:has(.dd-btn[aria-expanded="true"]),
+.card:has(.champ-ac:not([hidden])) { z-index: 41; }
+.dd-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  z-index: 40;
+  max-height: 288px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-pop);
+}
+.dd-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dd-opt:hover, .dd-opt.active { background: var(--card-hi); }
+.dd-opt.active { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.dd-opt.selected { color: var(--accent2); font-weight: 700; }
+.dd-opt-icon { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.dd-opt-icon .dd-icon-img { width: 20px; height: 20px; }
+.dd-opt-label { font-size: 12px; }
+
+/* Dropdown-Liste opak + Theme-Farben — sonst z. B. in Glass weiß auf weiß */
+select { background: var(--bg); color: var(--text); }
+select option { background: var(--bg); color: var(--text); }
+.pos-tabs { display: flex; gap: 4px; }
+.pos-tab {
+  margin: 0;
+  background: var(--bg2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 9px;
+  border-radius: 6px;
+}
+.pos-tab:hover { filter: none; color: var(--text); }
+/* Kleiner Text auf --accent-dim: --accent2 (#9a6cff) liegt nach der
+   Einblendung über --card bei 4.29:1. Der Runner flacht das rgba() auf
+   #22243e ab (Axe color-contrast); lokale GPU-Compositoren lassen Axe oft
+   den ungemischten Kartengrund (5.10:1) sehen — deshalb war die Spec lokal
+   grün und in CI rot. --accent2-strong ist genau für diesen Fall da. */
+.pos-tab.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent2-strong); }
+
+.rec-empty { color: var(--muted); font-size: 12px; padding: 6px 0; }
+
+/* Freundlicher Erstnutzer-Leerzustand: Lupe im Akzent-Kreis + Titel + Hinweis */
+.rec-empty-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 28px 16px;
+}
+.rec-empty-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  color: var(--accent2);
+  padding: 12px;
+  background: var(--accent-dim);
+  border-radius: var(--r-full);
+  box-sizing: content-box;
+  margin-bottom: 2px;
+}
+.rec-empty-title { font-size: var(--fs-lg); font-weight: 700; color: var(--text); }
+.rec-empty-text { font-size: var(--fs-sm); color: var(--muted); max-width: 340px; }
+
+/* ---- Schnellauswahl (Quick-Pick) ---- */
+.quick-pick {
+  margin: 0 0 10px;
+  padding: 10px;
+  background: var(--bg2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-md);
+}
+.qp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.qp-title { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.qp-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--card);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.qp-toggle:hover { color: var(--text); border-color: var(--line-strong); }
+.qp-toggle-caret { font-size: 10px; transition: transform var(--dur-micro) var(--ease-spring); }
+.qp-toggle[aria-expanded="true"] .qp-toggle-caret { transform: rotate(180deg); }
+
+.qp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.qp-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  user-select: none;
+  transition: transform 160ms var(--ease-out), background 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+.qp-tile:hover { background: var(--card-hi); border-color: var(--line-strong); }
+.qp-tile:active { transform: scale(0.97); }
+/* Icon-Stufen aus dem Design-Port: durchgehend eine Größe hoch (Nutzerwunsch
+   „größere Icons"). Vorher-Werte stehen je Regel im Kommentar. */
+.qp-tile-icon { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--line-strong); object-fit: cover; } /* war 40px */
+.qp-tile-name { font-size: 11px; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--bg-3);
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 0 12px;
+  height: 28px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: all var(--dur-state) var(--ease-out);
+  white-space: nowrap;
+}
+.btn:hover { background: var(--hover); border-color: var(--line-strong); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.qp-star {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--r-full);
+  color: var(--off);
+  cursor: pointer;
+  line-height: 1;
+}
+.qp-star:hover { color: var(--warn); background: var(--hover); }
+.qp-star.on { color: var(--gold); }
+.qp-star-glyph { font-size: 13px; }
+
+/* Aufgeklappt: alle Champions, feste Höhe mit Scrollbalken (~5-6 Reihen) */
+.qp-all { margin-top: 8px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
+.qp-grid-all { max-height: 360px; overflow-y: auto; padding-right: 4px; }
+.qp-tile:focus-visible, .qp-star:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rec-section { margin-bottom: 12px; }
+.rec-section:last-child { margin-bottom: 0; }
+.rec-section h3 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+/* Zwei-Spalten-Layout: Runen|Zauber bzw. Synergien|Counter. Per Flex, damit
+   eine versteckte Spalte ganz wegfällt und die andere die volle Breite nimmt
+   (kein toter Raum rechts). */
+.rec-grid2 { display: flex; gap: 14px; }
+.rec-grid2 > * { flex: 1 1 0; min-width: 0; }
+.rec-grid2 > [hidden] { display: none; }
+/* Runen brauchen mehr Platz als die zwei Zauber-Icons */
+.rec-grid2.setup { align-items: start; }
+.rec-grid2.setup > :first-child { flex-grow: 1.7; }
+/* Schmales Fenster: stapeln statt quetschen */
+@media (max-width: 480px) { .rec-grid2 { flex-direction: column; } }
+
+.rec-sub {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+/* Items-Kopfzeile mit prominentem Übernahme-Knopf */
+.rec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.rec-head h3 { margin-bottom: 0; }
+button.adopt-primary {
+  margin: 0;
+  padding: 6px 13px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 8px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+button.adopt-primary:hover { filter: brightness(1.1); }
+
+/* Klartext-Erklärung der Skill-Reihenfolge */
+.skill-expl { font-size: 11.5px; color: var(--muted); margin-bottom: 8px; line-height: 1.4; }
+
+.stat { font-size: 10px; color: var(--muted); white-space: nowrap; }
+/* Win-Rate ans rechte Ende der Zeile schieben → kein toter Raum rechts */
+.rune-page .stat, .spell-row .stat, .skill-prio .stat, .item-line .stat { margin-left: auto; }
+
+/* Runen */
+.rune-page {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  margin-bottom: 6px;
+  background: var(--bg2);
+}
+.rune-row { display: flex; align-items: center; gap: 4px; }
+/* Dunkler Platzhalter hinter allen Runen-Icons: fällt das ddragon-Bild aus,
+   bleibt ein Kreis statt eines leeren Lochs. Bewusst gebündelt — sonst stünde
+   derselbe Wert mehrfach (Empfehlung + Match-Detail + Board-Kopf). */
+.rune-icon, .detail-rune-tree, .detail-rune, .detail-part-rune-icon, .rune-tree-icon { background: #0008; }
+.rune-icon { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); }
+.rune-icon.keystone { width: 40px; height: 40px; border: 2px solid var(--accent); }
+/* Baum-Panels: Primär hervorgehoben, Sekundär abgesetzt */
+.rune-tree { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 7px 9px; border-radius: var(--r-sm); }
+.rune-tree.primary { background: var(--accent-dim); }
+.rune-tree.secondary { background: var(--card-hi); }
+.rune-shards { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; align-items: center; }
+.shard-icon {
+  width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--line);
+  object-fit: cover; background: var(--card-hi);
+}
+.shard-dot {
+  font-size: 9px; font-weight: 700; line-height: 1;
+  color: var(--accent2);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 3px 7px;
+  text-align: center;
+}
+/* Alt-Stil (ProBuild-Detail nutzt noch .shard) */
+.shard {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--accent2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+
+/* ── Runen-Board im Blitz.gg-Stil (nur .rune-page.blitz) ──────────────────
+   Neue Empfehlungs-/Build-Ansicht: Karten-Look mit Kopfzeile, zwei Baum-
+   Panels nebeneinander + Shard-Spalte rechts. ALLES unter .rune-page.blitz
+   gescoped — probuilds.js nutzt .rune-page ebenfalls und darf von den
+   kompakteren Größen nichts sehen. Basisregeln (.rune-icon, .shard-icon, …)
+   oben bleiben unangetastet. */
+.rune-page.blitz {
+  display: block;
+  /* Karten-Look: eigene Fläche, Trenner, Radius. Die Varianten liegen als
+     Geschwister — der Abstand von 10px entsteht über margin. */
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.rune-page.blitz:last-child { margin-bottom: 0; }
+/* Combo-Varianten der Rune-Page als Chip-Reihe: WR groß + Spiele klein
+   (Blitz-Look). Ersetzt den alten statTag-Kopf. main.js produziert
+   .combo-chip + Seiten-Modifier (.primary/.secondary statt .rune-combo-chip). */
+.rune-combos { display: flex; gap: 10px; margin-bottom: 8px; }
+.combo-chip {
+  background: var(--card-hi);
+  border-radius: 12px;
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+/* Primär-Variante trägt den Akzent-Ton (--accent-dim), Sekundär bleibt neutral */
+.combo-chip.primary { background: var(--accent-dim); }
+.combo-chip.secondary { background: var(--card-hi); }
+.combo-wr { font: 800 20px/1.1 var(--font-sans); color: var(--accent); }
+.combo-games { font: 500 10px/1 var(--font-sans); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+/* Pfad-Leiste: die zwei Baum-Icons zentriert; gewählt per Ring statt Grau */
+.rune-paths { display: flex; gap: 10px; justify-content: center; margin-bottom: 8px; }
+.rune-path-icon {
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  background: var(--card-hi);
+  border: 1px solid var(--line);
+  filter: grayscale(1);
+  opacity: 0.35;
+  object-fit: cover;
+}
+.rune-path-icon.path-on-primary {
+  filter: none;
+  opacity: 1;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.rune-path-icon.path-on-secondary {
+  filter: none;
+  opacity: 1;
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 30%, transparent);
+}
+.rune-page-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.rune-secondary-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.rune-board-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.rune-tree-icon {
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+/* Baum-Panels: Primär hervorgehoben, Sekundär abgesetzt — Werte wie der alte
+   .rune-tree-Block, aber ohne feste Mindestbreite (Grid regelt die Breite). */
+.rune-page.blitz .rune-board {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: var(--r-sm);
+}
+.rune-page.blitz .rune-board.primary { background: var(--accent-dim); }
+.rune-page.blitz .rune-board.secondary { background: var(--card-hi); }
+.rune-page.blitz .rune-board-name {
+  font: 700 10px/1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 0 1px;
+}
+.rune-page.blitz .rune-slot { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; }
+.rune-page.blitz .rune-slot.keystone { min-height: 48px; }
+.rune-option,
+.rune-shard-option { position: relative; display: inline-grid; place-items: center; flex: none; }
+.rune-selected-mark {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--bg);
+  border-radius: 50%;
+  background: var(--tree-tint, var(--accent));
+  color: var(--bg);
+  font: 900 9px/1 var(--font-sans);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--bg) 70%, transparent);
+}
+/* Blitz-große Icons: Keystone 44px, Slot-Runen 34px. Der Akzent-Rand des
+   Keystones kommt aus der Basisregel oben mit. */
+.rune-page.blitz .rune-icon.keystone { width: 44px; height: 44px; }
+.rune-page.blitz .rune-icon:not(.keystone) { width: 34px; height: 34px; }
+/* Nicht gewählte Runen stark abgedunkelt (CSS-Filter, KEINE zweite Icon-Quelle);
+   gewählte farbig + Ring-Shadow. Der Keystone trägt zusätzlich einen weichen
+   Glow, damit die gewählte Primär-Rune sofort ins Auge springt. */
+.rune-page.blitz .rune-icon:not(.on) { filter: grayscale(1); opacity: 0.28; }
+.rune-page.blitz .rune-icon.on {
+  filter: none;
+  opacity: 1;
+  border-color: var(--tree-tint, var(--accent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tree-tint, var(--accent)) 72%, transparent);
+}
+.rune-page.blitz .rune-icon.on.keystone {
+  border-color: var(--tree-tint, var(--accent));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--tree-tint, var(--accent)) 72%, transparent),
+    0 0 14px color-mix(in srgb, var(--tree-tint, var(--accent)) 58%, transparent);
+}
+/* Shard-Cluster unten rechts wie Blitz: 3er-Grid, an die rechte untere Ecke
+   der Karte; Icons größer. Die Basis-Regel oben (flex row) bleibt ProBuilds. */
+.rune-page.blitz .rune-shards {
+  --tree-tint: var(--accent2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: var(--bg2);
+}
+.rune-page.blitz .rune-shard-row { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 28px; }
+.rune-page.blitz .shard-icon { width: 24px; height: 24px; filter: grayscale(1) brightness(.6); opacity: .4; }
+.rune-page.blitz .rune-shard-option.is-selected .shard-icon,
+.rune-page.blitz .shard-icon.on {
+  filter: none;
+  opacity: 1;
+  border-color: var(--accent2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent2) 62%, transparent);
+}
+.rune-page.blitz .rune-shard-option .rune-selected-mark { background: var(--accent2); }
+/* Nur die WR-Zahl im Stat-Chip akzentuiert+fett, Rest gedämpft (Review
+   Finding 1). Verallgemeinert: statTag(r,{rich:true}) rendert das .stat-wr
+   überall — Rec-Panel (.rso-side) UND Build-Varianten-Kopf. */
+.stat .stat-wr {
+  color: var(--accent);
+  font-weight: 700;
+}
+/* Auf schmalen Fenstern (min 360px) untereinander stapeln, Shards wieder quer */
+@media (max-width: 520px) {
+  .rune-page.blitz .rune-page-grid { grid-template-columns: 1fr; }
+}
+
+/* ── Ability Max Order im Blitz.gg-Stil (nur Rec-Panel) ───────────────────
+   Renderer in main.js: Nummernkopf 1–18 über einem 4-Zeilen-Grid Q/W/E/R;
+   genommene Level als farbige Chips. ProBuilds nutzt weiter das alte
+   .skill-matrix/.sm-* — deshalb alles unter .rec-skillorder gescoped.
+   Die --sk-*-Farben standen früher HIER im lokalen Scope. Das war ein Fehler:
+   profile.css (.md-skill-cell.on.sk-*) konsumiert sie ebenfalls, liegt aber
+   außerhalb dieses Scopes — das Skill-Grid im Match-Detail blieb dadurch
+   ungefärbt. Sie leben jetzt global im :root am Dateiende bei --ability-*. */
+.rec-skillorder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* Kopfzeile: links die Q>W>E-Prioritätskette, rechts der Stat-Chip */
+.rso-side {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* Stat-Chip rechts — gleiche Optik wie die Runen-Karte (s. oben): Basis
+   gedämpft, nur die WR-Zahl hebt sich per .stat-wr ab (Review F1). */
+.rso-side .stat {
+  flex: 0 0 auto;
+  background: var(--card-hi);
+  border-radius: 99px;
+  padding: 3px 8px;
+  font-weight: 500;
+  color: var(--muted);
+}
+/* Grid: Zeilen Q–R, Spalten Level 1–18. Auf schmalen Fenstern scrollt die
+   Tabelle horizontal — die min-width je Spalte hält sie zusammen, sodass
+   Kopf und Zellen nie auseinanderlaufen. */
+.rsm {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.rsm-head { display: flex; align-items: center; gap: 3px; }
+/* Leere Ecke oben links: füllt exakt die Breite der Key-Spalte, damit die
+   Zahlenreihe bündig über den Zellen steht. */
+.rsm-corner { flex: 0 0 20px; }
+.rsm-head > span:not(.rsm-corner) {
+  flex: 1 1 20px;
+  min-width: 20px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 10px/1 var(--font-sans);
+  color: var(--muted);
+}
+.rsm-row { display: flex; align-items: center; gap: 3px; }
+.rsm-key {
+  flex: 0 0 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 11px/1 var(--font-sans);
+  border-radius: 4px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+}
+/* Keys links in der jeweiligen Skillfarbe */
+.rsm-key.rsk-Q { color: var(--sk-q); }
+.rsm-key.rsk-W { color: var(--sk-w); }
+.rsm-key.rsk-E { color: var(--sk-e); }
+.rsm-key.rsk-R { color: var(--sk-r); }
+/* Zellbreite = Head-Spaltenbreite (20px, s. .rsm-head > span) — bewusst
+   gekoppelt, damit Zahlenkopf und Zellen nie auseinanderlaufen. */
+.rsm-cell {
+  flex: 1 1 20px;
+  min-width: 20px;
+  height: 18px;
+}
+/* Belegte Zelle: Ability-Buchstabe sichtbar in der Vollton-Skillfarbe auf
+   20%-Fläche; Rand und Buchstabe teilen sich dieselbe Farbe. */
+.rsm-cell.on {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 10px/1 var(--font-sans);
+  border-radius: 2px; /* Handoff §3: 2px statt 6px */
+  border: 1px solid;
+}
+/* Ability-Tint 13% ≈ Hex-Alpha 22 (Handoff §3); Palette = --ability-*. */
+.rsm-cell.on.rsk-Q {
+  background: color-mix(in srgb, var(--ability-q) 13%, transparent);
+  border-color: var(--ability-q);
+  color: var(--ability-q);
+}
+.rsm-cell.on.rsk-W {
+  background: color-mix(in srgb, var(--ability-w) 13%, transparent);
+  border-color: var(--ability-w);
+  color: var(--ability-w);
+}
+.rsm-cell.on.rsk-E {
+  background: color-mix(in srgb, var(--ability-e) 13%, transparent);
+  border-color: var(--ability-e);
+  color: var(--ability-e);
+}
+.rsm-cell.on.rsk-R {
+  background: color-mix(in srgb, var(--ability-r) 13%, transparent);
+  border-color: var(--ability-r);
+  color: var(--ability-r);
+}
+
+/* ══════════ Loadout-Split — U.GG-Referenzlayout (Design-Port) ═══════════
+   Vorher lagen Runen/Spells nebeneinander und Skill sowie Items darunter je
+   volle Breite gestapelt. Jetzt: Runen groß links über zwei Zeilen, Spells
+   und Items rechts übereinander, Skill-Grid volle Breite unten.
+   `.rec-grid2.setup` wird per display:contents aufgelöst, damit seine beiden
+   Sektionen DIREKTE Grid-Kinder des Splits werden — sonst ließe sich die
+   Runen-Sektion nicht über zwei Zeilen ziehen. */
+.loadout-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 8px 20px;
+  align-items: start;
+  margin-bottom: 8px;
+}
+.loadout-split > .rec-grid2.setup { display: contents; }
+.loadout-split > .rec-grid2.setup > .rec-section:first-child { grid-column: 1; grid-row: 1 / span 2; }
+.loadout-split > .rec-grid2.setup > .rec-section:nth-child(2) { grid-column: 2; grid-row: 1; }
+/* DOM-Reihenfolge nach dem setup-Wrapper: Kind 2 = Skill, Kind 3 = Items. */
+.loadout-split > .rec-section:nth-child(2) { grid-column: 1 / -1; grid-row: 3; }
+.loadout-split > .rec-section:nth-child(3) { grid-column: 2; grid-row: 2; }
+.loadout-split .rec-section { margin-bottom: 0; min-width: 0; }
+.loadout-split .rec-section h3 { font-size: 10px; margin-bottom: 3px; }
+.loadout-split .rec-head { justify-content: flex-start; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
+.loadout-split .rec-head h3 { margin-bottom: 0; }
+.live-rec .loadout-split .rec-head { margin-bottom: 4px; }
+
+/* Winrate-Chip neben der Bereichsüberschrift statt als eigene Zeile. */
+.loadout-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.loadout-chip img { width: 22px; height: 22px; border-radius: 50%; background: #0008; object-fit: cover; }
+.loadout-chip .wr {
+  font: 700 12px/1 var(--font-sans);
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  border-radius: 5px;
+  padding: 3px 7px;
+}
+.loadout-chip .games { font: 600 9.5px/1 var(--font-sans); letter-spacing: 0.05em; color: var(--muted); text-transform: uppercase; white-space: nowrap; }
+
+/* Runen-Kopf: ZWEI Keystone-Chips (Primär + Sekundär) mit je eigener WR und
+   Spielzahl — vorher trug ein einziger Chip die Werte der ganzen Page. */
+.loadout-keychip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px 3px 4px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  cursor: pointer;
+}
+.loadout-keychip:hover { border-color: var(--line-strong); background: var(--hover); }
+.loadout-keychip.active { border-color: var(--accent); background: var(--accent-dim); box-shadow: inset 0 0 0 1px var(--accent); }
+.loadout-keychip:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+.loadout-keychip img { width: 26px; height: 26px; border-radius: 50%; background: #0008; object-fit: cover; }
+.loadout-keychip .k-col { display: flex; flex-direction: column; gap: 1px; }
+.loadout-keychip .wr { font: 700 11px/1 var(--font-sans); color: var(--ok); }
+.loadout-keychip .games { font: 600 8.5px/1 var(--font-sans); letter-spacing: 0.05em; color: var(--muted); text-transform: uppercase; white-space: nowrap; }
+
+/* Beschwörerzauber: zwei Paar-Zeilen (war eine 36px-Zeile). */
+.loadout-spellrows { display: flex; flex-direction: column; gap: 6px; }
+.loadout-spells {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.loadout-split .spell-icon { width: 32px; height: 32px; border-radius: 8px; }
+/* .spell-row bringt margin-bottom 5px mit; im Split trägt der Flex-Gap den
+   Abstand, sonst stünde beides übereinander. */
+.loadout-split .spell-row { margin-bottom: 0; }
+.loadout-split .spell-label { font-size: 10.5px; }
+/* Der Kopf-Slot hält die zwei Keystone-Chips nebeneinander. */
+.rune-head-slot .rune-combos,
+.skill-head-slot .rune-combos { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.loadout-spells .wr {
+  font: 700 12px/1 var(--font-sans);
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  border-radius: 5px;
+  padding: 3px 7px;
+}
+.loadout-spells .games { font: 600 9.5px/1 var(--font-sans); letter-spacing: 0.05em; color: var(--muted); text-transform: uppercase; white-space: nowrap; margin-left: auto; }
+
+/* Skill Order: 18 Spalten × 4 Fähigkeitszeilen mit Ability-Icon als
+   Zeilenkopf (war EINE kombinierte 18er-Reihe mit Nummernkopf). */
+.loadout-skill {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 6px 10px;
+}
+.loadout-skill-prio { display: flex; align-items: center; gap: 5px; }
+.loadout-skill-prio .abil-k { position: relative; display: inline-block; }
+.loadout-skill-prio .abil-k b {
+  position: absolute;
+  left: 1px;
+  bottom: 1px;
+  font: 800 9px/1 var(--font-sans);
+  background: #000d;
+  border-radius: 3px;
+  padding: 1px 3px;
+  pointer-events: none;
+}
+.loadout-skill-prio img { width: 30px; height: 30px; border-radius: 6px; display: block; }
+/* Eck-Badge + Icon-Rand in der Ability-Farbe (Handoff §3) — Klassen statt
+   Inline-Styles, Palette --ability-*. */
+.loadout-skill-prio .abil-k.abil-q b { background: var(--ability-q); color: var(--bg2); }
+.loadout-skill-prio .abil-k.abil-w b { background: var(--ability-w); color: var(--bg2); }
+.loadout-skill-prio .abil-k.abil-e b { background: var(--ability-e); color: var(--bg2); }
+.loadout-skill-prio .abil-k.abil-r b { background: var(--ability-r); color: var(--bg2); }
+.loadout-skill-prio .abil-k.abil-q img { border: 2px solid var(--ability-q); }
+.loadout-skill-prio .abil-k.abil-w img { border: 2px solid var(--ability-w); }
+.loadout-skill-prio .abil-k.abil-e img { border: 2px solid var(--ability-e); }
+.loadout-skill-prio .abil-k.abil-r img { border: 2px solid var(--ability-r); }
+.loadout-skill-prio .sep { color: var(--off); font-size: 13px; }
+.loadout-skill-grid { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.loadout-skill-grid > div { display: flex; align-items: center; gap: 2px; }
+.loadout-skill-grid .g-head {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: #0008;
+}
+.loadout-skill-grid .g-head.champ { border-radius: 50%; }
+/* Ohne auflösbares Ability-Bild trägt ein Buchstabe den Zeilenkopf — gleiche
+   Box wie das Icon, damit die 18 Zellen daneben nicht verrutschen. */
+.loadout-skill-grid .g-head-fallback {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: #0008;
+  font: 800 10px/1 var(--font-sans);
+}
+.loadout-skill-grid .g-head-fallback.rsk-Q { color: var(--sk-q); border-color: var(--sk-q); }
+.loadout-skill-grid .g-head-fallback.rsk-W { color: var(--sk-w); border-color: var(--sk-w); }
+.loadout-skill-grid .g-head-fallback.rsk-E { color: var(--sk-e); border-color: var(--sk-e); }
+.loadout-skill-grid .g-head-fallback.rsk-R { color: var(--sk-r); border-color: var(--sk-r); }
+.loadout-skill-lv {
+  flex: 1 1 22px;
+  min-width: 22px;
+  height: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 9px/1 var(--font-mono);
+  color: var(--off);
+}
+.loadout-split .skill-expl { font-size: 10.5px; margin: 0; line-height: 1.3; }
+/* .loadout-split .adopt-primary wird zusammen mit .rec-action-row weiter unten
+   verdichtet — dort steht auch die WCAG-Untergrenze. Eine Quelle statt zweier. */
+
+/* Items: Gruppenlabel ÜBER der Icon-Reihe (war eine 100px-Spalte daneben),
+   WR-Stat klein rechts neben dem Label, Reihen rahmenlos, Umbruch erlaubt. */
+.loadout-split .item-group { display: block; margin-bottom: 6px; }
+.loadout-split .item-group-label { margin-bottom: 2px; display: flex; align-items: baseline; gap: 8px; }
+.loadout-split .item-group-label .stat { font: 600 9px/1 var(--font-sans); color: var(--off); letter-spacing: 0.03em; }
+.loadout-split .item-line { margin-bottom: 0; padding: 0; background: none; border: none; }
+.loadout-split .item-line.primary { padding: 2px 3px; }
+.loadout-split .rec-item-icon { width: 30px; height: 30px; border-radius: 6px; }
+.loadout-split .icon-row { gap: 4px; flex-wrap: wrap; }
+
+/* Schmale Fenster: der Split stapelt wieder (bestehender 900er-Breakpoint). */
+@media (max-width: 900px) {
+  .loadout-split { grid-template-columns: minmax(0, 1fr); }
+  .loadout-split > .rec-grid2.setup > .rec-section:first-child,
+  .loadout-split > .rec-grid2.setup > .rec-section:nth-child(2),
+  .loadout-split > .rec-section:nth-child(2),
+  .loadout-split > .rec-section:nth-child(3),
+  .loadout-split > .rec-section { grid-column: 1; grid-row: auto; }
+}
+/* Das Champions-Detail ist bei 1080px nur ~482px breit, obwohl der Viewport
+   selbst ueber dem 900px-Breakpoint liegt. Container- statt Viewport-Query
+   verhindert, dass das Runen-Minimum in die Item-Spalte hineinragt. */
+@container (max-width: 619px) {
+  .champs-right .loadout-split { grid-template-columns: minmax(0, 1fr); }
+  .champs-right .loadout-split > .rec-grid2.setup > .rec-section:first-child { grid-column: 1; grid-row: 1; }
+  .champs-right .loadout-split > .rec-grid2.setup > .rec-section:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .champs-right .loadout-split > .rec-section:nth-child(3) { grid-column: 1; grid-row: 3; }
+  .champs-right .loadout-split > .rec-section:nth-child(2) { grid-column: 1; grid-row: 4; }
+  .champs-right .loadout-skill { grid-template-columns: minmax(0, 1fr); }
+  .champs-right .loadout-skill-lv,
+  .champs-right .loadout-skill-grid .rsm-cell { flex: 1 1 0; min-width: 0; }
+}
+
+/* Spells + Skills */
+.spell-row { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 5px; }
+.spell-icons { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.spell-label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spell-row .stat { flex: 0 0 auto; }
+.spell-icon { width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); } /* war 26px/6px */
+.skill-prio { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.skill-key {
+  width: 26px; height: 26px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 13px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+}
+.skill-prio .arrow { color: var(--muted); font-size: 12px; }
+.skill-prio .stat { margin-left: 8px; }
+
+/* Skill-Farben (Priorität + Matrix gemeinsam) */
+.sk-Q { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent) !important; }
+.sk-W { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent) !important; }
+.sk-E { color: var(--accent2); border-color: color-mix(in srgb, var(--accent2) 30%, transparent) !important; }
+.sk-R { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent) !important; }
+
+/* Level-Matrix: Zeilen Q–R, Spalten Level 1–18 */
+.skill-matrix {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.sm-row { display: flex; gap: 3px; align-items: center; }
+.sm-key {
+  flex: 0 0 20px;
+  height: 20px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700;
+  border-radius: 4px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+}
+.sm-cell {
+  flex: 1 0 18px;
+  min-width: 18px;
+  height: 20px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+}
+.sm-cell.on { background: var(--card-hi); border: 1px solid; }
+.sm-cell.on.sk-Q { background: rgba(157, 188, 240, 0.12); }
+.sm-cell.on.sk-W { background: rgba(132, 181, 154, 0.12); }
+.sm-cell.on.sk-E { background: rgba(232, 155, 125, 0.12); }
+.sm-cell.on.sk-R { background: rgba(229, 104, 92, 0.14); }
+
+/* Items */
+.item-group { margin-bottom: 10px; }
+.item-group:last-child { margin-bottom: 0; }
+.item-group-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.item-line { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; padding: 2px 4px; border-radius: 7px; }
+.item-line .mini { margin: 0; }
+/* Empfohlener (erster) Core-Pfad hervorgehoben */
+.item-line.primary { background: var(--accent-dim); border: 1px solid rgba(110, 123, 255, 0.3); padding: 4px 6px; }
+.icon-row { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.icon-row .arrow { color: var(--muted); font-size: 11px; }
+.rec-item-icon { width: 36px; height: 36px; border-radius: 6px; border: 1px solid var(--line); } /* war 28px */
+
+/* Synergien / Counter (Kompatibilitäts-Hosts) */
+#rec-synergies, #rec-counters { display: flex; flex-direction: column; gap: 3px; }
+.champ-icon { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); } /* war 24px */
+
+/* ---- ProBuilds ---- */
+#rec-probuilds, #builds-probuilds { display: flex; flex-direction: column; gap: 5px; }
+/* Listen-Toggle-Contract (Build 201): erst der Expand-Zustand deckelt die
+   Höhe und scrollt — der frühere permanente #builds-probuilds-Cap entfällt. */
+#rec-probuilds.is-expanded, #builds-probuilds.is-expanded {
+  max-height: calc(var(--s-6) * 9);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.pb-list-toggle { margin-top: var(--s-2); }
+.pb-row {
+  /* Im gedeckelten Flex-Container (is-expanded, max-height) würden die
+     Zeilen sonst zusammengestaucht statt zu scrollen. */
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg2);
+  overflow: hidden;
+}
+.pb-row.win { border-left-color: var(--ok); }
+.pb-row.loss { border-left-color: var(--danger); }
+.pb-row.open { border-color: var(--accent); border-left-width: 3px; }
+
+/* Kopfzone: role="button"-Kopfzeile + Favorit-Button als GESCHWISTER —
+   ein fokussierbarer Button in einem Widget-Role-Element wäre ein
+   nested-interactive-Verstoß (WCAG/axe). */
+.pb-top { display: flex; align-items: center; }
+.pb-top .pb-head { flex: 1 1 auto; min-width: 0; }
+.pb-top .pb-fav { flex: 0 0 auto; margin: 0 8px 0 6px; }
+.pb-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+.pb-head:hover { background: var(--hover); }
+/* Kopfzeile ist per Tab fokussierbar (role="button") — sichtbarer Fokus-Ring */
+.pb-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.pb-badge {
+  flex: 0 0 18px;
+  height: 18px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 4px;
+  font-size: 10px; font-weight: 800;
+}
+.pb-badge.win { background: rgba(132, 181, 154, 0.18); color: var(--ok); }
+.pb-badge.loss { background: rgba(229, 104, 92, 0.16); color: var(--danger); }
+
+.pb-who { display: flex; flex-direction: column; min-width: 90px; }
+.pb-name { font-size: 12.5px; font-weight: 700; }
+.pb-team { font-size: 9.5px; color: var(--muted); }
+
+.pb-kda { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+.pb-vs { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--muted); }
+.pb-vs-icon { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); } /* war 20px */
+
+.pb-items { display: flex; gap: 2px; margin-left: auto; }
+.pb-item { width: 26px; height: 26px; border-radius: 4px; border: 1px solid var(--line); } /* war 22px */
+.pb-time { font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+
+.pb-detail {
+  padding: 9px 11px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.pbd-block .item-group-label { margin-bottom: 4px; }
+.pb-path { row-gap: 5px; }
+
+/* ---- Text-/JSON-Import (eingeklappt) ---- */
+.import-box { margin-top: 12px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.import-box summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+}
+.import-box summary::before { content: "▸ "; }
+.import-box[open] summary::before { content: "▾ "; }
+.import-box summary:hover { color: var(--text); }
+.import-box textarea { margin-top: 8px; }
+.import-box .btn-row { margin-top: 0; }
+.import-box button { margin-top: 8px; }
+
+/* ---- Einstellungen ---- */
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 110px;
+  gap: 6px 10px;
+  align-items: center;
+}
+.settings-grid label { color: var(--muted); }
+.settings-grid input[type="range"] { accent-color: var(--accent); }
+/* Reine Knopfreihen (Riot-API, Backup): .settings-grid ist ein Label/Control-
+   Raster (1fr 110px) und würde einzelne Buttons über die halbe Karte ziehen.
+   Hier stehen sie in natürlicher Breite nebeneinander, Status-Text folgt. */
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.settings-actions .status-text { flex: 1 1 auto; min-width: 0; }
+
+.settings-overlay-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: start;
+}
+.settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.settings-overlay-grid .card,
+.settings-wide-card { margin: 0; }
+.settings-wide-card { margin-top: var(--s-3); }
+.settings-control-block { margin-top: var(--s-3); }
+
+@media (max-width: 900px) {
+  .settings-overlay-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.hotkey-grid {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(180px, 1fr);
+  gap: 10px 14px;
+  align-items: center;
+  margin-top: 12px;
+}
+.hotkey-grid label { color: var(--text); font-size: 13px; }
+.settings-status {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+@media (max-width: 520px) {
+  .settings-overview-card, .hotkey-grid { grid-template-columns: 1fr; }
+}
+/* Overlay-Karte: Unterüberschriften (Hotkeys, Module) innerhalb der Overlay-Karte. */
+.overlay-subhead { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 16px 0 6px; }
+
+/* Hotkey ↔ Overlay-Itemziel: echte, klickbare Build-Vorschau. */
+.hotkey-diagram { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.hotkey-diagram .hk-chip { font: inherit; font-size: 11px; font-weight: 700; color: var(--accent2); background: var(--accent-dim); border: 1px solid var(--accent); border-radius: 99px; padding: 2px 9px; white-space: nowrap; cursor: pointer; }
+.hotkey-diagram .hk-chip:disabled { color: var(--muted); border-color: var(--line); background: var(--bg3); cursor: not-allowed; opacity: .65; }
+.hotkey-diagram .hk-chain { display: flex; align-items: center; gap: 6px; flex: 1 1 240px; min-width: 0; flex-wrap: wrap; }
+.hk-chain-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 3px 6px; color: var(--text); border: 1px solid transparent; border-radius: var(--r-xs); }
+.hk-chain-item img { width: 22px; height: 22px; flex: 0 0 22px; border-radius: 5px; object-fit: cover; }
+.hk-chain-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.hk-chain .on { border-color: var(--accent); background: var(--accent-dim); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+.hk-example { margin: 6px 0 0; color: var(--muted); }
+
+.switch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+.switch-row input[type="checkbox"] {
+  accent-color: var(--accent);
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+}
+.switch-row span { line-height: 1.4; }
+
+#log {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  max-height: 200px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: var(--off); }
+
+/* ---- Modus-Buttons (ARAM/Arena) ---- */
+.pos-tab.mode { border-style: dashed; }
+.pos-tab.mode.active { border-style: solid; }
+
+/* ---- Settings: Anzeige-Element-Schalter ---- */
+.settings-hint { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+/* Zweite Überschrift innerhalb einer Settings-Karte (Tier-Listen-Quelle) */
+.settings-subhead { margin: var(--s-3) 0 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+/* Parse.bot-Key: Eingabe + Speichern/Entfernen in einer Zeile, Status darunter */
+.parsebot-row { display: flex; align-items: center; gap: 8px; margin-top: var(--s-3); }
+.parsebot-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--text);
+  font: 500 12px/1.4 var(--font-mono);
+}
+.parsebot-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.parsebot-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; min-height: 20px; }
+.parsebot-credits { font: 600 11px/1 var(--font-mono); color: var(--muted); }
+.toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.toggle-grid .switch-row { font-size: 13px; align-items: center; }
+
+/* ---- Settings: Hold-to-Show (pro Overlay-Panel) ---- */
+.hold-rows { display: flex; flex-direction: column; gap: 8px; }
+.hold-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.hold-row .hold-name { color: var(--text); }
+.hold-row select { padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); }
+.hold-row select:disabled { opacity: 0.45; }
+
+/* "aktualisiert"-Label (konsistent neben Patch) */
+#rec-updated { color: var(--muted); }
+
+/* ---- Live-Tab: Auto-Empfehlung (#4) ---- */
+.live-rec .rec-head { margin-bottom: 10px; }
+
+.build-variant-list { display: flex; flex-direction: column; gap: 8px; }
+.build-variant {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+}
+.build-variant.primary { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.build-variant-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+/* statTag im Varianten-Kopf als Pill — gleiche Optik wie der Rec-Panel-Chip
+   (.rso-side .stat): die WR-Zahl hebt sich per .stat-wr, der Rest bleibt
+   gedämpft (Basis .stat ist muted). */
+.build-variant-head .stat {
+  background: var(--card-hi);
+  border-radius: 99px;
+  padding: 3px 8px;
+  font-weight: 500;
+}
+.build-variant-name { font-weight: 700; font-size: 12px; }
+.live-augment-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.live-augment {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px;
+  font-size: 11px;
+}
+.live-augment img { width: 28px; height: 28px; border-radius: 6px; }
+.live-augment-tier { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+.comp-warning-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.comp-warning {
+  padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.35;
+  color: var(--text);
+  background: color-mix(in srgb, var(--state-warning) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--state-warning) 45%, var(--line));
+}
+/* ---- ProBuild: „Favorit speichern" (#5) ---- */
+.pb-fav {
+  margin: 0 0 0 6px;
+  padding: 3px 9px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--accent-dim);
+  /* 10px auf --accent-dim: gleiche 4.29:1-Falle wie .pos-tab.active. */
+  color: var(--accent2-strong);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+}
+.pb-fav:hover { filter: brightness(1.12); }
+
+/* ---- Build-Chip: Favorit-Stern (#7) ---- */
+.chip-fav { font-size: 14px; color: var(--off); cursor: pointer; margin-right: 1px; line-height: 1; }
+.chip-fav:hover { color: var(--gold); }
+.chip-fav.on { color: var(--gold); text-shadow: 0 0 8px var(--gold); }
+/* Favorit-Chip deutlich hervorheben: Gold-Rahmen + Glow + Hintergrund */
+.chip.fav {
+  border-color: var(--gold);
+  background: var(--rec-fav);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 12px -2px var(--gold);
+}
+.chip-fav-badge {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--on-accent);
+  background: var(--gold);
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+
+/* ---- Mayhem-Augment-Liste (Live-Tab, mit Wegklick) ---- */
+.mayhem-list { display: flex; flex-direction: column; gap: 4px; }
+.maug-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.maug-row:hover { border-color: var(--off); }
+.maug-row .maug-name { flex: 1; font-size: 13px; font-weight: 600; }
+.maug-row .stat { white-space: nowrap; }
+.maug-row .mini { margin: 0; }
+/* Phase 3: Unter-Überschrift der champion-spezifischen Tier-Sektion in der
+   Live-Mayhem-Card — gleiche Typografie wie Card-Heads, abgesetzt durch
+   Oberlinie über der eigenen Gruppe. */
+.mayhem-champ-tiers-head {
+  display: block;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+/* ---- Tier Lists: echte, dynamisch gerenderte Modusdaten ---- */
+.tier-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.tier-toolbar .search-box { flex: 1 1 190px; min-width: 0; margin: 0; }
+.tier-toolbar input { width: 100%; }
+#tier-list-container { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tier-list-meta { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+.tier-list-status {
+  padding: 18px 10px;
+  color: var(--muted);
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+}
+.tier-list-status.failed { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.tier-row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 9px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.tier-label {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--tier-c);
+  border-radius: var(--r-sm);
+  font-size: 18px;
+  font-weight: 800;
+}
+/* S ist bewusst das rote Spitzentier; die übrige Skala bleibt tokenbasiert. */
+.tier-label.tier-S { background: var(--danger); }
+.tier-label.tier-A { background: var(--tier-a); }
+.tier-label.tier-B { background: var(--tier-b); color: var(--on-accent); }
+.tier-label.tier-C { background: var(--tier-c); color: var(--on-accent); }
+.tier-label.tier-D { background: var(--tier-d); }
+/* S-Tier subtil hervorheben (Bild 4): dezente Goldkante + leichter Glow auf
+   der Zeile und dem Spitzentier-Label, ohne die rote Skala zu verändern. */
+.tier-row.tier-S { border: 1px solid rgba(200,170,110,.35); box-shadow: 0 0 14px rgba(200,170,110,.14); border-radius: var(--r-md); padding: 4px; }
+.tier-row.tier-S .tier-label { box-shadow: 0 0 8px rgba(200,170,110,.45); border: 1px solid rgba(200,170,110,.55); color: #1b1b1f; }
+.tier-items { display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; }
+/* ── Tier-Liste als dichte Tabelle (Referenz-Fidelity) ──
+   .tier-label bleibt die Farbskala-Quelle (Regression: .tier-label.tier-S →
+   var(--danger)); als <td> wird die 40px-Kachel auf Zellmaß zurückgesetzt. */
+.tier-table { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); }
+.tier-table th,
+.tier-table td { padding: 4px 6px; text-align: left; }
+.tier-table thead th {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--line);
+}
+.tier-table .tier-table-num { text-align: right; font-variant-numeric: tabular-nums; }
+.tier-table td.tier-label {
+  width: 28px;
+  height: auto;
+  display: table-cell;
+  text-align: center;
+  font-size: var(--fs-xs);
+  border-radius: 0;
+}
+.tier-table-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  object-fit: cover;
+  vertical-align: middle;
+  margin-right: 6px;
+  border: 1px solid var(--line);
+}
+.tier-table-name { vertical-align: middle; }
+.tier-table-row { cursor: pointer; }
+.tier-table-row:hover { background: var(--hover); }
+.tier-table-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+body #tier-list-container button.tier-chip {
+  min-width: 0;
+  margin: 0;
+  padding: 6px 10px 6px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  background: var(--card-hi);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+body #tier-list-container button.tier-chip:hover { background: var(--hover); border-color: var(--line-strong); filter: none; }
+body #tier-list-container button.tier-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tier-chip-icon { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 8px; object-fit: cover; border: 1px solid var(--line); }
+.tier-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.tier-chip-winrate { color: var(--ok); font: 600 10px var(--font-mono); }
+.tier-chip-rank { color: var(--off); font: 500 9px var(--font-mono); }
+
+/* ---- Augment Hub / Detail Drawer ---- */
+.augment-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s-3); }
+.augment-grid-status { grid-column: 1 / -1; padding: var(--s-4); color: var(--muted); text-align: center; }
+.augment-grid-status.error { color: var(--danger); }
+body .augment-grid button.aug-card {
+  min-width: 0;
+  margin: 0;
+  padding: var(--s-3);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text);
+  text-align: left;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: none;
+}
+body .augment-grid button.aug-card:hover { background: var(--card-hi); border-color: var(--line-strong); filter: none; }
+.aug-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.aug-card-identity { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.aug-card-iconbox {
+  width: 36px; height: 36px; flex: 0 0 36px;
+  display: grid; place-items: center;
+  background: var(--card-hi); border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.aug-card-icon { width: 30px; height: 30px; border-radius: 5px; object-fit: cover; }
+.aug-card-symbol { color: var(--accent2); font-size: 18px; }
+.aug-card-labels { display: flex; flex-direction: column; min-width: 0; }
+.aug-card-name { overflow: hidden; color: var(--text); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.aug-card-type { color: var(--muted); font-size: 10px; }
+.aug-card-stats { display: flex; gap: 14px; color: var(--muted); font: 500 11px var(--font-mono); }
+.aug-stat.winrate { color: var(--ok); }
+.deep-dive-hero { display: flex; align-items: center; gap: 14px; }
+.deep-dive-iconbox {
+  width: 64px; height: 64px; flex: 0 0 64px;
+  display: grid; place-items: center;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.deep-dive-icon { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; }
+.deep-dive-symbol { color: var(--accent2); font-size: 28px; }
+.deep-dive-labels { min-width: 0; }
+.deep-dive-name { color: var(--text); font-size: 18px; font-weight: 750; }
+.deep-dive-type { color: var(--muted); font-size: 12px; }
+.deep-dive-stats { display: flex; gap: 24px; padding: 12px; background: var(--bg2); border-radius: var(--r-sm); }
+.deep-dive-stat { display: flex; flex-direction: column; }
+.deep-dive-stat-label { color: var(--muted); font-size: 10px; }
+.deep-dive-stat-value { font: 700 16px var(--font-mono); }
+.deep-dive-stat.winrate .deep-dive-stat-value { color: var(--ok); }
+.deep-dive-note { padding: 12px; color: var(--muted); background: var(--bg2); border-radius: var(--r-sm); font-size: 12px; }
+
+@media (max-width: 480px) {
+  .tier-row { grid-template-columns: 34px minmax(0, 1fr); padding: 7px; }
+  .tier-label { width: 32px; height: 32px; font-size: 15px; }
+  .augment-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- Live-Käufe: Control Wards & Tränke ---- */
+.consum-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.consum-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.consum-cell:hover { border-color: var(--off); }
+.consum-icon { width: 40px; height: 40px; border-radius: 7px; border: 1px solid var(--line); flex: 0 0 40px; object-fit: cover; } /* war 34px */
+.consum-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.consum-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.consum-val { display: flex; align-items: baseline; gap: 8px; }
+.consum-count { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.consum-gold { font-size: 12px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { .consum-grid { grid-template-columns: 1fr; } }
+
+/* ---- Sprachauswahl ---- */
+.lang-select {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 11px;
+  cursor: pointer;
+}
+.lang-select:focus { outline: none; border-color: var(--accent); }
+
+/* ---- Loading-Screen Feld-Schalter (Unterpunkte) ---- */
+.ls-fields { margin: 8px 0 0 26px; display: flex; flex-direction: column; gap: 6px; }
+.switch-row.sub { font-size: 13px; }
+.switch-row.sub input[type="checkbox"] { width: 14px; height: 14px; }
+
+/* ---- Theme-Auswahl-Karten (Settings) ---- */
+.theme-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.theme-card {
+  margin: 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition: border-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+}
+.theme-card:hover { filter: none; border-color: var(--off); transform: translateY(-1px); }
+.theme-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.theme-swatch { display: flex; height: 30px; border-radius: var(--r-sm); overflow: hidden; border: 1px solid var(--line); }
+.theme-swatch span { flex: 1; }
+.variant-card-preview,
+.variant-card-geometry {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.variant-card-preview { object-fit: cover; object-position: center; background: var(--bg); }
+.variant-card-geometry { position: relative; background: var(--bg); }
+.variant-card-geometry span { position: absolute; display: block; }
+.variant-card-geometry-hextech {
+  background: radial-gradient(circle at center, rgba(200, 170, 110, 0.22), transparent 42%), var(--bg);
+}
+.variant-card-geometry-hextech::before,
+.variant-card-geometry-hextech::after {
+  content: "";
+  position: absolute;
+  inset: 18% 33%;
+  border: 1px solid #c8aa6e;
+  transform: rotate(45deg);
+}
+.variant-card-geometry-hextech::after { inset: 30% 40%; border-color: var(--accent2); }
+.variant-card-geometry-hextech span:nth-child(1) { inset: 12% 8% auto; height: 1px; background: linear-gradient(90deg, transparent, #c8aa6e, transparent); }
+.variant-card-geometry-hextech span:nth-child(2) { inset: auto 8% 12%; height: 1px; background: linear-gradient(90deg, transparent, #c8aa6e, transparent); }
+.variant-card-geometry-challenger { background: linear-gradient(145deg, #f7f7fa, #c9ccd5); }
+.variant-card-geometry-challenger::before { content: ""; position: absolute; inset: 16%; border: 1px solid rgba(35, 38, 49, 0.35); }
+.variant-card-geometry-challenger span:nth-child(1) { left: 16%; right: 44%; top: 34%; height: 2px; background: #333847; }
+.variant-card-geometry-challenger span:nth-child(2) { left: 16%; right: 26%; top: 50%; height: 1px; background: rgba(51, 56, 71, 0.55); }
+.variant-card-geometry-challenger span:nth-child(3) { right: 16%; top: 28%; width: 18%; aspect-ratio: 1; border: 1px solid #7a8194; border-radius: 50%; }
+.variant-card-geometry-kda { background: linear-gradient(135deg, #251b3d, #111827 55%, #123542); }
+.variant-card-geometry-kda::before { content: ""; position: absolute; inset: -30% 55% -30% 25%; background: linear-gradient(#9a6cff, #ff2d75); transform: skewX(-18deg); opacity: 0.82; }
+.variant-card-geometry-kda span:nth-child(1) { inset: 18% 10% auto 58%; height: 3px; background: #22d3ee; transform: skewX(-22deg); }
+.variant-card-geometry-kda span:nth-child(2) { inset: 38% 18% auto 52%; height: 2px; background: #f9a8d4; transform: skewX(-22deg); }
+.variant-card-geometry-kda span:nth-child(3) { inset: auto 12% 18% 63%; height: 18%; border: 1px solid #9a6cff; transform: skewX(-18deg); }
+.variant-card-geometry-tactical {
+  background-color: #171c20;
+  background-image: linear-gradient(rgba(130, 159, 136, 0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(130, 159, 136, 0.16) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+.variant-card-geometry-tactical::before { content: ""; position: absolute; inset: 14%; border: 1px solid #829f88; clip-path: polygon(0 0, 32% 0, 32% 2px, 68% 2px, 68% 0, 100% 0, 100% 100%, 68% 100%, 68% calc(100% - 2px), 32% calc(100% - 2px), 32% 100%, 0 100%); }
+.variant-card-geometry-tactical span:nth-child(1) { left: 24%; top: 28%; width: 30%; height: 44%; border: 1px solid #a6c4ad; }
+.variant-card-geometry-tactical span:nth-child(2) { right: 22%; top: 28%; width: 14%; aspect-ratio: 1; border: 1px solid var(--accent); transform: rotate(45deg); }
+.variant-card-geometry-tactical span:nth-child(3) { right: 18%; bottom: 22%; width: 26%; height: 2px; background: #829f88; }
+.theme-card-name { font-size: 13px; font-weight: 700; color: var(--text); }
+.theme-card-desc { font-size: 11px; color: var(--muted); line-height: 1.35; }
+@media (max-width: 420px) { .theme-cards { grid-template-columns: 1fr; } }
+
+/* ---- Live: Quellen-Umschaltleiste (Empfehlung ↔ Pro-Build) ---- */
+.live-source { display: flex; gap: 6px; margin-bottom: 10px; }
+.live-src-btn {
+  margin: 0;
+  flex: 1;
+  background: var(--bg2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-weight: 700;
+  font-size: 12px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+.live-src-btn:hover { filter: none; color: var(--text); border-color: var(--off); }
+.live-src-btn.on { background: var(--accent-dim); color: var(--accent2); border-color: var(--accent); }
+
+/* ============ Animationen (global; #anim-toggle → .no-anim killt alles) ===== */
+.no-anim, .no-anim *, .no-anim *::before, .no-anim *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+/* Subtile, zurückhaltende Interaktions-Transitions */
+.tab, .pos-tab, .chip, .item-cell, .theme-card, .live-src-btn,
+.tag-chip, .badge, .chip-fav, button {
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
+}
+button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { transform: translateY(1px); }
+.theme-card:active { transform: scale(0.97); }
+.chip-fav.on { animation: favPop var(--dur-micro) var(--ease-spring); }
+@keyframes favPop { 0% { transform: scale(0.55); } 60% { transform: scale(1.28); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .chip-fav.on { animation: none; opacity: 1; }
+}
+
+/* Panel Entrance Transitions (Interruptible) */
+.tab-panel, .subtab-panel, .pb-detail, .match-detail, .part-detail {
+  transition: opacity var(--dur-state) var(--ease-out), transform var(--dur-state) var(--ease-out), display var(--dur-state) allow-discrete;
+  opacity: 0;
+  transform: translateY(4px);
+}
+.tab-panel.active, .subtab-panel.active, .pb-detail:not([hidden]), .match-detail:not([hidden]), .part-detail:not([hidden]) {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  .tab-panel.active, .subtab-panel.active, .pb-detail:not([hidden]), .match-detail:not([hidden]), .part-detail:not([hidden]) {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-panel, .subtab-panel, .pb-detail, .match-detail, .part-detail {
+    transition: opacity var(--dur-state) var(--ease-out), display var(--dur-state) allow-discrete;
+    transform: none !important;
+  }
+  @starting-style {
+    .tab-panel.active, .subtab-panel.active, .pb-detail:not([hidden]), .match-detail:not([hidden]), .part-detail:not([hidden]) {
+      opacity: 0;
+    }
+  }
+}
+
+/* ============ Drag-&-Drop Layout (Live-Tab Karten) ======================== */
+.reorder-card { transition: box-shadow 0.15s var(--ease-out), transform 0.15s var(--ease-spring); }
+/* Beim Ziehen leicht angehoben + Schatten (dezent). */
+.reorder-card.dragging {
+  transform: scale(1.02);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  border-color: var(--accent);
+  position: relative;
+  z-index: 5;
+  cursor: grabbing;
+}
+/* Grafische Vorschau eines Overlays in den Einstellungen. */
+.overlay-preview {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  margin: 10px 0 2px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+/* ============ Profil: eigenes Feld + Übersicht-Overlay ==================== */
+.header-right { display: flex; align-items: center; gap: 10px; }
+
+/* Die frühere Profil-Leiste (.profile-bar/.profile-chip) ist mit dem
+   Redesign 2026 entfallen — der eigene Account lebt als Beschwörer-Icon im
+   Rail-Profil-Eintrag (.rail-avatar). */
+
+/* Profil ist jetzt ein Tab-Panel in einer .card — die Karte liefert das Chrome
+   (Rahmen, Radius, Padding); hier nur Breite begrenzen und mittig ausrichten.
+   Release 195: 1440px statt 640px. Wichtig ist width:100% — .tab-panel.active
+   ist ein Spalten-Flex-Container, und margin:0 auto allein würde die Karte
+   dort schrumpfen lassen (shrink-to-fit ⇒ Sammlung quetschte sich auf ~2
+   Skin-Karten pro Reihe); mit fester Breite + max-width wird sie voll breit
+   und zentriert nur, wenn das Cap greift. */
+.profile-panel { width: 100%; max-width: 1440px; margin: 0 auto; }
+/* Profil-Hero (Bild 6): Splash-Hintergrund mit dunklem Gradient, darüber
+   Name/Tag/Level lesbar. Ohne Hintergrund → .plain (neutraler Fallback). */
+.profile-hero { position: relative; overflow: hidden; border-radius: var(--r-md); margin: -6px -4px 12px; min-height: 120px; display: flex; align-items: flex-end; }
+.profile-hero.has-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,.15) 55%, var(--bg) 100%); pointer-events: none; }
+.profile-hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s ease; }
+.profile-hero.has-bg .profile-hero-bg { opacity: 1; }
+.profile-hero-content { position: relative; z-index: 1; padding: 14px 14px 12px; width: 100%; }
+.profile-hero.plain { min-height: 0; }
+.profile-hero.plain .profile-hero-content { padding-top: 6px; }
+
+.profile-note { color: var(--muted); font-size: 13px; padding: 10px 2px; }
+
+/* Kopf: großes Icon + Name/Level */
+.profile-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+/* Profil-Anker: kräftiger Akzent-Ring mit Halo (Signatur um Profil-Icons) */
+.profile-head-icon {
+  width: 64px; height: 64px;
+  border-radius: 50%;
+  border: none;
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent), 0 0 0 5px var(--accent-dim);
+  object-fit: cover;
+}
+.profile-head-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.profile-head-name { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.profile-name { font-size: 20px; font-weight: 700; }
+.profile-tag { font-size: 13px; font-weight: 600; color: var(--muted); }
+.profile-head-level { font-size: 12px; color: var(--muted); }
+
+/* Eigener Name als Such-Auslöser: Zeiger + dezente Lupe, Akzent beim Hover */
+.profile-head-name.profile-name-search { cursor: pointer; border-radius: var(--r-sm); }
+.profile-name-search:hover .profile-name { color: var(--accent2); }
+.profile-name-searchicon { font-size: 12px; opacity: 0.5; transition: opacity var(--dur-micro) var(--ease-out); }
+.profile-name-search:hover .profile-name-searchicon,
+.profile-name-search[aria-expanded="true"] .profile-name-searchicon { opacity: 1; }
+
+/* Kompakte Suchleiste direkt unter dem Namen */
+.profile-search { margin: -8px 0 16px; }
+.profile-search-bar { display: flex; gap: 8px; align-items: center; }
+.profile-search-input {
+  flex: 1;
+  min-width: 120px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 9px;
+}
+.profile-search-go { margin-top: 0; padding: 6px 12px; font-size: 12px; flex: 0 0 auto; }
+.profile-search-note { margin-top: 6px; color: var(--muted); font-size: 12px; }
+.profile-recent-accounts { margin-top: 12px; }
+.profile-recent-title { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.profile-recent-list { display: grid; gap: 5px; margin-top: 6px; }
+.profile-recent-account { display: flex; align-items: stretch; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: color-mix(in srgb, var(--card) 88%, transparent); overflow: hidden; }
+.profile-recent-open { display: flex; align-items: center; flex: 1; min-width: 0; gap: 8px; margin: 0; padding: 6px 8px; background: transparent; border: 0; border-radius: 0; color: var(--text); text-align: left; }
+.profile-recent-open:hover { filter: none; background: color-mix(in srgb, var(--accent) 11%, transparent); }
+.profile-recent-icon { width: 26px; height: 26px; border-radius: 50%; flex: 0 0 auto; object-fit: cover; }
+.profile-recent-copy { display: grid; min-width: 0; gap: 1px; }
+.profile-recent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 650; }
+.profile-recent-meta { color: var(--muted); font-size: 10px; }
+.profile-recent-forget { flex: 0 0 auto; width: 30px; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--muted); font-size: 19px; line-height: 1; }
+.profile-recent-forget:hover { filter: none; color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.profile-cache-notice { display: grid; gap: 2px; margin: 0 0 12px; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--accent2) 55%, var(--line)); border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent2) 10%, var(--card)); }
+.profile-cache-notice-title { color: var(--accent2); font-size: 12px; }
+.profile-cache-notice-copy { color: var(--muted); font-size: 11px; }
+
+/* „← Zurück zu meinem Profil" über dem fremden Profil */
+.profile-back { margin-bottom: 12px; }
+.profile-back-btn {
+  margin-top: 0;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--card-hi);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.profile-back-btn:hover { filter: none; color: var(--text); border-color: var(--accent); }
+
+.profile-section { margin-top: 16px; }
+.profile-section-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+/* Rang-Karten: Solo/Duo + Flex nebeneinander */
+.profile-ranks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rank-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.rank-card.unranked { opacity: 0.85; }
+.rank-queue {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.rank-tier { font-size: 16px; font-weight: 700; }
+.rank-tier.muted { color: var(--muted); font-weight: 600; }
+.rank-lp { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rank-record { display: flex; align-items: baseline; gap: 8px; margin-top: 3px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.rank-record .rank-w { color: var(--ok); font-weight: 700; }
+.rank-record .rank-l { color: var(--danger); font-weight: 700; }
+.rank-record .rank-wr { margin-left: auto; color: var(--muted); font-weight: 600; }
+@media (max-width: 460px) { .profile-ranks { grid-template-columns: 1fr; } }
+
+/* Rangverlauf: gemeinsamer, kompakter SVG-Graph unter beiden Rang-Karten. */
+.rank-history {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.rank-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rank-history-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 700;
+}
+.rank-history-range {
+  color: var(--off);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.rank-prevseasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 7px;
+}
+.rank-prevseason { display: flex; align-items: baseline; gap: 6px; font-size: 10px; }
+.rank-prevseason-label { color: var(--muted); }
+.rank-prevseason-val { font-weight: 700; }
+.rank-history-empty { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.rank-chart-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 4px 0 2px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.rank-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.rank-legend-item.empty { opacity: 0.38; }
+.rank-legend-swatch { width: 16px; height: 2px; border-radius: 99px; background: var(--accent2); }
+.rank-legend-item.flex .rank-legend-swatch { background: var(--ok); }
+.rank-chart-wrap { width: 100%; overflow: hidden; }
+.rank-chart { display: block; width: 100%; height: auto; min-height: 150px; overflow: visible; }
+.rank-chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rank-chart-axis-label {
+  fill: var(--off);
+  font: 500 9px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.rank-chart-line {
+  fill: none;
+  stroke: var(--accent2);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.rank-chart-line.flex { stroke: var(--ok); }
+.rank-chart-point circle {
+  fill: var(--bg2);
+  stroke: var(--accent2);
+  stroke-width: 2.25;
+  vector-effect: non-scaling-stroke;
+  transition: r var(--dur-state) var(--ease-out);
+}
+.rank-chart-point.flex circle { stroke: var(--ok); }
+.rank-chart-point:hover circle,
+.rank-chart-point:focus circle { r: 6; fill: var(--card-hi); }
+.rank-chart-point:focus { outline: none; }
+.rank-chart-tooltip { opacity: 0; pointer-events: none; transition: opacity var(--dur-micro) var(--ease-out); }
+.rank-chart-point:hover .rank-chart-tooltip,
+.rank-chart-point:focus .rank-chart-tooltip { opacity: 1; }
+.rank-chart-tooltip rect { fill: var(--card-hi); stroke: var(--line-strong); stroke-width: 1; }
+.rank-chart-tooltip text { fill: var(--text); font: 600 9.5px var(--font-sans); }
+
+/* Mastery-Reihe */
+.profile-mastery { display: flex; gap: 10px; flex-wrap: wrap; }
+.mastery-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 64px;
+}
+.mastery-icon { width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--line); object-fit: cover; } /* war 44px */
+.mastery-level { font-size: 10px; font-weight: 700; color: var(--accent2); }
+.mastery-points { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Match-History */
+.profile-matches { display: flex; flex-direction: column; gap: 4px; }
+/* ── Match-Row v2 (Design-Port) ────────────────────────────────────────
+   War flex mit margin-left:auto-Schubsern; jetzt ein festes Raster, damit
+   Zeilen untereinander fluchten statt je nach Inhalt zu wandern. Die fünf
+   Spalten entsprechen exakt den fünf Kindern aus profile-view.js matchRow:
+   champbox · meta · build · stats · kdabox.
+   Der Build-Block ist BEDINGT (matchRow Z. 493: nur mit Runen/Spells/Items).
+   Ohne feste Zuweisung rutschten stats und kdabox dann je eine Spalte nach
+   links — deshalb sind die beiden rechten Blöcke unten auf ihre Spalte
+   genagelt und Spalte 3 bleibt im Zweifel einfach leer. */
+.match-row {
+  display: grid;
+  grid-template-columns: 56px minmax(88px, 0.9fr) minmax(240px, 1.9fr) 104px 96px;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 64px;
+  padding: 8px 10px;
+  font-size: 14px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+  border-radius: 8px;
+}
+.match-row.win { border-left-color: var(--ok); }
+.match-row.loss { border-left-color: var(--danger); }
+.match-champ { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--line); object-fit: cover; flex: 0 0 56px; } /* war 48px */
+.match-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+/* Queue-Label ist der primäre Anker der Zeile → kräftig + voller Textkontrast */
+.match-queue { font-size: 13px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.match-time { font-size: 11px; color: var(--muted); }
+/* Spalte 5 fest — siehe Begründung an .match-row (bedingter Build-Block). */
+.match-kdabox { display: flex; flex-direction: column; gap: 1px; grid-column: 5; justify-self: end; text-align: right; }
+.match-kda { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.match-kda .kda-k { color: var(--ok); }
+.match-kda .kda-d { color: var(--danger); }
+.match-kda .kda-a { color: var(--accent2); }
+.match-kda .kda-sep { color: var(--off); margin: 0 1px; }
+.match-ratio { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.match-stats { display: flex; flex-direction: column; gap: 1px; min-width: 0; grid-column: 4; align-items: flex-end; text-align: right; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Stat-Werte etwas kräftiger, damit CS/Gold/Dauer nicht in Grau-auf-Grau untergehen */
+.match-stat { font-weight: 600; }
+/* Die schmalen Spaltenvarianten liegen bewusst in profile.css (dort existierte
+   der 760er-Block bereits, gescoped auf .profile-matches) — eine Quelle statt
+   zweier konkurrierender. */
+@media (max-width: 460px) { .match-stats { display: none; } }
+
+/* Champ-Icon mit Level-Plakette. Die Plakette sitzt im Icon, nicht daneben —
+   sie gehört zum Champion, nicht zur Zeile. */
+.match-champbox { position: relative; flex: none; line-height: 0; }
+.match-level {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: var(--r-full);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Zauber + Items in der Match-Zeile. Zwei Zauber übereinander, Items in einer
+   Reihe daneben — dieselbe Anordnung, die der Client selbst verwendet. */
+/* Build-Fokus in Spalte 3: darf umbrechen statt die Zeile zu sprengen. */
+.match-build { display: flex; align-items: center; gap: var(--s-2); min-width: 0; justify-self: start; flex-wrap: wrap; }
+.match-spells { display: flex; flex-direction: column; gap: 3px; }
+.match-spells img { width: 17px; height: 17px; border-radius: 4px; border: 1px solid var(--line); }
+.match-spells .detail-spell { width: 21px; height: 21px; }
+.match-items { display: flex; gap: 3px; min-width: 0; justify-content: flex-start; flex-wrap: wrap; max-width: 216px; }
+.match-items .detail-item { width: 30px; height: 30px; }
+.match-items img {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.match-items img:hover { transform: scale(1.18); border-color: var(--accent); }
+@media (max-width: 720px) { .match-build { display: none; } }
+
+/* Filterleiste über der Historie: Queue-Auswahl, manueller Sync, Statuszeile.
+   Die Statuszeile sagt, woher die Zahlen stammen (lokale DB vs. Live-Client). */
+.profile-history { display: flex; flex-direction: column; gap: var(--s-3); }
+.history-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+  padding: var(--s-2) var(--s-3);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.history-filter-label { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.history-queue {
+  padding: 4px 8px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+}
+.history-queue:focus-visible { outline: none; box-shadow: var(--sh-glow); }
+.history-sync {
+  padding: 4px 12px;
+  background: var(--bg2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.history-sync:hover:not(:disabled) { background: var(--card-hi); border-color: var(--accent); }
+.history-sync:focus-visible { outline: none; box-shadow: var(--sh-glow); }
+.history-sync:disabled { opacity: 0.55; cursor: default; }
+.history-note { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.history-body { display: flex; flex-direction: column; gap: var(--s-3); }
+.history-empty { padding: var(--s-4); text-align: center; color: var(--muted); font-size: var(--fs-sm); }
+
+/* Schadensbalken in der Teilnehmerzeile. Der Balken zeigt den Anteil am
+   höchsten Einzelschaden des Teams, der Wert daneben den Anteil an der
+   Teamsumme. Die eigene Zeile bekommt den Akzentverlauf. */
+.detail-part-dmg { display: flex; flex-direction: column; gap: 2px; flex: 0 0 78px; }
+.dmg-track { height: 5px; background: var(--line-soft); border-radius: var(--r-full); overflow: hidden; }
+.dmg-fill {
+  height: 100%;
+  background: var(--muted);
+  border-radius: var(--r-full);
+  transition: width var(--dur-slow) var(--ease);
+}
+.dmg-fill.me { background: var(--accent-grad); }
+.dmg-value { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 620px) { .detail-part-dmg { display: none; } }
+
+/* Reduzierte Bewegung respektieren: Wachsen der Balken und Icon-Zoom sind
+   Verzierung, kein Informationsträger. */
+@media (prefers-reduced-motion: reduce) {
+  .dmg-fill { transition: none; }
+  .match-items img { transition: none; }
+  .match-items img:hover { transform: none; }
+}
+
+/* Recap-Zeile über der Match-History (op.gg-artig) */
+.profile-recap {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 13px 12px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  flex-wrap: wrap;
+}
+.recap-wl { display: flex; flex-direction: column; gap: 2px; }
+.recap-wr { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.recap-record { display: flex; gap: 8px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.recap-record .rank-w { color: var(--ok); font-weight: 700; }
+.recap-record .rank-l { color: var(--danger); font-weight: 700; }
+.recap-kda {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+.recap-kda-ratio { font-size: 17px; font-weight: 700; color: var(--accent2); font-variant-numeric: tabular-nums; }
+.recap-kda-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+/* Ø CS/min — gleiche Spaltenform wie die KDA-Säule, damit die Kennzahlen eine
+   Reihe bilden statt zwei Gestalten nebeneinander. */
+.recap-cs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+.recap-cs-value { font-size: 17px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.recap-cs-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+@media (max-width: 560px) { .recap-cs { display: none; } }
+.recap-champs { display: flex; gap: 10px; margin-left: auto; }
+.recap-champ { display: flex; align-items: center; gap: 6px; }
+.recap-champ-icon { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); object-fit: cover; }
+.recap-champ-info { display: flex; flex-direction: column; gap: 1px; }
+.recap-champ-games { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.recap-champ-wr { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 460px) {
+  .recap-champs { margin-left: 0; width: 100%; }
+  .recap-kda { padding-left: 0; border-left: none; }
+}
+
+/* Lade-Skelett */
+.profile-skeleton { display: flex; flex-direction: column; gap: 10px; }
+.skel-block { height: 46px; border-radius: var(--r-md); background: var(--card-hi); animation: skelPulse 1.1s var(--ease-in-out) infinite; }
+@keyframes skelPulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) {
+  .skel-block { animation: none; opacity: 0.7; }
+}
+
+/* Rang-Farben (identisch zum Loadscreen-Look) */
+.rank-tier.t-IRON { color: #8e8a83; }
+.rank-tier.t-BRONZE { color: #a8714c; }
+.rank-tier.t-SILVER { color: #aebabc; }
+.rank-tier.t-GOLD { color: #e8c358; }
+.rank-tier.t-PLATINUM { color: #4a9e8f; }
+.rank-tier.t-EMERALD { color: #2bb673; }
+.rank-tier.t-DIAMOND { color: #6c8ce0; }
+.rank-tier.t-MASTER { color: #b04ddb; }
+.rank-tier.t-GRANDMASTER { color: #d8424b; }
+.rank-tier.t-CHALLENGER { color: #f4c874; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Design-Overhaul 2026-07-09 — "Esports-Instrument": dicht, ruhig, präzise.
+   Signatur: 1px-Gradient-Hairline auf Schlüsselkarten + Akzent-Ring an Icons.
+   Ausschließlich Token-Konsum → alle 5 Themes bleiben intakt.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Signatur-Hairline entlang der Oberkante zentraler/aktiver Karten (.card.key) */
+.card.key::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: var(--r-lg, 14px);
+  right: var(--r-lg, 14px);
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: var(--accent-grad);
+  box-shadow: var(--sh-glow, none);
+}
+
+/* Recap-Strip trägt dieselbe Signatur (op.gg-artiger Zusammenfassungs-Anker) */
+.profile-recap::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent-grad);
+}
+
+/* Instrument-Feel: tabellarische Zahlen/Stats in Monospace */
+.row.gold strong, .consum-count, .consum-gold,
+.rank-lp, .rank-record, .recap-kda-ratio, .recap-champ-wr,
+.match-kda, .match-ratio, .match-stat, .pb-kda, .pb-time,
+.draft-wr-pct, .stat, .chip-count {
+  font-family: var(--font-mono);
+}
+
+/* ProBuilds: Accordion-Zustand deutlicher (Kopf-Tint + drehender Caret rechts) */
+.pb-head::after {
+  content: "▾";
+  margin-left: 6px;
+  align-self: center;
+  color: var(--off);
+  font-size: 10px;
+  transition: transform var(--dur-micro) var(--ease-spring);
+}
+.pb-row.open .pb-head { background: var(--accent-dim); }
+.pb-row.open .pb-head::after { transform: rotate(180deg); color: var(--accent2); }
+
+/* Match-Zeilen: ruhiger Hover klärt die Scanbarkeit */
+.match-row { transition: background-color var(--dur-state) var(--ease-out), border-color var(--dur-state) var(--ease-out); }
+.match-row:hover { background: var(--card-hi); }
+
+/* ---- Match-Detail (aufklappbares Accordion, Muster wie .pb-detail) ---- */
+.match-entry { display: flex; flex-direction: column; cursor: pointer; }
+/* Die Zeile ist als Ganzes der Auslöser — Fokusring gehört an den Eintrag,
+   nicht an ein Kind, sonst ist beim Tabben nicht sichtbar was gleich aufgeht. */
+.match-entry:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.match-row.expandable { cursor: pointer; }
+.match-caret {
+  display: inline-block;
+  margin-top: 2px;
+  color: var(--off);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  /* Design schreibt rohe 0.15s ease — hier gewinnt das Repo-Idiom, plus die
+     Farbe wird jetzt mit animiert (vorher sprang sie hart auf --accent2). */
+  transition: transform var(--dur-micro) var(--ease-spring), color var(--dur-micro) var(--ease-out);
+}
+.match-row.open { background: var(--accent-dim); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.match-row.open .match-caret { transform: rotate(180deg); color: var(--accent2); }
+
+.match-detail {
+  padding: 9px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-top: none;
+  border-left: 3px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: grid-template-rows var(--dur-state) var(--ease-out), opacity var(--dur-state) var(--ease-out);
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.match-detail[hidden] { grid-template-rows: 0fr; opacity: 0; overflow: hidden; }
+@starting-style {
+  .match-detail[hidden] { grid-template-rows: 1fr; opacity: 1; }
+  .match-detail:not([hidden]) { grid-template-rows: 0fr; opacity: 0; }
+}
+
+.match-entry.win .match-detail { border-left-color: var(--ok); }
+.match-entry.loss .match-detail { border-left-color: var(--danger); }
+.match-detail-note { color: var(--muted); font-size: 12px; padding: 4px 2px; }
+
+/* Eigene Auswahl: Runen, Zauber, Item-Build */
+.detail-pick { display: flex; flex-direction: column; gap: 7px; }
+.detail-pick-title, .detail-team-name {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 700;
+}
+.detail-pick-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+.detail-group { display: flex; flex-direction: column; gap: 4px; }
+.detail-group-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--off); }
+.detail-icons { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
+.detail-shard-icon { width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--line); object-fit: cover; }
+.detail-shard { font-size: 9px; color: var(--muted); padding: 1px 5px; border: 1px solid var(--line); border-radius: 99px; }
+.detail-rune-tree { width: 22px; height: 22px; border-radius: 50%; }
+.detail-rune { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); }
+.detail-rune.keystone { width: 30px; height: 30px; border: 1px solid var(--accent); }
+.detail-shard { font-size: 9px; color: var(--muted); padding: 1px 5px; border: 1px solid var(--line); border-radius: 99px; }
+.detail-spell { width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--line); }
+.detail-item { width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--line); }
+
+/* Teams-Übersicht: Gruppen mit win/loss-Tint, kompakte Teilnehmerzeilen.
+   Deutlicher Abstand zwischen den beiden Teams (klare Blocktrennung). */
+.detail-teams { display: flex; flex-direction: column; gap: 14px; }
+.detail-team {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+  background: var(--bg2);
+}
+.detail-team.win { border-left-color: var(--ok); }
+.detail-team.loss { border-left-color: var(--danger); }
+/* Kopf als klares Band: aus dem Team-Padding herausgezogen (volle Breite),
+   linker Balken + dezente Tönung in Team-Farbe. color-mix mit Fallback: fällt
+   die Regel weg (alte Engine), greift der Basis-Hintergrund var(--card-hi). */
+.detail-team-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: -6px -6px 6px;
+  padding: 7px 9px;
+  border-radius: 8px 8px 0 0;
+  border-left: 3px solid var(--line);
+  background: var(--card-hi);
+}
+.detail-team.win .detail-team-head {
+  border-left-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, var(--card-hi));
+}
+.detail-team.loss .detail-team-head {
+  border-left-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, var(--card-hi));
+}
+.detail-team-result { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+.detail-team-result.win { color: var(--ok); }
+.detail-team-result.loss { color: var(--danger); }
+/* Teamname deutlich hervorheben (überschreibt die geteilte Label-Regel) */
+.detail-team-name { font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text); }
+
+.detail-part {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 5px;
+  border-radius: 6px;
+}
+.detail-part.me { background: var(--accent-dim); box-shadow: inset 0 0 0 1px var(--accent); }
+.detail-part-champ { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; border: 1px solid var(--line); object-fit: cover; }
+.detail-part-spells { display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
+.detail-part-spells .detail-spell { width: 16px; height: 16px; border-radius: 3px; }
+.detail-part-rune { flex: 0 0 22px; display: flex; }
+.detail-part-rune-icon { width: 22px; height: 22px; border-radius: 50%; }
+.detail-part-id { display: flex; flex-direction: column; gap: 1px; flex: 1 1 84px; min-width: 84px; }
+/* Name + KDA sind die Kern-Infos der Zeile → voller Textkontrast statt Grau */
+.detail-part-name { font-size: 12px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail-part-kda { font-size: 11px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+/* Klickbarer Teilnehmername → Fremdprofil. Optik wie Text, Unterstreichung nur
+   bei Hover/Fokus (kein Button-Chrome, damit die Zeile ruhig bleibt). */
+.detail-part-link {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+}
+.detail-part-link:hover,
+.detail-part-link:focus-visible { color: var(--accent2); text-decoration: underline; }
+.detail-part-stats { display: flex; flex-direction: column; gap: 1px; text-align: right; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+.detail-part-items { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; flex: 1 1 100%; }
+.detail-part-items .detail-item { width: 22px; height: 22px; }
+
+/* ---- Teilnehmer-Detailpanel (Klick auf das Champ-Icon) ---- */
+.detail-part-entry { display: flex; flex-direction: column; }
+/* Champ-Icon als Button: kein Chrome, nur Zeiger + Fokusring; drehender Ring
+   bei geöffnetem Panel als Affordanz. */
+.detail-part-champbtn {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+  border-radius: 50%;
+}
+.detail-part-champbtn[aria-expanded="true"] .detail-part-champ { box-shadow: 0 0 0 2px var(--accent); }
+
+.part-detail {
+  margin: 6px 0 2px 12px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  transition: grid-template-rows var(--dur-state) var(--ease-out), opacity var(--dur-state) var(--ease-out);
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.part-detail[hidden] { grid-template-rows: 0fr; opacity: 0; overflow: hidden; }
+@starting-style {
+  .part-detail[hidden] { grid-template-rows: 1fr; opacity: 1; }
+  .part-detail:not([hidden]) { grid-template-rows: 0fr; opacity: 0; }
+}
+
+.part-detail-dyn { display: flex; flex-direction: column; gap: 9px; }
+
+/* Skill-Order: Kette von Buchstaben-Chips, R farblich abgesetzt */
+.skill-chain { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
+.skill-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 3px;
+  font-size: 10.5px; font-weight: 800;
+  border-radius: 4px;
+  background: var(--card-hi);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.skill-chip.r {
+  background: var(--accent-dim);
+  color: var(--accent2);
+  border-color: var(--accent);
+}
+
+/* Itemverlauf: Minutengruppen, Verkäufe durchgestrichen/halbtransparent */
+.part-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.part-items-min { display: flex; align-items: center; gap: 3px; }
+.part-items-minlabel { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 1px; }
+.item-sold { position: relative; display: inline-flex; opacity: 0.5; }
+.item-sold .detail-item { filter: grayscale(0.6); }
+.item-sold::after {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(to top right, transparent 44%, var(--danger) 45%, var(--danger) 55%, transparent 56%);
+  pointer-events: none;
+}
+
+/* Live-Quelle als ruhiges Segment-Control: aktive Auswahl in Live-Grün.
+   :not(.on)-Scope (0,3,0) hält den inaktiven Toggle flach, auch wenn ein Theme
+   alle Buttons füllt (Bold, (0,2,1)) — mehrdimensionale Farbe statt Lila. */
+.live-source .live-src-btn:not(.on) { background: var(--bg2); color: var(--muted); }
+.live-source .live-src-btn:not(.on):hover { color: var(--text); border-color: var(--off); }
+.live-source .live-src-btn.on {
+  background: var(--rec-fav);
+  color: var(--live-accent);
+  border-color: var(--live-accent);
+}
+
+/* Sichtbare Tastatur-Fokus-Ringe (A11y) — :where() = 0-Spezifität, additiv */
+:where(button, select, input, textarea, .pos-tab, .chip, .tag-chip,
+  .theme-card, .live-src-btn, .more-btn):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- Erststart-Onboarding (Phase 5) ----
+   Vollflächiges Overlay über der App; die Karte scrollt intern, damit auch
+   1080×720 (Untergrenze) alle drei Blöcke ohne Seiten-Scroll zeigt. */
+.onboarding-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(3px);
+}
+.onboarding-card {
+  width: min(560px, 100%);
+  max-height: min(640px, 100%);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--sh-pop);
+}
+.onboarding-title { font-size: 18px; font-weight: 700; margin: 0; }
+.onboarding-block { display: flex; flex-direction: column; gap: 6px; }
+.onboarding-block-title {
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--muted); margin: 0;
+}
+.onboarding-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.onboarding-theme {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--card-hi); cursor: pointer; text-align: left;
+}
+.onboarding-theme.active { border-color: var(--accent); box-shadow: var(--sh-glow); }
+.onboarding-swatch { display: flex; gap: 3px; }
+.onboarding-dot { width: 14px; height: 14px; border-radius: 4px; }
+.onboarding-theme-name { font-size: 11px; font-weight: 600; color: var(--text); }
+.onboarding-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* ---- Pick-Advisor (Phase 4): Top-Vorschläge vor dem eigenen Pick ---- */
+.pick-advisor-list { display: flex; flex-direction: column; gap: 4px; }
+.pick-advisor-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--card-hi);
+  cursor: pointer;
+  min-height: 24px; /* WCAG 2.5.8 Zielgröße wie die Tier-Tabellenzeilen */
+}
+.pick-advisor-row:hover { border-color: var(--accent); background: var(--hover); }
+.pick-advisor-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pick-advisor-name { font-size: 13px; font-weight: 600; min-width: 90px; }
+/* Score-Balken: relativer Vergleich zum besten Vorschlag, Gold = Währung
+   bewusst NICHT — Accent-Gradient wie die App-weiten Fortschrittsflächen. */
+.pick-advisor-bar {
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  overflow: hidden;
+}
+.pick-advisor-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent-grad); }
+.pick-advisor-stat { font: 600 11px/1 var(--font-mono); color: var(--text); white-space: nowrap; }
+.pick-advisor-stat.na { color: var(--off); }
+.pick-advisor-stat.meta { color: var(--accent2-strong); }
+
+/* ---- Draft-Intelligenz (Team-Traits + Lane-Matchups) ---- */
+/* Heuristik-Badge: kennzeichnet die ganze Sektion als grobe Schätzung */
+.draft-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--warn);
+  border: 1px solid rgba(245, 196, 81, 0.4);
+  border-radius: 99px;
+  padding: 2px 8px;
+}
+.draft-unknown { font-size: 11px; color: var(--muted); }
+
+/* ---- Draft-Board (#live-draft): EINE Champ-Select-Fläche im Live-Tab ----
+   Blöcke stapeln sich in Lesereihenfolge (je eine Entscheidung pro Blick);
+   jeder Block ist eine flache Zeile, damit Runen/Skills des Live-Boards bei
+   1080×720 nicht unter die Falz rutschen. Zustände über die semantischen
+   Token (--ok/--danger/--muted), nie Rohfarben. */
+.draft-board { display: flex; flex-direction: column; gap: var(--s-3); }
+.draft-board > .live-card-title-row { margin-bottom: 0; order: -2; }
+/* Vor dem eigenen Pick ist die Gegner-Leiste Kontext für die Pick-Entscheidung
+   und rutscht deshalb VOR den Pick-Advisor; nach dem Pick folgt sie der Lane. */
+.draft-board:has(> #sec-pick-advisor:not([hidden])) > #draft-enemies-wrap { order: -1; }
+.draft-block { display: flex; flex-direction: column; gap: 6px; }
+.draft-block > .rec-sub, .draft-block-head > .rec-sub { margin: 0; }
+.draft-block-head { display: flex; align-items: center; gap: 8px; }
+.draft-block .settings-hint { margin-bottom: 0; }
+/* Zweitrangige Analyse nebeneinander; fehlt eine Seite, nimmt die andere
+   die volle Breite (der Renderer versteckt leere Seiten per hidden). */
+.draft-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: start;
+}
+.draft-columns:has(> [hidden]) { grid-template-columns: minmax(0, 1fr); }
+.draft-column { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+
+/* Lane-Zeile: eigener Pick VS Lane-Gegner (Solo) bzw. Bot-Duo */
+.draft-lane {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+}
+.draft-lane-side { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.draft-lane-side.opp { padding-left: 14px; border-left: 1px solid var(--line); }
+.draft-lane-icon { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); flex: 0 0 auto; }
+.draft-lane-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.draft-lane-name { font-size: 14px; line-height: 1.2; white-space: nowrap; }
+.draft-lane-role { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.draft-lane-vs { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.draft-verdict { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+/* Winrate-Zelle (Lane-Zeile + Gegner-Leiste): Prozent + Spiele, „–" ohne Daten */
+.draft-wr { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.1; }
+.draft-wr-pct { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.draft-wr.good .draft-wr-pct { color: var(--ok); }
+.draft-wr.bad .draft-wr-pct { color: var(--danger); }
+.draft-wr.na .draft-wr-pct { color: var(--muted); }
+.draft-wr-games { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+/* Gegner-Leiste: alle bekannten Picks als Chips; Lane-Gegner markiert */
+.draft-enemies { display: flex; flex-wrap: wrap; gap: 6px; }
+.draft-enemy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 99px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+}
+.draft-enemy.is-lane { border-color: var(--accent); }
+.draft-enemy-icon { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); }
+.draft-enemy-name { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.draft-enemy .draft-wr { align-items: flex-start; }
+.draft-enemy .draft-wr-pct { font-size: 12px; }
+
+/* Trait-Vergleich: „2 Engage 1" je Trait, die größere Seite hervorgehoben */
+.draft-trait-compare { display: flex; flex-wrap: wrap; gap: 6px; }
+.draft-trait-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+}
+.draft-trait-name { color: var(--text); }
+.draft-trait-n { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 1ch; text-align: center; }
+.draft-trait-n.ally.edge { color: var(--ok); }
+.draft-trait-n.enemy.edge { color: var(--danger); }
+
+/* Lobby-Scout: Mitspieler-Zeilen (Rang · WR, Top-Mastery) */
+.scout-list { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Verdikt-Chip: grün (Vorteil) / neutral / rot (Nachteil) */
+.verdict-chip {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-radius: 99px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.verdict-chip.verdict-favored { color: var(--ok); border: 1px solid rgba(63, 207, 142, 0.4); background: rgba(63, 207, 142, 0.1); }
+.verdict-chip.verdict-even { color: var(--muted); border: 1px solid var(--line); background: var(--card-hi); }
+.verdict-chip.verdict-unfavored { color: var(--danger); border: 1px solid rgba(240, 109, 109, 0.4); background: rgba(240, 109, 109, 0.1); }
+
+/* Early-/Late-Indikatoren (in .draft-verdict neben dem Verdikt-Chip) */
+.draft-phase { font-size: 10px; font-weight: 600; white-space: nowrap; }
+.draft-phase.up { color: var(--ok); }
+.draft-phase.down { color: var(--danger); }
+
+/* Level-für-Level Lane-Plan: kompakte 18-Level-Timeline. Vorteilsfarben aus
+   denselben Tokens wie die Verdikt-Chips; Spikes mit Rahmen/Glow abgesetzt. */
+.draft-plan-row {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.draft-plan-cell {
+  flex: 0 0 auto;
+  min-width: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 2px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--card-hi);
+}
+.draft-plan-cell.verdict-favored { color: var(--ok); border-color: rgba(63, 207, 142, 0.4); background: rgba(63, 207, 142, 0.1); }
+.draft-plan-cell.verdict-even { color: var(--muted); border-color: var(--line); background: var(--card-hi); }
+.draft-plan-cell.verdict-unfavored { color: var(--danger); border-color: rgba(240, 109, 109, 0.4); background: rgba(240, 109, 109, 0.1); }
+.draft-plan-cell.spike {
+  border-width: 2px;
+  border-color: #f0c674; /* Gold: hebt Spikes von den Grün/Rot-Vorteilsfarben ab */
+  box-shadow: 0 0 6px rgba(240, 198, 116, 0.5);
+}
+.draft-plan-lvl { font-size: 11px; font-weight: 700; line-height: 1; }
+
+/* Trinket-Empfehlung + Ward-Tipps (Tipps als Chips in einer Zeile) */
+.draft-trinket-advice {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+}
+.draft-trinket-name { font-size: 12px; font-weight: 700; color: var(--text); }
+.draft-trinket-reason { font-size: 11px; color: var(--muted); }
+.draft-ward-tips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.draft-ward-tip {
+  font-size: 11px;
+  color: var(--text);
+  padding: 3px 8px 3px 18px;
+  position: relative;
+  border-radius: 6px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+}
+.draft-ward-tip::before {
+  content: "•";
+  position: absolute;
+  left: 8px;
+  color: var(--muted);
+}
+
+/* Game Prediction: zwei Phasen-Chips + Tipp-Zeile */
+.draft-pred { display: flex; flex-direction: column; gap: 4px; }
+.draft-pred-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.draft-pred-tip { font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+/* Lobby-Scout-Zeile: Champion-Icon + Name + Rang·WR (+ Top-Mastery) */
+.scout-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 99px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.scout-icon { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); }
+.scout-name { white-space: nowrap; }
+.scout-stat { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scout-stat.muted { color: var(--muted); }
+.scout-mastery { font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+/* ============ Konzept-Views (Tier Lists / Mayhem Hub / Quick Compare) ======
+   Diese Ansichten waren komplett inline gestylt; die Deklarationen sind hier 1:1
+   übernommen, damit sich am Rendering nichts ändert. Bewusst am Dateiende: nur
+   so schlägt .search-box-grow das margin-bottom der früher deklarierten
+   .search-box (gleiche Spezifität, spätere Regel gewinnt). */
+.view-toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.search-box-grow { flex: 1; min-width: 200px; margin: 0; }
+.view-search-input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 8px;
+  padding: 9px 11px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.view-search-input::placeholder { color: var(--off); }
+
+
+
+/* Dashboard-Demo-Widgets (Deine Meta / Patch-Impact) */
+.widget-stat-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.meta-row { display: flex; justify-content: space-between; }
+.patch-row { display: flex; align-items: center; gap: 8px; }
+
+/* ---- Loading Screen ---- */
+.app-loading-screen {
+  position: fixed;
+  top: 34px; /* Unterhalb der Titlebar */
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 399; /* Titlebar ist 400 */
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.5s;
+}
+
+.app-loading-screen.fade-out {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  display: none;
+}
+
+.app-loading-screen .loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  transform: translateY(-20px);
+}
+
+.app-loading-screen .loading-logo {
+  width: 64px;
+  height: 64px;
+  display: block;
+  image-rendering: pixelated;
+  line-height: 1;
+  animation: loading-pulse-glow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  filter: drop-shadow(0 0 16px rgba(220, 163, 77, 0.4));
+}
+
+.app-loading-screen .loading-text {
+  font-size: 14px;
+  color: var(--text-muted, var(--fg-muted, #9ca3af));
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  animation: loading-fade-pulse 2s ease-in-out infinite;
+}
+
+@keyframes loading-pulse-glow {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: drop-shadow(0 0 16px rgba(220, 163, 77, 0.4));
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(0.95);
+    filter: drop-shadow(0 0 4px rgba(220, 163, 77, 0.1));
+  }
+}
+
+@keyframes loading-fade-pulse {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-loading-screen .loading-logo,
+  .app-loading-screen .loading-text {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* ============ FULLSCREEN WARNING MODAL ============ */
+.modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(8px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 9999;
+}
+.modal-backdrop[hidden] {
+  display: none !important;
+}
+.modal-content {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--s-5);
+  max-width: 480px;
+  width: 90%;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  animation: modal-fade-in 0.2s ease-out;
+}
+@keyframes modal-fade-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+.modal-header {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}
+.modal-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+.modal-header h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.25rem;
+}
+.modal-body {
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: var(--s-5);
+}
+.modal-body p {
+  margin: 0 0 var(--s-3) 0;
+}
+.modal-body p:last-child {
+  margin-bottom: 0;
+}
+.modal-highlight {
+  background-color: rgba(255, 255, 255, 0.05);
+  padding: var(--s-3);
+  border-radius: var(--radius-md);
+  border-left: 3px solid var(--primary);
+  color: var(--text);
+}
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Auto-Import-Button: bewusst gestaltet (kein unfertiger Zustand) — Sync-Icon
+   + Label, tokenbasiert statt harter rgba-Gold-Werte. */
+.import-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--card-hi); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out); }
+.import-btn svg { width: 14px; height: 14px; color: var(--accent2); }
+.import-btn:hover { background: var(--hover); border-color: var(--line-strong); }
+
+/* Performance Chart */
+.profile-chart-wrap { width: 100%; height: 130px; position: relative; margin-bottom: 16px; padding: 0 8px; }
+
+/* Champion Overview Inner Tabs */
+.champion-inner-tabs { display: flex; gap: 8px; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.champion-inner-tabs .inner-tab { background: transparent; border: none; color: var(--text-secondary); cursor: pointer; padding: 8px 16px; font-weight: 600; border-radius: 4px; transition: color 0.2s, background 0.2s; }
+.champion-inner-tabs .inner-tab:hover { color: var(--text); background: var(--bg-hover); }
+.champion-inner-tabs .inner-tab.active { color: var(--accent); background: var(--bg-active); }
+
+/* ============ COMPARE TAB (#tab-champion) ============ */
+
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* Skip links - visible on focus for keyboard navigation */
+.skip-link:focus {
+  position: fixed !important;
+  top: 8px !important;
+  left: 8px !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 12px 16px !important;
+  margin: 0 !important;
+  clip: auto !important;
+  overflow: visible !important;
+  background: var(--accent) !important;
+  color: var(--bg) !important;
+  border: 2px solid var(--bg) !important;
+  border-radius: var(--r-md) !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+  z-index: 10000 !important;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3) !important;
+}
+
+/* Tier-Listen: horizontale Icon-Button-Reihen (Map/Role) statt Dropdowns. */
+.seg-icon-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.seg-icon-row[aria-disabled="true"] { opacity: 0.55; }
+.seg-icon-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 56px;
+  padding: 6px 8px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  /* --muted auf --bg-3 (card-hi + 12 % text) flacht der CI-Runner auf #383842
+     = 4.49:1 für das 11-px-Label (lokal grün, Lauf 33563843869 rot) — wie bei
+     .pos-tab.active. Leichte Mischung Richtung --text hebt es auf ~5.3:1 und
+     bleibt theme-fähig (Minimal mischt Richtung dunkel). */
+  color: color-mix(in srgb, var(--text-secondary) 80%, var(--text) 20%);
+  cursor: pointer;
+  font: inherit;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.seg-icon-btn:hover { color: var(--text); background: var(--bg-hover); }
+.seg-icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.seg-icon-btn[aria-checked="true"] {
+  /* --accent auf --bg-active/--accent-dim: 4.27:1 nach Flatten. Mischung
+     Richtung --text bleibt theme-fähig und liegt default bei ~6.9:1. */
+  color: color-mix(in srgb, var(--accent) 60%, var(--text) 40%);
+  border-color: var(--accent);
+  background: var(--bg-active);
+}
+.seg-icon-btn .seg-icon {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+}
+.seg-icon-btn .seg-icon img {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  display: block;
+  object-fit: cover;
+}
+.seg-icon-btn .seg-label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.seg-icon-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+
+/* Mayhem: Champion-bezogene Augment-Ansicht */
+.mayhem-champ-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.mayhem-champ-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-card);
+}
+.mayhem-champ-summary img {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  display: block;
+}
+.mayhem-scope-note {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+/* Champion Trends: eigener Unterpunkt im bestehenden Champions-Tab. Die
+   Komponenten bleiben schmal und vertikal, damit die feste Portrait-Fläche
+   lesbare Achsen und Touch-Ziele behält. */
+/* Verdichtet (Design-Port): war min-height 32 + 8px Nav-Padding = ~41px. */
+.champion-inner-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: 0 0 6px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+.champion-inner-tabs .inner-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  /* ABWEICHUNG vom Design (28px): 32px ist hier ein bewusstes Touch-Ziel und
+     von trends.test.mjs abgesichert. A11y schlägt Verdichtung — die Höhe
+     spart das Design ohnehin schon über das Padding. */
+  min-height: 32px;
+  height: 32px;
+  padding: 0 10px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.champion-inner-tabs .inner-tab:hover { color: var(--text); background: var(--hover); }
+.champion-inner-tabs .inner-tab.active {
+  color: var(--accent2-strong);
+  background: var(--accent-dim);
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+}
+.champion-inner-tabs .inner-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.champion-trends { min-width: 0; }
+.trends-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0 12px;
+}
+.trends-champion { display: flex; align-items: center; min-width: 0; gap: 10px; }
+.trends-champion-icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  object-fit: cover;
+}
+.trends-champion-copy { min-width: 0; }
+.trends-title { color: var(--text); font-size: 16px; line-height: 1.2; }
+.trends-context { color: var(--muted); font-size: 11px; margin-top: 3px; }
+.trends-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 10px; }
+.trends-summary-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--card) 92%, var(--accent-dim)), var(--card));
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.trends-summary-label { color: var(--muted); font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }
+.trends-summary-value { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trends-summary-arrow { margin-left: 4px; font-size: 9px; vertical-align: 2px; }
+.trends-summary-arrow.up { color: var(--ok); }
+.trends-summary-arrow.down { color: var(--danger); }
+.trends-summary-arrow.neutral { color: var(--muted); }
+.trend-chart-card {
+  margin: 9px 0;
+  padding: 11px 10px 8px;
+  overflow: hidden;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.trend-chart-heading { display: flex; align-items: start; justify-content: space-between; gap: 10px; min-height: 28px; }
+.trend-chart-title { color: var(--text); font-size: 12px; line-height: 1.35; }
+.trend-chart-current { display: flex; align-items: baseline; flex: 0 0 auto; gap: 4px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.trend-rank { font-size: 12px; }
+.trend-rank.good { color: var(--ok); }
+.trend-rank.neutral { color: var(--accent2); }
+.trend-rank.bad { color: var(--danger); }
+.trend-current-rate { color: var(--text); font-size: 12px; margin-left: 5px; }
+.trend-canvas-wrap { position: relative; height: 205px; width: 100%; }
+.trends-state {
+  display: flex;
+  flex-direction: column;
+  min-height: 140px;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--bg2);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-md);
+}
+.trends-state.error { color: var(--danger); border-style: solid; }
+.trends-state-title { max-width: 360px; font-size: 12px; line-height: 1.5; }
+.trends-retry { min-width: 96px; min-height: 32px; margin-top: 10px; }
+@media (max-width: 420px) {
+  .trends-header { align-items: flex-start; }
+  .trends-header > .tag { margin-top: 3px; }
+  .trends-summary-grid { grid-template-columns: 1fr; }
+  .trend-chart-heading { flex-direction: column; gap: 3px; }
+}
+
+/* ── State-Cards (Foundation) ────────────────────────────────────────────
+   EIN Muster für Lade-/Leer-/Fehler-/Nicht-verfügbar-Zustände statt stiller
+   [hidden]-Blöcke. Erzeugt über stateCard() in dom.js; Struktur:
+   Status-Label (mit Punkt) + Erklärung + optionale Aktion. Reserviert Höhe,
+   damit Layout beim Eintreffen echter Daten nicht springt. */
+.state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 96px;
+  padding: 14px 16px;
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg2);
+  color: var(--muted);
+}
+.state-card-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 var(--fs-sm)/1.2 var(--font-sans);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.state-card-label::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--state-disabled);
+  flex: 0 0 auto;
+}
+.state-card-body { max-width: 340px; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.state-card .mini { margin-top: 4px; }
+.state-card--loading .state-card-label::before {
+  background: var(--accent);
+  animation: statePulse 1.2s var(--ease-in-out) infinite;
+}
+.state-card--error { border-color: color-mix(in srgb, var(--state-danger) 35%, var(--line)); }
+.state-card--error .state-card-label::before { background: var(--state-danger); }
+.state-card--needs-context .state-card-label::before { background: var(--state-warning); }
+.state-card--nodata .state-card-label::before,
+.state-card--unavailable .state-card-label::before { background: var(--state-disabled); }
+@keyframes statePulse { 50% { opacity: 0.35; } }
+
+/* State-Chips: kleine Inline-Badges für Herkunft/Frische einer Information
+   (heuristisch, Cache-Stand, live, ok/warn/danger). Ein Muster für alle Tabs. */
+.state-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: var(--r-full);
+  font: 600 10px/1.6 var(--font-sans);
+  border: 1px solid;
+  white-space: nowrap;
+}
+.state-chip--heuristic {
+  color: var(--state-heuristic);
+  border-color: color-mix(in srgb, var(--state-heuristic) 45%, transparent);
+  background: color-mix(in srgb, var(--state-heuristic) 12%, transparent);
+}
+.state-chip--stale {
+  color: var(--state-stale);
+  border-color: color-mix(in srgb, var(--state-stale) 45%, transparent);
+  background: color-mix(in srgb, var(--state-stale) 12%, transparent);
+}
+.state-chip--live {
+  color: var(--state-live);
+  border-color: color-mix(in srgb, var(--state-live) 45%, transparent);
+  background: color-mix(in srgb, var(--state-live) 12%, transparent);
+}
+.state-chip--ok {
+  color: var(--state-success);
+  border-color: color-mix(in srgb, var(--state-success) 45%, transparent);
+  background: color-mix(in srgb, var(--state-success) 12%, transparent);
+}
+.state-chip--warn {
+  color: var(--state-warning);
+  border-color: color-mix(in srgb, var(--state-warning) 45%, transparent);
+  background: color-mix(in srgb, var(--state-warning) 12%, transparent);
+}
+.state-chip--danger {
+  color: var(--state-danger);
+  border-color: color-mix(in srgb, var(--state-danger) 45%, transparent);
+  background: color-mix(in srgb, var(--state-danger) 12%, transparent);
+}
+
+/* ── Kontroll-Normalisierung (Foundation) ──
+   Mindest-Trefferfläche für kompakte Bedienelemente (WCAG 2.5.8 ≥24px).
+   Bewusst NUR min-height — Breite/Typo bleiben je Komponente. */
+button.mini,
+.tag-chip,
+.pos-tab,
+.history-sync {
+  min-height: 24px;
+}
+
+/* ── Aktionsleiste über der Empfehlung (Champions-Tab) ──
+   Sticky unter den Inner-Tabs nicht nötig (Fenster ist schmal/hoch) — eine
+   ruhige Zeile: Evidenz links (Provider · Patch · Lane), Aktionen rechts. */
+.rec-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 2px 0 10px;
+  padding: 8px 10px;
+  background: var(--bg2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-md);
+}
+.rec-action-meta {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rec-action-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rec-action-btns .mini { margin: 0; }
+.rec-action-row .adopt-primary { margin: 0; }
+/* Verdichtet (Design-Port): die Aktionsleiste soll nicht höher bauen als die
+   Tab-Leisten darüber, sonst wirkt der Kopfbereich wieder dreistöckig.
+   min-height 24px ist KEIN Design-Wert, sondern die Untergrenze aus
+   WCAG 2.5.8 (Zielgröße). Ohne sie maß .adopt-primary — die Primäraktion
+   der Zeile — nur 19px Höhe; .mini kam über seine Basisregeln gerade auf 24.
+   Gemessen am gerenderten Zustand, nicht geschätzt. */
+.rec-action-row .mini,
+.rec-action-row .adopt-primary,
+.rec-champion-actions .mini,
+.rec-champion-actions .adopt-primary,
+.loadout-split .adopt-primary {
+  padding: 3px 9px;
+  font-size: 11px;
+  line-height: 1.2;
+  min-height: 24px;
+}
+/* Heuristik-Badges (Draft-Intel) auf das semantische Zustands-Vokabular
+   ziehen — gleiche Optik wie .state-chip--heuristic, Markup bleibt. */
+.draft-badge {
+  /* --state-heuristic aliasiert --accent2; 9.5px auf 12%-Tönung fällt
+     unter 4.5:1 sobald Axe die Fläche flachrechnet. */
+  color: var(--accent2-strong);
+  border-color: color-mix(in srgb, var(--state-heuristic) 45%, transparent);
+  background: color-mix(in srgb, var(--state-heuristic) 12%, transparent);
+}
+
+/* ── Dashboard-Toast (Layout-Änderungen, mit Undo) ── */
+.dashboard-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 420px);
+  padding: 8px 14px;
+  background: var(--card-hi);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-pop);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.dashboard-toast .mini { margin: 0; flex: 0 0 auto; }
+.dashboard-toast-msg { min-width: 0; }
+
+/* State-Cards in Grid-Layouts (Mayhem-Hub) spannen die volle Breite. */
+.augment-grid > .state-card { grid-column: 1 / -1; }
+
+/* ── Profil-Recap: Klartextzeile + klickbare Champion-Kacheln ── */
+.recap-summary {
+  margin: 2px 0 8px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+/* .recap-champ war ein <div>; als <button> braucht es Resets gegen die
+   globalen Button-Regeln (Akzentfläche, margin-top). */
+button.recap-champ {
+  margin: 0;
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+button.recap-champ:hover { border-color: var(--accent); background: var(--card-hi); filter: none; }
+/* Cache-Hinweis (Profil-Snapshot) spricht das Stale-Vokabular. */
+.profile-cache-notice {
+  border-left: 3px solid var(--state-stale);
+  color: var(--state-stale);
+}
+
+/* ── Overlay-Preflight (Settings) + Live-Status-Pill ── */
+.overlay-preflight {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  background: var(--bg2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-md);
+}
+.preflight-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.preflight-text { font-size: var(--fs-sm); color: var(--text); min-width: 0; }
+
+/* ── Ability-Tokens (Build-Detail-Redesign) ───────────────────────────────
+   Farbcodierung pro Fähigkeit (Q/W/E/R) für die Fallback-Lettern der
+   Skill-Prioritätskette. Eigene Sektion, damit die bestehende Kompakt-
+   Ansicht (runeTrees nicht auflösbar) unangetastet bleibt. */
+
+/* Ability-Akzentfarben als Token (Handoff „Missing tokens": Q/W/E/R-Tints des
+   Skill-Grids). Bewusst Rohfarben: sie tragen Ability-Bedeutung, nicht
+   Theme-Stimmung, und bleiben deshalb in JEDEM Theme identisch. */
+:root {
+  --ability-q: #4aa3f0; /* Q → Blau    */
+  --ability-w: #f0954a; /* W → Orange  */
+  --ability-e: #57c98a; /* E → Grün    */
+  --ability-r: #e8434b; /* R → Rot     */
+
+  /* Skill-Farben der Max-Order-Raster. Bewusst Rohfarben statt Theme-Tokens:
+     sie tragen Ability-Bedeutung (Q/W/E/R), nicht Theme-Stimmung, und müssen
+     deshalb in JEDEM Theme identisch bleiben.
+     Standen bis zum Design-Port im .rec-skillorder-Scope — profile.css
+     (.md-skill-cell.on.sk-*, .loadout-skill) liegt außerhalb davon, weshalb
+     das Skill-Grid im Match-Detail ungefärbt blieb. Jetzt global. */
+  --sk-q: #ff8a5c; /* Q: feuriges Orange (primärer Max-Skill) */
+  --sk-w: #53d8fb; /* W: helles Cyan                          */
+  --sk-e: #6f9bff; /* E: kühles Blau                          */
+  --sk-r: #ffd166; /* R: Gold (Ultimate)                      */
+}
+
+/* Rune-Page: Board-Spalten dürfen auf schmalen Fenstern (Live-Tab, min 360px)
+   kompakt umbrechen statt zu quetschen. */
+.rune-page { flex-wrap: wrap; align-items: flex-start; }
+
+/* Die alten unscoped .rune-board/.rune-slot/.rune-shards-Regeln sind in den
+   gescopeten Blitz-Block oben („Runen-Board im Blitz.gg-Stil") gewandert —
+   die Basisregeln .rune-row/.rune-tree/.rune-icon/.shard bleiben bewusst
+   bestehen (ProBuild-Detail + Match-Details nutzen sie weiter). */
+
+/* Skill-Kopf: Ability-Icon statt Buchstabe (op.gg-Stil) */
+.skill-ab {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  object-fit: cover;
+}

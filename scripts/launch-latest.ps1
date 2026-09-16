@@ -1,0 +1,195 @@
+# LoL Companion — Live-Build-Ordner + Launcher.
+# Fester Pfad der immer-aktuellen Exe:
+#   <repo>\%OUT%\lol-companion.exe
+# plus WebView2Loader.dll (Pflicht-Sibling) und %OUT%\LoL Companion (latest).lnk
+#
+# Shippable Exe: npx tauri build --no-bundle  (NICHT cargo build --release —
+# das behält cfg(dev) und lädt http://127.0.0.1:5173).
+#
+# -Sync              kopiert die neueste gefundene Exe in den Live-Ordner
+#                    (Build-Nummer, Versionierte Kopie, DLL, Shortcut)
+# -RecreateShortcut  legt die .lnk auf die Live-Exe (stabiler Pfad)
+# -ResolveOnly       zeigt Quelle + Live-Pfad, startet nichts
+# ohne Flags         -Sync, dann Live-Exe starten
+param(
+    [switch]$Sync,
+    [switch]$RecreateShortcut,
+    [switch]$ResolveOnly
+)
+
+$ErrorActionPreference = "Stop"
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$outDir = Join-Path $repoRoot "%OUT%"
+$liveExe = Join-Path $outDir "lol-companion.exe"
+$liveDll = Join-Path $outDir "WebView2Loader.dll"
+$lnkPath = Join-Path $outDir "LoL Companion (latest).lnk"
+
+function Get-SearchRoots {
+    @(
+        (Join-Path $repoRoot "src-tauri\target\release"),
+        (Join-Path $repoRoot "src-tauri\target\x86_64-pc-windows-msvc\release"),
+        (Join-Path $repoRoot "src-tauri\target\x86_64-pc-windows-gnu\release"),
+        $outDir
+    ) | Where-Object { Test-Path $_ -PathType Container }
+}
+
+function Find-AllCompanionExes {
+    Get-SearchRoots | ForEach-Object {
+        Get-ChildItem -Path $_ -Filter "lol-companion*.exe" -Recurse -File -ErrorAction SilentlyContinue
+    }
+}
+
+function Find-NewestSource {
+    # Live-Kopie selbst nie als Quelle — sonst rotiert der Sync sich selbst.
+    Find-AllCompanionExes |
+        Where-Object { $_.FullName -ne $liveExe } |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+}
+
+function Get-NextBuildNumber {
+    $nums = @()
+    if (Test-Path $outDir) {
+        Get-ChildItem -Path $outDir -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            if ($_.Name -match '^build-(\d+)$') { $nums += [int]$Matches[1] }
+        }
+    }
+    Find-AllCompanionExes | ForEach-Object {
+        if ($_.Name -match 'build\.(\d+)\.exe$') { $nums += [int]$Matches[1] }
+    }
+    if ($nums.Count -eq 0) { return 1 }
+    return (($nums | Measure-Object -Maximum).Maximum + 1)
+}
+
+function Get-BuildNumberFromName([string]$name) {
+    if ($name -match 'build\.(\d+)\.exe$') { return [int]$Matches[1] }
+    return $null
+}
+
+function Copy-LockedSafe([string]$from, [string]$to) {
+    $dir = Split-Path $to -Parent
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+    $tmp = "$to.new"
+    Copy-Item -LiteralPath $from -Destination $tmp -Force
+    try {
+        Move-Item -LiteralPath $tmp -Destination $to -Force
+    } catch {
+        Write-Warning "Konnte '$to' nicht ersetzen (Datei gesperrt?). Neue Datei liegt unter '$tmp'."
+        throw
+    }
+}
+
+function Write-LiveShortcut {
+    if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
+    if (-not (Test-Path $liveExe)) {
+        throw "Live-Exe fehlt: $liveExe — zuerst -Sync ausfuehren."
+    }
+    $WshShell = New-Object -ComObject WScript.Shell
+    $Shortcut = $WshShell.CreateShortcut($lnkPath)
+    $Shortcut.TargetPath = $liveExe
+    $Shortcut.WorkingDirectory = $outDir
+    $Shortcut.IconLocation = "$liveExe,0"
+    $Shortcut.Description = "LoL Companion — immer die neueste Exe aus dem Live-Ordner %OUT%"
+    $Shortcut.Save()
+    Write-Host "Shortcut: $lnkPath -> $liveExe"
+}
+
+function Sync-LiveBuild {
+    $src = Find-NewestSource
+    if (-not $src) {
+        throw "Keine LoL Companion Exe gefunden. Zuerst bauen: cargo build --release"
+    }
+    if ((Test-Path $liveExe) -and $src.LastWriteTime -le (Get-Item -LiteralPath $liveExe).LastWriteTime) {
+        Write-Host "Live-Exe ist bereits aktuell: $liveExe"
+        Write-Host "mtime : $((Get-Item -LiteralPath $liveExe).LastWriteTime)"
+        Write-LiveShortcut
+        return
+    }
+
+
+    $version = "0.2.0"
+    $tauriConf = Join-Path $repoRoot "src-tauri\tauri.conf.json"
+    if (Test-Path $tauriConf) {
+        $m = Select-String -Path $tauriConf -Pattern '"version"\s*:\s*"([^"]+)"' | Select-Object -First 1
+        if ($m) { $version = $m.Matches[0].Groups[1].Value }
+    }
+
+    $buildNr = Get-BuildNumberFromName $src.Name
+    if (-not $buildNr) {
+        $parent = Split-Path $src.DirectoryName -Leaf
+        if ($parent -match '^build-(\d+)$') {
+            $buildNr = [int]$Matches[1]
+        } else {
+            $buildNr = Get-NextBuildNumber
+        }
+    }
+
+    if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
+
+    $buildDir = Join-Path $outDir "build-$buildNr"
+    $versioned = Join-Path $src.DirectoryName "lol-companion-v$version-build.$buildNr.exe"
+
+    Write-Host "Quelle: $($src.FullName)"
+    Write-Host "mtime : $($src.LastWriteTime)"
+    Write-Host "Build : $buildNr  Version: $version"
+
+    Copy-LockedSafe $src.FullName $liveExe
+    Copy-LockedSafe $src.FullName (Join-Path $buildDir "lol-companion.exe")
+    if ($src.FullName -ne $versioned -and $src.Name -eq "lol-companion.exe") {
+        Copy-Item -LiteralPath $src.FullName -Destination $versioned -Force
+    }
+
+    $dllSrc = Join-Path $src.DirectoryName "WebView2Loader.dll"
+    if (-not (Test-Path $dllSrc)) {
+        $dllSrc = Join-Path $repoRoot "src-tauri\target\release\WebView2Loader.dll"
+    }
+    if (Test-Path $dllSrc) {
+        Copy-Item -LiteralPath $dllSrc -Destination $liveDll -Force
+        Copy-Item -LiteralPath $dllSrc -Destination (Join-Path $buildDir "WebView2Loader.dll") -Force
+    } else {
+        Write-Warning "WebView2Loader.dll nicht gefunden — Exe startet ohne Sibling oft nicht."
+    }
+
+    Write-LiveShortcut
+    Write-Host "Live-Exe: $liveExe"
+}
+
+if ($RecreateShortcut -and -not $Sync) {
+    Write-LiveShortcut
+    exit 0
+}
+
+if ($ResolveOnly) {
+    $src = Find-NewestSource
+    Write-Host "Live : $liveExe$(if (Test-Path $liveExe) { '  mtime=' + (Get-Item $liveExe).LastWriteTime } else { '  (fehlt)' })"
+    if ($src) {
+        Write-Host "Quelle: $($src.FullName)"
+        Write-Host "mtime : $($src.LastWriteTime)"
+    } else {
+        Write-Host "Quelle: keine"
+    }
+    exit 0
+}
+
+# Default und -Sync: Live-Ordner aktualisieren.
+if ($Sync -or -not $RecreateShortcut) {
+    try {
+        Sync-LiveBuild
+    } catch {
+        if ($Sync) { throw }
+        # Launch ohne frische Quelle: vorhandene Live-Exe nutzen.
+        if (-not (Test-Path $liveExe)) {
+            Add-Type -AssemblyName System.Windows.Forms
+            [System.Windows.Forms.MessageBox]::Show(
+                "No LoL Companion build found. Build the app first (cargo build --release).",
+                "LoL Companion") | Out-Null
+            exit 1
+        }
+        Write-Warning $_.Exception.Message
+    }
+}
+
+if ($Sync) { exit 0 }
+
+Start-Process -FilePath $liveExe -WorkingDirectory $outDir
+Write-Host "Launching $liveExe"

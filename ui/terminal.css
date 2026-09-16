@@ -1,0 +1,747 @@
+/* ═══ Terminal (Theme, vormals „EL Weather“) × Terminal (Variante) — Farb-Straffung ═══════════════════
+   Referenz: EL weather v1.0 — Schwarz, Hairlines, Punkt-Grid, Weiß/Grau für
+   Inhalt, EIN roter Akzent für „jetzt / wichtig / Aktion“. Keine Farbflächen.
+   Bedeutung wird über Weiß (gut/neutral) vs. Rot (Achtung/Nachteil) getragen,
+   nicht über Grün/Gelb/Gold. Aktiv nur mit data-tight="1" am <html>. */
+
+:root[data-theme="terminal"][data-tight="1"] {
+  /* Semantik auf die Zwei-Ton-Skala: gut = Weiß, Achtung/Nachteil = Rot */
+  --ok: #e6e6e6;
+  --warn: #FF4444;
+  --danger: #FF4444;
+  --gold: #bdbdbd;
+  --live-accent: #FF4444;
+  --rec-fav: transparent;
+  --accent-dim: transparent;
+  --accent-soft: transparent;
+  --bg-active: transparent;
+  --card: #000000;
+  --card-hi: #0A0A0A;
+  /* Tier-Skala: S rot, A weiß, Rest grau — alle Stufen ≥4.5:1 auf Schwarz */
+  --tier-s: #FF4444; --tier-a: #e6e6e6; --tier-b: #b4b4b4; --tier-c: #8a8a8a; --tier-d: #767676;
+  --tier-mS: #FF4444; --tier-mA: #e6e6e6; --tier-mB: #b4b4b4; --tier-mC: #8a8a8a; --tier-mD: #767676;
+  --primary: transparent; --primary-hover: rgba(255, 68, 68, 0.12);
+}
+
+/* Karten lassen das Punkt-Grid durchscheinen — wie die Referenz-Sektionen. */
+:root[data-theme="terminal"][data-tight="1"] .card { background: transparent; }
+
+/* Primär-Aktionen (gefüllte Standard-Buttons): Outline statt Fläche. Rot bleibt
+   Rand + Text, Fläche bleibt schwarz. Nur klassenlose Buttons + adopt/primary. */
+:root[data-theme="terminal"][data-tight="1"] main button:not([class]),
+:root[data-theme="terminal"][data-tight="1"] .modal-footer button,
+:root[data-theme="terminal"][data-tight="1"] button.adopt-primary,
+:root[data-theme="terminal"][data-tight="1"] .btn.primary,
+:root[data-theme="terminal"][data-tight="1"] .col-seg button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+:root[data-theme="terminal"][data-tight="1"] main button:not([class]):hover:not(:disabled),
+:root[data-theme="terminal"][data-tight="1"] button.adopt-primary:hover:not(:disabled),
+:root[data-theme="terminal"][data-tight="1"] .btn.primary:hover:not(:disabled) { background: rgba(255, 68, 68, 0.10); filter: none; }
+:root[data-theme="terminal"][data-tight="1"] button.mini,
+:root[data-theme="terminal"][data-tight="1"] .chip,
+:root[data-theme="terminal"][data-tight="1"] .pos-tab,
+:root[data-theme="terminal"][data-tight="1"] .subtab,
+:root[data-theme="terminal"][data-tight="1"] .mode-btn,
+:root[data-theme="terminal"][data-tight="1"] .tab {
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--line);
+}
+/* Aktiv-Zustände: roter Rand + heller Text, keine Tönung. */
+:root[data-theme="terminal"][data-tight="1"] .pos-tab.active,
+:root[data-theme="terminal"][data-tight="1"] .chip.active,
+:root[data-theme="terminal"][data-tight="1"] .subtab.active,
+:root[data-theme="terminal"][data-tight="1"] .mode-btn.active,
+:root[data-theme="terminal"][data-tight="1"] .badge.on,
+:root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active {
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--text);
+}
+:root[data-theme="terminal"][data-tight="1"] .tab.active {
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--text);
+}
+:root[data-theme="terminal"][data-tight="1"] .badge.on:not(.update)::before { box-shadow: none; background: var(--accent); }
+
+/* Team-Comp-Warnung: Hairline-Box mit rotem Prompt statt gelber Fläche. */
+:root[data-theme="terminal"][data-tight="1"] .comp-warning {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding-left: 22px;
+  position: relative;
+}
+:root[data-theme="terminal"][data-tight="1"] .comp-warning::before {
+  content: "!";
+  position: absolute; left: 9px; top: 8px;
+  color: var(--accent); font-weight: 700;
+}
+
+/* Verdikte + Level-Plan: Vorteil = Weiß, Nachteil = Rot, nie gefüllt. */
+:root[data-theme="terminal"][data-tight="1"] .verdict-chip,
+:root[data-theme="terminal"][data-tight="1"] .draft-plan-cell { background: transparent; border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .verdict-chip.verdict-favored,
+:root[data-theme="terminal"][data-tight="1"] .draft-plan-cell.verdict-favored { color: var(--text); border-color: var(--line-strong); }
+:root[data-theme="terminal"][data-tight="1"] .verdict-chip.verdict-even,
+:root[data-theme="terminal"][data-tight="1"] .draft-plan-cell.verdict-even { color: var(--muted); border-color: var(--line); }
+:root[data-theme="terminal"][data-tight="1"] .verdict-chip.verdict-unfavored,
+:root[data-theme="terminal"][data-tight="1"] .draft-plan-cell.verdict-unfavored { color: var(--accent); border-color: var(--accent); }
+:root[data-theme="terminal"][data-tight="1"] .draft-plan-cell.spike { border-color: var(--accent); box-shadow: none; color: var(--text); }
+
+/* Favoriten / Gold-Glows / Heuristik-Badges ohne Leuchten. */
+:root[data-theme="terminal"][data-tight="1"] .chip.fav { background: transparent; border-color: var(--accent); box-shadow: none; }
+:root[data-theme="terminal"][data-tight="1"] .chip-fav.on { color: var(--accent); text-shadow: none; }
+:root[data-theme="terminal"][data-tight="1"] .pb-fav,
+:root[data-theme="terminal"][data-tight="1"] .draft-badge,
+:root[data-theme="terminal"][data-tight="1"] .mu-vs { background: transparent; color: var(--accent); border-color: var(--accent); }
+:root[data-theme="terminal"][data-tight="1"] .season-active-chip { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
+:root[data-theme="terminal"][data-tight="1"] .tier-badge { background: transparent; border: 1px solid currentColor; }
+:root[data-theme="terminal"][data-tight="1"] .tier-badge.t-S { color: var(--tier-s); }
+:root[data-theme="terminal"][data-tight="1"] .tier-badge.t-A { color: var(--tier-a); }
+:root[data-theme="terminal"][data-tight="1"] .tier-badge.t-B { color: var(--tier-b); }
+:root[data-theme="terminal"][data-tight="1"] .tier-badge.t-C { color: var(--tier-c); }
+:root[data-theme="terminal"][data-tight="1"] .tier-badge.t-D { color: var(--tier-d); }
+/* Tier-Liste (Champions): Buchstabe farbig auf Schwarz statt Weiß auf Fläche —
+   Weiß-auf-Hellgrau (A) war 1.25:1, Weiß-auf-Rot (S) 3.4:1. */
+:root[data-theme="terminal"][data-tight="1"] .tier-label {
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 0;
+  color: var(--tier-c);
+}
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-S { background: transparent; color: var(--tier-s); box-shadow: none; }
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-A { background: transparent; color: var(--tier-a); }
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-B { background: transparent; color: var(--tier-b); }
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-C { background: transparent; color: var(--tier-c); }
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-D { background: transparent; color: var(--tier-d); }
+:root[data-theme="terminal"][data-tight="1"] .lp-delta,
+:root[data-theme="terminal"][data-tight="1"] .lp-delta.pos,
+:root[data-theme="terminal"][data-tight="1"] .lp-delta.neg { background: transparent; border: 1px solid var(--line); }
+
+/* Runen-Board: kein rot getönter Primärpfad, nur Hairline; Baum-Tints (Gold/Blau …) → Rot. */
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz { background: transparent; border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board.primary,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board.secondary { background: transparent; }
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board { --tree-tint: var(--accent) !important; }
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-icon.on,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-icon.on.keystone { box-shadow: 0 0 0 1px var(--accent); border-color: var(--accent); }
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .shard-icon.on,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-shard-option.is-selected .shard-icon { box-shadow: 0 0 0 1px var(--accent); }
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-shards { background: transparent; }
+/* Rang-Farben auch außerhalb .rank-tier (Season-Chips) */
+:root[data-theme="terminal"][data-tight="1"] .t-IRON,
+:root[data-theme="terminal"][data-tight="1"] .t-BRONZE,
+:root[data-theme="terminal"][data-tight="1"] .t-SILVER { color: var(--muted); }
+:root[data-theme="terminal"][data-tight="1"] .t-GOLD,
+:root[data-theme="terminal"][data-tight="1"] .t-PLATINUM,
+:root[data-theme="terminal"][data-tight="1"] .t-EMERALD,
+:root[data-theme="terminal"][data-tight="1"] .t-DIAMOND { color: var(--text); }
+:root[data-theme="terminal"][data-tight="1"] .t-MASTER,
+:root[data-theme="terminal"][data-tight="1"] .t-GRANDMASTER,
+:root[data-theme="terminal"][data-tight="1"] .t-CHALLENGER { color: var(--accent); }
+:root[data-theme="terminal"][data-tight="1"] .rune-board,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board { background: transparent; border: 1px solid var(--line); border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-shards { --tree-tint: var(--accent); }
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-icon.on,
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-icon.on.keystone { --tree-tint: var(--accent); }
+
+/* Rang-Farben (LoL-Metallskala) → Graustufen; nur Apex-Ränge werden rot. */
+:root[data-theme="terminal"][data-tight="1"] .rank-tier.t-IRON,
+:root[data-theme="terminal"][data-tight="1"] .rank-tier.t-BRONZE,
+:root[data-theme="terminal"][data-tight="1"] .rank-tier.t-SILVER { color: var(--muted); }
+:root[data-theme="terminal"][data-tight="1"] .rank-tier.t-GOLD,
+:root[data-theme="terminal"][data-tight="1"] .rank-tier.t-PLATINUM,
+:root[data-theme="terminal"][data-tight="1"] .rank-tier.t-EMERALD,
+:root[data-theme="terminal"][data-tight="1"] .rank-tier.t-DIAMOND { color: var(--text); }
+:root[data-theme="terminal"][data-tight="1"] .rank-tier.t-MASTER,
+:root[data-theme="terminal"][data-tight="1"] .rank-tier.t-GRANDMASTER,
+:root[data-theme="terminal"][data-tight="1"] .rank-tier.t-CHALLENGER { color: var(--accent); }
+
+/* Gold-Fortschritt: weißer Balken auf Hairline-Spur (Gold ist Zahl, nicht Farbe). */
+:root[data-theme="terminal"][data-tight="1"] .live-gold-track { background: var(--line-soft); border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .live-gold-track span { background: var(--text); }
+:root[data-theme="terminal"][data-tight="1"] .live-buy-name-row #next-total { color: var(--text); }
+
+/* Titelbar-Close bleibt die einzige rote Fläche (destruktiv, systemnah). */
+
+/* ═══ Runen — ein Auswahlmuster für ALLES: graue Hairline + rote Eck-Marker
+   (wie der aktive Rail-Tab „Live“). Keine Ringe, kein Glow, keine Haken. ═══ */
+:root[data-theme="terminal"][data-tight="1"] .rune-selected-mark { display: none !important; }
+
+/* Icons: 0-Radius, quadratisch, gleiche Hairline aktiv/inaktiv. */
+:root[data-theme="terminal"][data-tight="1"] .rune-icon,
+:root[data-theme="terminal"][data-tight="1"] .shard-icon,
+:root[data-theme="terminal"][data-tight="1"] .rune-path-icon,
+:root[data-theme="terminal"][data-tight="1"] .rune-tree-icon,
+:root[data-theme="terminal"][data-tight="1"] .loadout-keychip img {
+  border-radius: 0 !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: none !important;
+  background: var(--bg);
+  image-rendering: auto;
+}
+/* Inaktiv: gleichmäßig gedimmt (ein Wert, nicht 0.28 hier und 0.4 dort). */
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-icon:not(.on),
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .shard-icon:not(.on),
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-shard-option:not(.is-selected) .shard-icon,
+:root[data-theme="terminal"][data-tight="1"] .rune-path-icon:not(.path-on-primary):not(.path-on-secondary) {
+  filter: grayscale(1) brightness(.7);
+  opacity: .38;
+}
+/* Aktiv: volle Farbe, Hairline hell — die Eck-Marker sitzen auf dem Wrapper. */
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-icon.on,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-icon.on.keystone,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .shard-icon.on,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-shard-option.is-selected .shard-icon,
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-icon.on,
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-icon.on.keystone,
+:root[data-theme="terminal"][data-tight="1"] .rune-path-icon.path-on-primary,
+:root[data-theme="terminal"][data-tight="1"] .rune-path-icon.path-on-secondary {
+  filter: none; opacity: 1;
+  border-color: var(--line-strong) !important;
+  box-shadow: none !important;
+}
+:root[data-theme="terminal"][data-tight="1"] .rune-option,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option { position: relative; }
+:root[data-theme="terminal"][data-tight="1"] .rune-option:has(.rune-icon.on)::before,
+:root[data-theme="terminal"][data-tight="1"] .rune-option:has(.rune-icon.on)::after,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option.is-selected::before,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option.is-selected::after,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option:has(.shard-icon.on)::before,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option:has(.shard-icon.on)::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  z-index: 1;
+  /* Vier rote Ecken (6px) als Masken-Gradient auf allen Seiten. */
+  --c: var(--accent);
+  background:
+    linear-gradient(var(--c), var(--c)) top left / 6px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) top left / 1px 6px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 6px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 1px 6px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 6px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 1px 6px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 6px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 1px 6px no-repeat;
+}
+/* ::after nicht doppelt zeichnen — ein Pseudo reicht für alle vier Ecken. */
+:root[data-theme="terminal"][data-tight="1"] .rune-option:has(.rune-icon.on)::after,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option.is-selected::after,
+:root[data-theme="terminal"][data-tight="1"] .rune-shard-option:has(.shard-icon.on)::after { content: none; }
+
+/* Baum-Panels: gleiche Hairline-Box für Primär, Sekundär und Shards. */
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-shards,
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board {
+  background: transparent !important;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  padding: 10px;
+}
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board-name { color: var(--muted); letter-spacing: .08em; font-weight: 500; }
+:root[data-theme="terminal"][data-tight="1"] .rune-paths { border-bottom: 1px solid var(--line); }
+
+/* Rune-Page-Tabs (53.8 % · 8,200 games): Hairline-Box, aktiv = Eck-Marker; WR weiß. */
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .loadout-keychip,
+:root[data-theme="terminal"][data-tight="1"] .loadout-keychip {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none !important;
+}
+:root[data-theme="terminal"][data-tight="1"] .loadout-keychip.active { border-color: var(--line-strong); }
+:root[data-theme="terminal"][data-tight="1"] .loadout-keychip.active::before,
+:root[data-theme="terminal"][data-tight="1"] .loadout-keychip.active::after {
+  content: ""; position: absolute; width: 6px; height: 6px; border: 0 solid var(--accent); pointer-events: none;
+}
+:root[data-theme="terminal"][data-tight="1"] .loadout-keychip.active::before { top: -1px; left: -1px; border-top-width: 1px; border-left-width: 1px; }
+:root[data-theme="terminal"][data-tight="1"] .loadout-keychip.active::after { bottom: -1px; right: -1px; border-bottom-width: 1px; border-right-width: 1px; }
+:root[data-theme="terminal"][data-tight="1"] .loadout-keychip .wr { color: var(--text); }
+:root[data-theme="terminal"][data-tight="1"] .loadout-keychip .games { color: var(--muted); }
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .live-card-title-row h2 { white-space: nowrap; }
+
+/* ─── Terminal-Rahmen: Auswahl = graue Hairline + rote Eck-Marker (⌜ ⌟) statt
+   Vollrahmen in Rot. Rot bleibt Signal, nicht Fläche und nicht Umrandung. ── */
+:root[data-theme="terminal"][data-tight="1"] .pos-tab.active,
+:root[data-theme="terminal"][data-tight="1"] .chip.active,
+:root[data-theme="terminal"][data-tight="1"] .subtab.active,
+:root[data-theme="terminal"][data-tight="1"] .mode-btn.active,
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-options .mode-btn.active,
+:root[data-theme="terminal"][data-tight="1"] .tab.active,
+:root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active,
+:root[data-theme="terminal"][data-tight="1"] .badge.on,
+:root[data-theme="terminal"][data-tight="1"] main button:not([class]),
+:root[data-theme="terminal"][data-tight="1"] .modal-footer button,
+:root[data-theme="terminal"][data-tight="1"] button.adopt-primary,
+:root[data-theme="terminal"][data-tight="1"] .btn.primary,
+:root[data-theme="terminal"][data-tight="1"] .pb-fav,
+:root[data-theme="terminal"][data-tight="1"] .draft-badge,
+:root[data-theme="terminal"][data-tight="1"] .mu-vs,
+:root[data-theme="terminal"][data-tight="1"] .season-active-chip,
+:root[data-theme="terminal"][data-tight="1"] .chip.fav,
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-S,
+:root[data-theme="terminal"][data-tight="1"] .verdict-chip.verdict-unfavored,
+:root[data-theme="terminal"][data-tight="1"] .draft-plan-cell.verdict-unfavored,
+:root[data-theme="terminal"][data-tight="1"] .draft-plan-cell.spike,
+:root[data-theme="terminal"][data-tight="1"] .comp-warning {
+  border-color: var(--line-strong);
+  box-shadow: none;
+}
+:root[data-theme="terminal"][data-tight="1"] .pos-tab.active,
+:root[data-theme="terminal"][data-tight="1"] .chip.active,
+:root[data-theme="terminal"][data-tight="1"] .subtab.active,
+:root[data-theme="terminal"][data-tight="1"] .mode-btn.active,
+:root[data-theme="terminal"][data-tight="1"] .tab.active,
+:root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active,
+:root[data-theme="terminal"][data-tight="1"] main button:not([class]),
+:root[data-theme="terminal"][data-tight="1"] .modal-footer button,
+:root[data-theme="terminal"][data-tight="1"] button.adopt-primary,
+:root[data-theme="terminal"][data-tight="1"] .btn.primary,
+:root[data-theme="terminal"][data-tight="1"] .chip.fav,
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-S,
+:root[data-theme="terminal"][data-tight="1"] .comp-warning { position: relative; }
+:root[data-theme="terminal"][data-tight="1"] .pos-tab.active::before,
+:root[data-theme="terminal"][data-tight="1"] .chip.active::before,
+:root[data-theme="terminal"][data-tight="1"] .subtab.active::before,
+:root[data-theme="terminal"][data-tight="1"] .mode-btn.active::before,
+:root[data-theme="terminal"][data-tight="1"] .tab.active::before,
+:root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active::before,
+:root[data-theme="terminal"][data-tight="1"] main button:not([class])::before,
+:root[data-theme="terminal"][data-tight="1"] .modal-footer button::before,
+:root[data-theme="terminal"][data-tight="1"] button.adopt-primary::before,
+:root[data-theme="terminal"][data-tight="1"] .btn.primary::before,
+:root[data-theme="terminal"][data-tight="1"] .chip.fav::before,
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-S::before,
+:root[data-theme="terminal"][data-tight="1"] .pos-tab.active::after,
+:root[data-theme="terminal"][data-tight="1"] .chip.active::after,
+:root[data-theme="terminal"][data-tight="1"] .subtab.active::after,
+:root[data-theme="terminal"][data-tight="1"] .mode-btn.active::after,
+:root[data-theme="terminal"][data-tight="1"] .tab.active::after,
+:root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active::after,
+:root[data-theme="terminal"][data-tight="1"] main button:not([class])::after,
+:root[data-theme="terminal"][data-tight="1"] .modal-footer button::after,
+:root[data-theme="terminal"][data-tight="1"] button.adopt-primary::after,
+:root[data-theme="terminal"][data-tight="1"] .btn.primary::after,
+:root[data-theme="terminal"][data-tight="1"] .chip.fav::after,
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-S::after {
+  content: "";
+  position: absolute;
+  width: 6px; height: 6px;
+  border: 0 solid var(--accent);
+  pointer-events: none;
+  transform: none;
+  background: none;
+  border-radius: 0;
+}
+/* ⌜ oben links … ⌟ unten rechts */
+:root[data-theme="terminal"][data-tight="1"] .pos-tab.active::before,
+:root[data-theme="terminal"][data-tight="1"] .chip.active::before,
+:root[data-theme="terminal"][data-tight="1"] .subtab.active::before,
+:root[data-theme="terminal"][data-tight="1"] .mode-btn.active::before,
+:root[data-theme="terminal"][data-tight="1"] .tab.active::before,
+:root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active::before,
+:root[data-theme="terminal"][data-tight="1"] main button:not([class])::before,
+:root[data-theme="terminal"][data-tight="1"] .modal-footer button::before,
+:root[data-theme="terminal"][data-tight="1"] button.adopt-primary::before,
+:root[data-theme="terminal"][data-tight="1"] .btn.primary::before,
+:root[data-theme="terminal"][data-tight="1"] .chip.fav::before,
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-S::before { top: -1px; left: -1px; border-top-width: 1px; border-left-width: 1px; }
+:root[data-theme="terminal"][data-tight="1"] .pos-tab.active::after,
+:root[data-theme="terminal"][data-tight="1"] .chip.active::after,
+:root[data-theme="terminal"][data-tight="1"] .subtab.active::after,
+:root[data-theme="terminal"][data-tight="1"] .mode-btn.active::after,
+:root[data-theme="terminal"][data-tight="1"] .tab.active::after,
+:root[data-theme="terminal"][data-tight="1"] .build-live-btn.is-active::after,
+:root[data-theme="terminal"][data-tight="1"] main button:not([class])::after,
+:root[data-theme="terminal"][data-tight="1"] .modal-footer button::after,
+:root[data-theme="terminal"][data-tight="1"] button.adopt-primary::after,
+:root[data-theme="terminal"][data-tight="1"] .btn.primary::after,
+:root[data-theme="terminal"][data-tight="1"] .chip.fav::after,
+:root[data-theme="terminal"][data-tight="1"] .tier-label.tier-S::after { bottom: -1px; right: -1px; border-bottom-width: 1px; border-right-width: 1px; }
+/* Der Modus-Untertab nutzt ::before als „·“-Prompt — dort nur der ⌟-Marker. */
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-options .mode-btn.active::before { content: "· "; position: static; width: auto; height: auto; border: 0; }
+/* Primär-Aktionen: heller Text, kein Rot-Text mehr; Rot nur an den Ecken. */
+:root[data-theme="terminal"][data-tight="1"] main button:not([class]),
+:root[data-theme="terminal"][data-tight="1"] .modal-footer button,
+:root[data-theme="terminal"][data-tight="1"] button.adopt-primary,
+:root[data-theme="terminal"][data-tight="1"] .btn.primary { color: var(--text); }
+:root[data-theme="terminal"][data-tight="1"] .pb-fav,
+:root[data-theme="terminal"][data-tight="1"] .draft-badge,
+:root[data-theme="terminal"][data-tight="1"] .mu-vs,
+:root[data-theme="terminal"][data-tight="1"] .season-active-chip { color: var(--accent2); }
+/* Badges Client/In-Game: nur der Statuspunkt rot, Rahmen grau. */
+:root[data-theme="terminal"][data-tight="1"] .badge.on { color: var(--text); }
+/* Runen/Shards: gewählte Icons mit grauem Ring und roter Ecke statt Rot-Ring. */
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-icon.on,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-icon.on.keystone,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .shard-icon.on,
+:root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-shard-option.is-selected .shard-icon,
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-icon.on,
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-icon.on.keystone {
+  border-color: var(--line-strong);
+  box-shadow: 0 0 0 1px var(--line-strong), 3px 3px 0 -1px var(--accent-quiet);
+}
+/* Karten-Header-Linie (key/nextbuy) und Spell-Combo-Auswahl gedimmt. */
+:root[data-theme="terminal"][data-tight="1"] .card.key { border-top-color: var(--accent-quiet); }
+:root[data-theme="terminal"][data-tight="1"] .card.key::before { background: var(--accent-quiet); }
+:root[data-theme="terminal"][data-tight="1"] .item-cell:hover { border-color: var(--line-strong); }
+:root[data-theme="terminal"][data-tight="1"] .live-spell-combo { background: transparent; border: 1px solid var(--line); border-radius: 0; position: relative; }
+:root[data-theme="terminal"][data-tight="1"] .live-spell-combo.active { box-shadow: inset 2px 0 0 var(--accent-quiet); border-color: var(--line-strong); }
+
+/* Schrift konsequent JetBrains Mono — Buttons/Formularfelder erben die
+   Schriftfamilie nicht (UA-Default Arial), deshalb explizit. */
+:root[data-variant="terminal"] button,
+:root[data-variant="terminal"] .window-control,
+:root[data-variant="terminal"] .dashboard-toast,
+:root[data-variant="terminal"] .app-loading-screen,
+:root[data-variant="terminal"] input,
+:root[data-variant="terminal"] select,
+:root[data-variant="terminal"] textarea { font-family: "JetBrains Mono", "Fira Code", Consolas, monospace; }
+
+/* Refined: stabile Lesereihenfolge statt höhenbalancierter CSS-Spalten.
+   Wachsende Inhalte verschieben dadurch keine Karte in die andere Spalte. */
+:root[data-theme="terminal"][data-tight="1"] .live-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+  row-gap: 24px;
+  align-items: start;
+}
+:root[data-theme="terminal"][data-tight="1"] .live-board .live-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 24px;
+}
+:root[data-theme="terminal"][data-tight="1"] .live-board .live-column > .card { margin: 0; }
+:root[data-theme="terminal"][data-tight="1"] .live-board:has(.live-column[hidden]) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 760px) {
+  :root[data-theme="terminal"][data-tight="1"] .live-board { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Kontextleiste: Porträt + Name zeigen den eigenen Champion schon — der erste
+   VS-Chip (nur eigener Champ, kein Partner) wäre eine Dublette. */
+:root[data-theme="terminal"][data-tight="1"] .topbar-matchup > .mu-side:first-child:not(:has(.mu-plus)) { display: none; }
+:root[data-theme="terminal"][data-tight="1"] .topbar-matchup > .mu-side:first-child:has(.mu-plus) > .mu-chip:first-child { display: none; }
+:root[data-theme="terminal"][data-tight="1"] .topbar-matchup > .mu-side:first-child:has(.mu-plus) > .mu-plus { display: none; }
+
+/* ─── Modus-Selektor: ARAM · Mayhem · Arena als Untertabs, die aus dem
+   Obertab „ARAM & Arena“ herausfahren. Das Backend setzt weiterhin [hidden];
+   die Animation liest den aria-expanded-Zustand des Obertabs. ─────────────── */
+:root[data-theme="terminal"][data-tight="1"] .mode-control { align-items: stretch; }
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-toggle { position: relative; z-index: 1; }
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-options[hidden] { display: flex !important; }
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-options {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -6px;              /* dockt am Obertab an */
+  padding: 0 6px 0 14px;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 1px dashed var(--line);
+  border-left: 0;
+  background: repeating-linear-gradient(90deg, var(--line) 0 3px, transparent 3px 6px) left center / 8px 1px no-repeat;
+  transition: max-width 320ms cubic-bezier(.2,.7,.2,1), opacity 200ms ease, padding 320ms cubic-bezier(.2,.7,.2,1);
+}
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-toggle[aria-expanded="true"] + .mode-alt-options {
+  max-width: 320px;
+  opacity: 1;
+}
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-toggle[aria-expanded="false"] + .mode-alt-options {
+  padding-left: 0; padding-right: 0; border-color: transparent;
+  pointer-events: none;
+  /* Ergänzung zum Handoff: die Gruppe trägt zwar hidden, ist für die Animation
+     aber display:flex — eingeklappt muss sie auch für Screenreader (und den
+     Live-Suite-Contract „Untermodi erst nach Auswahl") unsichtbar sein.
+     visibility kippt erst nach dem Zuklappen; beim Aufklappen greift die
+     Basisregel ohne Verzögerung. */
+  visibility: hidden;
+  transition: max-width 320ms cubic-bezier(.2,.7,.2,1), opacity 200ms ease, padding 320ms cubic-bezier(.2,.7,.2,1), visibility 0s linear 320ms;
+}
+/* Untertab-Look: kleiner, ohne Versalien-Gewicht, Prompt-Zeichen als Ebene. */
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-options .mode-btn {
+  padding: 3px 10px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  border-color: var(--line-soft);
+  transform: translateX(-10px);
+  transition: transform 320ms cubic-bezier(.2,.7,.2,1), opacity 240ms ease, border-color 150ms, color 150ms;
+}
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-options .mode-btn::before { content: "· "; color: var(--muted); }
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-options .mode-btn.active::before { color: var(--accent); }
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-toggle[aria-expanded="true"] + .mode-alt-options .mode-btn { transform: none; }
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-toggle[aria-expanded="true"] + .mode-alt-options .mode-btn:nth-child(2) { transition-delay: 40ms; }
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-toggle[aria-expanded="true"] + .mode-alt-options .mode-btn:nth-child(3) { transition-delay: 80ms; }
+/* Aktive Untertabs: heller Text + roter Rand wie die Haupttabs, aber dünner Punkt-Prompt statt Vollrahmen-Gewicht. */
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-options .mode-btn.active { border-color: var(--accent); color: var(--text); }
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-toggle.active { border-right-style: dashed; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="terminal"][data-tight="1"] .mode-alt-options,
+  :root[data-theme="terminal"][data-tight="1"] .mode-alt-options .mode-btn { transition: none; }
+}
+
+/* ─── Ability-Matrix: Buchstabe in Skillfarbe, Rahmen/Fläche im Terminal-Grau.
+   Gilt für Live-Board, Champions-Loadout, ProBuild-Detail und Match-Detail. */
+:root[data-theme="terminal"][data-tight="1"] .rsm-cell,
+:root[data-theme="terminal"][data-tight="1"] .md-skill-cell,
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-lv { border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .rsm-cell.on,
+:root[data-theme="terminal"][data-tight="1"] .md-skill-cell.on { background: transparent; border: 1px solid var(--line-strong); }
+:root[data-theme="terminal"][data-tight="1"] .rsm-cell.on.rsk-Q,
+:root[data-theme="terminal"][data-tight="1"] .md-skill-cell.on.sk-Q { color: var(--ability-q, var(--sk-q)); background: transparent; border-color: var(--line-strong); }
+:root[data-theme="terminal"][data-tight="1"] .rsm-cell.on.rsk-W,
+:root[data-theme="terminal"][data-tight="1"] .md-skill-cell.on.sk-W { color: var(--ability-w, var(--sk-w)); background: transparent; border-color: var(--line-strong); }
+:root[data-theme="terminal"][data-tight="1"] .rsm-cell.on.rsk-E,
+:root[data-theme="terminal"][data-tight="1"] .md-skill-cell.on.sk-E { color: var(--ability-e, var(--sk-e)); background: transparent; border-color: var(--line-strong); }
+:root[data-theme="terminal"][data-tight="1"] .rsm-cell.on.rsk-R,
+:root[data-theme="terminal"][data-tight="1"] .md-skill-cell.on.sk-R { color: var(--ability-r, var(--sk-r)); background: transparent; border-color: var(--line-strong); }
+/* Prioritäts-Zeile (Q > W > E): Icon-Rand grau, Eck-Badge als farbiger Buchstabe auf Schwarz. */
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-prio .abil-k img { border: 1px solid var(--line-strong); border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-prio .abil-k b { background: var(--bg); border: 1px solid var(--line-strong); border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-prio .abil-k.abil-q b { color: var(--ability-q, var(--sk-q)); }
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-prio .abil-k.abil-w b { color: var(--ability-w, var(--sk-w)); }
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-prio .abil-k.abil-e b { color: var(--ability-e, var(--sk-e)); }
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-prio .abil-k.abil-r b { color: var(--ability-r, var(--sk-r)); }
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-grid .g-head-fallback { border-color: var(--line-strong); border-radius: 0; }
+/* Zeilenköpfe der Matrix: quadratisch in Zellhöhe (vorher 24×15 → gestaucht),
+   graue Hairline, 0-Radius; Zellen etwas höher, damit Icons erkennbar sind. */
+:root[data-theme="terminal"][data-tight="1"] .live-skills-card { --live-skill-cell: 20px; }
+:root[data-theme="terminal"][data-tight="1"] .live-skills-card .loadout-skill-grid > div { grid-template-columns: var(--live-skill-cell) repeat(18, minmax(0, 1fr)); gap: 3px; align-items: center; }
+:root[data-theme="terminal"][data-tight="1"] .live-skills-card .loadout-skill-grid { display: flex; flex-direction: column; gap: 3px; }
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-grid .g-head,
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-grid .g-head-fallback,
+:root[data-theme="terminal"][data-tight="1"] .live-skills-card .loadout-skill-grid .g-head,
+:root[data-theme="terminal"][data-tight="1"] .live-skills-card .loadout-skill-grid .g-head-fallback {
+  width: var(--live-skill-cell, 20px);
+  height: var(--live-skill-cell, 20px);
+  flex: 0 0 var(--live-skill-cell, 20px);
+  border-radius: 0;
+  border: 1px solid var(--line-strong) !important; /* main.js setzt die Skillfarbe inline */
+  background: var(--bg);
+  object-fit: cover;
+}
+:root[data-theme="terminal"][data-tight="1"] .loadout-skill-grid .g-head.champ { border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .live-skills-card .rsm-cell,
+:root[data-theme="terminal"][data-tight="1"] .live-skills-card .loadout-skill-lv { height: var(--live-skill-cell); }
+
+/* ─── Builds: eckige Item-Kacheln, Rot in den Ecken zurückgenommen ─────────
+   Die Kacheln bleiben (Übersicht), aber Preis, Zeilen-Highlight, W/L-Marker
+   und offene Zeilen tragen kein volles Rot mehr — nur gedimmtes Rot/Grau. */
+:root[data-theme="terminal"][data-tight="1"] { --accent-quiet: #9c3a3a; --accent-quiet-text: #d45a5a; }
+:root[data-theme="terminal"][data-tight="1"] .item-grid,
+:root[data-theme="terminal"][data-tight="1"] .item-cell,
+:root[data-theme="terminal"][data-tight="1"] .item-cell img,
+:root[data-theme="terminal"][data-tight="1"] .li-icon { border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .item-cell { background: transparent; }
+:root[data-theme="terminal"][data-tight="1"] .item-cell:hover { border-color: var(--accent-quiet); transform: none; }
+:root[data-theme="terminal"][data-tight="1"] .item-cell .cost { color: var(--muted); font-weight: 500; }
+:root[data-theme="terminal"][data-tight="1"] #build-list li.next {
+  background: transparent;
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--accent-quiet);
+}
+:root[data-theme="terminal"][data-tight="1"] #build-list li.target { background: transparent; box-shadow: inset 2px 0 0 var(--line-strong); }
+:root[data-theme="terminal"][data-tight="1"] .build-idx { color: var(--muted); }
+:root[data-theme="terminal"][data-tight="1"] .pb-badge { background: transparent; border: 1px solid currentColor; border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .pb-badge.win { color: var(--muted); }
+:root[data-theme="terminal"][data-tight="1"] .pb-badge.loss { color: var(--accent-quiet-text); border-color: var(--accent-quiet); }
+:root[data-theme="terminal"][data-tight="1"] .pb-row.win { border-left-color: var(--line-strong); }
+:root[data-theme="terminal"][data-tight="1"] .pb-row.loss { border-left-color: var(--accent-quiet); }
+:root[data-theme="terminal"][data-tight="1"] .pb-row.open { border-color: var(--line-strong); border-left-color: var(--accent-quiet); }
+:root[data-theme="terminal"][data-tight="1"] .pb-row.open .pb-head { background: transparent; }
+:root[data-theme="terminal"][data-tight="1"] .pb-fav { color: var(--muted); border-color: var(--line); }
+:root[data-theme="terminal"][data-tight="1"] .pb-fav:hover { color: var(--accent); border-color: var(--accent); filter: none; }
+
+/* ─── Mindestgrößen: nichts unter 10px (Rail-Label 7.5px, Games 9.5px,
+   Skill-Levelzeile 7.5px waren nicht auf einen Blick lesbar). ────────────── */
+:root[data-theme="terminal"][data-tight="1"] {
+  --rail-label-fs: 9.5px;
+  --live-rune-tab-games: 10.5px;
+  --live-skill-head-fs: 9.5px;
+  --live-skill-key-fs: 10px;
+  --live-ability-key: 12px;
+  --fs-xs: 11.5px;
+}
+:root[data-theme="terminal"][data-tight="1"] .tag,
+:root[data-theme="terminal"][data-tight="1"] .draft-badge,
+:root[data-theme="terminal"][data-tight="1"] .verdict-chip,
+:root[data-theme="terminal"][data-tight="1"] .season-active-chip,
+:root[data-theme="terminal"][data-tight="1"] .match-badge,
+:root[data-theme="terminal"][data-tight="1"] .pb-badge,
+:root[data-theme="terminal"][data-tight="1"] .item-cell .cost { font-size: 10.5px; }
+:root[data-theme="terminal"][data-tight="1"] h2 { font-size: 13px; }
+:root[data-theme="terminal"][data-tight="1"] .rec-sub,
+:root[data-theme="terminal"][data-tight="1"] .qp-title,
+:root[data-theme="terminal"][data-tight="1"] .settings-subhead { font-size: 11px; }
+:root[data-theme="terminal"][data-tight="1"] .settings-hint { font-size: 12.5px; }
+
+/* ─── Runen-Board (Live): symmetrische Reihen. Jede Reihe ist ein zentriertes
+   Raster mit gleich breiten Spalten — 4 Keystones bzw. 3 Runen — und alle
+   Reihen teilen dieselbe Mittelachse. Die Keystone-Reihe darf nie breiter
+   als die Spalte sein (vorher: 4 × 40px + Gaps → Überlauf nach links). ───── */
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-slot {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-content: center;
+  justify-items: stretch;
+  gap: 10px;
+  min-height: 0;
+  /* Runenreihe: Slotgröße (30px), aber nie größer als der Keystone der Spalte
+     (Keystone = min(40px, (Spalte − 3 Gaps) / 4)). So bleibt die Reihenfolge
+     Keystone ≥ Rune auch in engen Spalten, ohne dass die Runen schrumpfen. */
+  width: min(100%, calc(3 * var(--live-rune-slot) + 20px), calc(0.75 * (100% - 24px) + 20px));
+  margin: 0 auto;
+}
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-slot.keystone {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: min(100%, calc(4 * var(--live-rune-keystone) + 24px));
+}
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-option {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-icon,
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-icon.keystone,
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-icon:not(.keystone) {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+}
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board-name { text-align: center; padding: 0; }
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board { gap: 8px; }
+/* Baum-Icons (Precision/Domination …) sind nie kleiner als die Runen darunter. */
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-path-icon,
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-tree-icon {
+  width: var(--live-rune-slot);
+  height: var(--live-rune-slot);
+}
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-paths { gap: 12px; padding-bottom: 8px; margin-bottom: 8px; }
+/* Beide Spalten gleich hoch: der Primärbaum verteilt seine Reihen über die Höhe
+   des Sekundärstapels (Baum + Shards) — keine Leerfläche unter Precision. */
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page-grid { align-items: stretch; }
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary { justify-content: space-between; }
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary .rune-slot { flex: 1 1 auto; align-content: center; }
+/* Primärbaum: Runen und Keystones eine Stufe größer (34 / 44 px) — er trägt die Seite. */
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary { --live-rune-slot: 34px; --live-rune-keystone: 44px; }
+/* Precision-Icons 120 %: nur das Bild wächst (transform), Raster und Positionen bleiben. */
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary .rune-option { overflow: visible; }
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary .rune-icon { transform: scale(1.2); transform-origin: center; }
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary .rune-option:has(.rune-icon.on)::before { inset: -4px; }
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-secondary-stack { justify-content: space-between; }
+
+/* ─── Ein Rahmenmuster für alles Hervorgehobene: graue Hairline + rote
+   Eck-Marker (⌜ ⌟), wie bei den Runen. Kein Element trägt mehr einen
+   geschlossenen roten Rahmen oder roten Ring. ─────────────────────────── */
+/* Next-Buy-Zielitem: Hairline statt rotem Ring; Marker sitzen auf der Zeile. */
+:root[data-theme="terminal"][data-tight="1"] .live-buy-icon {
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+:root[data-theme="terminal"][data-tight="1"] .live-buy-target { position: relative; }
+:root[data-theme="terminal"][data-tight="1"] .live-buy-target::before,
+:root[data-theme="terminal"][data-tight="1"] .topbar-champ::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: calc(var(--live-target-item) + 2px);
+  height: calc(var(--live-target-item) + 2px);
+  pointer-events: none;
+  z-index: 1;
+  --c: var(--accent);
+  background:
+    linear-gradient(var(--c), var(--c)) top left / 6px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) top left / 1px 6px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 6px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 1px 6px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 6px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 1px 6px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 6px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 1px 6px no-repeat;
+}
+/* Kontext-Porträt: quadratisch, Hairline, Eck-Marker — kein roter Doppelring. */
+:root[data-theme="terminal"][data-tight="1"] .topbar-champ { position: relative; }
+:root[data-theme="terminal"][data-tight="1"] .topbar-champ::before { width: 38px; height: 38px; }
+:root[data-theme="terminal"][data-tight="1"] .app-topbar .banner-icon {
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+:root[data-theme="terminal"][data-tight="1"] .topbar-champ:has(.banner-icon[hidden])::before { content: none; }
+/* Komponenten/„Dann“-Icons: eckig, Hairline; „leistbar“ = helle Hairline statt grünem Ring. */
+:root[data-theme="terminal"][data-tight="1"] .live-component img,
+:root[data-theme="terminal"][data-tight="1"] .live-then-items img { border-radius: 0; }
+:root[data-theme="terminal"][data-tight="1"] .live-component.affordable img { box-shadow: 0 0 0 1px var(--text); }
+/* Modus-Untertabs: kein geschlossener roter Rahmen mehr — Prompt-Punkt trägt den Zustand. */
+:root[data-theme="terminal"][data-tight="1"] .mode-alt-options .mode-btn.active { border-color: var(--line-strong); }
+
+/* Marke: Pixel-Diamant ohne Leuchten; Ladebildschirm zeigt dieselbe Glyphe. */
+:root[data-theme="terminal"][data-tight="1"] .window-titlebar-mark { filter: none; }
+:root[data-theme="terminal"][data-tight="1"] .app-loading-screen .loading-logo { animation: loading-fade-pulse 2s ease-in-out infinite; filter: none; }
+
+/* Companion Refined: Goldbedarf dominiert, Aktivrahmen bleiben neutral.
+   Die Vorlage injizierte diese Regeln im iframe; hier gehören sie zur App. */
+:root[data-theme="terminal"][data-tight="1"] #next-gold { font: 700 26px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--text); }
+:root[data-theme="terminal"][data-tight="1"] #next-name { font-size: 17px; font-weight: 600; color: var(--text); }
+:root[data-theme="terminal"][data-tight="1"] #next-total { font: 500 15px/1.2 var(--font-mono); color: var(--muted); }
+:root[data-theme="terminal"][data-tight="1"] #next-row { align-items: center; padding: 8px 0; }
+:root[data-theme="terminal"][data-tight="1"] #live-card { border-top: 2px solid var(--accent); }
+:root[data-theme="terminal"][data-tight="1"] #rec-rune-head { min-width: 0; max-width: 100%; flex: 1 1 100%; }
+:root[data-theme="terminal"][data-tight="1"] #rec-rune-head .rune-combos { display: flex; flex-wrap: wrap; max-width: 100%; }
+:root[data-theme="terminal"][data-tight="1"] .tab.active,
+:root[data-theme="terminal"][data-tight="1"] .mode-btn.active,
+:root[data-theme="terminal"][data-tight="1"] .chip.active,
+:root[data-theme="terminal"][data-tight="1"] .subtab.active,
+:root[data-theme="terminal"][data-tight="1"] .pos-tab.active { border-color: var(--line-strong); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); background: var(--hover); }
+.refined-recovery-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.refined-recovery-strip button { text-transform: uppercase; letter-spacing: .04em; }
+.refined-recovery-strip button::before { content: "> "; color: var(--accent); }
+.data-source-note { margin: 10px 0 0; color: var(--muted); font: 400 10px/1.5 var(--font-mono); overflow-wrap: anywhere; }
+.data-provenance { display: block; margin-top: 6px; font: 400 11px/1.5 var(--font-mono); }
+.data-provenance summary { cursor: pointer; color: var(--muted); }
+.data-provenance summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.data-provenance-list { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; }
+.data-provenance-list dt { color: var(--text); }
+.data-provenance-list dd { margin: 0; overflow-wrap: anywhere; }
+/* Loading-Ansicht besitzt nur die aktuelle Phase, nie die Customize-Persistenz. */
+body.loading-stats-active #live-rec,
+body.loading-stats-active #live-draft,
+body.loading-stats-active #live-empty { display: none !important; }
+
+/* Durchgehende Champs-Ansicht: Runen/Skills links, genau eine Itemauswahl rechts. */
+:root[data-theme="terminal"] .champion-loadout { display: flex; flex-direction: column; gap: 16px; }
+.champion-loadout-left, .champion-loadout-right { width: 100%; }
+.champion-loadout-left, .champion-loadout-right { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.champion-loadout > div > .rec-section { min-width: 0; margin: 0; }
+.champion-loadout .build-variant { display: block; width: 100%; text-align: left; color: var(--text); background: transparent; border: 1px solid var(--line); margin: 0 0 8px; padding: 10px; border-radius: 0; }
+.champion-loadout button.build-variant.primary { border-color: var(--line-strong); box-shadow: inset 2px 0 0 var(--accent); }
+.champion-loadout button.build-variant:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.champion-loadout .build-variant-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 9px; }
+.champion-loadout .item-line { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.champion-loadout .icon-row { flex-wrap: wrap; }
+:root[data-theme="terminal"] #next-components { display: grid; gap: 10px; }
+:root[data-theme="terminal"] .live-component { display: flex; width: 100%; min-width: 0; gap: 8px; border: 0; background: transparent; padding: 0; }
+.component-copy { min-width: 0; flex: 1; }
+.component-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 10px; }
+.component-name { color: var(--muted); overflow-wrap: anywhere; }
+.component-missing { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.component-gold-track { height: 4px; width: 100%; background: var(--line); margin-top: 5px; }
+.component-gold-track > span { display: block; height: 100%; background: var(--text); }
+:root[data-theme="terminal"] .live-then-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.tier-list-toggle { display: block; margin: 12px 0 0; }
+@container (max-width: 500px) { :root[data-theme="terminal"] .champion-loadout { grid-template-columns: minmax(0, 1fr); } }

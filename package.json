@@ -1,0 +1,32 @@
+{
+  "name": "lol-companion",
+  "private": true,
+  "version": "0.2.0",
+  "scripts": {
+    "dev": "vite",
+    "dev:host": "vite --host 0.0.0.0",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build --no-bundle",
+    "live:build": "tauri build --no-bundle && pwsh -NoProfile -File scripts/launch-latest.ps1 -Sync",
+    "check:js": "node scripts/check-js.mjs",
+    "check:frontend": "npm run check:js",
+    "test": "npm run check:js && node --test ui/tests/*.test.mjs",
+    "test:hmr": "node tests/preview/hmr-smoke.mjs",
+    "test:ui": "playwright test",
+    "test:ui:headed": "playwright test --headed",
+    "test:ui:debug": "playwright test --debug",
+    "test:ui:watch": "playwright test --ui",
+    "verify": "npm run test && npm run test:hmr && npm run test:ui && npm run standalone",
+    "sync:latest": "pwsh -NoProfile -File scripts/launch-latest.ps1 -Sync",
+    "standalone": "node scripts/build-standalone.mjs",
+    "standalone:watch": "node scripts/build-standalone.mjs --watch",
+    "standalone:check": "node scripts/build-standalone.mjs --check"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.10.2",
+    "@playwright/test": "1.62.1",
+    "@tauri-apps/cli": "2.11.4",
+    "jsdom": "26.1.0",
+    "vite": "8.2.1"
+  }
+}

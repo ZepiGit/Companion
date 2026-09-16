@@ -1,0 +1,41 @@
+{
+  "build_by_lane": {
+    "Bot": {
+      "games": 1000,
+      "build_lst": [
+        {
+          "pick_rate": 0.5,
+          "win_rate": 0.52,
+          "games": 500,
+          "rune": {
+            "main_build": [8000, 8008, 9111, 9104, 8014],
+            "sub_build": [8100, 8135, 8106],
+            "stat_build": [5005, 5008, 5001],
+            "win_rate": 0.52
+          },
+          "item": { "build": [3153, 3031, 3072, 3036, 3139, 3006] },
+          "spell": { "build": [4, 7], "pick_rate": 0.9, "win_rate": 0.5 },
+          "skill": { "build": [1, 2, 3], "detail": [1, 2, 1, 3, 1, 4], "pick_rate": 0.6, "win_rate": 0.5 },
+          "start_item": { "build": [1055, 2003], "pick_rate": 0.7, "win_rate": 0.5 },
+          "boots": { "item": 3006, "pick_rate": 0.8, "win_rate": 0.5 }
+        },
+        {
+          "pick_rate": 0.3,
+          "win_rate": 0.49,
+          "games": 300,
+          "rune": {
+            "main_build": [8000, 8021, 9111, 9105, 8014],
+            "sub_build": [8100, 8135, 8106],
+            "stat_build": [5005, 5008, 5001],
+            "win_rate": 0.49
+          },
+          "item": { "build": [6672, 3031, 3072, 3036] },
+          "spell": { "build": [4, 7], "pick_rate": 0.8, "win_rate": 0.49 },
+          "skill": { "build": [1, 2, 3], "detail": [1, 2, 1, 3, 1, 4], "pick_rate": 0.5, "win_rate": 0.49 },
+          "start_item": { "build": [1055, 2003], "pick_rate": 0.6, "win_rate": 0.49 },
+          "boots": { "item": 3006, "pick_rate": 0.7, "win_rate": 0.49 }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,340 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Draft-Board (Redesign 2026 · Referenz „Companion - Refined" Gameflow-Tab)
+   EINE Champ-Select-Fläche im Live-Tab (#live-draft):
+     · dominante PICK-Karte (Schlüsselsignal: roter Ecken-Marker),
+     · Gegnerteam als neutrales Quadrat-Grid (Terminal: quadratisch, radius 0),
+     · COMP-Karte mit Trait-Warnungen/Prognose,
+     · Lane-Matchup, Bans, Timer, Spells — Blocks ohne Daten bleiben aus.
+   Nur Terminal-Tokens (--card/--line/--text/--muted/--off/--accent/--ok/
+   --danger) — KEINE Rohfarben, KEINE neuen Konventionen; alle Klassen
+   draft-*- prefixed. Radius-Disziplin folgt dem Terminal-Theme (0).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Board-Grundstruktur ─────────────────────────────────────────────────── */
+
+.draft-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: var(--s-3, 12px);
+  align-content: start;
+}
+.draft-grid > .draft-block { margin: 0; }
+
+/* PICK-Karte: dominante Schlüsselkarte — volle Breite, Key-Signal am
+   oberen Rand (rot), wie die Referenz „border-top:1px solid #9c3a3a". */
+#draft-pick-card {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2, 8px);
+  align-items: flex-start;
+  border-top: 2px solid var(--accent);
+  padding-top: var(--s-4, 16px);
+}
+
+/* Quadrat-Champion-Kachel: neutral (Outline, kein Radius), mit Hervorhebungs-
+   Zuständen für locked (weiß/voller Kontrast) und hovered (gedimmt). */
+.draft-champ-square {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 0;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.draft-champ-square img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: auto;
+}
+.draft-champ-square.empty {
+  color: var(--off);
+  background: var(--card);
+}
+.draft-champ-square.hovered {
+  filter: grayscale(1) brightness(0.7);
+  opacity: 0.38;
+  border-color: var(--line-soft);
+}
+.draft-champ-square.unknown {
+  color: var(--off);
+  border-style: dashed;
+  border-color: var(--line-soft);
+  background: transparent;
+}
+/* Key-Signal: roter Ecken-Marker auf der dominanten Pick-Kachel — gleiche
+   Technik wie die Live-NextBuy-Karte (vier linearen Gradienten), damit das
+   Auge sofort weiß: DIES ist die Entscheidung. */
+.draft-champ-square.key::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--accent) 0 0), linear-gradient(var(--accent) 0 0),
+    linear-gradient(var(--accent) 0 0), linear-gradient(var(--accent) 0 0);
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%;
+  pointer-events: none;
+}
+
+/* Zustands-Chip auf der Kachel: locked/hovering/banning. */
+.draft-square-state {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 2px 4px;
+  font-size: 8.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.draft-square-state.locked { color: var(--ok); }
+.draft-square-state.locking { color: var(--accent); }
+
+/* Pick-Karten-Inhalt links: Empfehlungs-Kacheln (main + Alternativen). */
+.draft-pick-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2, 8px);
+  min-width: 0;
+}
+.draft-pick-square-row { display: flex; gap: var(--s-2, 8px); flex-wrap: wrap; }
+.draft-pick-square-row .draft-champ-square { width: 46px; height: 46px; font-size: 8.5px; }
+.draft-pick-sub {
+  font-size: var(--fs-xs, 11px);
+  color: var(--off);
+  margin: 0;
+}
+.draft-pick-card-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2, 8px);
+}
+.draft-pick-vs {
+  font-size: var(--fs-md, 13px);
+  color: var(--muted);
+}
+
+/* Pick-Karten-Inhalt rechts: Winrate-Statistik des Picks. */
+.draft-pick-wr {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  min-width: 200px;
+  margin-left: auto;
+}
+.draft-pick-wr-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--off);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.draft-pick-wr-value {
+  font: 700 22px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.draft-pick-wr-value.good { color: var(--ok); }
+.draft-pick-wr-value.bad { color: var(--danger); }
+.draft-pick-wr-sub {
+  font-size: var(--fs-xs, 11px);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ── Gegnerteam-Karte: neutrales Quadrat-Grid ────────────────────────────── */
+
+#draft-their-team { display: flex; flex-direction: column; gap: var(--s-2, 8px); }
+.draft-team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: var(--s-2, 8px);
+}
+.draft-team-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.draft-team-cell .draft-champ-square { width: 100%; aspect-ratio: 1 / 1; height: auto; }
+.draft-team-cell-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.25;
+  text-align: center;
+  min-height: 2.5em;
+}
+.draft-team-cell-name .draft-lane-role {
+  font-size: 9px;
+  color: var(--off);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  flex: 0 0 auto;
+}
+.draft-team-cell-name .draft-team-champ-name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  color: var(--text);
+  font-weight: 600;
+}
+.draft-team-cell-name.unknown .draft-team-champ-name,
+.draft-team-cell-name .draft-team-champ-name.unknown { color: var(--off); font-weight: 400; }
+
+/* Spielername (Summoner) unter dem Champion — nur als Titel (Tooltip), damit
+   das Grid kompakt bleibt. */
+.draft-team-summoner {
+  font-size: 9px;
+  color: var(--off);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+/* Eigene Team-Kachel: kleiner als die Gegner-Karte (nicht dominant), aber
+   gleiche Square-Sprache. isLocal hebt den eigenen Slot farblich ab. */
+#draft-my-team .draft-team-grid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+#draft-my-team .draft-champ-square { width: 100%; aspect-ratio: 1 / 1; height: auto; }
+.draft-team-cell.is-local .draft-champ-square { border-color: var(--line-strong); }
+.draft-team-cell.is-local .draft-team-champ-name { color: var(--text); }
+
+/* Lane-Kürzel im Team-Grid (TOP/JG/MID/BOT/SUP als role-tag) */
+.draft-lane-role {
+  font-size: 9px;
+  color: var(--off);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ── COMP-Karte: Trait-Warnungen, Prognose, Trait-Vergleich ──────────────── */
+
+#draft-comp-card {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2, 8px);
+}
+
+/* ── Bans: kleine Quadrat-Reihe, gedimmt (Bans sind Kontext, kein Fokus) ── */
+
+#draft-bans { display: flex; flex-direction: column; gap: 6px; }
+.draft-bans-row { display: flex; align-items: center; gap: var(--s-2, 8px); flex-wrap: wrap; }
+.draft-bans-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--off);
+  text-transform: uppercase;
+  flex: 0 0 auto;
+  min-width: 4em;
+}
+.draft-bans-row .draft-champ-square { width: 32px; height: 32px; filter: grayscale(1) brightness(0.55); }
+
+/* ── Timer: Phase + Countdown, monospaced ────────────────────────────────── */
+
+#draft-timer {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2, 8px);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.draft-timer-phase {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.draft-timer-clock {
+  font-size: var(--fs-md, 13px);
+  font-weight: 700;
+  color: var(--text);
+}
+.draft-timer-clock.low { color: var(--accent); }
+
+/* ── Spells: Zwei-Icon-Reihe auf der Pick-Karte ──────────────────────────── */
+
+#draft-spells { display: flex; align-items: center; gap: var(--s-2, 8px); }
+.draft-spell-icon {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--card);
+  object-fit: contain;
+}
+.draft-spells-hint { font-size: 10px; color: var(--off); }
+
+/* ── Kartentitel-Zeile: "> " Prompt mit rotem Key-Signal ─────────────────── */
+
+.draft-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2, 8px);
+  flex-wrap: wrap;
+}
+.draft-card-head .rec-sub { margin: 0; }
+.draft-card-head-prompt {
+  color: var(--accent);
+  font-weight: 700;
+  flex: 0 0 auto;
+  user-select: none;
+}
+
+/* Wartend-Zustand: aktive Session ohne Daten (draft-empty) — ehrlich,
+   keine Placeholders. Gleiche Hairline-Sprache wie die Karten. */
+#draft-waiting {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2, 8px);
+  padding: var(--s-3, 12px) var(--s-4, 16px);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-sm, 12px);
+}
+#draft-waiting .draft-card-head-prompt { color: var(--off); }
+
+/* Schmale Layouts: PICK-Karte stapelt (Winrate-Statistik unter die Kacheln),
+   Gegner-Grid schrumpft mit (auto-fill hält die Quadrate quadratisch). */
+@media (max-width: 900px) {
+  .draft-grid { grid-template-columns: minmax(0, 1fr); }
+  #draft-pick-card { flex-direction: column; align-items: stretch; }
+  .draft-pick-wr { align-items: flex-start; margin-left: 0; }
+  .draft-pick-main { flex: 1 1 100%; }
+}
+
+/* Reduced motion: keine Animationen auf dem Board (nur Zustandswechsel). */
+@media (prefers-reduced-motion: reduce) {
+  #live-draft *, #live-draft *::before, #live-draft *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

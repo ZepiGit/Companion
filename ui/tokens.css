@@ -1,0 +1,249 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   Gemeinsames Design-System (Tokens) für Hauptfenster UND Overlay.
+   Eine Quelle der Wahrheit — kein doppeltes Palettenwissen mehr.
+   Ton: "Esports-Instrument" — dicht, ruhig, präzise. Linear/Vercel-Zurück-
+   haltung trifft op.gg-Datendichte. Akzent Indigo→Violett, semantische Farben
+   (--ok/--warn/--danger/--gold) tragen mit — kein Ein-Farben-UI.
+   (Der Loadscreen behält bewusst seinen eigenen LoL-Look.)
+   ────────────────────────────────────────────────────────────────────────── */
+/* Fonts sind bewusst lokal (kein Remote-Font-Download, CSP erlaubt keine
+   googleapis/gstatic mehr — vgl. tauri-config.spec Live-Suite-Gate). */
+/* Die @kind-Marker in den Kommentaren unten NICHT entfernen: sie sagen dem
+   Design-Sync-Tooling, welcher Token-Typ hinter einem Wert steckt, den es
+   nicht selbst ableiten kann — Gradient → color, Shadow-Liste → shadow,
+   Dauer/Easing → other. Ohne sie landen die Tokens im Claude-Design-DS
+   (Projekt "LoLCompanion Design System") in der falschen Kategorie. */
+
+:root {
+  /* ── Flächen (fast-schwarz, leicht bläulich) ──
+     Gleichmäßige Elevations-Leiter 08→0f→16→1f für klare Tiefenlesbarkeit. */
+  --bg: #08080c;        /* App-Hintergrund           */
+  --bg2: #0f0f16;       /* Header / erhöhte Leisten   */
+  --card: #16161f;      /* Karten / Panels           */
+  --card-hi: #1f1f2a;   /* Hover / aktive Zeile       */
+
+  /* Alias-Namen der Blitz-2.0-Views (Tier Lists, Quick Compare, Dashboard-
+     Karten). Die schreiben `var(--bg-1|--bg-2|--bg-3)` statt der Flächen oben;
+     als Alias definiert, damit sie Theme-Wechsel automatisch mitmachen statt
+     eine zweite, tote Palette zu brauchen. */
+  --bg-1: var(--card);      /* Karten / Panels                */
+  --bg-2: var(--card-hi);   /* erhöhte Karte / Hover-Fläche    */
+  --bg-3: color-mix(in srgb, var(--card-hi) 88%, var(--text) 12%); /* Inputs/Chips */
+  /* rgba()-Kompositionen (z. B. sticky Leisten in style.css) brauchen die
+     Kanäle einzeln — muss zu --bg passen. */
+  --bg-rgb: 8, 8, 12;
+
+  /* ── Linien (tragen Struktur) ── */
+  --line: #25252f;      /* Standard-Trenner          */
+  --line-soft: #1b1b23; /* feine Trenner             */
+  --line-strong: #34343f; /* kräftige Trennung / Rahmen mit Gewicht */
+
+  /* ── Text ── */
+  --text: #ededf2;      /* primär                    */
+  --muted: #a0a0b0;     /* sekundär / Labels         */
+  /* Tertiär/deaktiviert. Der alte Wert #6c6c7c lag mit 3.88:1 auf --bg unter
+     dem WCAG-AA-Minimum von 4.5:1 (Placeholder in #rec-champ, .detail-empty,
+     .tier-chip-rank). Neuer Wert erfüllt 4.5:1 auf allen vier Flächen
+     (--bg 5.58, --bg2 5.32, --card 5.01, --card-hi 4.55) bei gleichem
+     Farbton/Sättigung — nur die Helligkeit wurde angehoben. */
+  --off: #868695;       /* tertiär / deaktiviert     */
+  /* Alias für Views, die --text-secondary schreiben (Champion-Overview).
+     Kein zweiter Grauton — zeigt auf --muted und folgt so jedem Theme. */
+  --text-secondary: var(--muted);
+
+  /* ── Akzent: Indigo → Violett ── */
+  --accent: #6e7bff;    /* primär (Indigo)           */
+  --accent2: #9a6cff;   /* Violett (Highlight/Text)  */
+  --accent-dim: rgba(110, 123, 255, 0.14); /* Fills/Chips */
+  /* Hellere accent2-Stufe für KLEINEN Text auf getönten Flächen (Win/Loss-
+     Zeilen): #9a6cff erreicht dort nur 4.29:1 — diese Stufe hält AA (≥4.5). */
+  --accent2-strong: #b19cff;
+  --accent-soft: var(--accent-dim);        /* Alias (Blitz-2.0-Namensschema) */
+  --accent-grad: linear-gradient(135deg, #6e7bff, #9a6cff); /* @kind color */
+  --on-accent: #0a0a12; /* Text auf Akzentflächen (dunkel = besserer Kontrast) */
+
+  /* ── Semantik (mehrdimensional — tragen Bedeutung, nicht Dekoration) ── */
+  --ok: #3fcf8e;        /* gut / kaufbar / S-Tier    */
+  --warn: #f5c451;
+  --danger: #f06d6d;    /* schlecht / Nerf           */
+  --gold: #c8aa6e;      /* NUR für Gold/Currency     */
+
+  /* ── Skin-Seltenheiten (Sammlung v2; Werte: Redesign 2026 Handoff) ──
+     Marken-/Kategoriefarben wie die Tier-Skala — Zustände laufen weiter über
+     --state-*. Mythic/Prestige sind zusammengesetzte Abzeichen (Kern, Stern,
+     Regenbogenring); ihre Bestandteile liegen hier als Token. */
+  --rarity-rare: #5bc8f0;
+  --rarity-epic: #b46cff;
+  --rarity-legendary: #f0954a;
+  --rarity-ultimate: #e8434b;
+  --rarity-mythic-border: #c8aa6e;
+  --rarity-mythic-core-1: #4a3520;
+  --rarity-mythic-core-2: #191410;
+  --rarity-mythic-star: #f0d078;
+  --rarity-mythic-card: #c8aa6e;
+  --rarity-prestige-card: #f0d078;
+  --rarity-prestige-core: #f7e6b0;
+  --rarity-prestige-grad: conic-gradient(from 0deg, #f0d078, #b46cff, #5bc8f0, #f0d078); /* @kind color */
+
+  /* ── Tier-Skala (dezent) ── */
+  --tier-s: #9a6cff; --tier-a: #6e7bff; --tier-b: #3fcf8e;
+  --tier-c: #a0a0b0; --tier-d: #6c6c7c;
+
+  /* ── Radii ── */
+  --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-full: 999px;
+
+  /* ── Spacing (4px-Basis) ── */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px;
+  --s-5: 24px; --s-6: 32px;
+
+  /* ── Schatten (mehrstufig, weich, geringe Opazität) ── */
+  --sh-1: 0 1px 2px rgba(0, 0, 0, 0.30), 0 1px 1px rgba(0, 0, 0, 0.18); /* @kind shadow */
+  --sh-2: 0 2px 6px rgba(0, 0, 0, 0.30), 0 8px 24px rgba(0, 0, 0, 0.34),
+    0 0 0 1px var(--line); /* @kind shadow */
+  --sh-pop: 0 4px 14px rgba(0, 0, 0, 0.34), 0 18px 48px rgba(0, 0, 0, 0.46),
+    0 0 0 1px var(--line); /* @kind shadow */
+  --sh-glow: 0 0 0 1px rgba(110, 123, 255, 0.40),
+    0 0 20px -2px rgba(110, 123, 255, 0.28); /* @kind shadow — dezenter Akzent-Glow, aktive Elemente */
+
+  /* ── Typografie ── */
+  --font-sans: "Fira Sans", system-ui, "Segoe UI", sans-serif;
+  --font-mono: "Fira Code", "Geist Mono", Consolas, monospace;
+
+  /* ── Schriftgrößen-Skala (op.gg-Datendichte) ── */
+  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px;
+  --fs-lg: 15px; --fs-xl: 18px; --fs-2xl: 22px;
+
+  /* ── Live-Board-Geometrie (Redesign 2026) ──
+     Explizite Handoff-Maße als Tokens: so referenzieren alle neuen Regeln
+     ausschließlich tokens.css und Overlay/Settings können dieselben Größen
+     wiederverwenden, ohne Magic Numbers zu duplizieren. */
+  --live-rune-keystone: 40px;
+  --live-rune-slot: 30px;
+  --live-rune-shard: 22px;
+  --live-ability-priority: 26px;
+  --live-ability-key: 11px;
+  --live-skill-cell: 15px;
+  --live-skill-grid-max: 420px;
+  --live-target-item: 46px;
+  --live-component-item: 30px;
+  --live-then-item: 26px;
+  --live-spell-item: 28px;
+  --live-matchup-item: 26px;
+  --rail-label-fs: 7.5px; /* Handoff §1: Rail-Label 600 7.5px */
+  --live-rune-page-gap: 10px; /* Handoff §3: Gap der Board-Spalten */
+  --live-matchup-gap: 14px; /* Handoff §3: Gap des Matchups-Grids */
+  --live-rune-tab-games: 9.5px; /* Handoff §3: Games-Zeile der Runen-Seiten-Tabs */
+  --live-skill-head-fs: 7.5px; /* Handoff §3: Levelzeile des Skill-Grids */
+  --live-skill-key-fs: 8px; /* Handoff §3: Buchstabe gefüllter Skill-Zellen */
+  --live-target-name-fs: 17px; /* Handoff §3: Next-buy-Itemname */
+
+  /* Builds (Handoff §6): Suchfeld, Vorschlagszeilen, Build-Order-Zeile. */
+  --builds-search-w: 184px;
+  --builds-ac-icon: 20px;
+  --builds-ac-fs: 11.5px;
+  --builds-idx-fs: 10px;
+  --builds-row-icon: 30px;
+
+  /* Runen-Baum-Farbtöne (Prototyp TREES[*].tint) — Ring gewählter Runen. */
+  --tree-precision: #d9a441;
+  --tree-domination: #e0503a;
+  --tree-sorcery: #9a6cff;
+  --tree-inspiration: #49aab9;
+  --tree-resolve: #4ba36a;
+
+  /* ── Motion Choreography ── */
+  --dur-micro: 150ms;      /* @kind other — Micro-interactions (100-200ms) */
+  --dur-state: 250ms;      /* @kind other — State changes (200-300ms) */
+  --dur-trans: 350ms;      /* @kind other — Screen transitions (250-400ms) */
+  
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);          /* @kind other — Decelerate (entering) */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);           /* @kind other — Accelerate (leaving) */
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);     /* @kind other — State change */
+  --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275); /* @kind other — Bouncy micro-interaction */
+
+  /* Legacy Aliases (pointing to new system) */
+  --ease: var(--ease-out); /* @kind other */
+  --dur: var(--dur-micro); /* @kind other */
+  --dur-slow: var(--dur-state); /* @kind other */
+
+  /* ── Komponenten-Zustände (Live-View, ausklappbare Sektionen, Reco-States) ── */
+  --hover: rgba(255, 255, 255, 0.03);  /* Zeilen-/Karten-Hover           */
+  --rec-on: var(--accent-dim);         /* aktiver/empfohlener Block        */
+  /* Alias-Namen der neueren Views (Champion-Overview-Innentabs). Zeigen auf
+     die bestehenden Zustands-Token, damit ein ausgewähltes Element genauso
+     aussieht wie .subtab.active / .pos-tab.active / .badge.on — und in jedem
+     Theme automatisch mitzieht statt (undefiniert) transparent zu bleiben. */
+  --bg-hover: var(--hover);            /* Hover-Fläche  (= --hover)        */
+  --bg-active: var(--accent-dim);      /* Auswahl-Fläche (= --accent-dim)  */
+  --rec-fav: rgba(63, 207, 142, 0.14); /* als Favorit gespeicherter Build  */
+  --live-accent: var(--ok);            /* Akzent der Live-In-Game-Ansicht  */
+  --expand-line: var(--line);          /* Trenner ausklappbarer Sektionen  */
+  --expand-bg: var(--bg2);             /* Hintergrund aufgeklappter Bereiche */
+
+  /* ── Semantische Zustands-Token (Foundation des Improvement-Runs) ──
+     EIN Vokabular für Zustände quer durch alle Features. Aliase auf die
+     bestehende Palette — Themes überschreiben die Basis-Token und ziehen
+     damit automatisch mit. NIE Rohfarben für Zustände verwenden. */
+  --state-success: var(--ok);        /* erfolgreich / erledigt            */
+  --state-warning: var(--warn);      /* Achtung / Handlung empfohlen      */
+  --state-danger: var(--danger);     /* Fehler / destruktiv               */
+  --state-live: var(--live-accent);  /* aktives Spiel / Echtzeit          */
+  --state-heuristic: var(--accent2); /* heuristisch abgeleitet (Draft-KI) */
+  /* Veraltet-aber-gültig (Cache/Snapshot): gealtertes Amber-Grau, bewusst
+     von --warn unterscheidbar (Warnung = handeln, stale = nur wissen). */
+  --state-stale: color-mix(in srgb, var(--warn) 55%, var(--muted) 45%);
+  --state-disabled: var(--off);      /* inaktiv / nicht anwendbar         */
+
+  /* ── Mayhem-Tier-Badges (S/A/B/C/D, Blitz-Stil, dezent kalibriert) ── */
+  --tier-mS: #ffce47; /* S → Gold   */
+  --tier-mA: #2bc96e; /* A → Grün   */
+  --tier-mB: #3b9bf0; /* B → Blau   */
+  --tier-mC: #ff9a3c; /* C → Orange */
+  --tier-mD: #ef5b52; /* D → Rot    */
+}
+
+/* Wiederverwendbares Tier-Badge (klein, abgerundet, farbkodiert) */
+.tier-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 5px;
+  font: 700 10px/1 var(--font-sans);
+  color: #0a0a0f;
+}
+/* Handoff §2 Mode-Matrix: Standard-Skala --tier-s…d (Rift/ARAM/Arena);
+   NUR Mayhem schaltet auf die --tier-m*-Skala um. */
+.tier-badge.t-S { background: var(--tier-s); color: #fff; }
+.tier-badge.t-A { background: var(--tier-a); color: #fff; }
+.tier-badge.t-B { background: var(--tier-b); }
+.tier-badge.t-C { background: var(--tier-c); }
+.tier-badge.t-D { background: var(--tier-d); color: #fff; }
+body[data-mode="mayhem"] .tier-badge.t-S { background: var(--tier-mS); color: #0a0a0f; }
+body[data-mode="mayhem"] .tier-badge.t-A { background: var(--tier-mA); color: #fff; }
+body[data-mode="mayhem"] .tier-badge.t-B { background: var(--tier-mB); color: #fff; }
+body[data-mode="mayhem"] .tier-badge.t-C { background: var(--tier-mC); color: #0a0a0f; }
+body[data-mode="mayhem"] .tier-badge.t-D { background: var(--tier-mD); color: #fff; }
+
+/* ── Barrierefreiheit: Bewegung reduzieren ──
+   Respektiert die System-Einstellung. Vorher stand hier NUR scroll-behavior;
+   das Downgrade einzelner Animationen war den Komponenten überlassen — und
+   dort lückenhaft (Drawer-Slide, Modal-Scale, Drag-Lift, Theme-Wechsel,
+   Loading-Fade blieben ungebremst). Deshalb jetzt der übliche globale Guard.
+   Er wird von tokens.css getragen, weil style.css/themes.css/overlay dieselbe
+   Datei laden — eine Regel deckt Hauptfenster UND Overlay ab.
+   Kein Code hängt an transitionend/animationend (geprüft), das Nullen der
+   Dauern kann also keinen Ablauf blockieren. 0.01ms statt 0, damit
+   Animationen weiterhin genau einmal feuern statt gar nicht zu starten. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

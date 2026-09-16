@@ -1,0 +1,46 @@
+# Rust / Cargo
+src-tauri/target/
+
+# Tauri generierte Schemas (werden beim Build erzeugt)
+src-tauri/gen/schemas/
+
+# OS
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# Node
+node_modules/
+
+# Live Suite / Tests generierte Artefakte + lokale Build-Outputs
+playwright-report/
+test-results/
+%OUT%/
+
+# Generierte Standalone-Kopien der App (npm run standalone)
+lolcompanion_app.html
+lolcompanion_overlay.html
+lolcompanion_loadscreen.html
+LoL Companion standalone.html
+
+# design-sync: generierter Bundle-Output (reproduzierbar via .design-sync/build.mjs)
+ds-bundle/
+.design-sync/.cache/
+
+# graphify-Wissensgraph (optional, lokal per `graphify update .` regenerierbar — nicht versionieren)
+graphify-out/
+graphify-out.lnk
+
+# Lokale Agent-/Editor-Zustände
+.claude/
+.codex/
+.omp/
+.pi/
+.zcode/
+.obsidian/
+.playwright-mcp/
+
+# Lokale Arbeitsartefakte (Sitzungsreste)
+eval
+read
+write_payload.json

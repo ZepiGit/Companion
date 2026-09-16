@@ -1,0 +1,55 @@
+{
+  "meta": { "version": "14.13" },
+  "data": {
+    "summary": { "positions": [{ "name": "ADC" }, { "name": "MID" }] },
+    "rune_pages": [
+      {
+        "pick_rate": 0.55,
+        "win": 520,
+        "play": 1000,
+        "builds": [
+          {
+            "primary_rune_ids": [8008, 9111, 9104, 8014],
+            "secondary_rune_ids": [8135, 8106],
+            "stat_mod_ids": [5005, 5008, 5001]
+          }
+        ]
+      },
+      {
+        "pick_rate": 0.20,
+        "win": 110,
+        "play": 200,
+        "builds": [
+          {
+            "primary_rune_ids": [8021, 9111, 9104, 8014],
+            "secondary_rune_ids": [8226, 8210],
+            "stat_mod_ids": [5005, 5008, 5001]
+          }
+        ]
+      }
+    ],
+    "summoner_spells": [
+      { "ids": [4, 7], "pick_rate": 0.9, "win": 900, "play": 1800 }
+    ],
+    "skill_masteries": [
+      {
+        "ids": ["Q", "W", "E"],
+        "pick_rate": 0.6,
+        "win": 600,
+        "play": 1000,
+        "builds": [{ "order": ["Q", "W", "Q", "E", "Q"] }]
+      }
+    ],
+    "skills": [{ "order": ["Q", "W", "Q", "E", "Q", "R"] }],
+    "starter_items": [
+      { "ids": [1055, 2003], "pick_rate": 0.7, "win": 700, "play": 1000 }
+    ],
+    "boots": [
+      { "ids": [3006], "pick_rate": 0.8, "win": 800, "play": 1000 }
+    ],
+    "core_items": [
+      { "ids": [3153, 3031, 3072], "pick_rate": 0.4, "win": 400, "play": 800 }
+    ],
+    "last_items": [{ "ids": [3072] }, { "ids": [3036] }]
+  }
+}

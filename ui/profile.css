@@ -1,0 +1,667 @@
+/* Blitz-artiges Profil-Layout: Sidebar + Match-Spalte, Untertabs, Sparkline,
+   Badges. Eigene Datei statt style.css, damit parallele Arbeiten an style.css
+   nicht kollidieren und der Profil-Block als Einheit wartbar bleibt.
+   Farben/Zustände ausschließlich über Token aus tokens.css. */
+
+/* ---- Grundgerüst: einspaltig (Portrait), zweispaltig ab 900px Fensterbreite.
+   Das Fenster ist frei skalierbar (min 360px) — die Sidebar dockt auf breiten
+   Fenstern links an, darunter stapelt alles wie bisher. */
+/* Breite (Release 195): style.css deckelt .profile-panel global auf 1440px
+   (analog den voll breiten Tiers/Mayhem-Karten) — Overview, Champion Pool und
+   Sammlung nutzen die Fläche; das 640er-Portrait-Cap ist entfallen. */
+@media (min-width: 900px) {
+  .profile-panel { max-width: 1440px; }
+}
+
+.profile-layout { display: block; }
+@media (min-width: 900px) {
+  .profile-layout {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+  .profile-sidebar { position: sticky; top: 8px; }
+}
+
+.profile-sidebar { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.profile-main { min-width: 0; }
+
+/* ---- Sidebar-Karten ---- */
+.side-card { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.side-card-title { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.side-list { display: flex; flex-direction: column; gap: 6px; }
+.side-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.side-label { display: flex; flex-direction: column; min-width: 0; font-size: 12px; }
+.side-value { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.side-record { white-space: nowrap; }
+
+/* Winrate-Färbung über semantische Zustands-Token — nie Rohfarben. */
+.side-wr { font-weight: 600; }
+.side-wr.wr-good { color: var(--state-success); }
+.side-wr.wr-bad { color: var(--state-danger); }
+
+/* ---- LP-Sparkline ---- */
+.lp-spark-wrap { position: relative; color: var(--accent2); }
+.lp-sparkline { display: block; width: 100%; height: 64px; }
+.lp-spark-large .lp-sparkline { height: 120px; }
+.lp-current { position: absolute; top: 2px; right: 4px; font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums; }
+.lp-view-full { align-self: flex-start; }
+.lp-history { display: flex; flex-direction: column; gap: 10px; }
+.lp-history-card { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.lp-value { color: var(--text); font-weight: 600; }
+.lp-date { font-size: 11px; }
+.lp-current-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+/* Fallback ohne Sparkline: Rang links, LP rechts. .lp-current erbt oben die
+   Overlay-Regel (position:absolute) und muss hier inline im Zeilenfluss laufen. */
+.lp-current-line .side-label { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
+.lp-current-line .lp-current { position: static; flex: 0 0 auto; white-space: nowrap; color: var(--muted); }
+
+/* ---- Recent-8-Strip ---- */
+.recent-head { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.recent-strip { display: flex; gap: 4px; flex-wrap: wrap; }
+.recent-champ { width: 32px; height: 32px; border-radius: 4px; border: 2px solid transparent; } /* war 28px (Design-Port) */
+.recent-champ.win { border-color: var(--state-success); }
+.recent-champ.loss { border-color: var(--state-danger); }
+
+/* ---- Champion-Performance / Pool / Mitspieler ---- */
+.side-champ-icon { width: 36px; height: 36px; border-radius: 4px; flex: 0 0 auto; } /* war 32px (Design-Port) */
+.champ-perf-row .side-label, .champ-pool-row .side-label { flex: 1 1 auto; }
+.champ-perf-mid { gap: 1px; }
+.champ-perf-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.champ-perf-kda { font-size: 11px; color: var(--muted); }
+.champ-perf-more { align-self: flex-start; }
+/* Champion-Pool (Release 195): responsives Karten-Grid statt gestauchter
+   1-Spalten-Liste — breite Fenster zeigen 4–6 Zeilen nebeneinander. */
+.champ-pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; align-items: start; }
+.champ-pool-entry { min-width: 0; display: flex; flex-direction: column; }
+.champ-pool-row { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: pointer; transition: border-color 0.14s ease, background 0.14s ease; }
+.champ-pool-row:hover { border-color: var(--line-strong); }
+.champ-pool-row[aria-expanded="true"] { border-color: var(--accent); border-radius: 8px 8px 0 0; }
+.champ-pool-row:focus-visible { outline: 2px solid var(--accent); }
+.champ-pool-caret { font-size: 9px; font-weight: 700; color: var(--muted); transition: transform 0.15s ease, color 0.15s ease; }
+.champ-pool-row[aria-expanded="true"] .champ-pool-caret { transform: rotate(180deg); color: var(--accent2); }
+
+/* Aufklappbares Champion-Detailpanel (Release 195): Mastery + WR-Balken,
+   Durchschnitts-Kennzahlen, letzte Partien auf dem Champion, Build-Sprung. */
+.champ-pool-detail { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; background: var(--bg2); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; min-width: 0; }
+.champ-pool-detail[hidden] { display: none; }
+.cp-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cp-mastery { padding: 2px 8px; border-radius: 999px; font: 700 10px/1.4 var(--font-mono); color: var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); white-space: nowrap; }
+.cp-wr { display: flex; align-items: center; gap: 8px; flex: 1 1 160px; max-width: 260px; margin-left: auto; }
+.cp-wr-value { font: 700 13px/1 var(--font-mono); color: var(--text); white-space: nowrap; }
+.cp-wr-value.wr-good { color: var(--state-success); }
+.cp-wr-value.wr-bad { color: var(--state-danger); }
+.cp-wr-bar { flex: 1 1 auto; height: 6px; border-radius: 99px; background: var(--card-hi); overflow: hidden; }
+.cp-wr-fill { display: block; height: 100%; border-radius: 99px; background: var(--muted); }
+.cp-wr-fill.wr-good { background: var(--state-success); }
+.cp-wr-fill.wr-bad { background: var(--state-danger); }
+.cp-wr-record { font: 600 10px/1 var(--font-mono); color: var(--muted); white-space: nowrap; }
+.cp-stat-label { flex: 0 0 100%; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.cp-stats { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+.cp-stat { display: inline-flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cp-stat b { font: 700 13px/1.1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-stat small { font-size: 9px; color: var(--muted); white-space: nowrap; }
+.cp-matches { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cp-match { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font-size: 10.5px; min-width: 0; }
+.cp-match.win { border-left: 2px solid var(--state-success); }
+.cp-match.loss { border-left: 2px solid var(--state-danger); }
+.cp-match-result { font: 800 10px/1 var(--font-sans); }
+.cp-match.win .cp-match-result { color: var(--state-success); }
+.cp-match.loss .cp-match-result { color: var(--state-danger); }
+.cp-match-queue { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-match-kda { font-family: var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-match-when { color: var(--off); white-space: nowrap; }
+.cp-match-empty { font-size: 11px; color: var(--muted); }
+.cp-builds-btn { align-self: flex-start; min-height: 30px; padding: 5px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: 650 11px/1 var(--font-sans); cursor: pointer; transition: border-color 0.14s ease, background 0.14s ease; }
+.cp-builds-btn:hover { border-color: var(--accent); background: var(--hover); }
+.cp-builds-btn:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+.played-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.played-games { font-size: 11px; color: var(--muted); }
+
+/* ---- Profil-Untertabs (Overview / Champion Pool / LP History) ---- */
+.profile-subtabs { display: flex; gap: 4px; margin: 8px 0 12px; border-bottom: 1px solid var(--line); }
+.profile-subtab {
+  background: none; border: none; color: var(--muted);
+  padding: 6px 10px; font-size: 13px; cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.profile-subtab:hover { color: var(--text); }
+.profile-subtab.active { color: var(--accent2); border-bottom-color: var(--accent); }
+.profile-subtab:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+
+/* ---- Overview v2 (OpenDesign f87cb27d): Rang-Karten mit Emblem + LP-Verlauf,
+   Meistgespielt-/Mitspieler-Karten, Zustands-Flächen, SVG-Performance ---- */
+.profile-overview-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; align-items: start; }
+.profile-ranks { grid-template-columns: 1fr; }
+.rank-card { min-height: 176px; gap: 8px; padding: 12px; display: flex; flex-direction: column; }
+.rank-card-main { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; }
+.rank-card.unranked .rank-card-main { grid-template-columns: minmax(0, 1fr); }
+.rank-card-icon { width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 6px 12px color-mix(in srgb, var(--bg) 72%, transparent)); }
+.rank-card-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rank-card-spark { margin-top: auto; padding-top: 4px; display: flex; flex-direction: column; gap: 4px; }
+.lp-spark-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; }
+.lp-spark-label { color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.lp-delta { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
+.lp-delta.pos { color: var(--state-success); }
+.lp-delta.neg { color: var(--state-danger); }
+.rank-card-spark .lp-sparkline { height: 42px; width: 100%; }
+
+.profile-side-card { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.profile-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.profile-side-meta { color: var(--off); font: 500 10px/1.2 var(--font-mono); white-space: nowrap; }
+.profile-segment { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.profile-segment-btn { min-height: 36px; padding: 5px 8px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); font: 650 11px/1 var(--font-sans); cursor: pointer; }
+.profile-segment-btn:hover { color: var(--text); background: var(--hover); }
+.profile-segment-btn.active { color: var(--text); background: var(--card-hi); border-color: var(--line-strong); }
+.profile-segment-btn:focus-visible { outline: 2px solid var(--accent); }
+.teammate-list, .most-played-list { display: flex; flex-direction: column; gap: 4px; }
+.teammate-row, .most-played-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-width: 0; padding: 6px; border-radius: 6px; }
+.teammate-row:hover, .most-played-row:hover { background: var(--hover); }
+.most-played-icon { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
+/* Mitspieler nutzen die zuletzt bekannte LCU-Profilicon-ID; Altdaten ohne ID
+   behalten den Monogramm-Kreis als ehrlichen Fallback. */
+.teammate-avatar { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--card-hi); display: grid; place-items: center; overflow: hidden; font: 700 13px/1 var(--font-sans); color: var(--muted); }
+.teammate-avatar-image { width: 100%; height: 100%; display: block; object-fit: cover; }
+.teammate-avatar-fallback { display: grid; width: 100%; height: 100%; place-items: center; }
+.teammate-copy, .most-played-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.teammate-name, .most-played-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 650; color: var(--text); }
+.teammate-games, .most-played-kda { color: var(--muted); font: 500 10px/1.3 var(--font-mono); }
+.teammate-wr, .most-played-wr { text-align: right; font: 700 12px/1.2 var(--font-mono); }
+.teammate-wr.wr-up, .most-played-wr.wr-up { color: var(--state-success); }
+.teammate-wr.wr-down, .most-played-wr.wr-down { color: var(--state-danger); }
+
+/* Zustands-Fläche des Profils (Loading/Error/Empty) — die stateCard trägt
+   Rolle + Text, die Fläche zentriert sie (Design Z. 1419/1420/1581). */
+.profile-state { min-height: 180px; display: grid; place-items: center; gap: 12px; padding: 20px; text-align: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; }
+.profile-state.error { border-color: color-mix(in srgb, var(--state-danger) 42%, var(--line)); }
+.profile-state-actions { display: flex; justify-content: center; gap: 8px; }
+.profile-state-detail { font-size: 10px; color: var(--off); overflow-wrap: anywhere; }
+
+/* SVG-Performance-Block (Contract V15). */
+.perf-block { width: 100%; position: relative; padding: 0 8px; }
+.perf-legend { display: flex; gap: 16px; justify-content: center; margin-bottom: 4px; font-size: 10px; color: var(--muted); }
+.perf-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.perf-swatch.dmg { width: 16px; height: 8px; border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.perf-swatch.kda { width: 16px; height: 2px; border-radius: 99px; background: var(--accent2); }
+.perf-grid { display: grid; grid-template-columns: 26px minmax(0, 1fr) 34px; align-items: stretch; }
+.perf-ax { display: flex; flex-direction: column; justify-content: space-between; font-size: 9px; color: var(--off); font-variant-numeric: tabular-nums; height: 92px; }
+.perf-ax.left { text-align: right; padding-right: 4px; }
+.perf-ax.right { padding-left: 4px; }
+.perf-svg { display: block; width: 100%; height: 92px; }
+.perf-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--off); padding: 2px 40px 0 28px; }
+
+/* Historie-Filterleiste im Karten-Look der Queue-Leiste (Design Z. 1506). */
+.history-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.history-filter-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.history-queue { min-height: 32px; padding: 4px 8px; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-family: inherit; font-size: 12px; }
+.history-note { margin-left: auto; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ---- Match-Zeilen-Erweiterungen (DPM/GPM + Badges) ---- */
+.match-dpm, .match-gpm { color: var(--muted); }
+.match-badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+.match-badge {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
+  padding: 1px 6px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--accent2); background: var(--card);
+  white-space: nowrap;
+}
+
+/* Auf breiten Fenstern bleibt die Match-Spalte lesbar statt endlos gestreckt. */
+@media (min-width: 900px) {
+  .profile-main .profile-matches { max-width: 860px; }
+}
+
+/* ============================================================================
+   Profil v2 (OpenDesign-Übertragung 2026-08) — Row-Redesign, Match-Detail,
+   Season-Stripe im Profil-Kopf, Sammlung. Lädt nach style.css und ergänzt
+   bzw. überschreibt deren Profil-Basiswerte.
+   ============================================================================ */
+
+/* ---- Match-Row: Stats (CS/Gold/Dauer) rechts neben die KDA, Build-/Runen-
+     Bereich bekommt den Platz-Fokus (OpenDesign-Referenz) ---- */
+.profile-matches .match-row { grid-template-columns: 56px minmax(88px, 0.9fr) minmax(240px, 1.9fr) 104px 96px; min-height: 64px; }
+.profile-matches .match-champ { width: 56px; height: 56px; }
+.profile-matches .match-stats { text-align: right; display: flex; flex-direction: column; gap: 1px; align-items: flex-end; }
+.profile-matches .match-build { justify-self: start; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.profile-matches .match-items { justify-content: flex-start; flex-wrap: wrap; max-width: 216px; }
+.profile-matches .match-items .detail-item { width: 30px; height: 30px; }
+.match-entry .match-caret { display: inline-block; margin-top: 2px; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); transition: transform 0.15s ease, color 0.15s ease; }
+.match-entry.open .match-caret { transform: rotate(180deg); color: var(--accent2); }
+
+/* Runen-Vorschau in der Zeile: Keystone mit Accent-Ring + Name + Minis */
+.match-runes { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 3px 7px; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; }
+/* Keystone-Ring in Gold statt Akzent (Design-Port): der Akzentring kollidierte
+   optisch mit der Auswahl-Markierung der Runen-Boards; Gold ist im Bestand
+   bereits die Farbe für „gewählte Rune" (.md-well.on, .md-ks.on). */
+.match-rune-key { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: var(--bg); border: 1px solid var(--gold); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 40%, transparent); flex: none; }
+.match-rune-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.match-rune-name { font-size: 10.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.match-rune-minis { display: flex; align-items: center; gap: 3px; }
+.match-rune-mini { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; background: rgba(0,0,0,0.5); }
+.match-rune-mini.sec { opacity: 0.92; }
+.match-rune-shard { width: 11px; height: 11px; border-radius: 50%; object-fit: cover; background: rgba(0,0,0,0.5); }
+.match-rune-sep { width: 1px; height: 12px; background: var(--line); margin: 0 1px; }
+
+/* ---- Match-Detail v2 (OpenDesign-Endstand f87cb27d): ZWEI Spalten —
+     .md-main (eigenes Runen-Board + Skill-Panel) | .md-side (Teams 5v5 mit
+     Loadout-Minis und kompakter pd-Runen-Leiste je Spieler). Ersetzt die
+     konsolidierte 3-Spalten-Schicht aus 36460e4; weiterhin EIN Abschnitt,
+     minmax(0,·)-Spuren gegen Überlauf. ---- */
+.match-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(248px, 0.9fr);
+  /* Beide Spalten auf gleiche Höhe strecken (Design-Port) — die Runenkarte
+     nimmt den Überhang auf, statt dass die Teams-Spalte allein hoch baut. */
+  align-items: stretch;
+  gap: clamp(10px, 1.4vw, 18px);
+  padding: 10px 12px 12px;
+  margin-top: 2px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  cursor: default;
+  min-width: 0;
+}
+.md-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.md-side { min-width: 0; }
+.match-detail .md-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
+
+/* ── Runen-Board ─ EINE Skalenvariable steuert Bäume, Keystones, Wells und
+   Shards. Sie wächst per Container-Query mit der Breite der Detailspalte:
+   auf der Mindestbreite bleibt sie bei ~44px, auf breiten Fenstern bis 84px. */
+/* Design-Port: column-gap war an --rune gekoppelt (0.6 ≈ 28-50px) und trieb
+   die beiden Pfade auf breiten Fenstern immer weiter auseinander. Feste 20px
+   halten sie zusammen, unabhängig von der Runengröße.
+   flex + align-content: die Karte streckt sich auf die Höhe der Nachbarspalte
+   (match-detail: align-items:stretch), der Inhalt bleibt aber oben stehen
+   statt auseinandergezogen zu werden. */
+/* clip statt hidden: hidden macht die Gegenachse zum auto-Scroll-Container —
+   sobald der Inhalt (z. B. das async geladene Gold-Panel) höher wird als die
+   Grid-Spur, entsteht eine Scroll-Region ohne Tastaturzugriff (Axe:
+   scrollable-region-focusable). clip clippt ohne Scroll-Kontext. */
+.md-main { overflow-x: clip; }
+.md-rune-board { --rune: 46px; --rune-gap: calc(var(--rune) * 0.17);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); justify-content: center; align-items: start;
+  column-gap: 20px; row-gap: calc(var(--rune) * 0.16);
+  flex: 1 1 auto; align-content: start;
+  background: transparent; border: 0; padding: calc(var(--rune) * 0.08) 0 calc(var(--rune) * 0.14); min-width: 0; }
+/* Die zwei Pfade rücken zur Mitte zusammen statt je zentriert zu schweben. */
+.md-rune-board > .md-rune-col:first-child { align-items: flex-end; }
+.md-rune-board > .md-rune-col:last-child { align-items: flex-start; }
+@supports (container-type: inline-size) {
+  .md-main { container-type: inline-size; }
+  .md-rune-board { --rune: clamp(44px, 10.6cqw, 84px); }
+}
+.md-rune-col { display: flex; flex-direction: column; gap: var(--rune-gap); align-items: center; min-width: 0; }
+.md-rune-rowline { display: flex; align-items: center; justify-content: center; gap: var(--rune-gap); }
+.md-rune-rowline.trees { gap: calc(var(--rune) * 0.22); min-height: calc(var(--rune) * 0.38); margin-bottom: calc(var(--rune) * 0.02); }
+.md-rune-rowline.keys { min-height: calc(var(--rune) * 1.22); }
+.md-rune-shards { display: flex; flex-direction: column; align-items: center; gap: calc(var(--rune) * 0.14); margin-top: calc(var(--rune) * 0.14); }
+.md-rune-shards .md-rune-rowline { gap: calc(var(--rune) * 0.14); }
+.md-rune-option { position: relative; display: inline-grid; place-items: center; flex: none; }
+.md-tree, .md-ks, .md-well, .md-shard { display: block; flex: none; transition: filter 0.16s ease, opacity 0.16s ease; }
+.md-tree { width: calc(var(--rune) * 0.33); height: calc(var(--rune) * 0.33); object-fit: contain; filter: grayscale(1) brightness(0.7); opacity: 0.32; }
+.md-tree.on { filter: drop-shadow(0 0 calc(var(--rune) * 0.08) color-mix(in srgb, var(--gold) 45%, transparent)); opacity: 1; }
+.md-ks { width: calc(var(--rune) * 1.05); height: calc(var(--rune) * 1.05); object-fit: contain; background: transparent; border: 0; filter: grayscale(0.88) brightness(0.55); opacity: 0.4; }
+.md-ks.on { width: calc(var(--rune) * 1.22); height: calc(var(--rune) * 1.22); filter: drop-shadow(0 calc(var(--rune) * 0.04) calc(var(--rune) * 0.13) color-mix(in srgb, var(--gold) 42%, transparent)); opacity: 1; }
+.md-well, .md-shard { border-radius: 50%; object-fit: contain; box-sizing: border-box; border: 1px solid var(--line-strong);
+  background: radial-gradient(circle at 50% 32%, color-mix(in srgb, var(--line) 60%, var(--bg)), var(--bg) 74%);
+  filter: grayscale(0.85) brightness(0.62); opacity: 0.44; }
+.md-well { width: var(--rune); height: var(--rune); padding: calc(var(--rune) * 0.13); }
+.md-shard { width: calc(var(--rune) * 0.62); height: calc(var(--rune) * 0.62); padding: calc(var(--rune) * 0.1); }
+.md-well.on, .md-shard.on { filter: none; opacity: 1; border-color: var(--gold);
+  background: radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--gold) 24%, var(--bg)), var(--bg) 72%);
+  box-shadow: 0 0 0 1px var(--gold), 0 calc(var(--rune) * 0.03) calc(var(--rune) * 0.14) color-mix(in srgb, var(--gold) 24%, transparent); }
+
+/* ── Skill-Panel ─ per margin-top:auto an den unteren Rand der Detailspalte.
+   Links die Max-Priorität als Ability-Kacheln, rechts das 18-Level-Raster;
+   die 18 Zellen müssen weiterhin in die Spalte passen (min 10px). */
+.md-skill-panel { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: center;
+  padding: 11px 13px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.md-skill-lead { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.md-skill-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; }
+.md-skill-sub { font: 600 9px/1 var(--font-mono); color: var(--off); white-space: nowrap; }
+.md-skill-prio { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+.md-skill-arrow { font: 700 12px/1 var(--font-sans); color: var(--off); }
+/* Ohne Folge-Skill bleibt sonst ein Pfeil ins Leere stehen. */
+.md-skill-arrow:empty { display: none; }
+.md-abil { position: relative; display: block; flex: none; width: 32px; height: 32px; border-radius: 7px;
+  overflow: visible; background-color: var(--bg);
+  border: 1.5px solid var(--ac); box-shadow: 0 2px 8px color-mix(in srgb, var(--bg) 66%, transparent); }
+.md-abil-image { width: 100%; height: 100%; display: block; border-radius: inherit; object-fit: cover; }
+.md-abil b { position: absolute; z-index: 1; left: -4px; bottom: -4px; width: 15px; height: 15px; display: grid; place-items: center;
+  border-radius: 4px; background: var(--ac); color: #101014; font: 800 9px/1 var(--font-sans); }
+.md-abil.sm { width: 22px; height: 22px; border-radius: 5px; border-width: 1px; box-shadow: none; }
+.md-abil.sm b { left: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 3px;
+  background: var(--ac); color: var(--bg); font: 800 7px/1 var(--font-sans); }
+.md-skill-grid { display: grid; grid-template-columns: 22px repeat(18, minmax(10px, 1fr)); gap: 3px 2px; align-items: center; overflow: hidden; }
+.md-skill-grid .lv { font: 600 9px/1 var(--font-mono); color: var(--off); text-align: center; }
+.md-skill-cell { height: 22px; border-radius: 5px; background: var(--card-hi); display: grid; place-items: center;
+  font: 800 11px/1 var(--font-sans); color: var(--off); border: 1px solid transparent; overflow: hidden; }
+.md-skill-cell.on.sk-Q { border-color: color-mix(in srgb, var(--sk-q) 55%, transparent); color: var(--sk-q); background: color-mix(in srgb, var(--sk-q) 22%, var(--card-hi)); }
+.md-skill-cell.on.sk-W { border-color: color-mix(in srgb, var(--sk-w) 55%, transparent); color: var(--sk-w); background: color-mix(in srgb, var(--sk-w) 22%, var(--card-hi)); }
+.md-skill-cell.on.sk-E { border-color: color-mix(in srgb, var(--sk-e) 55%, transparent); color: var(--sk-e); background: color-mix(in srgb, var(--sk-e) 22%, var(--card-hi)); }
+.md-skill-cell.on.sk-R { border-color: color-mix(in srgb, var(--sk-r) 55%, transparent); color: var(--sk-r); background: color-mix(in srgb, var(--sk-r) 22%, var(--card-hi)); }
+@container (min-width: 620px) {
+  .md-skill-panel { grid-template-columns: max-content minmax(0, 1fr); gap: 14px; }
+  .md-skill-lead { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 7px; }
+  .md-skill-prio { margin-left: 0; margin-top: 1px; }
+}
+
+/* ── Gold-Kurven-Panel (Phase 2, Riot-V5-Timeline) ── eigene Karte unter dem
+   Skill-Panel: SVG in voller Breite, Labels Minuten/Max-Gold außen. Gold-
+   Token für die Linie (Währung), Kill-Marker in State-Success. */
+.md-gold-panel { margin-top: 10px; display: flex; flex-direction: column; gap: 6px;
+  padding: 11px 13px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.md-gold-svg { width: 100%; height: auto; display: block; }
+.md-gold-labels { display: flex; justify-content: space-between;
+  font: 600 9px/1 var(--font-mono); color: var(--off); }
+
+/* ── Teams (md-side): 5v5 mit Loadout-Minis; Icon klappt die pd-Runen-Leiste
+   des Spielers auf, Name öffnet dessen Profil (Contract V2). ── */
+.md-team + .md-team { margin-top: 10px; }
+.md-team-head { display: flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
+.md-team-name.mine { color: var(--state-success); }
+.md-team-name.theirs { color: var(--state-danger); }
+.md-team-head .md-team-result { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 10px; }
+.md-team-head .result.win { color: var(--state-success); }
+.md-team-head .result.loss { color: var(--state-danger); }
+.md-player-wrap { display: flex; flex-direction: column; min-width: 0; }
+.md-player-wrap + .md-player-wrap { margin-top: 2px; }
+.md-player { display: flex; align-items: center; gap: 8px; padding: 3px 6px 3px 3px; border-radius: 6px; min-width: 0; flex-wrap: wrap; row-gap: 3px; }
+.md-player.me { background: color-mix(in srgb, var(--accent2) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent2) 35%, var(--line)); }
+.md-player-icon-btn { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; flex: none; line-height: 0; }
+.md-player-icon-btn:focus-visible { outline: 2px solid var(--accent); }
+.md-player-icon-btn img, .md-player .md-champ { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); display: block; }
+.md-player-icon-btn[aria-expanded="true"] img { border-color: var(--accent2); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent2) 40%, transparent); }
+.md-player-copy { min-width: 0; display: flex; flex-direction: column; gap: 0; flex: 1 1 90px; }
+.md-player-name { font-size: 10.5px; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md-player-name-btn { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; font-size: 10.5px; font-weight: 650; color: var(--accent2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.md-player-name-btn:hover { color: var(--text); text-decoration: underline; }
+.md-player-name-btn:focus-visible { outline: 2px solid var(--accent); border-radius: 2px; }
+.md-player.me .md-player-name-btn { color: var(--text); }
+.md-player-sub { font-size: 9px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md-player-loadout { display: flex; align-items: center; gap: 3px; flex: none; }
+.md-player-loadout img { display: block; background: rgba(0, 0, 0, 0.5); object-fit: cover; }
+.md-player-loadout .lo-rune { width: 15px; height: 15px; border-radius: 50%; }
+.md-player-loadout .lo-key { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--gold); }
+.md-player-loadout .lo-sep { width: 1px; height: 12px; background: var(--line); margin: 0 2px; }
+.md-player-loadout .lo-spell { width: 14px; height: 14px; border-radius: 3px; }
+.md-player-loadout .lo-item { width: 16px; height: 16px; border-radius: 3px; border: 1px solid var(--line); }
+.md-player-kda { font: 600 10px/1.2 var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: auto; }
+.md-player-dmg { font: 700 10px/1.2 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; min-width: 36px; }
+
+/* Kompakte pd-Runen-Leiste unter der Zeile (Contract V6). */
+.md-player-detail { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 8px 6px 34px; background: var(--card); border: 1px solid var(--line); border-radius: 0 0 6px 6px; margin-top: -1px; }
+.md-player-detail[hidden] { display: none; }
+.md-player-detail .pd-key { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--bg); border: 1px solid var(--gold); }
+.md-player-detail .pd-rune { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; background: rgba(0, 0, 0, 0.5); border: 1px solid var(--line-strong); }
+.md-player-detail .pd-rune.sq { border-radius: 4px; }
+.md-player-detail .pd-shard { width: 13px; height: 13px; border-radius: 50%; object-fit: cover; background: rgba(0, 0, 0, 0.5); }
+.md-player-detail .pd-sep { width: 1px; height: 14px; background: var(--line); margin: 0 2px; }
+.md-player-detail .pd-item { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; background: var(--bg); border: 1px solid var(--line); }
+.md-player-detail .pd-label { font-size: 9px; color: var(--muted); white-space: nowrap; }
+
+/* ---- Vergangene Ränge: ruhige, kontrastfeste Zeile im Profil-Hero.
+   Ein Rang pro Jahr; Queue und Rang stehen zusätzlich im zugänglichen Titel. ---- */
+.profile-season-content { min-width: 0; margin-bottom: 14px; }
+.profile-season-content[hidden] { display: none; }
+.season-stripe-items { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; }
+.season-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px; background: var(--bg); border: 1px solid var(--line); white-space: nowrap; }
+.season-badge img { width: 18px; height: 18px; object-fit: contain; filter: grayscale(1); }
+.season-badge .season-year { font: 500 10px/1.4 var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.season-badge .season-tier { font: 500 10px/1.4 var(--font-mono); color: var(--text); text-transform: capitalize; }
+
+/* ---- Sammlung v2 (OpenDesign-Endstand f87cb27d, OP.GG-Desktop-Referenz) ----
+   Zweispaltiger Aufbau: links die feste Schiene (Bestand, Seltenheits-Zähler,
+   Suche, Champion-Wähler), rechts der nach Champion bzw. Seltenheit GRUPPIERTE
+   Katalog. Karten tragen Titel + Seltenheit als Overlay auf der Illustration,
+   darunter die Splash-Vorschau. Farben laufen über die --rarity-*-Token. */
+/* Zoom-sicher (D-48): .col-page ist Query-Container — er misst die effektive
+   Breite in CSS-px unter dem Autoscale-Zoom; eine @media-Query sähe nur die
+   physische Fensterbreite. Bei 1568×1029 (zoom 1.44, effektiv 1089 px) blieb
+   sonst die 288er-Rail stehen und die Skin-Karten fielen auf 4 Spuren. */
+.col-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; container-type: inline-size; }
+.col-topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.col-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; }
+.col-seg.right { margin-left: auto; }
+.col-seg button { padding: 5px 12px; border: 0; border-radius: 5px; background: none; color: var(--muted); font: 650 11.5px/1 var(--font-sans); cursor: pointer; white-space: nowrap; transition: background 0.14s ease, color 0.14s ease; }
+.col-seg button:hover { color: var(--text); }
+.col-seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent, #fff); }
+.col-seg button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+
+.col-body { display: grid; grid-template-columns: 288px minmax(0, 1fr); gap: var(--s-2); align-items: start; min-width: 0; }
+@container (max-width: 1400px) {
+  .col-body { grid-template-columns: 240px minmax(0, 1fr); }
+}
+.col-rail { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.col-sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.col-sum > div { padding: 9px 11px; background: var(--card); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.col-sum-label { font-size: 9.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col-sum-val { font: 750 17px/1 var(--font-sans); color: var(--text); font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 5px; }
+.col-sum-val small { font: 650 10.5px/1 var(--font-sans); color: var(--muted); }
+
+.col-rarity-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.col-rarity-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px; background: var(--card); min-width: 0; }
+.col-rarity-cell .col-gem { width: 15px; height: 15px; }
+.col-rarity-cell b { font: 700 13px/1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.col-rarity-cell span { font-size: 8.5px; color: var(--muted); text-align: center; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* Leere Stufen treten zurück, bleiben aber LESBAR: nur Gem + Zahl dimmen —
+   Voll-Opacity 0.42 drückte das 8.5px-Label auf 2.36:1 (Axe-Befund; das
+   Design dimmt die ganze Zelle, hier gilt Design-als-Mindeststandard). */
+.col-rarity-cell.zero .col-gem { opacity: 0.35; filter: grayscale(0.6); }
+.col-rarity-cell.zero b { color: var(--muted); }
+
+.col-search { width: 100%; min-height: 32px; padding: 6px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-family: inherit; font-size: 13px; }
+.col-search::placeholder { color: var(--off); }
+.col-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.col-rail-label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-top: 2px; }
+/* 6 Spalten × ~5 Zeilen sichtbar, der Rest der ~170 Champions per Scrollbar;
+   die Portraits hängen an loading="lazy" und laden erst beim Scrollen. */
+.col-champ-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 2px; max-height: 308px; overflow-y: auto; overscroll-behavior: contain; }
+.col-champ { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; border: 0; background: none; cursor: pointer; min-width: 0; }
+.col-champ img, .col-champ .all { width: 100%; aspect-ratio: 1; border-radius: 6px; object-fit: cover; background: var(--bg2); border: 1px solid var(--line); display: block; filter: saturate(0.6) brightness(0.78); transition: filter 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease; }
+.col-champ .all { display: grid; place-items: center; color: var(--muted); font: 700 13px/1 var(--font-sans); }
+.col-champ span:not(.all) { font-size: 8.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.col-champ:hover img, .col-champ:hover .all { filter: none; border-color: var(--line-strong); }
+.col-champ[aria-pressed="true"] img, .col-champ[aria-pressed="true"] .all { filter: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.col-champ[aria-pressed="true"] span { color: var(--text); font-weight: 700; }
+.col-champ:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; border-radius: 6px; }
+/* Champions ohne Skin im Besitz stehen zurück, bleiben aber wählbar. */
+.col-champ.dim img { filter: grayscale(0.95) brightness(0.5); }
+.col-champ.dim span { color: var(--off); }
+.col-champ.dim:hover img { filter: grayscale(0.4) brightness(0.85); }
+
+.col-content { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.col-content-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 7px 11px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; }
+.col-content-head .cat { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.col-content-head .hits { font: 600 10px/1 var(--font-mono); color: var(--off); font-variant-numeric: tabular-nums; }
+.col-switch { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); font: 650 11px/1 var(--font-sans); }
+.col-switch i { width: 30px; height: 17px; border-radius: 99px; background: var(--card-hi); border: 1px solid var(--line); position: relative; flex: none; transition: background 0.15s ease, border-color 0.15s ease; }
+.col-switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--muted); transition: transform 0.15s ease, background 0.15s ease; }
+.col-switch[aria-pressed="true"] { color: var(--text); }
+.col-switch[aria-pressed="true"] i { background: color-mix(in srgb, var(--accent) 42%, transparent); border-color: var(--accent); }
+.col-switch[aria-pressed="true"] i::after { transform: translateX(13px); background: var(--accent2); }
+.col-switch:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; border-radius: 6px; }
+
+.col-group-head { display: flex; align-items: baseline; gap: 9px; margin-bottom: 8px; }
+.col-group-title { margin: 0; font: 750 17px/1.1 var(--font-sans); color: var(--text); }
+.col-group-count { font: 600 10px/1 var(--font-mono); color: var(--off); font-variant-numeric: tabular-nums; }
+/* Skin-Karten (Release 195): 128px-Minimum ergibt 5 Karten pro Reihe ab dem
+   1080er Mindestfenster und 8 auf dem 1440px-Panel — die Rail (288px) bleibt
+   daneben stehen. Gemessen: 1080⇒5 Spuren, 1568⇒8 Spuren. */
+/* ABWEICHUNG vom Design (134px): 128px ist auf 5 Karten bei 1080px und 8 bei
+   1568px kalibriert und in feature-regressions.test.mjs mit dieser Begründung
+   festgehalten. Der 6px-Nudge des Designs trägt keine solche Zusage. */
+.col-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+.col-grid.tiles { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+
+.col-card { display: flex; flex-direction: column; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease; }
+.col-card:hover { border-color: var(--line-strong); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35); }
+/* „Alle Skins anzeigen": Fehlendes bleibt sichtbar, aber deutlich grau. */
+.col-card.not-owned { background: var(--bg2); }
+.col-card.not-owned .col-art img { filter: grayscale(0.95) brightness(0.44); }
+.col-card.not-owned:hover .col-art img { filter: grayscale(0.55) brightness(0.72); }
+.col-card.not-owned .col-name, .col-card.not-owned .col-sub { color: var(--off); }
+.col-card.not-owned .col-badge { color: var(--off); }
+.col-card.not-owned .col-preview { color: var(--off); }
+.col-art { position: relative; display: block; width: 100%; aspect-ratio: 308/508; overflow: hidden; background: var(--bg2); }
+.col-art.square { aspect-ratio: 1; }
+.col-art.ward { aspect-ratio: 460/550; }
+.col-art img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+.col-mono { position: absolute; inset: 0; display: grid; place-items: center; font: 750 26px/1 var(--font-sans); color: var(--muted); background: var(--card-hi); }
+.col-badge { position: absolute; top: 5px; right: 5px; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 99px; font: 700 9px/1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--bg) 76%, transparent); border: 1px solid color-mix(in srgb, var(--line-strong) 70%, transparent); backdrop-filter: blur(4px); }
+.col-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 7px; display: flex; flex-direction: column; gap: 3px; background: linear-gradient(to top, color-mix(in srgb, var(--bg) 95%, transparent) 32%, transparent); }
+.col-name { font-size: 10.5px; font-weight: 700; color: var(--text); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.col-sub { display: flex; align-items: center; gap: 5px; font-size: 9px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
+.col-sub span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Seltenheits-Marken nach den Client-Icons: jede Stufe hat eigene FORM und
+   Farbe — Episch als Dreieck, Legendär als Rhombus, Ultimativ als Würfel;
+   Mythisch runde dunkle Marke mit goldenem Kristall, Prestige Regenbogenring. */
+.col-gem { width: 10px; height: 10px; flex: none; background: var(--muted); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.col-preview { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px; border: 0; border-top: 1px solid var(--line); background: var(--card-hi); color: var(--muted); font: 650 9.5px/1 var(--font-sans); cursor: pointer; transition: background 0.14s ease, color 0.14s ease; }
+.col-preview:hover { background: var(--bg2); color: var(--text); }
+.col-preview:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
+.col-preview em { font-style: normal; font-size: 7px; line-height: 1; }
+
+.r-rare .col-gem { background: var(--rarity-rare); }
+.r-epic .col-gem { background: var(--rarity-epic); clip-path: polygon(50% 4%, 96% 93%, 4% 93%); }
+.r-legendary .col-gem { background: var(--rarity-legendary); clip-path: polygon(50% 0, 100% 34%, 50% 100%, 0 34%); }
+.r-ultimate .col-gem { background: var(--rarity-ultimate); clip-path: polygon(50% 0, 100% 26%, 100% 74%, 50% 100%, 0 74%, 0 26%); }
+.r-mythic .col-gem { position: relative; clip-path: none; border-radius: 50%; border: 1px solid var(--rarity-mythic-border); background: radial-gradient(circle at 50% 38%, var(--rarity-mythic-core-1), var(--rarity-mythic-core-2) 78%); }
+.r-mythic .col-gem::after { content: ""; position: absolute; inset: 24%; background: var(--rarity-mythic-star); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
+.r-prestige .col-gem { position: relative; clip-path: none; border-radius: 50%; background: var(--rarity-prestige-grad); display: grid; place-items: center; }
+.r-prestige .col-gem::after { content: ""; width: 56%; height: 56%; border-radius: 50%; background: var(--rarity-prestige-core); }
+.col-card.r-legendary { border-color: color-mix(in srgb, var(--rarity-legendary) 40%, var(--line)); }
+.col-card.r-ultimate { border-color: color-mix(in srgb, var(--rarity-ultimate) 40%, var(--line)); }
+.col-card.r-prestige { border-color: color-mix(in srgb, var(--rarity-prestige-card) 46%, var(--line)); }
+.col-card.r-mythic { border-color: color-mix(in srgb, var(--rarity-mythic-card) 40%, var(--line)); }
+.col-card.not-owned { border-color: var(--line); }
+
+/* Splash-Vorschau: gleiche Modal-Mechanik wie der Build-Import-Dialog. */
+.col-lightbox { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.68); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; z-index: 900; padding: 24px; }
+.col-lb-inner { width: min(880px, 100%); background: var(--card); border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55); }
+.col-lb-inner img { width: 100%; aspect-ratio: 1215/717; object-fit: cover; display: block; background: var(--bg2); }
+.col-lb-bar { display: flex; align-items: center; gap: 12px; padding: 11px 14px; }
+.col-lb-bar .t { font: 750 14px/1.2 var(--font-sans); color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-lb-close { margin-left: auto; padding: 6px 14px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); border-radius: 6px; font: 650 11px/1 var(--font-sans); cursor: pointer; flex: none; }
+.col-lb-close:hover { border-color: var(--accent); }
+.col-lb-close:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+
+/* Unterhalb der Basisbreite (Tests fahren bis 477px): Übersicht und Sammlung
+   stapeln einspaltig, der Champion-Wähler wird zur flachen 8er-Reihe. */
+@media (max-width: 900px) {
+  .profile-overview-grid { grid-template-columns: 1fr; }
+  .col-body { grid-template-columns: 1fr; }
+  .col-champ-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); max-height: none; }
+  .profile-ranks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .profile-ranks { grid-template-columns: 1fr; }
+}
+
+/* Schmale Fenster: Detail stapelt, Stats/Runen-Text weichen der Breite */
+@media (max-width: 760px) {
+  .profile-matches .match-row { grid-template-columns: 56px minmax(80px, 1fr) minmax(190px, 1.6fr) 88px; }
+  .profile-matches .match-stats { display: none; }
+  /* Ohne Stats-Spalte rutscht die KDA-Box auf Spur 4 — sonst bliebe sie auf
+     der jetzt nicht mehr existierenden fünften stehen. */
+  .profile-matches .match-kdabox { grid-column: 4; }
+  .match-rune-copy { display: none; }
+  .match-detail { grid-template-columns: 1fr; }
+  .md-rune-board { grid-template-columns: max-content; justify-content: center; row-gap: calc(var(--rune) * 0.3); }
+  /* Einspaltig gibt es kein Links/Rechts mehr — beide Pfade mittig. */
+  .md-rune-board > .md-rune-col { align-items: center; }
+}
+
+
+/* Perf-Chart-Canvas darf das Dokument nicht aufspannen (Vorabefund Layout-
+   Audit: canvas width=590 trieb bei 477px-Fenstern scrollWidth auf 652px). */
+.profile-chart-wrap canvas { max-width: 100%; height: auto; }
+
+/* ============================================================================
+   Feinschliff Profil v2 (Nutzerwunsch 2026-08-22): Mikro-Zustände, Schatten
+   und Fokus-Ringe der neuen Elemente — lädt zuletzt und gewinnt die Kaskade.
+   ============================================================================ */
+
+/* Untertabs: ruhiger Underline-Stil des Designs + weiche Übergänge und ein
+   Hover-Pill, damit der aktive Tab nicht das einzige Feedback ist. */
+.profile-subtab { font-weight: 600; padding: 7px 12px; border-radius: 6px 6px 0 0; transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease; }
+.profile-subtab:hover { background: var(--hover); }
+.profile-subtab.active { font-weight: 700; }
+
+/* Segment-Tabs (Meistgespielt): aktiver Zustand mit Karten-Schatten wie im
+   Design (Z. 58), Übergänge für Farbe/Fläche. */
+.profile-segment-btn { transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease; }
+.profile-segment-btn.active { box-shadow: var(--sh-1); }
+
+/* Rang-Karten: Unranked mittig und gedämpft statt links gequetscht; das
+   Emblem bekommt beim Karten-Hover einen Hauch mehr Präsenz. */
+.rank-card { transition: border-color 0.14s ease; }
+.rank-card:hover { border-color: var(--line-strong); }
+.rank-card.unranked { justify-content: center; }
+.rank-card.unranked .rank-card-copy { align-items: center; text-align: center; gap: 4px; }
+.rank-card-icon { transition: filter 0.18s ease; }
+.rank-card:hover .rank-card-icon { filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--accent) 30%, transparent)); }
+.lp-spark-head { margin-top: 2px; }
+.lp-delta { padding: 1px 6px; border-radius: 999px; background: var(--card-hi); }
+.lp-delta.pos { background: color-mix(in srgb, var(--state-success) 14%, transparent); }
+.lp-delta.neg { background: color-mix(in srgb, var(--state-danger) 14%, transparent); }
+
+/* Mitspieler-Monogramm: getönter Akzent-Kreis statt grauer Fläche — bleibt
+   ehrlich (kein erfundenes Icon), wirkt aber wie ein gestalteter Avatar. */
+.teammate-avatar {
+  background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent2) 26%, var(--card-hi)), var(--card-hi) 72%);
+  border-color: color-mix(in srgb, var(--accent2) 35%, var(--line));
+  color: var(--accent2);
+  text-transform: uppercase;
+}
+
+/* Zeilen der neuen Karten: Übergänge + sanfte Trennung beim Überfahren. */
+.teammate-row, .most-played-row { transition: background 0.14s ease; }
+.most-played-icon { transition: border-color 0.14s ease; }
+.most-played-row:hover .most-played-icon { border-color: var(--line-strong); }
+
+/* Historie-/Queue-Leiste: Sync-Knopf im mini-Stil des Designs, Select mit
+   sichtbarem Fokusring, Übergänge. */
+.history-queue { transition: border-color 0.14s ease; }
+.history-queue:hover { border-color: var(--line-strong); }
+.history-queue:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.history-sync { min-height: 32px; padding: 5px 12px; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: 650 11px/1 var(--font-sans); cursor: pointer; transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease; }
+.history-sync:hover:not(:disabled) { border-color: var(--accent); }
+.history-sync:disabled { opacity: 0.6; cursor: default; }
+.history-sync:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+
+/* Performance-Block: etwas Luft über der Legende, Achsen bleiben leise. */
+.perf-block { padding-top: 2px; }
+.perf-legend { margin-bottom: 6px; }
+
+/* Geöffnetes Details-Caret: kleiner Bold-Text auf der getönten Win/Loss-
+   Zeile — braucht die starke accent2-Stufe für AA-Kontrast (Axe-Befund). */
+.match-entry.open .match-caret { color: var(--accent2-strong); }
+
+/* Match-Detail: Spielerzeilen mit leichtem Hover (Scanbarkeit der 5v5-Liste);
+   der Skill-Untertitel bekommt die Mono-Ruhe des Designs. */
+.md-player { transition: background 0.14s ease; }
+.md-player:not(.me):hover { background: var(--hover); }
+.md-skill-sub { letter-spacing: 0.02em; }
+.md-skill-lead { row-gap: 4px; }
+
+/* Sammlung: aktive Segmente mit Schatten, Karten mit Fokus-Ring, wenn ihr
+   Vorschau-Knopf per Tastatur fokussiert ist; Gruppen atmen etwas mehr. */
+.col-seg button { min-height: 30px; }
+.col-seg button[aria-pressed="true"] { box-shadow: var(--sh-1); }
+.col-card:focus-within { border-color: var(--accent); }
+.col-group + .col-group { margin-top: 4px; }
+.col-rail .col-search { transition: border-color 0.14s ease; }
+.col-rail .col-search:hover { border-color: var(--line-strong); }
+
+/* Lightbox: kurzer Fade beim Öffnen (nur ohne Reduced-Motion). */
+@media (prefers-reduced-motion: no-preference) {
+  .col-lightbox { transition: opacity 0.16s ease; opacity: 1; }
+  @starting-style {
+    .col-lightbox { opacity: 0; }
+  }
+}
