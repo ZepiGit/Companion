@@ -245,7 +245,7 @@
   for (const [key, value] of Object.entries((fixtureCatalog.storageSeeds || {})[scenarioName] || {})) storage.set(key, value);
   // ARAM-Mayhem-Szenario (Phase 3): Mayhem-Card braucht den Settings-Schalter
   // (Default AUS) — im Preview bewusst eingeschaltet, sonst rendert die Card nie.
-  if (scenarioName === "ingame-aram-mayhem") storage.set("mayhemTier_v1", "1");
+  if (scenarioName === "ingame-aram-mayhem" || scenarioName === "ingame-augment-choice") storage.set("mayhemTier_v1", "1");
   // Erststart-Onboarding (Phase 5) blockiert sonst JEDES Szenario mit seinem
   // Overlay. Standardmäßig als „schon gesehen" markieren; nur das dedizierte
   // Szenario "onboarding" lässt es erscheinen.
@@ -512,6 +512,22 @@
         mode: "aram-mayhem",
         championId: args?.championId ?? 0,
         slug: args?.slug || "ahri",
+        augments: [
+          { name: "Preview Prismatic S", tier: "S", icon: "" },
+          { name: "Preview Gold A", tier: "A", icon: "" },
+          { name: "Preview Silver D", tier: "D", icon: "" },
+        ],
+      };
+      // Augment-Kartenbadges: Snapshot des Szenarios bzw. Leerlauf; der
+      // Schalter-Spiegel hat im Browser keine Wirkung.
+      case "get_augment_selection_snapshot": return activeScenario().find(([name]) => name === "augment-selection")?.[1]
+        ?? { schemaVersion: 1, generation: 0, revision: 0, phase: "idle", dialogVisibility: "unknown", choices: [], geometry: null };
+      case "set_augment_overlay_enabled": return null;
+      case "fetch_champion_augment_tiers": return {
+        source: "blitz.gg", mode: args?.mode || "arena", championId: args?.championId ?? 0,
+        scope: "champion-base-only", sourcePatch: null, status: "available",
+        // Dieselben drei Champion-Augments wie fetch_mayhem_augments: die
+        // Live-Card lädt beide Modi über diesen Command.
         augments: [
           { name: "Preview Prismatic S", tier: "S", icon: "" },
           { name: "Preview Gold A", tier: "A", icon: "" },

@@ -267,6 +267,17 @@ bereits empfangene `gameflow`/`live`-Informationen ohne eigene League-Abfrage.
 Grund: Wiedererkennen und freiwillige Interaktion statt Pflegepflicht; bestehendes
 Terminal-Design, Pixelidentität und Vanguard-Grenze bleiben unangetastet.
 
+**D-55 Augment-Tiers über den Karten per Fensteraufnahme statt Injection (2026-09-23)** —
+Angebotene Augments stehen weder in LCU noch Live-Client; Blitz liest sie per DirectX-Hook aus
+dem Spielprozess. Companion zeigt das, was das Spiel sichtbar zeigt: Windows Graphics Capture
+genau des League-Fensters (Klasse, Titel, Prozesspfad), lokale Windows-OCR, exakter
+Katalogabgleich, Badges im durchklickbaren Overlay. Nur in Arena/Mayhem, nur mit Schalter
+„Augmente“, nur bei Spiel im Vordergrund; kein Prozessspeicher, keine Eingaben, keine
+gespeicherten oder hochgeladenen Bilder. Der gelbe Windows-Rahmen entfällt nur über die
+dokumentierte Borderless-Freigabe (`GraphicsCaptureAccess`), sonst bleibt er sichtbar.
+Löst die frühere Einordnung „Screen-Capture/OCR verworfen“ (BLITZ-2.0-CONCEPT §0) ab.
+Keine Riot-/Vanguard-Freigabe wird behauptet.
+
 ## D. Offene Punkte
 
 ### Aus `.agents/TASKS.md` (Abschnitt „Open", Stand 2026-09-02)

@@ -201,6 +201,16 @@ impl MayhemTiers {
         *self.report.lock_recover() = report.clone();
         report
     }
+
+    /// Allgemeine Tierliste eines Modus (`"aram"` = Mayhem, `"arena"`) für die
+    /// Karten-Badges, wenn die Champion-Seite ein Augment nicht führt.
+    pub(crate) async fn pool(&self, name: &str) -> Vec<Value> {
+        self.refresh_if_needed().await;
+        self.data.lock_recover()[name]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    }
 }
 
 fn ensure_cache_shape(data: &mut Value) {

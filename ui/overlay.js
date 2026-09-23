@@ -39,6 +39,7 @@ function renderMayhem(p) {
     lastMayhemSig = null;
     return;
   }
+  const mode = LolData.augmentMode(p.gameMode);
   const augs = LolData.augmentsFor(mayhemData, p.gameMode, 5);
   if (!augs.length) {
     box.hidden = true;
@@ -54,7 +55,9 @@ function renderMayhem(p) {
   box.innerHTML = "";
   const title = document.createElement("div");
   title.className = "mh-title";
-  title.textContent = p.gameMode === "CHERRY" ? "Arena-Augments" : "Mayhem-Augments";
+  title.textContent = mode === "arena"
+    ? I18N.t("overlay.augments.arena")
+    : I18N.t("overlay.augments.mayhem");
   box.appendChild(title);
 
   // Search input for manual augment selection
@@ -77,7 +80,7 @@ function renderMayhem(p) {
     // If not searching, just show the recommended augments.
     let augList = [];
     if (filterLower.length > 0) {
-      const allAugs = (p.gameMode === "CHERRY" ? mayhemData.arena : mayhemData.aram) || [];
+      const allAugs = (mode === "arena" ? mayhemData.arena : mayhemData.aram) || [];
       augList = allAugs.filter(a => a.name.toLowerCase().includes(filterLower)).slice(0, 5);
     } else {
       augList = augs;
@@ -851,6 +854,99 @@ AppStorage.addEventListener("change", (e) => {
 AppStorage.addEventListener("change", (e) => {
   if (e.key === "overlayItemMode_v1") render(lastLive);
 });
+
+// ---- Augment-Tiers über den Auswahlkarten ---------------------------------
+// Das Backend (augment_overlay.rs) misst die drei Karten im Spielfenster und
+// liefert Kartenrahmen in Client-Pixeln plus die Bildschirmposition des
+// Clientbereichs. Hier wird nur positioniert: Bildschirmpixel minus Ursprung
+// dieses Overlay-Fensters, geteilt durch dessen Skalierung. Frische, Generation
+// und Revision prüft AugmentSelection; ein veralteter Snapshot blendet aus.
+const augmentBadges = document.getElementById("augment-badges");
+const augmentSelection = window.AugmentSelection.create();
+let overlayOrigin = { x: 0, y: 0, scale: window.devicePixelRatio || 1 };
+let lastBadgeSig = null;
+
+async function refreshOverlayOrigin() {
+  const win = window.__TAURI__.window?.getCurrentWindow?.();
+  try {
+    const [position, scale] = await Promise.all([win?.outerPosition?.(), win?.scaleFactor?.()]);
+    overlayOrigin = {
+      x: Number(position?.x) || 0,
+      y: Number(position?.y) || 0,
+      scale: Number(scale) || window.devicePixelRatio || 1,
+    };
+  } catch {
+    overlayOrigin = { x: 0, y: 0, scale: window.devicePixelRatio || 1 };
+  }
+  lastBadgeSig = null;
+  renderAugmentBadges();
+}
+
+function augmentBadge(snapshot, choice) {
+  const rect = choice.cardRectPx;
+  const client = snapshot.geometry.gameClientRectPx;
+  const left = (client.x + rect.x + rect.width / 2 - overlayOrigin.x) / overlayOrigin.scale;
+  const top = (client.y + rect.y - overlayOrigin.y) / overlayOrigin.scale;
+  const label = augmentSelection.rating(choice);
+  const rated = label !== "–";
+  const badge = document.createElement("div");
+  badge.className = rated ? "aug-badge" : "aug-badge unrated";
+  badge.dataset.slot = String(choice.slot);
+  badge.style.left = `${left}px`;
+  badge.style.top = `${top}px`;
+  // Wie bei Blitz steht der Champion über dem Tier, wenn die Bewertung von
+  // seiner Tierseite kommt; sonst ehrlich als allgemeines Modus-Tier.
+  const scope = document.createElement("span");
+  scope.className = "aug-badge-scope";
+  scope.textContent = rated && choice.rating?.scope === "champion"
+    ? snapshot.championName || ""
+    : I18N.t("overlay.augments.general");
+  if (rated) badge.appendChild(scope);
+  const row = document.createElement("span");
+  row.className = "aug-badge-tier";
+  row.appendChild(document.createTextNode(I18N.t("overlay.augments.tier")));
+  const tier = document.createElement("span");
+  tier.className = rated ? `tier-badge t-${label}` : "tier-badge";
+  tier.textContent = label;
+  row.appendChild(tier);
+  badge.appendChild(row);
+  return badge;
+}
+
+function renderAugmentBadges() {
+  const snapshot = augmentSelection.get();
+  if (!LolData.getMayhemEnabled() || !augmentSelection.isVisible() || !snapshot?.geometry) {
+    if (!augmentBadges.hidden) augmentBadges.hidden = true;
+    augmentBadges.replaceChildren();
+    lastBadgeSig = null;
+    return;
+  }
+  // show_overlay verschiebt das Fenster auf den League-Monitor, ohne dass ein
+  // resize feuert: beim Einblenden den Ursprung frisch lesen.
+  if (augmentBadges.hidden) refreshOverlayOrigin();
+  // Das Backend meldet mit 4 Hz; derselbe Stand wird nicht neu gebaut.
+  const sig = JSON.stringify([
+    overlayOrigin,
+    snapshot.geometry.gameClientRectPx,
+    snapshot.choices.map((c) => [c.cardRectPx, augmentSelection.rating(c), c.rating?.scope]),
+  ]);
+  if (sig !== lastBadgeSig) {
+    lastBadgeSig = sig;
+    augmentBadges.replaceChildren(...snapshot.choices.map((choice) => augmentBadge(snapshot, choice)));
+  }
+  augmentBadges.hidden = false;
+}
+
+augmentSelection.onChange(renderAugmentBadges);
+augmentSelection.connect(
+  (callback) => listen("augment-selection", callback),
+  () => invoke("get_augment_selection_snapshot")
+);
+AppStorage.addEventListener("change", (e) => {
+  if (e.key === "mayhemTier_v1") renderAugmentBadges();
+});
+window.addEventListener("resize", refreshOverlayOrigin);
+refreshOverlayOrigin();
 
 // Startzustand herstellen: Panels an ihre (gespeicherte oder Default-)Position
 // setzen und das Hold-Gating anwenden (Default: alle Panels Tab-gated, also bis

@@ -825,9 +825,16 @@ const LolData = {
   setItemDiffEnabled(on) {
     AppStorage.setItem("itemdiff_v1", on ? "1" : "0");
   },
-  // Nur in ARAM (inkl. Mayhem) und Arena (CHERRY) aktiv
+  // Live-Client meldet Mayhem als KIWI und Arena als CHERRY (Mitschnitte
+  // 2026-09-23: Queue 2400 bzw. 1740). ARAM bleibt, weil der Client Mayhem
+  // im Champ Select noch als ARAM ausgibt.
+  augmentMode(gameMode) {
+    if (gameMode === "CHERRY") return "arena";
+    if (gameMode === "KIWI" || gameMode === "ARAM") return "mayhem";
+    return null;
+  },
   mayhemMode(gameMode) {
-    return gameMode === "ARAM" || gameMode === "CHERRY";
+    return this.augmentMode(gameMode) != null;
   },
   // Manuell "weggeklickte" (= ausgewählte) Augmente, pro Partie
   getMayhemTaken() {
@@ -844,12 +851,13 @@ const LolData = {
     AppStorage.removeItem("mayhemTaken_v1");
   },
   // Sichtbare Augmente für den Spielmodus: Arena (CHERRY) zieht den Arena-Pool,
-  // ARAM Mayhem den ARAM-Pool — getrennte Listen (keine Vermischung mehr).
-  // Bereits gewählte (weggeklickte) raus, auf `limit` gekürzt. Es ist eine
-  // allgemeine Tier-Liste je Modus (die angebotenen Augmente liefert keine API).
+  // Mayhem (KIWI, im Champ Select noch ARAM) den ARAM-Pool — getrennte Listen.
+  // Bereits gewählte (weggeklickte) raus, auf `limit` gekürzt. Es ist die
+  // Tierliste des Modus, nicht die drei gerade angebotenen Karten: die liefert
+  // keine read-only-API.
   augmentsFor(data, gameMode, limit = 8) {
-    if (!data) return [];
-    const list = (gameMode === "CHERRY" ? data.arena : data.aram) || [];
+    if (!data || !this.augmentMode(gameMode)) return [];
+    const list = (this.augmentMode(gameMode) === "arena" ? data.arena : data.aram) || [];
     const taken = new Set(this.getMayhemTaken());
     return list.filter((a) => !taken.has(a.name)).slice(0, limit);
   },

@@ -1,3 +1,6 @@
+//! Reine Bildanalyse der Augment-Auswahl (Arena und Mayhem). Kein Spielzugriff:
+//! bekommt fertige BGRA-Pixel und liefert Kartenrahmen, Namensbänder und
+//! Katalogtreffer. Runtime-Overlay und Diagnose-Probe nutzen denselben Code.
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -9,7 +12,14 @@ pub struct Rect {
     pub height: u32,
 }
 
-// Beschränkte Diagnose-ROI, kein Kartenanker. OCR-Rohtext wird nie ausgegeben.
+impl Rect {
+    fn center_x(&self) -> i64 {
+        i64::from(self.x) + i64::from(self.width) / 2
+    }
+}
+
+/// Bereich, in dem die drei Karten liegen, relativ zum Capture-Rahmen. Nur dieser
+/// Ausschnitt wird pro Tick von der GPU kopiert und analysiert.
 pub fn analysis_crop(frame: Rect, client: Rect) -> Option<Rect> {
     if client.width < 100 || client.height < 100 || client.width > 16384 || client.height > 16384 {
         return None;
@@ -207,6 +217,157 @@ pub fn card_frames(
     cards
 }
 
+/// Namensband einer Karte: Arena- und Mayhem-Karten setzen den Titel zwischen
+/// 38 % und 62 % der Kartenhöhe (gemessen an beiden Mitschnitten 2026-09-23).
+pub fn title_rect(card: Rect) -> Rect {
+    Rect {
+        x: card.x + (card.width / 20) as i32,
+        y: card.y + (card.height * 38 / 100) as i32,
+        width: card.width * 90 / 100,
+        height: card.height * 24 / 100,
+    }
+}
+
+/// Kleine Titel werden stärker vergrößert, damit die lokale OCR sie liest.
+pub fn title_scale(title: Rect) -> usize {
+    if title.height < 100 {
+        3
+    } else {
+        2
+    }
+}
+
+const SIGNATURE_COLUMNS: usize = 16;
+const SIGNATURE_ROWS: usize = 4;
+
+/// Grobe Helligkeitsspur des Namensbands. Ändert sie sich, zeigt die Karte etwas
+/// anderes (Reroll, neue Auswahl); nur dann läuft die teure OCR erneut.
+pub fn title_signature(bytes: &[u8], width: usize, height: usize, card: Rect) -> Option<Vec<u8>> {
+    let title = title_rect(card);
+    if title.x < 0
+        || title.y < 0
+        || title.width < SIGNATURE_COLUMNS as u32
+        || title.height < SIGNATURE_ROWS as u32
+        || title.x as usize + title.width as usize > width
+        || title.y as usize + title.height as usize > height
+        || bytes.len() < width.checked_mul(height)?.checked_mul(4)?
+    {
+        return None;
+    }
+    let (tx, ty) = (title.x as usize, title.y as usize);
+    let (tw, th) = (title.width as usize, title.height as usize);
+    let mut cells = Vec::with_capacity(SIGNATURE_COLUMNS * SIGNATURE_ROWS);
+    for row in 0..SIGNATURE_ROWS {
+        for column in 0..SIGNATURE_COLUMNS {
+            let (x0, x1) = (
+                tx + column * tw / SIGNATURE_COLUMNS,
+                tx + (column + 1) * tw / SIGNATURE_COLUMNS,
+            );
+            let (y0, y1) = (
+                ty + row * th / SIGNATURE_ROWS,
+                ty + (row + 1) * th / SIGNATURE_ROWS,
+            );
+            let (mut sum, mut count) = (0u64, 0u64);
+            for y in (y0..y1).step_by(2) {
+                for x in (x0..x1).step_by(2) {
+                    let p = &bytes[(y * width + x) * 4..(y * width + x) * 4 + 3];
+                    sum += (u64::from(p[0]) * 114 + u64::from(p[1]) * 587 + u64::from(p[2]) * 299)
+                        / 1000;
+                    count += 1;
+                }
+            }
+            cells.push(u8::try_from(sum / count.max(1)).unwrap_or(u8::MAX));
+        }
+    }
+    Some(cells)
+}
+
+pub fn signature_changed(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() || a.is_empty() {
+        return true;
+    }
+    let total: u32 = a
+        .iter()
+        .zip(b)
+        .map(|(x, y)| u32::from(x.abs_diff(*y)))
+        .sum();
+    total / a.len() as u32 > 10
+}
+
+/// Zeigt die neue Messung dieselben drei Kartenplätze? Hover vergrößert eine
+/// Karte um ihre Mitte; ein neuer Dialog verschiebt die Mitten deutlich.
+pub fn same_layout(a: &[Rect], b: &[Rect]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| x.center_x().abs_diff(y.center_x()) <= u64::from(x.width / 4))
+}
+
+/// Katalog-IDs trennen die Modi: Arena-Augments liegen unter 1000, Mayhem-
+/// Augments darüber. Alle 120 doppelten Namen im Katalog sind genau solche
+/// Paare (z. B. Goliath 41/1041); die Mitschnitte vom 2026-09-23 bestätigen es
+/// (Arena 52/171/41, Mayhem 1152/1181/1315).
+pub fn augment_in_mode(id: i64, arena: bool) -> bool {
+    if arena {
+        (1..1000).contains(&id)
+    } else {
+        id >= 1000
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CatalogName {
+    pub id: i64,
+    pub key: String,
+    pub name: String,
+}
+
+pub fn catalog_for_mode(
+    entries: impl IntoIterator<Item = (i64, String)>,
+    arena: bool,
+) -> Vec<CatalogName> {
+    entries
+        .into_iter()
+        .filter(|(id, name)| augment_in_mode(*id, arena) && !name.trim().is_empty())
+        .map(|(id, name)| CatalogName {
+            id,
+            key: text_key(&name),
+            name,
+        })
+        .collect()
+}
+
+/// Exakter Namensabgleich einer OCR-Ausgabe. Lange Namen können umbrechen,
+/// deshalb zählen auch zwei benachbarte Zeilen zusammen. Kein Fuzzy-Match:
+/// ein Treffer muss genau eine Katalog-ID ergeben, sonst bleibt die Karte offen.
+pub fn match_card<'a>(lines: &[String], names: &'a [CatalogName]) -> Option<&'a CatalogName> {
+    let keys: Vec<String> = lines.iter().map(|line| text_key(line)).collect();
+    let mut candidates: Vec<String> = keys.clone();
+    candidates.extend(
+        keys.windows(2)
+            .map(|pair| format!("{} {}", pair[0], pair[1])),
+    );
+    let mut found: Option<&CatalogName> = None;
+    for key in candidates.iter().filter(|key| !key.is_empty()) {
+        for entry in names.iter().filter(|entry| &entry.key == key) {
+            match found {
+                Some(existing) if existing.id != entry.id => return None,
+                _ => found = Some(entry),
+            }
+        }
+    }
+    found
+}
+
+/// Schlüssel für Tierlisten: Provider schreiben Apostrophe und Satzzeichen
+/// uneinheitlich ("It's Critical" / "Its Critical").
+pub fn tier_key(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,5 +503,116 @@ mod tests {
         assert_eq!(text_key("  It's   Critical! "), "it's critical!");
         assert_ne!(text_key("Scopier Weapons"), text_key("Scopiest Weapons"));
         assert_ne!(text_key("Rite of Ascension"), text_key("Rite of Ascenslon"));
+    }
+
+    fn catalog() -> Vec<(i64, String)> {
+        vec![
+            (41, "Goliath".into()),
+            (1041, "Goliath".into()),
+            (171, "Dematerialize".into()),
+            (2139, "Porcupine".into()),
+            (1038, "From Beginning To End".into()),
+        ]
+    }
+
+    #[test]
+    fn mode_split_resolves_recorded_duplicate_names() {
+        let arena = catalog_for_mode(catalog(), true);
+        let mayhem = catalog_for_mode(catalog(), false);
+        let lines = vec!["Goliath".to_string()];
+        assert_eq!(match_card(&lines, &arena).map(|e| e.id), Some(41));
+        assert_eq!(match_card(&lines, &mayhem).map(|e| e.id), Some(1041));
+        assert!(match_card(&["Porcupine".to_string()], &arena).is_none());
+        assert_eq!(
+            match_card(&["Porcupine".to_string()], &mayhem).map(|e| e.id),
+            Some(2139)
+        );
+    }
+
+    #[test]
+    fn wrapped_titles_match_across_two_lines_but_noise_does_not() {
+        let mayhem = catalog_for_mode(catalog(), false);
+        let wrapped = vec!["From Beginning".to_string(), "To End".to_string()];
+        assert_eq!(match_card(&wrapped, &mayhem).map(|e| e.id), Some(1038));
+        assert!(match_card(&["Stacking Health".to_string()], &mayhem).is_none());
+        assert!(match_card(&[], &mayhem).is_none());
+    }
+
+    #[test]
+    fn two_different_ids_for_one_card_stay_unresolved() {
+        let names = catalog_for_mode(vec![(5, "Twin".into()), (6, "Twin".into())], true);
+        assert!(match_card(&["Twin".to_string()], &names).is_none());
+    }
+
+    #[test]
+    fn tier_keys_ignore_provider_punctuation() {
+        assert_eq!(tier_key("It's Critical"), tier_key("Its Critical"));
+        assert_eq!(tier_key("ADAPt"), "adapt");
+        assert_ne!(tier_key("Scopier Weapons"), tier_key("Scopiest Weapons"));
+    }
+
+    fn band(width: usize, height: usize, card: Rect, value: u8) -> Vec<u8> {
+        let mut pixels = vec![0u8; width * height * 4];
+        let title = title_rect(card);
+        for y in title.y as usize..(title.y as u32 + title.height) as usize {
+            for x in title.x as usize..(title.x as u32 + title.width) as usize {
+                pixels[(y * width + x) * 4..(y * width + x) * 4 + 3].fill(value);
+            }
+        }
+        pixels
+    }
+
+    #[test]
+    fn signature_detects_new_card_text_not_identical_frames() {
+        let card = Rect {
+            x: 10,
+            y: 10,
+            width: 200,
+            height: 300,
+        };
+        let first = title_signature(&band(240, 340, card, 40), 240, 340, card).unwrap();
+        let same = title_signature(&band(240, 340, card, 40), 240, 340, card).unwrap();
+        let other = title_signature(&band(240, 340, card, 200), 240, 340, card).unwrap();
+        assert!(!signature_changed(&first, &same));
+        assert!(signature_changed(&first, &other));
+        assert!(title_signature(&band(240, 340, card, 40), 100, 100, card).is_none());
+    }
+
+    #[test]
+    fn hover_growth_keeps_layout_but_a_new_dialog_does_not() {
+        let cards = [
+            Rect {
+                x: 592,
+                y: 240,
+                width: 430,
+                height: 706,
+            },
+            Rect {
+                x: 1063,
+                y: 240,
+                width: 431,
+                height: 720,
+            },
+            Rect {
+                x: 1538,
+                y: 238,
+                width: 430,
+                height: 707,
+            },
+        ];
+        let hovered = [
+            cards[0],
+            Rect {
+                x: 1049,
+                y: 242,
+                width: 480,
+                height: 735,
+            },
+            cards[2],
+        ];
+        let shifted = [Rect { x: 300, ..cards[0] }, cards[1], cards[2]];
+        assert!(same_layout(&cards, &hovered));
+        assert!(!same_layout(&cards, &shifted));
+        assert!(!same_layout(&cards, &cards[..2]));
     }
 }

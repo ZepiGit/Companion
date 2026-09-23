@@ -4663,20 +4663,30 @@ let mayhemChampSeq = 0; // Seq-Guard gegenüber überholte Antworten
 // geladene Meta (LolData.champs). Lazy + Seq-Guard: nur der jüngste Lauf
 // rendert; Antwort landet in einer Modul-Variablen, renderLiveMayhem holt sie
 // beim nächsten Tick ab (RecCache deckt das Backend 1 h ab).
-function loadLiveMayhemChampAugs(champName) {
+function loadLiveMayhemChampAugs(champName, mode) {
   const entry = Object.values(LolData.champs || {}).find(
     (c) => LolData.normalize(c.name) === LolData.normalize(champName)
   );
-  if (!entry) return;
-  if (mayhemChampAugments?.slug === entry.slug) return; // schon geladen
+  const championId = Number(entry?.id) || LolData.champId?.(champName) || 0;
+  const slug = entry?.slug || "";
+  if (!slug && !championId) return;
+  if (mayhemChampAugments?.slug === slug && mayhemChampAugments?.mode === mode) return;
   const seq = ++mayhemChampSeq;
-  invoke("fetch_mayhem_augments", { slug: entry.slug, championId: 0 })
+  const request = championId > 0
+    ? invoke("fetch_champion_augment_tiers", { championId, mode, modeVariant: null })
+    : mode === "mayhem"
+      ? invoke("fetch_mayhem_augments", { slug, championId: 0 })
+      : Promise.reject(new Error("no champion id"));
+  request
     .then((res) => {
       if (seq !== mayhemChampSeq) return;
-      mayhemChampAugments = res?.augments?.length ? res : null;
+      mayhemChampAugments = res?.augments?.length ? { ...res, slug, mode } : null;
       if (lastLive) renderLiveMayhem(lastLive);
     })
-    .catch(() => { mayhemChampAugments = null; }); // still: globale Liste bleibt
+    .catch(() => {
+      if (seq !== mayhemChampSeq) return;
+      mayhemChampAugments = null;
+    });
 }
 
 // Augment-Liste mit Tier-Badge + "gewählt"-Knopf (blendet das Augment aus).
@@ -4684,23 +4694,48 @@ function loadLiveMayhemChampAugs(champName) {
 // Augments (nur ARAM-Mayhem; Arena hat keine Per-Champion-Mayhem-Seite),
 // geladen aus dem eigenen Live-Champion. Zeilen wie der globale Pool, plus
 // Tier-Badge statt Winrate (Per-Champion-Daten liefern kein winRate).
+let lastAugmentPicks = null;
+
+function renderPickedAugments(picks) {
+  const card = $("live-mayhem");
+  const listEl = $("live-mayhem-list");
+  if (!card || !listEl || !picks?.players?.length) return;
+  const local = picks.players.find((player) => player.local) || picks.players[0];
+  const labels = (local.names || []).map((name, index) => name || `#${local.ids?.[index] ?? ""}`).filter(Boolean);
+  if (!labels.length) return;
+  setDashboardCardRuntimeVisible("live-mayhem", true);
+  const mode = $("live-mayhem-mode");
+  if (mode) mode.textContent = picks.mode === "arena" ? I18N.t("tiers.queue.arena") : I18N.t("mayhem.mode.aram");
+  listEl.innerHTML = "";
+  listEl.appendChild(el("div", "mayhem-champ-tiers-head", I18N.t("live.augments.picked")));
+  for (const name of labels) listEl.appendChild(mayhemAugRow({ name, tier: "–" }, false));
+}
+
 function renderLiveMayhem(p) {
   const card = $("live-mayhem");
   const on = LolData.getMayhemEnabled();
+  if (p?.inGame && Number(p.gameTime) < 20) lastAugmentPicks = null;
+  if (!p?.inGame && lastAugmentPicks) {
+    renderPickedAugments(lastAugmentPicks);
+    return;
+  }
   if (!p || !p.inGame || !on || !LolData.mayhemMode(p.gameMode) || !mayhemData) {
     setDashboardCardRuntimeVisible("live-mayhem", false);
     lastLiveMayhemSig = null;
     return;
   }
-  $("live-mayhem-mode").textContent = p.gameMode === "CHERRY"
+  const augmentMode = LolData.augmentMode(p.gameMode);
+  $("live-mayhem-mode").textContent = augmentMode === "arena"
     ? I18N.t("tiers.queue.arena")
     : I18N.t("mayhem.mode.aram");
   const augs = LolData.augmentsFor(mayhemData, p.gameMode, 8);
   setDashboardCardRuntimeVisible("live-mayhem", true);
-  // Champion-spezifische Tiers nur im ARAM-Mayhem laden (Arena: kein Endpunkt).
-  const isAram = p.gameMode !== "CHERRY";
-  if (isAram && p.champion) loadLiveMayhemChampAugs(p.champion);
-  const champAugs = isAram ? (mayhemChampAugments?.augments || []) : [];
+  // Beide Modi haben champion-spezifische Tierseiten. Die drei angebotenen
+  // Karten stehen nicht in der Live-API; die Liste ist die Tierhilfe zum Pick.
+  if (p.champion) loadLiveMayhemChampAugs(p.champion, augmentMode);
+  const champAugs = mayhemChampAugments?.mode === augmentMode
+    ? (mayhemChampAugments.augments || [])
+    : [];
   const sig = `${p.gameMode}|${p.champion}|${augs.map((a) => a.name).join(",")}|${champAugs.map((a) => a.name).join(",")}`;
   if (sig === lastLiveMayhemSig) return;
   lastLiveMayhemSig = sig;
@@ -6157,8 +6192,15 @@ document.querySelectorAll(".ls-field").forEach((cb) => {
 {
   const cb = $("mayhem-toggle");
   cb.checked = LolData.getMayhemEnabled();
+  // Der Schalter gibt auch die Kartenbeobachtung frei: ohne ihn nimmt das
+  // Backend in Arena/Mayhem nichts auf (augment_overlay.rs).
+  const syncAugmentCapture = () =>
+    invoke("set_augment_overlay_enabled", { enabled: LolData.getMayhemEnabled() })
+      .catch((err) => log(`${I18N.t("mayhem.status.error")}: ${err}`));
+  syncAugmentCapture();
   cb.addEventListener("change", () => {
     LolData.setMayhemEnabled(cb.checked);
+    syncAugmentCapture();
     log(cb.checked ? "Mayhem Tier Overlay aktiviert." : "Mayhem Tier Overlay deaktiviert.");
     renderLiveMayhem(lastLive);
   });
@@ -6167,6 +6209,10 @@ document.querySelectorAll(".ls-field").forEach((cb) => {
   (async () => {
     try {
       await listen("mayhem-tiers", () => refreshMayhemData());
+      await listen("augment-picks", (event) => {
+        lastAugmentPicks = event.payload;
+        renderLiveMayhem(lastLive);
+      });
     } catch (err) {
       log(`${I18N.t("mayhem.status.error")}: ${err}`);
     }

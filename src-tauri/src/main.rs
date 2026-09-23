@@ -1,6 +1,9 @@
 // Konsole im Release-Build unterdrücken
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod augment_catalog;
+mod augment_overlay;
+mod augment_picks;
 mod augment_provider;
 mod data_dragon;
 mod draft_intel;
@@ -296,6 +299,7 @@ fn main() {
         .manage(recommendations::RecCache::default())
         .manage(mayhem::MayhemTiers::default())
         .manage(augment_provider::AugmentTierCache::default())
+        .manage(augment_overlay::AugmentOverlay::default())
         .manage::<data_dragon::ChampMap>(Default::default())
         .invoke_handler(tauri::generate_handler![
             set_overlay_move_mode,
@@ -313,6 +317,8 @@ fn main() {
             restore_game_config,
             replay_runtime_snapshot,
             augment_provider::fetch_champion_augment_tiers,
+            augment_overlay::get_augment_selection_snapshot,
+            augment_overlay::set_augment_overlay_enabled,
             game_watcher::get_profile,
             game_watcher::get_match_detail,
             game_watcher::get_match_timeline,
@@ -411,6 +417,10 @@ fn main() {
             // Companion-Itemziel-Hotkeys. Eigener Thread, einmalig gestartet;
             // idlet, bis das Frontend per set_monitored_keys Tasten anmeldet.
             hold_keys::spawn_poll(app.handle().clone());
+
+            // Augment-Tiers über den Auswahlkarten: eigener Thread, der erst in
+            // einer Arena-/Mayhem-Partie mit eingeschalteten Augments aufnimmt.
+            augment_overlay::spawn_observer(app.handle().clone());
 
             // Overlay-Fenster hart gegen Fokus-Diebstahl/Alt-Tab machen + auf
             // Vordergrundwechsel zum LoL-Spielfenster reagieren (ereignisbasiertes

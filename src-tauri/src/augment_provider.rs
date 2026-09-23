@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager};
 
 const MAX_BODY: usize = 4_000_000;
 const MAX_ENTRIES: usize = 32;
@@ -236,13 +236,13 @@ async fn fetch(context: Context, champion: ChampInfo) -> Result<Value, String> {
     envelope(&context, &champion, &html)
 }
 
-#[tauri::command]
-pub async fn fetch_champion_augment_tiers(
-    app: AppHandle,
-    cache: State<'_, AugmentTierCache>,
+/// Champion-Tierseite eines Modus über denselben begrenzten Cache wie der
+/// Command; auch vom Karten-Overlay genutzt.
+pub(crate) async fn champion_tiers(
+    app: &AppHandle,
     champion_id: i64,
-    mode: String,
-    mode_variant: Option<String>,
+    mode: &str,
+    mode_variant: Option<&str>,
 ) -> Result<Value, String> {
     let champion = app
         .state::<ChampMap>()
@@ -250,11 +250,22 @@ pub async fn fetch_champion_augment_tiers(
         .get(&champion_id)
         .cloned()
         .ok_or("Champion-ID nicht verifiziert")?;
-    let context = Context::new(champion_id, &champion.slug, &mode, mode_variant.as_deref())?;
-    cached_fetch(cache.0.clone(), context.clone(), move || {
+    let context = Context::new(champion_id, &champion.slug, mode, mode_variant)?;
+    let cache = app.state::<AugmentTierCache>().0.clone();
+    cached_fetch(cache, context.clone(), move || {
         fetch(context, champion).boxed().shared()
     })
     .await
+}
+
+#[tauri::command]
+pub async fn fetch_champion_augment_tiers(
+    app: AppHandle,
+    champion_id: i64,
+    mode: String,
+    mode_variant: Option<String>,
+) -> Result<Value, String> {
+    champion_tiers(&app, champion_id, &mode, mode_variant.as_deref()).await
 }
 
 #[cfg(test)]

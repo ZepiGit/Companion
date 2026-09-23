@@ -249,7 +249,9 @@ declare module '@tauri-apps/api/core' {
   
   // Runtime state commands
   function invoke(cmd: 'replay_runtime_snapshot'): Promise<void>;
-  function invoke(cmd: 'fetch_champion_augment_tiers', args: { championId: number; mode: 'mayhem' | 'aram-mayhem' | 'arena'; modeVariant?: 'standard' | 'kiwi-custom' }): Promise<ChampionAugmentTiers>;
+  function invoke(cmd: 'fetch_champion_augment_tiers', args: { championId: number; mode: 'mayhem' | 'aram-mayhem' | 'arena'; modeVariant?: 'standard' | 'kiwi-custom' | null }): Promise<ChampionAugmentTiers>;
+  function invoke(cmd: 'get_augment_selection_snapshot'): Promise<AugmentSelectionSnapshot>;
+  function invoke(cmd: 'set_augment_overlay_enabled', args: { enabled: boolean }): Promise<void>;
   
   // Game watcher commands
   function invoke(cmd: 'get_profile'): Promise<SummonerProfile | null>;

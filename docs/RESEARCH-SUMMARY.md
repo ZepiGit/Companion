@@ -133,7 +133,7 @@ Status gegen den Code-/Changelog-Stand vom 2026-09-02 geprüft. „Umgesetzt" he
 | Ultimate-/Spell-Cooldown-Tracker (eigene und gegnerische) | Live Client Data liefert keine Cooldowns/Cast-Events; nur per Memory-Read möglich; Riot-DevRel-Verbot für Enemy-Ult-Tracking | INGAME_OVERLAYS #7 |
 | Jungle-Camp-Timer, Minimap-Positionierung, Jungle Pathing | keine Camp-Events, keine Koordinaten in der API | INGAME_OVERLAYS #4, COMPETITOR_FEATURE_ANALYSIS |
 | ARAM Health-Relic-Timer | keine Aufnahme-Events, Timer würde driften; höchstens als markierte Schätzung | INGAME_OVERLAYS #1 |
-| Live-Erkennung angebotener Augmente (Arena/Mayhem) | nicht in der API; Screen-Capture/OCR als fragiler ToS-Graubereich verworfen, manuelle Auswahl gewählt | BLITZ-2.0-CONCEPT §0 |
+| Live-Erkennung angebotener Augmente (Arena/Mayhem) | nicht in der API; Screen-Capture/OCR zunächst verworfen, seit 2026-09-23 per read-only Fensteraufnahme umgesetzt (DECISIONS D-55) | BLITZ-2.0-CONCEPT §0, D-55 |
 | DirectX-/Vulkan-Overlay-Injection für exklusives Vollbild | Injection in den LoL-Prozess, Vanguard-Risiko; Fenster-Manager-Lösung plus Hinweis gewählt | DIRECTX_OVERLAY_IMPLEMENTATION (status: rejected), FULLSCREEN_OVERLAY_SOLUTION |
 | Profil-Hintergrund setzen (POST), Auto-Accept, Auto-Ban/Pick, Skin-Changer, Client-Bypass, Hooks | Client-/Account-Mutation bzw. Gameplay-Automation, Vanguard | REJECTED_IDEAS.md, FEATURE_OPPORTUNITIES „Rejected" |
 | MMR-Rechner, Account-Alter | kein LCU-Endpunkt / Riot-Key nötig | FEATURE_OPPORTUNITIES |

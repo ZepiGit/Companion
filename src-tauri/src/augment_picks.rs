@@ -1,0 +1,255 @@
+//! Gewählte Augments aus den beiden End-of-Game-Formen, die die Mitschnitte
+//! vom 2026-09-23 belegt haben. Nur gelesene Felder; der Roh-Body (Tokens,
+//! Chat-Passwörter) verlässt diese Funktion nicht.
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerPicks {
+    pub name: String,
+    pub champion: String,
+    pub champion_id: i64,
+    pub local: bool,
+    pub ids: Vec<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AugmentPicks {
+    pub mode: &'static str,
+    pub game_id: i64,
+    pub players: Vec<PlayerPicks>,
+}
+
+impl AugmentPicks {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "mode": self.mode,
+            "gameId": self.game_id,
+            "players": self.players.iter().map(|player| json!({
+                "name": player.name,
+                "champion": player.champion,
+                "championId": player.champion_id,
+                "local": player.local,
+                "ids": player.ids,
+            })).collect::<Vec<_>>(),
+        })
+    }
+}
+
+fn nonzero(ids: impl IntoIterator<Item = i64>) -> Vec<i64> {
+    ids.into_iter().filter(|id| *id > 0).collect()
+}
+
+fn stat_ids(stats: &Value) -> Vec<i64> {
+    nonzero((1..=6).map(|slot| {
+        stats
+            .get(format!("PLAYER_AUGMENT_{slot}"))
+            .or_else(|| stats.get(format!("playerAugment{slot}")))
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+    }))
+}
+
+fn player_name(player: &Value) -> String {
+    player
+        .get("riotIdGameName")
+        .or_else(|| player.get("summonerName"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+/// Mayhem: `/lol-end-of-game/v1/eog-stats-block`, Slots `PLAYER_AUGMENT_1..6`.
+/// Arena: `/lol-end-of-game/v1/gameclient-eog-stats-block`, `augmentPlatformIds`.
+/// Leere Slots (`0`) fallen weg. Kein Treffer → `None`, nichts wird erfunden.
+pub fn picks_from_eog(body: &Value) -> Option<AugmentPicks> {
+    if let Some(players) = body
+        .get("statsBlock")
+        .and_then(|block| block.get("players"))
+        .and_then(Value::as_array)
+    {
+        let parsed: Vec<PlayerPicks> = players
+            .iter()
+            .filter_map(|player| {
+                let ids = player
+                    .get("augmentPlatformIds")
+                    .and_then(Value::as_array)
+                    .map(|ids| nonzero(ids.iter().filter_map(Value::as_i64)))
+                    .unwrap_or_default();
+                if ids.is_empty() {
+                    return None;
+                }
+                Some(PlayerPicks {
+                    name: player_name(player),
+                    champion: player
+                        .get("championName")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    champion_id: player
+                        .get("championId")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0),
+                    local: false,
+                    ids,
+                })
+            })
+            .collect();
+        if !parsed.is_empty() {
+            return Some(AugmentPicks {
+                mode: "arena",
+                game_id: body.get("gameId").and_then(Value::as_i64).unwrap_or(0),
+                players: parsed,
+            });
+        }
+    }
+
+    let teams = body.get("teams").and_then(Value::as_array)?;
+    let mut parsed = Vec::new();
+    for team in teams {
+        for player in team
+            .get("players")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let ids = player.get("stats").map(stat_ids).unwrap_or_default();
+            if ids.is_empty() {
+                continue;
+            }
+            parsed.push(PlayerPicks {
+                name: player_name(player),
+                champion: player
+                    .get("championName")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                champion_id: player
+                    .get("championId")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0),
+                local: player.get("isLocalPlayer") == Some(&Value::Bool(true)),
+                ids,
+            });
+        }
+    }
+    if parsed.is_empty() {
+        return None;
+    }
+    Some(AugmentPicks {
+        mode: "mayhem",
+        game_id: body.get("gameId").and_then(Value::as_i64).unwrap_or(0),
+        players: parsed,
+    })
+}
+
+/// Namen aus dem englischen Katalog; fehlende IDs bleiben `null`, statt einen
+/// Namen zu raten.
+pub async fn with_catalog_names(mut picks: Value) -> Value {
+    if let Some(catalog) = crate::augment_catalog::entries(None).await {
+        attach_names(&mut picks, &crate::augment_catalog::names_by_id(&catalog));
+    }
+    picks
+}
+
+pub fn attach_names(picks: &mut Value, names: &HashMap<i64, String>) {
+    let Some(players) = picks.get_mut("players").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for player in players {
+        let Some(ids) = player.get("ids").and_then(Value::as_array) else {
+            continue;
+        };
+        let resolved: Vec<Value> = ids
+            .iter()
+            .map(|id| {
+                id.as_i64()
+                    .and_then(|id| names.get(&id))
+                    .map(|name| Value::String(name.clone()))
+                    .unwrap_or(Value::Null)
+            })
+            .collect();
+        player["names"] = Value::Array(resolved);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn mayhem_eog_keeps_nonzero_slots_and_local_player() {
+        let body = json!({
+            "gameId": 7992645476_i64,
+            "multiUserChatPassword": "do-not-leak",
+            "teams": [{
+                "players": [
+                    {
+                        "isLocalPlayer": true,
+                        "riotIdGameName": "Zeptarus",
+                        "championName": "Zaahen",
+                        "championId": 904,
+                        "stats": {
+                            "PLAYER_AUGMENT_1": 1152,
+                            "PLAYER_AUGMENT_2": 1181,
+                            "PLAYER_AUGMENT_3": 1315,
+                            "PLAYER_AUGMENT_4": 0,
+                            "playerAugment1": 1152
+                        }
+                    },
+                    {
+                        "riotIdGameName": "GardSamJa",
+                        "championName": "Heimerdinger",
+                        "championId": 74,
+                        "stats": { "PLAYER_AUGMENT_1": 1180, "PLAYER_AUGMENT_2": 0 }
+                    }
+                ]
+            }]
+        });
+        let picks = picks_from_eog(&body).unwrap();
+        assert_eq!(picks.mode, "mayhem");
+        assert_eq!(picks.game_id, 7992645476);
+        assert_eq!(picks.players[0].ids, vec![1152, 1181, 1315]);
+        assert!(picks.players[0].local);
+        assert!(!picks.to_json().to_string().contains("do-not-leak"));
+    }
+
+    #[test]
+    fn arena_eog_reads_platform_ids_not_mayhem_slots() {
+        let body = json!({
+            "gameId": 7992632550_i64,
+            "gameMode": "CHERRY",
+            "queueId": 1740,
+            "statsBlock": {
+                "players": [
+                    { "championName": "Kled", "championId": 240, "augmentPlatformIds": [52, 171, 41] },
+                    { "championName": "Ornn", "championId": 516, "augmentPlatformIds": [388, 0, 193] }
+                ]
+            }
+        });
+        let picks = picks_from_eog(&body).unwrap();
+        assert_eq!(picks.mode, "arena");
+        assert_eq!(picks.players[0].ids, vec![52, 171, 41]);
+        assert_eq!(picks.players[1].ids, vec![388, 193]);
+    }
+
+    #[test]
+    fn empty_or_unrelated_body_is_not_an_offer() {
+        assert!(picks_from_eog(
+            &json!({"teams": [{"players": [{"stats": {"PLAYER_AUGMENT_1": 0}}]}]})
+        )
+        .is_none());
+        assert!(picks_from_eog(&json!({"phase": "Lobby"})).is_none());
+    }
+
+    #[test]
+    fn catalog_names_attach_without_inventing_misses() {
+        let mut picks = json!({"players": [{"ids": [1152, 999999]}]});
+        let names = HashMap::from([(1152, "Steel Your Heart".to_string())]);
+        attach_names(&mut picks, &names);
+        assert_eq!(picks["players"][0]["names"][0], "Steel Your Heart");
+        assert!(picks["players"][0]["names"][1].is_null());
+    }
+}

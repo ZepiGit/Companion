@@ -1,4 +1,6 @@
-// Geteilter Snapshot-Consumer; bindet sich erst mit einer echten Quelle an Tauri.
+// Snapshot-Consumer der Augment-Auswahl (Backend augment_overlay.rs). Das
+// Overlay zeichnet damit die Tiers über die drei Karten; Frische, Generation
+// und Revision entscheiden hier, nicht im Renderer.
 (function () {
   "use strict";
   function create(options = {}) {

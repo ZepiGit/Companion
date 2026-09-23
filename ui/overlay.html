@@ -281,6 +281,36 @@
     .tmx-row .tmx-lbl { font-size: 12px; color: #e6e6e6; }
     .tmx-row .tmx-val { font-size: 12px; font-weight: 600; color: #ffffff; font-variant-numeric: tabular-nums; }
     .tmx-row.soon .tmx-val, .tmx-row.enemy .tmx-val { color: #FF4444; }
+
+    /* ── Augment-Tiers über den Auswahlkarten ────────────────────────────
+       Eigene Ebene über dem ganzen Monitor, nie Tab-gated, nie greifbar.
+       overlay.js setzt left/top je Karte aus den gemessenen Kartenrahmen;
+       das Badge sitzt zentriert direkt über der Oberkante der Karte. */
+    #augment-badges { position: absolute; inset: 0; pointer-events: none; }
+    .aug-badge {
+      position: absolute;
+      transform: translate(-50%, calc(-100% - 8px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: rgba(2, 3, 5, 0.9);
+      border: 1px solid #2A2A2A;
+      font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      color: #e6e6e6;
+      white-space: nowrap;
+    }
+    .aug-badge-scope {
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #8c8c8c;
+    }
+    .aug-badge-tier { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
+    .aug-badge .tier-badge { min-width: 22px; height: 20px; font-size: 12px; }
+    .aug-badge.unrated .aug-badge-tier { color: #8c8c8c; }
   </style>
 </head>
 <body>
@@ -289,6 +319,7 @@
   <div id="itemdiff" class="opanel" hidden></div>
   <div id="timers" hidden></div>
   <div id="mayhem" hidden></div>
+  <div id="augment-badges" hidden aria-hidden="true"></div>
   <script src="storage.js" data-entry="overlay"></script>
 </body>
 </html>

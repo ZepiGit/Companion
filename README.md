@@ -157,6 +157,8 @@ Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): 
 | `overlay-hint` | Overlay-Sichtbarkeits-/Ziel-Hinweis | Overlay-Steuerung im Backend |
 | `global-key` | Tastenflanken der registrierten Item-Hotkeys (rein lesend) | `hold_keys.rs` |
 | `mayhem-tiers` | Augment-Tiers (blitz.gg, mit Cache) | `mayhem.rs`, beim Update |
+| `augment-selection` | `SelectionState`-Snapshot: Phase, Generation/Revision, Kartenrahmen in Client-Pixeln, Identität und Tier je Karte | `augment_overlay.rs`, 4 Hz solange die Auswahl sichtbar ist |
+| `augment-picks` | `{ mode, gameId, players: [{ name, champion, championId, local, ids, names }] }` | LCU-EOG nach Partieende; Mayhem `PLAYER_AUGMENT_*`, Arena `augmentPlatformIds`. Keine angebotenen Karten. |
 | `app-storage-changed` | Änderungs-Fanout nach SQLite-Writes (alle Fenster resyncen) | `storage.rs` |
 
 ## Tauri-Commands
@@ -185,7 +187,8 @@ Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): 
 | `fetch_tier_list` | Tier-Liste je Modus (Rift/ARAM/Arena), Quelle automatisch (op.gg, Mobalytics, Lolalytics) mit Herkunftsangabe |
 | `get_season_ranks(puuid?)` | Saison-Endstände: LCU (aktuell/Vorjahr) + öffentliches Archiv aller früheren Saisons + lokale Snapshots |
 | `fetch_probuilds(slug, championId)` | letzte Profi-Matches (probuildstats) |
-| `fetch_mayhem_augments` / `get_mayhem_tiers` | Bestehender Mayhem-Hub-Abruf bzw. allgemeine Modus-Tiers; keine Erkennung aktueller Angebote |
+| `fetch_mayhem_augments` / `get_mayhem_tiers` | Mayhem-Hub-Abruf bzw. allgemeine Modus-Tiers (auch Rückfall der Karten-Badges) |
+| `get_augment_selection_snapshot` / `set_augment_overlay_enabled(enabled)` | Aktueller Auswahl-Snapshot fürs Overlay / Spiegel des Schalters „Augmente“; ohne ihn keine Fensteraufnahme |
 | `fetch_champion_augment_tiers(championId, mode, modeVariant?)` | Neuer getrennt gecachter Champion-Basis-Tierabruf für `mayhem`/`arena`; numerische Champion-ID wird im Backend aufgelöst, unbekannte Varianten werden abgewiesen. Liefert veröffentlichte Teilmenge, Quellenfingerabdruck und unbekannten Quellpatch ausdrücklich als `null`; keine Win-/Pick-Raten. |
 | `get_draft_intel` | Draft-Analyse aus dem Champ Select |
 | `get_pick_suggestions` | Pick-Advisor: eigener Pool gerankt gegen die Gegner-Picks |
@@ -209,66 +212,60 @@ cargo build --release   # NICHT shippable: cfg(dev) bleibt an → WebView lädt 
 npm run live:build      # Shippable Exe: npx tauri build --no-bundle + scripts/launch-latest.ps1 -Sync → %OUT%\lol-companion.exe
 ```
 
-## Augment-Erkennung: Entwicklungsstand, noch keine ausgelieferte Auswahlfunktion
+## Augment-Tiers über den Auswahlkarten (Arena und Mayhem)
 
-Lokaler technischer Build 12 wurde über `npm run live:build` erzeugt und nach
-`%OUT%` synchronisiert; dies ist kein fertiggestelltes Augment-Release.
+Wie bei Blitz steht während der Augment-Auswahl über jeder der drei Karten ihr
+Tier. Blitz liest die Karten aus dem Spielprozess (DirectX-Hook, UI-Knoten
+`Cherry/AugmentSelection` bzw. `Kiwi/KiwiAugmentSelection`). Companion bleibt
+read-only:
 
-Die neue automatische Auswahlkarte und die drei Karten-Badges sind **noch nicht
-an die Spiel-Runtime angebunden**. Die vorhandenen allgemeinen Runtime-Listen
-bleiben unverändert; sie sind keine Erkennung angebotener Augmente. Ebenso wurden
-Objektiv-/Inhibitor-Timer noch nicht auf die Minimap verlegt: `game.cfg` liefert
-Skalierung und Seite, aber kein nachgewiesenes Minimap-Inhaltsrechteck.
+1. **Sitzung:** Der Live-Client meldet `CHERRY` (Arena, Queue 1700/1710/1740)
+   oder `KIWI` (ARAM: Mayhem, Queue 2400/3270). Die Queue kommt aus der
+   LCU-Gameflow-Sitzung, der Champion aus `rawChampionName`.
+2. **Beobachtung:** Windows Graphics Capture genau des League-Spielfensters
+   (Klasse, Titel, Prozesspfad geprüft), 4 Hz, nur der Kartenbereich, nur solange
+   das Spiel vorn ist und Einstellungen › Overlay › „Augmente“ an ist. Der gelbe
+   Aufnahmerahmen entfällt nur, wenn Windows über die dokumentierte
+   Borderless-Freigabe zustimmt. Kein Desktop-Fallback, kein Prozessspeicher,
+   keine Eingaben, keine gespeicherten oder hochgeladenen Bilder.
+3. **Zuordnung:** drei ausgerichtete Kartenrahmen (`augment_vision::card_frames`),
+   lokale Windows-OCR des Namensbands, exakter Abgleich mit dem öffentlichen
+   Katalog (CommunityDragon `cherry-augments.json`, Client-Sprache). Arena-IDs
+   liegen unter 1000, Mayhem-IDs darüber; so lösen sich die 120 doppelten Namen
+   (z. B. Goliath 41/1041). OCR läuft nur, wenn sich das Namensband geändert und
+   beruhigt hat (Reroll, Hover).
+4. **Tier:** Champion-Tierseite des Modus, sonst die allgemeine Modusliste
+   (dann als „Modus-Tier“ gekennzeichnet). Keine Win-/Pickraten, weil die Quelle
+   keine liefert.
+5. **Anzeige:** `augment-selection`-Snapshot durch `SelectionState` (Generation,
+   Revision, 1,2 s Evidenzfrist). Das durchklickbare Overlay setzt je Karte ein
+   Badge direkt über die Oberkante. Unerkannte Karten und Prismatic-Item-Runden
+   bekommen „–“ bzw. keinen Namen, nie ein geratenes Tier.
 
-Implementierte, separat getestete Bausteine:
+Nach Spielende liefert `augment-picks` die tatsächlich gewählten IDs aus dem
+EOG-Block (Mayhem `PLAYER_AUGMENT_1..6`, Arena `augmentPlatformIds`).
 
-- `src-tauri/src/augment_selection.rs`: explizite Sitzungs-Generationen,
-  getrennte Angebots-/Bewertungsrevisionen, erneuerbare Evidenz, Verwerfen
-  verspäteter Antworten. Rerolls behalten die Auswahlgelegenheit; spätere
-  identische Dreiersätze erhalten eine neue ID. Ein verschwundenes Bild bedeutet
-  `unknown`, nicht automatisch Pick oder Einklappen.
-- `src-tauri/src/augment_tiers.rs` und `augment_provider.rs`: unterschiedliche
-  Arena-/Mayhem-HTML-Strukturen, kanonische Champion-ID, maximal zwei gleichzeitige
-  Quellenabrufe, Zusammenführung identischer Requests, 32 Cache-Kontexte und
-  1-Stunden-TTL. Kein Fallback auf globale Tiers. Versionsfingerabdruck ist **kein
-  Patchnachweis**. Aktueller Quellencheck 2026-09-19: Arena/Jinx erfolgreich;
-  Mayhem/Jinx ohne Tierkarten fehlgeschlagen. Die am 17.09. geladenen Seiten
-  ergeben offline 18 Mayhem- bzw. 30 Arena-Karten.
-- `ui/augment-selection.js`: manuell instanziierbarer Snapshot-Consumer mit
-  Generation-/Revisionsguard, Hydrierungsrace- und Frischetests. Absichtlich
-  nicht im Bootloader; noch kein Runtime-Event/Command `augment-selection` bzw.
-  `get_augment_selection_snapshot` registriert.
-- `tools/augment-probe`: eigenständiger Windows-Diagnose-Probe. Lokale OCR liest
-  nur begrenzte Bereiche, keine Cloud-OCR. Offline werden drei Rahmen gemessen
-  und Namen gegen den separat bereitgestellten öffentlichen Katalog verglichen.
-  Mehrere IDs mit gleichem Namen bleiben Kandidaten, keine stille Moduszuordnung.
+Nachweis an echten 2560×1440-Aufnahmen vom 2026-09-23
+(`tools/augment-probe/fixtures-2026-09-23.json`): drei Arena-Angebote inklusive
+zweier Rerolls, ein Mayhem-Angebot, eine Prismatic-Runde ohne Namen. Die frühere
+Mayhem-Sammlung (`fixtures.json`) läuft mit demselben Code. Offline-Auswertung
+ca. 250–380 ms pro Bild inklusive Szenen-OCR des Diagnosewerkzeugs; die Runtime
+liest nur die drei Namensbänder und nur bei Änderung. Eine Ingame-p95-Messung
+steht aus. Keine pauschale Riot-/Vanguard-Freigabe wird behauptet.
 
-Die sechs lokalen Screenshot-Fixtures liefern zwei vollständig erkannte
-Mayhem-Dreiersätze, drei negative Fälle (Warnung/Shop/Karten fehlen) und einen
-explizit bekannten OCR-Ausfall im kleinen Bild. Der Regressionstest ist damit
-kein Genauigkeits-/Produktionsnachweis. Gemessene Offline-Auswertung ungefähr
-69–250 ms pro Bild in den dokumentierten Läufen; **keine** Ingame-p95-Messung. Arena, Reroll-/Pick-Abfolge,
-Focus-/DPI-/Resize-Zyklen und zuverlässige Hidden-/Resolved-Erkennung fehlen.
-Der verwendete Einklappbutton sieht offen/geschlossen nahezu gleich aus.
-
-Aus einer Visual-Studio-Developer-PowerShell (MSVC), ohne League zu starten:
+Diagnose mit genau diesem Code (Visual-Studio-Developer-PowerShell, MSVC):
 
 ```powershell
-# Der Screenshot-Ordner enthält scratch/ und .user_uploaded/ wie fixtures.json.
-.\tools\augment-probe\run.ps1 -Catalog C:\Pfad\cherry-augments.json -FixtureRoot C:\Pfad\Screenshotsammlung
-# Oder genau eine bereits vorhandene, ausdrücklich freigegebene Aufnahme:
-.\tools\augment-probe\run.ps1 -Catalog C:\Pfad\cherry-augments.json -Image C:\Pfad\auswahl.png
+# Gespeicherte Aufnahmen gegen eine Fixture-Liste prüfen:
+.\tools\augment-probe\run.ps1 -Catalog C:\Pfad\cherry-augments.json -FixtureRoot C:\Pfad\Aufnahmen -Fixtures .\tools\augment-probe\fixtures-2026-09-23.json
+# Ein einzelnes Bild:
+.\tools\augment-probe\run.ps1 -Catalog C:\Pfad\cherry-augments.json -Mode arena -Image C:\Pfad\auswahl.png
 ```
 
-Nur `-ObserveLeague` aktiviert eine neue WGC-Fensteraufnahme (sichtbarer
-Windows-Aufnahmerahmen). Ohne diesen Schalter kein Spiel-/Fensterzugriff. Ziel
-muss Klasse, Titel, Prozesspfad und unveränderte Clientgeometrie bestehen; kein
-Desktop-Fallback, kein Prozessspeicherlesen, keine Spielklicks. Das Programm
-speichert oder lädt keine Bilder hoch. Lokale OCR-Sprachpakete sind Voraussetzung;
-getestet ist `de-DE` mit englischen Kartennamen. Capture-/OCR-Verweigerung wird
-als Fehler ausgegeben, nie als Auswahl. Die native positive Aufnahme ist **noch
-nicht nachgewiesen**; der frühere Versuch hatte kein verfügbares Spielfenster.
-Keine pauschale Riot-/Vanguard-Freigabe wird behauptet.
+`-ObserveLeague -Mode arena|mayhem` nimmt einmalig am laufenden Spiel auf und
+lässt den gelben Windows-Rahmen bewusst sichtbar. Objektiv-/Inhibitor-Timer
+liegen weiterhin nicht auf der Minimap: `game.cfg` liefert Skalierung und Seite,
+aber kein nachgewiesenes Minimap-Inhaltsrechteck.
 
 ## Manueller Test (mit LoL, Trainingsmodus reicht)
 

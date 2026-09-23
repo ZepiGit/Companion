@@ -15,7 +15,9 @@ impl Mode {
     pub fn from_queue(queue: i64, game_mode: &str) -> Option<Self> {
         match (queue, game_mode) {
             (2400 | 3270, "KIWI") => Some(Self::Mayhem),
-            (1700 | 1710, "CHERRY") => Some(Self::Arena),
+            // 1740 ist Bravery Arena (Mitschnitt 2026-09-23, gameMode CHERRY).
+            // 1700/1710 bleiben die älteren Arena-Queues.
+            (1700 | 1710 | 1740, "CHERRY") => Some(Self::Arena),
             _ => None,
         }
     }
@@ -259,7 +261,7 @@ impl SelectionState {
     pub fn begin_session(&mut self, session: Session) -> Result<u64, &'static str> {
         let valid_mode = match session.mode {
             Mode::Mayhem => matches!(session.queue_id, 2400 | 3270),
-            Mode::Arena => matches!(session.queue_id, 1700 | 1710),
+            Mode::Arena => matches!(session.queue_id, 1700 | 1710 | 1740),
         };
         if session.id.is_empty() || session.champion_id <= 0 || !valid_mode {
             return Err("Invalid session");
@@ -617,7 +619,11 @@ mod tests {
     #[test]
     fn correct_modes_only() {
         assert_eq!(Mode::from_queue(3270, "KIWI"), Some(Mode::Mayhem));
+        assert_eq!(Mode::from_queue(2400, "KIWI"), Some(Mode::Mayhem));
         assert_eq!(Mode::from_queue(1710, "CHERRY"), Some(Mode::Arena));
+        assert_eq!(Mode::from_queue(1740, "CHERRY"), Some(Mode::Arena));
+        assert!(Mode::from_queue(1740, "KIWI").is_none());
+        assert!(Mode::from_queue(2400, "CHERRY").is_none());
         for q in [450, 420, 1090, 9999] {
             assert!(Mode::from_queue(q, "ARAM").is_none());
         }

@@ -3,12 +3,14 @@ import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
-const [root, catalog, executable] = process.argv.slice(2);
-if (!root || !catalog || !executable) throw new Error('Usage: node tools/augment-probe/check-fixtures.mjs <screenshot-root> <catalog.json> <probe.exe>');
-const fixtures = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
+const [root, catalog, executable, list] = process.argv.slice(2);
+if (!root || !catalog || !executable) throw new Error('Usage: node tools/augment-probe/check-fixtures.mjs <screenshot-root> <catalog.json> <augment_probe.exe> [fixtures.json]');
+const fixtures = JSON.parse(readFileSync(list ? resolve(list) : new URL('./fixtures.json', import.meta.url), 'utf8'));
 const results = [];
 for (const c of fixtures.cases) {
-  const result = spawnSync(resolve(executable), ['--analyze-file', resolve(catalog), join(resolve(root), c.file)], { encoding: 'utf8', timeout: 15000, maxBuffer: 1024 * 1024 });
+  const mode = c.mode || fixtures.mode;
+  assert.ok(mode === 'arena' || mode === 'mayhem', `${c.file}: mode arena|mayhem required`);
+  const result = spawnSync(resolve(executable), ['--analyze-file', resolve(catalog), join(resolve(root), c.file), '--mode', mode], { encoding: 'utf8', timeout: 15000, maxBuffer: 1024 * 1024 });
   assert.equal(result.status, 0, `${c.file}: ${result.error?.message || result.stderr}`);
   const observation = JSON.parse(result.stdout);
   assert.equal(observation.kind, 'offline_fixture_probe');

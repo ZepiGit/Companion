@@ -269,6 +269,27 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
     Ok(())
 }
 
+fn spawn_augment_picks(app: &AppHandle, lcu: &Lcu) {
+    let app = app.clone();
+    let lcu = lcu.clone();
+    tauri::async_runtime::spawn(async move {
+        for path in [
+            "/lol-end-of-game/v1/eog-stats-block",
+            "/lol-end-of-game/v1/gameclient-eog-stats-block",
+        ] {
+            let Some(body) = lcu_get(&lcu, path).await else {
+                continue;
+            };
+            let Some(picks) = crate::augment_picks::picks_from_eog(&body) else {
+                continue;
+            };
+            let value = crate::augment_picks::with_catalog_names(picks.to_json()).await;
+            let _ = app.emit("augment-picks", value);
+            return;
+        }
+    });
+}
+
 pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
     let state = app.state::<AppState>();
     let previous = std::mem::replace(&mut *state.gameflow_phase.lock_recover(), phase.to_string());
@@ -289,6 +310,14 @@ pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
         _ => {
             invalidate_queue_session(&state);
             crate::loadscreen_manager::finish_loading(app);
+            // Die Live-API kennt angebotene Augments nicht. Gewählte IDs stehen
+            // nur kurz nach Spielende in einem der beiden EOG-Blöcke; später
+            // ist der Endpunkt leer. Deshalb sofort beim Verlassen der Partie.
+            if matches!(previous.as_str(), "InProgress" | "GameStart" | "Reconnect")
+                && !matches!(phase, "InProgress" | "GameStart" | "Reconnect")
+            {
+                spawn_augment_picks(app, lcu);
+            }
             if phase == "EndOfGame" && previous != phase {
                 spawn_history_sync(app);
             }

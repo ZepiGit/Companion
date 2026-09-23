@@ -897,14 +897,16 @@ test("Phase 3: ARAM-Mayhem Live-Augments sind champion-spezifisch erweitert", ()
   // renderLiveMayhem lädt Per-Champion-Tiers via fetch_mayhem_augments (lazy,
   // Seq-Guard) und rendert sie als zweite Sektion mit eigener Überschrift.
   assert.match(main, /function loadLiveMayhemChampAugs\(/);
-  assert.match(main, /invoke\("fetch_mayhem_augments", \{ slug: entry\.slug/);
+  assert.match(main, /function loadLiveMayhemChampAugs\(champName, mode\)/);
   assert.match(main, /let mayhemChampSeq = 0/);
   assert.match(main, /if \(seq !== mayhemChampSeq\) return/);
   assert.match(main, /mayhem-champ-tiers-head/);
   assert.match(main, /function mmTierRank\(/);
   assert.match(main, /function mayhemAugRow\(/);
-  // ARAM-only: Arena hat keinen Per-Champion-Mayhem-Endpunkt (isAram-Gate).
-  assert.match(main, /const isAram = p\.gameMode !== "CHERRY"/);
+  // Beide Live-Modi laden champion-spezifische Tiers. KIWI/CHERRY kommen aus
+  // den Mitschnitten; die drei Angebotskarten stehen nicht in der Live-API.
+  assert.match(main, /fetch_champion_augment_tiers/);
+  assert.match(main, /augmentMode/);
   // Sig umfasst den Champion, damit Champion-Wechsel neu rendert.
   assert.match(main, /`\$\{p\.gameMode\}\|\$\{p\.champion\}\|/);
   const css = read("ui", "style.css");

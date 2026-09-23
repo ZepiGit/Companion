@@ -1,5 +1,39 @@
 # CHANGELOG
 
+## [Lokaler Build 13 — Augment-Tiers über den Auswahlkarten, Arena und Mayhem] - 2026-09-23
+
+- **Karten-Badges wie Blitz, ohne Injection:** In einer Arena- (`CHERRY`, Queue
+  1700/1710/1740) oder Mayhem-Partie (`KIWI`, 2400/3270) nimmt `augment_overlay.rs`
+  das League-Fenster per Windows Graphics Capture auf (4 Hz, nur Kartenbereich,
+  nur wenn das Spiel vorn ist und „Augmente“ an ist), misst die drei Karten, liest
+  das Namensband lokal per Windows-OCR und gleicht exakt mit dem Augment-Katalog
+  ab. Das Overlay zeichnet je Karte das Tier direkt über die Oberkante:
+  Champion-Tier mit Champion-Namen, sonst „Modus-Tier“, unerkannt „–“.
+- **Belegt an den Mitschnitten vom 2026-09-23:** Arena-IDs < 1000, Mayhem-IDs
+  ≥ 1000 lösen alle 120 doppelten Katalognamen. Sechs echte 2560×1440-Frames
+  (drei Arena-Angebote samt zwei Rerolls, ein Mayhem-Angebot, eine
+  Prismatic-Item-Runde ohne Namen) bestehen mit dem Laufzeitcode
+  (`tools/augment-probe/fixtures-2026-09-23.json`).
+- **Ein Code für Runtime und Diagnose:** Bildanalyse (`augment_vision.rs`) und
+  Aufnahme/OCR (`augment_capture.rs`) liegen in der App-Bibliothek; der Probe ist
+  jetzt `src-tauri/examples/augment_probe.rs`, das eigenständige Probe-Crate mit
+  eigener Kopie entfällt. Der gelbe Aufnahmerahmen entfällt nur mit der
+  dokumentierten Windows-Borderless-Freigabe; `-ObserveLeague` behält ihn.
+- **Modus-Erkennung:** Mayhem kommt live als `KIWI`, nicht `ARAM`; Live-Tab und
+  Overlay-Liste erkennen es jetzt, Champion-Tiers laden für beide Modi.
+- **Nach Spielende:** `augment-picks` liest die gewählten IDs aus dem passenden
+  EOG-Block (Mayhem `PLAYER_AUGMENT_1..6`, Arena `augmentPlatformIds`) und zeigt
+  sie als „In dieser Partie gewählt“. Namen aus dem gemeinsamen Katalog
+  (`nameTRA`); Roh-EOG mit Tokens verlässt den Parser nicht.
+- **Gates:** `npm run verify` grün (279 Node-Tests, HMR-Smoke, Live Suite 79/79
+  inklusive Badge-Position und Evidenzablauf, Standalone `fc9d4926549b4c9a`).
+  Settings-Grafik-Baselines (1080/1568) wegen der längeren Bildunterschrift
+  bewusst neu erzeugt, danach ohne Update stabil. Rust: fmt-check, Clippy
+  `-D warnings` über alle Targets, 299 Tests (17 optionale ignoriert).
+- `npm run live:build`: Build 13 in `%OUT%` und `build-13`, EXE dort und in
+  target/release SHA-256-identisch (`9482bf0e7d8d63ebcde13f9d13b0d24af70166573faec2a4d733ce96dd33da45`),
+  WebView2Loader.dll vorhanden. Kein Ingame-Test; kein Commit, kein Push.
+
 ## [Lokaler Build 12 — Augment-Analysebausteine, Runtime noch offen] - 2026-09-19
 
 - Echter modusgetrennter Champion-Tier-Command mit begrenztem/zusammengeführtem

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "scope": "Real 2560x1440 frames from the 2026-09-23 captures (Bravery Arena queue 1740, then the first ARAM: Mayhem pick). Root: the capture folder containing shots/. Images stay local.",
+  "cases": [
+    {
+      "file": "shots/000717.jpg",
+      "mode": "arena",
+      "label": "Arena augment offer",
+      "expectedFrames": 3,
+      "expectedNames": ["Goliath", "Dematerialize", "Jeweled Gauntlet"]
+    },
+    {
+      "file": "shots/000725.jpg",
+      "mode": "arena",
+      "label": "Same offer after one reroll: middle card changed",
+      "expectedFrames": 3,
+      "expectedNames": ["Goliath", "Lightning Strikes", "Jeweled Gauntlet"]
+    },
+    {
+      "file": "shots/000729.jpg",
+      "mode": "arena",
+      "label": "Second reroll on the right card; right card hovered and enlarged",
+      "expectedFrames": 3,
+      "expectedNames": ["Goliath", "Lightning Strikes", "Clown College"]
+    },
+    {
+      "file": "shots/001165.jpg",
+      "mode": "arena",
+      "label": "Later Arena augment offer",
+      "expectedFrames": 3,
+      "expectedNames": ["Blade Waltz", "Goliath", "Dual Wield"]
+    },
+    {
+      "file": "shots/000005.jpg",
+      "mode": "arena",
+      "label": "Prismatic item offer: frames found, no augment names (no badge)",
+      "expectedFrames": 3,
+      "expectedNames": [null, null, null]
+    },
+    {
+      "file": "shots/001545.jpg",
+      "mode": "mayhem",
+      "label": "First ARAM: Mayhem offer at 2560x1440",
+      "expectedFrames": 3,
+      "expectedNames": ["Porcupine", "Apex Inventor", "Recursion"]
+    }
+  ]
+}

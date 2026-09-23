@@ -646,6 +646,23 @@ test("abilityIconUrl verwendet den manifestierten Data-Dragon-Dateinamen", () =>
 // Seit Patch 14.2 zeigt der Client drei Stat-Shard-Reihen mit je drei
 // Optionen. Doppelte IDs sind korrekt: Adaptive Kraft bzw. HP-Skalierung sind
 // in mehreren Reihen auswählbar. Alle Bilder liegen auf Data Dragon selbst.
+test("augmentMode trennt die aufgezeichneten Live-Modi und ihre Pools", () => {
+  const { LolData } = makeLolData();
+  assert.equal(LolData.augmentMode("KIWI"), "mayhem");
+  assert.equal(LolData.augmentMode("CHERRY"), "arena");
+  assert.equal(LolData.augmentMode("ARAM"), "mayhem");
+  assert.equal(LolData.augmentMode("CLASSIC"), null);
+  assert.equal(LolData.mayhemMode("KIWI"), true);
+  assert.equal(LolData.mayhemMode("CLASSIC"), false);
+  const data = {
+    aram: [{ name: "Steel Your Heart", tier: "S" }],
+    arena: [{ name: "From Beginning To End", tier: "A" }],
+  };
+  assert.equal(LolData.augmentsFor(data, "KIWI", 8)[0].name, "Steel Your Heart");
+  assert.equal(LolData.augmentsFor(data, "CHERRY", 8)[0].name, "From Beginning To End");
+  assert.equal(LolData.augmentsFor(data, "CLASSIC", 8).length, 0);
+});
+
 test("Stat-Shard-Katalog bildet drei Reihen à drei Optionen ab", () => {
   const { LolData } = makeLolData();
   deepEqualStruct(LolData.SHARD_ROWS, [

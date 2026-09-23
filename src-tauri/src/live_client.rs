@@ -102,6 +102,15 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                 // Team des aktiven Spielers (ORDER/CHAOS) — direkt vom bekannten
                 // me_player, damit das Overlay Death-Timer eindeutig als
                 // Team/Gegner einfärbt (kein fehleranfälliges Champion-Matching).
+                // Augment-Badges: Sitzung pro Arena-/Mayhem-Partie und Champion.
+                crate::augment_overlay::on_live(
+                    &app,
+                    game_mode,
+                    champ,
+                    me_player
+                        .and_then(|p| p["rawChampionName"].as_str())
+                        .unwrap_or(""),
+                );
                 let my_team = me_player.and_then(|p| p["team"].as_str()).unwrap_or("");
                 // Eigene Lane (TOP/JUNGLE/MIDDLE/BOTTOM/UTILITY) direkt aus der
                 // Live-Client-API — anders als der LCU-Champ-Select verrät sie auch
@@ -180,6 +189,7 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     // Einzelne API-Ausfälle reaktivieren niemals den Ladebildschirm.
                     // Nur die nächste echte ChampSelect-/gameId-Sitzung setzt zurück.
                     hide_overlay(&app);
+                    crate::augment_overlay::on_game_end(&app);
                     let _ = app.emit("live", json!({ "inGame": false }));
                 }
             }

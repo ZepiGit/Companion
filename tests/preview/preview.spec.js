@@ -370,6 +370,43 @@ test("overlay fixtures render visible, gold-short, full-build, and hidden states
   await expect(page.locator("#panel")).toBeHidden();
 });
 
+test("augment tiers sit above the detected cards and vanish when evidence expires", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/overlay.html?preview=ingame-augment-choice");
+  // overlay.js lädt nach dem Storage-Bootloader; das Item-Panel zeigt, dass
+  // seine Listener stehen.
+  await expect(page.locator("#panel")).toBeVisible();
+  // Emit und Messung in einem Schritt: der Snapshot verfällt absichtlich nach
+  // 1,2 s, das Rendern im Listener ist synchron.
+  const { snapshot, badges } = await page.evaluate(() => {
+    const fresh = window.__LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(50);
+    window.previewRuntime.emit("augment-selection", fresh);
+    return {
+      snapshot: fresh,
+      badges: [...document.querySelectorAll("#augment-badges .aug-badge")].map((node) => ({
+        box: node.getBoundingClientRect().toJSON(),
+        tier: node.querySelector(".tier-badge")?.textContent,
+        scope: node.querySelector(".aug-badge-scope")?.textContent ?? null,
+        unrated: node.classList.contains("unrated"),
+      })),
+    };
+  });
+  // Champion-Tier, allgemeines Modus-Tier, unerkannte Karte ohne erfundenen Wert.
+  expect(badges.map((badge) => badge.tier)).toEqual(["S", "B", "–"]);
+  expect(badges.map((badge) => badge.scope)).toEqual(["Ahri", "Mode tier", null]);
+  expect(badges.map((badge) => badge.unrated)).toEqual([false, false, true]);
+  snapshot.choices.forEach((choice, index) => {
+    const card = choice.cardRectPx;
+    const { box } = badges[index];
+    expect(Math.abs(box.x + box.width / 2 - (card.x + card.width / 2))).toBeLessThanOrEqual(1);
+    expect(box.y + box.height).toBeLessThanOrEqual(card.y);
+    expect(card.y - (box.y + box.height)).toBeLessThanOrEqual(12);
+  });
+  // Ohne neue Beobachtung verfällt die Evidenz nach 1,2 s: keine stehenden Badges
+  // über einem längst geschlossenen Auswahldialog.
+  await expect(page.locator("#augment-badges")).toBeHidden({ timeout: 3000 });
+});
+
 test("every control-panel scenario boots its requested stable state", async ({ page }) => {
   // 20 Szenarien in einer Schleife: das 30-s-Default-Budget reicht auf dem
   // GitHub-Runner nicht (Lauf 33571859169 brach bei end-of-game ab).

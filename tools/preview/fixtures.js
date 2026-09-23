@@ -52,6 +52,38 @@
     };
   }
 
+  // Arena-Kartenauswahl wie im Mitschnitt vom 2026-09-23 (Bravery Arena, 1740),
+  // auf 1920×1080 umgerechnet: drei gemessene Kartenrahmen, zwei erkannte
+  // Augments mit Tier (Champion-Seite bzw. allgemeine Modusliste), eine Karte
+  // ohne Katalogtreffer. Frische 0 ms; der Consumer lässt ihn nach 1,2 s verfallen.
+  function augmentSelectionSnapshot(revision = 3) {
+    const card = (slot, x, key, name, rating) => ({
+      slot, key, rawSourceKey: null, localizedName: name, rarity: null, actionKind: "new",
+      currentLevel: null, offeredLevel: null,
+      cardRectPx: { x, y: 180, width: 323, height: 530 },
+      identityConfidence: key ? 1 : 0,
+      rating: rating && { status: "available", label: rating[0], scale: "S-D", provider: "blitz.gg",
+        championId: 103, mode: "arena", sourcePatch: null, scope: rating[1] },
+    });
+    return {
+      schemaVersion: 1, generation: 1, revision, matchSessionId: "7992632550:103", offerId: "1:1",
+      offerRevision: 1, ratingRevision: 2, mode: "arena", queueId: 1740, modeVariant: "standard",
+      championId: 103, championName: "Ahri", gamePatch: null, phase: "pending_visible",
+      dialogVisibility: "visible", observationSequence: revision, freshnessAgeMs: 0,
+      visibilityAgeMs: 0, identityAgeMs: 0, evidenceTtlMs: 1200, gameForeground: true,
+      gameMinimized: false,
+      geometry: { captureWidthPx: 1920, captureHeightPx: 1080,
+        gameClientRectPx: { x: 0, y: 0, width: 1920, height: 1080 },
+        coordinateSpace: "capture_px", scaleMilli: 1000 },
+      choices: [
+        card(0, 444, "41", "Goliath", ["S", "champion"]),
+        card(1, 797, "52", "Lightning Strikes", ["B", "base-only"]),
+        card(2, 1154, "", "–", null),
+      ],
+      uncertaintyReason: null,
+    };
+  }
+
   // Live-Payload für ARAM-Mayhem (Phase 3): gameMode ARAM lässt die
   // Live-Mayhem-Card erscheinen; der eigene Champion (Ahri) treibt die
   // champion-spezifische Tier-Sektion (fetch_mayhem_augments).
@@ -462,6 +494,11 @@
       zeptarusIdentity(),
       ["live", liveMayhemPayload()],
     ],
+    "ingame-augment-choice": [
+      zeptarusIdentity(),
+      ["live", { ...livePayload(103, "Ahri", 900, [], 360), gameMode: "CHERRY" }],
+      ["augment-selection", augmentSelectionSnapshot()],
+    ],
     // Design-Handoff 2026-09-04, Referenz 01: In-Game (Rift) mit Jinx — der
     // Champ-Select-Kontext bleibt (Bot-Lane vs. Caitlyn/Lulu), dazu eine
     // laufende Partie im Mid-Game mit fertigem Kraken-Slot.
@@ -866,10 +903,13 @@
     seasonRanks: Object.freeze(seasonRanksFixture()),
     collection: Object.freeze(collectionFixture()),
     tierListTop20: Object.freeze(tierListTop20Fixture()),
+    // Frischer Arena-Auswahl-Snapshot für Overlay-Tests (previewRuntime.emit).
+    augmentSelectionSnapshot,
     // AppStorage-Seeds je Szenario (mock-bootstrap spielt sie vor dem Boot ein).
     storageSeeds: Object.freeze({ "saved-profile": Object.freeze(savedProfileStorageFixture()) }),
     seeds: Object.freeze({
       "ingame-early": { championId: 103, champion: "Ahri", items: [6653, 3020, 3089] },
+      "ingame-augment-choice": { championId: 103, champion: "Ahri", items: [6653, 3020, 3089] },
       "ingame-mid": { championId: 103, champion: "Ahri", items: [6653, 3020, 3089] },
       "ingame-late": { championId: 103, champion: "Ahri", items: [6653, 3020, 3089] },
       "ingame-gold-short": { championId: 103, champion: "Ahri", items: [6653, 3020, 3089] },

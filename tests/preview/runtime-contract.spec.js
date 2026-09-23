@@ -8,6 +8,7 @@ const fixturesPath = join(process.cwd(), "tools", "preview", "fixtures.js");
 
 const NATIVE_ONLY_EVENTS = Object.freeze({
   "app-storage-changed": "Emitted by native SQLite storage synchronization; browser storage behavior is covered through invoke cases.",
+  "augment-picks": "Emitted once from the native LCU end-of-game block; the Rust parser covers both recorded Arena and Mayhem shapes.",
   "global-key": "Emitted by the native global keyboard hook; browser input must not simulate OS-wide input.",
   locale: "Emitted from LCU region-locale discovery; browser metadata responses are local fixtures.",
   "match-history": "Emitted by native match-history synchronization; browser profile fallback is tested separately.",
