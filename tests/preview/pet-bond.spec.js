@@ -1,0 +1,153 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "./live-suite.fixture.js";
+
+async function openPet(page, { meals = 0, firstTouch = false, reduced = true, width = 1080, height = 720 } = {}) {
+  await page.setViewportSize({ width, height });
+  let snapshot = { schemaVersion: 1, mealsAccepted: meals, firstTouch, milestones: {} };
+  await page.route("**/pet.js", async (route) => {
+    const response = await route.fetch();
+    const settings = { on: true, e5: true, e1: false, e6: false, horizon: false, reduce: reduced ? "on" : "off" };
+    // Nur der Test setzt einen Anfangsstand; die echte Storage- und Pet-Kette bleibt aktiv.
+    await route.fulfill({ response, body: `AppStorage.setItem('petBond_v1', ${JSON.stringify(JSON.stringify(snapshot))});AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify(settings))});\n${await response.text()}` });
+  });
+  await page.goto("/?preview=dashboard&pethour=12");
+  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
+  await expect(page.locator('[data-pet-grass="0"]')).toBeVisible();
+  return { async saveSnapshot() { snapshot = JSON.parse(await page.evaluate(() => AppStorage.getItem("petBond_v1"))); } };
+}
+const state = (page) => page.evaluate(() => window.LoLPet.state());
+const grass = (page) => page.locator("[data-pet-grass]:visible").first();
+const touch = (page) => page.locator("#pet-touch");
+
+async function drag(page, valid) {
+  const from = await grass(page).boundingBox();
+  const to = await touch(page).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(valid ? to.x + to.width / 2 : 500, valid ? to.y + to.height / 2 : 400, { steps: 8 });
+  await page.mouse.up();
+}
+
+test("grass click and keyboard share the bite; unlock requires a new touch and survives reload", async ({ page }) => {
+  const fixture = await openPet(page, { meals: 5 });
+  await grass(page).focus(); await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab"); await expect(touch(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await state(page)).bond.mealsAccepted).toBe(6);
+  expect((await state(page)).bond.firstTouch).toBe(false);
+  await expect.poll(async () => (await state(page)).activity).toBe("idle");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await state(page)).bond.firstTouch).toBe(true);
+  await expect(page.locator(".pet-heart")).toHaveCount(1);
+  await fixture.saveSnapshot(); await page.reload();
+  await expect.poll(async () => (await state(page)).bond.firstTouch).toBe(true);
+  expect((await state(page)).input).toBe("none");
+  expect((await state(page)).bond.mealsAccepted).toBe(6);
+});
+
+test("captured grass returns on invalid drop and commits once under window scaling", async ({ page }) => {
+  await openPet(page, { meals: 5, width: 1568, height: 1029 });
+  const id = await grass(page).getAttribute("data-food-id");
+  await drag(page, false);
+  await expect(grass(page)).toHaveAttribute("data-food-id", id);
+  expect((await state(page)).bond.mealsAccepted).toBe(5);
+  await drag(page, true);
+  await expect.poll(async () => (await state(page)).bond.mealsAccepted).toBe(6);
+  expect((await state(page)).bond.firstTouch).toBe(false);
+  expect((await state(page)).food).toHaveLength(0);
+});
+
+test("Escape, modal and disable clean input; accessible target layers do not block app controls", async ({ page }) => {
+  await openPet(page);
+  await grass(page).click(); await page.keyboard.press("Escape");
+  expect((await state(page)).input).toBe("none");
+  await grass(page).click();
+  await page.locator("#customize-btn").click();
+  await expect(page.locator("#customize-drawer")).toBeVisible();
+  await expect(touch(page)).toBeHidden();
+  expect((await state(page)).input).toBe("none");
+  await page.keyboard.press("Escape");
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator("#subtab-btn-appear").click();
+  await page.locator("#pet-on").uncheck();
+  await expect(touch(page)).toBeHidden();
+  await expect(grass(page)).toHaveCount(0);
+  const violations = (await new AxeBuilder({ page }).include("#pet-settings-card").include("#pet-interactions").withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze()).violations;
+  expect(violations).toEqual([]);
+  await expect(page.locator("#pet-layer")).toHaveAttribute("aria-hidden", "true");
+});
+
+test("appearance toggles preserve grass and feeding instead of restarting the pet", async ({ page }) => {
+  await openPet(page);
+  await page.locator('.tab[data-tab="settings"]').click(); await page.locator("#subtab-btn-appear").click();
+  await page.waitForFunction(() => !document.getElementById("pet-touch").hidden);
+  const original = (await state(page)).food;
+  for (const key of ["reduce", "bubbles", "e1", "e4", "e6", "horizon"]) {
+    const before = await state(page);
+    await page.locator(`#pet-${key}`).click();
+    await expect(grass(page)).toBeVisible();
+    const after = await state(page);
+    expect(after.food.map((f) => f.id)).toEqual(original.map((f) => f.id));
+    expect(after.op).toBe(1);
+    if (key === "reduce") { expect(Math.abs(after.x - before.x)).toBeLessThan(8); expect(Math.abs(after.y - before.y)).toBeLessThan(8); }
+  }
+  await page.locator("#pet-reduce").check();
+  await grass(page).click(); await touch(page).click();
+  await page.locator("#pet-horizon").click();
+  await expect.poll(async () => (await state(page)).bond.mealsAccepted).toBe(1);
+  await expect.poll(async () => (await state(page)).activity).toBe("idle");
+  await page.locator("#pet-reduce").uncheck();
+  await page.locator("#anim-toggle").uncheck();
+  await expect.poll(async () => (await state(page)).mode).toBe("static-quiet");
+  const resting = await state(page);
+  await page.locator("#anim-toggle").check();
+  await expect.poll(async () => (await state(page)).mode).toBe("normal");
+  const resumed = await state(page);
+  expect(resumed.op).toBe(1); expect(resumed.food).toHaveLength(0);
+  expect(Math.abs(resumed.x - resting.x)).toBeLessThan(8);
+  expect(Math.abs(resumed.y - resting.y)).toBeLessThan(8);
+});
+
+test("grass has no mouse-selection frame and keeps a keyboard focus indicator", async ({ page }) => {
+  await openPet(page);
+  await grass(page).click();
+  const outline = () => grass(page).evaluate((node) => getComputedStyle(node).outlineStyle);
+  expect(await outline()).toBe("none");
+  const box = await grass(page).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 25, box.y + box.height / 2 - 25, { steps: 3 });
+  expect(await outline()).toBe("none"); await page.mouse.up();
+  await grass(page).focus(); await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");
+  await expect(grass(page)).toBeFocused(); expect(await outline()).toBe("dashed");
+});
+
+test.describe("touch input", () => {
+  test.use({ hasTouch: true });
+  test("real touch capture ignores a second finger, cancels cleanly, then accepts tap selection", async ({ page, context }) => {
+    await openPet(page);
+    const node = grass(page), id = await node.getAttribute("data-food-id"), from = await node.boundingBox();
+    const session = await context.newCDPSession(page);
+    const finger = { x: from.x + from.width / 2, y: from.y + from.height / 2, id: 1 };
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
+    expect((await state(page)).input).toBe("pressed");
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger, { x: 500, y: 400, id: 2 }] });
+    expect((await state(page)).input).toBe("pressed");
+    await session.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    expect((await state(page)).input).toBe("none");
+    await expect(node).toHaveAttribute("data-food-id", id);
+    expect((await state(page)).bond.mealsAccepted).toBe(0);
+    await session.detach();
+    await node.tap(); expect((await state(page)).input).toBe("selected");
+    await touch(page).tap();
+    await expect.poll(async () => (await state(page)).bond.mealsAccepted).toBe(1);
+  });
+});
+
+test("animated first petting produces three pixel hearts and keeps the original sprite footprint", async ({ page }) => {
+  await openPet(page, { meals: 6, reduced: false });
+  await touch(page).waitFor({ state: "visible" }); await touch(page).focus(); await page.keyboard.press("Enter");
+  await expect.poll(async () => (await state(page)).bond.firstTouch).toBe(true);
+  await expect(page.locator(".pet-heart")).toHaveCount(3);
+  const size = await page.locator("#pet-layer i[data-k]").evaluate((pixel) => ({ width: pixel.parentElement.style.width, height: pixel.parentElement.style.height }));
+  expect(size).toEqual({ width: "24px", height: "14px" });
+});

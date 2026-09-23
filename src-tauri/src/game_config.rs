@@ -70,6 +70,9 @@ pub struct GameConfig {
     pub window_mode: u8,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    pub flip_minimap: Option<bool>,
+    pub minimap_scale_milli: Option<u32>,
+    pub global_scale_milli: Option<u32>,
 }
 
 /// Get cached config if still valid (within TTL)
@@ -225,23 +228,53 @@ pub fn parse_game_config(path: &PathBuf) -> Result<GameConfig, GameConfigError> 
     let mut window_mode = 2; // Default to fullscreen
     let mut width = None;
     let mut height = None;
+    let mut flip_minimap = None;
+    let mut minimap_scale_milli = None;
+    let mut global_scale_milli = None;
+    let mut section = "";
 
     for line in content.lines() {
         let line = line.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            section = line;
+            continue;
+        }
 
         if let Some((key, value)) = line.split_once('=') {
-            match key.trim() {
-                "WindowMode" => {
+            let key = key.trim();
+            let value = value.trim();
+            match (section, key) {
+                ("[General]", "WindowMode") => {
                     window_mode = value
-                        .trim()
                         .parse::<u8>()
                         .map_err(|_| GameConfigError::ParseError(value.to_string()))?;
                     if window_mode > 2 {
                         return Err(GameConfigError::InvalidWindowMode(window_mode));
                     }
                 }
-                "Width" => width = value.trim().parse::<u32>().ok(),
-                "Height" => height = value.trim().parse::<u32>().ok(),
+                ("[General]", "Width") => width = value.parse::<u32>().ok(),
+                ("[General]", "Height") => height = value.parse::<u32>().ok(),
+                ("[HUD]", "FlipMiniMap") => {
+                    flip_minimap = match value {
+                        "0" => Some(false),
+                        "1" => Some(true),
+                        _ => None,
+                    }
+                }
+                ("[HUD]", "MinimapScale") => {
+                    minimap_scale_milli = value
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|v| v.is_finite() && *v > 0.0 && *v <= 4.0)
+                        .map(|v| (v * 1000.0).round() as u32)
+                }
+                ("[HUD]", "GlobalScale") => {
+                    global_scale_milli = value
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|v| v.is_finite() && *v > 0.0 && *v <= 4.0)
+                        .map(|v| (v * 1000.0).round() as u32)
+                }
                 _ => {}
             }
         }
@@ -251,6 +284,9 @@ pub fn parse_game_config(path: &PathBuf) -> Result<GameConfig, GameConfigError> 
         window_mode,
         width,
         height,
+        flip_minimap,
+        minimap_scale_milli,
+        global_scale_milli,
     };
 
     // Update cache
@@ -398,6 +434,35 @@ Height=1080
         assert_eq!(config.width, Some(1920));
         assert_eq!(config.height, Some(1080));
 
+        fs::remove_file(temp_path).ok();
+    }
+
+    #[test]
+    fn test_parse_config_reads_minimap_hud_metadata() {
+        let _cache_guard = lock_cache();
+        let test_config = "[General]\nWindowMode=1\nWidth=1920\nHeight=1080\n[HUD]\nFlipMiniMap=1\nMinimapScale=1.4700\nGlobalScale=0.5500\n";
+        let temp_path = PathBuf::from("test_minimap.cfg");
+        fs::write(&temp_path, test_config).unwrap();
+        let config = parse_game_config(&temp_path).unwrap();
+        assert_eq!(config.flip_minimap, Some(true));
+        assert_eq!(config.minimap_scale_milli, Some(1470));
+        assert_eq!(config.global_scale_milli, Some(550));
+        fs::remove_file(temp_path).ok();
+    }
+
+    #[test]
+    fn test_parse_config_keeps_minimap_unknown_when_invalid() {
+        let _cache_guard = lock_cache();
+        let temp_path = PathBuf::from("test_invalid_minimap.cfg");
+        fs::write(
+            &temp_path,
+            "[HUD]\nFlipMiniMap=2\nMinimapScale=0\nGlobalScale=nope\n",
+        )
+        .unwrap();
+        let config = parse_game_config(&temp_path).unwrap();
+        assert_eq!(config.flip_minimap, None);
+        assert_eq!(config.minimap_scale_milli, None);
+        assert_eq!(config.global_scale_milli, None);
         fs::remove_file(temp_path).ok();
     }
 

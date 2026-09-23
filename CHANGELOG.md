@@ -1,5 +1,121 @@
 # CHANGELOG
 
+## [Lokaler Build 12 — Augment-Analysebausteine, Runtime noch offen] - 2026-09-19
+
+- Echter modusgetrennter Champion-Tier-Command mit begrenztem/zusammengeführtem
+  Abruf, kanonischer Champion-ID, 4-MB-Bodylimit, 12-s-Timeout und getrenntem
+  Cache nach Modus/Variante/Champion/Inhaltsversion. Keine Augment-Win-/Pick-Raten.
+  Unbekannter Quellpatch bleibt unbekannt; Teilmenge ausdrücklich gekennzeichnet.
+- Reine Auswahl-Zustandsmaschine mit expliziter Sitzungsbindung, stabiler
+  Offer-ID über Rerolls, neuen IDs für spätere Angebote, Frische-Watchdog,
+  Slot-/Geometrievalidierung und asynchronen Rating-Tickets. Als Bibliotheksmodul
+  testbar, noch kein produktiver Beobachtungsadapter angeschlossen.
+- Separater Snapshot-Consumer mit Hydrierungs-/Event-Reihenfolge und lokalem
+  Evidenzablauf; nicht im App-Bootloader und kein leerer Platzhalter-Command.
+- Eigenständiger WGC-/Offline-Probe, lokale OCR und gemessene Kartenrahmen.
+  Sechs reale lokale Screenshot-Fixtures geprüft: zwei vollständige positive
+  Dreiersätze, drei negative Fälle, ein ausdrücklich erfasster OCR-Ausfall.
+  Keine Bilder in Git, keine Bild-Uploads, keine automatisierten Spielaktionen.
+- Read-only-HUD-Metadaten in `game_config.rs` (Seite/Skalierung), keine abgeleiteten
+  angeblich exakten Minimap-Koordinaten. Bestehende Timer/Overlays unverändert.
+- Gates: `npm ci` ohne gemeldete Vulnerabilities; finaler `npm run verify` mit 278 Node-
+  Tests, HMR, 78 Playwright-Tests und Standalone (`5572d1899d426bfe`) grün.
+  Rust: check, 26 Bibliotheks- und 251 Backend-Tests, Clippy `-D warnings`,
+  fmt-check grün (17 optionale Provider-Tests im Vollsuite-Lauf ignoriert).
+  Probe: sechs Tests, Clippy und Formatcheck grün. Separater Live-Arena-Provider-
+  Test grün; Live-Mayhem-Provider-Test mangels Tierkarten auf der aktuellen Seite
+  rot. Gespeicherte reale Providerseiten: 18 Mayhem-/30 Arena-Karten korrekt.
+- `npm run live:build` erfolgreich: technischer Build 12 in `%OUT%` und Archiv
+  `build-12`, EXE dort und in target/release SHA-256-identisch
+  (`e1c4c4191194ace4133ffed0e88f517a8fb59ea5eaaaeb52a2499b0ff0e7c56f`),
+  WebView2Loader.dll vorhanden. EXE nicht gestartet; keine native Abnahme.
+- Offen: produktive Auswahlquelle/Identitätszuordnung, verankerte Badges,
+  Live-Auswahlkarte, Minimap-Timer-Verankerung, Arena-Bildabnahme und echter Toggle-
+  Latenznachweis. Dies ist keine abgeschlossene Implementierung des Augment-/
+  Minimap-Auftrags. Bestehende Scuttler-Arbeit erhalten; kein Commit, kein Push.
+
+## [Lokaler Build 11 — Zustandsstabile Begleiter-Einstellungen] - 2026-09-17
+
+- `Reduce motion` und der globale Animationsschalter wechseln zwischen ruhiger
+  Darstellung und dem vorhandenen Animationstakt, statt den Begleiter neu zu
+  starten. Freie Position, Gras-IDs/-Positionen, Spawn-Fortschritt und laufende
+  Fütterung bleiben erhalten; keine Teleportation und kein künstlicher Eintritt.
+- Gedankenblasen, Tageshintergrund, Nische, Nachtbesucher und Horizont aktualisieren
+  nur ihre eigene Darstellung. Abschalten von Grünzeug gibt reserviertes Futter
+  zurück, löscht es aber nicht. Gras bleibt auch bei einer kurzen Ambient-Pause
+  des Scuttlers sichtbar; Auswählen lädt ihn zur Rückkehr ein.
+- Gestrichelten Auswahlrahmen beim Greifen des Grases entfernt. Tastaturfokus
+  bleibt sichtbar; Original-Pixelgrafik und Terminal-Design unverändert.
+- Verifikation: `npm run verify` grün mit 263 Node-Tests, HMR-Smoke, 78 Browser-
+  Tests und Standalone; zweiter vollständiger Browserlauf 78/78. 48 gezielte Pet-
+  Tests decken Schalter, Mahlzeit/Pointer, Spawn-Timing und Rückkehr nach Pause ab.
+  Backend: MSVC check/fmt/clippy und 243 Tests grün, 15 optionale ignoriert.
+- Native Abnahme über `scripts/test-pet-native.cjs`: separate Release-Instanz in
+  WebView2, eingebettete pet.js bytegleich mit den Preview-Quellen; 24 Laufzeit-
+  Stichproben mit wechselnden Sprite-Frames, sechs Darstellungs-Schalter ohne
+  Futterverlust, Reduce-Motion-Roundtrip und rahmenlose Mausauswahl bestätigt.
+  Testzustände der Beziehung werden ausschließlich im Frontend-Abbild gesetzt.
+- Review-Randfälle korrigiert: Auswahl/Pointer Capture während der eingeladenen
+  Rückkehr überstehen harmlose Layout-Neuvermessung; belegte Eintrittsfläche
+  bleibt gesperrt. Motion-Wechsel beendet den temporären Eintrittsstatus sauber.
+- Release Build 11 nach `%OUT%` und `build-11` übernommen; EXE-Hashes identisch
+  (`a59fda9ded49c355fa2a879bf7b51aa1b07c0d390df2c75f91d707b6afeb559f`),
+  WebView2Loader.dll erhalten. Kein Commit, kein Push, Originalordner unberührt.
+
+## [Lokaler Build 10 — Scuttler-Beziehung] - 2026-09-17
+
+- Abschluss der lokalen Scuttler-Beziehung: vorhandener 24×14-Pixel-Renderer,
+  Graustufenpalette und Terminal-Layout bleiben. Keine Änderungen am League-
+  Zugriff, keine neue Pet-Seite und keine zusätzlichen Netzwerkabfragen.
+- Grasangebot per Pointer Capture, Klickfolge oder Tastatur; identische Objekt-
+  Rückgabe bei Abbruch, genau ein Bissen-Commit und keine Berührung durch den
+  freischaltenden Drop. Bis zu zwei Büschel, aktive Spawnzeit und Sättigungspause.
+- Lokale Bindungsstufen, erste Berührung, kleine Pixelherzen, seltene Einladung
+  und Wiedersehen; versionierte AppStorage-Erinnerung neben stabilen Settings.
+  Unbekannte Daten bleiben erhalten, fehlgeschlagene Writes geben Futter zurück.
+  Globaler Flush-Fehler rollt einen bestätigten Bond-Write nicht zurück;
+  Einladungsklick wartet auf den laufenden Meilenstein-Write.
+- Zugängliche, kollisionsgeprüfte Trefferflächen getrennt von durchklickbarer
+  Pixelgrafik; reduzierte Bewegung, Match-/Modal-/Hidden-Pause und Dispose.
+- Verifikation: `npm test` 251/251, HMR-Smoke, Playwright 76/76 und zweiter
+  vollständiger Browserlauf 76/76, Standalone-Hash `efe9de719d0ec73e`.
+  Backend (MSVC): `cargo fmt --check`, `cargo check`, Clippy `-D warnings`
+  und 243 Tests grün (15 bestehende optionale Tests ignoriert).
+- Tauri-Release Build 10 erzeugt und nach `%OUT%` synchronisiert. EXE in Target,
+  Live-Ordner und Archiv SHA-256-identisch
+  (`e1da41c6b86bdad618bd27ed8beefb022ee7c9f30e7a96ffa62d11cd2379ebdf`).
+  Vorhandene WebView2Loader.dll erhalten und ins Build-10-Archiv kopiert.
+  Native EXE nicht gestartet; kein echter Matchlauf. Kein Commit und kein Push.
+
+## [Lokaler Build 9 — Scuttler-Beziehung] - 2026-09-16
+
+- Ausschließlich in `Companion - Kopie`: vorhandenen 24×14-Pixel-Renderer,
+  Graustufenpalette und Terminal-Layout erhalten. Keine Änderungen am League-
+  Zugriff, keine neue Pet-Seite und keine zusätzlichen Netzwerkabfragen.
+- Grasangebot per Pointer Capture, Klickfolge oder Tastatur; identische Objekt-
+  Rückgabe bei Abbruch, genau ein Bissen-Commit und keine Berührung durch den
+  freischaltenden Drop. Bis zu zwei Büschel, aktive Spawnzeit und Sättigungspause.
+- Lokale Bindungsstufen, erste Berührung, kleine Pixelherzen, seltene Einladung
+  und Wiedersehen; versionierte AppStorage-Erinnerung neben stabilen Settings.
+  Unbekannte Daten bleiben erhalten, fehlgeschlagene Writes geben Futter zurück.
+- Zugängliche, kollisionsgeprüfte Trefferflächen getrennt von durchklickbarer
+  Pixelgrafik; reduzierte Bewegung, Match-/Modal-/Hidden-Pause und Dispose.
+- Verifikation: `npm run verify` grün (251 Node-Tests, HMR-Smoke, 76 Browser-
+  Tests, Standalone), zweiter vollständiger Browserlauf ebenfalls 76/76.
+  Echter Touch inklusive zweitem Finger sowie Tastatur, Skalierung und Herzen
+  geprüft; Pet-Region ohne Axe-Verstöße. Vorhandene kleine Motion-/Autoscale-
+  Trefferflächen außerhalb der Pet-Karte wurden nicht umgestaltet.
+- Backend: MSVC `cargo check`, `fmt --check`, Clippy `-D warnings` und 243 Tests
+  grün (15 bestehende optionale Tests ignoriert). GNU-Ressourcencompiler scheitert
+  im Leerzeichenpfad; erfolgreicher Wiederholungslauf mit nativer MSVC-Toolchain.
+- Unabhängige Review: globaler Flush-Fehler darf bestätigten Bond-Write nicht
+  zurückrollen; Einladungsklick wartet auf laufenden Meilenstein-Write. Beide
+  Befunde behoben, durch Regressionstests und erneute Review abgesichert.
+- Tauri-Release Build 9 erzeugt und nach `%OUT%` synchronisiert, EXE in Target,
+  Live-Ordner und Archiv SHA-256-identisch. Vorhandene WebView2Loader.dll erhalten
+  und ins Build-9-Archiv kopiert. Native EXE nicht gestartet; kein echter Matchlauf.
+  Kein Commit und kein Push.
+
 ## [Lokaler Build 8] - 2026-09-09
 
 - Abschluss des Terminal-/Provider-Umbaus und der Overlay-/Profil-Reparatur

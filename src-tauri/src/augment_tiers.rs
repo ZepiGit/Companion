@@ -1,0 +1,564 @@
+//! Reiner, gebundener HTML-Parser für champion-spezifische Blitz-Tiers.
+
+use serde_json::{json, Value};
+
+const ICON_PREFIX: &str = "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/";
+
+#[derive(Clone, Copy)]
+struct Tag {
+    start: usize,
+    end: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Block {
+    content_start: usize,
+    content_end: usize,
+}
+
+/// Parst nur die für den Champion-Grundbestand erlaubten Blitz-Karten.
+/// Netzwerk, Runtime-Zustand, IDs, Patchdaten und WR/PR sind absichtlich nicht beteiligt.
+pub fn parse_champion_tiers(html: &str, mode: &str) -> Result<Vec<Value>, String> {
+    let parsed = match mode.trim().to_ascii_lowercase().as_str() {
+        "mayhem" | "aram-mayhem" => parse_mayhem(html),
+        "arena" => parse_arena(html),
+        _ => return Err(format!("unbekannter Augment-Modus: {mode}")),
+    };
+    let mut seen = std::collections::HashSet::new();
+    Ok(parsed
+        .into_iter()
+        .filter(|entry| seen.insert(entry.to_string()))
+        .collect())
+}
+
+fn parse_mayhem(source: &str) -> Vec<Value> {
+    let html = mask_decoys(source);
+    balanced_blocks(&html, 0, html.len(), "div", |tag| {
+        class_has(tag, "augment") && !class_has(tag, "card-container")
+    })
+    .into_iter()
+    .filter_map(|block| make_entry(&html, block, false))
+    .collect()
+}
+
+fn parse_arena(source: &str) -> Vec<Value> {
+    let html = mask_decoys(source);
+    let mut cursor = 0;
+    while let Some(tag) = next_tag(&html, cursor) {
+        cursor = tag.end;
+        let raw = &html[tag.start..tag.end];
+        if is_closing(raw) || !tag_name_is(raw, "section") {
+            continue;
+        }
+        let Some((content_end, _)) = balanced_range(&html, tag, "section") else {
+            continue;
+        };
+        let direct_id = attr(raw, "id").is_some_and(|id| id == "augments");
+        let heading = balanced_blocks(&html, tag.end, content_end, "span", |heading| {
+            attr(heading, "id").is_some_and(|id| id == "augments")
+        });
+        if direct_id || !heading.is_empty() {
+            return balanced_blocks(&html, tag.end, content_end, "div", |card| {
+                class_has(card, "item")
+            })
+            .into_iter()
+            .filter_map(|block| make_entry(&html, block, true))
+            .collect();
+        }
+    }
+    Vec::new()
+}
+
+fn mask_decoys(source: &str) -> String {
+    let mut output = source.as_bytes().to_vec();
+    let lower = source.to_ascii_lowercase();
+    for (open, close) in [
+        ("<script", "</script>"),
+        ("<style", "</style>"),
+        ("<!--", "-->"),
+    ] {
+        let mut cursor = 0;
+        while let Some(relative) = lower[cursor..].find(open) {
+            let start = cursor + relative;
+            let end = lower[start..]
+                .find(close)
+                .map(|offset| start + offset + close.len())
+                .unwrap_or(source.len());
+            for byte in &mut output[start..end] {
+                if *byte != b'\n' && *byte != b'\r' {
+                    *byte = b' ';
+                }
+            }
+            cursor = end;
+        }
+    }
+    String::from_utf8_lossy(&output).into_owned()
+}
+
+fn make_entry(html: &str, block: Block, arena: bool) -> Option<Value> {
+    let content = &html[block.content_start..block.content_end];
+    let name = if arena {
+        find_augment_alt(content)?
+    } else {
+        find_named_span(content)?
+    };
+    let tier = find_tier(content)?;
+    let icon = find_icon(content);
+    Some(json!({
+        "name": name,
+        "tier": tier,
+        "icon": icon,
+        "provider": "blitz.gg",
+        "scope": "champion-base-only",
+    }))
+}
+
+fn find_named_span(fragment: &str) -> Option<String> {
+    let mut cursor = 0;
+    while let Some(tag) = next_tag(fragment, cursor) {
+        cursor = tag.end;
+        let raw = &fragment[tag.start..tag.end];
+        if is_closing(raw) || !tag_name_is(raw, "span") || !class_has(raw, "name") {
+            continue;
+        }
+        let (content_end, _) = balanced_range(fragment, tag, "span")?;
+        let name = text_content(&fragment[tag.end..content_end]);
+        if !name.is_empty() {
+            return Some(name);
+        }
+    }
+    None
+}
+
+fn find_augment_alt(fragment: &str) -> Option<String> {
+    let mut cursor = 0;
+    while let Some(tag) = next_tag(fragment, cursor) {
+        cursor = tag.end;
+        let raw = &fragment[tag.start..tag.end];
+        if is_closing(raw) || !tag_name_is(raw, "img") || !class_has(raw, "augment-img") {
+            continue;
+        }
+        let name = decode_html(&attr(raw, "alt")?).trim().to_string();
+        if !name.is_empty() {
+            return Some(name);
+        }
+    }
+    None
+}
+
+fn find_icon(fragment: &str) -> String {
+    let mut cursor = 0;
+    while let Some(tag) = next_tag(fragment, cursor) {
+        cursor = tag.end;
+        let raw = &fragment[tag.start..tag.end];
+        if is_closing(raw) || !tag_name_is(raw, "img") || !class_has(raw, "augment-img") {
+            continue;
+        }
+        let Some(source) = attr(raw, "src").map(|value| decode_html(&value)) else {
+            return String::new();
+        };
+        return approved_icon(&source).unwrap_or_default().to_string();
+    }
+    String::new()
+}
+
+fn find_tier(fragment: &str) -> Option<&'static str> {
+    let mut cursor = 0;
+    while let Some(tag) = next_tag(fragment, cursor) {
+        cursor = tag.end;
+        let raw = &fragment[tag.start..tag.end];
+        if is_closing(raw) || !tag_name_is(raw, "img") || !class_has(raw, "tier-icon") {
+            continue;
+        }
+        let source = decode_html(&attr(raw, "src")?);
+        let filename = source.split(['?', '#']).next()?.rsplit('/').next()?;
+        return match filename.to_ascii_lowercase().as_str() {
+            "tier-s.svg" => Some("S"),
+            "tier-a.svg" => Some("A"),
+            "tier-b.svg" => Some("B"),
+            "tier-c.svg" => Some("C"),
+            "tier-d.svg" => Some("D"),
+            _ => None,
+        };
+    }
+    None
+}
+
+fn approved_icon(source: &str) -> Option<&str> {
+    let rest = source.strip_prefix(ICON_PREFIX)?;
+    if rest.is_empty()
+        || rest.starts_with('/')
+        || rest
+            .chars()
+            .any(|character| character.is_whitespace() || character.is_control())
+        || rest
+            .split(['?', '#'])
+            .next()?
+            .split('/')
+            .any(|part| part == "..")
+    {
+        return None;
+    }
+    Some(source)
+}
+
+fn balanced_blocks<F>(
+    html: &str,
+    from: usize,
+    limit: usize,
+    element: &str,
+    mut accept: F,
+) -> Vec<Block>
+where
+    F: FnMut(&str) -> bool,
+{
+    let mut blocks = Vec::new();
+    let mut cursor = from;
+    while let Some(tag) = next_tag(html, cursor) {
+        if tag.start >= limit {
+            break;
+        }
+        cursor = tag.end;
+        let raw = &html[tag.start..tag.end];
+        if is_closing(raw) || !tag_name_is(raw, element) || !accept(raw) {
+            continue;
+        }
+        let Some((content_end, block_end)) = balanced_range(html, tag, element) else {
+            continue;
+        };
+        if block_end <= limit {
+            blocks.push(Block {
+                content_start: tag.end,
+                content_end,
+            });
+        }
+    }
+    blocks
+}
+
+fn balanced_range(html: &str, opening: Tag, element: &str) -> Option<(usize, usize)> {
+    let opening_raw = &html[opening.start..opening.end];
+    if is_self_closing(opening_raw) {
+        return Some((opening.end, opening.end));
+    }
+    let mut depth = 1usize;
+    let mut cursor = opening.end;
+    while let Some(tag) = next_tag(html, cursor) {
+        cursor = tag.end;
+        let raw = &html[tag.start..tag.end];
+        if !tag_name_is(raw, element) {
+            continue;
+        }
+        if is_closing(raw) {
+            depth = depth.checked_sub(1)?;
+            if depth == 0 {
+                return Some((tag.start, tag.end));
+            }
+        } else if !is_self_closing(raw) {
+            depth = depth.checked_add(1)?;
+        }
+    }
+    None
+}
+
+fn next_tag(html: &str, from: usize) -> Option<Tag> {
+    let start = from;
+    if let Some(relative) = html.get(start..)?.find('<') {
+        let start = start + relative;
+        let bytes = html.as_bytes();
+        let mut cursor = start + 1;
+        let mut quote = None;
+        while cursor < bytes.len() {
+            let byte = bytes[cursor];
+            if let Some(expected) = quote {
+                if byte == expected {
+                    quote = None;
+                }
+            } else if byte == b'\'' || byte == b'"' {
+                quote = Some(byte);
+            } else if byte == b'>' {
+                return Some(Tag {
+                    start,
+                    end: cursor + 1,
+                });
+            }
+            cursor += 1;
+        }
+        return None;
+    }
+    None
+}
+
+fn tag_name_is(raw: &str, wanted: &str) -> bool {
+    let bytes = raw.as_bytes();
+    let mut cursor = 1;
+    while cursor + 1 < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+        cursor += 1;
+    }
+    if bytes.get(cursor) == Some(&b'/') {
+        cursor += 1;
+        while cursor + 1 < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+    }
+    let start = cursor;
+    while cursor + 1 < bytes.len()
+        && (bytes[cursor].is_ascii_alphanumeric() || bytes[cursor] == b'-')
+    {
+        cursor += 1;
+    }
+    cursor > start && raw[start..cursor].eq_ignore_ascii_case(wanted)
+}
+
+fn is_closing(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    let mut cursor = 1;
+    while cursor + 1 < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+        cursor += 1;
+    }
+    bytes.get(cursor) == Some(&b'/')
+}
+
+fn is_self_closing(raw: &str) -> bool {
+    raw.strip_suffix('>')
+        .is_some_and(|without_end| without_end.trim_end().ends_with('/'))
+}
+
+fn attr(tag: &str, wanted: &str) -> Option<String> {
+    let bytes = tag.as_bytes();
+    let mut cursor = 1;
+    while cursor + 1 < bytes.len() {
+        while cursor + 1 < bytes.len()
+            && (bytes[cursor].is_ascii_whitespace() || bytes[cursor] == b'/')
+        {
+            cursor += 1;
+        }
+        if cursor + 1 >= bytes.len() || bytes[cursor] == b'>' {
+            break;
+        }
+        let name_start = cursor;
+        while cursor + 1 < bytes.len()
+            && !bytes[cursor].is_ascii_whitespace()
+            && !matches!(bytes[cursor], b'=' | b'>' | b'/')
+        {
+            cursor += 1;
+        }
+        if name_start == cursor {
+            cursor += 1;
+            continue;
+        }
+        let name = &tag[name_start..cursor];
+        while cursor + 1 < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        if bytes.get(cursor) != Some(&b'=') {
+            continue;
+        }
+        cursor += 1;
+        while cursor + 1 < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        let value = if matches!(bytes.get(cursor), Some(b'\'' | b'"')) {
+            let quote = bytes[cursor];
+            cursor += 1;
+            let value_start = cursor;
+            while cursor < bytes.len() && bytes[cursor] != quote {
+                cursor += 1;
+            }
+            let value = tag.get(value_start..cursor)?.to_string();
+            if cursor < bytes.len() {
+                cursor += 1;
+            }
+            value
+        } else {
+            let value_start = cursor;
+            while cursor + 1 < bytes.len()
+                && !bytes[cursor].is_ascii_whitespace()
+                && bytes[cursor] != b'>'
+            {
+                cursor += 1;
+            }
+            tag.get(value_start..cursor)?.to_string()
+        };
+        if name.eq_ignore_ascii_case(wanted) {
+            return Some(value);
+        }
+    }
+    None
+}
+
+fn class_has(tag: &str, wanted: &str) -> bool {
+    attr(tag, "class").is_some_and(|classes| {
+        classes
+            .split_ascii_whitespace()
+            .any(|class| class == wanted)
+    })
+}
+
+fn text_content(fragment: &str) -> String {
+    let mut text = String::with_capacity(fragment.len());
+    let mut cursor = 0;
+    while let Some(relative) = fragment[cursor..].find('<') {
+        let start = cursor + relative;
+        text.push_str(&fragment[cursor..start]);
+        let Some(end) = fragment[start..].find('>').map(|index| start + index + 1) else {
+            break;
+        };
+        cursor = end;
+    }
+    text.push_str(&fragment[cursor..]);
+    decode_html(text.trim()).to_string()
+}
+
+fn decode_html(input: &str) -> String {
+    let mut output = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(relative) = rest.find('&') {
+        output.push_str(&rest[..relative]);
+        rest = &rest[relative..];
+        let Some(semi) = rest.find(';').filter(|index| *index <= 16) else {
+            output.push('&');
+            rest = &rest[1..];
+            continue;
+        };
+        let entity = &rest[1..semi];
+        let decoded = match entity {
+            "amp" => Some('&'),
+            "apos" | "#39" => Some('\''),
+            "quot" => Some('"'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "nbsp" | "#160" => Some(' '),
+            _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                u32::from_str_radix(&entity[2..], 16)
+                    .ok()
+                    .and_then(char::from_u32)
+            }
+            _ if entity.starts_with('#') => {
+                entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+            }
+            _ => None,
+        };
+        if let Some(character) = decoded {
+            output.push(character);
+        } else {
+            output.push_str(&rest[..=semi]);
+        }
+        rest = &rest[semi + 1..];
+    }
+    output.push_str(rest);
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(entries: &[Value]) -> Vec<&str> {
+        entries
+            .iter()
+            .filter_map(|entry| entry["name"].as_str())
+            .collect()
+    }
+
+    #[test]
+    fn real_arena_markup_places_id_on_section_heading() {
+        let html = r#"<section><span class="section-title" id="augments">Augments</span><div class="items-grid"><div class="item"><img class="augment-img" alt="Tap Dancer"><img class="tier-icon" src="/tier-s.svg"><span class="name">PR</span></div></div></section>"#;
+        assert_eq!(
+            names(&parse_champion_tiers(html, "arena").unwrap()),
+            vec!["Tap Dancer"]
+        );
+    }
+
+    #[test]
+    fn ignores_script_style_and_comment_decoys() {
+        let card = r#"<div class="augment"><span class="name">Fake</span><img class="tier-icon" src="/tier-s.svg"></div>"#;
+        let html = format!(
+            "<script>const card = '{card}';</script><style>/* {card} */</style><!-- {card} -->"
+        );
+        assert!(parse_champion_tiers(&html, "mayhem").unwrap().is_empty());
+    }
+
+    #[test]
+    fn mayhem_decodes_name_and_returns_only_contract_fields() {
+        let html = r#"<div class="augment"><span class="name">A &amp; &#39;B&#39;</span><img class="tier-icon" src="/tier-s.svg"><img class="augment-img" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/a.webp"></div>"#;
+        let entries = parse_champion_tiers(html, "mayhem").unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0]["name"], "A & 'B'");
+        assert_eq!(entries[0]["tier"], "S");
+        assert_eq!(entries[0]["provider"], "blitz.gg");
+        assert_eq!(entries[0]["scope"], "champion-base-only");
+        assert!(entries[0].get("id").is_none());
+        assert!(entries[0].get("winRate").is_none());
+        assert!(entries[0].get("pickRate").is_none());
+    }
+
+    #[test]
+    fn mayhem_does_not_borrow_tier_from_last_card() {
+        let html = r#"<div class="augment"><span class="name">First</span><img class="tier-icon" src="/tier-a.svg"></div><div class="augment"><span class="name">Last</span></div>"#;
+        let entries = parse_champion_tiers(html, "mayhem").unwrap();
+        assert_eq!(names(&entries), vec!["First"]);
+    }
+
+    #[test]
+    fn mayhem_requires_exact_augment_class_without_card_container() {
+        let html = r#"
+          <div class="not-augment"><span class="name">False One</span><img class="tier-icon" src="/tier-s.svg"></div>
+          <div class="augment-card"><span class="name">False Two</span><img class="tier-icon" src="/tier-s.svg"></div>
+          <div class="augment card-container"><span class="name">Container</span><img class="tier-icon" src="/tier-s.svg"></div>
+          <div class="augment"><span class="name">Real</span><img class="tier-icon" src="/tier-b.svg"></div>
+        "#;
+        let entries = parse_champion_tiers(html, "mayhem").unwrap();
+        assert_eq!(names(&entries), vec!["Real"]);
+    }
+
+    #[test]
+    fn arena_uses_only_the_augments_section() {
+        let html = r#"
+          <section id="wrong"><div class="item"><img class="augment-img" alt="Wrong" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/w.webp"><img class="tier-icon" src="/tier-d.svg"></div></section>
+          <section class="anything" id="augments"><span>Augments</span><div class="item"><img class="augment-img" alt="Right" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/r.webp"><img class="tier-icon" src="/tier-a.svg"></div></section>
+        "#;
+        let entries = parse_champion_tiers(html, "arena").unwrap();
+        assert_eq!(names(&entries), vec!["Right"]);
+    }
+
+    #[test]
+    fn arena_uses_augment_image_alt_instead_of_pr_name_span() {
+        let html = r#"<section id="augments"><div class="item"><span class="name">PR Name</span><img class="augment-img" alt="Base Name" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/base.webp"><img class="tier-icon" src="/tier-s.svg"></div></section>"#;
+        let entries = parse_champion_tiers(html, "arena").unwrap();
+        assert_eq!(names(&entries), vec!["Base Name"]);
+    }
+
+    #[test]
+    fn arena_does_not_borrow_tier_from_next_item() {
+        let html = r#"<section id="augments"><div class="item"><img class="augment-img" alt="No Tier" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/none.webp"></div><div class="item"><img class="augment-img" alt="Has Tier" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/has.webp"><img class="tier-icon" src="/tier-c.svg"></div></section>"#;
+        let entries = parse_champion_tiers(html, "arena").unwrap();
+        assert_eq!(names(&entries), vec!["Has Tier"]);
+    }
+
+    #[test]
+    fn arena_requires_exact_item_class() {
+        let html = r#"<section id="augments"><div class="item-card"><img class="augment-img" alt="False" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/f.webp"><img class="tier-icon" src="/tier-a.svg"></div><div class="item"><img class="augment-img" alt="True" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/t.webp"><img class="tier-icon" src="/tier-b.svg"></div></section>"#;
+        let entries = parse_champion_tiers(html, "arena").unwrap();
+        assert_eq!(names(&entries), vec!["True"]);
+    }
+
+    #[test]
+    fn icon_allowlist_rejects_wrong_scheme_host_and_path() {
+        let html = r#"
+          <div class="augment"><span class="name">One</span><img class="augment-img" src="http://blitz-cdn.blitz.gg/blitz/lol/arena/augments/one.webp"><img class="tier-icon" src="/tier-s.svg"></div>
+          <div class="augment"><span class="name">Two</span><img class="augment-img" src="https://evil.example/blitz/lol/arena/augments/two.webp"><img class="tier-icon" src="/tier-a.svg"></div>
+          <div class="augment"><span class="name">Three</span><img class="augment-img" src="https://blitz-cdn-plain.blitz.gg/blitz/lol/arena/augments/three.webp"><img class="tier-icon" src="/tier-b.svg"></div>
+        "#;
+        let entries = parse_champion_tiers(html, "mayhem").unwrap();
+        assert!(entries.iter().all(|entry| entry["icon"] == ""));
+    }
+
+    #[test]
+    fn nested_divs_are_bounded_and_unknown_mode_is_rejected() {
+        let html = r#"<div class="augment"><div class="inner"><span class="name">Nested</span><img class="tier-icon" src="/tier-d.svg"></div></div><div class="augment"><span class="name">Next</span><img class="tier-icon" src="/tier-s.svg"></div>"#;
+        let entries = parse_champion_tiers(html, " MAYHEM ").unwrap();
+        assert_eq!(names(&entries), vec!["Nested", "Next"]);
+        assert!(parse_champion_tiers(html, "pro").is_err());
+    }
+}

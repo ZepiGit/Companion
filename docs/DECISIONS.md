@@ -254,6 +254,19 @@ Region aus `region-locale`. Lokale Rang-Snapshots ergänzen nur, was das Archiv 
 Das Profil zeigt je Saison den Endstand, Splits untergeordnet; ohne Client bleibt das zuletzt
 gespeicherte Profil samt Favoriten stehen (`profile_own_account_v1`, `profile_favorites_v1`).
 
+**D-54 Lokale Scuttler-Beziehung ohne Rendererwechsel (2026-09-16)** — In der
+Arbeitskopie bleibt der 24×14-Graustufen-Kompositor samt begehbaren Flächen erhalten.
+Grafik und Effekte bleiben im durchklickbaren, dekorativen Pet-Layer. Eine getrennte,
+zugängliche Ebene enthält ausschließlich kollisionsgeprüfte Gras-/Pet-Trefferflächen;
+sie nimmt weder Karten- noch Fenster-Controls in Besitz. Pointer Capture, Klickfolge
+und native Tastatur-Buttons führen dieselben fachlichen Befehle aus. `petBond_v1`
+ergänzt den stabilen `petSettings_v1` über AppStorage; nur der erste angenommene Bissen
+schreibt Mahlzeit/Meilenstein, nicht ein Animationsende. Grasbestand und Gesten sind
+flüchtig. Unbekannte Schema-Versionen werden nicht überschrieben. Match-Pause nutzt
+bereits empfangene `gameflow`/`live`-Informationen ohne eigene League-Abfrage.
+Grund: Wiedererkennen und freiwillige Interaktion statt Pflegepflicht; bestehendes
+Terminal-Design, Pixelidentität und Vanguard-Grenze bleiben unangetastet.
+
 ## D. Offene Punkte
 
 ### Aus `.agents/TASKS.md` (Abschnitt „Open", Stand 2026-09-02)

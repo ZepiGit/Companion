@@ -9,7 +9,7 @@ const domSource = readFileSync(new URL("../dom.js", import.meta.url), "utf8");
 const bond = (mealsAccepted = 0, firstTouch = false) => ({ schemaVersion: 1, mealsAccepted, firstTouch, milestones: {} });
 
 function boot(t, { saved = null, reduced = true, degraded = false, failure = false, scale = 1 } = {}) {
-  const dom = new JSDOM('<!doctype html><main id="main"><button id="control">Control</button></main>', {
+  const dom = new JSDOM('<!doctype html><main id="main"><button id="control">Control</button></main><div id="subtab-appear" hidden></div>', {
     url: "https://tauri.localhost/?pethour=12", runScripts: "outside-only", pretendToBeVisual: true,
   });
   const w = dom.window;
@@ -133,6 +133,16 @@ test("abort before bite returns grass; hide after commit keeps progress", async 
   assert.equal(h.state().bond.mealsAccepted, 1); assert.equal(h.state().input, "none");
 });
 
+test("an unrelated queued storage failure cannot roll back an acknowledged pet write", async (t) => {
+  const h = boot(t);
+  const flush = h.w.AppStorage.flush;
+  h.w.AppStorage.flush = async () => { await flush(); throw new Error("other-key failed"); };
+  h.offer(); await h.advance(3);
+  assert.equal(JSON.parse(h.values.get("petBond_v1")).mealsAccepted, 1);
+  assert.equal(h.state().bond.mealsAccepted, 1);
+  assert.equal(h.state().food.length, 0);
+});
+
 test("failed persistence returns food without awarding trust", async (t) => {
   const h = boot(t, { failure: true }); const id = h.grass().dataset.foodId;
   h.offer(); await h.advance(3);
@@ -160,6 +170,128 @@ test("food regrows only during active visible time and meal cooldown keeps extra
 test("covering a static pet cancels its interaction before the first bite", async (t) => {
   const h = boot(t); h.offer(); h.cover(); await h.advance(2);
   assert.equal(h.state().bond.mealsAccepted, 0); assert.equal(h.state().input, "none");
+});
+
+test("in-game suspension cancels pending food without resetting the relationship", async (t) => {
+  const h = boot(t, { saved: bond(3) }); h.offer(); await h.advance(.1);
+  h.w.LoLPet.setMatchActive(true); await h.advance(65);
+  assert.equal(h.state().mode, "off"); assert.equal(h.state().input, "none");
+  assert.equal(h.state().bond.mealsAccepted, 3); assert.equal(h.writes(), 0);
+  h.w.LoLPet.setMatchActive(false); assert.equal(h.state().food.length, 1);
+  h.offer(); await h.advance(3); assert.equal(h.state().bond.mealsAccepted, 4);
+});
+
+test("degraded storage keeps session trust and exposes its nonpersistent status", async (t) => {
+  const h = boot(t, { degraded: true }); h.offer(); await h.advance(3);
+  assert.equal(h.state().bond.mealsAccepted, 1); assert.equal(h.state().storage, "memory");
+});
+
+test("holding food freezes an animated pet despite nearby mouse movement", async (t) => {
+  const h = boot(t, { reduced: false }); await h.advance(3); h.clickGrass();
+  const before = h.state();
+  h.w.dispatchEvent(new h.w.MouseEvent("mousemove", { clientX: before.x, clientY: before.y, bubbles: true }));
+  await h.advance(5);
+  assert.equal(h.state().x, before.x); assert.equal(h.state().y, before.y);
+  assert.equal(h.state().input, "selected");
+  h.w.document.dispatchEvent(new h.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  assert.equal(h.state().input, "none");
+});
+
+test("invitation touch waits for its pending milestone write rather than discarding the click", async (t) => {
+  const h = boot(t, { saved: bond(6), reduced: false }); await h.advance(3);
+  h.pet().focus(); await h.advance(92);
+  const s = h.state(); h.w.dispatchEvent(new h.w.MouseEvent("mousemove", { clientX: s.x + 35, clientY: s.y - 7, bubbles: true }));
+  await h.advance(2);
+  let release;
+  const flush = h.w.AppStorage.flush;
+  h.w.AppStorage.flush = async () => { await new Promise((resolve) => { release = resolve; }); await flush(); };
+  h.pet().blur(); await h.advance(.1);
+  assert.equal(h.state().activity, "invitation");
+  h.pet().click(); assert.equal(h.state().activity, "petting");
+  h.w.AppStorage.flush = flush; release(); await h.advance(.3);
+  assert.equal(h.state().bond.firstTouch, true);
+  assert.equal(h.writes(), 2);
+});
+
+test("touch cooldown does not queue more reactions or writes", async (t) => {
+  const h = boot(t, { saved: bond(6) });
+  for (let i = 0; i < 15; i++) h.pet().click();
+  await h.advance(.2); assert.equal(h.writes(), 1);
+  await h.advance(1.2); h.pet().click(); assert.equal(h.state().activity, "idle");
+  await h.advance(2); assert.equal(h.state().activity, "idle"); assert.equal(h.writes(), 1);
+});
+
+for (const key of ["reduce", "bubbles", "e1", "e4", "e6", "horizon"]) {
+  test(`${key} changes presentation without hiding grass, moving the pet or cancelling feeding`, async (t) => {
+    const h = boot(t), ids = h.state().food.map((food) => food.id), before = h.state();
+    h.offer(); await h.advance(.2);
+    h.w.document.getElementById(`pet-${key}`).click();
+    assert.equal(h.state().activity, "feeding");
+    assert.equal(h.state().x, before.x); assert.equal(h.state().y, before.y);
+    assert.deepEqual(h.state().food.map((food) => food.id), ids);
+    assert.equal(h.grass()?.dataset.foodId, ids[0]);
+    await h.advance(3); assert.equal(h.state().bond.mealsAccepted, 1);
+  });
+}
+
+test("motion roundtrips preserve grass positions and remaining spawn interval", async (t) => {
+  const h = boot(t); await h.advance(20);
+  const before = JSON.stringify(h.state().food), origin = h.state();
+  for (let i = 0; i < 8; i++) {
+    h.w.document.getElementById("pet-reduce").click();
+    assert.equal(JSON.stringify(h.state().food), before);
+    assert.equal(h.state().x, origin.x); assert.equal(h.state().y, origin.y);
+    assert.equal(h.state().op, 1);
+    assert.ok(h.grass());
+  }
+  await h.advance(39); assert.equal(h.state().food.length, 1);
+  await h.advance(2); assert.equal(h.state().food.length, 2);
+});
+
+test("decorative settings leave a held pointer and its reserved grass intact", async (t) => {
+  const h = boot(t), node = h.grass();
+  h.pointer(node, "pointerdown", 8, 172); h.pointer(node, "pointermove", 45, 90);
+  for (const key of ["bubbles", "e1", "e4", "e6", "horizon", "reduce"]) h.w.document.getElementById(`pet-${key}`).click();
+  assert.equal(h.state().input, "dragging"); assert.equal(node.capture, 1);
+  h.pointer(node, "pointerup", h.state().x, h.state().y - 7); await h.advance(3);
+  assert.equal(h.state().bond.mealsAccepted, 1);
+});
+
+test("greens off returns the same reserved tuft while unrelated toggles do not restore consumed grass", async (t) => {
+  const h = boot(t), id = h.grass().dataset.foodId;
+  h.clickGrass(); h.w.document.getElementById("pet-e5").click();
+  assert.equal(h.state().input, "none"); assert.equal(h.grass(), null);
+  h.w.document.getElementById("pet-e5").click(); assert.equal(h.grass().dataset.foodId, id);
+  h.offer(); await h.advance(3); assert.equal(h.state().food.length, 0);
+  for (const key of ["bubbles", "e1", "e4", "e6", "horizon", "reduce"]) h.w.document.getElementById(`pet-${key}`).click();
+  assert.equal(h.state().food.length, 0);
+});
+
+test("grass stays visible during an ambient absence and selecting it invites the pet back", async (t) => {
+  const h = boot(t, { reduced: false }); await h.advance(3);
+  const id = h.grass().dataset.foodId;
+  for (let i = 0; i < 1600 && h.state().phase !== "off"; i++) await h.advance(.05);
+  assert.equal(h.state().phase, "off"); assert.equal(h.grass().dataset.foodId, id);
+  h.clickGrass(); h.w.LoLPet.rebuild(); await h.advance(1.5);
+  assert.equal(h.state().input, "selected"); assert.equal(h.pet().hidden, false);
+  h.pet().click(); await h.advance(3); assert.equal(h.state().bond.mealsAccepted, 1);
+});
+
+test("pointer capture can invite an absent pet and survives an unrelated layout rebuild", async (t) => {
+  const h = boot(t, { reduced: false }), node = h.grass();
+  assert.equal(h.state().phase, "off");
+  h.pointer(node, "pointerdown", 8, 172); h.pointer(node, "pointermove", 60, 80);
+  assert.equal(h.state().input, "dragging"); h.w.LoLPet.rebuild();
+  assert.equal(h.state().input, "dragging"); await h.advance(1.5);
+  h.pointer(node, "pointerup", h.state().x, h.state().y - 7); await h.advance(3);
+  assert.equal(h.state().bond.mealsAccepted, 1);
+});
+
+test("motion reduction during an invited entry settles safely without losing selected food", async (t) => {
+  const h = boot(t, { reduced: false }); h.clickGrass();
+  h.w.document.getElementById("pet-reduce").click(); h.w.LoLPet.rebuild();
+  assert.equal(h.state().input, "selected"); assert.equal(h.state().op, 1);
+  h.pet().click(); await h.advance(3); assert.equal(h.state().bond.mealsAccepted, 1);
 });
 
 test("remount removes timers and controls, reloads bond but never resumes a gesture", async (t) => {

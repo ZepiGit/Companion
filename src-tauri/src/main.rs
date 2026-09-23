@@ -1,6 +1,7 @@
 // Konsole im Release-Build unterdrücken
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod augment_provider;
 mod data_dragon;
 mod draft_intel;
 mod game_config;
@@ -30,6 +31,7 @@ mod win_overlay;
 
 use lock_ext::LockExt;
 use std::sync::Mutex;
+
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -293,6 +295,7 @@ fn main() {
         .manage(state::AppState::default())
         .manage(recommendations::RecCache::default())
         .manage(mayhem::MayhemTiers::default())
+        .manage(augment_provider::AugmentTierCache::default())
         .manage::<data_dragon::ChampMap>(Default::default())
         .invoke_handler(tauri::generate_handler![
             set_overlay_move_mode,
@@ -309,6 +312,7 @@ fn main() {
             set_borderless_windowed,
             restore_game_config,
             replay_runtime_snapshot,
+            augment_provider::fetch_champion_augment_tiers,
             game_watcher::get_profile,
             game_watcher::get_match_detail,
             game_watcher::get_match_timeline,

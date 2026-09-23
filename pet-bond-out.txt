@@ -1,0 +1,51 @@
+Begleiter-Erinnerung nicht gespeichert Error: disk full
+    at Object.flush (file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/ui/tests/pet-bond.test.mjs:27:206)
+    at persistBond (evalmachine.<anonymous>:348:25)
+    at commitBite (evalmachine.<anonymous>:457:25)
+    at updateRelationship (evalmachine.<anonymous>:526:89)
+    at Object.run [as cb] (evalmachine.<anonymous>:547:7)
+    at Object.advance (file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/ui/tests/pet-bond.test.mjs:60:167)
+    at async TestContext.<anonymous> (file:///C:/Users/miche/Desktop/Companion%20-%20Kopie/ui/tests/pet-bond.test.mjs:148:14)
+    at async Test.run (node:internal/test_runner/test:1404:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:969:7)
+✔ bond 0/false loads as stranger without writing (130.6007ms)
+✔ bond 1/false loads as skeptical without writing (32.2409ms)
+✔ bond 3/false loads as familiar without writing (30.1052ms)
+✔ bond 6/false loads as tame without writing (27.8119ms)
+✔ bond 12/false loads as tame without writing (29.9118ms)
+✔ bond 12/true loads as connected without writing (26.4499ms)
+✔ selection and first bite work with reduced motion; no automatic touch on unlock (43.307ms)
+✔ cancel, invalid drop and second pointer preserve the same grass (34.5825ms)
+✔ captured drop commits once despite duplicate release/capture/click events and scaling (28.0736ms)
+✔ abort before bite returns grass; hide after commit keeps progress (58.7011ms)
+✔ an unrelated queued storage failure cannot roll back an acknowledged pet write (39.78ms)
+✔ failed persistence returns food without awarding trust (33.5083ms)
+✔ invalid or newer bond is never overwritten: {"schemaVersion":99,"mealsAccepted":77} (34.0794ms)
+✔ invalid or newer bond is never overwritten: {broken (33.7715ms)
+✔ invalid or newer bond is never overwritten: {"schemaVersion":1,"mealsAccepted":-1} (32.3893ms)
+✔ food regrows only during active visible time and meal cooldown keeps extra food (132.7152ms)
+✔ covering a static pet cancels its interaction before the first bite (44.3478ms)
+✔ in-game suspension cancels pending food without resetting the relationship (60.9008ms)
+✔ degraded storage keeps session trust and exposes its nonpersistent status (28.1377ms)
+✔ holding food freezes an animated pet despite nearby mouse movement (55.2816ms)
+✔ invitation touch waits for its pending milestone write rather than discarding the click (237.2176ms)
+✔ touch cooldown does not queue more reactions or writes (28.2889ms)
+✔ reduce changes presentation without hiding grass, moving the pet or cancelling feeding (30.9429ms)
+✔ bubbles changes presentation without hiding grass, moving the pet or cancelling feeding (27.5283ms)
+✔ e1 changes presentation without hiding grass, moving the pet or cancelling feeding (26.5942ms)
+✔ e4 changes presentation without hiding grass, moving the pet or cancelling feeding (28.1309ms)
+✔ e6 changes presentation without hiding grass, moving the pet or cancelling feeding (34.028ms)
+✔ horizon changes presentation without hiding grass, moving the pet or cancelling feeding (31.1727ms)
+✔ motion roundtrips preserve grass positions and remaining spawn interval (97.6229ms)
+✔ decorative settings leave a held pointer and its reserved grass intact (34.4231ms)
+✔ greens off returns the same reserved tuft while unrelated toggles do not restore consumed grass (33.1947ms)
+✔ grass stays visible during an ambient absence and selecting it invites the pet back (137.583ms)
+✔ remount removes timers and controls, reloads bond but never resumes a gesture (49.5762ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 33
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2073.9203

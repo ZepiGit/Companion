@@ -18,7 +18,7 @@
   const memory = new Map();
   const store = window.AppStorage || { isDegraded: true, getItem: (key) => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value), flush: async () => {} };
   let S = (() => { try { return { ...DEF, ...JSON.parse(store.getItem(KEY) || "{}") }; } catch { return { ...DEF }; } })();
-  let storageStatus = store.isDegraded ? "memory" : "ready", bondWritable = true, writingBond = false;
+  let storageStatus = store.isDegraded ? "memory" : "ready", bondWritable = true, writingBond = false, currentBondWrite = Promise.resolve();
   function readBond() {
     try {
       const value = store.getItem(BOND_KEY);
@@ -35,7 +35,7 @@
   const bondStage = () => BOND.mealsAccepted >= 12 && BOND.firstTouch ? "connected" : BOND.mealsAccepted >= 6 ? "tame" : BOND.mealsAccepted >= 3 ? "familiar" : BOND.mealsAccepted >= 1 ? "skeptical" : "stranger";
   const bondStageLabel = () => t("pet.bond." + bondStage());
   const FEED_COOLDOWN = 30, TOUCH_COOLDOWN = 2;
-  let destroyed = false;
+  let destroyed = false, matchActive = false;
   const cleanup = [];
   const listenOn = (target, type, fn, options) => { target.addEventListener(type, fn, options); cleanup.push(() => target.removeEventListener(type, fn, options)); };
 
@@ -151,9 +151,10 @@
       #pet-interactions .pet-target[hidden]{display:none!important;}
       #pet-interactions .pet-target:hover{background:transparent;filter:none;}
       #pet-interactions .pet-target:active{transform:none;}
+      #pet-interactions .pet-target:focus:not(:focus-visible){outline:none;}
       #pet-interactions .pet-target:focus-visible{outline:1px dashed var(--text);outline-offset:1px;}
       #pet-interactions .pet-grass-target{cursor:grab;}
-      #pet-interactions .pet-grass-target[aria-pressed=true]{outline:1px dashed var(--muted);outline-offset:-3px;}
+      #pet-interactions .pet-grass-target[aria-pressed=true]{cursor:grabbing;}
       #pet-layer .pet-heart{position:absolute;width:1px;height:1px;pointer-events:none;}
       #pet-layer .pet-cue{position:absolute;width:20px;height:3px;border:1px solid #8c8c8c;border-top:0;pointer-events:none;}
       #pet-layer .pet-cue[data-ready=true]{border-color:#ececec;}
@@ -293,16 +294,19 @@
   const tired = () => daypart() === "night" || Date.now() - s.sessionStart > 90 * 60000;
   const reducedMotion = () => S.reduce === "on" || (S.reduce === "auto" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const animOff = () => document.documentElement.classList.contains("no-anim");
-  const mode = () => (!S.on ? "off" : animOff() ? "static-quiet" : reducedMotion() ? "static" : "normal");
+  const mode = () => (!S.on || matchActive ? "off" : animOff() ? "static-quiet" : reducedMotion() ? "static" : "normal");
 
   // ─── Beziehung, Futter und Eingabebesitz ────────────────────────────────
   const R = { food: [], nextFood: 1, spawn: 0, spawnAt: 60, input: null, action: null, active: 0,
     lastMeal: -Infinity, lastTouch: -Infinity, lastInvite: 0, approachArmed: true, suppressUntil: 0,
-    timer: 0, lastClock: 0, hearts: [], message: "", hiddenAt: 0, reunion: false, focused: false, initialFood: false };
+    timer: 0, lastClock: 0, hearts: [], message: "", hiddenAt: 0, reunion: false, focused: false, initialFood: false, arriving: false };
   if (Number.isFinite(BOND.lastMealAt)) R.lastMeal = -Math.max(0, (Date.now() - BOND.lastMealAt) / 1000);
   const bodyBox = () => ({ x: s.x - 12, y: s.y - 14, w: 24, h: 14 });
+  function habitatAvailable() {
+    return !destroyed && !matchActive && S.on && !paused && !document.hidden && G?.valid && !G.modal && !G.dragging;
+  }
   function available() {
-    return !destroyed && S.on && !paused && !document.hidden && G?.valid && !G.modal && !G.dragging && s.op > 0 && s.layer === "fg" && M.walkAt(s.x, s.y);
+    return habitatAvailable() && s.op > 0 && s.layer === "fg" && M.walkAt(s.x, s.y);
   }
   function freeBox(box) {
     return G && box.x >= 0 && box.y >= 0 && box.x + box.w <= G.W && box.y + box.h <= G.H && M.count(box.x, box.y, box.w, box.h) === 0;
@@ -337,9 +341,15 @@
   async function persistBond(next) {
     if (!bondWritable || writingBond) return false;
     writingBond = true;
+    let finished; currentBondWrite = new Promise((resolve) => { finished = resolve; });
+    const serialized = JSON.stringify(next);
     try {
-      store.setItem(BOND_KEY, JSON.stringify(next));
-      await store.flush();
+      store.setItem(BOND_KEY, serialized);
+      try { await store.flush(); }
+      catch (error) {
+        // flush umfasst alle Keys; AppStorage rollt nur den fehlgeschlagenen Key zurück.
+        if (store.getItem(BOND_KEY) !== serialized) throw error;
+      }
       BOND = next;
       storageStatus = store.isDegraded ? "memory" : "ready";
       return true;
@@ -348,13 +358,13 @@
       if (!destroyed) announce("pet.storageError");
       console.warn("Begleiter-Erinnerung nicht gespeichert", error);
       return false;
-    } finally { writingBond = false; if (!destroyed) refreshBondText(); }
+    } finally { writingBond = false; finished(); if (!destroyed) refreshBondText(); }
   }
   function stopIdle() {
     s.plan = []; s.cur = null; s.hop = 0; s.flipT = 0; curPath = null; hideBubble();
   }
   function ensureFood() {
-    if (!S.e5 || R.initialFood || !available()) return;
+    if (!S.e5 || R.initialFood || !habitatAvailable()) return;
     R.food.push({ id: String(R.nextFood++), slot: 0, reserved: false, pos: null });
     R.initialFood = true; R.spawn = 0;
   }
@@ -377,14 +387,14 @@
   }
   function renderInteraction() {
     if (!L.touch || destroyed) return;
-    const active = available(), box = active ? targetBox(s.x, s.y - 7) : null;
+    const active = available(), habitat = habitatAvailable(), box = active ? targetBox(s.x, s.y - 7) : null;
     placeButton(L.touch, box, active);
     L.touch.setAttribute("aria-label", t(R.input ? "pet.offer" : "pet.touch"));
     L.touch.setAttribute("aria-busy", String(Boolean(R.action)));
     L.plants.forEach((plant, slot) => {
       const food = R.food.find((f) => f.slot === slot), button = L.foodButtons[slot];
       const pos = food && G?.valid ? foodPosition(food) : null;
-      const visible = active && S.e5 && pos && !food.consumed;
+      const visible = habitat && S.e5 && pos && !food.consumed;
       plant.style.display = visible ? "block" : "none";
       placeButton(button, pos ? targetBox(pos.x + 4, pos.y + 4) : null, visible);
       if (!food || !pos) return;
@@ -409,7 +419,7 @@
     if (input.pointerId != null && input.button?.hasPointerCapture?.(input.pointerId)) input.button.releasePointerCapture(input.pointerId);
   }
   function cancelInteraction(message = false) {
-    const action = R.action;
+    const action = R.action; R.arriving = false;
     releaseInput();
     if (action) {
       action.cancelled = true;
@@ -420,10 +430,17 @@
     renderInteraction();
   }
   function selectFood(food) {
-    if (!available() || !S.e5 || R.action || writingBond || !food || food.reserved) return;
-    releaseInput(); stopIdle();
+    if (!habitatAvailable() || !S.e5 || R.action || writingBond || !food || food.reserved) return;
+    const ready = available();
+    releaseInput();
+    if (ready) stopIdle();
+    else if (s.phase === "off" && mode() === "normal") {
+      clearTimeout(s.offTimer); s.offTimer = 0; s.plan = []; s.cur = null; s.last = 0;
+      R.arriving = true; planEnter(); if (!s.raf) s.raf = requestAnimationFrame(tick);
+    }
     food.reserved = true; R.input = { kind: "selected", food, x: food.pos?.x || 0, y: food.pos?.y || 0 };
-    s.sprite = "curious"; announce("pet.selected"); paint(0);
+    if (ready) s.sprite = "curious";
+    announce("pet.selected"); paint(0);
   }
   function offerFood() {
     if (!available() || !R.input || R.action || writingBond) return;
@@ -459,7 +476,18 @@
     }
   }
   async function requestTouch() {
-    if (!available() || R.action || writingBond || R.active - R.lastTouch < TOUCH_COOLDOWN) return;
+    if (!available()) return;
+    if (R.action?.kind === "invitation") {
+      const invitation = R.action;
+      invitation.kind = "petting"; invitation.pending = true;
+      await currentBondWrite;
+      invitation.pending = false;
+      if (R.action !== invitation) return;
+      R.action = null;
+      if (invitation.cancelled || !available()) return;
+    }
+    if (writingBond) return;
+    if (R.action || R.active - R.lastTouch < TOUCH_COOLDOWN) return;
     if (R.input) { offerFood(); return; }
     R.lastTouch = R.active;
     if (BOND.mealsAccepted < 6) { stopIdle(); R.action = { kind: "shy", elapsed: 0, duration: .85 }; s.sprite = "shy"; announce("pet.shy"); paint(0); return; }
@@ -511,10 +539,10 @@
   }
   function startQuietClock() {
     clearTimeout(R.timer); R.timer = 0; R.lastClock = performance.now();
-    if (destroyed || paused || !S.on || mode() === "normal") return;
+    if (destroyed || paused || !S.on || mode() === "off" || mode() === "normal") return;
     const run = () => {
       R.timer = 0;
-      if (destroyed || paused || !S.on || mode() === "normal") return;
+      if (destroyed || paused || !S.on || mode() === "off" || mode() === "normal") return;
       const now = performance.now(), dt = Math.min(.25, (now - R.lastClock) / 1000); R.lastClock = now;
       updateRelationship(dt); paint(0); R.timer = setTimeout(run, 100);
     };
@@ -524,11 +552,12 @@
     const coords = (e) => ({ x: e.clientX / (L.k || 1), y: e.clientY / (L.k || 1) });
     L.foodButtons.forEach((button, slot) => {
       listenOn(button, "pointerdown", (e) => {
-        if (e.button !== 0 || e.isPrimary === false || R.input?.pointerId != null || R.action || !available()) return;
+        if (e.button !== 0 || e.isPrimary === false || R.input?.pointerId != null || R.action || !habitatAvailable()) return;
         const food = R.food.find((f) => f.slot === slot); if (!food) return;
         R.suppressUntil = 0; selectFood(food); if (!R.input) return;
         Object.assign(R.input, { kind: "pressed", pointerId: e.pointerId, button, origin: coords(e), ...coords(e) });
-        button.setPointerCapture?.(e.pointerId); e.stopPropagation();
+        try { button.setPointerCapture?.(e.pointerId); } catch { cancelInteraction(); }
+        e.stopPropagation();
       });
       listenOn(button, "pointermove", (e) => {
         const input = R.input; if (!input || input.pointerId !== e.pointerId) return;
@@ -664,13 +693,14 @@
     s.simTime += dt;
     const cls = s.phase === "off" || s.op === 0 ? "off" : s.layer === "bg" && coveredFrac() > 0.85 ? "behind" : "vis"; s.budget[cls] += dt; if (s.phase === "in" && !R.input && !R.action) s.inElapsed += dt;
     updateRelationship(dt);
-    if (!R.input && !R.action && !R.focused) {
+    if ((!R.input && !R.action && !R.focused) || (R.input && !available())) {
       let guard = 0; while (!s.cur && guard++ < 10) { if (!s.plan.length) planNext(); s.cur = s.plan.shift() || null; if (s.cur) startAction(s.cur); }
       if (s.cur && s.cur.t === "off") {
         const d = s.cur.d; s.budget.off += d; s.cur = null;
         s.offTimer = setTimeout(() => { s.offTimer = 0; s.last = 0; if (!destroyed && mode() === "normal" && !paused) s.raf = requestAnimationFrame(tick); }, d * 1000); return;
       }
       if (s.cur) stepAction(s.cur, dt);
+      if (R.arriving && available()) { R.arriving = false; stopIdle(); }
     }
     if (cursor) {
       const distance = Math.hypot(cursor.x - s.x, cursor.y - (s.y - 7));
@@ -704,7 +734,7 @@
     } }
   function spriteFor(p, tt) { const f = (per) => Math.floor(tt / per) % 2;
     switch (p) { case "idle": return tt % 3.4 > 3.2 ? "blink" : f(0.8) ? "idle1" : "idle0"; case "inspect": return tt % 2.6 > 2.45 ? "blink" : "inspect"; case "curious": return "curious"; case "happy": return f(0.16) ? "happy0" : "happy1"; case "wave": return f(0.25) ? "wave0" : "wave1"; case "shy": return "shy"; case "clean": return f(0.3) ? "clean0" : "clean1"; case "rest": return f(1.1) ? "rest1" : "rest0"; case "sleep": return f(1.3) ? "sleep1" : "sleep0"; case "nibble": return f(0.3) ? "nibble0" : "nibble1"; case "peek": return f(0.9) ? "curious" : "idle0"; default: return "idle0"; } }
-  function setFace(f) { if (f && f !== s.face) { s.face = f; s.flipT = 0.3; } }
+  function setFace(f) { if (f && f !== s.face) { s.face = f; s.flipT = mode() === "normal" ? 0.3 : 0; } }
   function coveredFrac() { const c = s.hideCard; if (!c) return 0; const r = { x: s.x - 12, y: s.y - 14, w: 24, h: 14 }; const ix = Math.max(0, Math.min(r.x + r.w, c.x + c.w) - Math.max(r.x, c.x)), iy = Math.max(0, Math.min(r.y + r.h, c.y + c.h) - Math.max(r.y, c.y)); return (ix * iy) / (r.w * r.h); }
   function paint(dt) {
     const el = L.pet; if (s.flipT > 0) s.flipT = Math.max(0, s.flipT - dt);
@@ -753,7 +783,7 @@
   function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t2 = Math.imul(a ^ (a >>> 15), 1 | a); t2 = (t2 + Math.imul(t2 ^ (t2 >>> 7), 61 | t2)) ^ t2; return ((t2 ^ (t2 >>> 14)) >>> 0) / 4294967296; }; }
   function drawHorizon() {
     const cv = L.horizon; if (!cv) return; const ctx = cv.getContext("2d"); if (!ctx) return;
-    if (!(S.on && S.horizon && G && G.valid)) { cv.width = 1; cv.height = 1; ctx.clearRect(0, 0, 1, 1); return; }
+    if (!(S.on && !matchActive && S.horizon && G && G.valid)) { cv.width = 1; cv.height = 1; ctx.clearRect(0, 0, 1, 1); return; }
     const cw = Math.ceil(G.W / HZ), ch = Math.ceil(G.H / HZ); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     ctx.clearRect(0, 0, cw, ch); const dp = daypart(), night = dp === "night" || dp === "dusk";
     const acc = (getComputedStyle(document.documentElement).getPropertyValue("--accent") || "#ff4444").trim() || "#ff4444";
@@ -777,7 +807,7 @@
   function updateAmbient() {
     const dp = daypart(), sky = L.tint, m = mode(); sky.innerHTML = ""; drawHorizon();
     if (G) L.sky.style.clipPath = `inset(${Math.round(G.mainR.y)}px 0 0 ${Math.round(G.mainR.x)}px)`;
-    if (S.e1 && S.on && G) {
+    if (S.e1 && S.on && G && m !== "off") {
       const mr = G.mainR; const add = (css) => { const d = document.createElement("div"); d.style.cssText = css; sky.appendChild(d); };
       if (dp === "night") { add("position:absolute;inset:0;background:rgba(0,0,0,.28);"); let n = 0; for (let k = 0; k < 400 && n < 10; k++) { const i = pick(M.walkList); if (i == null) break; const a = M.anchor(i); const x = a.x + Math.round(rnd(-8, 8)), y = a.y - 8 + Math.round(rnd(-4, 4)); if (M.count(x - 6, y - 6, 12, 12) === 0) { add(`position:absolute;left:${x}px;top:${y}px;width:1px;height:1px;background:#d0d0d0;opacity:${(0.3 + (n % 3) * 0.15).toFixed(2)};`); n++; } } }
       if (dp === "dawn") add(`position:absolute;left:${mr.x}px;top:${mr.y}px;width:${mr.w}px;height:60px;background:linear-gradient(rgba(255,255,255,.06),transparent);`);
@@ -805,17 +835,22 @@
     // wird vor dem nächsten Animationsframe vollständig neu vermessen.
     if (paused) return;
     const wasBg = s.layer === "bg", prevCard = s.hideCard; measure();
-    if (R.input || R.action) { if (!available() || opts.exitNow) cancelInteraction(); }
+    if (R.arriving) {
+      const entry = [s.cur, ...s.plan].find((action) => action?.t === "move");
+      const target = entry?.pts.at(-1);
+      if (!target || !M.walkAt(target.x, target.y)) { failClosed("Eintrittsfläche nicht mehr frei"); }
+    }
+    if (R.input || R.action) { if (!habitatAvailable() || (!available() && !R.arriving) || opts.exitNow) cancelInteraction(); }
     if (!G.valid) { retryLater(); return; }
     if (s.phase === "static" && s.op === 0) { applyStatic(); updateAmbient(); drawOverlay(); return; }
     if (G.modal && s.phase === "in") failClosed("Modal/Drawer offen");
     if (opts.exitNow && s.phase === "in") { failClosed(why); }
-    else if (s.phase === "in") {
+    else if (s.phase === "in" && !R.arriving) {
       if (wasBg && prevCard) { const nc = G.cards.find((c) => c.el === prevCard.el); if (!nc || Math.abs(nc.x - prevCard.x) > 1 || Math.abs(nc.y - prevCard.y) > 1 || Math.abs(nc.w - prevCard.w) > 1) failClosed(why + " — Versteck verändert"); else s.hideCard = nc; }
       else { const i = M.cellOf(s.x, s.y); if (!(i >= 0 && M.walk[i])) { s.plan = []; s.cur = null; hideBubble(); const n = nearestWalkable(s.x, s.y, 40); if (n >= 0) s.plan.push({ t: "move", pts: [{ x: s.x, y: s.y }, M.anchor(n)], sp: 90, note: "Huscher zur nächsten freien Zelle" }); else failClosed(why); } }
       if (G.dragging && s.phase === "in") failClosed("Karte wird verschoben");
     }
-    if (s.phase === "static") applyStatic();
+    if (s.phase === "static" && (!available() || !M.walkAt(s.x, s.y))) applyStatic();
     syncPoop(); updateAmbient(); drawOverlay(); if (DEBUG) hud();
   }
   let measureTimer = 0, settleTimer = 0; const schedule = (why, opts) => { clearTimeout(measureTimer); if (paused) return; measureTimer = setTimeout(() => { if (G) rebuild(why, opts); }, 120); };
@@ -879,7 +914,7 @@
     });
     mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-expanded", "open"] });
     cleanup.push(() => mo.disconnect());
-    const rootObserver = new MutationObserver(() => { if (mode() !== (s._mode || "")) { s._mode = mode(); start(); } else schedule("Root-Attribut"); });
+    const rootObserver = new MutationObserver(() => { if (mode() !== (s._mode || "")) applyMotion(); else schedule("Root-Attribut"); });
     rootObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-variant", "data-tight", "data-autoscale"] });
     cleanup.push(() => rootObserver.disconnect());
     listenOn(window, "mousemove", (e) => {
@@ -902,7 +937,7 @@
         startQuietClock();
       }
     });
-    const motion = matchMedia("(prefers-reduced-motion: reduce)"), motionChanged = () => start();
+    const motion = matchMedia("(prefers-reduced-motion: reduce)"), motionChanged = () => applyMotion();
     motion.addEventListener?.("change", motionChanged); cleanup.push(() => motion.removeEventListener?.("change", motionChanged));
     const ambientTimer = setInterval(() => { if (G && !paused && S.on) updateAmbient(); }, 60000);
     cleanup.push(() => clearInterval(ambientTimer));
@@ -924,7 +959,7 @@
     const card = document.createElement("section"); card.className = "card"; card.id = "pet-settings-card";
     const h2 = document.createElement("h2"); h2.dataset.i18n = "pet.title"; h2.textContent = t("pet.title");
     const hint = document.createElement("p"); hint.className = "settings-hint"; hint.dataset.i18n = "pet.hint"; hint.textContent = t("pet.hint");
-    const toggle = (key, i18n, get, set) => { const l = document.createElement("label"); l.className = "switch-row"; const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "pet-" + key; cb.setAttribute("role", "switch"); cb.checked = get(); cb.addEventListener("change", () => { set(cb.checked); save(); apply(); }); const sp = document.createElement("span"); sp.dataset.i18n = i18n; sp.textContent = t(i18n); l.append(cb, " ", sp); return l; };
+    const toggle = (key, i18n, get, set) => { const l = document.createElement("label"); l.className = "switch-row"; const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "pet-" + key; cb.setAttribute("role", "switch"); cb.checked = get(); cb.addEventListener("change", () => { set(cb.checked); save(); apply(key); }); const sp = document.createElement("span"); sp.dataset.i18n = i18n; sp.textContent = t(i18n); l.append(cb, " ", sp); return l; };
     const master = toggle("on", "pet.on", () => S.on, (v) => { S.on = v; }); master.classList.add("settings-control-block");
     const row = document.createElement("div"); row.className = "mode-row"; const lab = document.createElement("span"); lab.className = "mode-label"; lab.dataset.i18n = "pet.freq"; lab.textContent = t("pet.freq"); row.appendChild(lab);
     ["rare", "normal", "often"].forEach((v) => { const l = document.createElement("label"); const r = document.createElement("input"); r.type = "radio"; r.name = "petfreq"; r.value = v; r.checked = S.freq === v; r.addEventListener("change", () => { if (r.checked) { S.freq = v; save(); } }); const sp = document.createElement("span"); sp.dataset.i18n = "pet.freq." + v; sp.textContent = t("pet.freq." + v); l.append(r, " ", sp); row.appendChild(l); });
@@ -938,10 +973,50 @@
     card.append(h2, hint, master, row, grid, instructions, bondText, memoryText, notice, foot); host.appendChild(card);
     refreshBondText();
   }
-  function apply() { s._mode = mode(); start(); }
+  function applyMotion() {
+    const next = mode(), previous = s._mode; s._mode = next;
+    const checkbox = document.getElementById("pet-reduce"); if (checkbox) checkbox.checked = reducedMotion();
+    if (next === previous) return;
+    if (next === "off" || previous === "off" || !G?.valid) { start(); return; }
+    if (paused) { s.needsStart = true; return; }
+    cancelAnimationFrame(s.raf); clearTimeout(s.offTimer); clearTimeout(R.timer);
+    s.raf = 0; s.offTimer = 0; R.timer = 0; s.last = 0;
+    const stay = s.op > 0 && s.layer === "fg" && M.walkAt(s.x, s.y);
+    stopIdle();
+    if (next === "normal") {
+      if (stay) { s.phase = "in"; s.sprite = "idle0"; }
+      else { s.phase = "off"; s.op = 0; }
+      s.raf = requestAnimationFrame(tick);
+    } else {
+      R.arriving = false; s.phase = "static";
+      if (stay) s.sprite = "rest0";
+      else applyStatic();
+      // Laufende Partikel bleiben sichtbar, aber bewegen sich nicht mehr.
+      R.hearts.forEach((heart) => { heart.quiet = true; });
+      startQuietClock();
+    }
+    updateAmbient(); paint(0);
+  }
+  function apply(key) {
+    if (key === "reduce") { applyMotion(); return; }
+    if (!key || key === "on") { s._mode = mode(); start(); return; }
+    if (key === "bubbles" && !S.bubbles) hideBubble();
+    if (key === "e4" && !S.e4 && s.lastAct === "niche" && !R.input && !R.action) stopIdle();
+    if (key === "e6" && !S.e6 && s.lastAct === "firefly" && !R.input && !R.action) stopIdle();
+    if (key === "e5" && !S.e5 && (R.input || R.action?.kind === "feeding")) cancelInteraction();
+    if (!paused) updateAmbient();
+  }
 
   // ─── Start ──────────────────────────────────────────────────────────────
-  function boot() { mount(); buildSettingsCard(); wire(); s._mode = mode(); start(); }
+  function setMatchActive(value) {
+    const next = Boolean(value); if (matchActive === next) return;
+    matchActive = next; apply();
+  }
+  function boot() {
+    if (destroyed) return;
+    matchActive = Boolean(typeof lastLive !== "undefined" && lastLive?.inGame) || (typeof lastPhase !== "undefined" && ["GameStart", "InProgress", "Reconnect"].includes(lastPhase));
+    mount(); buildSettingsCard(); wire(); s._mode = mode(); start();
+  }
   if (document.readyState === "loading") listenOn(document, "DOMContentLoaded", boot, { once: true }); else boot();
-  window.LoLPet = { measure: () => (measure(), G), state: () => ({ phase: s.phase, layer: s.layer, x: s.x, y: s.y, op: s.op, mode: mode(), budget: { ...s.budget }, hard: G && G.hard.length, walkable: M && M.walkList.length, hides: M && M.hides.length, edges: M && { b: M.edges.bottom.length, l: M.edges.left.length, r: M.edges.right.length }, measureMs: lastMeasureMs, log: [...log], bond: { ...BOND, milestones: { ...BOND.milestones }, stage: bondStage() }, food: R.food.map(({ id, slot, reserved, pos }) => ({ id, slot, reserved, pos: pos && { ...pos } })), input: R.input?.kind || "none", activity: R.action?.kind || "idle", storage: storageStatus }), settings: () => ({ ...S }), rebuild: () => rebuild("manuell"), refresh: refreshBondText, destroy };
+  window.LoLPet = { measure: () => (measure(), G), state: () => ({ phase: s.phase, layer: s.layer, x: s.x, y: s.y, op: s.op, mode: mode(), budget: { ...s.budget }, hard: G && G.hard.length, walkable: M && M.walkList.length, hides: M && M.hides.length, edges: M && { b: M.edges.bottom.length, l: M.edges.left.length, r: M.edges.right.length }, measureMs: lastMeasureMs, log: [...log], bond: { ...BOND, milestones: { ...BOND.milestones }, stage: bondStage() }, food: R.food.map(({ id, slot, reserved, pos }) => ({ id, slot, reserved, pos: pos && { ...pos } })), input: R.input?.kind || "none", activity: R.action?.kind || "idle", storage: storageStatus }), settings: () => ({ ...S }), rebuild: () => rebuild("manuell"), refresh: refreshBondText, setMatchActive, destroy };
 })();

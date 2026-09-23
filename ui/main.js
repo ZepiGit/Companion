@@ -342,6 +342,7 @@ listen("locale", (e) => {
 
 listen("gameflow", (e) => {
   lastPhase = String(e.payload.phase ?? "");
+  window.LoLPet?.setMatchActive(["GameStart", "InProgress", "Reconnect"].includes(lastPhase));
   log(`gameflow: ${lastPhase}`);
   refreshBannerChampion();
   // Draft-Board ist phasengebunden: nur in ChampSelect sichtbar.
@@ -5936,6 +5937,7 @@ listen("live", (e) => {
   const p = e.payload;
   lastLive = p;
   renderLiveMatchups();
+  window.LoLPet?.setMatchActive(Boolean(p.inGame) || ["GameStart", "InProgress", "Reconnect"].includes(lastPhase));
   refreshBannerChampion();
   $("badge-live").classList.toggle("on", p.inGame);
   setDashboardCardRuntimeVisible("live-card", p.inGame);

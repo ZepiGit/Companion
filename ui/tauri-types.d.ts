@@ -97,6 +97,70 @@ interface LoadingPlayer {
   mainRole?: string;
 }
 
+interface ChampionAugmentTiers {
+  source: 'blitz.gg';
+  sourceUrl: string;
+  mode: 'mayhem' | 'arena';
+  modeVariant: 'standard' | 'kiwi-custom';
+  championId: number;
+  championName: string;
+  slug: string;
+  scope: 'champion-base-only';
+  sourcePatch: string | null;
+  dataVersion: string;
+  evaluatedAtUnixSeconds: number;
+  scale: string[];
+  coverage: 'published-subset';
+  status: 'available';
+  augments: Array<{ name: string; tier: string; icon: string; provider: string; scope: string }>;
+}
+
+interface AugmentSelectionSnapshot {
+  schemaVersion: number;
+  generation: number;
+  revision: number;
+  matchSessionId: string | null;
+  offerId: string | null;
+  offerRevision: number;
+  ratingRevision: number;
+  mode: 'mayhem' | 'arena' | null;
+  queueId: number | null;
+  modeVariant: string | null;
+  gamePatch: string | null;
+  championId: number | null;
+  championName: string | null;
+  phase: 'idle' | 'pending_visible' | 'pending_hidden' | 'resolved' | 'unknown';
+  dialogVisibility: 'visible' | 'hidden' | 'unknown';
+  observationSequence: number;
+  freshnessAgeMs: number | null;
+  visibilityAgeMs: number | null;
+  identityAgeMs: number | null;
+  evidenceTtlMs: number;
+  gameForeground: boolean;
+  gameMinimized: boolean;
+  geometry: {
+    captureWidthPx: number;
+    captureHeightPx: number;
+    gameClientRectPx: { x: number; y: number; width: number; height: number };
+    coordinateSpace: string;
+    scaleMilli: number;
+  } | null;
+  choices: Array<{
+    slot: number;
+    key: string;
+    rawSourceKey: string | null;
+    localizedName: string;
+    rarity: string | null;
+    actionKind: 'new' | 'upgrade' | 'replace' | 'unknown';
+    currentLevel: number | null;
+    offeredLevel: number | null;
+    cardRectPx: { x: number; y: number; width: number; height: number } | null;
+    identityConfidence: number;
+    rating: { status: 'loading' | 'available' | 'unavailable' | 'stale'; label: string | null; scale: string | null; provider: string | null; championId: number | null; mode: 'mayhem' | 'arena' | null; sourcePatch: string | null; scope: string | null } | null;
+  }>;
+  uncertaintyReason: string | null;
+}
+
 interface LoadingScreenSnapshot {
   active: boolean;
   generation: number;
@@ -185,6 +249,7 @@ declare module '@tauri-apps/api/core' {
   
   // Runtime state commands
   function invoke(cmd: 'replay_runtime_snapshot'): Promise<void>;
+  function invoke(cmd: 'fetch_champion_augment_tiers', args: { championId: number; mode: 'mayhem' | 'aram-mayhem' | 'arena'; modeVariant?: 'standard' | 'kiwi-custom' }): Promise<ChampionAugmentTiers>;
   
   // Game watcher commands
   function invoke(cmd: 'get_profile'): Promise<SummonerProfile | null>;
