@@ -1,0 +1,188 @@
+{
+  "capturedAt": "2026-09-23T20:16:08.906Z",
+  "standardAramStatus": 200,
+  "mayhem": [
+    {
+      "pageUrl": "https://blitz.gg/lol/champions/diana/aram-mayhem",
+      "url": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/champion_builds_tags?champion_id=131&queue_id=HOWLING_ABYSS_ARAM",
+      "status": 200,
+      "meta": {
+        "count": 3,
+        "query": "champion_builds_tags",
+        "game": "lol",
+        "generated_at": "2026-09-23T19:10:51.474517Z"
+      },
+      "rows": [
+        {
+          "champion_id": 131,
+          "queue_id": 450,
+          "patch": "16.19",
+          "build_id": {
+            "primary_tags_f3pie": "Tank"
+          },
+          "build_type_name": "champion_queue_only_builds",
+          "coreItems": [
+            {
+              "games": 27,
+              "itemIds": "3084,3111,2502",
+              "pick_rate": 0.19424460431654678,
+              "win_rate": 0.5240862068965517,
+              "wins": 11
+            },
+            {
+              "games": 16,
+              "itemIds": "3084,3111,6664",
+              "pick_rate": 0.11510791366906475,
+              "win_rate": 0.5864827586206897,
+              "wins": 11
+            }
+          ]
+        },
+        {
+          "champion_id": 131,
+          "queue_id": 450,
+          "patch": "16.19",
+          "build_id": {
+            "primary_tags_f3pie": "AP, Bruiser"
+          },
+          "build_type_name": "champion_queue_only_builds",
+          "coreItems": [
+            {
+              "games": 8,
+              "itemIds": "3084,3111,4633",
+              "pick_rate": 0.10526315789473684,
+              "win_rate": 0.5623655172413793,
+              "wins": 8
+            },
+            {
+              "games": 5,
+              "itemIds": "3084,3111,2510",
+              "pick_rate": 0.06578947368421052,
+              "win_rate": 0.5380948275862069,
+              "wins": 4
+            }
+          ]
+        },
+        {
+          "champion_id": 131,
+          "queue_id": 450,
+          "patch": "16.19",
+          "build_id": {
+            "primary_tags_f3pie": "AP"
+          },
+          "build_type_name": "champion_queue_only_builds",
+          "coreItems": [
+            {
+              "games": 86,
+              "itemIds": "4646,3020,4645",
+              "pick_rate": 0.1264705882352941,
+              "win_rate": 0.515264705882353,
+              "wins": 45
+            },
+            {
+              "games": 53,
+              "itemIds": "3152,3020,4646",
+              "pick_rate": 0.07794117647058824,
+              "win_rate": 0.4891029411764706,
+              "wins": 27
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "aram": [
+    {
+      "pageUrl": "https://blitz.gg/lol/champions/diana/aram",
+      "url": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/champion_builds_tags?champion_id=131&queue_id=HOWLING_ABYSS_ARAM",
+      "status": 200,
+      "meta": {
+        "count": 3,
+        "query": "champion_builds_tags",
+        "game": "lol",
+        "generated_at": "2026-09-23T20:16:06.746382Z"
+      },
+      "rows": [
+        {
+          "champion_id": 131,
+          "queue_id": 450,
+          "patch": "16.19",
+          "build_id": {
+            "primary_tags_f3pie": "AP"
+          },
+          "build_type_name": "champion_queue_only_builds",
+          "coreItems": [
+            {
+              "games": 121,
+              "itemIds": "4646,3020,4645",
+              "pick_rate": 0.13718820861678005,
+              "win_rate": 0.512396694214876,
+              "wins": 62
+            },
+            {
+              "games": 62,
+              "itemIds": "3152,3020,4646",
+              "pick_rate": 0.07029478458049887,
+              "win_rate": 0.5013832199546485,
+              "wins": 32
+            }
+          ]
+        },
+        {
+          "champion_id": 131,
+          "queue_id": 450,
+          "patch": "16.19",
+          "build_id": {
+            "primary_tags_f3pie": "AP, Bruiser"
+          },
+          "build_type_name": "champion_queue_only_builds",
+          "coreItems": [
+            {
+              "games": 11,
+              "itemIds": "3084,3111,4633",
+              "pick_rate": 0.1111111111111111,
+              "win_rate": 0.5532671270718232,
+              "wins": 9
+            },
+            {
+              "games": 5,
+              "itemIds": "3084,3111,2510",
+              "pick_rate": 0.050505050505050504,
+              "win_rate": 0.5344986187845303,
+              "wins": 4
+            }
+          ]
+        },
+        {
+          "champion_id": 131,
+          "queue_id": 450,
+          "patch": "16.19",
+          "build_id": {
+            "primary_tags_f3pie": "Tank"
+          },
+          "build_type_name": "champion_queue_only_builds",
+          "coreItems": [
+            {
+              "games": 39,
+              "itemIds": "3084,3111,2502",
+              "pick_rate": 0.22285714285714286,
+              "win_rate": 0.47597182320441994,
+              "wins": 14
+            },
+            {
+              "games": 20,
+              "itemIds": "3084,3111,6664",
+              "pick_rate": 0.11428571428571428,
+              "win_rate": 0.5606187845303868,
+              "wins": 12
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "publicLoader": {
+    "url": "https://blitz.gg/_app/immutable/nodes/92.UJG7p-Fa.js",
+    "snippet": "o=j(M.aram).gql,[s,c,l,u]=await Promise.all([N({fetch:e,params:{championId:n.id,queue:o}}),P({fetch:e,params:{championId:n.id,queue:o,region:r.region}}),I({fetch:e,params:{championId:n.id}}),F({fetch:e,params:{patch:a.simplePatch,lang:a.staticDataLocale}})]);return{champion:n,queue:o,championsStats:c?.data||[],championAugmentsStats:l?.data?.[0],statsGeneratedAt:l?.meta.generate"
+  }
+}

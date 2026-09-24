@@ -44,3 +44,6 @@ graphify-out.lnk
 eval
 read
 write_payload.json
+
+# Lokale Repair-Evidenz (Debug-Logs/-Schnipsel, 33 MB) bleibt außen vor
+.repair-evidence/
