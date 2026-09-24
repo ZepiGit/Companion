@@ -1884,6 +1884,10 @@ function recElementOn(elem) {
   }
 }
 let lastNoRunes = false; // Alt-Modi zeigen Build-Varianten statt Rune-Pages
+// ARENA vergibt seine Summoner-Spell-Slots als feste Vorgabe (Flash dauerhaft,
+// Arena-eigenes „Flee“) — keine Wahl, keine Statistikverteilung. Der Backend-
+// Status "not-applicable" blendet die Sektion aus, statt „No Data Yet“ zu zeigen.
+let lastSpellsNotApplicable = false;
 // Alt-Spielmodus (ARAM/Mayhem/Arena): entweder per Mode-Button gesetztes Body-Flag
 // ODER die vom Champ-Select gemeldete Position. Der Champ-Select-Handler setzt
 // NUR recPos — Features, die allein am Body-Flag hängen, sind im echten Spiel
@@ -1932,7 +1936,7 @@ function applyElementVisibility() {
   // Build-Variants-Sektion); die Variants-Sektion existiert in ALLEN Modi.
   const noRunes = modeHidesRunes();
   setSec("runes", recElementOn("runes") && !noRunes);
-  setSec("spells", recElementOn("spells"));
+  setSec("spells", recElementOn("spells") && !lastSpellsNotApplicable);
   setSec("skills", recElementOn("skills"));
   setSec("variants", recElementOn("variants"));
   setSec("starter", recElementOn("starter"));
@@ -2472,6 +2476,7 @@ async function loadRecommendations(championId) {
   let requested = browseDataContext(championId);
   lastRec = null; lastRecChampObj = null;
   lastNoRunes = modeHidesRunes(requested.position);
+  lastSpellsNotApplicable = false;
   matchupsHaveData = false;
   lastSyn = null;
   const recBox = $("rec-empty");
@@ -2984,6 +2989,7 @@ function renderRecommendations(rec, champ) {
   // aktualisiert) wurden entfernt; der Patch erscheint einmal global im Header.
   // Alt-Modi nutzen diese Fläche für Item-Build-Varianten statt Rune-Pages.
   lastNoRunes = modeHidesRunes(rec.position || recPos);
+  lastSpellsNotApplicable = rec.sections?.spells?.status === "not-applicable";
   // Lane-Tabs auf tatsächlich geladene Lane setzen (AUTO-Auflösung zeigen)
   document.querySelectorAll(".pos-tab").forEach((t) =>
     t.classList.toggle(
@@ -3022,6 +3028,10 @@ function renderRecommendations(rec, champ) {
   }
   for (const [id, section] of [["rec-variants-list", "core"], ["rec-starter", "starter"], ["rec-completed", "late"], ["rec-spells", "spells"], ["rec-skills", "skills"]]) {
     const host = $(id);
+    // Modusbedingt nicht anwendbare Sektionen (z. B. Arena-Spells) bleiben
+    // leer und werden von applyElementVisibility ausgeblendet — keine
+    // „No Data Yet“-Karte für etwas, das der Modus nicht hat.
+    if (rec.sections?.[section]?.status === "not-applicable") continue;
     if (!host.childElementCount || (section === "core" && !rec.core?.length) || (section === "skills" && !rec.skills)) {
       host.replaceChildren(stateCard("nodata", "state.nodata", "rec.sectionUnavailable"));
       host.dataset.dataState = rec.sections?.[section]?.status || "unavailable";

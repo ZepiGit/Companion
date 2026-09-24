@@ -424,6 +424,39 @@ R5 verlangte erneut Korrekturen; R6 wurde nach deren Umsetzung mit Opus-5.5
 Effort `medium` gestartet und erneut durch das Claude-Usage-Limit gestoppt.
 Auf identischem Build-16-Stand liegt weiterhin kein finales Review-PASS vor.
 
+**D-60 Abschnitts-Spender über Ränge in Alt-Modi, SR bleibt strikt (2026-09-24)** —
+Kontext: ARENA wählt den rang-exakten Kandidaten (Lolalytics bedient den
+angefragten Rang ehrlich über `?tier=` in der URL); dieser Quelle fehlen aber
+Core-Bucket und Skill-Priority, die op.gg als all-rank-ARENA-Quelle liefert.
+Der bisherige Spender-Fill verlangte Populationsgleichheit inklusive Rang
+(`same_population`) und ließ die fehlenden Sektionen deshalb dauerhaft leer
+(„No Data Yet", Nutzerbefund 2026-09-24). Entscheidung: `donor_compatible`
+erlaubt im Abschnitts-Fill für ARAM/ARENA/MAYHEM einen Spender mit
+abweichendem Rang, wenn Champion, Modus, Variante, Patch und Region
+übereinstimmen; SR bleibt bei `same_population` (dort ist der Rang ein echtes
+Quellenfilter). Die Abschnitts-Provenance deklariert Provider und Rang des
+Spenders sichtbar (UI „Data status“); Arena-Ergebnismetriken werden weiterhin
+durch `strip_restricted_outcomes` entfernt. Kein Modus- und kein
+Region-Fallback: Modus/Queue und Region bleiben harte Grenzen, Mayhem→ARAM
+bleibt unzulässig (D-56/D-08). Grund: eine gelabelte Teilantwort aus
+all-rank-Daten ist ehrlicher als eine ganz fehlende Sektion; die Alternative —
+die rang-exakte Quelle insgesamt zu verwerfen — würde vorhandene
+Starter-/Boots-Daten opfern. Belege: `recommendations.rs`
+(`donor_compatible`, Test
+`choose_candidate_borrows_missing_sections_across_tiers_in_alt_modes`),
+Abschnitts-Provenanz im Champions-Tab. ARENA-Spells werden als
+`not-applicable` ausgeblendet statt „No Data Yet“ zu zeigen: Arena vergibt
+seine Spell-Slots als feste Vorgabe (Flash dauerhaft, Arena-eigenes „Flee“,
+austauschbar nur über Augmente) — keine Wahlfreiheit, keine
+Statistikverteilung; alle Quellen veröffentlichen dazu keine Verteilung.
+Nachschärfung aus dem Astra-Gesamtreview (Build 20): die Relaxation gilt
+bewusst **nur** für den Rang — `population` muss übereinstimmen (ein
+Item-Tier-Pool spendet keine Build-Reihen, `champion-item-tiers` ≠
+`provider-recommendation`/`ARENA`) — und die verbundene Antwort altert nach
+dem ältesten verwendeten Spender-Abschnitt (`fetchedAt` = Minimum, `stale`
+wird danach neu berechnet), damit `auto_cached` geliehene Abschnitte nicht
+über die Spender-TTL hinaus frisch hält.
+
 ## D. Offene Punkte
 
 ### Aus `.agents/TASKS.md` (Abschnitt „Open", Stand 2026-09-02)

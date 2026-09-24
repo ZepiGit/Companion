@@ -1,6 +1,38 @@
 # CHANGELOG
 
-# CHANGELOG
+## [Lokaler Build 20 — Review-Nachschärfung: Donor-Grenzen und Verbund-Frische] - 2026-09-25
+
+Astra-Gesamtreview (CliProxy/gpt-6-astra, effort high) über den Arbeitsbaum
+mit beiden Changesets: VERDICT PASS (kein P1), fünf P2-/drei P3-Befunde.
+Diese Exe enthält beide Changesets: den unten dokumentierten Performance-/
+Stabilitäts-Batch (gleiche Build-Nummer, dieselbe build-20-Exe) und die hier
+dokumentierten Review-Nachschärfungen zum ARENA-Changeset:
+
+- **Populationsgrenze im Donor-Fill (Review-P2):** `donor_compatible` relaxiert
+  jetzt ausschließlich den Rang; `population` muss übereinstimmen. Ein
+  Item-Tier-Pool (`champion-item-tiers`) spendet keine Build-Reihen in ein
+  Empfehlungs-Populat und umgekehrt. Die live verifizierte ARENA-Kombination
+  (op.gg ↔ Lolalytics, beide Kontext-Population „ARENA“) bleibt funktionsfähig.
+  Neue Tests: `choose_candidate_keeps_sr_strict_about_donor_tiers` (SR übt eine
+  wirklich abgelehnte Ergänzung aus),
+  `choose_candidate_rejects_cross_population_donors_in_alt_modes`,
+  `choose_candidate_ages_composite_to_the_oldest_donor_section`.
+- **Verbund-Frische (Review-P2):** Beim Abschnitts-Fill wird `fetchedAt` der
+  Gesamtantwort auf das älteste verwendete Spender-Abschnittsalter gezogen und
+  `stale` danach neu berechnet; `auto_cached` hält geliehene Abschnitte nicht
+  mehr über die Spender-TTL hinaus frisch. Die Abschnitts-Provenance behält
+  die echte Spenderzeit.
+- Die übrigen Review-Befunde betreffen den Performance-Batch (gleicher Build)
+  und sind mit Minimalfix-Vorschlägen an die dortige Session übergeben; zwei
+  davon (Storage-Poison-Boot-Gate, emit_summoner-Generations-Guard) sind im
+  Performance-Batch bereits enthalten. D-60 um die Populations- und
+  Frische-Nachschärfung ergänzt.
+
+Gates auf diesem Stand: cargo fmt --check, clippy -D warnings,
+cargo test (45 lib + 321 bin) grün; Frontend unverändert zum
+Build-19-Verify-Stand (`npm run verify` vollständig grün: 355 Node-Tests,
+HMR, 128/128 Playwright, Standalone). ARENA-End-to-End erneut nativ verifiziert.
+Kein Commit, Push, Merge oder Release für dieses Changeset.
 
 ## [Lokaler Build 20 — Performance-/Stabilitäts-Batch nach AUDIT.md] - 2026-09-25
 
@@ -59,6 +91,47 @@ Verbergen invalidiert, sprach-/rangabhängiges Gate, Loading-Sync bei
 Sichtbarwerden, Mayhem-Fehler-Guard, Storage-Abort nach Invoke) und der
 Nachbesserungs-Commit (Detail-Cooling nur für 404, RecCache-Dirty-Flush,
 Matchups/Draft-Timer bei Sichtbar- und Tab-Rückkehr).
+
+## [Lokaler Build 19 — ARENA-Buildvarianten über Rang-Spender; Arena-Spells ausgeblendet] - 2026-09-24
+
+Nutzerbefund: Im Champions-Tab zeigten „Build-Varianten“ und „Skill Order“
+unter ARENA „No Data Yet — This source does not offer compatible data for
+this section“, obwohl eine reichhaltige Quelle existiert. Live-Verifikation
+(echte App per WebView2-CDP, Diana/Blitzcrank, Patch 16.19): die Auswahl
+wählt den rang-exakten Lolalytics-Kandidaten — korrekt nach D-50/D-56 —, aber
+Lolalytics hat für ARENA keinen Core-Bucket und keine Skill-Priority; op.gg
+liefert beides nur als all-rank-Population. Der alte Spender-Fill verlangte
+Populationsgleichheit inklusive Rang und ließ die Sektionen deshalb leer.
+
+- **Donor-Fill über Ränge in Alt-Modi (D-60):** `donor_compatible` erlaubt im
+  Abschnitts-Fill für ARAM/ARENA/MAYHEM einen frischen Spender mit
+  abweichendem Rang, wenn Champion, Modus, Variante, Patch und Region
+  übereinstimmen. SR bleibt strikt populationsgleich. Die Abschnitts-
+  Provenance deklariert Provider und Spender-Rang sichtbar („Data status“);
+  Arena-Ergebnismetriken bleiben entfernt. Ergebnis für ARENA-Blitzcrank
+  (EUW/diamond): Core + Skill-Order aus op.gg/all-rank, Starter/Boots/Completed
+  weiter aus Lolalytics/diamond. Regressionstest:
+  `choose_candidate_borrows_missing_sections_across_tiers_in_alt_modes`.
+- **ARENA-Spells ausgeblendet:** Arena vergibt seine Summoner-Spell-Slots
+  als feste Vorgabe (Flash dauerhaft, Arena-eigenes „Flee“, austauschbar nur
+  über Augmente) — keine Wahlfreiheit, keine Statistikverteilung; der
+  Backend-Status ist `not-applicable`. Die Sektion wird jetzt ausgeblendet,
+  statt eine „No Data Yet“-Karte zu zeigen; Reset pro Ladevorgang.
+  Strukturtest in `feature-regressions.test.mjs`.
+- **Ehrlich leer bleibt leer:** MAYHEM hat nachweislich keine
+  populations-ehrliche Quelle für Builds/Spells/Skills (Blitz-Endpoint für
+  Mayhem-Queues antwortet count 0; die op.gg-Mayhem-Seite ist mit
+  ARAM-Population gefüttert und scheitert an der Quellprüfung). Es zeigen
+  sich weiterhin die verifizierten Blitz-Item-Tiers; ARAM-Starting-Items
+  dünner Champions (z. B. Blitzcrank, 2 Spiele auf op.gg) bleiben ohne
+  erfundene Daten.
+
+Gates auf diesem Stand: `npm test` 355/355; `cargo fmt --all -- --check`,
+`cargo clippy --all-targets --all-features -- -D warnings`,
+`cargo test --all-targets --all-features` (362 bestanden, 18 ignoriert).
+Der Arbeitsbaum enthält außerdem die (separat verfolgten) Umsetzungen der
+Performance-Audit-P1-Fixes aus `AUDIT.md` (RecCache-Persist-Koaleszierung,
+Single-Flight-Locks); sie sind Teil dieses Builds.
 
 ## [Lokaler Build 18 — Profil- und Patchkorrekturen; Live-Exe noch gesperrt] - 2026-09-24
 

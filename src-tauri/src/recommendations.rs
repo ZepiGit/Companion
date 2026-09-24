@@ -1102,6 +1102,32 @@ fn same_population(left: &Value, right: &Value) -> bool {
         .all(|key| left["context"][key] == right["context"][key])
 }
 
+/// Spender-Auswahl im Abschnitts-Fill. SR bleibt strikt: dort ist der Rang
+/// ein echtes Quellenfilter, und ein Abschnitt aus einem anderen Rang würde
+/// zwei Populationen mischen. In den Alt-Modi (ARAM/ARENA/MAYHEM) ist die
+/// Quellabdeckung dünn und der beste Kandidat gewinnt oft nur, weil er den
+/// angefragten Rang bedient (z. B. Lolalytics ARENA) — ihm fehlen dann
+/// Abschnitte, die eine all-rank-Quelle (op.gg) hat. Dort darf der Spender
+/// einen abweichenden Rang tragen, wenn Champion, Modus, Variante, Patch und
+/// Region übereinstimmen; die Abschnitts-Provenance deklariert den
+/// Spender-Rang sichtbar (UI „Data status“) statt ihn zu verschweigen.
+fn donor_compatible(base: &Value, donor: &Value) -> bool {
+    if base["context"]["queue"].as_str().unwrap_or("UNKNOWN") == "SR" {
+        return same_population(base, donor);
+    }
+    let patch = patch_number(base["context"]["patch"].as_str().unwrap_or(""));
+    patch.is_some()
+        && patch == patch_number(donor["context"]["patch"].as_str().unwrap_or(""))
+        && base["championId"].as_i64().is_some_and(|id| id > 0)
+        && base["championId"] == donor["championId"]
+        // Bewusst NUR der Rang ist relaxiert (D-60); die Populationsart muss
+        // übereinstimmen — ein Item-Tier-Pool ("champion-item-tiers") spendet
+        // keine Build-Reihen in ein Empfehlungs-Populat.
+        && ["mode", "modeVariant", "queue", "position", "region", "population"]
+            .iter()
+            .all(|key| base["context"][key] == donor["context"][key])
+}
+
 /// Auswahlrangfolge. is_current vergleicht belegte Patches im selben Namespace.
 /// Kein Modus ist von der Frischeprüfung ausgenommen — ein
 /// veralteter Datensatz ist kein Kandidat erster Wahl. Stichproben bleiben
@@ -1221,13 +1247,23 @@ fn choose_candidate(
                 provenance.insert(section.to_string(), base_provenance.clone());
             } else if let Some(donor) = candidates.iter().skip(1).find(|donor| {
                 candidate_fresh(donor)
-                    && same_population(&base, donor)
+                    && donor_compatible(&base, donor)
                     && section_present(donor, section)
             }) {
                 base[section] = donor[section].clone();
                 provenance.insert(section.to_string(), section_provenance(donor));
+                // Die verbundene Antwort ist nur so frisch wie ihr ältester
+                // verwendeter Abschnitt: auto_cached/Candidate_fresh dürfen
+                // geliehene Abschnitte nicht über die Basis-TTL hinaus am
+                // Leben halten.
+                if let (Some(base_at), Some(donor_at)) =
+                    (base["fetchedAt"].as_u64(), donor["fetchedAt"].as_u64())
+                {
+                    base["fetchedAt"] = json!(base_at.min(donor_at));
+                }
             }
         }
+        base["stale"] = json!(!candidate_fresh(&base));
         base["provenance"] = Value::Object(provenance);
         base["partial"] = json!(!rec_complete(&base));
         let queue = base["context"]["queue"].as_str().unwrap_or("").to_owned();
@@ -4047,6 +4083,187 @@ mod tests {
         assert_eq!(out["requestedContext"], requested);
         assert_eq!(out["provenance"]["core"]["provider"], "a");
         assert_eq!(out["provenance"]["core"]["region"], "EUW");
+    }
+
+    /// ARENA: der rang-exakte Kandidat (Lolalytics, diamond) gewinnt die
+    /// Auswahl, aber seine fehlenden Abschnitte (core/skills) werden aus der
+    /// all-rank-Quelle (op.gg) ergänzt — mit sichtbarer Spender-Provenance
+    /// statt leerer Sektion. SR nimmt an dieser Erweiterung bewusst nicht
+    /// teil (Strikt-Test oben): dort bleibt der Spender populationsgleich.
+    #[test]
+    fn choose_candidate_borrows_missing_sections_across_tiers_in_alt_modes() {
+        let requested = json!({"championId":53,"queue":"ARENA","position":"ARENA","tier":"diamond","region":"EUW"});
+        // Bedient den angefragten Rang, aber core/skills fehlen (ARENA-Realität
+        // von Lolalytics: kein Core-Bucket, keine Skill-Priority).
+        let tier_exact = json!({
+            "provider": "lolalytics", "championId": 53, "patch": "16.19", "position": "ARENA",
+            "context": {"championId":53,"mode":"ARENA","queue":"ARENA","position":null,"region":"EUW","tier":"diamond","patch":"16.19","modeVariant":null,"population":"ARENA"},
+            "fetchedAt": now_secs(),
+            "starter": [{ "ids": [223020] }],
+            "boots": [{ "ids": [223111] }],
+            "late": [223089]
+        });
+        // All-rank-Quelle mit den fehlenden Abschnitten (op.gg-ARENA).
+        let all_rank = json!({
+            "provider": "op.gg", "championId": 53, "patch": "16.19", "position": "ARENA",
+            "context": {"championId":53,"mode":"ARENA","queue":"ARENA","position":null,"region":"EUW","tier":"all","patch":"16.19","modeVariant":null,"population":"ARENA"},
+            "fetchedAt": now_secs(),
+            "core": [{ "ids": [223089, 223115], "games": 4200 }],
+            "skills": { "priority": ["Q","W","E"], "order": ["Q","W","E","R"] }
+        });
+        let out = choose_candidate(
+            vec![tier_exact, all_rank],
+            &requested,
+            false,
+            Some((16, 19)),
+        )
+        .expect("Kandidat vorhanden");
+        assert_eq!(
+            out["provider"], "lolalytics",
+            "rang-exakter Kandidat gewinnt"
+        );
+        assert_eq!(
+            out["core"][0]["ids"],
+            json!([223089, 223115]),
+            "core aus all-rank-Spender"
+        );
+        assert!(
+            out["skills"]["priority"]
+                .as_array()
+                .is_some_and(|p| p.len() == 3),
+            "skills aus all-rank-Spender"
+        );
+        assert_eq!(out["provenance"]["core"]["provider"], "op.gg");
+        assert_eq!(
+            out["provenance"]["core"]["tier"], "all",
+            "Spender-Rang bleibt deklariert"
+        );
+        assert_eq!(out["provenance"]["starter"]["provider"], "lolalytics");
+        assert_eq!(out["sections"]["core"]["status"], "available");
+        assert_eq!(out["sections"]["spells"]["status"], "not-applicable");
+        assert_eq!(
+            out["partial"],
+            json!(false),
+            "core+starter+skills machen ARENA vollständig"
+        );
+    }
+
+    /// SR lehnt fremde Ränge als Spender strikt ab (D-60 erlaubt die
+    /// Erweiterung ausdrücklich nur für Alt-Modi): die fehlende Sektion
+    /// bleibt ehrlich leer statt aus einer anderen Rangpopulation gefüllt.
+    #[test]
+    fn choose_candidate_keeps_sr_strict_about_donor_tiers() {
+        let requested =
+            json!({"championId":131,"queue":"SR","position":"MID","tier":"emerald","region":"EUW"});
+        let base = json!({
+            "provider": "a", "championId": 131, "patch": "16.19", "position": "MID",
+            "context": {"championId":131,"mode":"RIFT","queue":"SR","position":"MID","region":"EUW","tier":"emerald","patch":"16.19","modeVariant":null,"population":"ranked-solo"},
+            "fetchedAt": now_secs(),
+            "core": [{ "ids": [1, 2], "games": 500 }],
+            "starter": [{ "ids": [3] }],
+            "skills": { "priority": ["Q","W","E"], "order": ["Q","R"] },
+            "spells": [{ "ids": [4, 7] }],
+            "runePages": [{ "runes": [1,2,3,4], "secondary": [5,6], "shards": [7,8,9] }],
+            "boots": [{ "ids": [10] }]
+        });
+        let other_tier = json!({
+            "provider": "b", "championId": 131, "patch": "16.19", "position": "MID",
+            "context": {"championId":131,"mode":"RIFT","queue":"SR","position":"MID","region":"EUW","tier":"gold","patch":"16.19","modeVariant":null,"population":"ranked-solo"},
+            "fetchedAt": now_secs(),
+            "late": [11, 12]
+        });
+        let out = choose_candidate(vec![base, other_tier], &requested, false, Some((16, 19)))
+            .expect("Kandidat vorhanden");
+        assert_eq!(out["provider"], "a");
+        assert!(
+            out.get("late")
+                .is_none_or(|late| late.as_array().is_none_or(Vec::is_empty)),
+            "SR-Fill aus fremdem Rang bleibt verboten"
+        );
+        assert!(out["provenance"].get("late").is_none());
+        assert_eq!(out["sections"]["late"]["status"], "unavailable");
+    }
+
+    /// Alt-Modi spenden nur innerhalb derselben Populationsart (D-60 relaxiert
+    /// ausschließlich den Rang): ein Item-Tier-Pool wird nicht zum Ersatz für
+    /// Build-Populat gemacht, und umgekehrt.
+    #[test]
+    fn choose_candidate_rejects_cross_population_donors_in_alt_modes() {
+        let requested = json!({"championId":131,"queue":"MAYHEM","position":"MAYHEM","tier":"all","region":"GLOBAL"});
+        let tiers_only = json!({
+            "provider": "blitz.gg", "championId": 131, "patch": "16.19", "position": "MAYHEM",
+            "context": {"championId":131,"mode":"MAYHEM","queue":"MAYHEM","position":null,"region":"GLOBAL","tier":"all","patch":"16.19","modeVariant":null,"population":"champion-item-tiers"},
+            "fetchedAt": now_secs(),
+            "late": [223089],
+            "itemRecommendations": [{ "id": 3089, "tier": "S", "metric": "provider-tier" }]
+        });
+        let other_population = json!({
+            "provider": "op.gg", "championId": 131, "patch": "16.19", "position": "MAYHEM",
+            "context": {"championId":131,"mode":"MAYHEM","queue":"MAYHEM","position":null,"region":"GLOBAL","tier":"all","patch":"16.19","modeVariant":null,"population":"provider-recommendation"},
+            "fetchedAt": now_secs(),
+            "core": [{ "ids": [1, 2] }]
+        });
+        let out = choose_candidate(
+            vec![tiers_only, other_population],
+            &requested,
+            false,
+            Some((16, 19)),
+        )
+        .expect("Kandidat vorhanden");
+        assert_eq!(out["provider"], "blitz.gg");
+        assert!(
+            out.get("core")
+                .is_none_or(|core| core.as_array().is_none_or(Vec::is_empty)),
+            "fremde Population spendet keine Build-Reihen"
+        );
+        assert_eq!(
+            out["provenance"]["itemRecommendations"]["provider"],
+            "blitz.gg"
+        );
+        assert_eq!(out["sections"]["core"]["status"], "unavailable");
+    }
+
+    /// Die verbundene Antwort altert nach dem ältesten verwendeten Abschnitt:
+    /// ein 50 Minuten alter, frischer Spender zieht das Gesamt-fetchedAt nach,
+    /// damit auto_cached den Verbund nicht über die Spender-TTL hinaus frisch
+    /// hält. Die Abschnitts-Provenance behält die echte Spenderzeit.
+    #[test]
+    fn choose_candidate_ages_composite_to_the_oldest_donor_section() {
+        let requested = json!({"championId":53,"queue":"ARENA","position":"ARENA","tier":"diamond","region":"EUW"});
+        let now = now_secs();
+        let base = json!({
+            "provider": "lolalytics", "championId": 53, "patch": "16.19", "position": "ARENA",
+            "context": {"championId":53,"mode":"ARENA","queue":"ARENA","position":null,"region":"EUW","tier":"diamond","patch":"16.19","modeVariant":null,"population":"ARENA"},
+            "fetchedAt": now,
+            "starter": [{ "ids": [223020] }],
+            "boots": [{ "ids": [223111] }],
+            "late": [223089]
+        });
+        let older_donor = json!({
+            "provider": "op.gg", "championId": 53, "patch": "16.19", "position": "ARENA",
+            "context": {"championId":53,"mode":"ARENA","queue":"ARENA","position":null,"region":"EUW","tier":"all","patch":"16.19","modeVariant":null,"population":"ARENA"},
+            "fetchedAt": now - (50 * 60),
+            "core": [{ "ids": [223089, 223115], "games": 4200 }],
+            "skills": { "priority": ["Q","W","E"], "order": ["Q","W","E","R"] }
+        });
+        let out = choose_candidate(vec![base, older_donor], &requested, false, Some((16, 19)))
+            .expect("Kandidat vorhanden");
+        assert_eq!(out["core"][0]["ids"], json!([223089, 223115]));
+        assert_eq!(
+            out["fetchedAt"],
+            json!(now - (50 * 60)),
+            "Gesamtalter folgt dem ältesten Abschnitt"
+        );
+        assert_eq!(
+            out["provenance"]["core"]["fetchedAt"],
+            json!(now - (50 * 60)),
+            "Provenance behält die echte Spenderzeit"
+        );
+        assert_eq!(
+            out["stale"],
+            json!(false),
+            "50 Minuten bleiben innerhalb der TTL frisch"
+        );
     }
 
     /// Alle 7 kanonischen Tier-Werte + "all" + ein unbekannter String pro

@@ -147,6 +147,24 @@ test("ARAM-UI zeigt Varianten statt Runen; nur Mayhem/Arena deaktivieren sie im 
   assert.match(modeChange, /reloadStarted/);
 });
 
+test("Arena blendet die Spells-Sektion aus statt „No Data Yet“ zu zeigen", () => {
+  // Arena vergibt seine Summoner-Spell-Slots als feste Vorgabe (Flash +
+  // Arena-eigenes „Flee“, austauschbar nur via Augments) — keine Wahl, keine
+  // Statistikverteilung. Der Backend-Status "not-applicable" muss die
+  // Sektion verstecken, nicht eine Leerkarte rendern (Nutzerbefund
+  // 2026-09-24: „This source does not offer compatible data for this
+  // section." unter ARENA).
+  assert.match(main, /let lastSpellsNotApplicable = false;/);
+  assert.match(main, /lastSpellsNotApplicable = rec\.sections\?\.spells\?\.status === "not-applicable"/);
+  // Reset pro Ladevorgang, damit ein Moduswechsel die Sektion zurückgibt.
+  const loadBlock = main.slice(main.indexOf("async function loadRecommendations"), main.indexOf("async function loadRecommendations") + 1200);
+  assert.match(loadBlock, /lastSpellsNotApplicable = false;/);
+  // Sichtbarkeits-Gate und das Auslassen der Leerkarte.
+  assert.match(main, /setSec\("spells", recElementOn\("spells"\) && !lastSpellsNotApplicable\)/);
+  const loop = main.slice(main.indexOf('["rec-variants-list", "core"]'), main.indexOf('["rec-variants-list", "core"]') + 900);
+  assert.match(loop, /status === "not-applicable"\) continue;/);
+});
+
 test("Build-Hotkeys bleiben Companion-only und nutzen den read-only Tastenpoller", () => {
   const backend = read("src-tauri", "src", "hold_keys.rs");
   assert.match(main, /if \(!down \|\| !key \|\| !wasInGame \|\| !LolData\.items\) return/);
