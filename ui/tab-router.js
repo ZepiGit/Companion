@@ -247,5 +247,9 @@ document.addEventListener("keydown", (ev) => {
 document.addEventListener("visibilitychange", () => {
   if (liveTabVisible()) {
     renderLiveMayhem(lastLive);
+    // Während document.hidden empfangene Loading-Snapshots wurden nicht
+    // gerendert, und das Backend liefert für denselben Stand keine neue
+    // Revision — ohne dieses Nachholen bliebe die Ansicht leer/veraltet.
+    window.LoadingView?.sync();
   }
 });

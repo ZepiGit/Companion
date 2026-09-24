@@ -3480,12 +3480,19 @@ function renderLiveMatchups() {
   const syn = activeMatchContext ? lastLiveSyn : lastSyn;
   if ((activeMatchContext && activeMatchContext.mode !== "RIFT") || (!lastLive?.inGame && !draftOpen) || !syn || !recElementOn("matchups")) {
     setDashboardCardRuntimeVisible("live-matchups", false);
+    // Verbergen invalidiert die Signatur: nach Wieder-Einschalten (oder nach
+    // clearLiveRecommendations) muss der nächste Lauf neu bauen und die
+    // Runtime-Sichtbarkeit wiederherstellen — sonst bliebe die Karte verborgen
+    // (Review Wave 3).
+    lastMatchupSig = null;
     return;
   }
   // Signatur-Gate: unveränderte Daten (Syn + Rolle) bauen die Matchup-Karte
-  // nicht neu auf — die 1-s-Live-Ticks kosten dann kein DOM-Rebuild.
+  // nicht neu auf — die 1-s-Live-Ticks kosten dann kein DOM-Rebuild. UI-Sprache
+  // und Rang-Filter fließen ein, weil beide gerenderte Labels ändern, ohne
+  // dass syn/role wechselt (Review Wave 3).
   const role = activeMatchContext ? activeMatchContext.role || lastLiveRec?.position : null;
-  const sig = JSON.stringify([syn, role]);
+  const sig = JSON.stringify([syn, role, I18N.getLang(), recTier()]);
   if (sig === lastMatchupSig) return;
   lastMatchupSig = sig;
   const hasData = mountMatchupsCard({
@@ -4620,6 +4627,8 @@ async function refreshMayhemData() {
     renderLiveMayhem(lastLive);
     renderMayhemHubTab();
   } catch (err) {
+    if (requestId !== mayhemRequest) return; // veralteter Fehllauf darf den
+    // gemeinsamen Ladezustand nicht auf error zurückdrehen (Review Wave 3)
     mayhemLoadState = "error";
     mayhemLoadError = err;
     updateMayhemStatus();
@@ -6786,6 +6795,9 @@ function onI18nApply() {
   // Build-Chips (FAVORIT/Custom/Stale-Labels) neu übersetzen
   renderManager();
   renderLiveMayhem(lastLive);
+  // Matchup-Karte ebenfalls: Rollen-/„Spiele"-Labels sind dynamisch; das
+  // Signatur-Gate enthält die Sprache, daher baut dieser Lauf neu.
+  if (liveTabVisible()) renderLiveMatchups();
   if (lastSyn) renderSynergies(lastSyn);
   if (displayedProfileData && (profileView === "own" || profileView === "foreign")) {
     renderProfile(displayedProfileData, displayedProfileForeign);

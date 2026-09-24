@@ -185,6 +185,10 @@
         legacyEntries: legacy.entries,
         legacyReadSucceeded: legacy.readSucceeded,
       });
+      // Boot-Timeout WÄHREND des Invokes: auch dann sofort aufhören, bevor
+      // der verwaiste Store befüllt oder der Legacy-Bestand geleert wird
+      // (Review Wave 3).
+      if (aborted) return false;
       values.clear();
       for (const [key, value] of Object.entries(snapshot || {})) {
         values.set(key, String(value));
