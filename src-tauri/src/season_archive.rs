@@ -224,6 +224,29 @@ pub(crate) fn to_rows(entries: &[ArchiveEntry]) -> Vec<Value> {
 type ArchiveCache = HashMap<String, (Instant, Vec<ArchiveEntry>)>;
 static CACHE: LazyLock<Mutex<ArchiveCache>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// Deckel für den Cache: Profil-Lookups sind nutzergesteuert und der
+/// Key-Raum (Beschwörer-Identitäten) unbeschränkt — der älteste Eintrag
+/// weicht, statt dass der RAM mit wächst.
+const CACHE_CAP: usize = 64;
+
+/// In-Flight-Koaleszenz mit Weak-Referenzen (source_lock-Muster aus
+/// recommendations.rs): sobald der letzte Wartende den Lock freigibt,
+/// verschwindet der Eintrag — keine Map, die mit Summoner-Keys wächst.
+static FETCH_LOCKS: LazyLock<
+    Mutex<HashMap<String, std::sync::Weak<futures_util::lock::Mutex<()>>>>,
+> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn fetch_lock(key: &str) -> std::sync::Arc<futures_util::lock::Mutex<()>> {
+    let mut locks = FETCH_LOCKS.lock_recover();
+    locks.retain(|_, lock| lock.strong_count() > 0);
+    if let Some(lock) = locks.get(key).and_then(std::sync::Weak::upgrade) {
+        return lock;
+    }
+    let lock = std::sync::Arc::new(futures_util::lock::Mutex::new(()));
+    locks.insert(key.to_owned(), std::sync::Arc::downgrade(&lock));
+    lock
+}
+
 /// Archiv für `gameName#tagLine` in `region` laden (6 h gecacht). Fehler und
 /// unbekannte Regionen ⇒ leer — die LCU-Ränge bleiben davon unberührt.
 pub(crate) async fn fetch(region: &str, game_name: &str, tag_line: &str) -> Vec<ArchiveEntry> {
@@ -234,6 +257,15 @@ pub(crate) async fn fetch(region: &str, game_name: &str, tag_line: &str) -> Vec<
         return Vec::new();
     }
     let key = format!("{prefix}/{}#{}", game_name.trim(), tag_line.trim()).to_lowercase();
+    if let Some((at, entries)) = CACHE.lock_recover().get(&key) {
+        if at.elapsed() < CACHE_TTL {
+            return entries.clone();
+        }
+    }
+    // In-Flight: parallele Aufrufe desselben Profils warten hier und rutschen
+    // in die wiederholte Cache-Prüfung, statt die Seite redundant zu ziehen.
+    let request_lock = fetch_lock(&key);
+    let _guard = request_lock.lock().await;
     if let Some((at, entries)) = CACHE.lock_recover().get(&key) {
         if at.elapsed() < CACHE_TTL {
             return entries.clone();
@@ -258,9 +290,19 @@ pub(crate) async fn fetch(region: &str, game_name: &str, tag_line: &str) -> Vec<
         Err(_) => return Vec::new(),
     };
     let entries = parse_archive(&flight_stream(&html));
-    CACHE
-        .lock_recover()
-        .insert(key, (Instant::now(), entries.clone()));
+    {
+        let mut cache = CACHE.lock_recover();
+        if cache.len() >= CACHE_CAP && !cache.contains_key(&key) {
+            if let Some(oldest) = cache
+                .iter()
+                .min_by_key(|(_, (at, _))| *at)
+                .map(|(k, _)| k.clone())
+            {
+                cache.remove(&oldest);
+            }
+        }
+        cache.insert(key, (Instant::now(), entries.clone()));
+    }
     entries
 }
 

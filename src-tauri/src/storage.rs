@@ -246,7 +246,7 @@ impl Storage {
         &self,
         f: impl FnOnce(&Connection) -> Result<T, String>,
     ) -> Result<T, String> {
-        let guard = self.connection.lock().map_err(|e| e.to_string())?;
+        let guard = self.connection.lock_recover();
         let connection = guard
             .as_ref()
             .ok_or("Storage ist noch nicht initialisiert")?;
@@ -263,7 +263,7 @@ impl Storage {
             .execute_batch("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;")
             .map_err(|e| e.to_string())?;
         run_migrations(&mut connection)?;
-        *self.connection.lock().map_err(|e| e.to_string())? = Some(connection);
+        *self.connection.lock_recover() = Some(connection);
         Ok(())
     }
 
@@ -272,7 +272,7 @@ impl Storage {
         legacy_entries: &BTreeMap<String, String>,
         legacy_read_succeeded: bool,
     ) -> Result<BTreeMap<String, String>, String> {
-        let mut guard = self.connection.lock().map_err(|e| e.to_string())?;
+        let mut guard = self.connection.lock_recover();
         let connection = guard
             .as_mut()
             .ok_or("SQLite-Speicher ist nicht initialisiert")?;
@@ -318,7 +318,7 @@ impl Storage {
         F: FnOnce() -> Result<(), String>,
     {
         validate_entry(key, value)?;
-        let mut guard = self.connection.lock().map_err(|e| e.to_string())?;
+        let mut guard = self.connection.lock_recover();
         let connection = guard
             .as_mut()
             .ok_or("SQLite-Speicher ist nicht initialisiert")?;
@@ -345,7 +345,7 @@ impl Storage {
         F: FnOnce() -> Result<(), String>,
     {
         validate_key(key)?;
-        let mut guard = self.connection.lock().map_err(|e| e.to_string())?;
+        let mut guard = self.connection.lock_recover();
         let connection = guard
             .as_mut()
             .ok_or("SQLite-Speicher ist nicht initialisiert")?;
@@ -357,7 +357,7 @@ impl Storage {
 
     #[cfg(test)]
     fn values(&self) -> Result<BTreeMap<String, String>, String> {
-        let guard = self.connection.lock().map_err(|e| e.to_string())?;
+        let guard = self.connection.lock_recover();
         snapshot(
             guard
                 .as_ref()
@@ -367,7 +367,7 @@ impl Storage {
 
     #[cfg(test)]
     fn schema_version(&self) -> Result<i64, String> {
-        let guard = self.connection.lock().map_err(|e| e.to_string())?;
+        let guard = self.connection.lock_recover();
         guard
             .as_ref()
             .ok_or_else(|| "SQLite-Speicher ist nicht initialisiert".to_string())?
@@ -480,7 +480,7 @@ impl Storage {
         entries: &BTreeMap<String, String>,
         replace: bool,
     ) -> Result<usize, String> {
-        let mut guard = self.connection.lock().map_err(|e| e.to_string())?;
+        let mut guard = self.connection.lock_recover();
         let connection = guard
             .as_mut()
             .ok_or("SQLite-Speicher ist nicht initialisiert")?;
@@ -795,6 +795,19 @@ mod tests {
         let storage = Storage::default();
         storage.initialize_in_memory().unwrap();
         storage
+    }
+
+    #[test]
+    fn storage_survives_poisoned_connection_lock() {
+        let storage = Storage::default();
+        storage.initialize_in_memory().expect("init");
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _: Result<(), String> = storage.with_connection(|_| panic!("boom"));
+        }));
+        assert!(result.is_err());
+        storage
+            .with_connection(|_| Ok(()))
+            .expect("nach Poison wieder funktionsfähig");
     }
 
     #[test]

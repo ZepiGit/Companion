@@ -2,7 +2,7 @@ use crate::lock_ext::LockExt;
 use reqwest::header::ACCEPT;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use tauri::command;
 
 fn get_meta_cache() -> &'static Mutex<HashMap<String, Value>> {
@@ -27,6 +27,26 @@ pub async fn fetch_champion_meta(champion_id: String) -> Result<Value, String> {
     if !valid_champion_id(&champion_id) {
         return Err("Ungueltige Champion-ID".into());
     }
+    {
+        let cache = get_meta_cache().lock_recover();
+        if let Some(data) = cache.get(&champion_id) {
+            return Ok(data.clone());
+        }
+    }
+
+    // Single-Flight: parallele Erst-Fetches desselben Champions koaleszieren
+    // am Key-Lock, statt den Meraki-Endpunkt mehrfach zu treffen. Der
+    // Champion-Stock ist endlich und die ID whitelist-geprüft — die Map
+    // wächst also nicht unbeschränkt.
+    static KEY_LOCKS: LazyLock<Mutex<HashMap<String, Arc<futures_util::lock::Mutex<()>>>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    let key_lock = KEY_LOCKS
+        .lock_recover()
+        .entry(champion_id.clone())
+        .or_default()
+        .clone();
+    let _guard = key_lock.lock().await;
+    // Zweitprüfung: eine parallele Anfrage hat inzwischen gefüllt.
     {
         let cache = get_meta_cache().lock_recover();
         if let Some(data) = cache.get(&champion_id) {

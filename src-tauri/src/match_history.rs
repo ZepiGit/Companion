@@ -22,10 +22,14 @@
 //! Degradationsregel durchgängig: fehlt ein Feld, wird es WEGGELASSEN bzw. als
 //! NULL gespeichert — nie erfunden.
 
+use crate::lock_ext::LockExt;
 use crate::state::AppState;
 use crate::storage::Storage;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 use tauri::State;
 
 /// Seitengröße der LCU-Match-History-Abfrage. Der Endpunkt nimmt begIndex/
@@ -37,6 +41,41 @@ const PAGE: i64 = 20;
 /// belastbar sind; jeder Folge-Sync bricht viel früher ab (siehe `sync`), weil
 /// er stoppt, sobald eine Seite nichts Neues mehr beiträgt.
 const MAX_PAGES: i64 = 10;
+
+/// LCU-Details alter Partien bleiben dauerhaft unavailable; ohne Beobachtung
+/// fragt jeder Sync dieselben bis zu 25 game_ids erneut an (Audit P2-2).
+/// Prozesslokal bewusst: nach einem Neustart ist ein erneuter Versuch gewollt.
+static DETAIL_FAILURES: LazyLock<Mutex<HashMap<i64, Instant>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+const DETAIL_RETRY_COOLDOWN: Duration = Duration::from_secs(24 * 60 * 60);
+const DETAIL_FAILURES_CAP: usize = 512;
+
+fn detail_recently_failed(game_id: i64) -> bool {
+    let failures = DETAIL_FAILURES.lock_recover();
+    failures
+        .get(&game_id)
+        .is_some_and(|at| cooling_elapsed(*at, Instant::now()))
+}
+
+/// Elapsed-Vergleich des Cooldowns als pure fn — ohne konstruierbare Instants
+/// wäre der 24-h-Zeitraum im Test nicht belegbar.
+fn cooling_elapsed(at: Instant, now: Instant) -> bool {
+    now.duration_since(at) < DETAIL_RETRY_COOLDOWN
+}
+
+fn note_detail_failure(game_id: i64) {
+    let mut failures = DETAIL_FAILURES.lock_recover();
+    if failures.len() >= DETAIL_FAILURES_CAP && !failures.contains_key(&game_id) {
+        if let Some(oldest) = failures
+            .iter()
+            .min_by_key(|(_, at)| **at)
+            .map(|(id, _)| *id)
+        {
+            failures.remove(&oldest);
+        }
+    }
+    failures.insert(game_id, Instant::now());
+}
 
 // ---- Reine Parser (kein I/O, testbar) ------------------------------------
 
@@ -899,18 +938,23 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
     let candidates = state.with_connection(|conn| detail_backfill_candidates(conn, &puuid, 25))?;
 
     for game_id in candidates {
+        if detail_recently_failed(game_id) {
+            continue;
+        }
         let Some(detail) = crate::game_watcher::lcu_fetch(
             app_state,
             &format!("/lol-match-history/v1/games/{game_id}"),
         )
         .await
         else {
+            note_detail_failure(game_id);
             continue; // Partie zu alt bzw. Detail nicht mehr verfügbar
         };
         let has_participants = detail["participants"]
             .as_array()
             .is_some_and(|a| !a.is_empty());
         if !has_participants {
+            note_detail_failure(game_id);
             continue;
         }
         // INSERT OR REPLACE ergänzt die fehlenden Mitspieler; die eigene Zeile
@@ -934,6 +978,9 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
             .is_ok()
         {
             detail_backfilled += 1;
+            // Erfolgreicher Detailabruf: Cooldown-Eintrag wieder lösen, damit
+            // spätere Icon-Nullen (Sentinel-Pfad) erneut geprüft werden können.
+            DETAIL_FAILURES.lock_recover().remove(&game_id);
         }
     }
 
@@ -1555,6 +1602,16 @@ mod tests {
         // Keine ableitbare Position -> None, statt etwas zu erfinden.
         assert_eq!(roleid_position("NONE", "NONE"), None);
         assert_eq!(roleid_position("", ""), None);
+    }
+
+    #[test]
+    fn detail_cooling_blocks_only_within_cooldown() {
+        // Frischer Fehlschlag: innerhalb des Cooldowns blockiert.
+        assert!(cooling_elapsed(Instant::now(), Instant::now()));
+        // Eintrag älter als der Cooldown: blockiert nicht mehr — der Sync darf
+        // die game_id erneut versuchen.
+        let expired = Instant::now() - DETAIL_RETRY_COOLDOWN - Duration::from_secs(60);
+        assert!(!cooling_elapsed(expired, Instant::now()));
     }
 
     /// Minimal-Spiel im LCU-Match-History-Format mit zwei Teilnehmern.

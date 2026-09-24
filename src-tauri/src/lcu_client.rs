@@ -709,6 +709,18 @@ pub(crate) async fn emit_summoner(app: AppHandle, lcu: Lcu) {
     let Some(s) = lcu_get(&lcu, "/lol-summoner/v1/current-summoner").await else {
         return;
     };
+    // Generations-Guard: der HTTP-Call kann sich mit einem Verbindungswechsel
+    // überschneiden. Stammt die Antwort von einer Verbindung, die inzwischen
+    // ersetzt wurde (anderer Port/Token), darf sie die Identität des
+    // aktuellen Logins nicht überschreiben.
+    {
+        let state = app.state::<AppState>();
+        let guard = state.current_lcu.lock_recover();
+        let still_current = matches!(&*guard, Some(current) if current.port == lcu.port && current.token == lcu.token);
+        if !still_current {
+            return; // alte Verbindung: Identität/Puuid nicht überschreiben
+        }
+    }
     // gameName ist auf neueren Clients getrennt vom Tag; ist es leer, fällt der
     // (kombinierte) displayName als Anzeigename ein.
     *app.state::<AppState>().own_puuid.lock_recover() = s["puuid"]

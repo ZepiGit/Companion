@@ -146,11 +146,28 @@ pub fn show_loadscreen(app: &AppHandle) -> Result<(), String> {
     let w = app
         .get_webview_window("loadscreen")
         .ok_or("Loadscreen-Fenster fehlt")?;
-    let _ = w.set_position(tauri::PhysicalPosition::new(bounds.left, bounds.top));
-    let _ = w.set_size(tauri::PhysicalSize::new(
-        (bounds.right - bounds.left) as u32,
-        (bounds.bottom - bounds.top) as u32,
-    ));
+    let width = (bounds.right - bounds.left) as u32;
+    let height = (bounds.bottom - bounds.top) as u32;
+    let position_changed = w
+        .outer_position()
+        .map(|p| p.x != bounds.left || p.y != bounds.top)
+        .unwrap_or(true);
+    let size_changed = w
+        .inner_size()
+        .map(|s| s.width != width || s.height != height)
+        .unwrap_or(true);
+    if !position_changed && !size_changed && w.is_visible().unwrap_or(false) {
+        // No-op: tao schreibt die Ex-Styles bei ungeänderten Attributen nicht
+        // neu — die Alt-Tab-Härtung bleibt intakt und der 200-ms-Supervisor
+        // kostet im Ruhelande keine Fenster-Mutationen mehr.
+        return Ok(());
+    }
+    if position_changed {
+        let _ = w.set_position(tauri::PhysicalPosition::new(bounds.left, bounds.top));
+    }
+    if size_changed {
+        let _ = w.set_size(tauri::PhysicalSize::new(width, height));
+    }
     let _ = w.set_ignore_cursor_events(true);
     if !w.is_visible().unwrap_or(false) {
         w.show().map_err(|e| e.to_string())?;
@@ -162,7 +179,11 @@ pub fn show_loadscreen(app: &AppHandle) -> Result<(), String> {
 /// Spielstart, Abbruch und Opt-out wirken sofort — keine Mindestanzeigedauer.
 pub fn hide_loadscreen(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("loadscreen") {
-        let _ = w.hide();
+        // Bereits unsichtbar: kein erneutes hide() — das wäre ein weiterer
+        // nutzloser Window-Aufruf im 200-ms-Takt.
+        if w.is_visible().unwrap_or(true) {
+            let _ = w.hide();
+        }
     }
 }
 
@@ -175,9 +196,20 @@ pub(crate) fn start_loading(app: &AppHandle, lcu: &Lcu) {
     let generation = {
         let mut loading = state.loading.lock_recover();
         if loading.active {
+            if loading.lcu_port == lcu.port && loading.lcu_token == lcu.token {
+                drop(loading);
+                sync_window(app);
+                return;
+            }
+            // Session gehört zu anderem LCU (Token-/Port-Wechsel mitten in
+            // GameStart): alte Generation terminal setzen, damit der hängende
+            // alte Task an `current()` stirbt, und mit neuer Verbindung neu
+            // starten. started_game_id überlebt (finish_matching räumt sie
+            // nicht weg) — ein Retry derselben Partie bleibt erschöpft.
+            let old_generation = loading.generation;
             drop(loading);
-            sync_window(app);
-            return;
+            finish_generation(app, old_generation);
+            loading = state.loading.lock_recover();
         }
         let generation = state.loadscreen_generation.fetch_add(1, Ordering::AcqRel) + 1;
         let started_game_id = loading.started_game_id;
@@ -185,6 +217,8 @@ pub(crate) fn start_loading(app: &AppHandle, lcu: &Lcu) {
             active: true,
             generation,
             started_game_id,
+            lcu_port: lcu.port,
+            lcu_token: lcu.token.clone(),
             ..Default::default()
         };
         generation

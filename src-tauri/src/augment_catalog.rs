@@ -3,8 +3,10 @@
 //! teilen die Datei und werden über die ID getrennt (`augment_vision`).
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
+
+use crate::lock_ext::LockExt;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogEntry {
@@ -67,13 +69,27 @@ static CACHE: LazyLock<tokio::sync::Mutex<HashMap<String, Catalog>>> =
 /// gecacht, der nächste Aufruf versucht es erneut.
 pub async fn entries(locale: Option<&str>) -> Option<Catalog> {
     let folder = folder(locale);
-    let mut cache = CACHE.lock().await;
-    if let Some(catalog) = cache.get(&folder) {
+    if let Some(catalog) = CACHE.lock().await.get(&folder) {
+        return Some(catalog.clone());
+    }
+    // In-Flight je Ordner: derselbe Download parallel nur einmal; verschiedene
+    // Locales serialisieren sich nicht mehr am CACHE-Mutex.
+    static IN_FLIGHT: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    let gate = IN_FLIGHT
+        .lock_recover()
+        .entry(folder.clone())
+        .or_default()
+        .clone();
+    let _guard = gate.lock().await;
+    if let Some(catalog) = CACHE.lock().await.get(&folder) {
         return Some(catalog.clone());
     }
     let url = format!(
         "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/{folder}/v1/cherry-augments.json"
     );
+    // Download/parse OHNE gehaltenen CACHE-Lock — der würde alle anderen
+    // Sprach-Lookups für die Dauer des Netz-Requests blockieren.
     let body: Value = CLIENT
         .as_ref()?
         .get(url)
@@ -90,7 +106,7 @@ pub async fn entries(locale: Option<&str>) -> Option<Catalog> {
         return None;
     }
     let catalog = Arc::new(parsed);
-    cache.insert(folder, catalog.clone());
+    CACHE.lock().await.insert(folder, catalog.clone());
     Some(catalog)
 }
 

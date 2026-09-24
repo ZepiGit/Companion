@@ -95,6 +95,11 @@ pub struct LoadingState {
     /// LCU-gameId der zugehörigen Partie (0 = unbekannt, Endpunkt antwortete
     /// nicht mit einer Id).
     pub game_id: i64,
+    /// LCU-Credentials, an die diese Sitzung gebunden ist. Wechselt die
+    /// Verbindung (anderer Port/Token) mitten in GameStart, gehört die
+    /// laufende Session zu einem toten Client und wird neu gestartet.
+    pub lcu_port: u16,
+    pub lcu_token: String,
     /// Bereits gestartete Partie darf nach einem kurzen API-Ausfall nicht neu laden.
     pub started_game_id: i64,
     /// Modus (CLASSIC/ARAM/CHERRY…), wenn aus der Gameflow-Session bekannt.

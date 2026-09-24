@@ -47,7 +47,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{Manager, State};
 
 /// Cache: Provider-Antworten ändern sich innerhalb eines Patches kaum.
@@ -58,6 +58,9 @@ use tauri::{Manager, State};
 pub struct RecCache {
     map: Mutex<HashMap<String, (u64, Value)>>,
     path: Mutex<Option<PathBuf>>,
+    /// Zeitstempel des letzten Disk-Schreibvorgangs — Gate für die
+    /// Koaleszierung in `persist` (Option<Instant> defaulted auf None).
+    last_persist: Mutex<Option<Instant>>,
 }
 
 const TTL_SECS: u64 = 3600;
@@ -66,6 +69,11 @@ const TTL_SECS: u64 = 3600;
 /// Parse.bot-Quellen verfallen damit natürlich. Die Frische entscheidet
 /// danach `cache_get` je Aufrufer.
 const MAX_TTL_SECS: u64 = 24 * 3600;
+
+/// Minimaler Abstand zwischen zwei Disk-Schreibvorgängen des RecCache.
+/// Ein Backfill-Sync legt dutzende Keys pro Sekunde an; ohne Gate würde
+/// `cache_put` je Treffer die komplette Cache-Datei schreiben.
+const PERSIST_MIN_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Epoch-Sekunden für die TTL-Rechnung. Crate-weit geteilt, damit mayhem.rs
 /// keine zweite, driftende Kopie derselben Zeitbasis führt.
@@ -109,14 +117,34 @@ impl RecCache {
         let Some(path) = path_guard.as_ref() else {
             return;
         };
+        // Intervall-Gate VOR dem Serialisieren: Schreibvorgänge im Abstand
+        // < PERSIST_MIN_INTERVAL werden gedroppt. Kostet ≤30 s Cache-Verlust
+        // bei einem Crash — das ist nur ein Cache-Miss + Refetch; die
+        // Frische-/Stale-Verträge bleiben unangetastet.
+        {
+            let mut last = self.last_persist.lock_recover();
+            if last.is_some_and(|at| at.elapsed() < PERSIST_MIN_INTERVAL) {
+                return;
+            }
+            *last = Some(Instant::now());
+        }
         // Map-Lock nur zum Serialisieren halten, NICHT während des Disk-Writes
-        // (sonst blockiert die I/O alle anderen Cache-Zugriffe).
+        // (sonst blockiert die I/O alle anderen Cache-Zugriffe). Abgelaufene
+        // Einträge gleich hier verwerfen, damit die Datei nicht mit toten
+        // Keys weiter wächst.
         let snapshot = {
-            let map = self.map.lock_recover();
+            let mut map = self.map.lock_recover();
+            let now = now_secs();
+            map.retain(|_, (t, _)| now.saturating_sub(*t) < MAX_TTL_SECS);
             serde_json::to_string(&*map)
         };
         if let Ok(s) = snapshot {
-            let _ = std::fs::write(path, s);
+            // Atomar: Crash mitten im Write hinterlässt die alte Datei statt
+            // eines halben JSON, das init_persistence still verwerfen müsste.
+            let tmp = path.with_extension("tmp");
+            if std::fs::write(&tmp, &s).is_ok() {
+                let _ = std::fs::rename(&tmp, path);
+            }
         }
     }
 }
@@ -1472,6 +1500,10 @@ pub async fn fetch_probuilds(
     champion_id: i64,
 ) -> Result<Value, String> {
     let key = format!("pb:{champion_id}");
+    // Single-Flight: parallele Aufrufe desselben Champions warten hier, der
+    // Cache-Check unten ist nach dem Warten die zweite Prüfung.
+    let request_lock = source_lock(&key);
+    let _guard = request_lock.lock().await;
     if let Some(v) = cache_get(&cache, &key) {
         return Ok(v);
     }
@@ -1507,6 +1539,9 @@ pub async fn fetch_synergies(
     let tier = tier.unwrap_or_else(|| "emerald".into());
     let reg = normalize_region(&region);
     let key = format!("syn:{slug}:{position}:{tier}:{reg}");
+    // Single-Flight (Muster wie fetch_probuilds): UI-Pfad koalesziert.
+    let request_lock = source_lock(&key);
+    let _guard = request_lock.lock().await;
     if let Some(v) = cache_get(&cache, &key) {
         return Ok(v);
     }
@@ -1560,6 +1595,10 @@ pub(crate) async fn synergies_cached(
     region: &str,
 ) -> Option<Value> {
     let key = format!("syn:{slug}:{position}:{tier}:{region}");
+    // Gleicher Key-Raum wie fetch_synergies — Advisor- und UI-Pfad teilen
+    // denselben Single-Flight-Lock statt parallel zu fetchen.
+    let request_lock = source_lock(&key);
+    let _guard = request_lock.lock().await;
     if let Some(v) = cache_get(cache, &key) {
         return Some(v);
     }
@@ -1873,6 +1912,10 @@ pub async fn fetch_tier_list(
         "{AUTO_EPOCH}:tier:{queue}:{}:{tier}:{reg}",
         role.unwrap_or("ALL")
     );
+    // Single-Flight vor dem auto_cached-Check: Wartende rutschen in die
+    // Re-Prüfung innerhalb des Locks, statt redundant zu fetchen.
+    let request_lock = source_lock(&key);
+    let _guard = request_lock.lock().await;
     if let Some(value) = auto_cached(&cache, &key, &requested, true) {
         return Ok(value);
     }
@@ -3769,6 +3812,45 @@ mod tests {
     }
 
     // ---- Resolver-Mapping (rein, kein Netzwerk) ----------------------------
+
+    /// Persist-Koaleszierung: zwei Puts innerhalb des 30-s-Intervalls führen
+    /// zu genau einem Disk-Write; nach Reset des Gates wird wieder geschrieben.
+    #[test]
+    fn cache_put_persistence_coalesces() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-coalesce.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+
+        cache_put(&cache, "key1".into(), json!({ "a": 1 }));
+        let first_meta = std::fs::metadata(&path).expect("erster Put schreibt die Datei");
+        let after_first: HashMap<String, (u64, Value)> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(after_first.contains_key("key1"));
+
+        // Sofortiger zweiter Put liegt innerhalb des Intervalls: kein Write
+        // (mtime unverändert UND key2 fehlt in der Datei — nur im RAM).
+        cache_put(&cache, "key2".into(), json!({ "b": 2 }));
+        let second_meta = std::fs::metadata(&path).unwrap();
+        assert_eq!(
+            first_meta.modified().unwrap(),
+            second_meta.modified().unwrap(),
+            "zweiter Put innerhalb des Intervalls darf nicht schreiben"
+        );
+        let after_second = std::fs::read_to_string(&path).unwrap();
+        assert!(!after_second.contains("key2"));
+
+        // Gate explizit öffnen (Feld ist modulsichtbar): jetzt schreibt der
+        // nächste Put wieder und die Datei trägt beide Keys.
+        *cache.last_persist.lock_recover() = None;
+        cache_put(&cache, "key3".into(), json!({ "c": 3 }));
+        let final_map: HashMap<String, (u64, Value)> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(final_map.contains_key("key1"));
+        assert!(final_map.contains_key("key2"));
+        assert!(final_map.contains_key("key3"));
+        let _ = std::fs::remove_file(&path);
+    }
 
     /// Blitz-Rollen-Vokabular: die API antwortet mit MIDDLE/BOTTOM/UTILITY —
     /// die Rückabbildung muss alle drei kennen, sonst filtert die AUTO-Suche
