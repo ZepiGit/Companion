@@ -203,6 +203,10 @@ fn current(app: &AppHandle, generation: u64) -> bool {
 }
 
 async fn run_loading(app: &AppHandle, lcu: &Lcu, generation: u64) {
+    let queue_generation = app
+        .state::<AppState>()
+        .queue_generation
+        .load(Ordering::SeqCst);
     let mut missing_session = 0u8;
     let session = loop {
         if !current(app, generation) {
@@ -238,6 +242,9 @@ async fn run_loading(app: &AppHandle, lcu: &Lcu, generation: u64) {
         .or_else(|| game["game"]["gameId"].as_i64())
         .unwrap_or(0);
     let state = app.state::<AppState>();
+    // Dieselbe ohnehin geladene Antwort vor dem Live-Frühabbruch verwerten;
+    // dafür gibt es keinen weiteren HTTP-Request und keinen zweiten Detektor.
+    crate::lcu_client::observe_gameflow_session(&state, queue_generation, &session);
     let previous_started = {
         let mut loading = state.loading.lock_recover();
         if !loading.active || loading.generation != generation {

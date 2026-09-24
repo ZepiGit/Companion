@@ -2869,8 +2869,8 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 }
 .profile-head-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .profile-head-name { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-.profile-name { font-size: 20px; font-weight: 700; }
-.profile-tag { font-size: 13px; font-weight: 600; color: var(--muted); }
+.profile-name { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; white-space: normal; }
+.profile-tag { font-size: 13px; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; white-space: normal; }
 .profile-head-level { font-size: 12px; color: var(--muted); }
 
 /* Eigener Name als Such-Auslöser: Zeiger + dezente Lupe, Akzent beim Hover */
@@ -3348,7 +3348,9 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   transition: transform var(--dur-micro) var(--ease-spring), color var(--dur-micro) var(--ease-out);
 }
 .match-row.open { background: var(--accent-dim); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.match-row.open .match-caret { transform: rotate(180deg); color: var(--accent2); }
+.match-chevron { display: inline-block; transition: transform var(--dur-micro) var(--ease-out); }
+.match-row.open .match-chevron { transform: rotate(180deg); }
+.match-row.open .match-caret { color: var(--accent2); }
 
 .match-detail {
   padding: 9px 10px;

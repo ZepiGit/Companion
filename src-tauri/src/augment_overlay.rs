@@ -24,7 +24,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const EVENT: &str = "augment-selection";
@@ -40,6 +40,11 @@ const MISSES_BEFORE_HIDE: u32 = 2;
 struct SessionKey {
     game_mode: String,
     champion: String,
+    session_key: String,
+    queue_id: Option<i64>,
+    game_id: Option<i64>,
+    game_patch: Option<String>,
+    mode_variant: Option<String>,
 }
 
 #[derive(Clone)]
@@ -58,39 +63,119 @@ struct Active {
 
 #[derive(Default)]
 struct TierIndex {
-    champion: HashMap<String, String>,
-    general: HashMap<String, String>,
+    // None markiert eine ausdrücklich mehrdeutige/unbewertete Identität.
+    // Sie darf nicht durch ein scheinbar passendes allgemeines Tier ersetzt werden.
+    champion: HashMap<String, (String, Option<Rating>)>,
+    general: HashMap<String, (String, Option<Rating>)>,
 }
 
 impl TierIndex {
-    fn from_lists(champion: &[Value], general: &[Value]) -> Self {
-        let index = |list: &[Value]| {
-            list.iter()
-                .filter_map(|entry| {
-                    let name = entry["name"].as_str()?;
-                    let tier = entry["tier"].as_str().filter(|tier| !tier.is_empty())?;
-                    Some((vision::tier_key(name), tier.to_string()))
-                })
-                .collect()
+    fn from_envelopes(
+        champion: &Value,
+        general: &Value,
+        champion_id: i64,
+        mode: Mode,
+        variant: Option<&str>,
+    ) -> Self {
+        // Ohne belegte Spieler-Variante sind nur frisch deklarierte
+        // Arena-Moduspopulationen auf dokumentierten Arena-Queues zulässig.
+        let index = |envelope: &Value, scope: &str| {
+            let mut result = HashMap::new();
+            let mode_name = if mode == Mode::Arena {
+                "arena"
+            } else {
+                "mayhem"
+            };
+            if envelope["mode"].as_str() != Some(mode_name)
+                || (scope == "champion"
+                    && (variant.is_none() || envelope["modeVariant"].as_str() != variant))
+                || (scope == "mode"
+                    && (envelope.get("sourceVariant").is_none()
+                        || envelope["sourceVariant"].as_str() != variant
+                        || envelope.get("modeVariant").is_none()
+                        || envelope["modeVariant"].as_str() != variant
+                        || envelope["metadataSchema"] != 2))
+                || envelope["source"].as_str() != Some("blitz.gg")
+                || envelope["status"].as_str() != Some("available")
+                || envelope["scale"] != serde_json::json!(["S", "A", "B", "C", "D"])
+                || (scope == "champion" && envelope["championId"].as_i64() != Some(champion_id))
+                || (scope == "mode" && !envelope["championId"].is_null())
+                || envelope["evaluatedAtUnixSeconds"].as_u64().is_none()
+                || envelope["ttlSeconds"].as_u64().is_none_or(|ttl| ttl == 0)
+                || envelope["dataVersion"].as_str().is_none_or(str::is_empty)
+            {
+                return result;
+            }
+            let Some(rows) = envelope["augments"].as_array() else {
+                return result;
+            };
+            for entry in rows {
+                let Some(name) = entry["name"].as_str() else {
+                    continue;
+                };
+                let key = vision::tier_key(name);
+                if key.is_empty() {
+                    continue;
+                }
+                let rating = entry["tier"]
+                    .as_str()
+                    .filter(|tier| matches!(*tier, "S" | "A" | "B" | "C" | "D"))
+                    .map(|tier| Rating {
+                        status: RatingStatus::Available,
+                        label: Some(tier.into()),
+                        scale: Some("S/A/B/C/D".into()),
+                        provider: Some("blitz.gg".into()),
+                        champion_id: (scope == "champion").then_some(champion_id),
+                        mode: Some(mode),
+                        mode_variant: variant.map(str::to_owned),
+                        source_variant: if scope == "champion" {
+                            envelope["modeVariant"].as_str().map(str::to_owned)
+                        } else {
+                            envelope["sourceVariant"].as_str().map(str::to_owned)
+                        },
+                        source_patch: envelope["sourcePatch"].as_str().map(str::to_owned),
+                        scope: Some(scope.into()),
+                        applicability: Some("base-only".into()),
+                        region: envelope["region"].as_str().map(str::to_owned),
+                        source_url: envelope["sourceUrl"].as_str().map(str::to_owned),
+                        data_version: envelope["dataVersion"].as_str().map(str::to_owned),
+                        evaluated_at_unix_seconds: envelope["evaluatedAtUnixSeconds"].as_u64(),
+                        ttl_seconds: envelope["ttlSeconds"].as_u64(),
+                    });
+                result
+                    .entry(key)
+                    .and_modify(|old: &mut (String, Option<Rating>)| {
+                        if old.0 != name || old.1 != rating {
+                            old.1 = None;
+                        }
+                    })
+                    .or_insert_with(|| (name.to_string(), rating));
+            }
+            result
         };
         Self {
-            champion: index(champion),
-            general: index(general),
+            champion: index(champion, "champion"),
+            general: index(general, "mode"),
         }
     }
 
-    /// Champion-Tier zuerst. Die allgemeine Modusliste gilt nur, wenn die
-    /// Champion-Seite das Augment nicht führt; das Overlay zeigt den Unterschied.
-    fn rating(&self, english_name: &str) -> Option<(&str, &'static str)> {
+    fn rating(&self, english_name: &str, unix_seconds: u64) -> Option<Rating> {
         let key = vision::tier_key(english_name);
-        self.champion
+        let mut rating = self
+            .champion
             .get(&key)
-            .map(|tier| (tier.as_str(), "champion"))
-            .or_else(|| {
-                self.general
-                    .get(&key)
-                    .map(|tier| (tier.as_str(), "base-only"))
-            })
+            .or_else(|| self.general.get(&key))?
+            .1
+            .clone()?;
+        let fresh = rating
+            .evaluated_at_unix_seconds
+            .and_then(|at| unix_seconds.checked_sub(at))
+            .zip(rating.ttl_seconds)
+            .is_some_and(|(age, ttl)| age < ttl);
+        if !fresh {
+            rating.status = RatingStatus::Stale;
+        }
+        Some(rating)
     }
 }
 
@@ -164,11 +249,15 @@ fn rate(state: &mut SelectionState, active: &Active, now: u64) -> bool {
     let Some(ticket) = state.rating_ticket(now) else {
         return false;
     };
+    if ticket.champion_id != active.champion_id || ticket.mode != active.mode {
+        return false;
+    }
     let mut changed = false;
+    let unix_seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
     for choice in state.snapshot(now).choices {
-        if choice.rating.is_some() {
-            continue;
-        }
         let Some(name) = choice
             .key
             .parse::<i64>()
@@ -177,18 +266,8 @@ fn rate(state: &mut SelectionState, active: &Active, now: u64) -> bool {
         else {
             continue;
         };
-        let Some((tier, scope)) = tiers.rating(name) else {
+        let Some(rating) = tiers.rating(name, unix_seconds) else {
             continue;
-        };
-        let rating = Rating {
-            status: RatingStatus::Available,
-            label: Some(tier.to_string()),
-            scale: Some("S-D".into()),
-            provider: Some("blitz.gg".into()),
-            champion_id: Some(active.champion_id),
-            mode: Some(active.mode),
-            source_patch: None,
-            scope: Some(scope.into()),
         };
         changed |= state.apply_rating(&ticket, choice.slot, rating, now);
     }
@@ -204,20 +283,41 @@ fn augment_mode(game_mode: &str) -> Option<Mode> {
 }
 
 /// Live-Client-Tick (1 Hz): startet die Sitzung einmal pro Partie und Champion.
-pub(crate) fn on_live(app: &AppHandle, game_mode: &str, champion: &str, raw_champion: &str) {
+pub(crate) fn on_live(
+    app: &AppHandle,
+    game_mode: &str,
+    champion: &str,
+    raw_champion: &str,
+    context: &Value,
+) {
     let overlay = app.state::<AugmentOverlay>();
     let Some(mode) = augment_mode(game_mode) else {
-        if overlay.active.lock_recover().is_some() {
-            on_game_end(app);
-        }
+        on_game_end(app);
         return;
     };
     if !overlay.enabled.load(Ordering::Relaxed) {
         return;
     }
+    let queue_id = context["queueId"].as_i64();
+    if queue_id.is_some_and(|queue| Mode::from_queue(queue, game_mode) != Some(mode)) {
+        on_game_end(app);
+        return;
+    }
+    let Some(session_key) = context["sessionKey"].as_str().filter(|key| !key.is_empty()) else {
+        on_game_end(app);
+        return;
+    };
     let key = SessionKey {
         game_mode: game_mode.into(),
         champion: champion.into(),
+        session_key: session_key.into(),
+        queue_id,
+        game_id: context["gameId"].as_i64().filter(|id| *id > 0),
+        game_patch: context["gamePatch"].as_str().map(str::to_owned),
+        mode_variant: context["modeVariant"]
+            .as_str()
+            .filter(|variant| !variant.is_empty())
+            .map(str::to_owned),
     };
     if overlay
         .active
@@ -226,6 +326,10 @@ pub(crate) fn on_live(app: &AppHandle, game_mode: &str, champion: &str, raw_cham
         .is_some_and(|active| active.key == key)
     {
         return;
+    }
+    // Vor dem asynchronen Neustart alte Karten und Tickets sofort entwerten.
+    if overlay.active().is_some() {
+        on_game_end(app);
     }
     if overlay
         .failed
@@ -263,7 +367,8 @@ pub(crate) fn on_live(app: &AppHandle, game_mode: &str, champion: &str, raw_cham
 /// Partie vorbei oder kein Augment-Modus mehr: Sitzung schließen, Badges weg.
 pub(crate) fn on_game_end(app: &AppHandle) {
     let overlay = app.state::<AugmentOverlay>();
-    *overlay.starting.lock_recover() = None;
+    let mut starting = overlay.starting.lock_recover();
+    *starting = None;
     if overlay.active.lock_recover().take().is_none() {
         return;
     }
@@ -273,6 +378,7 @@ pub(crate) fn on_game_end(app: &AppHandle) {
         state.finish_session();
         serde_json::to_value(state.snapshot(now)).ok()
     };
+    drop(starting);
     if let Some(snapshot) = snapshot {
         let _ = app.emit(EVENT, snapshot);
     }
@@ -297,6 +403,17 @@ fn champion(app: &AppHandle, name: &str, raw: &str) -> Option<(i64, String)> {
             })
         })
         .map(|(id, champ)| (*id, champ.name.clone()))
+}
+
+fn session_variant(live: Option<&str>, flow: &Value) -> Result<Option<String>, &'static str> {
+    let observed = flow["gameData"]["modeVariant"]
+        .as_str()
+        .filter(|variant| !variant.is_empty());
+    if matches!((live, observed), (Some(a), Some(b)) if a != b) {
+        return Err("Gameflow-Variante inzwischen gewechselt");
+    }
+    // Eine Queue identifiziert den Modus, nicht die optionale Spieler-Auswahl.
+    Ok(live.or(observed).map(str::to_string))
 }
 
 async fn begin(app: &AppHandle, key: &SessionKey, mode: Mode, raw: &str) -> Result<(), String> {
@@ -341,37 +458,59 @@ async fn begin(app: &AppHandle, key: &SessionKey, mode: Mode, raw: &str) -> Resu
         .collect();
 
     let overlay = app.state::<AugmentOverlay>();
-    // Partie inzwischen vorbei oder Champion gewechselt: nichts festschreiben.
-    if overlay.starting.lock_recover().as_ref() != Some(key) {
-        return Ok(());
+    let game_id = flow["gameData"]["gameId"]
+        .as_i64()
+        .filter(|id| *id > 0)
+        .ok_or("Gameflow ohne gültige Spiel-ID")?;
+    if key.queue_id.is_some_and(|queue| queue != queue_id) {
+        return Err("Gameflow-Queue inzwischen gewechselt".into());
     }
-    let game_id = flow["gameData"]["gameId"].as_i64().unwrap_or(0);
-    let generation = overlay
-        .selection
-        .lock_recover()
-        .begin_session(Session {
-            id: format!("{game_id}:{champion_id}"),
-            champion_id,
-            champion_name,
-            queue_id,
+    if key.game_id.is_some_and(|id| id != game_id) {
+        return Err("Gameflow-Spiel inzwischen gewechselt".into());
+    }
+    let variant = session_variant(key.mode_variant.as_deref(), &flow)?;
+    let generation = {
+        // Commit und Sitzungsende teilen diese kurze Sperre; niemals über await.
+        let starting = overlay.starting.lock_recover();
+        if starting.as_ref() != Some(key) || !overlay.enabled.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let generation = overlay
+            .selection
+            .lock_recover()
+            .begin_session(Session {
+                id: format!("{game_id}:{champion_id}"),
+                champion_id,
+                champion_name,
+                queue_id,
+                mode,
+                mode_variant: variant.clone(),
+                game_patch: key.game_patch.clone(),
+            })
+            .map_err(str::to_string)?;
+        *overlay.active.lock_recover() = Some(Active {
+            key: key.clone(),
+            generation,
             mode,
-            mode_variant: "standard".into(),
-            game_patch: None,
-        })
-        .map_err(str::to_string)?;
-    *overlay.active.lock_recover() = Some(Active {
-        key: key.clone(),
-        generation,
-        mode,
-        champion_id,
-        ocr_language: locale.map(|tag| tag.replace('_', "-")),
-        names: Arc::new(names),
-        english: Arc::new(english),
-        tiers: None,
-    });
+            champion_id,
+            ocr_language: locale.map(|tag| tag.replace('_', "-")),
+            names: Arc::new(names),
+            english: Arc::new(english),
+            tiers: None,
+        });
+        generation
+    };
     let _ = app.emit(EVENT, overlay.snapshot());
 
-    let tiers = load_tiers(app, champion_id, mode).await;
+    let tiers = if variant.is_none()
+        && !matches!(
+            (mode, queue_id),
+            (Mode::Arena, 1700 | 1710) | (Mode::Mayhem, 2400)
+        ) {
+        TierIndex::default()
+    } else {
+        load_tiers(app, champion_id, mode, variant.as_deref()).await
+    };
     let current = {
         let mut active = overlay.active.lock_recover();
         let Some(current) = active.as_mut().filter(|a| a.generation == generation) else {
@@ -393,18 +532,24 @@ async fn begin(app: &AppHandle, key: &SessionKey, mode: Mode, raw: &str) -> Resu
     Ok(())
 }
 
-async fn load_tiers(app: &AppHandle, champion_id: i64, mode: Mode) -> TierIndex {
-    let (page, pool) = match mode {
-        Mode::Arena => ("arena", "arena"),
-        Mode::Mayhem => ("mayhem", "aram"),
+async fn load_tiers(
+    app: &AppHandle,
+    champion_id: i64,
+    mode: Mode,
+    variant: Option<&str>,
+) -> TierIndex {
+    if variant.is_some() {
+        return TierIndex::default();
+    }
+    let pool = match mode {
+        Mode::Arena => "arena",
+        Mode::Mayhem => "aram",
     };
-    let champion = crate::augment_provider::champion_tiers(app, champion_id, page, None)
-        .await
-        .ok()
-        .and_then(|envelope| envelope["augments"].as_array().cloned())
-        .unwrap_or_default();
-    let general = app.state::<crate::mayhem::MayhemTiers>().pool(pool).await;
-    TierIndex::from_lists(&champion, &general)
+    let general = app
+        .state::<crate::mayhem::MayhemTiers>()
+        .pool(pool, variant)
+        .await;
+    TierIndex::from_envelopes(&Value::Null, &general, champion_id, mode, variant)
 }
 
 #[tauri::command]
@@ -575,7 +720,7 @@ fn hide(
     tracker.visible = false;
     tracker.reset_cards();
     let sequence = tracker.next_sequence();
-    let evidence = Evidence::Unknown {
+    let evidence = Evidence::Obscured {
         reason: reason.into(),
     };
     if let Some(snapshot) = overlay.observe(active, sequence, false, evidence) {
@@ -643,9 +788,11 @@ fn tick(
             (&card.last, &signature),
             (Some(last), Some(now)) if !vision::signature_changed(last, now)
         );
-        // Erst lesen, wenn sich das Band beruhigt hat (Reroll-/Hover-Animation);
-        // bis dahin bleibt die letzte Identität stehen. Ein OCR-Fehler wird im
-        // nächsten Tick erneut versucht.
+        // Bei Reroll/Upgrade niemals die alte Bewertung auf eine neue Karte
+        // übertragen. Erst nach stabiler frischer OCR erneut zuordnen.
+        if changed {
+            card.identity = None;
+        }
         if changed && stable {
             if let Ok(identity) =
                 read_title(&view.ocr, &pixels, width, height, *rect, &active.names)
@@ -717,7 +864,8 @@ fn choice(
             .map(|entry| entry.name.clone())
             .unwrap_or_else(|| "–".into()),
         rarity: None,
-        action_kind: ActionKind::New,
+        // Das Namensband allein belegt weder Neuangebot noch Upgrade/Level.
+        action_kind: ActionKind::Unknown,
         current_level: None,
         offered_level: None,
         card_rect_px: Some(selection::Rect {
@@ -752,9 +900,108 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn envelope(rows: &[Value], champion: bool) -> Value {
+        json!({"mode":"arena", "modeVariant":"standard", "sourceVariant":"standard", "metadataSchema":2, "source":"blitz.gg",
+            "championId":if champion { Some(240) } else { None }, "status":"available",
+            "scope":if champion {"champion-base-only"} else {"mode"},
+            "scale":["S","A","B","C","D"], "sourcePatch":null, "region":null,
+            "dataVersion":"fixture", "evaluatedAtUnixSeconds":0, "ttlSeconds":u64::MAX, "augments":rows})
+    }
+    fn tiers(champion: &[Value], general: &[Value]) -> TierIndex {
+        TierIndex::from_envelopes(
+            &envelope(champion, true),
+            &envelope(general, false),
+            240,
+            Mode::Arena,
+            Some("standard"),
+        )
+    }
+
+    #[test]
+    fn real_arena_mode_pool_rates_unknown_native_variant() {
+        let rows = lol_companion::augment_tiers::parse_mode_tiers(include_str!(
+            "fixtures/arena-mode-goliath.html"
+        ));
+        assert_eq!(rows[0]["name"], "Goliath");
+        assert_eq!(rows[0]["tier"], "S");
+        let source = json!({"metadataSchema":2,"source":"blitz.gg","sourceUrl":"https://blitz.gg/lol/arena-augments",
+            "mode":"arena","modeVariant":null,"sourceVariant":null,"championId":null,"scope":"mode",
+            "scale":["S","A","B","C","D"],"sourcePatch":null,"region":null,"dataVersion":"real-arena-fixture",
+            "evaluatedAtUnixSeconds":0,"ttlSeconds":u64::MAX,"status":"available","augments":rows});
+        let mut active = active(TierIndex::from_envelopes(
+            &Value::Null,
+            &source,
+            240,
+            Mode::Arena,
+            None,
+        ));
+        active.key.mode_variant = None;
+        active.key.queue_id = Some(1700);
+        let mut state = state(&active);
+        assert!(state.apply(Observation {
+            generation: 1,
+            sequence: 1,
+            now_ms: 10,
+            game_foreground: true,
+            game_minimized: false,
+            evidence: visible([Some((41, "Goliath")), None, None])
+        }));
+        assert!(
+            rate(&mut state, &active, 10),
+            "fresh real mode-wide Arena source must rate without manufacturing session variant"
+        );
+        let snapshot = state.snapshot(10);
+        assert_eq!(snapshot.mode_variant, None);
+        let rating = snapshot.choices[0].rating.as_ref().unwrap();
+        assert_eq!(rating.label.as_deref(), Some("S"));
+        assert_eq!(rating.scope.as_deref(), Some("mode"));
+        assert_eq!(rating.champion_id, None);
+        assert_eq!(rating.mode_variant, None);
+        assert!(snapshot.choices[1].rating.is_none());
+    }
+
+    #[test]
+    fn documented_mayhem_mode_pool_rates_only_queue_2400_without_variant_claim() {
+        let rows = vec![json!({"name":"Goliath","tier":"S"})];
+        let source = json!({"metadataSchema":2,"source":"blitz.gg","mode":"mayhem","modeVariant":null,
+            "sourceVariant":null,"championId":null,"scope":"mode","scale":["S","A","B","C","D"],
+            "dataVersion":"mode-fixture","evaluatedAtUnixSeconds":0,"ttlSeconds":u64::MAX,
+            "status":"available","augments":rows});
+        let tiers = TierIndex::from_envelopes(&Value::Null, &source, 240, Mode::Mayhem, None);
+        let mut active = active(tiers);
+        active.mode = Mode::Mayhem;
+        active.key.queue_id = Some(2400);
+        Arc::make_mut(&mut active.english).insert(1041, "Goliath".into());
+        active.key.mode_variant = None;
+        let mut state = SelectionState::default();
+        let generation = state
+            .begin_session(Session {
+                id: "7992632550:240".into(),
+                champion_id: 240,
+                champion_name: "Kled".into(),
+                queue_id: 2400,
+                mode: Mode::Mayhem,
+                mode_variant: None,
+                game_patch: None,
+            })
+            .unwrap();
+        assert!(state.apply(Observation {
+            generation,
+            sequence: 1,
+            now_ms: 10,
+            game_foreground: true,
+            game_minimized: false,
+            evidence: visible([Some((1041, "Goliath")), None, None])
+        }));
+        assert!(rate(&mut state, &active, 10));
+        let rating = state.snapshot(10).choices[0].rating.clone().unwrap();
+        assert_eq!(rating.label.as_deref(), Some("S"));
+        assert_eq!(rating.source_variant, None);
+    }
+
     #[test]
     fn champion_tier_wins_and_general_list_only_fills_gaps() {
-        let index = TierIndex::from_lists(
+        let index = tiers(
             &[
                 json!({"name": "It's Critical", "tier": "S"}),
                 json!({"name": "No Tier"}),
@@ -764,10 +1011,114 @@ mod tests {
                 json!({"name": "Goliath", "tier": "B"}),
             ],
         );
-        assert_eq!(index.rating("It's Critical"), Some(("S", "champion")));
-        assert_eq!(index.rating("Goliath"), Some(("B", "base-only")));
-        assert_eq!(index.rating("No Tier"), None);
-        assert_eq!(index.rating("Unknown"), None);
+        let champion = index.rating("It's Critical", 10).unwrap();
+        assert_eq!(champion.label.as_deref(), Some("S"));
+        assert_eq!(champion.scope.as_deref(), Some("champion"));
+        let general = index.rating("Goliath", 10).unwrap();
+        assert_eq!(general.label.as_deref(), Some("B"));
+        assert_eq!(general.scope.as_deref(), Some("mode"));
+        assert_eq!(general.champion_id, None);
+        assert_eq!(index.rating("No Tier", 10), None);
+        assert_eq!(index.rating("Unknown", 10), None);
+    }
+
+    #[test]
+    fn conflicting_normalized_identity_is_unrated_without_general_rescue() {
+        let index = tiers(
+            &[
+                json!({"name":"A B", "tier":"S"}),
+                json!({"name":"AB", "tier":"S"}),
+            ],
+            &[json!({"name":"AB", "tier":"A"})],
+        );
+        assert!(index.rating("AB", 1).is_none());
+        let missing = tiers(
+            &[json!({"name":"Goliath", "tier":null})],
+            &[json!({"name":"Goliath", "tier":"S"})],
+        );
+        assert!(missing.rating("Goliath", 1).is_none());
+    }
+    #[test]
+    fn wrong_source_context_and_expired_general_tiers_cannot_be_current() {
+        let mut source = envelope(&[json!({"name":"Goliath", "tier":"B"})], false);
+        source["evaluatedAtUnixSeconds"] = json!(100);
+        source["ttlSeconds"] = json!(50);
+        source["sourcePatch"] = json!("16.18");
+        source["region"] = json!("GLOBAL");
+        let index =
+            TierIndex::from_envelopes(&Value::Null, &source, 240, Mode::Arena, Some("standard"));
+        let rating = index.rating("Goliath", 151).unwrap();
+        assert_eq!(rating.status, RatingStatus::Stale);
+        assert_eq!(rating.scope.as_deref(), Some("mode"));
+        assert_eq!(rating.champion_id, None);
+        assert_eq!(rating.source_patch.as_deref(), Some("16.18"));
+        assert_eq!(rating.region.as_deref(), Some("GLOBAL"));
+        assert!(TierIndex::from_envelopes(
+            &Value::Null,
+            &source,
+            240,
+            Mode::Mayhem,
+            Some("standard")
+        )
+        .rating("Goliath", 101)
+        .is_none());
+        assert!(TierIndex::from_envelopes(
+            &Value::Null,
+            &source,
+            240,
+            Mode::Arena,
+            Some("bravery")
+        )
+        .rating("Goliath", 101)
+        .is_none());
+        let champion = envelope(&[json!({"name":"Goliath", "tier":"S"})], true);
+        assert!(TierIndex::from_envelopes(
+            &champion,
+            &Value::Null,
+            84,
+            Mode::Arena,
+            Some("standard")
+        )
+        .rating("Goliath", 101)
+        .is_none());
+    }
+    #[test]
+    fn explicit_custom_variant_never_receives_standard_pool_ratings() {
+        let mut source = envelope(&[json!({"name":"Goliath", "tier":"S"})], false);
+        source["mode"] = json!("mayhem");
+        let standard =
+            TierIndex::from_envelopes(&Value::Null, &source, 131, Mode::Mayhem, Some("standard"));
+        assert!(standard.rating("Goliath", 1).is_some());
+        let custom = TierIndex::from_envelopes(
+            &Value::Null,
+            &source,
+            131,
+            Mode::Mayhem,
+            Some("kiwi-custom"),
+        );
+        assert!(custom.rating("Goliath", 1).is_none());
+    }
+
+    #[test]
+    fn queue_ids_do_not_manufacture_player_variants() {
+        for queue in [1700, 1710, 1740, 2400, 3270] {
+            assert_eq!(
+                session_variant(None, &json!({"gameData":{"queue":{"id":queue}}})).unwrap(),
+                None
+            );
+        }
+        let verified = json!({"gameData":{"queue":{"id":1740},"modeVariant":"standard"}});
+        assert_eq!(
+            session_variant(None, &verified).unwrap().as_deref(),
+            Some("standard")
+        );
+        assert!(session_variant(Some("bravery"), &verified).is_err());
+        assert_eq!(
+            session_variant(Some("bravery"), &json!({}))
+                .unwrap()
+                .as_deref(),
+            Some("bravery")
+        );
     }
 
     #[test]
@@ -783,6 +1134,11 @@ mod tests {
             key: SessionKey {
                 game_mode: "CHERRY".into(),
                 champion: "Kled".into(),
+                session_key: "observed-1".into(),
+                queue_id: Some(1700),
+                game_id: Some(7992632550),
+                game_patch: None,
+                mode_variant: Some("standard".into()),
             },
             generation: 1,
             mode: Mode::Arena,
@@ -857,9 +1213,9 @@ mod tests {
                 id: "7992632550:240".into(),
                 champion_id: active.champion_id,
                 champion_name: "Kled".into(),
-                queue_id: 1740,
+                queue_id: active.key.queue_id.unwrap_or(0),
                 mode: Mode::Arena,
-                mode_variant: "standard".into(),
+                mode_variant: active.key.mode_variant.clone(),
                 game_patch: None,
             })
             .unwrap();
@@ -868,7 +1224,7 @@ mod tests {
 
     #[test]
     fn recognized_cards_get_tiers_and_unknown_cards_stay_unrated() {
-        let active = active(TierIndex::from_lists(
+        let active = active(tiers(
             &[json!({"name": "Goliath", "tier": "A"})],
             &[json!({"name": "Lightning Strikes", "tier": "C"})],
         ));
@@ -893,7 +1249,7 @@ mod tests {
             })
             .collect();
         assert_eq!(ratings[0], Some(("A".into(), "champion".into())));
-        assert_eq!(ratings[1], Some(("C".into(), "base-only".into())));
+        assert_eq!(ratings[1], Some(("C".into(), "mode".into())));
         assert_eq!(ratings[2], None);
         let rect = snapshot.choices[0].card_rect_px.as_ref().unwrap();
         assert_eq!(
@@ -905,10 +1261,7 @@ mod tests {
 
     #[test]
     fn a_reroll_drops_the_old_tier_until_the_new_card_is_rated() {
-        let active = active(TierIndex::from_lists(
-            &[json!({"name": "Goliath", "tier": "A"})],
-            &[],
-        ));
+        let active = active(tiers(&[json!({"name": "Goliath", "tier": "A"})], &[]));
         let mut state = state(&active);
         let observe = |state: &mut SelectionState, sequence, slot0| {
             state.apply(Observation {

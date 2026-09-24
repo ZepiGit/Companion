@@ -28,6 +28,38 @@ Release-Seite. Bewusste Entscheidung gegen einen echten In-App-Updater
 Signatur- und Schlüssel-Infrastruktur rechtfertigt sich erst bei größerer
 Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
 
+## Arbeitsstand: lokaler Build 16 noch nicht abgenommen
+
+Die folgenden Modus-, Quellen-, Item- und Profilkorrekturen beschreiben den
+aktuellen Arbeitsbaum, **keinen veröffentlichten oder abschließend abgenommenen
+Build 16**. Die aktuellen Rust-Gates (Check, Clippy, fmt und 357 ausgeführte Tests)
+sind bestanden; 18 ignorierte Tests zählen nicht als geprüft. Der aktuelle
+lokale Build 16 liegt unter `%OUT%`, bytegleich zum Release-Target und zum
+Build-Archiv. Ein erfolgreicher Build belegt noch keinen nativen Ingame-Pfad.
+Das Frontend-Pflichtgate bestand nach Korrektur des Touchpoint-Contracts
+vollständig: `npm run verify` mit 336 Node-Tests, HMR, 127 Browserfällen und
+Standalone-Build. Die bewusst aktualisierten visuellen Baselines bestanden
+zweimal ohne weitere Änderung. Die kontinuierliche EOG-Regression bestand
+fokussiert fünf von fünf Fällen. Build 16 ist aus diesem Produktcode erzeugt;
+die native Ingame-Abnahme steht weiter aus.
+Einzelne bestandene Läufe sind im [Changelog](CHANGELOG.md) getrennt aufgeführt
+und ersetzen diese Abnahme nicht. Die beiden unabhängigen Opus-5.5-Reviews
+auf R2 und R5 verlangten Änderungen. Beim R4-Nachreview erreichten beide
+das Claude-Nutzungslimit vor dem Urteil; R5-Befunde sind in Build 16 korrigiert.
+R6 wurde wie gewünscht mit Opus-5.5 Effort `medium` gestartet, aber beide
+Agenten erreichten erneut das Claude-Sitzungslimit (Reset 14:40 Europe/Berlin)
+vor einem Urteil. Ein `REVIEW PASS` für den endgültigen Arbeitsbaum liegt
+noch nicht vor.
+Ein WGC-Probelauf lieferte zwei Frames bei aktivem Vordergrundfenster und
+DPI 96 (100 %), jedoch keine erkannte Drei-Karten-Auswahl; nur dieser Probelauf
+speicherte keine Bilder und lud keine hoch. Eine separate manuelle Desktop-
+Vollbildaufnahme wurde lokal temporär gespeichert, nicht hochgeladen oder als
+öffentliche Fixture verwendet. Sie zeigt eine aktive League-Partie ohne
+Drei-Karten-Auswahl zum Aufnahmezeitpunkt; die schwarze Einzel-Fensteraufnahme
+ist dagegen nicht aussagekräftig. Es gab keine Eingabe oder Fokusänderung.
+Eine vollständige native Ingame-/Mehr-DPI-Abnahme ist damit weiterhin nicht
+belegt; ebenso wenig Overlay-Geometrie, Click-through, Fokus oder p95-Verhalten.
+
 ## Features
 
 - **Scuttler kennenlernen:** Derselbe kleine Pixel-Begleiter bleibt auf freien
@@ -42,13 +74,14 @@ Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
   oder Partikelbewegung. Der Begleiter bleibt in Einstellungen › Darstellung
   abschaltbar; unbekannte Speicherstände werden nicht überschrieben.
 
-- **Build-Empfehlungen** (live, patch-aktuell, 1 h Cache): Runen-Seiten,
-  Beschwörerzauber, Skill-Priorität + Level-Matrix (Q–R × 1–18), Item-Builds
-  (Start/Core/Stiefel/Spät) mit Winrates. Datenquellen werden automatisch gewählt.
-  Champion-Suche oder automatisch per Champ Select,
-  Lane aus `assignedPosition` oder manuell. **Fokus Ranked Solo/Duo:**
-  einheitliche SoloQ-Queue über alle Provider, Rang-Filter wählbar
-  (Gold+ bis Challenger/Alle), Default Emerald+.
+- **Modusgebundene Empfehlungen:** Runen, Beschwörerzauber, Skill-Priorität,
+  Level-Matrix und Itemabschnitte nur, soweit der gewählte Modus und die konkrete
+  Quelle sie belegen. Champion und Modus sind harte Zulassungsbedingungen;
+  fehlende Abschnitte bleiben ausdrücklich unbekannt oder nicht verfügbar.
+  Rift nutzt Rollen und den angefragten SoloQ-Kontext; normale ARAM-Partien haben
+  Runen, Mayhem und Arena nicht. Keine ARAM-Ersatzbuilds unter Mayhem und keine
+  Rift-ProBuilds als vermeintliche Modusempfehlung. Frische und tatsächliche
+  Region/Rangpopulation bleiben sichtbar statt pauschal „patch-aktuell“.
 - **Draft-Board** (Live-Tab, nur im Champ Select): eine Fläche, eine
   Entscheidung pro Blick — vor dem Pick Gegner-Leiste + Pick-Advisor, nach dem
   Pick die Lane-Zeile „Ich vs Lane-Gegner/Bot-Duo" mit op.gg-Winrate (volle
@@ -60,8 +93,19 @@ Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
   Item-Pfad und Skill-Order des Matches.
 - **Synergien & Counter**: Duo-Winrates und schwierigste Gegner (op.gg).
 - **Build-Manager**: mehrere benannte Builds pro Champion + Standard-Scope,
-  Item-Suche mit Icons (Data Dragon), Umsortieren, Abwahl pro Position,
-  Empfehlung per Klick als Build übernehmen, Text-/Item-Set-JSON-Import.
+  kontextgeprüfte Suche, Umsortieren, Abwahl und Text-/Item-Set-JSON-Import.
+  Direkter Kauf, Transformation und Arena-Angebot sind verschiedene Erwerbsarten.
+  Historische oder derzeit unzulässige IDs bleiben gespeichert, werden aber nicht
+  als aktuelle Kaufziele verrechnet. Wenn CommunityDragon vorübergehend nicht
+  erreichbar ist, bleiben auf Data Dragon belegte Rift-/ARAM-Käufe wählbar;
+  Arena-/Mayhem-Varianten verlangen weiterhin zusätzliche Modusevidenz.
+  Die große Schnellauswahl verwendet echte
+  Einzelitem-Kauf-/Pickmetriken des ausgewählten Champions und Modus; darunter
+  steht der übrige legale Katalog. Preise, Buildreihenfolgen und Provider-Tiers
+  werden nicht in angebliche Popularität umgerechnet. Alte gespeicherte
+  Versionsangaben ohne Herkunft werden neutral angezeigt, nicht mit Data Dragon
+  als vermeintlichem Statistikpatch verglichen; neue ProBuild-Übernahmen nutzen
+  nur den gelieferten Matchpatch statt einer Assetversion.
 - **In-Game-Overlay**: Gold bis zum nächsten Item (inkl. Komponenten-Rabatt
   und Backport-Planung), frei verschiebbar, Deckkraft einstellbar, Item als
   Name oder Icon. Manuelles Ziel per Klick wählbar.
@@ -73,8 +117,10 @@ Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
   Läuft gerade eine Partie, wählt der Tab automatisch deinen Champion gegen den
   Lane-Gegner vor (Live Client Data); manuelle Auswahl übersteuert das bis zum
   nächsten Match.
-- **Champion Trends**: Verlauf über Patches und Spiellängen (op.gg) im
-  Champions-Bereich, mit Rang- und Regions-Kontext, Deep Links und Cache.
+- **Champion Trends**: belegte Patch-/Spiellängenreihen für Rift, ARAM-Reihen
+  aus OP.GG und Arena-Tagesreihen aus Lolalytics, jeweils mit tatsächlichem
+  Quellenkontext. Fehlende Werte bleiben Lücken. Für Mayhem ist derzeit keine
+  passende Trendreihe belegt; eine fremde Moduskurve ersetzt sie nicht.
 - **Continuous-Scroll Champions-Ansicht**: Durchgehende Seite mit direkten
   Sprung-Ankern (Build, Runen, Spells, ProBuilds, Matchups) und separatem Trends-Panel.
 - **Regionsauswahl**: Regionsfilter wählbar (GLOBAL, EUW, NA, KR, EUNE, JP, BR,
@@ -82,13 +128,32 @@ Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
 - **Offline-Stale-Cache**: Bei vorübergehenden Provider-Störungen zeigt die App
   automatisch zwischengespeicherte Daten mit `[Offline-Cache]`-Kennzeichnung.
 - **Tier-Listen**: leben im Champions-Tab links persistent (modusabhängig:
-  Rift/ARAM/Arena zeigen die Tier-Liste mit Map- und Rollenfiltern, der
-  Mayhem-Modus den Augment-Hub mit champion-spezifischen ARAM-Mayhem-Augments).
-- **Automatische Datenquellen**: op.gg, blitz.gg, deeplol.gg, Mobalytics und
-  Lolalytics laufen ohne Key. Das Backend wählt je Anfrage die frischeste
-  vollständige Quelle mit geordnetem Fallback. Die Oberfläche zeigt Patch,
-  Region, Rang und Cache-Zustand ohne Anbieternamen; interne Herkunft und
-  Originaldiagnosen bleiben erhalten. Keine Provider-Auswahl in den Einstellungen.
+  Rift/ARAM/Arena zeigen die Tier-Liste; Rollenfilter gibt es nur in Rift.
+  Mayhem zeigt den Augment-Hub mit champion-spezifischen ARAM-Mayhem-Augments).
+- **Automatische Datenquellen**: OP.GG, Blitz, Deeplol, Mobalytics und
+  Lolalytics laufen ohne Key, aber nicht jeder Adapter unterstützt jeden Modus.
+  Nur kompatible Antworten und Teilabschnitte kommen als Quelle oder Rückfall
+  infrage. Die kompakte Kontextzeile zeigt Modus, Statistikpatch und tatsächliche
+  Population; Herkunft, Abweichungen und Diagnosen stehen in standardmäßig
+  geschlossenen Details. Keine Provider-Auswahl in den Einstellungen.
+- **Profil und Mitspieler**: Identität/Aktionen vor historischen Rängen und Tabs;
+  Matchdetails behalten tatsächliche Teilnehmer, historische Items und bei Arena
+  belegte Subteams/Platzierungen statt eines erfundenen 5v5-Rasters. Unbekannte
+  Ergebnisse oder Messwerte sind weder Niederlagen noch Nullwerte. Wiederkehrende
+  Mitspieler brauchen mindestens zwei verschiedene gemeinsame Matches im selben
+  Fenster von höchstens 100 eigenen Matches; PUUID, Team und Arena-Subteam zählen.
+  „Meistgespielte Champions“ bezieht bis zu 100 aktuelle Client-Partien ein;
+  der Champion-Pool bündelt je Champion alle geeigneten lokalen Queues und
+  lässt Arena und ARAM: Mayhem aus. Beide Karten zeigen bei kürzerer Historie
+  die tatsächliche Zahl der verfügbaren Partien.
+  Eine echte PUUID bleibt auch ohne Namen dieselbe Identität; alte Ersatzschlüssel
+  brauchen Name und Tag. Die rohe KDA-Kurve hat eine dynamische, nichtnegative
+  Achse; fehlende KDA-/Schadenswerte sind getrennte Lücken. Pro-Minute-Werte
+  verwenden nur vollständige Messwerte mit plausibler Dauer, nicht fehlende
+  Werte als Null im Nenner. CDN-Ausfälle blockieren lokale Profile/Matchdetails
+  nicht; später eintreffende Metadaten setzen weder den aktiven Profil-Tab noch
+  Eingaben oder Fokus zurück. Rohfehler stehen unverändert in geschlossenen
+  Diagnosedetails statt als fremdsprachige Hauptmeldung.
 - **Frühere Ränge**: dezent oben im Profil, genau ein höchster belegter Rang
   pro abgeschlossenem Jahr aus Solo/Duo, Flex und Splits. Fehlende historische
   Flex-Daten werden nicht erfunden; aktuelle Ränge bleiben separat.
@@ -98,9 +163,11 @@ Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
 - **Item-Hotkeys im Spiel**: durch die offenen Build-Ziele blättern, Tasten frei
   belegbar, read-only und Companion-only.
 - **Pick-Advisor** (Champ Select, vor dem eigenen Pick): reiht den eigenen
-  Champion-Pool nach eigener Winrate (lokale Historie), Matchup-Heuristik und
-  op.gg-Matchup-Konsens gegen die bekannten Gegner-Picks; Klick lädt den
-  Champion direkt in die Empfehlung.
+  Rift-Champion-Pool nach eigener Winrate (lokale Historie), Matchup-Heuristik und
+  op.gg-Matchup-Konsens gegen die bekannten Gegner-Picks. Nur belegte Rift-Queues
+  zählen; mehrere Rift-Queues desselben Champions werden zusammengeführt.
+  Fehlende Spielergebnisse bleiben unbekannt statt als Niederlagen zu zählen.
+  Klick lädt den Champion direkt in die Empfehlung.
 - **Gold-Verlaufskurve** im Match-Detail (mit Riot-API-Key): eigene
   Gold-Entwicklung als SVG-Kurve mit Kill-Markern.
 - **Einstellungs-Backup**: alle Settings (Builds, Overlay-Layout,
@@ -149,17 +216,106 @@ Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): 
 | `status` | `{ source, state }` | LCU/Data-Dragon-Verbindungszustand |
 | `summoner` | `{ gameName, tagLine, level, profileIconId }` | LCU current-summoner, bei Connect/Reconnect |
 | `gameflow` | `{ phase }` | LCU WS (`Lobby`, `ChampSelect`, `GameStart`, ...) |
-| `champ-select` | `{ championId, name, enemies, position, mode }` (`mode`: `""` / `ARAM` / `ARENA`; Arena via `QUEUE_MODE`=`CHERRY`) | LCU WS, dedupliziert |
+| `champ-select` | `{ active, seq, championId, name, allies, enemies, myTeam, theirTeam, enemyPositions, position, role, mode, gameMode, queueId, mapId, gameId, gamePatch, contextGeneration, … }` | LCU WS + autoritativer Gameflow-Kontext; dedupliziert und replaybar |
 | `locale` | `{ locale }` | LCU region-locale (Item-DB-Sprache) |
-| `live` | `{ inGame, gameTime, gameMode, gold, champion, items, inventory, team, players, events, abilities }` (bei Spielende nur `{ inGame: false }`) | Port 2999, 1s-Poll |
+| `live` | `{ inGame, gameTime, mode, gameMode, queueId, mapId, gameId, gamePatch, contextGeneration, sessionKey, championId, role, position, gold, champion, items, inventory, team, players, events, abilities }` (bei Spielende nur `{ inGame: false }`) | Port 2999, 1s-Poll; sessiongebundener LCU-/Loading-Fallback |
 | `loading-screen` | `{ players: [{team, championId, name, tier, ...}] }` | LCU bei GameStart |
 | `move-mode` | `{ on }` | Drag-Modus fürs Gold-Overlay |
 | `overlay-hint` | Overlay-Sichtbarkeits-/Ziel-Hinweis | Overlay-Steuerung im Backend |
 | `global-key` | Tastenflanken der registrierten Item-Hotkeys (rein lesend) | `hold_keys.rs` |
-| `mayhem-tiers` | Augment-Tiers (blitz.gg, mit Cache) | `mayhem.rs`, beim Update |
-| `augment-selection` | `SelectionState`-Snapshot: Phase, Generation/Revision, Kartenrahmen in Client-Pixeln, Identität und Tier je Karte | `augment_overlay.rs`, 4 Hz solange die Auswahl sichtbar ist |
+| `mayhem-tiers` | `{ aram, arena, updated, aramUpdated, arenaUpdated, metadata, status }`; je Modus Quelle, HTML-Datenversion, Abfragezeit/TTL und bekannte bzw. unbekannte Tiers | `mayhem.rs`, beim Update; allgemeine Modusliste, keine Champion- oder situative Bewertung |
+| `augment-selection` | `SelectionState`-Snapshot: Phase, Generation/Revision, Kartenrahmen in Client-Pixeln, Identität und nullable Bewertung je Karte; Bewertung mit Quelle, Scope, Basis-Anwendbarkeit, Variante, Patch/Region, HTML-Datenversion, Abfragezeit/TTL | `augment_overlay.rs`, 4 Hz solange die Auswahl sichtbar ist; fehlende oder abgelaufene Evidenz erzeugt keine erfundene Tierstufe |
 | `augment-picks` | `{ mode, gameId, players: [{ name, champion, championId, local, ids, names }] }` | LCU-EOG nach Partieende; Mayhem `PLAYER_AUGMENT_*`, Arena `augmentPlatformIds`. Keine angebotenen Karten. |
 | `app-storage-changed` | Änderungs-Fanout nach SQLite-Writes (alle Fenster resyncen) | `storage.rs` |
+
+Moduskontext: `mode` ist `RIFT`, `ARAM`, `MAYHEM`, `ARENA` oder `UNKNOWN`; `gameMode` bleibt der technische API-Wert. Unbekannte Queue-IDs werden nicht als Rift interpretiert. Ohne Queue erlaubt nur das belegte Paar `CLASSIC` + Map 11 Rift; Map 11 allein reicht nicht. `position`/`role` und die normalisierten Spielerpositionen sind nur in Rift gesetzt (TOP/JUNGLE/MID/ADC/SUPPORT), sonst `null`. Fehlende IDs und Patchwerte bleiben `null`.
+
+Live-Felder haben Vorrang vor gespeichertem Kontext. Fehlt der Live-API eine
+Spiel-ID, darf ausschließlich eine tatsächlich gelieferte positive LCU-`gameId`
+ergänzt werden: verbundener Client und aktuelle Kontextgeneration,
+`GameStart`/`InProgress`/`Reconnect`, belegter Übergang aus dem eigenen finalen
+Draft **oder** eindeutiger eigener PUUID-Rostertreffer, dazu passender Live-Champion,
+Modus und Karte ohne expliziten Feldkonflikt. Die vorhandene LiveSession und
+beobachtete Partiegrenzen verhindern, dass alte Live-Daten eine neue LCU-ID
+übernehmen. Ohne diesen Beleg, etwa bei einem Kaltanschluss ohne Metadaten,
+bleibt die ID `null`. Gleicher Champion/Modus allein reicht nicht.
+`contextGeneration` entwertet verspätete LCU-Antworten, `sessionKey` ist eine
+**lokale** Sitzungskennung und keine Riot-Spiel-ID. Eine späte Gameflow-Antwort
+aktualisiert denselben Champ-Select-Replay-Snapshot einschließlich Rollen.
+`modeVariant` stammt nur aus einem expliziten Quellenfeld; Queue1740/3270
+beweisen keine Variante. Diese Bindung ist durch fokussierte Parser-/State-Tests
+belegt, nicht durch einen positiven Test der gebauten EXE während einer
+Augment-Auswahl.
+
+Augment-Quellen veröffentlichen gegebenenfalls nur Teillisten: Nicht gelistete
+oder mehrdeutige Augmente erhalten keine erfundene S-/D-Stufe. `dataVersion`
+ist ein HTML-Fingerprint, keine Spielpatch-Angabe; `sourcePatch` und Region
+bleiben ohne Beleg `null`. Ratings unterscheiden `scope: champion|mode` und
+`applicability: base-only`; eine Upgrade-/Ersetzungsbewertung folgt daraus
+nicht. Explizit angefragte, von der Quelle nicht belegte Varianten bleiben
+nicht verfügbar. Eine unbekannte Auswahlvariante verwirft keine beobachteten
+Karten; `null` gegen `null` allein ist kein Ratingbeleg. Nur auf dokumentierten
+Queues 1700/1710 (Arena) und 2400 (Mayhem) darf eine aktuelle, explizit
+`scope:mode`, `sourceVariant:null` und Schema v2 deklarierende Quellliste
+als **Modus-Basistier** angezeigt werden. Queue 1740/3270 und alte als
+`standard` beschriftete Cachepopulationen werden nicht so umetikettiert.
+Weder optionale Spieler-Variante noch Champion- oder situative Performance
+werden daraus abgeleitet.
+
+## Modus-, Item- und Versionsvertrag
+
+| Kontext | Rollen | Runen | Datenbegrenzung |
+|---|---|---|---|
+| Rift | TOP/JUNGLE/MID/ADC/SUPPORT | anwendbar | technische Angabe `CLASSIC` ist nicht League Classic |
+| ARAM | keine Rift-Lanes | anwendbar | keine Gleichsetzung mit Mayhem |
+| ARAM: Mayhem | keine Rift-Lanes | nicht anwendbar | `KIWI`, belegte Queues 2400/3270; keine ARAM-Ersatzdaten |
+| Arena | keine Rift-Lanes | nicht anwendbar | `CHERRY`, belegte Queues 1700/1710/1740; Items ohne Ergebnis-/Winrate-Metriken |
+| unbekannt | unbekannt | keine Annahme | kein Rift-Default und keine kontextlosen Kaufempfehlungen |
+
+Browse-Auswahl, Build-Scope und aktive Partie sind getrennte Kontexte. Eine
+verspätete Antwort für einen anderen Champion, Modus oder eine andere Sitzung
+darf die aktuelle Auswahl nicht überschreiben. Eine UI-Ausblendung ist nicht
+dasselbe wie „im Spiel nicht anwendbar“; historische fehlende Runen bleiben ein
+fehlender Datensatz. Vorhandene nutzerausgelöste Importaktionen bleiben erhalten.
+
+**Mayhem ist derzeit eine belegte Teilantwort, kein vollständiger Build.** Beim
+öffentlichen Abruf vom 2026-09-23 lieferte Blitz für Diana über
+[`aram_mayhem_champion`](https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=131)
+132 unabhängige Item-Tiers mit Quellpatch 16.18. Das belegt weder Kaufquoten noch
+Core-Reihenfolge, Varianten, Spells, Skills oder Trends. Die aktuelle OP.GG-
+Mayhem-Seite nennt zwar 16.19, ihre Hydrierungsdaten deklarieren aber ARAM; sie
+wird nicht umetikettiert. Der ältere `aram_mayhem_classic`-API-Datensatz war
+leer und blieb auf 16.15. Fehlende Abschnitte heißen ausdrücklich
+`unavailable`, nicht erfundene „AD/AP/Tank“-Varianten.
+
+**Statische Items sind keine Statistik.** `LolData.itemAvailability(id, context,
+purpose)` prüft Kartenflags, Championbeschränkungen, Variante, Assetversion und
+Erwerbsart; unbekannte Metadaten lassen die Zulassung geschlossen. `shop` und
+`target` akzeptieren nur belegte direkte Käufe; `recommendation` kann zusätzlich
+belegte Transformationen und gekennzeichnete Arena-Angebote enthalten. Ein
+`specialRecipe` ist kein gewöhnlicher Komponentenrabatt. Gleiche Namen verbinden
+keine IDs über Modusgrenzen. Beispielsweise ist 773074 trotz DD-Map12 ein
+`project_jade`-Item, während 3074 und Arena-ID 223074 eigene Einträge sind.
+Quellen sind [Data Dragon 16.18.1](https://ddragon.leagueoflegends.com/cdn/16.18.1/data/en_US/item.json)
+und passend versionierte [CDragon-Pluginmetadaten](https://raw.communitydragon.org/16.18/plugins/rcp-be-lol-game-data/global/default/v1/items.json)
+sowie [ItemData](https://raw.communitydragon.org/16.18/game/items.cdtb.bin.json).
+Fehlt optionale CDragon-Evidenz, bleiben direkte, durch Data Dragon belegte
+Käufe auf Rift/ARAM nutzbar; unbewiesene Arena-/Mayhem-Varianten oder
+Erwerbsarten werden weiterhin nicht als kaufbar freigegeben.
+
+**Vier Versionen bleiben getrennt:** App-/Buildversion, beobachteter Spielpatch,
+Statistik-Quellpatch und Assetversion. Unbekannte Werte bleiben unbekannt;
+16.x und 26.x werden nicht künstlich ineinander umgerechnet. Die Header-Pill
+zeigt „Patch 16.19“ statt der dreiteiligen Data-Dragon-Assetversion; sie
+bezeichnet den geladenen Itempatch, nicht die Frische aller Statistikquellen.
+Das veränderliche DD-Versionmanifest wird mit `no-cache`, sechs Stunden TTL
+und In-flight-Dedup revalidiert; immutable Patch-/Locale-Assets nutzen
+`force-cache`. Item- und Champion/Runen/Spell-Snapshots wechseln jeweils
+atomar mit Locale-/Versionsguard; fehlt beim Kaltstart ein erforderlicher
+neuer Feed, wird höchstens sein direkter Vorgänger versucht. `itemVersion` und
+`metaVersion` bleiben an die jeweils tatsächlich installierten Daten gebunden.
+Offline-Rückfälle sind ausdrücklich `stale`; `Retry-After` und begrenzte
+Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 
 ## Tauri-Commands
 
@@ -181,17 +337,17 @@ Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): 
 | `get_season_ranks` / `get_collection` / `get_collection_asset` | Season-Ränge, Champion-Kollektion und -Assets (LCU) |
 | `sync_match_history` / `get_match_history` / `get_match_details` | lokale Match-Historie synchronisieren/lesen (SQLite) |
 | `get_profile_stats` / `record_rank_snapshot` / `get_rank_history` | Profil-Statistiken, Rang-Snapshots und -Verlauf |
-| `fetch_recommendations(provider, slug, championId, position, tier?)` | normalisierte Empfehlungen (tier: emerald/diamond/master/platinum/all, Default emerald) |
+| `fetch_recommendations(slug, championId, position, tier?, region?, modeVariant?)` | normalisierte Empfehlungen; Quelle automatisch. `modeVariant` ist ein optionaler String oder `null`: unbekannt bleibt `null`, explizite Varianten benötigen passenden Quellbeleg und getrennte Cacheidentität (tier: emerald/diamond/master/platinum/all, Default emerald) |
 | `fetch_synergies(slug, position, tier?)` | Duo-Synergien + Counter (op.gg) |
-| `fetch_champion_trends` | Champion-Trends über Patches und Spiellängen (op.gg) |
+| `fetch_champion_trends` | Modusgeprüfte Champion-Trends: Rift/ARAM OP.GG, Arena Lolalytics-Tagesreihe; Mayhem ausdrücklich nicht verfügbar |
 | `fetch_tier_list` | Tier-Liste je Modus (Rift/ARAM/Arena), Quelle automatisch (op.gg, Mobalytics, Lolalytics) mit Herkunftsangabe |
 | `get_season_ranks(puuid?)` | Saison-Endstände: LCU (aktuell/Vorjahr) + öffentliches Archiv aller früheren Saisons + lokale Snapshots |
 | `fetch_probuilds(slug, championId)` | letzte Profi-Matches (probuildstats) |
 | `fetch_mayhem_augments` / `get_mayhem_tiers` | Mayhem-Hub-Abruf bzw. allgemeine Modus-Tiers (auch Rückfall der Karten-Badges) |
 | `get_augment_selection_snapshot` / `set_augment_overlay_enabled(enabled)` | Aktueller Auswahl-Snapshot fürs Overlay / Spiegel des Schalters „Augmente“; ohne ihn keine Fensteraufnahme |
-| `fetch_champion_augment_tiers(championId, mode, modeVariant?)` | Neuer getrennt gecachter Champion-Basis-Tierabruf für `mayhem`/`arena`; numerische Champion-ID wird im Backend aufgelöst, unbekannte Varianten werden abgewiesen. Liefert veröffentlichte Teilmenge, Quellenfingerabdruck und unbekannten Quellpatch ausdrücklich als `null`; keine Win-/Pick-Raten. |
+| `fetch_champion_augment_tiers(championId, mode, modeVariant)` | Getrennt gecachter Champion-Basis-Tierabruf für `mayhem`/`arena`; numerische Champion-ID wird im Backend aufgelöst. Die Spieler-Variante muss explizit belegt sein: `null` wird abgewiesen, nicht zu `standard` umbenannt. Liefert veröffentlichte Teilmenge, Quellenfingerabdruck und unbekannten Quellpatch ausdrücklich als `null`; keine Win-/Pick-Raten. |
 | `get_draft_intel` | Draft-Analyse aus dem Champ Select |
-| `get_pick_suggestions` | Pick-Advisor: eigener Pool gerankt gegen die Gegner-Picks |
+| `get_pick_suggestions` | Pick-Advisor: eigener eindeutiger Rift-Pool gerankt gegen die Gegner-Picks; `ownWins` nullable, `ownWinRate` bei unvollständigen Ergebnissen nicht gesetzt; `poolSize` zählt kompatible Champions |
 | `riot_backfill` / `get_match_v5_timeline` | optionale Riot-Web-API: Historien-Backfill und Match-v5-Timeline (Gold-Verlaufskurve; ein vorhandener importierter Alt-Key bleibt nutzbar) |
 | `check_update` / `open_release` | Update-Badge gegen GitHub-Releases / Release-Seite öffnen |
 | `storage_initialize` / `storage_set` / `storage_remove` | SQLite-Zustand laden, migrieren und fensterübergreifend speichern |
@@ -234,18 +390,28 @@ read-only:
    liegen unter 1000, Mayhem-IDs darüber; so lösen sich die 120 doppelten Namen
    (z. B. Goliath 41/1041). OCR läuft nur, wenn sich das Namensband geändert und
    beruhigt hat (Reroll, Hover).
-4. **Tier:** Champion-Tierseite des Modus, sonst die allgemeine Modusliste
-   (dann als „Modus-Tier“ gekennzeichnet). Keine Win-/Pickraten, weil die Quelle
-   keine liefert.
+4. **Tier:** belegte Champion-Basisbewertung des Modus, sonst die ausdrücklich
+   allgemeine Modusliste. Teillisten bleiben Teillisten; unbekannte oder
+   mehrdeutige Identität erhält keine S-/D-Vorgabe. Leistungstier und
+   Silber/Gold/Prismatisch sind verschiedene Angaben. Keine Augment-Winrates;
+   Basiswerte sind keine situationsabhängige Upgrade-/Ersetzungsbewertung.
 5. **Anzeige:** `augment-selection`-Snapshot durch `SelectionState` (Generation,
    Revision, 1,2 s Evidenzfrist). Das durchklickbare Overlay setzt je Karte ein
    Badge direkt über die Oberkante. Unerkannte Karten und Prismatic-Item-Runden
    bekommen „–“ bzw. keinen Namen, nie ein geratenes Tier.
 
-Nach Spielende liefert `augment-picks` die tatsächlich gewählten IDs aus dem
-EOG-Block (Mayhem `PLAYER_AUGMENT_1..6`, Arena `augmentPlatformIds`).
+Das alte, separate Overlay-Augmentlistenpanel ist entfernt. Der Schalter
+`mayhemTier_v1` bleibt der Opt-in für den vorhandenen Kartendetektor; gemeinsame
+Kataloge, Moduslisten und Champion-Tierquellen bleiben erhalten. Es gibt keinen
+zweiten Detektor. Badges dürfen nur auf frischer, sitzungsgebundener
+Kartenevidenz stehen; Quelleninformationen gehören außerhalb der Click-through-
+Badges in Details. Das Einklappen der Auswahl beweist noch keinen Pick.
 
-Nachweis an echten 2560×1440-Aufnahmen vom 2026-09-23
+Nach Spielende liefert `augment-picks` tatsächlich gewählte IDs aus dem
+EOG-Block (Mayhem `PLAYER_AUGMENT_1..6`, Arena `augmentPlatformIds`). Diese
+historischen Picks sind keine Evidenz dafür, welche Karten angeboten waren.
+
+Historischer Offline-Nachweis für Build 13 an echten 2560×1440-Aufnahmen vom 2026-09-23
 (`tools/augment-probe/fixtures-2026-09-23.json`): drei Arena-Angebote inklusive
 zweier Rerolls, ein Mayhem-Angebot, eine Prismatic-Runde ohne Namen. Die frühere
 Mayhem-Sammlung (`fixtures.json`) läuft mit demselben Code. Offline-Auswertung

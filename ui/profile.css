@@ -165,7 +165,7 @@
 .teammate-avatar-image { width: 100%; height: 100%; display: block; object-fit: cover; }
 .teammate-avatar-fallback { display: grid; width: 100%; height: 100%; place-items: center; }
 .teammate-copy, .most-played-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.teammate-name, .most-played-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 650; color: var(--text); }
+.teammate-name, .most-played-name { overflow-wrap: anywhere; white-space: normal; font-size: 12px; font-weight: 650; color: var(--text); }
 .teammate-games, .most-played-kda { color: var(--muted); font: 500 10px/1.3 var(--font-mono); }
 .teammate-wr, .most-played-wr { text-align: right; font: 700 12px/1.2 var(--font-mono); }
 .teammate-wr.wr-up, .most-played-wr.wr-up { color: var(--state-success); }
@@ -184,7 +184,8 @@
 .perf-legend-item { display: inline-flex; align-items: center; gap: 5px; }
 .perf-swatch.dmg { width: 16px; height: 8px; border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); }
 .perf-swatch.kda { width: 16px; height: 2px; border-radius: 99px; background: var(--accent2); }
-.perf-grid { display: grid; grid-template-columns: 26px minmax(0, 1fr) 34px; align-items: stretch; }
+.perf-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: stretch; }
+.perf-axes-note { color: var(--muted); font-size: 10px; text-align: center; margin-bottom: 6px; }
 .perf-ax { display: flex; flex-direction: column; justify-content: space-between; font-size: 9px; color: var(--off); font-variant-numeric: tabular-nums; height: 92px; }
 .perf-ax.left { text-align: right; padding-right: 4px; }
 .perf-ax.right { padding-left: 4px; }
@@ -220,14 +221,38 @@
 
 /* ---- Match-Row: Stats (CS/Gold/Dauer) rechts neben die KDA, Build-/Runen-
      Bereich bekommt den Platz-Fokus (OpenDesign-Referenz) ---- */
-.profile-matches .match-row { grid-template-columns: 56px minmax(88px, 0.9fr) minmax(240px, 1.9fr) 104px 96px; min-height: 64px; }
+/* Die Matchspalte ist neben der Sidebar schmaler als das Fenster. Daher
+   zählt ihre echte Breite, auch bei aktivierter Fensterskalierung. */
+.profile-matches { container-type: inline-size; }
+.profile-matches .match-row { grid-template-columns: 56px minmax(0, 0.9fr) minmax(0, 1.9fr) max-content max-content; min-height: 64px; }
+.match-row > * { min-width: 0; }
+.profile-matches .match-champbox { grid-column: 1; }
+.profile-matches .match-meta { grid-column: 2; }
+.profile-matches .match-build { grid-column: 3; }
+.profile-matches .match-stats { grid-column: 4; }
+.profile-matches .match-kdabox { grid-column: 5; }
+.profile-matches .match-queue { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.match-result { font-size: 10px; color: var(--muted); overflow-wrap: anywhere; }
+.match-row.unknown { border-left-color: var(--line); }
+.md-team-head .result.unknown { color: var(--muted); }
+.match-row.expandable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.match-kda, .match-ratio { white-space: nowrap; }
+@container (max-width: 720px) {
+  .profile-matches .match-row { grid-template-columns: 56px minmax(0, 1fr) max-content; gap: 8px 12px; }
+  .profile-matches .match-champbox { grid-column: 1; grid-row: 1; }
+  .profile-matches .match-meta { grid-column: 2; grid-row: 1; }
+  .profile-matches .match-kdabox { grid-column: 3; grid-row: 1; }
+  .profile-matches .match-build { grid-column: 1 / 3; grid-row: 2; }
+  .profile-matches .match-stats { grid-column: 3; grid-row: 2; }
+  .profile-matches .match-detail { grid-template-columns: minmax(0, 1fr); }
+}
 .profile-matches .match-champ { width: 56px; height: 56px; }
 .profile-matches .match-stats { text-align: right; display: flex; flex-direction: column; gap: 1px; align-items: flex-end; }
 .profile-matches .match-build { justify-self: start; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .profile-matches .match-items { justify-content: flex-start; flex-wrap: wrap; max-width: 216px; }
 .profile-matches .match-items .detail-item { width: 30px; height: 30px; }
 .match-entry .match-caret { display: inline-block; margin-top: 2px; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); transition: transform 0.15s ease, color 0.15s ease; }
-.match-entry.open .match-caret { transform: rotate(180deg); color: var(--accent2); }
+.match-entry.open .match-caret { color: var(--accent2); }
 
 /* Runen-Vorschau in der Zeile: Keystone mit Accent-Ring + Name + Minis */
 .match-runes { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 3px 7px; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; }
@@ -244,7 +269,7 @@
 .match-rune-sep { width: 1px; height: 12px; background: var(--line); margin: 0 1px; }
 
 /* ---- Match-Detail v2 (OpenDesign-Endstand f87cb27d): ZWEI Spalten —
-     .md-main (eigenes Runen-Board + Skill-Panel) | .md-side (Teams 5v5 mit
+     .md-main (eigenes Runen-Board + Skill-Panel) | .md-side (Teams/Subteams mit
      Loadout-Minis und kompakter pd-Runen-Leiste je Spieler). Ersetzt die
      konsolidierte 3-Spalten-Schicht aus 36460e4; weiterhin EIN Abschnitt,
      minmax(0,·)-Spuren gegen Überlauf. ---- */
@@ -264,6 +289,8 @@
   cursor: default;
   min-width: 0;
 }
+.match-detail.no-runes { grid-template-columns: minmax(0, 1fr); }
+.match-detail.no-runes .md-main:empty { display: none; }
 .md-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .md-side { min-width: 0; }
 .match-detail .md-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
@@ -277,11 +304,8 @@
    flex + align-content: die Karte streckt sich auf die Höhe der Nachbarspalte
    (match-detail: align-items:stretch), der Inhalt bleibt aber oben stehen
    statt auseinandergezogen zu werden. */
-/* clip statt hidden: hidden macht die Gegenachse zum auto-Scroll-Container —
-   sobald der Inhalt (z. B. das async geladene Gold-Panel) höher wird als die
-   Grid-Spur, entsteht eine Scroll-Region ohne Tastaturzugriff (Axe:
-   scrollable-region-focusable). clip clippt ohne Scroll-Kontext. */
-.md-main { overflow-x: clip; }
+/* Die Pfade wechseln innerhalb der tatsächlichen Spaltenbreite das Raster;
+   keine Rune wird zur Kaschierung eines zu breiten Rasters abgeschnitten. */
 .md-rune-board { --rune: 46px; --rune-gap: calc(var(--rune) * 0.17);
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); justify-content: center; align-items: start;
   column-gap: 20px; row-gap: calc(var(--rune) * 0.16);
@@ -292,7 +316,12 @@
 .md-rune-board > .md-rune-col:last-child { align-items: flex-start; }
 @supports (container-type: inline-size) {
   .md-main { container-type: inline-size; }
-  .md-rune-board { --rune: clamp(44px, 10.6cqw, 84px); }
+  .md-rune-board { --rune: clamp(44px, 8cqw, 56px); }
+}
+@container (max-width: 440px) {
+  .md-rune-board { grid-template-columns: minmax(0, 1fr); }
+  .md-rune-board > .md-rune-col:first-child,
+  .md-rune-board > .md-rune-col:last-child { align-items: center; }
 }
 .md-rune-col { display: flex; flex-direction: column; gap: var(--rune-gap); align-items: center; min-width: 0; }
 .md-rune-rowline { display: flex; align-items: center; justify-content: center; gap: var(--rune-gap); }
@@ -372,18 +401,18 @@
 .md-player-wrap + .md-player-wrap { margin-top: 2px; }
 .md-player { display: flex; align-items: center; gap: 8px; padding: 3px 6px 3px 3px; border-radius: 6px; min-width: 0; flex-wrap: wrap; row-gap: 3px; }
 .md-player.me { background: color-mix(in srgb, var(--accent2) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent2) 35%, var(--line)); }
-.md-player-icon-btn { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; flex: none; line-height: 0; }
-.md-player-icon-btn:focus-visible { outline: 2px solid var(--accent); }
-.md-player-icon-btn img, .md-player .md-champ { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); display: block; }
+.md-player-icon-btn { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 4px; flex: none; line-height: 0; }
+.md-player-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.md-player-icon-btn img, .md-player .md-champ { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; border: 1px solid var(--line); display: block; }
 .md-player-icon-btn[aria-expanded="true"] img { border-color: var(--accent2); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent2) 40%, transparent); }
 .md-player-copy { min-width: 0; display: flex; flex-direction: column; gap: 0; flex: 1 1 90px; }
-.md-player-name { font-size: 10.5px; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.md-player-name-btn { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; font-size: 10.5px; font-weight: 650; color: var(--accent2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.md-player-name { font-size: 10.5px; font-weight: 650; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+.md-player-name-btn { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; font-size: 10.5px; font-weight: 650; color: var(--accent2); white-space: normal; overflow-wrap: anywhere; max-width: 100%; min-width: 0; }
 .md-player-name-btn:hover { color: var(--text); text-decoration: underline; }
 .md-player-name-btn:focus-visible { outline: 2px solid var(--accent); border-radius: 2px; }
 .md-player.me .md-player-name-btn { color: var(--text); }
 .md-player-sub { font-size: 9px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.md-player-loadout { display: flex; align-items: center; gap: 3px; flex: none; }
+.md-player-loadout { display: flex; align-items: center; gap: 3px; flex: 0 1 auto; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .md-player-loadout img { display: block; background: rgba(0, 0, 0, 0.5); object-fit: cover; }
 .md-player-loadout .lo-rune { width: 15px; height: 15px; border-radius: 50%; }
 .md-player-loadout .lo-key { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--gold); }
@@ -391,6 +420,7 @@
 .md-player-loadout .lo-spell { width: 14px; height: 14px; border-radius: 3px; }
 .md-player-loadout .lo-item { width: 16px; height: 16px; border-radius: 3px; border: 1px solid var(--line); }
 .md-player-kda { font: 600 10px/1.2 var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: auto; }
+.md-player-placement { font-size: 9px; color: var(--muted); }
 .md-player-dmg { font: 700 10px/1.2 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; min-width: 36px; }
 
 /* Kompakte pd-Runen-Leiste unter der Zeile (Contract V6). */
@@ -402,7 +432,7 @@
 .md-player-detail .pd-shard { width: 13px; height: 13px; border-radius: 50%; object-fit: cover; background: rgba(0, 0, 0, 0.5); }
 .md-player-detail .pd-sep { width: 1px; height: 14px; background: var(--line); margin: 0 2px; }
 .md-player-detail .pd-item { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; background: var(--bg); border: 1px solid var(--line); }
-.md-player-detail .pd-label { font-size: 9px; color: var(--muted); white-space: nowrap; }
+.pd-missing { font-size: 10px; color: var(--muted); overflow-wrap: anywhere; }
 
 /* ---- Vergangene Ränge: ruhige, kontrastfeste Zeile im Profil-Hero.
    Ein Rang pro Jahr; Queue und Rang stehen zusätzlich im zugänglichen Titel. ---- */
@@ -564,12 +594,7 @@
 
 /* Schmale Fenster: Detail stapelt, Stats/Runen-Text weichen der Breite */
 @media (max-width: 760px) {
-  .profile-matches .match-row { grid-template-columns: 56px minmax(80px, 1fr) minmax(190px, 1.6fr) 88px; }
-  .profile-matches .match-stats { display: none; }
-  /* Ohne Stats-Spalte rutscht die KDA-Box auf Spur 4 — sonst bliebe sie auf
-     der jetzt nicht mehr existierenden fünften stehen. */
-  .profile-matches .match-kdabox { grid-column: 4; }
-  .match-rune-copy { display: none; }
+  .profile-matches .match-stats { display: flex; }
   .match-detail { grid-template-columns: 1fr; }
   .md-rune-board { grid-template-columns: max-content; justify-content: center; row-gap: calc(var(--rune) * 0.3); }
   /* Einspaltig gibt es kein Links/Rechts mehr — beide Pfade mittig. */

@@ -11,10 +11,24 @@
     }];
   }
 
+  // Nur deklarierte Preview-Rollen normalisieren; keine Aussage über echte Partien.
+  function fixtureRole(position) {
+    return ({ TOP: "TOP", JUNGLE: "JUNGLE", MID: "MID", MIDDLE: "MID",
+      ADC: "ADC", BOTTOM: "ADC", SUPPORT: "SUPPORT", UTILITY: "SUPPORT" })[String(position || "").toUpperCase()] || null;
+  }
+
   // allies: Mitspieler wie das Backend sie aus myTeam emittiert
   // ({ championId, name, puuid }); der Lobby-Scout lädt je puuid ein Profil.
   function championSelect(championId, name, position, enemies, allies = []) {
-    const player = { championId, name, position };
+    const mode = ["ARAM", "MAYHEM", "ARENA"].includes(position) ? position : "RIFT";
+    const context = {
+      RIFT: { gameMode: "CLASSIC", queueId: 420, mapId: 11 },
+      ARAM: { gameMode: "ARAM", queueId: 450, mapId: 12 },
+      MAYHEM: { gameMode: "KIWI", queueId: 2400, mapId: 12 },
+      ARENA: { gameMode: "CHERRY", queueId: 1700, mapId: 30 },
+    }[mode];
+    const role = mode === "RIFT" ? fixtureRole(position) : null;
+    const player = { championId, name, mode, ...context, role, position: role };
     return [
       zeptarusIdentity(),
       ["status", { source: "lcu", state: "connected" }],
@@ -27,10 +41,9 @@
         enemyPositions: enemies.map((enemy) => ({
           championId: enemy.championId,
           name: enemy.name,
-          position: enemy.position || "",
+          position: mode === "RIFT" ? fixtureRole(enemy.position) : null,
         })),
         allies,
-        mode: position === "ARAM" ? "ARAM" : position === "ARENA" ? "ARENA" : "CLASSIC"
       }],
     ];
   }
@@ -38,6 +51,10 @@
   function livePayload(championId, champion, gold, items, gameTime) {
     return {
       inGame: true,
+      // Generische Live-Szenarien sind explizite Rift-Fixtures. Andere Modi
+      // überschreiben diese flachen Felder vollständig am Szenario-Aufruf.
+      mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11,
+      role: null, position: null,
       championId,
       champion,
       level: Math.floor(gameTime / 60),
@@ -52,22 +69,22 @@
     };
   }
 
-  // Arena-Kartenauswahl wie im Mitschnitt vom 2026-09-23 (Bravery Arena, 1740),
-  // auf 1920×1080 umgerechnet: drei gemessene Kartenrahmen, zwei erkannte
-  // Augments mit Tier (Champion-Seite bzw. allgemeine Modusliste), eine Karte
-  // ohne Katalogtreffer. Frische 0 ms; der Consumer lässt ihn nach 1,2 s verfallen.
-  function augmentSelectionSnapshot(revision = 3) {
-    const card = (slot, x, key, name, rating) => ({
-      slot, key, rawSourceKey: null, localizedName: name, rarity: null, actionKind: "new",
+  // Reine Preview-Daten, keine Behauptung über echte Angebote oder Bewertungen.
+  // Drei Karten mit Performance-Basislabels; Seltenheit und WR spielen keine Rolle.
+  function augmentSelectionSnapshot(revision = 3, stage = "visible", mode = "arena", generation = 1) {
+    const variant = "standard";
+    const card = (slot, x, key, name, tier, scope = "champion") => ({
+      slot, key, rawSourceKey: null, localizedName: name, rarity: null, actionKind: "unknown",
       currentLevel: null, offeredLevel: null,
-      cardRectPx: { x, y: 180, width: 323, height: 530 },
-      identityConfidence: key ? 1 : 0,
-      rating: rating && { status: "available", label: rating[0], scale: "S-D", provider: "blitz.gg",
-        championId: 103, mode: "arena", sourcePatch: null, scope: rating[1] },
+      cardRectPx: { x, y: 180, width: 323, height: 530 }, identityConfidence: key ? 1 : 0,
+      rating: tier ? { status: "available", label: tier, scale: "S/A/B/C/D", provider: "preview-fixture",
+        championId: scope === "champion" ? 103 : null, mode, modeVariant: variant, sourceVariant: variant,
+        sourcePatch: null, region: null, scope, applicability: "base-only", sourceUrl: null,
+        dataVersion: "preview-augment-fixture-v2", evaluatedAtUnixSeconds: Math.floor(Date.now() / 1000), ttlSeconds: 3600 } : null,
     });
-    return {
-      schemaVersion: 1, generation: 1, revision, matchSessionId: "7992632550:103", offerId: "1:1",
-      offerRevision: 1, ratingRevision: 2, mode: "arena", queueId: 1740, modeVariant: "standard",
+    const snapshot = {
+      schemaVersion: 1, generation, revision, matchSessionId: (mode === "arena" ? 900021 : 900022) + ":103", offerId: generation + ":1",
+      offerRevision: 1, ratingRevision: 2, mode, queueId: mode === "arena" ? 1700 : 2400, modeVariant: variant,
       championId: 103, championName: "Ahri", gamePatch: null, phase: "pending_visible",
       dialogVisibility: "visible", observationSequence: revision, freshnessAgeMs: 0,
       visibilityAgeMs: 0, identityAgeMs: 0, evidenceTtlMs: 1200, gameForeground: true,
@@ -76,21 +93,58 @@
         gameClientRectPx: { x: 0, y: 0, width: 1920, height: 1080 },
         coordinateSpace: "capture_px", scaleMilli: 1000 },
       choices: [
-        card(0, 444, "41", "Goliath", ["S", "champion"]),
-        card(1, 797, "52", "Lightning Strikes", ["B", "base-only"]),
-        card(2, 1154, "", "–", null),
+        card(0, 444, "preview-first", "Preview first augment", "S"),
+        card(1, 797, "preview-second", "Preview second augment", "B", "mode"),
+        card(2, 1154, "preview-third", "Preview third augment", "A"),
       ],
       uncertaintyReason: null,
     };
+    if (stage === "unknown") {
+      snapshot.choices[2] = card(2, 1154, "", "–", null);
+      snapshot.offerRevision = 2;
+    }
+    if (["reroll", "hidden", "reopened"].includes(stage)) {
+      snapshot.choices[0] = card(0, 444, "preview-rerolled", "Preview rerolled augment", stage === "reopened" ? "C" : null);
+      snapshot.offerRevision = 3;
+      snapshot.ratingRevision = stage === "reopened" ? 4 : 3;
+    }
+    if (stage === "hidden") {
+      snapshot.phase = "pending_hidden";
+      snapshot.dialogVisibility = "unknown";
+      snapshot.geometry = null;
+      snapshot.choices.forEach(choice => { choice.cardRectPx = null; });
+      snapshot.freshnessAgeMs = snapshot.visibilityAgeMs = snapshot.identityAgeMs = 5000;
+      snapshot.uncertaintyReason = "cards_not_visible";
+    }
+    if (stage === "resolved") {
+      snapshot.phase = "resolved"; snapshot.dialogVisibility = "unknown";
+      snapshot.choices = []; snapshot.geometry = null; snapshot.offerId = null;
+      snapshot.uncertaintyReason = "preview_confirmed_pick";
+    }
+    if (stage === "late" || stage === "upgrade") {
+      snapshot.offerId = generation + ":6";
+      snapshot.offerRevision = 6;
+      if (stage === "upgrade") {
+        Object.assign(snapshot.choices[0], { actionKind: "upgrade", currentLevel: 1, offeredLevel: 2 });
+      }
+    }
+    if (stage === "alt-tab") snapshot.gameForeground = false;
+    return snapshot;
   }
 
-  // Live-Payload für ARAM-Mayhem (Phase 3): gameMode ARAM lässt die
-  // Live-Mayhem-Card erscheinen; der eigene Champion (Ahri) treibt die
-  // champion-spezifische Tier-Sektion (fetch_mayhem_augments).
+  // Einzelne Lebenszyklusereignisse im bestehenden Szenario abspielen:
+  // previewRuntime.emit(...fixtures.augmentSelectionEvents().hidden).
+  // Keine laufende Animation: Screenshots/Tests steuern Reihenfolge und Uhr selbst.
+  function augmentSelectionEvents(mode = "arena") {
+    return Object.fromEntries(["visible", "unknown", "reroll", "hidden", "reopened", "resolved", "late", "upgrade", "alt-tab"]
+      .map((stage, index) => [stage, ["augment-selection", augmentSelectionSnapshot(index + 3, stage, mode)]]));
+  }
+
+  // Mayhem ist KIWI/2400, niemals normales ARAM; kein Rift-Rollen-/Runenrest.
   function liveMayhemPayload() {
     return {
       ...livePayload(103, "Ahri", 900, [], 360),
-      gameMode: "ARAM",
+      gameId: 900022, gameMode: "KIWI", mode: "MAYHEM", queueId: 2400, mapId: 12, role: null, runes: [],
     };
   }
 
@@ -165,7 +219,7 @@
   // championId/name/position/enemies/enemyPositions/allies) bleiben parallel
   // erhalten — alte Renderer laufen unverändert weiter.
   function draftActivePayload() {
-    const roles = ["top", "jungle", "middle", "bottom", "utility"];
+    const roles = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
     const ally = (cellId, over = {}) => ({
       cellId,
       slot: cellId,
@@ -192,19 +246,19 @@
       ...over,
     });
     const myTeam = [
-      ally(0, { championId: 86, spell1Id: 4, spell2Id: 14, selectedPosition: "top", name: "TopLaner", puuid: "preview-ally-garen" }),
-      ally(1, { championId: 64, spell1Id: 4, spell2Id: 11, selectedPosition: "jungle", name: "JungleMain", puuid: "preview-ally-leesin" }),
+      ally(0, { championId: 86, spell1Id: 4, spell2Id: 14, selectedPosition: "TOP", name: "TopLaner", puuid: "preview-ally-garen" }),
+      ally(1, { championId: 64, spell1Id: 4, spell2Id: 11, selectedPosition: "JUNGLE", name: "JungleMain", puuid: "preview-ally-leesin" }),
       ally(2, {
         puuid: "preview-own-puuid", championId: 103, championPickIntent: 84, championIdHovered: 84,
-        spell1Id: 4, spell2Id: 12, selectedPosition: "middle", name: "Zeptarus", isLocal: true,
+        spell1Id: 4, spell2Id: 12, selectedPosition: "MID", name: "Zeptarus", isLocal: true,
       }),
-      ally(3, { championId: 222, spell1Id: 4, spell2Id: 7, selectedPosition: "bottom", name: "AdcPlayer" }),
-      ally(4, { selectedPosition: "utility", name: "SupMain" }),
+      ally(3, { championId: 222, spell1Id: 4, spell2Id: 7, selectedPosition: "ADC", name: "AdcPlayer" }),
+      ally(4, { selectedPosition: "SUPPORT", name: "SupMain" }),
     ];
     const theirTeam = [
-      enemy(5, { championId: 157, selectedPosition: "top", name: "YasuoOpp" }),
+      enemy(5, { championId: 157, selectedPosition: "TOP", name: "YasuoOpp" }),
       enemy(6, { name: "EnemyJungle" }),
-      enemy(7, { championId: 238, selectedPosition: "middle", name: "ZedMain" }),
+      enemy(7, { championId: 238, selectedPosition: "MID", name: "ZedMain" }),
       enemy(8, { name: "EnemyBot" }),
       enemy(9, { name: "EnemySup" }),
     ];
@@ -213,14 +267,14 @@
       active: true,
       myTeamCell: 2,
       benchEnabled: false,
-      mode: "",
+      mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, role: "MID",
       timer: { phase: "BAN_PICK", isFinished: false, adjustedTimeLeftInPhase: 22000, timeInPhase: 5000 },
       // Legacy-Kontext parallel (Contract: LifecycleBackend hält sie bei)
       championId: 103,
       name: "Ahri",
-      position: "middle",
+      position: "MID",
       enemies: [{ championId: 238, name: "Zed" }],
-      enemyPositions: [{ championId: 238, name: "Zed", position: "middle" }],
+      enemyPositions: [{ championId: 238, name: "Zed", position: "MID" }],
       allies: [
         { championId: 86, name: "Garen", puuid: "preview-ally-garen" },
         { championId: 64, name: "Lee Sin", puuid: "preview-ally-leesin" },
@@ -246,7 +300,7 @@
   // Draft-Session ganz am Anfang: noch nichts gepickt, keine Bans, Timer in
   // der BAN-Phase. Gegner-Namen bleiben null (bekannt erst mit Pick/LCU-Daten).
   function draftEmptyPayload() {
-    const roles = ["top", "jungle", "middle", "bottom", "utility"];
+    const roles = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
     const cell = (cellId, name) => ({
       cellId,
       slot: cellId % 5,
@@ -258,18 +312,18 @@
       assignedPosition: roles[cellId % 5],
       selectedPosition: null,
       name,
-      isLocal: cellId === 0,
+      isLocal: cellId === 2,
     });
     return {
       seq: 8,
       active: true,
-      myTeamCell: 0,
+      myTeamCell: 2,
       benchEnabled: false,
-      mode: "",
+      mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, role: "MID",
       timer: { phase: "PLANNING", isFinished: false, adjustedTimeLeftInPhase: 15000, timeInPhase: 0 },
       championId: 0,
       name: null,
-      position: "middle",
+      position: "MID",
       enemies: [],
       enemyPositions: [],
       allies: [],
@@ -493,10 +547,11 @@
     "ingame-aram-mayhem": [
       zeptarusIdentity(),
       ["live", liveMayhemPayload()],
+      ["augment-selection", augmentSelectionSnapshot(3, "visible", "mayhem")],
     ],
     "ingame-augment-choice": [
       zeptarusIdentity(),
-      ["live", { ...livePayload(103, "Ahri", 900, [], 360), gameMode: "CHERRY" }],
+      ["live", { ...livePayload(103, "Ahri", 900, [], 360), gameId: 900021, gameMode: "CHERRY", mode: "ARENA", queueId: 1700, mapId: 30, role: null, runes: [] }],
       ["augment-selection", augmentSelectionSnapshot()],
     ],
     // Design-Handoff 2026-09-04, Referenz 01: In-Game (Rift) mit Jinx — der
@@ -508,7 +563,7 @@
         { championId: 117, name: "Lulu", position: "utility" },
       ]),
       ["gameflow", { phase: "InProgress" }],
-      ["live", { ...livePayload(222, "Jinx", 1650, [3032, 3006], 1380), gameMode: "CLASSIC", summonerSpells: [4, 7] }],
+      ["live", { ...livePayload(222, "Jinx", 1650, [3032, 3006], 1380), gameMode: "CLASSIC", role: "ADC", position: "ADC", summonerSpells: [4, 7] }],
     ],
     // Phase 5: Erststart — leerer onboarded_v1-Key lässt das Onboarding-
     // Overlay erscheinen (alle anderen Szenarien seeden ihn als „gesehen").
@@ -601,35 +656,96 @@
   // Schnitte pro Spiel, csPerMin/damagePerMin als Raten, recentByQueue je
   // Queue die letzten 8 Partien).
   function profileStatsFixture() {
+    // Dieselbe belegte Vorschaupopulation wie Profil/Matchliste: acht Spiele.
+    // Keine frei erfundenen Aggregate mit einer anderen Fenstergröße.
+    const matches = ownProfileFixture().matches;
+    const grouped = new Map();
+    const queues = new Map();
+    const recentByQueue = {};
+    const excludedQueues = new Set([1700, 1710, 1740, 2400, 3270]);
+    const excludedModes = new Set(["KIWI", "MAYHEM", "ARAM_MAYHEM", "CHERRY", "ARENA"]);
+    const measured = (value) => Number.isFinite(value) && value >= 0;
+    for (const m of matches) {
+      // Wie champion_performance: Queue-unabhängige Champions, aber keine
+      // Arena/Mayhem-Partien. Andere Profilkarten behalten sämtliche Queues.
+      if (m.championId != null && !excludedQueues.has(m.queueId)
+        && !excludedModes.has(String(m.gameMode || "").trim().toUpperCase())) {
+        const row = grouped.get(m.championId) || {
+          championId: m.championId, games: 0, wins: 0, resultGames: 0,
+          kdaGames: 0, kills: 0, deaths: 0, assists: 0,
+          csGames: 0, cs: 0, csSeconds: 0,
+          damageGames: 0, damage: 0, damageSeconds: 0,
+          goldGames: 0, gold: 0, goldSeconds: 0,
+        };
+        row.games++;
+        if (typeof m.win === "boolean") {
+          row.resultGames++;
+          row.wins += Number(m.win);
+        }
+        if (measured(m.kills) && measured(m.deaths) && measured(m.assists)) {
+          row.kdaGames++;
+          row.kills += m.kills;
+          row.deaths += m.deaths;
+          row.assists += m.assists;
+        }
+        // Minutenwerte haben eigene Stichproben und Dauern: ein fehlender
+        // Messwert darf nicht als Null den gemeinsamen Nenner vergrößern.
+        if (Number.isFinite(m.durationSec) && m.durationSec >= 60 && m.durationSec <= 10_800) {
+          for (const [field, value] of [["cs", m.cs], ["damage", m.damageDealt], ["gold", m.gold]]) {
+            if (!measured(value)) continue;
+            row[field + "Games"]++;
+            row[field] += value;
+            row[field + "Seconds"] += m.durationSec;
+          }
+        }
+        grouped.set(m.championId, row);
+      }
+      const queue = queues.get(m.queueId) || { queueId: m.queueId, gameMode: m.gameMode, games: 0, wins: 0, resultGames: 0 };
+      queue.games++;
+      queue.resultGames++;
+      queue.wins += Number(m.win === true);
+      queues.set(m.queueId, queue);
+      (recentByQueue[m.queueId] ||= []).push({ championId: m.championId, win: m.win });
+    }
+    const round = (n) => Math.round(n * 100) / 100;
+    const championPerformance = [...grouped.values()]
+      .sort((a, b) => b.games - a.games || a.championId - b.championId)
+      .map((row) => {
+        const result = {
+          championId: row.championId, games: row.games,
+          wins: row.resultGames === row.games ? row.wins : null, resultGames: row.resultGames,
+          kdaGames: row.kdaGames, csGames: row.csGames, damageGames: row.damageGames, goldGames: row.goldGames,
+        };
+        if (row.kdaGames > 0) {
+          result.kills = round(row.kills / row.kdaGames);
+          result.deaths = round(row.deaths / row.kdaGames);
+          result.assists = round(row.assists / row.kdaGames);
+          result.kda = round((row.kills + row.assists) / Math.max(1, row.deaths));
+        }
+        for (const field of ["cs", "damage", "gold"]) {
+          if (row[field + "Games"] > 0) result[field + "PerMin"] = round(row[field] * 60 / row[field + "Seconds"]);
+        }
+        return result;
+      });
+    // Deterministische gemeinsame Teilmengen desselben Fensters. Die Siege
+    // stammen aus dem Profilspieler-Ergebnis dieser Spiele, nicht einer zweiten Bilanz.
+    const teammate = (name, tagLine, profileIconId, puuid, indexes) => {
+      const shared = indexes.map((index) => matches[index]);
+      return { name, tagLine, profileIconId, puuid,
+        games: shared.length, wins: shared.filter((m) => m.win === true).length,
+        resultGames: shared.length, lastPlayedAt: Math.max(...shared.map((m) => m.createdAt)),
+      };
+    };
     return {
-      championPerformance: [
-        { championId: 222, games: 14, wins: 9, kills: 7.2, deaths: 4.1, assists: 6.8, csPerMin: 8.1, damagePerMin: 612.4, goldPerMin: 402.5 },
-        { championId: 15, games: 11, wins: 6, kills: 6.4, deaths: 4.9, assists: 7.3, csPerMin: 7.5, damagePerMin: 541.2, goldPerMin: 371.8 },
-        { championId: 51, games: 8, wins: 5, kills: 8.0, deaths: 3.6, assists: 5.9, csPerMin: 8.6, damagePerMin: 688.0, goldPerMin: 431.1 },
-        { championId: 40, games: 5, wins: 4, kills: 2.1, deaths: 3.2, assists: 11.4, csPerMin: 1.2, damagePerMin: 98.7, goldPerMin: 254.0 },
-        { championId: 55, games: 3, wins: 1, kills: 5.3, deaths: 5.7, assists: 6.0, csPerMin: 7.0, damagePerMin: 476.5 },
-      ],
+      championPerformance,
+      teammateWindow: { limit: 100, games: matches.length },
       recentlyPlayedWith: [
-        { name: "Nebula", tagLine: "EUW", profileIconId: 29, games: 8, wins: 5, puuid: "preview-nebula" },
-        { name: "MewTwo", tagLine: "EUW", profileIconId: 10, games: 6, wins: 3, puuid: "preview-mewtwo" },
-        { name: "KassadinMain", tagLine: "EUNE", profileIconId: 7, games: 4, wins: 2, puuid: "preview-kassadinmain" },
+        teammate("Nebula", "EUW", 29, "preview-nebula", [0, 1, 2, 3, 4, 5, 6, 7]),
+        teammate("MewTwo", "EUW", 10, "preview-mewtwo", [0, 1, 3, 4, 6, 7]),
+        teammate("KassadinMain", "EUNE", 7, "preview-kassadinmain", [0, 1, 2, 3]),
       ],
-      queueRecords: [
-        { queueId: 420, gameMode: "CLASSIC", games: 38, wins: 22 },
-        { queueId: 450, gameMode: "ARAM", games: 12, wins: 7 },
-      ],
-      recentByQueue: {
-        "450": [
-          { championId: 222, win: true },
-          { championId: 15, win: false },
-          { championId: 51, win: true },
-          { championId: 40, win: true },
-          { championId: 157, win: false },
-          { championId: 103, win: true },
-          { championId: 222, win: false },
-          { championId: 15, win: true },
-        ],
-      },
+      queueRecords: [...queues.values()].sort((a, b) => b.games - a.games || a.queueId - b.queueId),
+      recentByQueue,
     };
   }
 
@@ -905,6 +1021,7 @@
     tierListTop20: Object.freeze(tierListTop20Fixture()),
     // Frischer Arena-Auswahl-Snapshot für Overlay-Tests (previewRuntime.emit).
     augmentSelectionSnapshot,
+    augmentSelectionEvents,
     // AppStorage-Seeds je Szenario (mock-bootstrap spielt sie vor dem Boot ein).
     storageSeeds: Object.freeze({ "saved-profile": Object.freeze(savedProfileStorageFixture()) }),
     seeds: Object.freeze({

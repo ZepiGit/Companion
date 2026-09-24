@@ -181,11 +181,25 @@ const MIGRATIONS: &[&str] = &[
         ON match_timelines_v5 (cached_at DESC);
 "#,
     // v8 — zuletzt vom lokalen LCU-Matchdetail beobachtetes Beschwoerer-Icon
-    // je Teilnehmer. Match-V5 liefert dieses Feld nicht; solche Zeilen bleiben
-    // NULL. Bestehende Historie wird nicht erfunden, sondern beim naechsten
+    // je Teilnehmer. Fehlt das Feld in einer Quelle, bleibt es NULL.
+    // Bestehende Historie wird nicht erfunden, sondern beim naechsten
     // lokalen Detail-Sync schrittweise angereichert.
     r#"
     ALTER TABLE match_participants ADD COLUMN profile_icon_id INTEGER;
+"#,
+    // v9 — Arena-Duos und Ergebnis bleiben getrennt von den 5v5-Team-IDs.
+    // Alte Zeilen bleiben unbekannt; keine abgeleiteten Teams erfinden.
+    r#"
+    ALTER TABLE match_participants ADD COLUMN subteam_id INTEGER;
+    ALTER TABLE match_participants ADD COLUMN placement INTEGER;
+"#,
+    // v10 — belegte Runen und eigene Arena-Identität offline erhalten.
+    r#"
+    ALTER TABLE matches ADD COLUMN participant_id INTEGER;
+    ALTER TABLE matches ADD COLUMN subteam_id INTEGER;
+    ALTER TABLE matches ADD COLUMN placement INTEGER;
+    ALTER TABLE matches ADD COLUMN runes_json TEXT;
+    ALTER TABLE match_participants ADD COLUMN runes_json TEXT;
 "#,
 ];
 

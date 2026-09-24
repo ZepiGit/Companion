@@ -91,7 +91,7 @@ pub fn picks_from_eog(body: &Value) -> Option<AugmentPicks> {
                         .get("championId")
                         .and_then(Value::as_i64)
                         .unwrap_or(0),
-                    local: false,
+                    local: player.get("isLocalPlayer") == Some(&Value::Bool(true)),
                     ids,
                 })
             })
@@ -233,6 +233,23 @@ mod tests {
         assert_eq!(picks.mode, "arena");
         assert_eq!(picks.players[0].ids, vec![52, 171, 41]);
         assert_eq!(picks.players[1].ids, vec![388, 193]);
+    }
+
+    #[test]
+    fn arena_local_identity_requires_explicit_evidence() {
+        let mut body = json!({"gameId":42,"statsBlock":{"players":[
+            {"championId":131,"augmentPlatformIds":[41]},
+            {"championId":131,"augmentPlatformIds":[52],"isLocalPlayer":true}
+        ]}});
+        let picks = picks_from_eog(&body).unwrap();
+        assert!(!picks.players[0].local);
+        assert!(picks.players[1].local);
+        body["statsBlock"]["players"][1]["isLocalPlayer"] = Value::Null;
+        assert!(picks_from_eog(&body)
+            .unwrap()
+            .players
+            .iter()
+            .all(|player| !player.local));
     }
 
     #[test]

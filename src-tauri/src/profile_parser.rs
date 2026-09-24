@@ -18,16 +18,13 @@ pub(crate) fn parse_match_history(mh: &Value, puuid: &str, champion_id: i64) -> 
     let Some(games) = mh["games"]["games"].as_array() else {
         return Value::Null;
     };
-    let (mut recent_w, mut recent_n) = (0i64, 0i64);
-    let (mut cw, mut cl, mut cg) = (0i64, 0i64, 0i64);
+    let (mut recent_w, mut recent_n, mut recent_known) = (0i64, 0i64, 0i64);
+    let (mut cw, mut cl, mut cg, mut ckda) = (0i64, 0i64, 0i64, 0i64);
     let (mut ck, mut cd, mut ca) = (0i64, 0i64, 0i64);
-    // Explizit nach gameCreation absteigend sortieren statt sich auf die
-    // LCU-Reihenfolge zu verlassen — "letzte 10" (i < 10) wäre sonst bei
-    // aufsteigend gelieferten Listen die ÄLTESTEN 10.
     let mut ordered: Vec<&Value> = games.iter().collect();
-    ordered.sort_by_key(|g| -g["gameCreation"].as_i64().unwrap_or(0));
-    for (i, game) in ordered.into_iter().enumerate() {
-        // Teilnehmer-ID des Spielers über participantIdentities auflösen
+    ordered.sort_by_key(|g| std::cmp::Reverse(g["gameCreation"].as_i64().unwrap_or(0)));
+    let mut seen = std::collections::HashSet::new();
+    for game in ordered {
         let pid = game["participantIdentities"]
             .as_array()
             .and_then(|ids| {
@@ -35,44 +32,71 @@ pub(crate) fn parse_match_history(mh: &Value, puuid: &str, champion_id: i64) -> 
                     .find(|pi| pi["player"]["puuid"].as_str() == Some(puuid))
             })
             .and_then(|pi| pi["participantId"].as_i64());
+        let Some(pid) = pid else {
+            continue;
+        };
         let Some(part) = game["participants"]
             .as_array()
-            .and_then(|ps| ps.iter().find(|p| p["participantId"].as_i64() == pid))
+            .and_then(|ps| ps.iter().find(|p| p["participantId"].as_i64() == Some(pid)))
         else {
             continue;
         };
+        if let Some(id) = game["gameId"].as_i64() {
+            if !seen.insert(id) {
+                continue;
+            }
+        }
         let stats = &part["stats"];
-        let win = stats["win"].as_bool().unwrap_or(false);
-        if i < 10 {
+        let win = stats["win"].as_bool();
+        if recent_n < 10 {
             recent_n += 1;
-            recent_w += win as i64;
+            if let Some(win) = win {
+                recent_known += 1;
+                recent_w += i64::from(win);
+            }
         }
         if part["championId"].as_i64() == Some(champion_id) {
             cg += 1;
-            if win {
-                cw += 1;
-            } else {
-                cl += 1;
+            if let Some(win) = win {
+                if win {
+                    cw += 1;
+                } else {
+                    cl += 1;
+                }
             }
-            ck += stats["kills"].as_i64().unwrap_or(0);
-            cd += stats["deaths"].as_i64().unwrap_or(0);
-            ca += stats["assists"].as_i64().unwrap_or(0);
+            if let (Some(k), Some(d), Some(a)) = (
+                stats["kills"].as_i64(),
+                stats["deaths"].as_i64(),
+                stats["assists"].as_i64(),
+            ) {
+                if k >= 0 && d >= 0 && a >= 0 {
+                    ckda += 1;
+                    ck += k;
+                    cd += d;
+                    ca += a;
+                }
+            }
         }
     }
     let mut out = json!({});
     if recent_n > 0 {
-        out["recentWinRate"] = json!(recent_w as f64 / recent_n as f64);
         out["recentGames"] = json!(recent_n);
+        out["recentResultGames"] = json!(recent_known);
+        if recent_known == recent_n {
+            out["recentWinRate"] = json!(recent_w as f64 / recent_n as f64);
+        }
     }
     if cg > 0 {
-        out["champWins"] = json!(cw);
-        out["champLosses"] = json!(cl);
         out["champGames"] = json!(cg);
-        out["champKda"] = json!({
-            "k": ck as f64 / cg as f64,
-            "d": cd as f64 / cg as f64,
-            "a": ca as f64 / cg as f64,
-        });
+        out["champResultGames"] = json!(cw + cl);
+        if cw + cl == cg {
+            out["champWins"] = json!(cw);
+            out["champLosses"] = json!(cl);
+        }
+        out["champKdaGames"] = json!(ckda);
+        if ckda > 0 {
+            out["champKda"] = json!({ "k": ck as f64 / ckda as f64, "d": cd as f64 / ckda as f64, "a": ca as f64 / ckda as f64 });
+        }
     }
     out
 }
@@ -139,6 +163,49 @@ pub(crate) fn ranked_queue(q: &Value) -> Option<Value> {
 /// im Vertrag: [offense, flex, defense], identisch zur Empfehlungs-Spalte.
 /// Fehlt alles, kommt `None` (Feld ganz weg — Degradationsregel).
 pub(crate) fn parse_participant_runes(p: &Value) -> Option<Value> {
+    // Match-V5 benennt die beiden Bäume; eine unvollständige Primärseite
+    // darf deshalb niemals Sekundär-Runen in primäre Slots verschieben.
+    if let Some(styles) = p["perks"]["styles"]
+        .as_array()
+        .filter(|styles| !styles.is_empty())
+    {
+        let mut runes = serde_json::Map::new();
+        for (description, field, style_field) in [
+            ("primaryStyle", "primary", "primaryStyle"),
+            ("subStyle", "secondary", "secondaryStyle"),
+        ] {
+            if let Some(style) = styles
+                .iter()
+                .find(|s| s["description"].as_str() == Some(description))
+            {
+                let ids: Vec<i64> = style["selections"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|s| s["perk"].as_i64().filter(|id| *id > 0))
+                    .collect();
+                if field == "primary" {
+                    if let Some(id) = ids.first() {
+                        runes.insert("keystone".into(), json!(id));
+                    }
+                }
+                if !ids.is_empty() {
+                    runes.insert(field.into(), json!(ids));
+                }
+                if let Some(id) = style["style"].as_i64().filter(|id| *id > 0) {
+                    runes.insert(style_field.into(), json!(id));
+                }
+            }
+        }
+        let shards: Vec<i64> = ["offense", "flex", "defense"]
+            .into_iter()
+            .filter_map(|key| p["perks"]["statPerks"][key].as_i64().filter(|id| *id > 0))
+            .collect();
+        if !shards.is_empty() {
+            runes.insert("shards".into(), json!(shards));
+        }
+        return (!runes.is_empty()).then_some(Value::Object(runes));
+    }
     // Form A (modern): geschlossene perks-Struktur am Teilnehmer.
     let modern_ids: Vec<i64> = p["perks"]["perkIds"]
         .as_array()
@@ -165,14 +232,17 @@ pub(crate) fn parse_participant_runes(p: &Value) -> Option<Value> {
         let (runes, inline_shards): (Vec<i64>, Vec<i64>) = modern_ids
             .into_iter()
             .partition(|&v| !(5000..6000).contains(&v));
-        let mut shards = inline_shards;
-        for key in ["offense", "flex", "defense"] {
-            if let Some(v) = perks["statPerks"][key].as_i64().filter(|&v| v > 0) {
-                if !shards.contains(&v) {
-                    shards.push(v);
-                }
-            }
-        }
+        let named_shards: Vec<i64> = ["offense", "flex", "defense"]
+            .into_iter()
+            .filter_map(|key| perks["statPerks"][key].as_i64().filter(|id| *id > 0))
+            .collect();
+        // Derselbe Shard in zwei Slots ist zulässig; nur die doppelte Quelle
+        // (inline + benannt), nicht die Werte innerhalb einer Seite deduplizieren.
+        let shards = if named_shards.is_empty() {
+            inline_shards
+        } else {
+            named_shards
+        };
         (
             runes,
             shards,
@@ -249,15 +319,16 @@ pub(crate) fn parse_participant_runes(p: &Value) -> Option<Value> {
 /// games" wie im OpenDesign-Referenzlayout). Der eigene Teilnehmer wird wie dort
 /// über participantIdentities→participantId aufgelöst; findet er sich nicht, fällt
 /// das Spiel weg. Degradationsregel: fehlt ein Feld, wird es weggelassen; cs
-/// wird aus den vorhandenen Minion-Feldern berechnet (je unwrap_or(0)).
+/// wird nur aus zwei belegten Minion-Feldern berechnet.
 pub(crate) fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
     let Some(games) = mh["games"]["games"].as_array() else {
         return Vec::new();
     };
     let mut ordered: Vec<&Value> = games.iter().collect();
-    ordered.sort_by_key(|g| -g["gameCreation"].as_i64().unwrap_or(0));
+    ordered.sort_by_key(|g| std::cmp::Reverse(g["gameCreation"].as_i64().unwrap_or(0)));
     let mut out = Vec::new();
-    for game in ordered.into_iter().take(50) {
+    let mut seen = std::collections::HashSet::new();
+    for game in ordered {
         let pid = game["participantIdentities"]
             .as_array()
             .and_then(|ids| {
@@ -265,14 +336,73 @@ pub(crate) fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
                     .find(|pi| pi["player"]["puuid"].as_str() == Some(puuid))
             })
             .and_then(|pi| pi["participantId"].as_i64());
+        let Some(pid) = pid else {
+            continue;
+        };
         let Some(part) = game["participants"]
             .as_array()
-            .and_then(|ps| ps.iter().find(|p| p["participantId"].as_i64() == pid))
+            .and_then(|ps| ps.iter().find(|p| p["participantId"].as_i64() == Some(pid)))
         else {
             continue;
         };
         let stats = &part["stats"];
         let mut e = serde_json::Map::new();
+        if let Some(id) = game["gameId"].as_i64() {
+            if !seen.insert(id) {
+                continue;
+            }
+        }
+        e.insert("puuid".into(), json!(puuid));
+        e.insert("participantId".into(), json!(pid));
+        for (key, value) in [
+            (
+                "subteamId",
+                part["playerSubteamId"]
+                    .as_i64()
+                    .or_else(|| stats["playerSubteamId"].as_i64()),
+            ),
+            (
+                "placement",
+                part["placement"]
+                    .as_i64()
+                    .or_else(|| stats["subteamPlacement"].as_i64())
+                    .or_else(|| stats["placement"].as_i64()),
+            ),
+            ("level", stats["champLevel"].as_i64()),
+            ("damageDealt", stats["totalDamageDealtToChampions"].as_i64()),
+        ] {
+            if let Some(value) = value {
+                e.insert(key.into(), json!(value));
+            }
+        }
+        let lane = part["timeline"]["lane"].as_str().unwrap_or("");
+        let role = part["timeline"]["role"].as_str().unwrap_or("");
+        let position = if role == "DUO_SUPPORT" {
+            Some("SUPPORT")
+        } else {
+            crate::game_context::role(lane).or_else(|| crate::game_context::role(role))
+        };
+        let context = crate::game_context::normalize(&json!({
+            "queueId": game["queueId"], "gameMode": game["gameMode"], "position": position,
+        }));
+        if let Some(role) = context["role"].as_str() {
+            e.insert("position".into(), json!(role));
+        }
+        e.insert(
+            "items".into(),
+            json!((0..=6)
+                .filter_map(|i| stats[format!("item{i}")].as_i64())
+                .filter(|id| *id > 0)
+                .collect::<Vec<_>>()),
+        );
+        e.insert(
+            "spells".into(),
+            json!([part["spell1Id"].as_i64(), part["spell2Id"].as_i64()]
+                .into_iter()
+                .flatten()
+                .filter(|id| *id > 0)
+                .collect::<Vec<_>>()),
+        );
         // gameId für die aufklappbare Detailansicht (get_match_detail); fehlt er,
         // bleibt er weg — die Zeile ist dann eben nicht aufklappbar.
         if let Some(id) = game["gameId"].as_i64() {
@@ -299,9 +429,14 @@ pub(crate) fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
         if let Some(a) = stats["assists"].as_i64() {
             e.insert("assists".into(), json!(a));
         }
-        let cs = stats["totalMinionsKilled"].as_i64().unwrap_or(0)
-            + stats["neutralMinionsKilled"].as_i64().unwrap_or(0);
-        e.insert("cs".into(), json!(cs));
+        if let Some(cs) = stats["totalMinionsKilled"]
+            .as_i64()
+            .zip(stats["neutralMinionsKilled"].as_i64())
+            .filter(|(lane, neutral)| *lane >= 0 && *neutral >= 0)
+            .map(|(lane, neutral)| lane + neutral)
+        {
+            e.insert("cs".into(), json!(cs));
+        }
         if let Some(g) = stats["goldEarned"].as_i64() {
             e.insert("gold".into(), json!(g));
         }
@@ -317,6 +452,9 @@ pub(crate) fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
             e.insert("runes".into(), runes);
         }
         out.push(Value::Object(e));
+        if out.len() == 50 {
+            break;
+        }
     }
     out
 }
@@ -358,6 +496,21 @@ pub(crate) fn parse_match_detail(game: &Value) -> Value {
                 if let Some(t) = p["teamId"].as_i64() {
                     e.insert("teamId".into(), json!(t));
                 }
+                if let Some(id) = p["playerSubteamId"]
+                    .as_i64()
+                    .or_else(|| stats["playerSubteamId"].as_i64())
+                    .filter(|id| *id > 0)
+                {
+                    e.insert("subteamId".into(), json!(id));
+                }
+                if let Some(rank) = p["placement"]
+                    .as_i64()
+                    .or_else(|| stats["subteamPlacement"].as_i64())
+                    .or_else(|| stats["placement"].as_i64())
+                    .filter(|rank| *rank > 0)
+                {
+                    e.insert("placement".into(), json!(rank));
+                }
                 if let Some(c) = p["championId"].as_i64() {
                     e.insert("championId".into(), json!(c));
                 }
@@ -373,6 +526,7 @@ pub(crate) fn parse_match_detail(game: &Value) -> Value {
                         let t = player["tagLine"].as_str().filter(|s| !s.is_empty());
                         let name = match (g, t) {
                             (Some(g), Some(t)) => Some(format!("{g} #{t}")),
+                            (Some(g), None) => Some(g.to_string()),
                             _ => player["summonerName"]
                                 .as_str()
                                 .filter(|s| !s.is_empty())
@@ -400,11 +554,14 @@ pub(crate) fn parse_match_detail(game: &Value) -> Value {
                 if let Some(a) = stats["assists"].as_i64() {
                     e.insert("assists".into(), json!(a));
                 }
-                // cs wie in parse_profile_matches aus beiden Minion-Feldern (je
-                // unwrap_or(0)) — immer vorhanden, notfalls 0.
-                let cs = stats["totalMinionsKilled"].as_i64().unwrap_or(0)
-                    + stats["neutralMinionsKilled"].as_i64().unwrap_or(0);
-                e.insert("cs".into(), json!(cs));
+                if let Some(cs) = stats["totalMinionsKilled"]
+                    .as_i64()
+                    .zip(stats["neutralMinionsKilled"].as_i64())
+                    .filter(|(lane, neutral)| *lane >= 0 && *neutral >= 0)
+                    .map(|(lane, neutral)| lane + neutral)
+                {
+                    e.insert("cs".into(), json!(cs));
+                }
                 if let Some(g) = stats["goldEarned"].as_i64() {
                     e.insert("gold".into(), json!(g));
                 }
@@ -609,6 +766,39 @@ pub(crate) fn build_foreign_profile(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn profile_rows_deduplicate_valid_account_matches_and_keep_missing_stats_absent() {
+        let partial = json!({
+            "gameId": 1, "gameCreation": 10, "gameDuration": 600,
+            "queueId": 1740, "gameMode": "CHERRY",
+            "participantIdentities": [{ "participantId": 7, "player": { "puuid": "me", "gameName": "Own" } }],
+            "participants": [{ "participantId": 7, "championId": 103, "playerSubteamId": 3,
+                "timeline": { "lane": "TOP" }, "stats": { "subteamPlacement": 2, "totalMinionsKilled": 40, "item0": 999999 }
+            }]
+        });
+        let malformed = json!({ "gameId": 2, "participants": [{ "stats": { "kills": 99 } }] });
+        let mh = json!({ "games": { "games": [partial.clone(), partial.clone(), malformed] } });
+        let rows = parse_profile_matches(&mh, "me");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["participantId"], 7);
+        assert_eq!(rows[0]["puuid"], "me");
+        assert_eq!(rows[0]["placement"], 2);
+        assert_eq!(rows[0]["subteamId"], 3);
+        assert_eq!(rows[0]["items"], json!([999999]));
+        for field in ["win", "cs", "position", "kills", "damageDealt"] {
+            assert!(rows[0].get(field).is_none(), "{field}");
+        }
+        assert!(parse_profile_matches(&mh, "other").is_empty());
+        let detail = parse_match_detail(&partial);
+        assert_eq!(detail["participants"][0]["name"], "Own");
+        assert!(detail["participants"][0].get("cs").is_none());
+        let form = parse_match_history(&mh, "me", 103);
+        assert_eq!(form["recentGames"], 1);
+        assert_eq!(form["recentResultGames"], 0);
+        assert!(form.get("recentWinRate").is_none());
+        assert!(form.get("champKda").is_none());
+    }
 
     // ---- parse_participant_runes: beide LCU-Quellformen ---------------------
 

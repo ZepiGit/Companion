@@ -16,12 +16,20 @@ async function expectStableScreenshot(page, name) {
   await expect(page).toHaveScreenshot(name, { animations: "disabled", fullPage: true });
 }
 
-// Champ-Select-Fixture laden und auf die geladene Champs-Detailseite wechseln.
+// Live-Erkennung befüllt den Browse-Scope nicht. Die echte Suche setzt den
+// gewünschten Champion genauso wie eine bewusste Nutzer-Auswahl.
+async function browseChampion(page, name) {
+  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#rec-champ").fill(name);
+  await page.locator("#rec-champ-ac .champ-ac-opt").filter({ hasText: name }).click();
+  await expect(page.locator("#rec-champion-name")).toHaveText(name);
+  await expect(page.locator("#rec-content")).toBeVisible();
+}
+
 async function openChampsDetail(page) {
   await page.goto("/?preview=champ-select-ahri");
   await expect(page.locator("#champ")).toHaveText("Ahri");
-  await page.locator('.tab[data-tab="recs"]').click();
-  await expect(page.locator("#rec-content")).toBeVisible();
+  await browseChampion(page, "Ahri");
 }
 
 // Vier Karten mit vier Namen beweisen NOCH KEINE vier Builds: buildProfileKeys
@@ -137,8 +145,9 @@ test("Data-Dragon-Manifest liefert Ability-Dateien und kein Renderer erzeugt lee
 test("Nautilus Skill-Order lädt alle vier manifestierten Ability-Icons", async ({ page }) => {
   await page.goto("/?preview=champ-select-nautilus");
   await expect(page.locator("#champ")).toHaveText("Nautilus");
-  await page.locator('.tab[data-tab="recs"]').click();
-  await expect(page.locator("#rec-content")).toBeVisible();
+  await expect(page.locator("#draft-trinket-advice .draft-trinket-name")).toBeVisible();
+  await expect(page.locator("#draft-ward-tips .draft-ward-tip")).toHaveCount(3);
+  await browseChampion(page, "Nautilus");
   await expect(page.locator("#rec-skills .loadout-skill-grid .g-head:not(.champ)")).toHaveCount(4);
 
   const files = await page.locator("#rec-skills .loadout-skill-grid .g-head:not(.champ)").evaluateAll((images) =>
@@ -297,7 +306,7 @@ test("Mode-Selektor: Rift + Obergruppe, Untermodi erst nach Auswahl", async ({ p
   await expect(page.locator("#ov-tiers-host")).toBeVisible();
 });
 
-test("Build-Varianten sind in jedem Modus eine eigene, klickbare Sektion; Runen nur im Rift", async ({ page }) => {
+test("Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine Builds", async ({ page }) => {
   await openChampsDetail(page);
 
   // Rift: Runen-Board UND Varianten (Mock: zwei Core-Zeilen); die erste ist gewählt.
@@ -319,25 +328,38 @@ test("Build-Varianten sind in jedem Modus eine eigene, klickbare Sektion; Runen 
   await expect(page.locator("body")).toHaveAttribute("data-mode", "aram");
   await expect(page.locator("#sec-runes")).toBeHidden();
   await expect(variants).toHaveCount(4);
-  await expect(page.locator("#rec-variants-list .build-variant-name")).toHaveText(["AD", "Tank", "Haste", "Attack speed"]);
+  await expect(page.locator("#rec-variants-list .build-variant-name")).toHaveText(["Build 1", "Build 2", "Build 3", "Build 4"]);
   await expectDistinctVariantItemSets(page, 4);
   await expect(page.locator("#rec-variants-list .arrow")).not.toHaveCount(0);
   await expect(page.locator("#champion-view-matchups")).toBeHidden();
   await expect(page.locator('.rec-section[data-elem="probuilds"]')).toBeHidden();
   await expect(page.locator("#champion-view-runes")).toHaveText("Variants");
   await expect(page.locator("#champion-view-runes")).toHaveAttribute("aria-controls", "rec-variants-sec");
-  await expect(page.locator("#live-runes-card")).toBeHidden();
   await expect(page.locator(".tier-list-meta")).toContainText("ARAM");
+  // Der gebrowste ARAM-Modus verändert nicht die erkannte Rift-Partie.
+  await page.locator('.tab[data-tab="live"]').click();
+  await expect(page.locator("#live-runes-card")).toBeVisible();
+  await page.locator('.tab[data-tab="recs"]').click();
 
-  // Nur Mayhem entfernt die Reihenfolge-Pfeile; Arena/ARAM behalten sie.
+  // Mayhem liefert hier nur Item-Tiers: kein Classic-Fallback und keine
+  // erfundene Build-Reihenfolge, während die belegte Teilsektion nutzbar bleibt.
   await page.locator('.mode-btn[data-mode="mayhem"]').click();
-  await expect(variants).toHaveCount(4);
-  await expect(page.locator("#rec-variants-list .build-variant-name")).toHaveText(["Sustain", "AD", "Attack speed", "Tank"]);
-  await expectDistinctVariantItemSets(page, 4);
-  await expect(page.locator("#rec-variants-list .arrow")).toHaveCount(0);
+  await expect(variants).toHaveCount(0);
+  await expect(page.locator("#sec-runes")).toBeHidden();
+  for (const selector of ["#rec-variants-list", "#rec-starter", "#rec-spells", "#rec-skills"]) {
+    await expect(page.locator(selector)).toHaveAttribute("data-data-state", "unavailable");
+    await expect(page.locator(selector).locator(".state-card")).toBeVisible();
+  }
+  await expect(page.locator("#rec-completed .item-line .tier-badge")).toHaveText(["S", "B"]);
+  await expect(page.locator('#rec-completed img[src$="/3089.png"]')).toHaveCount(1);
+  await expect(page.locator('#rec-completed img[src$="/3031.png"]')).toHaveCount(1);
+  await expect(page.locator("#rec-completed .settings-hint")).toContainText("not purchase frequency or a build order");
+  await expect(page.locator("#rec-completed .arrow")).toHaveCount(0);
+  await expect(page.locator("#rec-act-save")).toBeHidden();
+  await expect(page.locator("#rec-adopt")).toBeHidden();
   await page.locator('.mode-btn[data-mode="arena"]').click();
   await expect(variants).toHaveCount(4);
-  await expect(page.locator("#rec-variants-list .build-variant-name")).toHaveText(["AD", "Attack speed", "Tank", "Sustain"]);
+  await expect(page.locator("#rec-variants-list .build-variant-name")).toHaveText(["Build 1", "Build 2", "Build 3", "Build 4"]);
   await expectDistinctVariantItemSets(page, 4);
   await expect(page.locator("#rec-variants-list .arrow")).not.toHaveCount(0);
   // Arena: Prismatic-Items laufen in der Completed-Sektion mit (Fixture 447100).
@@ -486,6 +508,8 @@ test("Draft-Board verdichtet Champ Select auf eine Fläche im Live-Tab", async (
   await expect(page.locator("#draft-comp-warnings .comp-warning")).toHaveCount(1);
   await expect(page.locator("#draft-traits .draft-trait-cell")).toHaveCount(5);
   await expect(page.locator("#draft-trinket")).toBeVisible();
+  await expect(page.locator("#draft-trinket-advice .draft-trinket-name")).toBeVisible();
+  await expect(page.locator("#draft-ward-tips .draft-ward-tip")).toHaveCount(3);
   await expect(page.locator(".draft-plan-cell")).toHaveCount(18);
   await expect(page.locator("#live-runes-card")).toBeVisible();
   const boardBottom = await board.evaluate((el) => el.getBoundingClientRect().bottom);
@@ -512,6 +536,8 @@ test("Draft-Board zeigt Bot-Duo mit Winrate aus der vollen Lane-Liste und den Lo
   await expect(opp.nth(1).locator(".draft-lane-name")).toHaveText("Lulu");
   await expect(opp.nth(1).locator(".draft-wr-pct")).toHaveText("50.3%");
   await expect(page.locator("#draft-board-tag")).toHaveText("ADC · Emerald+");
+  await expect(page.locator("#draft-trinket-advice .draft-trinket-name")).toBeVisible();
+  await expect(page.locator("#draft-ward-tips .draft-ward-tip")).toHaveCount(3);
 
   const scout = page.locator("#sec-lobby-scout .scout-row");
   await expect(scout).toHaveCount(1);
@@ -532,22 +558,22 @@ test("Draft-Board bleibt außerhalb des Champ Selects unsichtbar", async ({ page
   await expect(page.locator("#live-draft")).toBeHidden();
 });
 
-// Phase 3: Im ARAM-Mayhem-Spiel zeigt die Live-Mayhem-Card zusätzlich zum
-// globalen Pool die champion-spezifischen blitz.gg-Tiers des eigenen
-// Champions (eigene Unter-Überschrift, Tier-sortiert, „gewählt"-Knöpfe).
-test("ARAM-Mayhem Live-Card zeigt champion-spezifische Tier-Sektion", async ({ page }) => {
+// Die Live-Karte zeigt genau die drei beobachteten SelectionState-Karten,
+// nicht eine zusätzlich erfundene globale/Champion-Angebotsliste.
+test("ARAM-Mayhem Live-Card zeigt beobachtete Karten und geschlossene Quellenherkunft", async ({ page }) => {
   await page.goto("/?preview=ingame-aram-mayhem");
   await expect(page.locator("#live-mayhem")).toBeVisible();
-
-  // Globaler Pool zuerst (2 Einträge aus der Tier-Fixture) …
-  const globalRows = page.locator("#live-mayhem-list .maug-row");
-  await expect(globalRows).toHaveCount(5); // 2 global + 3 champion-spezifisch
-
-  // … dann die Champion-Tiers-Sektion mit Überschrift und 3 sortierten Zeilen.
-  await expect(page.locator("#live-mayhem-list .mayhem-champ-tiers-head")).toBeVisible();
-  const champRows = page.locator("#live-mayhem-list .mayhem-champ-tiers-head ~ .maug-row");
-  await expect(champRows).toHaveCount(3);
-  // Tier-sortiert: erste Zeile S, letzte D (mmTierRank-Ordnung).
-  await expect(champRows.first().locator(".tier-badge")).toHaveText("S");
-  await expect(champRows.last().locator(".tier-badge")).toHaveText("D");
+  const rows = page.locator("#live-mayhem-list .maug-row");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.locator(".maug-name")).toHaveText([
+    "Preview first augment", "Preview second augment", "Preview third augment",
+  ]);
+  await expect(rows.locator(".tier-badge")).toHaveText(["S", "B", "A"]);
+  await expect(rows.locator("button")).toHaveCount(0);
+  const provenance = page.locator("#live-mayhem-list .data-provenance");
+  await expect(provenance).not.toHaveAttribute("open", "");
+  await provenance.locator("summary").click();
+  await expect(provenance).toHaveAttribute("open", "");
+  await expect(provenance).toContainText("preview-fixture");
+  await expect(provenance).toContainText(/Base tier|Basis-Tier|Tier base|기본 티어/);
 });

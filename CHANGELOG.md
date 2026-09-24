@@ -1,5 +1,247 @@
 # CHANGELOG
 
+## [Lokaler Build 18 — Profil- und Patchkorrekturen; Live-Exe noch gesperrt] - 2026-09-24
+
+- **Items/Champs:** Der Desktop-CSP erlaubt jetzt den bereits genutzten
+  CommunityDragon-Datenabruf. Wenn diese optionalen Kataloge ausfallen,
+  bleiben durch Data Dragon belegte Rift-/ARAM-Käufe wählbar; Arena-/Mayhem-
+  Varianten brauchen weiter eigene Evidenz. Item- und Champion/Runen/Spell-
+  Metadaten verwenden bei fehlenden neuen Patchdaten höchstens den direkten
+  Manifest-Vorgänger; bestehende erfolgreiche Snapshots bleiben erhalten.
+  Empfehlungen verwenden die tatsächlich geladene Itemversion statt die
+  neueste Manifestversion. Der Header zeigt den geladenen zweistelligen
+  „Patch 16.19“ statt „Assets 16.19.1“; Statistik-Quellpatch bleibt getrennt.
+- **Profil:** Aufgeklappte Teilnehmerdetails wiederholen weder Items noch
+  Zauber aus der vorhandenen Zeile. Der Champion-Pool gruppiert queueübergreifend
+  nach Champion und schließt Arena/Mayhem nach Queue und Modus aus; fehlende
+  Ergebnisse/Messwerte werden nicht zu Niederlagen/Nullen. Der Rift-Pick-Advisor
+  erhält seine bisherige, engere Queue-Population über eine eigene Abfrage.
+  „Meistgespielte Champions“ lädt bis zu 100 Client-Partien per Pagination,
+  „Kürzlich zusammengespielt“ berücksichtigt bis zu 100 lokale Partien;
+  bei weniger Partien zeigen beide die tatsächlich verfügbare Anzahl.
+- **Sicherheitsaudit vor Veröffentlichung:** `npm audit --omit=dev` meldete null
+  Schwachstellen. `cargo audit` fand zunächst RUSTSEC-2026-0285 in der
+  gelockten `rustls`-Version 0.23.40; gezielt auf 0.23.45 aktualisiert
+  (`rustls-webpki` dabei auf 0.103.15). Danach keine Vulnerability mehr;
+  acht vorhandene Wartungs-/Unsoundness-Warnungen bleiben gemeldet.
+- **Prüfung auf diesem Arbeitsstand:** Data-Dragon-16.19.1-Items und 16.18.1
+  antworteten beim Abruf; OP.GG-/Lolalytics-/Mobalytics-Quellen wurden live
+  durch einen read-only Scout mit HTTP 200 geprüft; die explizit ignorierten
+  Live-Tests für OP.GG-Tierlisten und Mobalytics-Widget bestanden zusätzlich.
+  Item-/Profiltests
+  114/114 bestanden; Rust check, test (358 bestanden, 18 ignoriert), Clippy
+  und fmt bestanden. Frontend-Live-Suite 127/127 beim bewussten Update der
+  vier durch die Header-Beschriftung geänderten Bildbaselines; ein erneuter
+  Lauf ohne Snapshot-Update bestand anschließend mit 128/128 Browserfällen
+  einschließlich der neuen 100-Match-Grenze, HMR und Standalone. Zwei begrenzte
+  tatsächliche `CliProxy/claude-opus-5-5`-Reviews mit `medium` prüften
+  begrenzte Quellbereiche: kein bestätigter Item-P1/P2-Befund; beim
+  Mitspielerfenster wurde eine bestehende restriktive Rotationsmodus-Policy
+  als mögliches P2-Risiko markiert. Kein vollständiger Code-Review-PASS.
+  `npm run live:build` baute die Release-Exe, und `%OUT%/build-18` enthält
+  eine bytegleiche Kopie (`feec7b484d0f32365f5a480295fb5b0bebe89770c2267c8aba50ea7859c38ee1`)
+  samt WebView2Loader.dll. Der Sync der festen `%OUT%/lol-companion.exe`
+  scheiterte am laufenden Prozess PID 33104: dort liegt weiterhin Build 17;
+  die neue Datei liegt auch als `lol-companion.exe.new` bereit. Build 18 wurde
+  aus dem nummerierten Archiv parallel gestartet: native WebView2-Anzeige
+  zeigte „Patch 16.19“ sowie gefüllte Arena-Itemauswahl; ein Testklick fügte
+  Infinity Edge dem Build hinzu. Die Testinstanz wurde beendet und der
+  Testeintrag aus ihrem Buildzustand entfernt; die laufende Benutzerinstanz
+  blieb unangetastet. Keine native Ingame-Abnahme, kein Commit/Push/Release.
+
+## [Lokaler Build 17 — Overlay-Item-Recovery; Abnahme offen] - 2026-09-24
+
+Ein langlebiges Overlay fragt nach einem transienten CDN-/Itemfehler erneut ab:
+`stale` ist kein permanenter Endzustand. Die Item-Erfolgs-TTL eines vorherigen
+Patch-/Locale-Schlüssels und ein alter `Retry-After`-Wert blockieren weder den
+neuen Schlüssel noch eine erfolgreiche Teilmetadaten-Revalidierung. Derselbe
+fehlgeschlagene Schlüssel respektiert weiterhin `Retry-After` und die 60-s-Frist.
+R7/R9-Befunde wurden vor den Korrekturen reproduziert, R10/R11 fanden
+zusätzliche Grenzfälle; alle gezielten Tests gingen rot→grün. Der finale
+R12-Review über ZCode schlug mit `1005 exceed quota limit` für `glm-5.3`
+und `glm-5.3-flash` fehl. Der Nutzer wählte anschließend für die beiden
+abschließenden Prüferrollen ausdrücklich `zcode/glm-5.3-flash` statt Opus.
+Auf dem eingefrorenen Stand `88ea094581e76af49e1a5519b5ed52ac6beea6495e8d4198dd77e065aaef3c99`
+traf ProbeScout vor einem Urteil erneut `1005`; ProbeTask erhielt zunächst
+`409 account_context_changed`, las beim einmaligen gleichmodelligen Versuch
+Teile des Codes und traf vor dem Urteil ebenfalls `1005`. **Kein finales
+Review-PASS**; Teilnotizen sind keine Freigabe. Eine echte Ingame-/Mehr-DPI-
+Auswahlerkennung steht ebenfalls aus.
+Zusätzlich nach dem Build ausgeführte 18 bisher ignorierte Live-Providerfälle:
+17 bestanden, `live_champion_source_arena` für Jinx fehlgeschlagen, da die
+aktuelle Blitz-Arena-Champion-Seite keine verifizierbaren Augment-Tierkarten
+enthielt. Ein frischer Browserabruf von Jinx und Garen zeigte ebenfalls keine
+`#augments`-/`.augment-img`-Knoten. Keine fremden Moduswerte oder erfundene
+Tiers als Ersatz; die Quellenverfügbarkeit ist offen und wird im finalen
+Fachreview getrennt geprüft.
+
+`npm run verify` bestand auf diesem Quellstand: 339 Node-Tests, HMR,
+127/127 Browserfälle und Standalone (`d56ea2a34cd7ff96`). Rust:
+`cargo check`, `cargo fmt --all -- --check`, Clippy über alle Targets/Features
+mit `-D warnings` und Tests (44 Bibliothek + 313 Binary bestanden,
+18 optionale ignoriert) ebenfalls grün; eine bereits vorhandene
+`recommendations.rs`-Zeile wurde dabei nur rustfmt-konform umgebrochen.
+Shippbarer lokaler Tauri-Build 17 per `npm run live:build` kompiliert; `%OUT%`-Live-Exe,
+`build-17` und `target/release` sind bytegleich
+(`0d7a7b6b7f236d25a0bfcd01a399f92552e003c483972ccce9303766b7dc1da5`),
+WebView2Loader.dll liegt daneben. Build 17 wurde mit isolierten lokalen
+AppData-Verzeichnissen nativ gestartet; das Hauptfenster renderte in WebView2
+inklusive Modusnavigation und Olaf-ARAM-Teildaten. Danach wurde nur diese
+Testinstanz beendet. Das belegt weder aktive League-Partie noch native
+Drei-Karten-Auswahl, Fokus-/DPI-Wechsel oder Click-through.
+Kein Commit, Push, Merge oder Release.
+
+## [Lokaler Build 16 — Modus-, Quellen-, Item- und Profilkorrekturen; Abnahme offen] - 2026-09-24
+
+**Arbeitsbaum / nicht veröffentlicht.** Lokaler Windows-Build 16 wurde
+über `npm run live:build` erzeugt und nach `%OUT%` kopiert. Live-EXE,
+`build-16` und `target/release` sind SHA-256-identisch
+(`fde5ff34148d92c6b1c52c3125783583b1f2c0f4070b1bd018c739405279d3d4`);
+WebView2Loader.dll liegt daneben. Das ist kein nativer Ingame-Nachweis;
+die finalen Opus-Reviews auf demselben Stand stehen aus.
+
+- **Modus und Sitzung:** geteilter Kontext für Rift/ARAM/Mayhem/Arena/Unknown;
+  unbekannte Queues werden nicht zu Rift. Technisches `CLASSIC` ist nicht
+  League Classic. Rollen nur in Rift; normale ARAM-Runen bleiben anwendbar,
+  Mayhem-/Arena-Runen nicht. Browse, Build-Scope und Live-Sitzung bleiben getrennt;
+  verspätete Antworten dürfen sie nicht vermischen.
+- **Ehrliche Quellen und Teilantworten:** Champion/Modus/Rolle werden vor Cache,
+  Stale-Rückfall und Abschnittsergänzung geprüft. Kein Mayhem→ARAM-Fallback;
+  fehlende optionale Abschnitte verwerfen keine kompatiblen Daten. Aktuell
+  nachgewiesene Mayhem-Antwort: Blitz-Diana, 132 Item-Tiers, Quellpatch16.18;
+  keine daraus erfundene Buildreihenfolge, Kaufquote oder Trendreihe. Fremde
+  deklarierte Populationen werden nicht in den angefragten Modus umbenannt.
+  Quellenbefunde sind Momentaufnahmen, keine Verfügbarkeitsgarantie.
+- **Itemgrenze:** echte DD16.18.1/CDragon16.18-Metadaten für Karten, Variante,
+  Champion und Erwerbsart. `project_jade` wird nicht allein wegen Map12 als
+  Mayhem behandelt. Historische IDs bleiben erhalten. Transformationen und
+  Arena-Prismen sind keine normalen Gold-/Komponentenziele; gleiche Namen sind
+  keine Modus-Aliase. Arena-Item- und Augment-Ergebnismetriken werden entfernt.
+- **Build-Schnellauswahl:** Einzelitem-Kauf-/Pickmetriken des ausgewählten
+  Champions und Modus, keine summierten Core-Kombinationen oder Preisrangliste.
+  Quell-Tiers sind eine andere Kennzahl. Ohne echte Popularitätsdaten bleibt die
+  entsprechende Gruppe ausdrücklich nicht verfügbar.
+- **Versionen und Transport:** App/Spiel/Statistik/Assets getrennt; keine
+  künstliche Patchumrechnung. Manifest-Revalidierung statt dauerhaftem
+  `force-cache`; versionierte Assets bleiben effizient gecacht. Atomare
+  Locale-/Versionswechsel und explizit stale Offline-Metadaten. Alte gespeicherte
+  Build-Versionen ohne Provenienz bleiben neutrale gespeicherte Versionen, kein
+  Beleg für Statistikpatch oder Aktualität und kein Vergleich mit Data Dragon.
+  Neu übernommene ProBuilds verwenden nur den gelieferten Matchpatch, nie den
+  Assetpatch als Ersatz. Begrenzte Wiederholungen, geteilte Abrufe und
+  `Retry-After`; kein endloser15s-Item-Retry.
+- **Profil:** Identität/Aktionen vor Rangarchiv und Tabs; flexible Match-/Runen-
+  Layouts statt Clipping. Tatsächliche Teilnehmer/PUUIDs, Arena-Subteams und
+  Platzierungen; historische Items/Runen bleiben erhalten. Fehlende Ergebnisse
+  oder Messwerte werden nicht zu Niederlagen/Nullwerten. Statistiken benutzen
+  passende Messproben und Queue-Populationen; rohe KDA und unabhängige Null-Lücken.
+  Wiederkehrende Mitspieler: mindestens zwei verschiedene gemeinsame Matches
+  innerhalb desselben Fensters von höchstens 50 eigenen Matches, kein Gegner/Selbst.
+  Echte PUUIDs zählen auch ohne Namen; historische Ersatzschlüssel benötigen
+  vollständige Name+Tag-Identität. Sparse Re-Syncs erhalten reichere Details;
+  Migration v10 ist vorwärtsgerichtet. Optionale CDN-Metadaten blockieren weder
+  lokale Profile noch Matchdetails; verspätete Metadaten bauen das Profil nicht
+  neu auf und verlieren dadurch keine Tabs, Eingaben oder Fokus. Fehler zeigen
+  lokalisierte Zustände, unveränderte Rohdiagnosen bleiben in geschlossenen Details.
+- **Augment-Overlay:** nur das alte separate Listenpanel samt exklusiven Pfaden
+  entfernt. Gemeinsame Quellen und `mayhemTier_v1`-Opt-in bleiben; vorhandener
+  SelectionState-Detektor statt zweitem Detektor. Kleine Karten-Badges benötigen
+  frische Sitzungsevidenz; unbekannte Tiers bleiben unbekannt, EOG-Picks sind
+  keine Angebotsevidenz. Champion-Basis, allgemeiner Modus und Seltenheit sind
+  getrennt; Provenienz außerhalb der durchklickbaren Badges.
+- **R2-Reviewkorrekturen, noch nicht final abgenommen:** Beide tatsächlichen
+  Opus-5.5-Reviewer mit angefordertem `xhigh` prüften denselben eingefrorenen
+  R2-Snapshot und meldeten `REVIEW CHANGES REQUIRED`. Swiftplay mit echtem
+  `SWIFTPLAY`-Rohwert und ARAM Clash/Koop-Queues sind konsistent bis zur
+  Mitspieler-SQL-Zulassung; `null` bei Empfehlungsvarianten ist kein Wildcard.
+  Ohne passende Providerantwort erscheint ein lokalisierter Unavailable-Zustand
+  mit geschlossenem Rohdiagnosefach. Patchalter und Offline-Cache heißen
+  verschieden; Trends skalieren beobachtete Werte und halten Fehlertexte
+  geschlossen. Arena-Queues 1700/1710 und Mayhem-Queue 2400 können auf
+  eine frisch deklarierte Modus-Population zugreifen, ohne eine Spieler-
+  Variante zu erfinden. Alte Cacheeinträge mit `standard` werden nicht
+  umetikettiert. Ein neues Champ-Select leert EOG-Picks; das Overlay
+  unterscheidet fehlenden Build, unbekannten Modus und unverifizierte
+  Itemdaten. Das Settings-Log ist standardmäßig geschlossen, skillbezogene
+  Overlay-Texte sind übersetzt. Das spätere ZCode-Review R7 dieses Build-16-
+  Stands meldete `REVIEW CHANGES REQUIRED`: das langlebige Overlay beendete
+  nach `stale` die Revalidierung. Die Korrekturen und der neue Build stehen
+  im Build-17-Eintrag. Kein Opus-Finalreview-PASS.
+  Gezielt bestanden bisher 336 Node-Tests, 44 Bibliotheks- und 24 Augment-
+  Backend-Tests sowie Mitspieler-SQL, reale Arena-Modusquelle und Browser-
+  Teilfälle. Diese Zahlen betreffen verschiedene Zwischenstände und sind
+  **kein** vollständiger finaler Gate-Lauf.
+- **Bisherige Teilnachweise, nicht addieren:** aufgezeichneter zentraler Node-Lauf
+  319 bestanden; fokussierter Profil-/Interaktionslauf 27 bestanden. Profil-
+  Playwright: 24 bestanden, darunter vier Viewports jeweils mit Skalierung
+  an/aus, sechs Eigen-/Fremd-/Cache-Rangfälle, Interaktionen und axe. Namenslose
+  PUUID-Regression erst rot, nach SQL-Korrektur grün; Match-History-Modul 26
+  bestanden. Aktuelle zentrale Rust-Gates: Check, Clippy über alle Targets/
+  Features mit `-D warnings` und fmt bestanden; nach R2-Korrekturen erneut
+  44 Bibliotheks- plus 313 Binärtests bestanden (357 ausgeführt),
+  18 ignoriert. Ignorierte Fälle gelten nicht als geprüft.
+  Kaltstart-Manifest-/Post-await-Kontextfälle: fokussiert zehn bestanden.
+  Neuer EOG-Filter: drei fokussierte Browserfälle bestanden (eigene bestätigte
+  Picks, kein Matchwechsel-Leak, kein Fremdspieler-Ersatz). Die tatsächlichen
+  Live-/Champion-/ProBuild-Runenrenderer bestanden zusätzlich acht Größen-/
+  Skalierungsfälle. Für die konditionale Bindung einer echten LCU-ID an
+  Live-Daten ohne Spiel-ID bestanden getrennte fokussierte Läufe: Live 15,
+  LCU 11, Selection 19 und Overlay 8. Der Loadscreen-Filter
+  wählte null Tests aus: nur Kompilierungsbeleg, kein Test-PASS. Die ID-/Varianten-
+  Bindung ist damit nicht als nativer Binärstart oder positive Auswahlerkennung
+  abgenommen. Augment-Auswahl: 25 fokussierte Node-Fälle bestanden; die
+  Nullable-Rating-/Varianten-Regression wurde zuvor in zwei Schritten rot
+  beobachtet. Separat bestanden alle 18 zuvor ignorierten öffentlichen
+  Provider-/Adaptertests in einem expliziten, seriellen Netzwerklauf; das
+  hebt ihre Ignorierung im normalen Vollsuite-Gate nicht auf.
+  Die Läufe betreffen verschiedene Zwischenstände und ersetzen keinen gemeinsamen
+  finalen Gate-Lauf. Lokale Belege: `npm-test-current.log`,
+  `profile-error-locale-after.log`, `profile-playwright.log`,
+  `profile-history-focused.log`, `cargo-check-final.log`, `clippy-final.log`,
+  `cargo-test-final.log`, `cargo-fmt-central-check.log`, `augment-eog-2.log`,
+  `rune-renderer-coverage-2.log`, `augment-null-variant-green.log` und die
+  `runtime-*-final.log`-Dateien unter `.repair-evidence/`.
+- **Offen/rot:** letzter vollständiger Frontend-Gate-Lauf: 29 fehlgeschlagen,
+  67 bestanden und ein instabiler Fall; danach wurden mehrere Fehler fokussiert
+  korrigiert. Kaltstart-Manifest-/Post-await-Korrekturen sind fokussiert grün;
+  die kontinuierliche EOG-Abfolge wurde rot reproduziert und besteht nach dem
+  Reset-Fix unverändert fünf von fünf fokussierten Fällen
+  (`augment-continuous-eog-green.log`). Der vollständige Frontend-Lauf
+  `npm run verify` endete im R2-Zwischenstand rot (`verify-final.log`):
+  acht Fehler (überwiegend alte visuelle Baselines und eine alte Fehlertext-
+  Assertion), ein instabiler Autocomplete-Fall und 114 bestandene Browserfälle.
+  Der Autocomplete-Race wurde mit rot→grün und drei stabilen fokussierten
+  Folgeläufen korrigiert; Baselines werden nur nach visueller Prüfung
+  aktualisiert. Ein vollständiger R4-Frontend-Lauf prüfte 335 Node-Tests,
+  HMR und 127 Browserfälle: 126 Browserfälle bestanden, ein ausschließlich
+  durch den neuen statischen `<summary>`-Klassifizierer roter Contract wurde
+  danach gezielt korrigiert und bestanden. Der volle
+  `npm run verify`-Wiederholungslauf bestand nach R5-Korrekturen erneut:
+  336 Node-Tests, HMR,
+  127 von 127 Chromium-Fälle und Standalone (`cfb32308e10d6ed4`). Die
+  bewusst angepassten Baselines bestanden zuvor zweimal hintereinander
+  ohne Screenshot-Update. Native Laufzeit-/Reviewfreigaben folgen separat.
+  Ein nativer Capture-Probelauf
+  lieferte zwei Frames bei Vordergrundfenster und DPI 96 (100 %), aber keine drei
+  erkannten Kartennamen (`selectionState:unverified`); **dieser WGC-Probelauf**
+  speicherte/lud keine Bilder. Davon getrennt wurde eine manuelle Desktop-
+  Vollbildaufnahme lokal temporär gespeichert, nicht hochgeladen oder als
+  öffentliche Fixture verwendet: aktive League-Partie, keine Drei-Karten-Auswahl
+  zum Aufnahmezeitpunkt. Eine schwarze Einzel-Fensteraufnahme ist nicht
+  aussagekräftig; keine Eingabe/Fokusänderung. Diese Belege sind **keine**
+  vollständige Ingame-/Mehr-DPI-/Click-through-/Fokus-/p95-Abnahme. Die
+  R2-Opus-Reviews meldeten `REVIEW CHANGES REQUIRED`; ProbeScout und ProbeTask
+  prüften den eingefrorenen R4-Diff mit Claude-CLI 2.1.280, `claude-opus-5-5`,
+  angefordertem `xhigh` und ohne Fallback erneut. R4 traf vor einem Endurteil
+  das Claude-Usage-Limit; Teilnotizen sind **keine Freigabe**. Auf R5 meldeten
+  beide Opus-Reviewer `REVIEW CHANGES REQUIRED`. Die Befunde (Patchvergleich,
+  Mayhem-Parser, Overlay-Item-Recovery und nullable Champion-Tier-IPC) wurden
+  korrigiert; Build 16 ist bytegleich synchronisiert, eine native Ingame-Abnahme
+  fehlt weiterhin. Der R6-Endreview startete mit Opus-5.5 Effort `medium`
+  gemäß Nutzeranweisung, beide Sitzungen trafen erneut das Claude-Limit
+  (Reset 14:40 Europe/Berlin) vor einem Urteil. Ein PASS ist weiter offen.
+  Nicht veröffentlicht; kein Commit, Merge oder Push.
+
 ## [Lokaler Build 13 — Augment-Tiers über den Auswahlkarten, Arena und Mayhem] - 2026-09-23
 
 - **Karten-Badges wie Blitz, ohne Injection:** In einer Arena- (`CHERRY`, Queue

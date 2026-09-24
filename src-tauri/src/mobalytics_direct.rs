@@ -42,25 +42,19 @@
 //!   das → 422). Kein elo-Filter (422), eigener Rank-Filter-Enum.
 //! * `gameMode MAYHEM` existiert nicht (422) → Mayhem bailed vor dem Request.
 //!
-//! Fehler-Disziplin: Retry NUR auf transiente Fehler (5xx/Timeout/Connect,
-//! max. 2 Versuche, 400/900 ms Backoff — Muster aus recommendations.rs).
-//! 4xx/429 sind deterministisch und werden nie wiederholt. GQL-`errors[]`
+//! Fehler-Disziplin: gemeinsamer Transport mit maximal einem Retry auf
+//! transiente Fehler (5xx/Timeout/Connect), Retry-After-Cooldown und 12-s-Timeout.
+//! 4xx/429 werden nicht unmittelbar wiederholt. GQL-`errors[]`
 //! mit null-Daten → Err, keine Erfundung.
 
 use anyhow::{anyhow, bail, Context as _};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::time::Duration;
 
 use crate::data_dragon::ChampInfo;
-use crate::recommendations::http;
+use crate::recommendations::{http, provider_request};
 
 const GQL_ENDPOINT: &str = "https://extwidget.mobalytics.gg/lol-gql";
-
-/// Max. Wiederholungen + Backoff für transiente Fehler — identisch zum
-/// etablierten Muster in recommendations.rs (5xx/Timeout, nie 4xx).
-const RETRY_ATTEMPTS: usize = 2;
-const RETRY_BACKOFF_MS: [u64; RETRY_ATTEMPTS] = [400, 900];
 
 /// Stiefel-Item-IDs (inkl. Tier-1), abgeleitet aus der aktuellen Data-Dragon-
 /// item.json (16.17.1, Tags enthalten „Boots"), ohne Arena-Namespace (223xxx),
@@ -199,65 +193,20 @@ fn ids_of(v: &Value) -> Vec<i64> {
         .unwrap_or_default()
 }
 
-/// Reine Retry-Entscheidung (transportunabhängig testbar): 5xx transient,
-/// 4xx (inkl. 429) deterministisch, kein HTTP-Status (Timeout/Connect)
-/// transient — 1:1 die etablierte Semantik aus recommendations.rs.
-fn is_transient(status: Option<u16>) -> bool {
-    match status {
-        Some(code) => (500..600).contains(&code),
-        None => true,
-    }
-}
-
-// ---- Transport ---------------------------------------------------------------
-
-/// POST gegen den Widget-GQL-Endpunkt. Retry ausschließlich auf transiente
-/// Fehler (5xx/Timeout/Connect, Budget `RETRY_ATTEMPTS`, Backoff 400/900 ms);
-/// 4xx wird sofort mit Status + gekürztem Body gemeldet, nie wiederholt.
-/// GQL-`errors[]` (z. B. BAD_REQUEST bei unbekanntem Slug) wird hier NICHT
-/// geprüft — die Aufrufer entscheiden, ob null-Daten + errors ein Fehler ist.
+/// The common transport owns bounded retry and Retry-After cooldown.
 async fn post_gql(payload: &str) -> anyhow::Result<Value> {
-    let mut attempt = 0usize;
-    loop {
-        let request = http()
+    provider_request(
+        GQL_ENDPOINT,
+        http()
             .post(GQL_ENDPOINT)
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
-            .json(&json!({"query": payload}))
-            .send()
-            .await;
-        match request {
-            Ok(resp) => {
-                if resp.status().is_success() {
-                    return resp.json().await.context("Mobalytics JSON-Antwort");
-                }
-                let status = resp.status().as_u16();
-                if !is_transient(Some(status)) {
-                    let body = resp.text().await.unwrap_or_default();
-                    let trimmed: String = body.chars().take(200).collect();
-                    bail!("Mobalytics: HTTP {status} — {trimmed}");
-                }
-                if attempt < RETRY_ATTEMPTS {
-                    tokio::time::sleep(Duration::from_millis(RETRY_BACKOFF_MS[attempt])).await;
-                    attempt += 1;
-                    continue;
-                }
-                let body = resp.text().await.unwrap_or_default();
-                let trimmed: String = body.chars().take(200).collect();
-                bail!("Mobalytics: HTTP {status} — {trimmed}");
-            }
-            Err(e) => {
-                if !(e.is_timeout() || e.is_connect()) {
-                    return Err(e.into());
-                }
-                if attempt >= RETRY_ATTEMPTS {
-                    return Err(e.into());
-                }
-                tokio::time::sleep(Duration::from_millis(RETRY_BACKOFF_MS[attempt])).await;
-                attempt += 1;
-            }
-        }
-    }
+            .json(&json!({"query":payload})),
+    )
+    .await?
+    .json()
+    .await
+    .context("Mobalytics: schema: JSON response")
 }
 
 /// GQL-Envelope prüfen: nicht-leere `errors[]` ist ein harter Fehler (das
@@ -418,7 +367,9 @@ pub(crate) fn normalize_build(
 
     let mut out = json!({
         "provider": "mobalytics",
-        "patch": patch,
+        "championId": data["id"],
+        "itemPopularity": [],
+        "patch": if patch.is_empty() { None } else { Some(patch) },
         "position": position,
         "positions": [position],
         "tier": data["stats"]["tier"].as_str(),
@@ -447,12 +398,10 @@ pub(crate) fn normalize_build(
                 if augments.iter().any(|a| a["id"].as_i64() == Some(id)) {
                     continue;
                 }
-                let awins = aug["wins"].as_f64().unwrap_or(0.0);
-                let amatches = aug["matches"].as_f64().unwrap_or(0.0);
                 augments.push(json!({
                     "id": id,
                     "pickRate": ratio(aug["pickRate"].as_f64().unwrap_or(0.0)),
-                    "winRate": if amatches > 0.0 { json!(awins / amatches) } else { Value::Null },
+                    "games": aug["matches"].as_u64(),
                 }));
             }
         }
@@ -468,6 +417,7 @@ pub(crate) fn normalize_build(
         }
     }
 
+    crate::recommendations::strip_restricted_outcomes(&mut out, queue);
     Ok(out)
 }
 
@@ -695,7 +645,7 @@ fn build_query(
     }
     filters.push_str(&format!(", gameMode: {game_mode}"));
     format!(
-        "query {{ lol {{ champion(filters: {{ {filters} }}) {{ {BUILD_FIELDS} stats {{ tier }} }} }} }}"
+        "query {{ lol {{ champion(filters: {{ {filters} }}) {{ id {BUILD_FIELDS} stats {{ tier }} }} }} }}"
     )
 }
 
@@ -740,7 +690,7 @@ pub(crate) async fn build(
     let (role, game_mode, queue, rank, tier_actual) = match pos.as_str() {
         "ARAM" => (None, "ARAM", "ARAM", None, "all"),
         "ARENA" | "CHERRY" => (None, "ARENA", "ARENA", None, "all"),
-        "MAYHEM" => bail!("Mobalytics unterstützt ARAM-Mayhem nicht"),
+        "MAYHEM" => bail!("unsupported: Mobalytics MAYHEM"),
         "AUTO" => {
             // Primär-Rolle aus der Tier-Population desselben Rang-Filters
             // auflösen (eine zusätzliche Anfrage, danach rollen-genau —
@@ -794,8 +744,12 @@ pub(crate) async fn build(
         .as_object()
         .ok_or_else(|| anyhow!("keine Build-Daten für Champion {champion_id} ({slug})"))?;
 
+    anyhow::ensure!(
+        champion.get("id").and_then(Value::as_i64) == Some(champion_id),
+        "context-mismatch: Mobalytics champion"
+    );
     normalize_build(
-        &json!({ "build": champion["build"], "stats": champion["stats"] }),
+        &json!({ "id":champion_id, "build": champion["build"], "stats": champion["stats"] }),
         if queue == "SR" {
             role.as_deref().unwrap_or("MID")
         } else {
@@ -902,6 +856,25 @@ mod tests {
     }
 
     #[test]
+    fn actual_arena_build_has_identity_and_no_item_or_augment_outcomes() {
+        let raw: Value = serde_json::from_str(include_str!(
+            "fixtures/provider-mobalytics-diana-arena-live.json"
+        ))
+        .unwrap();
+        let value = normalize_build(
+            &raw["data"]["lol"]["champion"],
+            "ARENA",
+            "ARENA",
+            "all",
+            "GLOBAL",
+        )
+        .unwrap();
+        assert_eq!(value["championId"], 131);
+        assert!(value["core"][0].get("winRate").is_none());
+        assert_eq!(value["itemPopularity"], json!([]));
+    }
+
+    #[test]
     fn bad_or_empty_results_cannot_become_recommendations() {
         assert!(gql_data(&json!({"errors":[{"message":"BAD_REQUEST"}],"data":null})).is_err());
         assert!(normalize_build(&json!({"build":null}), "MID", "SR", "All", "GLOBAL").is_err());
@@ -914,8 +887,6 @@ mod tests {
         )
         .is_err());
         assert!(gql_slug("ahri\") }").is_err());
-        assert!(!is_transient(Some(429)));
-        assert!(is_transient(Some(503)));
     }
 
     #[tokio::test]

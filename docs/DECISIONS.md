@@ -1,6 +1,8 @@
 # LoL Companion — Architektur- und Produktentscheidungen
 
-Stand: 2026-09-04. Kompakte ADR-Sammlung, konsolidiert aus `docs/REFACTOR-ENTSCHEIDUNGEN.md`,
+Stand: 2026-09-24. D-56 bis D-59 dokumentieren den noch nicht final abgenommenen
+Arbeitsstand für lokalen Build 16; maßgeblicher Gate-Status im CHANGELOG.
+Kompakte ADR-Sammlung, konsolidiert aus `docs/REFACTOR-ENTSCHEIDUNGEN.md`,
 `docs/UEBERGABE-REFACTORING.md`, `docs/FULLSCREEN_OVERLAY_SOLUTION.md`,
 `docs/DIRECTX_OVERLAY_IMPLEMENTATION.md`, `docs/TECHNICAL_DEBT_AUDIT.md`, `AUDIT.md`, `REVIEW.md`,
 `docs/TESTING_STRATEGY.md`, `docs/LIVE_SUITE.md`, `docs/ACCESSIBILITY_AUDIT.md`, README, CLAUDE.md,
@@ -49,10 +51,17 @@ Mobalytics und Lolalytics laufen seither keyless (D-50), Lolalytics ist damit wi
 op.gg-Parse-Scraper für Builds bewusst nicht gebaut: liefert Namen statt IDs. Provider-Nennungen
 nur noch als Herkunftsangabe an den Daten, nie als Auswahl (D-50).
 
-**D-08 Modi als eigene Zustände (2026-08-29 bis 2026-09-01)** — Rift/ARAM/Mayhem/Arena sind eigene
-Modus-Werte (`mode_v1`), Mayhem kein ARAM-Flag; Tier-Skala modusabhängig; Augments nur Arena.
-Nutzerentscheid 2026-09-01: ARAM ohne Runen-Sektion (obwohl op.gg Runen liefert; Payload bleibt).
-Mayhem nutzt ARAM-Itemdaten, weil op.gg keine Mayhem-Items hat. Arena mit GLOBAL-Fallback bei 4xx.
+**D-08 Modi als eigene Zustände (2026-08-29 bis 2026-09-01; teilweise abgelöst 2026-09-23)** —
+Rift/ARAM/Mayhem/Arena bleiben eigene Moduswerte. **D-56 ersetzt** die früheren
+Aussagen „Augments nur Arena“, „ARAM ohne Runen“ und „Mayhem nutzt ARAM-Itemdaten“.
+Normales ARAM hat im Spiel Runen; Mayhem/Arena nicht. Die bestehende ARAM-
+Oberfläche blendet ihre Runen-Sektion bewusst weiterhin aus und verwendet die
+Fläche für Build-Varianten (Nutzerentscheid 2026-09-01). Das ist eine UI-
+Entscheidung, **keine** Behauptung, ARAM-Runen seien im Spiel deaktiviert;
+die normalisierte ARAM-Rune-Payload bleibt verfügbar. Mayhem→ARAM ist kein
+zulässiger Datenfallback. Auch ein früherer GLOBAL-Fallback bei 4xx ist keine
+pauschale Freigabe anderer Populationen; aktueller
+Kontext und Herkunft müssen nach D-56 geprüft und offengelegt werden.
 
 **D-09 Compare-Tab entfernt (2026-08-15)** — REVIEW CR-05: nur ein Champion-Paar als Mock hinterlegt,
 als vollständiges Feature präsentiert. Entscheidung: Tab und Mock-Daten gelöscht statt Feature-Flag.
@@ -126,8 +135,10 @@ auf Spielerdaten.
 **D-30 Riot-Zertifikate (offen)** — `local_http` akzeptiert Riots selbstsignierte Zertifikate;
 Produktiv-TODO: Root-Zertifikat pinnen.
 
-**D-31 Provider-Retry (2026-08-21)** — `get_with_retry`: bis zu 2 Wiederholungen (400/900 ms) bei
-5xx/Timeout/Connect, nie bei 4xx inkl. 429. Offline-Stale-Cache mit `stale: true` (Build 203).
+**D-31 Provider-Retry (2026-08-21; abgelöst durch D-57 am 2026-09-23)** —
+Historisch: bis zu zwei Wiederholungen (400/900 ms), keine Behandlung von429 außer
+Abbruch. Nicht mehr der aktuelle Vertrag: D-57 trennt begrenzten Transport-Retry,
+Retry-After/Cooldown, negative Quellcaches und expliziten Offline-Stale-Zustand.
 
 **D-32 Build-Nummer als Teil der Versionsidentität (REVIEW CR-01 2026-08-01, umgesetzt bis
 2026-08-15)** — CI setzt `LOLCOMPANION_BUILD_NUMBER`, Updater vergleicht (semver, build). Grund:
@@ -219,11 +230,14 @@ Keys (`uiTheme_v1`, `uiVariant_v1`, `themeTight_v1`) einmalig ab. Kein Alias, ke
 Zurückschalten (Michel: „neue Designs kommen später eventuell erneut dazu"). Onboarding fragt
 nur noch Sprache und Datenregion; die Region-Auswahl liegt unter Settings › App.
 
-**D-50 Automatische Providerwahl statt Nutzerauswahl (2026-09-08)** — Parse.bot (Key, Settings-
+**D-50 Automatische Providerwahl statt Nutzerauswahl (2026-09-08; Auswahlregel durch D-56
+präzisiert und ersetzt 2026-09-23)** — Parse.bot (Key, Settings-
 Karte, `parsebot.rs`) ist ersatzlos entfernt; Mobalytics (`mobalytics_direct.rs`, öffentliche
 Widget-GraphQL) und Lolalytics (`lolalytics_direct.rs`) laufen keyless. Das Backend wählt pro
-Anfrage die frischeste vollständige Antwort (Patch, Kontext, Vollständigkeit) über alle Provider
-und fällt geordnet zurück; die UI zeigt die tatsächliche Herkunft je Sektion als aufklappbare
+Anfrage aus belegbar kompatiblen Quellen; **nicht mehr** „frischeste vollständige
+Antwort über alle Provider“ ohne harte Zulassung. D-56 erhält auch kompatible
+Teilantworten und untersagt modübergreifende Ersatzdaten. Die UI zeigt Herkunft
+je Sektion als standardmäßig geschlossene, aufklappbare
 Provenienz (`.data-provenance`), nie als Schalter. Das Settings-Untertab „Recommendations" entfällt.
 dpm.lol und League of Graphs bleiben aus (kein verifizierter keyloser Zugang, Handoff 2026-09-06).
 
@@ -277,6 +291,138 @@ gespeicherten oder hochgeladenen Bilder. Der gelbe Windows-Rahmen entfällt nur 
 dokumentierte Borderless-Freigabe (`GraphicsCaptureAccess`), sonst bleibt er sichtbar.
 Löst die frühere Einordnung „Screen-Capture/OCR verworfen“ (BLITZ-2.0-CONCEPT §0) ab.
 Keine Riot-/Vanguard-Freigabe wird behauptet.
+
+**D-56 Kontext vor Provider-Rangfolge, Teilantwort statt falscher Vollständigkeit (2026-09-23)** —
+Kontext: Eine Modus-URL oder ein API-Alias ist allein kein Beleg für die
+Population der gelieferten Daten. Eine vollständig wirkende Oberfläche darf
+fehlende oder fremde Quellabschnitte nicht als passende Evidenz ausgeben.
+Entscheidung: Champion, normalisierter Modus und Rift-Rolle sind harte
+Zulassungsbedingungen vor Auswahl, Cache-/Stale-Rückgabe und Abschnittsergänzung.
+Varianten und tatsächliche Region/Rangpopulation bleiben Teil der Provenienz.
+Die IPC-Anfrage führt `modeVariant: string | null` optional mit; `null` bleibt
+unbekannt. Eine explizite Variante wird nur bei exakt passendem Quellbeleg
+zugelassen; `null` ist kein Wildcard für eine anders benannte Quellvariante.
+Serialisierte Cacheidentitäten halten `null`, benannte Varianten und Namen mit
+Trennzeichen auseinander; Anfragewerte erfinden keine Quellenidentität.
+Unbekannte Queue/Identität wird nicht geraten. Technisches `CLASSIC` plus Map11
+ist nicht `project_jade`/League Classic. Rollen gibt es nur in Rift; ARAM hat
+Runen, Mayhem/Arena nicht. Browse und Live sind unabhängig, Antworten durch
+Kontext-/Sequenz-/Sitzungsprüfung geschützt. D-08/D-50 sind insoweit abgelöst.
+
+Fehlende optionale Abschnitte verwerfen keine kompatible Teilantwort. Blitz
+`aram_mayhem_champion` belegt am 2026-09-23 für Diana 132 Item-Tiers mit Patch16.18,
+aber keine Core-Reihenfolge, Varianten, Kaufquoten oder Trends. Provider-Tier
+bleibt Provider-Tier; weder Preis noch summierte, möglicherweise überlappende
+Core-Samples sind Einzelitem-Popularität. ARAM-/Arena-Trends dürfen nur aus
+entsprechenden Quellen kommen. `sourcePatch:null` bleibt unbekannt; es gibt keine
+Mayhem/Arena-Frischeausnahme und keine erfundene Umrechnung16.x↔26.x. Herkunft und
+Fehler bleiben in geschlossenen Details; keine Providerwahl. Grund: eine präzise
+Teilantwort ist nützlicher als ein vollständig aussehender falscher Modus.
+Belege: `recommendations.rs`, `lolalytics_direct.rs`, `ui/trends.js` und die
+minimalen `provider-*-live`-/Mayhem-Fixtures unter `src-tauri/src/fixtures/`.
+
+**D-57 Item-Erwerb und Assetversion sind keine Statistik (2026-09-23)** —
+Entscheidung: `itemAvailability(id,context,purpose)` ist die gemeinsame Grenze
+für Suche, Imports, Empfehlungen, gespeicherte Buildnutzung und Kaufziele.
+Explizite Kartenflags, Championbeschränkung, Variante, Assetversion und Erwerb
+müssen passen. `project_jade`-Icon/Markup schließt Classic-Items aus den vier
+unterstützten Modi aus; Map12 alleine reicht nicht. Gleiche Namen sind keine
+ID-Aliase. Transformationen behalten `specialRecipe` getrennt von Komponenten;
+Arena-Angebote werden anhand tatsächlicher ItemData-Felder klassifiziert
+(16.18: `epicness=9`, `mRequiredLevel=99`, DD-Map30), nicht anhand einer ID-Range.
+Nur direkte Käufe werden als Ziele verrechnet; historische IDs bleiben lesbar
+und gespeichert. Arena-Item- und Augment-Ergebnismetriken werden entfernt,
+Championmetriken und belegte Einzelitem-Kauf-/Pickhäufigkeiten bleiben getrennt.
+
+App-/Buildversion, beobachteter Spielpatch, Quellpatch und Assetversion sind
+verschiedene Werte. Ein altes gespeichertes Build-Versionsfeld ohne Herkunft ist
+nur eine gespeicherte Version, kein Statistikpatch oder Aktualitätsbeleg; der
+Vergleich mit Data Dragon wäre eine falsche Namespace-Annahme. Neue ProBuild-
+Übernahmen speichern den gelieferten Matchpatch oder keinen Patch, nie einen
+ersatzweise gewählten Assetpatch. Veränderliches DD-Manifest: `no-cache`, sechs Stunden TTL,
+Dedup; versionierte Assets: `force-cache`. Locale-/Patch-Wechsel committen
+Snapshots atomar, ältere Antworten dürfen nicht zurückschreiben. Installierte
+`itemVersion`/`metaVersion` bleiben mit ihren Icons verbunden; Offlinezustände
+sind ausdrücklich stale, optionale fehlende CDragon-Evidenz ist kein Kaufbeleg.
+D-31 ist abgelöst: Backend-Quellen haben einen begrenzten transienten Retry,
+12-s-Request-/15-s-Quellgrenze, keinen sofortigen429-Retry und Retry-After-
+Cooldown mit numerischem/HTTP-Datum (30–3600s). Gleiche Abrufe werden geteilt,
+Quellfehler kurz negativ gecacht. Der separate Assetpfad hat höchstens drei
+Versuche, respektiert Retry-After und plant keinen rekursiven15s-Item-Timer.
+Belege: `ui/shared.js`, `recommendations.rs`; echte DD/CDragon16.18-Fixtures
+unter `ui/tests/fixtures/items-16.18.1.json` und `items-preview-16.18.1.json`.
+
+**D-58 Profilstatistiken brauchen identische Identität, Population und Messprobe (2026-09-23)** —
+Tatsächliche PUUID/Teilnehmer-ID, Teams, Arena-Subteams/Platzierung und historische
+Loadouts bleiben erhalten. Fehlender Wert ist nicht Null, fehlender Ausgang ist
+keine Niederlage; Queue-Populationen und gültige Messproben werden nicht vermischt.
+Wiederkehrende Mitspieler benötigen mindestens zwei DISTINCT gemeinsame Matches
+im selben neuesten Fenster von höchstens 50 Account-Matches; Filter vor Limit,
+keine Gegner/Selbst, stabile Reihenfolge. Eine echte PUUID benötigt keinen Namen;
+nur historische Ersatzschlüssel benötigen vollständige Name+Tag-Identität.
+Sparse Re-Syncs dürfen reichere Daten nicht löschen; Migration v10 ergänzt
+Felder vorwärtsgerichtet. Pro-Minute-Raten nutzen je Kennzahl ausschließlich
+vollständige nichtnegative Messungen mit 60–10800 Sekunden Dauer; fehlende
+Messungen verdünnen den Nenner nicht. KDA ist das rohe Verhältnis, ohne
+Mittelwertverschiebung oder Abschneiden; unbekannte Werte unterbrechen jede
+Serie unabhängig. Lokale Auszeichnungen ersetzen keinen belegten Team-MVP.
+
+Profil-DOM: Identität/Aktionen → historische Ränge → eigene Tabs → Favoriten →
+Inhalt; Fremdprofile haben keine eigenen Untertabs. Lange IDs, hohe KDA und Runen
+bleiben im normalen Grid/Flex-Fluss statt abgeschnitten zu werden. Optionale
+CDN-Metadaten dürfen lokale Profil-/Detailabrufe nicht blockieren. Späte
+Metadaten füllen nur den Assetbestand; kein asynchroner Vollaufbau darf aktive
+Tabs, Suchtexte oder Fokus verwerfen. Sichtbare Fehlerzustände sind lokalisiert,
+die unveränderte Backend-Diagnose steht standardmäßig geschlossen daneben.
+Belege: `match_history.rs`, `profile_parser.rs`, `riot_api.rs`,
+`ui/profile-view.js`; Regressionen in `ui/tests/profile-data.test.mjs`,
+`ui/tests/released-interactions.test.mjs` und `tests/preview/profile-repair.spec.js`.
+
+**D-59 Kartenbeleg statt altem Listenpanel, native Abnahme separat (2026-09-23)** —
+D-55 bleibt Beobachtungsweg; es wird kein zweiter Detektor eingeführt. Nur das
+alte separate Augmentlistenpanel samt exklusiven Pfaden entfällt; gemeinsame
+Kataloge/Provider und `mayhemTier_v1`-Opt-in bleiben. Drei kleine Badges benötigen
+frische, sitzungsgebundene Kartenidentität aus SelectionState. Einklappen ist
+kein Pick; EOG-Picks sind keine angebotenen Karten. Unbekannte/missverständliche
+Identität hat keine Default-S-/D-Stufe. Eine unbekannte Variante verwirft nicht
+schon beobachtete Auswahlkarten; zwei unbekannte Varianten (`null` gegen
+`null`) sind aber kein positiver Bewertungsbeleg. Nur auf dokumentierten
+Arena-Queues 1700/1710 sowie Mayhem-Queue 2400 kann eine **frisch** als
+Moduspopulation deklarierte Quelle desselben Modus (`sourceVariant:null`,
+`scope:mode`, Schema v2) ein Basistier liefern. Das behauptet keine
+Champion- oder optionale Spieler-Variante; Queues 1740/3270 ohne Beleg einer
+kompatiblen Quelle bleiben unbewertet. Alte `standard`-Cacheeinträge dürfen
+nicht nachträglich als Modusdaten umetikettiert werden. Champion-Basis,
+allgemeine Modusliste und situative Bewertung sind verschiedene Scopes;
+Seltenheit ist kein Leistungstier.
+Quelleninformationen stehen außerhalb der durchklickbaren Badges.
+
+Eine fehlende Live-API-Spiel-ID darf durch eine echte positive LCU-ID ergänzt
+werden, aber nur bei verbundenem Client, aktueller Kontextgeneration und
+aktiver Phase (GameStart/InProgress/Reconnect). Erforderlich sind ein belegter
+eigener finaler Draft-Übergang oder ein eindeutiger eigener PUUID-Rostertreffer,
+kompatibler Live-Champion/Modus/Karte ohne expliziten Feldkonflikt sowie die
+bestehende LiveSession-/Partiegrenzenprüfung. Fehlender Beleg bleibt `null`;
+es wird keine lokale Ersatz-ID zu einer Riot-ID erklärt. Varianten kommen nur
+aus expliziten Feldern, nicht aus Queue1740/3270. Belege: `lcu_client.rs`,
+`live_client.rs`, `state.rs` und fokussierte State-/Overlay-Tests. Ein
+Nulltreffer im Loadscreen-Testfilter belegt nur Kompilierung, keine ausgeführten
+Loadscreen-Tests und keinen nativen Start.
+
+Native Geometrie, Mehr-DPI, Fokus, Click-through und Laufzeitlatenz sind eigene Gates:
+Offline-Fixtures oder Browsertests ersetzen sie nicht. Für Build 16 sind sie
+noch nicht belegt. Ein Capture-Probelauf mit zwei Frames, Vordergrundfenster und
+DPI 96 hatte keine drei erkannten Namen und blieb unverified. Nur dieser
+WGC-Probelauf speicherte/lud keine Bilder. Eine davon getrennte manuelle
+Desktop-Vollbildaufnahme wurde lokal temporär gespeichert, nicht hochgeladen
+oder als öffentliche Fixture verwendet; sie zeigt eine aktive League-Partie
+ohne Drei-Karten-Auswahl. Eine schwarze Einzel-Fensteraufnahme bleibt
+nicht aussagekräftig. Ohne Eingabe oder Fokusänderung aufgenommen; kein Beleg
+für positive Auswahlerkennung oder komplette native Abnahme. R2-Opus-Reviews
+verlangten Änderungen; R4 wurde durch das Claude-Usage-Limit unterbrochen.
+R5 verlangte erneut Korrekturen; R6 wurde nach deren Umsetzung mit Opus-5.5
+Effort `medium` gestartet und erneut durch das Claude-Usage-Limit gestoppt.
+Auf identischem Build-16-Stand liegt weiterhin kein finales Review-PASS vor.
 
 ## D. Offene Punkte
 

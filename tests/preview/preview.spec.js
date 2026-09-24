@@ -121,7 +121,8 @@ test("Overlay hotkey diagram previews real build targets and cycles them", async
   await page.locator("#subtab-btn-overlay").click();
 
   await page.evaluate(async () => {
-    await LolData.loadMeta();
+    await LolData.load();
+    const context = LolData.normalizeContext({ championId: 103, queueId: 420, gameMode: "CLASSIC", mapId: 11, assetVersion: LolData.itemVersion || LolData.version });
     LolData.setCurrentChamp({ id: 103, name: "Ahri" });
     const builds = LolData.getBuilds();
     builds.perChamp[103] = {
@@ -130,9 +131,9 @@ test("Overlay hotkey diagram previews real build targets and cycles them", async
     };
     LolData.saveBuilds(builds);
     renderOverlayInlinePreview();
-    const build = LolData.getBuild("Ahri");
-    const target = LolData.resolveTarget(build, []);
-    updateOverlayDiagram(target, Math.max(0, LolData.netCost(target, []) - 0), build);
+    const build = LolData.getBuild("Ahri", context);
+    const target = LolData.resolveTarget(build, [], context);
+    updateOverlayDiagram(target, Math.max(0, LolData.netCost(target, [], context)), build);
   });
 
   const chain = page.locator(".hk-chain .hk-chain-item");
@@ -191,6 +192,33 @@ test("dashboard DOM contains no unexpected duplicate element ids", async ({ page
   });
 
   expect(duplicates, "unexpected duplicate DOM ids").toEqual([]);
+});
+
+test("browse champion and mode remain separate from the authoritative live pick", async ({ page }) => {
+  await page.goto("/?preview=champ-select-ahri&pet=off");
+  await expect(page.locator("#champ")).toHaveText("Ahri");
+  await expect(page.locator("#live-rec")).toBeVisible();
+  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#rec-champ").fill("Jinx");
+  await page.locator("#rec-champ").press("Tab");
+  await expect(page.locator("#rec-champion-name")).toHaveText("Jinx");
+  await expect(page.locator("#rec-content")).toBeVisible();
+  await expect(page.locator("#champ")).toHaveText("Ahri");
+  await page.locator("#mode-alt-toggle").click();
+  await page.locator('.mode-btn[data-mode="aram"]').click();
+  await page.locator('.tab[data-tab="live"]').click();
+  await expect(page.locator("#champ")).toHaveText("Ahri");
+  await expect(page.locator("#live-rec-meta")).toContainText("Ahri");
+  await expect(page.locator("#live-runes .rune-page")).not.toHaveCount(0);
+  await page.evaluate(() => {
+    for (const [name, payload] of window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios["champ-select-nautilus"]) {
+      window.previewRuntime.emit(name, payload);
+    }
+  });
+  await expect(page.locator("#champ")).toHaveText("Nautilus");
+  await page.locator('.tab[data-tab="recs"]').click();
+  await expect(page.locator("#rec-champ")).toHaveValue("Jinx");
+  await expect(page.locator("#rec-champion-name")).toHaveText("Jinx");
 });
 
 test("champion-select fixtures render Ahri and Jinx recommendations", async ({ page }) => {
@@ -320,12 +348,42 @@ test("degraded backend keeps the UI usable and surfaces the failure", async ({ p
   await expect(page.locator("#live-rec")).toBeHidden();
   await expect(page.locator("#rec-content")).toBeHidden();
 
-  // Der zugehoerige Champions-Tab muss den Fehler sichtbar erklaeren.
+  // Browse ist unabhängig vom Live-Pick. Erst eine ausdrückliche Auswahl
+  // fordert die Empfehlungen dieses Tabs an und darf dessen Fehler anzeigen.
   await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#rec-champ").fill("Ahri");
+  await page.locator("#rec-champ").press("Tab");
   const recEmpty = page.locator("#rec-empty");
   await expect(recEmpty).toBeVisible();
-  await expect(recEmpty).toContainText("Recommendations failed:");
-  await expect(recEmpty).toContainText("preview backend unavailable (simulated)");
+  const labels = await page.evaluate(() => ({
+    title: I18N.t("state.error"), body: I18N.t("rec.failed"),
+    diagnostics: I18N.t("state.diagnostics"), retry: I18N.t("state.retry"),
+  }));
+  const errorCard = recEmpty.locator('.state-card[role="alert"]');
+  await expect(errorCard).toBeVisible();
+  await expect(errorCard.locator(".state-card-label")).toHaveText(labels.title);
+  await expect(errorCard.locator(".state-card-body")).toHaveText(labels.body);
+  const diagnostics = errorCard.locator("details");
+  const raw = "Error: preview backend unavailable (simulated)";
+  await expect(diagnostics.locator("summary")).toHaveText(labels.diagnostics);
+  await expect(diagnostics).not.toHaveAttribute("open");
+  await expect(diagnostics.locator("pre")).toHaveText(raw);
+  await expect(diagnostics.locator("pre")).toBeHidden();
+  expect(await recEmpty.innerText()).not.toContain(raw);
+  await diagnostics.locator("summary").click();
+  await expect(diagnostics.locator("pre")).toBeVisible();
+  await expect(diagnostics.locator("pre")).toHaveText(raw);
+
+  // Retry is an actual request, not merely an enabled decorative button.
+  const requestsBefore = await page.evaluate(() => previewRuntime.invokeCalls.filter((call) => call.command === "fetch_recommendations").length);
+  await errorCard.getByRole("button", { name: labels.retry, exact: true }).click();
+  await expect.poll(() => page.evaluate(() => previewRuntime.invokeCalls.filter((call) => call.command === "fetch_recommendations").length)).toBe(requestsBefore + 1);
+  await expect(errorCard.locator(".state-card-body")).toHaveText(labels.body);
+  await expect(diagnostics).not.toHaveAttribute("open");
+  await expect(diagnostics.locator("pre")).toHaveText(raw);
+  await expect(diagnostics.locator("pre")).toBeHidden();
+  expect(await recEmpty.innerText()).not.toContain(raw);
+  await expect(page.locator("#rec-content")).toBeHidden();
 
   // Fehlgeschlagene Empfehlungen duerfen die Navigation nicht mitreissen:
   // die linke Spalte zeigt den Tier-Fehlerzustand, Mayhem-Hub bleibt erreichbar.
@@ -370,41 +428,255 @@ test("overlay fixtures render visible, gold-short, full-build, and hidden states
   await expect(page.locator("#panel")).toBeHidden();
 });
 
-test("augment tiers sit above the detected cards and vanish when evidence expires", async ({ page }) => {
+test("saved build with unknown or unverified item context is never labeled missing or complete", async ({ page }) => {
+  await page.goto("/overlay.html?preview=overlay-visible");
+  await expect(page.locator("#panel")).toBeVisible();
+  await page.evaluate(() => window.previewRuntime.emit("live", {
+    inGame: true, champion: "Ahri", championId: 103, queueId: 99999, gameMode: "UNKNOWN", mapId: 11,
+    gold: 900, items: [], inventory: [], players: [], events: [], gameTime: 10,
+  }));
+  await expect(page.locator("#panel .orow").first()).toContainText(await page.evaluate(() => I18N.t("live.buildContextUnknown")));
+  await page.evaluate(() => window.previewRuntime.emit("live", {
+    inGame: true, champion: "Ahri", championId: 103, queueId: 420, gameMode: "CLASSIC", mapId: 11,
+    gold: 900, items: [], inventory: [], players: [], events: [], gameTime: 11,
+  }));
+  await expect(page.locator("#panel .orow").first()).not.toContainText(await page.evaluate(() => I18N.t("live.noBuild")));
+});
+
+async function emitAugmentStage(page, revision, stage, mode = "arena") {
+  return page.evaluate(({ revision, stage, mode }) => {
+    const snapshot = window.__LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(revision, stage, mode);
+    window.previewRuntime.emit("augment-selection", snapshot);
+    return snapshot;
+  }, { revision, stage, mode });
+}
+
+for (const viewport of [
+  { width: 1080, height: 720, dpr: 1.25 },
+  { width: 1568, height: 1029, dpr: 1.5 },
+]) {
+  test.describe("augment badge client layout at " + viewport.width, () => {
+    test.use({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: viewport.dpr });
+    for (const language of ["en", "de"]) {
+      test("three readable augment badges stay separated inside client viewport " + language, async ({ page }) => {
+        await page.goto("/overlay.html?preview=ingame-augment-choice");
+        await expect(page.locator("#panel")).toBeVisible();
+        const input = await page.evaluate(async language => {
+          I18N.setLang(language);
+          await document.fonts.ready;
+          const snapshot = window.__LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(50);
+          const scale = window.devicePixelRatio;
+          // Capture bleibt 1920×1080. Der tatsächlich verfügbare Spielclient
+          // wird in physischen Pixeln gemeldet, unabhängig vom CSS-Viewport.
+          snapshot.geometry.gameClientRectPx = {
+            x: 0, y: 0,
+            width: Math.round(window.innerWidth * scale),
+            height: Math.round(window.innerHeight * scale),
+          };
+          window.previewRuntime.emit("augment-selection", snapshot);
+          return { snapshot, scale, labels: {
+            champion: I18N.t("overlay.augments.baseTierShort"), mode: I18N.t("overlay.augments.modeTierShort"),
+          } };
+        }, language);
+        const layer = page.locator("#augment-badges");
+        await expect(layer).toBeVisible();
+        await expect(layer.locator(".tier-badge")).toHaveText(["S", "B", "A"]);
+        const boxes = await layer.locator(".aug-badge").evaluateAll(nodes => nodes.map(node => {
+          const tier = node.querySelector(".tier-badge");
+          return {
+            box: node.getBoundingClientRect().toJSON(),
+            text: node.textContent,
+            fontSize: parseFloat(getComputedStyle(tier).fontSize),
+            textFits: node.scrollWidth <= node.clientWidth + 1 && tier.scrollWidth <= tier.clientWidth + 1,
+            pointerEvents: getComputedStyle(node).pointerEvents,
+          };
+        }));
+        expect(boxes).toHaveLength(3);
+        const client = input.snapshot.geometry.gameClientRectPx;
+        for (const [index, badge] of boxes.entries()) {
+          const choice = input.snapshot.choices[index].cardRectPx;
+          const cardTop = (client.y + choice.y * client.height / input.snapshot.geometry.captureHeightPx) / input.scale;
+          const cardCenter = (client.x + (choice.x + choice.width / 2) * client.width / input.snapshot.geometry.captureWidthPx) / input.scale;
+          expect(badge.box.width).toBeGreaterThan(0);
+          expect(badge.box.left).toBeGreaterThanOrEqual(client.x / input.scale);
+          expect(badge.box.right).toBeLessThanOrEqual((client.x + client.width) / input.scale);
+          expect(badge.box.top).toBeGreaterThanOrEqual(client.y / input.scale);
+          expect(badge.box.bottom).toBeLessThanOrEqual((client.y + client.height) / input.scale);
+          expect(badge.box.bottom).toBeLessThanOrEqual(cardTop);
+          expect(Math.abs(badge.box.left + badge.box.width / 2 - cardCenter)).toBeLessThanOrEqual(1);
+          if (index) expect(boxes[index - 1].box.right).toBeLessThanOrEqual(badge.box.left);
+          const scope = input.snapshot.choices[index].rating?.scope;
+          expect(badge.text).toContain(input.labels[scope]);
+          expect(badge.fontSize).toBeGreaterThanOrEqual(12);
+          expect(badge.textFits).toBe(true);
+          expect(badge.pointerEvents).toBe("none");
+        }
+        console.info(JSON.stringify({ badgeLayout: { width: viewport.width, language, dpr: input.scale, widths: boxes.map(b => b.box.width), gaps: boxes.slice(1).map((b, i) => b.box.left - boxes[i].box.right) } }));
+      });
+    }
+  });
+}
+
+test("augment tiers sit above three detected cards and stale evidence hides badges", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/overlay.html?preview=ingame-augment-choice");
-  // overlay.js lädt nach dem Storage-Bootloader; das Item-Panel zeigt, dass
-  // seine Listener stehen.
   await expect(page.locator("#panel")).toBeVisible();
-  // Emit und Messung in einem Schritt: der Snapshot verfällt absichtlich nach
-  // 1,2 s, das Rendern im Listener ist synchron.
-  const { snapshot, badges } = await page.evaluate(() => {
-    const fresh = window.__LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(50);
-    window.previewRuntime.emit("augment-selection", fresh);
-    return {
-      snapshot: fresh,
-      badges: [...document.querySelectorAll("#augment-badges .aug-badge")].map((node) => ({
-        box: node.getBoundingClientRect().toJSON(),
-        tier: node.querySelector(".tier-badge")?.textContent,
-        scope: node.querySelector(".aug-badge-scope")?.textContent ?? null,
-        unrated: node.classList.contains("unrated"),
-      })),
-    };
-  });
-  // Champion-Tier, allgemeines Modus-Tier, unerkannte Karte ohne erfundenen Wert.
-  expect(badges.map((badge) => badge.tier)).toEqual(["S", "B", "–"]);
-  expect(badges.map((badge) => badge.scope)).toEqual(["Ahri", "Mode tier", null]);
-  expect(badges.map((badge) => badge.unrated)).toEqual([false, false, true]);
+  const layer = page.locator("#augment-badges");
+  const tiers = layer.locator(".tier-badge");
+  const snapshot = await emitAugmentStage(page, 50, "visible");
+  // Der native Client-Ursprung wird asynchron gelesen; erst der sichtbare
+  // Stand darf vermessen werden, niemals der vorherige DOM-Inhalt im Emit.
+  await expect(layer).toBeVisible();
+  await expect(tiers).toHaveText(["S", "B", "A"]);
+  const { badges, scale } = await layer.evaluate(node => ({
+    scale: window.devicePixelRatio || 1,
+    badges: [...node.querySelectorAll(".aug-badge")].map(badge => badge.getBoundingClientRect().toJSON()),
+  }));
+  expect(await layer.evaluate(node => getComputedStyle(node).pointerEvents)).toBe("none");
+  await expect(layer.locator("input,button,a")).toHaveCount(0);
+  await expect(layer).not.toContainText("preview-fixture");
+  await expect(layer).not.toContainText(/\bWR\b|win\s*rate|%/i);
+  await expect(page.locator("#mayhem")).toHaveCount(0);
   snapshot.choices.forEach((choice, index) => {
-    const card = choice.cardRectPx;
-    const { box } = badges[index];
-    expect(Math.abs(box.x + box.width / 2 - (card.x + card.width / 2))).toBeLessThanOrEqual(1);
-    expect(box.y + box.height).toBeLessThanOrEqual(card.y);
-    expect(card.y - (box.y + box.height)).toBeLessThanOrEqual(12);
+    const card = choice.cardRectPx, client = snapshot.geometry.gameClientRectPx;
+    const expectedX = (client.x + (card.x + card.width / 2) * client.width / snapshot.geometry.captureWidthPx) / scale;
+    const expectedY = (client.y + card.y * client.height / snapshot.geometry.captureHeightPx) / scale;
+    const box = badges[index];
+    expect(Math.abs(box.x + box.width / 2 - expectedX)).toBeLessThanOrEqual(1);
+    expect(box.y + box.height).toBeLessThanOrEqual(expectedY);
+    expect(expectedY - (box.y + box.height)).toBeLessThanOrEqual(12);
   });
-  // Ohne neue Beobachtung verfällt die Evidenz nach 1,2 s: keine stehenden Badges
-  // über einem längst geschlossenen Auswahldialog.
-  await expect(page.locator("#augment-badges")).toBeHidden({ timeout: 3000 });
+  await emitAugmentStage(page, 51, "unknown");
+  await expect(tiers).toHaveText(["S", "B", "–"]);
+  await emitAugmentStage(page, 52, "reroll");
+  await expect(tiers).toHaveText(["–", "B", "A"]);
+  await emitAugmentStage(page, 53, "hidden");
+  await expect(layer).toBeHidden();
+  await emitAugmentStage(page, 54, "reopened");
+  await expect(layer).toBeVisible();
+  await expect(tiers).toHaveText(["C", "B", "A"]);
+  // Sichtbarkeit endet ohne neue Evidenz. Das ist ausdrücklich kein Pick.
+  await expect(layer).toBeHidden({ timeout: 3000 });
+});
+
+test("live augment offers require a positive matching current game identity", async ({ page }) => {
+  await page.goto("/?preview=ingame-augment-choice&pet=off");
+  const card = page.locator("#live-mayhem");
+  await expect(card).toBeVisible();
+  const sendLiveIdentity = async (gameId, revision) => page.evaluate(({ gameId, revision }) => {
+    const fixture = window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios["ingame-augment-choice"].find(([name]) => name === "live")[1];
+    const live = { ...fixture };
+    if (gameId == null) delete live.gameId;
+    else live.gameId = gameId;
+    window.previewRuntime.emit("live", live);
+    // Immer frische Evidenz: die Ablehnung muss an der Partieidentität liegen,
+    // nicht an zufällig abgelaufener TTL oder ungleichen Champion-/Modusdaten.
+    window.previewRuntime.emit("augment-selection", window.__LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(revision));
+  }, { gameId, revision });
+  await sendLiveIdentity(null, 50);
+  await expect(card).toBeHidden();
+  await sendLiveIdentity(900099, 51);
+  await expect(card).toBeHidden();
+  await sendLiveIdentity(900021, 52);
+  await expect(card).toBeVisible();
+  await expect(card.locator(".maug-name")).toHaveText(["Preview first augment", "Preview second augment", "Preview third augment"]);
+});
+
+test("live retains hidden augment choices until explicit resolution or game end", async ({ page }) => {
+  await page.goto("/?preview=ingame-augment-choice&pet=off");
+  const card = page.locator("#live-mayhem");
+  const names = card.locator(".maug-name");
+  await expect(card).toBeVisible();
+  await emitAugmentStage(page, 50, "reroll");
+  await expect(names).toHaveText(["Preview rerolled augment", "Preview second augment", "Preview third augment"]);
+  const observed = await names.allTextContents();
+  await emitAugmentStage(page, 51, "hidden");
+  await expect(card).toBeVisible();
+  await expect(names).toHaveText(observed);
+  await expect(card.locator("#live-mayhem-list > .settings-hint").first()).toHaveText(await page.evaluate(() => I18N.t("live.augments.hidden")));
+  await emitAugmentStage(page, 52, "reopened");
+  await expect(names).toHaveText(observed);
+  await expect(card.locator(".tier-badge")).toHaveText(["C", "B", "A"]);
+  await emitAugmentStage(page, 53, "resolved");
+  await expect(card).toBeHidden();
+  await emitAugmentStage(page, 54, "late");
+  await expect(card).toBeVisible();
+  await expect(names).toHaveCount(3);
+  await page.evaluate(() => window.previewRuntime.emit("live", { inGame: false }));
+  await expect(card).toBeHidden();
+  await emitAugmentStage(page, 55, "visible");
+  await expect(card).toBeHidden();
+});
+
+async function completeMayhemGame(page, gameId) {
+  await page.evaluate(gameId => {
+    const fixture = window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios["ingame-aram-mayhem"].find(([name]) => name === "live")[1];
+    window.previewRuntime.emit("live", { ...fixture, gameId, sessionKey: "preview-game-" + gameId });
+    window.previewRuntime.emit("live", { inGame: false });
+  }, gameId);
+}
+
+async function emitMayhemPicks(page, gameId, players) {
+  await page.evaluate(({ gameId, players }) => window.previewRuntime.emit("augment-picks", { mode: "mayhem", gameId, players }), { gameId, players });
+}
+
+const localPickedAugment = name => ({ name: "Preview local", champion: "Ahri", championId: 103, local: true, ids: [1041], names: [name] });
+
+test("EOG shows confirmed local picks for the completed observed Mayhem game", async ({ page }) => {
+  await page.goto("/?preview=ingame-aram-mayhem&pet=off");
+  await expect(page.locator("#live-mayhem")).toBeVisible();
+  await completeMayhemGame(page, 101);
+  await expect(page.locator("#live-mayhem")).toBeHidden();
+  await emitMayhemPicks(page, 101, [localPickedAugment("Game A selected augment")]);
+  await expect(page.locator("#live-mayhem")).toBeVisible();
+  await expect(page.locator("#live-mayhem-list .maug-row")).toHaveText(["Game A selected augment"]);
+  await expect(page.locator("#live-mayhem-list .mayhem-champ-tiers-head")).toHaveText(await page.evaluate(() => I18N.t("live.augments.picked")));
+  await expect(page.locator("#live-mayhem-list .tier-badge")).toHaveCount(0);
+});
+
+test("EOG from game A cannot leak into same-champion same-mode game B", async ({ page }) => {
+  await page.goto("/?preview=ingame-aram-mayhem&pet=off");
+  await expect(page.locator("#live-mayhem")).toBeVisible();
+  await completeMayhemGame(page, 101);
+  await emitMayhemPicks(page, 101, [localPickedAugment("Game A selected augment")]);
+  await expect(page.locator("#live-mayhem-list .maug-row")).toHaveText(["Game A selected augment"]);
+  await completeMayhemGame(page, 102);
+  await expect(page.locator("#live-mayhem")).toBeHidden();
+  await emitMayhemPicks(page, 101, [localPickedAugment("Late game A selected augment")]);
+  await expect(page.locator("#live-mayhem")).toBeHidden();
+  await emitMayhemPicks(page, 102, [localPickedAugment("Game B selected augment")]);
+  await expect(page.locator("#live-mayhem")).toBeVisible();
+  await expect(page.locator("#live-mayhem-list .maug-row")).toHaveText(["Game B selected augment"]);
+});
+
+test("continuous live connection cannot carry game A EOG into unidentified game B", async ({ page }) => {
+  await page.goto("/?preview=ingame-aram-mayhem&pet=off");
+  const card = page.locator("#live-mayhem");
+  await expect(card).toBeVisible();
+  await page.evaluate(() => {
+    const fixture = window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios["ingame-aram-mayhem"].find(([name]) => name === "live")[1];
+    window.previewRuntime.emit("live", { ...fixture, gameId: 101, sessionKey: "s1", contextGeneration: 1, gameTime: 600 });
+    // 2999 bleibt erreichbar: kein inGame:false zwischen zwei beobachteten
+    // lokalen Sitzungen. Die neue Partie hat noch keine belegte Riot-Spiel-ID.
+    window.previewRuntime.emit("live", { ...fixture, gameId: null, sessionKey: "s2", contextGeneration: 2, gameTime: 5 });
+  });
+  await expect(card).toBeHidden();
+  await emitMayhemPicks(page, 101, [localPickedAugment("Late game A selected augment")]);
+  await expect(card).toBeHidden();
+  await page.evaluate(() => window.previewRuntime.emit("live", { inGame: false }));
+  await expect(card).toBeHidden();
+});
+
+test("EOG never substitutes a non-local player for the local Mayhem picks", async ({ page }) => {
+  await page.goto("/?preview=ingame-aram-mayhem&pet=off");
+  await expect(page.locator("#live-mayhem")).toBeVisible();
+  await completeMayhemGame(page, 102);
+  const other = { ...localPickedAugment("Another player's selected augment"), name: "Preview other", local: false };
+  await emitMayhemPicks(page, 102, [other]);
+  await expect(page.locator("#live-mayhem")).toBeHidden();
+  await emitMayhemPicks(page, 102, [other, localPickedAugment("Local game B selected augment")]);
+  await expect(page.locator("#live-mayhem")).toBeVisible();
+  await expect(page.locator("#live-mayhem-list .maug-row")).toHaveText(["Local game B selected augment"]);
 });
 
 test("every control-panel scenario boots its requested stable state", async ({ page }) => {

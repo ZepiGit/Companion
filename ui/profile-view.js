@@ -351,16 +351,18 @@ function fmtCompact(n) {
   }
 }
 
-// Queue-ID → i18n-Label; unbekannte Queues fallen auf den gameMode-String
-// zurück (der bereits ein Klartext wie "ARAM"/"CLASSIC" ist).
+// Nur kompatible Queues tragen Detailnamen; UNKNOWN bleibt explizit unbekannt.
 const QUEUE_KEYS = {
   420: "queue.solo", 440: "queue.flex", 450: "queue.aram",
   400: "queue.normal", 430: "queue.normal", 490: "queue.normal",
   1700: "queue.arena", 900: "queue.urf", 1900: "queue.urf",
 };
 function queueLabel(m) {
+  const context = LolData.normalizeContext(m);
+  if (["ARAM", "MAYHEM", "ARENA"].includes(context.mode)) return LolData.modeLabel(context.mode);
+  if (context.mode === "UNKNOWN") return LolData.modeLabel(context.mode);
   const key = QUEUE_KEYS[m.queueId];
-  return key ? I18N.t(key) : m.gameMode || I18N.t("queue.unknown");
+  return key ? I18N.t(key) : LolData.modeLabel(context.mode);
 }
 
 // profile-view.js is loaded before main.js, which declares the shared `listen`
@@ -402,13 +404,25 @@ window.__TAURI__.event.listen("match-history", () => {
 
 // Eigenes Profil in den Profil-Tab laden. Session-Guard entwertet ein noch
 // laufendes Fetch, falls inzwischen neu geladen/gesucht wurde.
+// CDN-Metadaten sind optionales Enrichment; lokale LCU-/Cache-Daten bleiben
+// bei fehlenden/abgelehnten Asset-Antworten weiterhin lesbar. Späte Assets
+// ergänzen nur LolData: der nächste reguläre Render nutzt sie. Kein kompletter
+// Profil-Neuaufbau aus einem CDN-Callback, der Tab, Eingabe und Fokus verwirft.
+async function loadProfileMeta() {
+  try {
+    await LolData.loadMeta();
+  } catch (error) {
+    console.warn("Profile metadata unavailable", error);
+  }
+}
+
 async function loadOwnProfile() {
   const session = ++profileSession;
   // Sofort lesbar, auch wenn Client/Metadaten gerade nicht antworten.
   const restored = restoreOwnProfile();
   if (!restored) renderProfileSkeleton();
   try {
-    await LolData.loadMeta(); // Champion-Namen/Icons für Mastery + Matches
+    void loadProfileMeta();
     const data = await invoke("get_profile");
     if (session !== profileSession) return; // inzwischen neu geladen/gesucht
     if (!data) {
@@ -425,6 +439,7 @@ async function loadOwnProfile() {
     cacheProfile(data);
     profileView = "own";
     renderProfile(data);
+
   } catch (err) {
     if (session !== profileSession) return;
     if (!restoreOwnProfile()) renderProfileWelcome();
@@ -477,7 +492,7 @@ function renderProfileError(detail) {
     labelKey: "profile.retry",
     onClick: () => loadOwnProfile(),
   }));
-  if (detail) state.appendChild(el("div", "profile-state-detail", String(detail)));
+  if (detail) state.appendChild(providerDiagnostic(detail));
   body.appendChild(state);
 }
 
@@ -600,11 +615,48 @@ function matchRunesPreview(runes) {
   return box;
 }
 
+// Unbekannt bleibt unbekannt: Number(null), leere Strings und negative
+// Messwerte sind keine Statistik. Dauern außerhalb 1 min–3 h tragen keine Rate.
+function profileNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function profileTimeAgo(timestamp) {
+  return profileNumber(timestamp) != null && timestamp > 0 && Number.isFinite(new Date(timestamp).getTime())
+    ? timeAgo(timestamp) : "–";
+}
+
+function profileKda(m) {
+  const values = [m?.kills, m?.deaths, m?.assists].map(profileNumber);
+  return values.some((v) => v == null) ? null : (values[0] + values[2]) / Math.max(1, values[1]);
+}
+
+function profileAggregateKda(c) {
+  if (profileNumber(c.kda) != null) return c.kda;
+  const sample = c.kdaGames ?? c.games;
+  if (!Number.isInteger(sample) || sample <= 0 || profileKda(c) == null) return null;
+  return ((c.kills + c.assists) * sample) / Math.max(1, c.deaths * sample);
+}
+
+function profileDurationMinutes(seconds) {
+  return profileNumber(seconds) != null && seconds >= 60 && seconds <= 10800 ? seconds / 60 : null;
+}
+
+function profileMatchResult(m, context = LolData.normalizeContext(m)) {
+  const state = m?.win === true ? "win" : m?.win === false ? "loss" : "unknown";
+  const result = I18N.t(state === "win" ? "profile.match.victory" : state === "loss" ? "profile.match.defeat" : "profile.match.unknownResult");
+  const placement = context.mode === "ARENA" && Number.isInteger(m?.placement) && m.placement > 0
+    ? replaceTokens(I18N.t("profile.match.placement"), { n: m.placement }) : null;
+  return { state, label: placement ? placement + " · " + result : result };
+}
+
 function matchRow(m) {
   // Wrapper: Zeile + (lazy) Detailpanel stapeln sich untereinander. Die
   // win/loss-Klasse färbt auch den linken Rand des Detailpanels durch.
-  const entry = el("div", "match-entry " + (m.win ? "win" : "loss"));
-  const row = el("div", "match-row " + (m.win ? "win" : "loss"));
+  const context = LolData.normalizeContext(m);
+  const result = profileMatchResult(m, context);
+  const entry = el("div", "match-entry " + result.state);
+  const row = el("div", "match-row " + result.state);
   // Spalten-Reihenfolge (OpenDesign v2, Grid in profile.css): Champ | Meta |
   // Build-Fokus (Runen+Zauber+Items) | Stats | KDA+Details — die DOM-Reihen-
   // folge der Appends MUSS zur Grid-Spur passen, sonst springen die Spalten.
@@ -619,11 +671,12 @@ function matchRow(m) {
   const meta = el("div", "match-meta");
   const metaChildren = [
     el("span", "match-queue", queueLabel(m)),
-    el("span", "match-time", timeAgo(m.createdAt)),
+    el("span", "match-result", result.label),
+    el("span", "match-time", profileTimeAgo(m.createdAt)),
   ];
   // W3: Lane-Chip nur, wenn die Historie eine Position mitbringt; sonst keine
   // Zeile (kein leerer Platzhalter, kein Layout-Sprung bei ARAM/älteren Spielen).
-  if (m.position) metaChildren.push(el("span", "match-lane", matchLaneLabel(m.position)));
+  if (context.role) metaChildren.push(el("span", "match-lane", matchLaneLabel(context.role)));
   meta.append(...metaChildren);
 
   // Lokal berechnete Auszeichnungs-Chips (max. 2) unter Queue/Zeit — reine
@@ -643,7 +696,7 @@ function matchRow(m) {
   // Build-Fokus der Zeile: Runen-Vorschau + Beschwörerzauber + Items. Runen
   // kommen nur aus der LCU-Historie (neuer Vertrag); Spells/Items kennt nur
   // die lokale Historie. Fehlt alles, entfällt der Block ersatzlos.
-  const runesPreview = matchRunesPreview(m.runes);
+  const runesPreview = context.runesApplicable ? matchRunesPreview(m.runes) : null;
   const spells = spellNodes(m.spells);
   const items = itemNodes(m.items);
   if (runesPreview || spells.length || items.length) {
@@ -667,30 +720,25 @@ function matchRow(m) {
   const stats = el("div", "match-stats");
   // CS mit CS/min dahinter — ohne Spieldauer (oder bei 0) nur der Rohwert,
   // statt eine Rate zu erfinden.
-  const csText = m.durationSec > 0
-    ? `${m.cs ?? 0} ${I18N.t("profile.cs")} (${((m.cs ?? 0) / (m.durationSec / 60)).toFixed(1)})`
-    : `${m.cs ?? 0} ${I18N.t("profile.cs")}`;
+  const mins = profileDurationMinutes(m.durationSec);
+  const cs = profileNumber(m.cs);
+  const gold = profileNumber(m.gold);
+  const damage = profileNumber(m.damageDealt);
+  const csText = cs == null ? "–" : mins == null ? String(cs) : cs + " (" + (cs / mins).toFixed(1) + " /min)";
   stats.append(
-    el("span", "match-stat", csText),
-    el("span", "match-stat", `${fmtCompact(m.gold)} ${I18N.t("profile.gold")}`),
-    el("span", "match-stat", fmtTime(m.durationSec ?? 0))
+    el("span", "match-stat", csText + " " + I18N.t("profile.cs")),
+    el("span", "match-stat", (gold == null ? "–" : fmtCompact(gold)) + " " + I18N.t("profile.gold")),
+    el("span", "match-stat", profileNumber(m.durationSec) != null && m.durationSec > 0 && m.durationSec <= 10800 ? fmtTime(m.durationSec) : "–")
   );
-  // DPM/GPM wie in der Blitz-Vorlage — nur mit Spieldauer und vorhandenem
-  // Feld (Zeilen aus v2/v3 haben kein damageDealt; nichts erfinden).
-  if (m.durationSec > 0) {
-    const mins = m.durationSec / 60;
-    if (Number(m.damageDealt) > 0) {
-      stats.appendChild(el("span", "match-stat match-dpm", `${Math.round(m.damageDealt / mins)} ${I18N.t("profile.dpm")}`));
-    }
-    if (Number(m.gold) > 0) {
-      stats.appendChild(el("span", "match-stat match-gpm", `${Math.round(m.gold / mins)} ${I18N.t("profile.gpm")}`));
-    }
+  if (mins != null) {
+    if (damage != null) stats.appendChild(el("span", "match-stat match-dpm", Math.round(damage / mins) + " " + I18N.t("profile.dpm")));
+    if (gold != null) stats.appendChild(el("span", "match-stat match-gpm", Math.round(gold / mins) + " " + I18N.t("profile.gpm")));
   }
   row.appendChild(stats);
 
-  const k = m.kills ?? 0;
-  const d = m.deaths ?? 0;
-  const a = m.assists ?? 0;
+  const k = profileNumber(m.kills) ?? "–";
+  const d = profileNumber(m.deaths) ?? "–";
+  const a = profileNumber(m.assists) ?? "–";
   const kdaBox = el("div", "match-kdabox");
   const kda = el("div", "match-kda");
   kda.append(
@@ -701,7 +749,7 @@ function matchRow(m) {
     el("span", "kda-a", String(a))
   );
   kdaBox.appendChild(kda);
-  const ratio = ((k + a) / Math.max(1, d)).toFixed(2);
+  const ratio = profileKda(m)?.toFixed(2) ?? "–";
   kdaBox.appendChild(el("div", "match-ratio", `${ratio} ${I18N.t("profile.kda")}`));
   row.appendChild(kdaBox);
   entry.appendChild(row);
@@ -714,7 +762,8 @@ function matchRow(m) {
     row.setAttribute("role", "button");
     row.setAttribute("aria-expanded", "false");
     row.title = I18N.t("profile.detail.expand");
-    const caret = el("span", "match-caret", `▾ ${I18N.t("profile.detail.chip")}`);
+    const caret = el("span", "match-caret");
+    caret.append(el("span", "match-chevron", "▾"), document.createTextNode(` ${I18N.t("profile.detail.chip")}`));
     caret.setAttribute("aria-hidden", "true");
     // Caret IN die KDA-Spur (letzte Grid-Spur) — als eigenes Grid-Kind würde
     // es eine sechste Spalte aufreißen und das Fünf-Spalten-Raster brechen.
@@ -776,12 +825,10 @@ function toggleMatchDetail(entry, row, m) {
 async function loadMatchDetail(panel, m) {
   try {
     // Runen-/Spell-/Champion-Namen für die Details (lazy, dedupliziert).
-    await LolData.loadMeta();
-    // Erst die LCU: sie liefert zusätzlich die Runen, die die lokale Historie
-    // nicht speichert. Ist der Client zu (null laut Contract), übernimmt die
-    // gespiegelte Partie aus state.sqlite3 — dann eben ohne Runen, aber mit
-    // Teams, Items, Zaubern und Schaden. Erst wenn beides nichts hergibt, ist
-    // die Partie wirklich nicht abrufbar.
+    void loadProfileMeta();
+    // Erst die LCU, dann die lokale Spiegelung. Seit Schema v10 bleiben auch
+    // beobachtete Runen offline erhalten; ältere fehlende Runen sind ein
+    // eigener Datenzustand, kein Beleg für einen Modus ohne Runen.
     let detail = await invoke("get_match_detail", { gameId: m.gameId });
     if (detail == null) {
       detail = await invoke("get_match_details", { gameId: m.gameId }).catch(() => null);
@@ -802,15 +849,18 @@ async function loadMatchDetail(panel, m) {
     renderMatchDetail(panel, detail, m);
   } catch (err) {
     panel.innerHTML = "";
-    panel.appendChild(el("div", "match-detail-note", `${I18N.t("profile.detail.failed")}: ${err}`));
-    log(`Match-Detail: ${err}`);
+    panel.append(
+      stateCard("error", "profile.detail.failed", "profile.detail.notAvailable"),
+      providerDiagnostic(err)
+    );
+    console.warn("Match detail request failed", err);
   }
 }
 
 // Detailpanel füllen (OpenDesign-Endstand f87cb27d): ZWEI Spalten —
 //   .md-main  = eigenes Runen-Board (alle Optionen, gewählte markiert) und
 //               darunter das Skill-Panel (Max-Priorität + 18-Level-Raster),
-//   .md-side  = beide Teams 5v5 mit Loadout-Minis je Spieler; das Champ-Icon
+//   .md-side  = tatsächliche Teams/Subteams mit Loadout-Minis je Spieler; das Champ-Icon
 //               klappt die kompakte Runen-Leiste (pd-*) auf, der Name öffnet
 //               das Fremdprofil (Contract V2/V6).
 // Jedes Contract-Feld darf fehlen → defensiv rendern, nie crashen.
@@ -826,14 +876,18 @@ function renderMatchDetail(panel, detail, m) {
   // gleichzeitig aufgeklappt (Closure lebt mit dem Panel-DOM).
   const openState = { entry: null, btn: null };
 
+  const context = LolData.normalizeContext({ ...m, ...detail });
   const main = el("div", "md-main");
-  const board = mdRuneBoardV2(me?.runes);
-  if (board) main.appendChild(board);
-  else main.appendChild(stateCard("nodata", "profile.match.runes", "profile.match.noDetail"));
+  if (context.runesApplicable) {
+    const board = mdRuneBoardV2(me?.runes);
+    if (board) main.appendChild(board);
+    else main.appendChild(stateCard("nodata", "profile.match.runes", "profile.match.runesMissing"));
+  }
+  panel.classList.toggle("no-runes", !context.runesApplicable);
   appendSkillPanel(main, m, me);
   appendGoldPanel(main, m, me);
 
-  panel.append(main, mdSideTeams(parts, me, m.gameId, openState));
+  panel.append(main, mdSideTeams(parts, me, m.gameId, openState, context));
 }
 
 // ---- md-main: eigenes Runen-Board -----------------------------------------
@@ -1159,63 +1213,68 @@ function fmtMinutes(seconds) {
 
 // ---- md-side: Teams mit Loadout + pd-Leiste (C/D) --------------------------
 
-// Beide Teams (eigenes zuerst) — Ergebnis-Chip nur am eigenen Team (Design);
-// ist „ich" nicht auffindbar, neutrale Team-Nummern mit Chip je Team.
-function mdSideTeams(parts, me, gameId, openState) {
+// Historische Formate haben unterschiedlich viele Teams. Arena benutzt nur
+// belegte Subteam-IDs, niemals die zwei LCU-Transportteams als vermeintliches Duo.
+function mdSideTeams(parts, me, gameId, openState, context) {
   const side = el("div", "md-side");
-  const myTeam = me ? me.teamId : null;
-
+  const arena = context.mode === "ARENA";
+  const groupId = (p) => {
+    const id = arena ? p?.subteamId : p?.teamId;
+    return Number.isInteger(id) && id > 0 ? id : null;
+  };
+  const myTeam = groupId(me);
   const teams = new Map();
   for (const p of parts) {
-    const t = p.teamId ?? 0;
-    if (!teams.has(t)) teams.set(t, []);
-    teams.get(t).push(p);
+    const id = groupId(p);
+    if (!teams.has(id)) teams.set(id, []);
+    teams.get(id).push(p);
   }
   const order = [...teams.keys()].sort((a, b) => {
     if (myTeam != null) {
       if (a === myTeam) return -1;
       if (b === myTeam) return 1;
     }
+    if (a == null) return 1;
+    if (b == null) return -1;
     return a - b;
   });
-
-  order.forEach((t, idx) => {
-    const players = teams.get(t);
-    const teamWin = players.some((p) => p.win);
+  for (const id of order) {
+    const players = teams.get(id);
+    const mine = id != null && id === myTeam;
     const team = el("div", "md-team");
+    if (id != null) team.dataset.teamId = String(id);
+    else team.dataset.unknownTeam = "true";
     const head = el("div", "md-team-head");
-    if (myTeam != null) {
-      const mine = t === myTeam;
-      head.appendChild(el("span", mine ? "md-team-name mine" : "md-team-name theirs",
-        `${mine ? "▲ " : "▼ "}${I18N.t(mine ? "profile.match.yourTeam" : "profile.match.enemyTeam")}`));
-      if (mine) {
-        head.appendChild(el("span", "md-team-result result " + (teamWin ? "win" : "loss"),
-          I18N.t(teamWin ? "profile.match.victory" : "profile.match.defeat")));
-      }
-    } else {
-      head.appendChild(el("span", "md-team-name", I18N.t("profile.detail.team").replace("{n}", String(idx + 1))));
-      head.appendChild(el("span", "md-team-result result " + (teamWin ? "win" : "loss"),
-        I18N.t(teamWin ? "profile.match.victory" : "profile.match.defeat")));
+    const label = id == null ? I18N.t("profile.match.unknownTeam")
+      : mine ? I18N.t("profile.match.yourTeam")
+      : !arena && myTeam != null && teams.size === 2 && !teams.has(null) ? I18N.t("profile.match.enemyTeam")
+      : replaceTokens(I18N.t("profile.detail.team"), { n: id });
+    head.appendChild(el("span", "md-team-name" + (mine ? " mine" : ""), label));
+    if (id != null && (arena || mine || myTeam == null)) {
+      const wins = players.map((p) => p.win);
+      const win = wins.every((v) => v === true) ? true : wins.every((v) => v === false) ? false : null;
+      const placements = players.map((p) => p.placement);
+      const placement = placements.every((v) => Number.isInteger(v) && v > 0 && v === placements[0]) ? placements[0] : null;
+      const result = profileMatchResult({ win, placement }, context);
+      head.appendChild(el("span", "md-team-result result " + result.state, result.label));
     }
     team.appendChild(head);
     const list = el("div");
     list.setAttribute("role", "list");
-    for (const p of players) {
-      list.appendChild(mdPlayerEntry(p, p === me, gameId, openState));
-    }
+    for (const p of players) list.appendChild(mdPlayerEntry(p, p === me, gameId, openState, context));
     team.appendChild(list);
     side.appendChild(team);
-  });
+  }
   return side;
 }
 
 // Loadout-Minis einer Spielerzeile: Keystone + Sekundär-Symbol | 2 Spells |
-// bis zu 6 Items. Sekundär bevorzugt die erste Sekundärrune (Design Z. 2816),
+// alle belegten historischen Item-Slots. Sekundär bevorzugt die erste Sekundärrune (Design Z. 2816),
 // sonst das Baum-Icon aus secondaryStyle. Ohne Daten entfällt der Block.
-function mdPlayerLoadout(p) {
+function mdPlayerLoadout(p, context) {
   const box = el("span", "md-player-loadout");
   box.setAttribute("aria-label", I18N.t("profile.loadout.aria"));
-  const runes = normalizeRunes(p.runes);
+  const runes = context?.runesApplicable ? normalizeRunes(p.runes) : null;
   if (runes?.keystone != null) {
     const keyUrl = LolData.runeIconUrl(runes.keystone);
     if (keyUrl) box.appendChild(imgEl(keyUrl, "lo-key", LolData.runes?.[runes.keystone]?.name));
@@ -1235,7 +1294,7 @@ function mdPlayerLoadout(p) {
     .filter(Boolean);
   if (spellImgs.length && box.childElementCount) box.appendChild(sepEl("lo-sep"));
   spellImgs.forEach((s) => box.appendChild(s));
-  const items = (Array.isArray(p.items) ? p.items : []).filter(Boolean).slice(0, 6);
+  const items = (Array.isArray(p.items) ? p.items : []).filter((id) => Number.isInteger(id) && id > 0);
   const itemImgs = items
     .map((id) => LolData.itemIconUrl(id)
       ? imgEl(LolData.itemIconUrl(id), "lo-item", LolData.items?.[id]?.name)
@@ -1256,7 +1315,7 @@ function sepEl(cls) {
 // Fremdprofil; eigener Name = „Du") | Loadout-Minis | KDA | Schaden.
 // Legacy-Zweitklassen (md-champbtn, detail-part) bleiben für bestehende
 // Tests/Contract-Scans erhalten.
-function mdPlayerEntry(p, isMe, gameId, openState) {
+function mdPlayerEntry(p, isMe, gameId, openState, context) {
   const entry = el("div", "md-player-wrap");
   entry.setAttribute("role", "listitem");
   const row = el("div", "md-player detail-part" + (isMe ? " me" : ""));
@@ -1274,7 +1333,7 @@ function mdPlayerEntry(p, isMe, gameId, openState) {
     const panelId = `md-player-detail-${gameId}-${p.participantId}`;
     champBtn.setAttribute("aria-controls", panelId);
     champBtn.appendChild(champImg);
-    champBtn.addEventListener("click", () => mdTogglePlayerDetail(entry, champBtn, p, gameId, openState));
+    champBtn.addEventListener("click", () => mdTogglePlayerDetail(entry, champBtn, p, gameId, openState, context));
     row.appendChild(champBtn);
   } else {
     row.appendChild(champImg);
@@ -1295,14 +1354,17 @@ function mdPlayerEntry(p, isMe, gameId, openState) {
     copy.appendChild(el("span", "md-player-name", displayName));
   }
   copy.appendChild(el("span", "md-player-sub", champ?.name || ""));
+  if (context.mode === "ARENA" && Number.isInteger(p.placement) && p.placement > 0) {
+    copy.appendChild(el("span", "md-player-placement", replaceTokens(I18N.t("profile.match.placement"), { n: p.placement })));
+  }
   row.appendChild(copy);
 
-  const loadout = mdPlayerLoadout(p);
+  const loadout = mdPlayerLoadout(p, context);
   if (loadout) row.appendChild(loadout);
 
   row.appendChild(el("span", "md-player-kda",
-    `${p.kills ?? 0}/${p.deaths ?? 0}/${p.assists ?? 0}`));
-  const dmg = el("span", "md-player-dmg", fmtCompact(p.damageDealt));
+    `${profileNumber(p.kills) ?? "–"}/${profileNumber(p.deaths) ?? "–"}/${profileNumber(p.assists) ?? "–"}`));
+  const dmg = el("span", "md-player-dmg", profileNumber(p.damageDealt) == null ? "–" : fmtCompact(p.damageDealt));
   dmg.title = I18N.t("profile.match.damage");
   row.appendChild(dmg);
 
@@ -1313,7 +1375,7 @@ function mdPlayerEntry(p, isMe, gameId, openState) {
 // Spieler-Detail (pd-Leiste) auf-/zuklappen. Pro Match-Detail-Panel ist nur
 // EIN Spieler gleichzeitig offen (openState); jedes Match führt seinen
 // eigenen Zustand.
-function mdTogglePlayerDetail(entry, btn, p, gameId, openState) {
+function mdTogglePlayerDetail(entry, btn, p, gameId, openState, context) {
   const isOpen = btn.getAttribute("aria-expanded") === "true";
   if (isOpen) {
     btn.setAttribute("aria-expanded", "false");
@@ -1339,19 +1401,17 @@ function mdTogglePlayerDetail(entry, btn, p, gameId, openState) {
     panel.hidden = false; // bereits aufgebaut — nur wieder einblenden
     return;
   }
-  panel = mdPlayerDetailStrip(p);
+  panel = mdPlayerDetailStrip(p, context);
   panel.id = `md-player-detail-${gameId}-${p.participantId ?? "x"}`;
   entry.appendChild(panel);
 }
 
-// Kompakte Runen-Leiste des Spielers (Contract V6, Design Z. 1703–1714):
-// Champ-Label · Keystone · restliche Runen · Shards · Spells · Items — eine
-// Zeile, keine Timeline mehr (die gehört dem eigenen Skill-Panel).
-function mdPlayerDetailStrip(p) {
+// Erweiterte Runen-Leiste: Keystone · restliche Runen · Shards.
+// Spells und Items bleiben ausschließlich in der Spielerzeile.
+function mdPlayerDetailStrip(p, context) {
   const strip = el("div", "md-player-detail");
-  const champ = LolData.champById(p.championId);
-  strip.appendChild(el("span", "pd-label", `${champ?.name || "–"} ·`));
-  const runes = normalizeRunes(p.runes);
+  // Der Champion steht bereits im Teilnehmerkopf; hier bleiben nur Details.
+  const runes = context?.runesApplicable ? normalizeRunes(p.runes) : null;
   if (runes?.keystone != null) {
     const keyUrl = LolData.runeIconUrl(runes.keystone);
     if (keyUrl) strip.appendChild(imgEl(keyUrl, "pd-key", LolData.runes?.[runes.keystone]?.name));
@@ -1368,39 +1428,35 @@ function mdPlayerDetailStrip(p) {
       }
     }
   }
-  const spells = spellNodes(p.spells).slice(0, 2);
-  if (spells.length) {
-    strip.appendChild(sepEl("pd-sep"));
-    spells.forEach((s) => {
-      s.className = "pd-rune sq";
-      strip.appendChild(s);
-    });
+  if (context?.runesApplicable && !runes) {
+    strip.prepend(el("span", "pd-missing", I18N.t("profile.match.runesMissing")));
   }
-  const items = itemNodes(p.items).slice(0, 6);
-  if (items.length) {
-    strip.appendChild(sepEl("pd-sep"));
-    items.forEach((i) => {
-      i.className = "pd-item";
-      strip.appendChild(i);
-    });
-  }
+  if (!strip.childElementCount) strip.appendChild(el("span", "pd-missing", I18N.t("profile.match.noDetail")));
   return strip;
 }
 
-// "Ich" im Match finden: bevorzugt über die Riot-ID (Name #TAG, robust gegen
-// Leerzeichen/Groß-/Kleinschreibung), sonst über die championId der Zeile.
+// Der angezeigte Account ist nicht zwangsläufig der eingeloggte Account.
+// PUUID/participantId sind stärker als Namen; Champion-Fallback nur eindeutig.
 function findSelfParticipant(parts, m) {
-  if (summonerInfo?.gameName) {
+  const account = typeof displayedProfileData === "object" ? displayedProfileData : null;
+  const puuid = m.puuid || account?.puuid;
+  if (puuid) {
+    const byId = parts.find((p) => p.puuid === puuid);
+    if (byId) return byId;
+  }
+  if (m.participantId != null) {
+    const byParticipant = parts.find((p) => p.participantId === m.participantId);
+    if (byParticipant && (!puuid || !byParticipant.puuid || byParticipant.puuid === puuid)) return byParticipant;
+  }
+  if (account?.gameName && account?.tagLine) {
     const norm = (s) => String(s || "").replace(/\s+/g, "").toLowerCase();
-    const riotId = norm(`${summonerInfo.gameName}#${summonerInfo.tagLine}`);
-    const byName = parts.find((p) => norm(p.name) === riotId);
-    if (byName) return byName;
+    const riotId = norm(account.gameName + "#" + account.tagLine);
+    const byName = parts.filter((p) => (!puuid || !p.puuid || p.puuid === puuid) && norm(p.name) === riotId);
+    if (byName.length === 1) return byName[0];
   }
-  if (m.championId != null) {
-    const byChamp = parts.find((p) => p.championId === m.championId);
-    if (byChamp) return byChamp;
-  }
-  return null;
+  if (puuid && parts.some((p) => p.puuid)) return null;
+  const candidates = parts.filter((p) => m.championId != null && p.championId === m.championId);
+  return candidates.length === 1 ? candidates[0] : null;
 }
 
 // Beschwörerzauber-/Item-Icon-Ketten (Kleinbausteine der Zeilen und Spieler-
@@ -1559,7 +1615,7 @@ async function openForeignProfile(puuid) {
   const session = ++profileSession;
   renderProfileSkeleton();
   try {
-    await LolData.loadMeta(); // Champion-Namen/Icons für Mastery + Matches
+    void loadProfileMeta();
     const prof = await invoke("get_profile_for", { puuid });
     if (session !== profileSession) return; // inzwischen neu geladen/gewechselt
     if (!prof) {
@@ -1574,6 +1630,7 @@ async function openForeignProfile(puuid) {
     }
     cacheProfile(prof);
     renderProfile(prof, true); // fremdes Profil im Profil-Tab
+
   } catch (err) {
     if (session !== profileSession) return;
     const cached = getCachedProfile(puuid);
@@ -1612,8 +1669,9 @@ async function submitProfileSearch(input, note) {
     await openForeignProfile(hit.puuid); // Treffer → Fremdprofil im Profil-Tab
   } catch (err) {
     if (session !== profileSession) return;
-    showSearchNote(note, `${I18N.t("profile.search.notAvailable")}: ${err}`);
-    log(`Beschwörer-Suche: ${err}`);
+    note.replaceChildren(stateCard("error", "profile.search.notAvailable"), providerDiagnostic(err));
+    note.hidden = false;
+    console.warn("Profile search request failed", err);
   } finally {
     profileSearchBusy = false;
   }
@@ -1650,9 +1708,8 @@ function profileBackRow() {
 
 // Prozent-Winrate, gerundet; null wenn keine Spiele (Anzeige fällt dann weg).
 function statsWinrate(wins, games) {
-  const g = Number(games) || 0;
-  if (g <= 0) return null;
-  return Math.round(((Number(wins) || 0) / g) * 100);
+  if (!Number.isInteger(games) || games <= 0 || !Number.isInteger(wins) || wins < 0 || wins > games) return null;
+  return Math.round((wins / games) * 100);
 }
 
 // Winrate-Farbklasse über die semantischen Zustands-Token (nie Rohfarben):
@@ -1666,8 +1723,8 @@ function winrateClass(wr) {
 
 // Kleine "W - L"-Bilanz, überall in der Sidebar gleich formatiert.
 function recordSpan(wins, games, cls = "side-record") {
-  const losses = Math.max(0, (Number(games) || 0) - (Number(wins) || 0));
-  return el("span", cls, `${Number(wins) || 0}${I18N.t("profile.wins")} - ${losses}${I18N.t("profile.losses")}`);
+  if (statsWinrate(wins, games) == null) return el("span", cls, "–");
+  return el("span", cls, `${wins}${I18N.t("profile.wins")} - ${games - wins}${I18N.t("profile.losses")}`);
 }
 
 // Karte mit Titelzeile — Grundbaustein aller Sidebar-Sektionen.
@@ -1687,7 +1744,7 @@ function sideCard(titleKey, extraClass = "") {
 // selben Tier liegen (Contract, Zeile „LP-Delta-Chip").
 function lpSparklineV2(entries) {
   const rows = (entries || [])
-    .filter((e) => Number.isFinite(Number(e?.lp)))
+    .filter((e) => typeof e?.lp === "number" && Number.isFinite(e.lp))
     .slice(-24);
   if (rows.length < 2) return null;
   const points = rows.map((e) => Number(e.lp));
@@ -1750,16 +1807,16 @@ function rankCard(label, r, historyEntries) {
   const apex = ["MASTER", "GRANDMASTER", "CHALLENGER"].includes(tier);
   const div = apex ? "" : r.division ? ` ${r.division}` : "";
   copy.appendChild(el("div", `rank-tier t-${tier}`, `${I18N.t(`profile.tier.${tier}`)}${div}`));
-  copy.appendChild(el("div", "rank-lp", `${r.lp ?? 0} LP`));
-  const wins = r.wins ?? 0;
-  const losses = r.losses ?? 0;
-  const total = wins + losses;
+  copy.appendChild(el("div", "rank-lp", `${typeof r.lp === "number" && Number.isFinite(r.lp) ? r.lp : "–"} LP`));
+  const wins = profileNumber(r.wins);
+  const losses = profileNumber(r.losses);
+  const total = wins != null && losses != null ? wins + losses : null;
   const rec = el("div", "rank-record");
   rec.append(
-    el("span", "rank-w", `${wins}${I18N.t("profile.wins")}`),
-    el("span", "rank-l", `${losses}${I18N.t("profile.losses")}`)
+    el("span", "rank-w", `${wins ?? "–"}${I18N.t("profile.wins")}`),
+    el("span", "rank-l", `${losses ?? "–"}${I18N.t("profile.losses")}`)
   );
-  if (total > 0) {
+  if (statsWinrate(wins, total) != null) {
     rec.appendChild(el("span", "rank-wr", `${Math.round((wins / total) * 100)}% ${I18N.t("profile.winrate")}`));
   }
   copy.appendChild(rec);
@@ -1792,24 +1849,29 @@ function rankCard(label, r, historyEntries) {
 // ---- Meistgespielte Champions (F) ------------------------------------------
 // Frontend-Aggregation über das lokale Match-Fenster, je Queue-Tab (Solo=420 /
 // Flex=440) UNABHÄNGIG vom globalen Queue-Filter (Design Z. 2894). Regeln
-// (Contract F): Top 5 nach Spielen, Tie: Siege, dann Name; KDA = (Σk+Σa)/max(1,Σd).
+// Top 5 nach Spielen, Tie: bekannte Siege, dann Champion-ID; KDA = (Σk+Σa)/max(1,Σd).
 function championSummaryFromMatches(rows) {
   const grouped = new Map();
+  const seen = new Set();
   for (const m of rows || []) {
     const id = m?.championId;
-    if (id == null) continue;
-    const cur = grouped.get(id) || { championId: id, games: 0, wins: 0, k: 0, d: 0, a: 0 };
+    if (id == null || (m.gameId != null && seen.has(m.gameId))) continue;
+    if (m.gameId != null) seen.add(m.gameId);
+    const cur = grouped.get(id) || { championId: id, games: 0, wins: 0, resultGames: 0, kdaGames: 0, k: 0, d: 0, a: 0 };
     cur.games += 1;
-    if (m.win) cur.wins += 1;
-    cur.k += m.kills ?? 0;
-    cur.d += m.deaths ?? 0;
-    cur.a += m.assists ?? 0;
+    if (typeof m.win === "boolean") { cur.resultGames++; if (m.win) cur.wins++; }
+    if (profileKda(m) != null) { cur.kdaGames++; cur.k += m.kills; cur.d += m.deaths; cur.a += m.assists; }
     grouped.set(id, cur);
   }
-  return [...grouped.values()].sort((x, y) =>
-    y.games - x.games
-    || y.wins - x.wins
-    || String(LolData.champById?.(x.championId)?.name || "").localeCompare(String(LolData.champById?.(y.championId)?.name || "")));
+  return [...grouped.values()].map((c) => ({ ...c,
+    wins: c.resultGames === c.games ? c.wins : null,
+    kda: c.kdaGames ? (c.k + c.a) / Math.max(1, c.d) : null,
+  })).sort((x, y) => y.games - x.games || (y.wins ?? -1) - (x.wins ?? -1) || x.championId - y.championId);
+}
+
+function profileMetricSample(count, total) {
+  return Number.isInteger(count) && count < total
+    ? " · " + replaceTokens(I18N.t("profile.stats.sample"), { n: count, total }) : "";
 }
 
 // Kurze Queue-Labels wie im Design (Z. 3453: „Solo/Duo" / „Flex") — die
@@ -1851,13 +1913,13 @@ function mostPlayedCard(matches, windowLabel) {
       row.appendChild(imgEl(LolData.champIconUrl(c.championId), "most-played-icon", champ?.name));
       const copy = el("span", "most-played-copy");
       copy.appendChild(el("span", "most-played-name", champ?.name || I18N.t("champ.unknown")));
-      const kda = ((c.k + c.a) / Math.max(1, c.d)).toFixed(2);
+      const kda = c.kda?.toFixed(2) ?? "–";
       copy.appendChild(el("span", "most-played-kda",
-        `${kda} ${I18N.t("profile.kda")} · ${I18N.t("profile.games").replace("{n}", String(c.games))}`));
+        `${kda} ${I18N.t("profile.kda")}${profileMetricSample(c.kdaGames, c.games)} · ${I18N.t("profile.games").replace("{n}", String(c.games))}`));
       row.appendChild(copy);
       const wr = statsWinrate(c.wins, c.games);
       // Schwelle wie im Design (Z. 2896): ≥50 % ok, sonst danger.
-      row.appendChild(el("span", `most-played-wr ${wr != null && wr >= 50 ? "wr-up" : "wr-down"}`,
+      row.appendChild(el("span", `most-played-wr ${wr == null ? "" : wr >= 50 ? "wr-up" : "wr-down"}`,
         wr != null ? `${wr}%` : "–"));
       listHost.appendChild(list);
       list.appendChild(row);
@@ -1900,21 +1962,25 @@ function mostPlayedCard(matches, windowLabel) {
 }
 
 // ---- Kürzlich zusammengespielt (G) -----------------------------------------
-// Datenquelle: get_profile_stats(limit:50).recentlyPlayedWith — gleiches Team,
+// Datenquelle: get_profile_stats(limit:100).recentlyPlayedWith — gleiches Team,
 // ≥2 gemeinsame Spiele, ohne selbst (Backend). Sortierung hier: Spiele desc,
-// Tie Winrate desc, dann Name; Top 4. Der Payload trägt KEIN Icon und keine
-// puuid — der Avatar ist deshalb ein Monogramm-Kreis, die Zeile kein Button
-// (nichts erfinden, Contract G).
+// Tie letzter Spielzeitpunkt, dann stabile Identität; Top 4. Ein fehlendes
+// beobachtetes Profilicon bleibt ein Monogramm, niemals ein erfundenes Icon.
 function teammatesCard(recentlyPlayedWith, windowLabel) {
+  const identity = (p) => p.puuid && !String(p.puuid).startsWith("#")
+    ? "p:" + p.puuid : "n:" + (p.name || "") + "#" + (p.tagLine || "");
+  const seen = new Set();
   const rows = (recentlyPlayedWith || [])
-    .filter((p) => (Number(p?.games) || 0) > 0)
+    .filter((p) => Number.isInteger(p?.games) && p.games >= 2 && p.games <= 100)
     .slice()
-    .sort((x, y) => {
-      const wx = statsWinrate(x.wins, x.games) ?? -1;
-      const wy = statsWinrate(y.wins, y.games) ?? -1;
-      return (Number(y.games) || 0) - (Number(x.games) || 0)
-        || wy - wx
-        || String(x.name || "").localeCompare(String(y.name || ""));
+    .sort((x, y) => y.games - x.games
+      || (Number(y.lastPlayedAt) || 0) - (Number(x.lastPlayedAt) || 0)
+      || (identity(x) < identity(y) ? -1 : identity(x) > identity(y) ? 1 : 0))
+    .filter((p) => {
+      const key = identity(p);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
     })
     .slice(0, 4);
   const card = sideCard("profile.side.playedWith", "profile-side-card teammates-card");
@@ -1935,7 +2001,7 @@ function teammatesCard(recentlyPlayedWith, windowLabel) {
   for (const p of rows) {
     const row = el("div", "teammate-row");
     row.setAttribute("role", "listitem");
-    const name = p.tagLine ? `${p.name} #${p.tagLine}` : String(p.name || "–");
+    const name = p.tagLine ? `${p.name || "–"} #${p.tagLine}` : String(p.name || "–");
     const avatar = el("span", "teammate-avatar");
     avatar.setAttribute("aria-hidden", "true");
     const iconUrl = profileIconUrl(p.profileIconId);
@@ -1956,89 +2022,84 @@ function teammatesCard(recentlyPlayedWith, windowLabel) {
       replaceTokens(I18N.t("profile.mates.games"), { n: Number(p.games) || 0 })));
     row.appendChild(copy);
     const wr = statsWinrate(p.wins, p.games);
-    row.appendChild(el("span", `teammate-wr ${wr != null && wr >= 50 ? "wr-up" : "wr-down"}`,
-      wr != null ? `${wr}% WR` : "–"));
+    row.appendChild(el("span", `teammate-wr ${wr == null ? "" : wr >= 50 ? "wr-up" : "wr-down"}`,
+      wr != null ? `${wr}% ${I18N.t("profile.winrate")}` : "–"));
     list.appendChild(row);
   }
   card.appendChild(list);
   return card;
 }
 
-// ---- Performance-Chart v2 (E, Contract V15) --------------------------------
-// Eigenes SVG statt Chart.js: KDA relativ zum Fenster-Ø (linke Achse ±1.0),
-// Schaden absolut (rechte Achse), Win/Loss-Punkte, letzte-5-Champion-Labels
-// (Design Z. 2910–2929). Spiele ohne damageDealt lassen die Schadenslinie weg.
+// ---- Performance-Chart: rohe KDA links, Championschaden rechts ------------
+// Jeder Nullwert trennt die Linie. Keine relative Achse, kein Clamping und
+// kein Nullpunkt für unbekannte Werte; auch ein tatsächlich gemessener 0-Wert zählt.
 function perfChartV2(matches) {
-  const games = [...(matches || [])].slice(0, 50).reverse(); // älteste links
+  const games = [...(matches || [])].slice(0, 50).reverse();
   const n = games.length;
   if (!n) return null;
   const W = 600, H = 92;
-  const kdaOf = (m) => ((m.kills ?? 0) + (m.assists ?? 0)) / Math.max(1, m.deaths ?? 0);
-  const avgKda = games.reduce((s, m) => s + kdaOf(m), 0) / n;
-  const rels = games.map((m) => kdaOf(m) - avgKda);
-  const clamp = (v) => Math.max(-1.15, Math.min(1.15, v));
-  const hasDmg = games.some((m) => Number(m.damageDealt) > 0);
-  const dmax = Math.max(1, ...games.map((m) => Number(m.damageDealt) || 0));
+  const kdas = games.map(profileKda);
+  const damages = games.map((m) => profileNumber(m.damageDealt));
+  const hasKda = kdas.some((v) => v != null);
+  const hasDmg = damages.some((v) => v != null);
+  const kmax = Math.max(1, Math.ceil(Math.max(0, ...kdas.filter((v) => v != null))));
+  const dmax = Math.max(1, ...damages.filter((v) => v != null));
   const x = (i) => (8 + (i * (W - 16)) / Math.max(1, n - 1)).toFixed(1);
-  const ky = (v) => (H / 2 - clamp(v) * (H / 2 - 8)).toFixed(1);
-  const dy = (v) => (H - 4 - (v / dmax) * (H - 10)).toFixed(1);
-
+  const y = (value, max) => (H - 4 - (value / max) * (H - 8)).toFixed(1);
   const block = el("div", "perf-block");
   const legend = el("div", "perf-legend");
-  if (hasDmg) {
-    const l1 = el("span", "perf-legend-item");
-    l1.append(sepSwatch("perf-swatch dmg"), el("span", "", I18N.t("profile.perf.damage")));
-    legend.appendChild(l1);
+  for (const [present, cls, key] of [
+    [hasDmg, "dmg", "profile.perf.damage"], [hasKda, "kda", "profile.perf.kdaRaw"],
+  ]) {
+    if (!present) continue;
+    const item = el("span", "perf-legend-item");
+    item.append(sepSwatch("perf-swatch " + cls), el("span", "", I18N.t(key)));
+    legend.appendChild(item);
   }
-  const l2 = el("span", "perf-legend-item");
-  l2.append(sepSwatch("perf-swatch kda"), el("span", "", I18N.t("profile.perf.kda")));
-  legend.appendChild(l2);
   block.appendChild(legend);
-
+  block.appendChild(el("div", "perf-axes-note", I18N.t("profile.perf.axes")));
   const grid = el("div", "perf-grid");
   const axLeft = el("div", "perf-ax left");
-  ["+1.0", "+0.5", "Ø", "−0.5", "−1.0"].forEach((t) => axLeft.appendChild(el("span", "", t)));
+  for (const f of [1, 0.75, 0.5, 0.25, 0]) axLeft.appendChild(el("span", "", hasKda ? (kmax * f).toFixed(1) : "–"));
   grid.appendChild(axLeft);
-
-  const shapes = [
-    { tag: "line", attrs: { x1: "0", y1: "2", x2: String(W), y2: "2", stroke: "var(--line)", "stroke-width": "1" } },
-    { tag: "line", attrs: { x1: "0", y1: String(H / 2), x2: String(W), y2: String(H / 2), stroke: "var(--line)", "stroke-width": "1", "stroke-dasharray": "3 3" } },
-    { tag: "line", attrs: { x1: "0", y1: String(H - 2), x2: String(W), y2: String(H - 2), stroke: "var(--line)", "stroke-width": "1" } },
-  ];
-  if (hasDmg) {
-    shapes.push({ tag: "polyline", attrs: {
-      points: games.map((m, i) => `${x(i)},${dy(Number(m.damageDealt) || 0)}`).join(" "),
-      fill: "none", stroke: "var(--gold)", "stroke-width": "2",
-    } });
-  }
-  shapes.push({ tag: "polyline", attrs: {
-    points: games.map((_, i) => `${x(i)},${ky(rels[i])}`).join(" "),
-    fill: "none", stroke: "var(--accent2)", "stroke-width": "2.5", "stroke-linecap": "round", "stroke-linejoin": "round",
-  } });
-  for (let i = 0; i < n; i++) {
-    shapes.push({ tag: "circle", attrs: {
-      cx: x(i), cy: ky(rels[i]), r: "2",
-      fill: games[i].win ? "var(--state-success)" : "var(--state-danger)",
-    } });
-  }
-  const svg = svgEl(`0 0 ${W} ${H}`, shapes, "perf-svg");
+  const shapes = [4, H / 2, H - 4].map((yy) => ({
+    tag: "line", attrs: { x1: "0", y1: String(yy), x2: String(W), y2: String(yy), stroke: "var(--line)", "stroke-width": "1" },
+  }));
+  const series = (values, max, name, color) => {
+    let segment = [];
+    const flush = () => {
+      if (segment.length > 1) shapes.push({ tag: "polyline", attrs: {
+        points: segment.join(" "), "data-series": name,
+        fill: "none", stroke: color, "stroke-width": "2", "stroke-linejoin": "round",
+      } });
+      segment = [];
+    };
+    values.forEach((value, i) => {
+      if (value == null) { flush(); return; }
+      const cy = y(value, max);
+      segment.push(x(i) + "," + cy);
+      const stateColor = games[i].win === true ? "var(--state-success)" : games[i].win === false ? "var(--state-danger)" : "var(--muted)";
+      shapes.push({ tag: "circle", attrs: {
+        cx: x(i), cy, r: "2", fill: name === "kda" ? stateColor : color,
+        "data-series": name, "data-value": String(value), "data-game-index": String(i),
+      } });
+    });
+    flush();
+  };
+  series(damages, dmax, "damage", "var(--gold)");
+  series(kdas, kmax, "kda", "var(--accent2)");
+  const svg = svgEl("0 0 " + W + " " + H, shapes, "perf-svg");
   svg.setAttribute("preserveAspectRatio", "none");
   svg.removeAttribute("aria-hidden");
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", I18N.t("profile.perf.title"));
+  svg.setAttribute("aria-label", I18N.t("profile.perf.title") + ": " + I18N.t("profile.perf.axes"));
   grid.appendChild(svg);
-
   const axRight = el("div", "perf-ax right");
-  if (hasDmg) {
-    [1, 0.75, 0.5, 0.25, 0].forEach((f) => axRight.appendChild(el("span", "", fmtCompact(Math.round(dmax * f)))));
-  }
+  for (const f of [1, 0.75, 0.5, 0.25, 0]) axRight.appendChild(el("span", "", hasDmg ? fmtCompact(Math.round(dmax * f)) : "–"));
   grid.appendChild(axRight);
   block.appendChild(grid);
-
   const labels = el("div", "perf-labels");
-  for (const m of games.slice(-5)) {
-    labels.appendChild(el("span", "", LolData.champById?.(m.championId)?.name || I18N.t("champ.unknown")));
-  }
+  for (const m of games.slice(-5)) labels.appendChild(el("span", "", LolData.champById?.(m.championId)?.name || I18N.t("champ.unknown")));
   block.appendChild(labels);
   return block;
 }
@@ -2064,20 +2125,21 @@ function championPoolView(stats) {
   for (const c of all) {
     const entry = el("div", "champ-pool-entry");
     const row = el("div", "side-row champ-pool-row");
-    row.id = `champ-pool-row-${c.championId}`;
+    const scopeId = String(c.championId);
+    row.id = `champ-pool-row-${scopeId}`;
     row.tabIndex = 0;
     row.setAttribute("role", "button");
     row.setAttribute("aria-expanded", "false");
-    row.setAttribute("aria-controls", `champ-pool-detail-${c.championId}`);
+    row.setAttribute("aria-controls", `champ-pool-detail-${scopeId}`);
     row.title = I18N.t("profile.pool.expand");
     const champ = LolData.champById(c.championId);
     row.appendChild(imgEl(LolData.champIconUrl(c.championId), "side-champ-icon", champ?.name));
     const mid = el("span", "side-label champ-perf-mid");
     mid.appendChild(el("span", "champ-perf-name", champ?.name || I18N.t("champ.unknown")));
-    const kdaRatio = ((Number(c.kills) || 0) + (Number(c.assists) || 0)) / Math.max(1, Number(c.deaths) || 0);
-    const detail = [`${kdaRatio.toFixed(1)} ${I18N.t("profile.kda")}`];
-    if (Number.isFinite(Number(c.csPerMin))) detail.push(`${Number(c.csPerMin).toFixed(1)} ${I18N.t("profile.csmin")}`);
-    if (Number.isFinite(Number(c.damagePerMin))) detail.push(`${Math.round(c.damagePerMin)} ${I18N.t("profile.dpm")}`);
+    const kdaRatio = profileAggregateKda(c);
+    const detail = [(kdaRatio?.toFixed(1) ?? "–") + " " + I18N.t("profile.kda") + profileMetricSample(c.kdaGames, c.games)];
+    if (profileNumber(c.csPerMin) != null) detail.push(c.csPerMin.toFixed(1) + " " + I18N.t("profile.csmin") + profileMetricSample(c.csGames, c.games));
+    if (profileNumber(c.damagePerMin) != null) detail.push(Math.round(c.damagePerMin) + " " + I18N.t("profile.dpm") + profileMetricSample(c.damageGames, c.games));
     mid.appendChild(el("span", "champ-perf-kda", detail.join(" · ")));
     row.appendChild(mid);
     const right = el("span", "side-value");
@@ -2096,7 +2158,7 @@ function championPoolView(stats) {
       let panel = entry.querySelector(".champ-pool-detail");
       if (!panel) {
         panel = championPoolDetail(c, champ);
-        panel.id = `champ-pool-detail-${c.championId}`;
+        panel.id = `champ-pool-detail-${scopeId}`;
         entry.appendChild(panel);
       }
       panel.hidden = isOpen;
@@ -2133,13 +2195,13 @@ function championPoolDetail(c, champ) {
     head.appendChild(badge);
   }
   const games = Number(c.games) || 0;
-  const wins = Number(c.wins) || 0;
-  const wr = games > 0 ? Math.round((wins / games) * 100) : null;
+  const wins = c.wins;
+  const wr = statsWinrate(wins, games);
   if (wr != null) {
     const wrBox = el("div", "cp-wr");
     const bar = el("div", "cp-wr-bar");
     const fill = el("div", `cp-wr-fill${winrateClass(wr)}`);
-    fill.style.width = `${Math.max(2, Math.min(100, wr))}%`;
+    fill.style.width = `${wr}%`;
     bar.appendChild(fill);
     wrBox.append(
       el("span", `cp-wr-value${winrateClass(wr)}`, `${wr}%`),
@@ -2151,14 +2213,14 @@ function championPoolDetail(c, champ) {
   if (head.childNodes.length) panel.appendChild(head);
 
   // ── Durchschnitts-Kennzahlen: KDA, CS/min, DPM, Gold/min ──
-  const kdaRatio = ((Number(c.kills) || 0) + (Number(c.assists) || 0)) / Math.max(1, Number(c.deaths) || 0);
+  const kdaRatio = profileAggregateKda(c);
   const stats = el("div", "cp-stats");
   stats.appendChild(el("span", "cp-stat-label", I18N.t("profile.pool.stats")));
   const statItems = [
-    [`${Number(c.kills) || 0}/${Number(c.deaths) || 0}/${Number(c.assists) || 0} · ${kdaRatio.toFixed(1)}`, I18N.t("profile.kda")],
-    Number.isFinite(Number(c.csPerMin)) ? [Number(c.csPerMin).toFixed(1), I18N.t("profile.csmin")] : null,
-    Number.isFinite(Number(c.damagePerMin)) ? [String(Math.round(c.damagePerMin)), I18N.t("profile.dpm")] : null,
-    Number.isFinite(Number(c.goldPerMin)) ? [String(Math.round(c.goldPerMin)), I18N.t("profile.gpm")] : null,
+    [[c.kills, c.deaths, c.assists].map((v) => profileNumber(v) ?? "–").join("/") + " · " + (kdaRatio?.toFixed(1) ?? "–"), I18N.t("profile.kda") + profileMetricSample(c.kdaGames, games)],
+    profileNumber(c.csPerMin) != null ? [c.csPerMin.toFixed(1), I18N.t("profile.csmin") + profileMetricSample(c.csGames, games)] : null,
+    profileNumber(c.damagePerMin) != null ? [String(Math.round(c.damagePerMin)), I18N.t("profile.dpm") + profileMetricSample(c.damageGames, games)] : null,
+    profileNumber(c.goldPerMin) != null ? [String(Math.round(c.goldPerMin)), I18N.t("profile.gpm") + profileMetricSample(c.goldGames, games)] : null,
   ].filter(Boolean);
   for (const [value, label] of statItems) {
     const item = el("span", "cp-stat");
@@ -2169,7 +2231,9 @@ function championPoolDetail(c, champ) {
 
   // ── Letzte Partien auf genau diesem Champion (lokale Historie) ──
   const onChamp = (displayedProfileData?.matches || [])
-    .filter((m) => Number(m.championId) === Number(c.championId))
+    .filter((m) => Number(m.championId) === Number(c.championId)
+      && ![1700, 1710, 1740, 2400, 3270].includes(m.queueId)
+      && !["CHERRY", "ARENA", "KIWI", "MAYHEM", "ARAM_MAYHEM"].includes(String(m.gameMode || "").trim().toUpperCase()))
     .slice(0, 5);
   const list = el("div", "cp-matches");
   list.appendChild(
@@ -2179,15 +2243,16 @@ function championPoolDetail(c, champ) {
   );
   if (onChamp.length) {
     for (const m of onChamp) {
-      const item = el("span", `cp-match${m.win ? " win" : " loss"}`);
-      const k = Number(m.kills) || 0;
-      const d = Number(m.deaths) || 0;
-      const a = Number(m.assists) || 0;
+      const result = profileMatchResult(m);
+      const item = el("span", `cp-match ${result.state}`);
+      const k = profileNumber(m.kills) ?? "–";
+      const d = profileNumber(m.deaths) ?? "–";
+      const a = profileNumber(m.assists) ?? "–";
       item.append(
-        el("b", "cp-match-result", m.win ? "W" : "L"),
+        el("b", "cp-match-result", result.label),
         el("span", "cp-match-queue", queueLabel(m)),
         el("span", "cp-match-kda", `${k}/${d}/${a}`),
-        el("span", "cp-match-when", timeAgo(m.createdAt))
+        el("span", "cp-match-when", profileTimeAgo(m.createdAt))
       );
       item.title = `${queueLabel(m)} · ${k}/${d}/${a}`;
       list.appendChild(item);
@@ -2298,16 +2363,18 @@ function profileSubTabs(active, onSwitch) {
 // Team-Vergleiche — Teamdaten lädt erst das Detail-Panel). Schwellen bewusst
 // konservativ; max. 2 Chips pro Zeile, damit die Zeile ruhig bleibt.
 function matchBadges(m) {
+  const context = LolData.normalizeContext(m);
+  const mins = profileDurationMinutes(m?.durationSec);
+  // Keine Rift-Schwellen auf Arena-/Mayhem-Ökonomie oder kurze Remakes anwenden.
+  if (!["RIFT", "ARAM"].includes(context.mode) || mins == null || mins < 5) return [];
   const badges = [];
-  const mins = (Number(m?.durationSec) || 0) / 60;
-  const k = Number(m?.kills) || 0;
-  const d = Math.max(1, Number(m?.deaths) || 0);
-  const a = Number(m?.assists) || 0;
-  const kda = (k + a) / d;
-  if (kda >= 4 && k + a >= 10) badges.push("badge.mvp");
-  if (mins > 0 && (Number(m?.cs) || 0) / mins >= 8) badges.push("badge.csMaster");
-  if (mins > 0 && Number(m?.damageDealt) > 0 && m.damageDealt / mins >= 700) badges.push("badge.goodDamage");
-  if (mins > 0 && Number(m?.gold) > 0 && m.gold / mins >= 450) badges.push("badge.cashMoney");
+  const kda = profileKda(m);
+  if (kda != null && kda >= 4 && m.kills + m.assists >= 10) badges.push("badge.highKda");
+  if (context.mode === "RIFT") {
+    if (profileNumber(m.cs) != null && m.cs / mins >= 8) badges.push("badge.csMaster");
+    if (profileNumber(m.damageDealt) != null && m.damageDealt / mins >= 700) badges.push("badge.goodDamage");
+    if (profileNumber(m.gold) != null && m.gold / mins >= 450) badges.push("badge.cashMoney");
+  }
   return badges.slice(0, 2);
 }
 

@@ -92,6 +92,10 @@ struct MatchRow {
     vision_score: Option<i64>,
     role: Option<String>,
     lane: Option<String>,
+    participant_id: Option<i64>,
+    subteam_id: Option<i64>,
+    placement: Option<i64>,
+    runes_json: Option<String>,
 }
 
 /// Eine Zeile der Tabelle `match_participants` (ein Spieler einer Partie).
@@ -103,6 +107,8 @@ struct ParticipantRow {
     profile_icon_id: Option<i64>,
     champion_id: Option<i64>,
     team_id: Option<i64>,
+    subteam_id: Option<i64>,
+    placement: Option<i64>,
     win: Option<bool>,
     kills: Option<i64>,
     deaths: Option<i64>,
@@ -116,6 +122,7 @@ struct ParticipantRow {
     participant_id: Option<i64>,
     minions_killed: Option<i64>,
     neutral_minions_killed: Option<i64>,
+    runes_json: Option<String>,
 }
 
 /// Eine Zeile der Tabelle `matches` aus einem LCU-Spielobjekt. `None`, wenn das
@@ -128,6 +135,17 @@ fn parse_match_row(game: &Value, puuid: &str) -> Option<MatchRow> {
     let timeline = &part["timeline"];
     Some(MatchRow {
         game_id,
+        participant_id: part["participantId"].as_i64(),
+        subteam_id: part["playerSubteamId"]
+            .as_i64()
+            .or_else(|| stats["playerSubteamId"].as_i64())
+            .filter(|id| *id > 0),
+        placement: part["placement"]
+            .as_i64()
+            .or_else(|| stats["subteamPlacement"].as_i64())
+            .or_else(|| stats["placement"].as_i64())
+            .filter(|id| *id > 0),
+        runes_json: crate::profile_parser::parse_participant_runes(part).map(|r| r.to_string()),
         game_creation: game["gameCreation"].as_i64(),
         game_duration: game["gameDuration"].as_i64(),
         game_mode: game["gameMode"].as_str().map(String::from),
@@ -176,7 +194,7 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
     };
     parts
         .iter()
-        .map(|p| {
+        .filter_map(|p| {
             let stats = &p["stats"];
             let pid = p["participantId"].as_i64();
             let player = pid.zip(identities).and_then(|(pid, ids)| {
@@ -188,7 +206,7 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
                 .and_then(|pl| pl["puuid"].as_str())
                 .filter(|s| !s.is_empty())
                 .map(String::from)
-                .unwrap_or_else(|| format!("#{}", pid.unwrap_or(0)));
+                .or_else(|| pid.map(|id| format!("#{id}")))?;
             // Name: gameName bevorzugt, summonerName als Rückfall (ältere
             // Clients kennen nur den kombinierten Anzeigenamen).
             let summoner_name = player.and_then(|pl| {
@@ -204,14 +222,16 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
                     .filter(|s| !s.is_empty())
                     .map(String::from)
             });
-            ParticipantRow {
+            Some(ParticipantRow {
                 game_id,
+                runes_json: crate::profile_parser::parse_participant_runes(p)
+                    .map(|r| r.to_string()),
                 puuid,
                 summoner_name,
                 tag_line,
                 // Legacy-LCU-PlayerDTO nennt das Feld `profileIcon`; einige
-                // Clientrevisionen spiegeln `profileIconId`. Match-V5 kennt
-                // keines von beiden und bleibt absichtlich NULL.
+                // Clientrevisionen spiegeln `profileIconId`; Match-V5 liefert
+                // optional ebenfalls `profileIcon`. Fehlende IDs bleiben NULL.
                 profile_icon_id: player
                     .and_then(|pl| {
                         pl["profileIcon"]
@@ -221,6 +241,15 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
                     .filter(|id| *id > 0),
                 champion_id: p["championId"].as_i64(),
                 team_id: p["teamId"].as_i64(),
+                subteam_id: p["playerSubteamId"]
+                    .as_i64()
+                    .or_else(|| stats["playerSubteamId"].as_i64())
+                    .filter(|id| *id > 0),
+                placement: p["placement"]
+                    .as_i64()
+                    .or_else(|| stats["subteamPlacement"].as_i64())
+                    .or_else(|| stats["placement"].as_i64())
+                    .filter(|rank| *rank > 0),
                 win: stats["win"].as_bool(),
                 kills: stats["kills"].as_i64(),
                 deaths: stats["deaths"].as_i64(),
@@ -234,7 +263,7 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
                 participant_id: pid,
                 minions_killed: stats["totalMinionsKilled"].as_i64(),
                 neutral_minions_killed: stats["neutralMinionsKilled"].as_i64(),
-            }
+            })
         })
         .collect()
 }
@@ -256,9 +285,9 @@ pub enum UpsertOutcome {
     Rejected,
 }
 
-/// Eine Partie (eigene Zeile + alle Teilnehmer) schreiben. `INSERT OR REPLACE`,
-/// damit ein erneuter Sync dieselbe Partie aktualisiert statt zu scheitern.
-/// Gibt `true` zurück, wenn die Partie vorher NICHT in `matches` stand — der
+/// Eine Partie (eigene Zeile + alle Teilnehmer) anreichern. Fehlende Felder
+/// einer späteren knappen Antwort löschen niemals schon beobachtete Details.
+/// Gibt `Inserted` zurück, wenn die Partie vorher NICHT in `matches` stand — der
 /// Sync zählt darüber, ob eine Seite noch Neues beigetragen hat.
 /// Pub für riot_api (Match-V5-Backfill schreibt über denselben Pfad, damit
 /// Statistiken/Profil/Advisor sofort profitieren).
@@ -279,18 +308,46 @@ pub fn upsert_game(
         .optional()?;
 
     conn.execute(
-        "INSERT OR REPLACE INTO matches (
-            game_id, puuid, game_creation, game_duration, game_mode, queue_id,
-            champion_id, win, kills, deaths, assists, champ_level,
-            item0, item1, item2, item3, item4, item5, item6,
-            spell1_id, spell2_id, total_damage_dealt, total_damage_taken,
-            gold_earned, minions_killed, neutral_minions_killed, vision_score,
-            role, lane, created_at, total_damage_to_champions
-         ) VALUES (
-            ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
-            ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23,
-            ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31
-         )",
+        "INSERT INTO matches (
+            game_id, puuid, game_creation, game_duration, game_mode, queue_id, champion_id, win, kills, deaths, assists, champ_level, item0, item1, item2, item3, item4, item5, item6, spell1_id, spell2_id, total_damage_dealt, total_damage_taken, gold_earned, minions_killed, neutral_minions_killed, vision_score, role, lane, created_at, total_damage_to_champions, participant_id, subteam_id, placement, runes_json
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35)
+         ON CONFLICT(game_id, puuid) DO UPDATE SET
+            game_creation = COALESCE(excluded.game_creation, matches.game_creation),
+            game_duration = COALESCE(excluded.game_duration, matches.game_duration),
+            game_mode = COALESCE(excluded.game_mode, matches.game_mode),
+            queue_id = COALESCE(excluded.queue_id, matches.queue_id),
+            champion_id = COALESCE(excluded.champion_id, matches.champion_id),
+            win = COALESCE(excluded.win, matches.win),
+            kills = COALESCE(excluded.kills, matches.kills),
+            deaths = COALESCE(excluded.deaths, matches.deaths),
+            assists = COALESCE(excluded.assists, matches.assists),
+            champ_level = COALESCE(excluded.champ_level, matches.champ_level),
+            item0 = COALESCE(excluded.item0, matches.item0),
+            item1 = COALESCE(excluded.item1, matches.item1),
+            item2 = COALESCE(excluded.item2, matches.item2),
+            item3 = COALESCE(excluded.item3, matches.item3),
+            item4 = COALESCE(excluded.item4, matches.item4),
+            item5 = COALESCE(excluded.item5, matches.item5),
+            item6 = COALESCE(excluded.item6, matches.item6),
+            spell1_id = COALESCE(excluded.spell1_id, matches.spell1_id),
+            spell2_id = COALESCE(excluded.spell2_id, matches.spell2_id),
+            total_damage_dealt = COALESCE(excluded.total_damage_dealt, matches.total_damage_dealt),
+            total_damage_taken = COALESCE(excluded.total_damage_taken, matches.total_damage_taken),
+            gold_earned = COALESCE(excluded.gold_earned, matches.gold_earned),
+            minions_killed = COALESCE(excluded.minions_killed, matches.minions_killed),
+            neutral_minions_killed = COALESCE(excluded.neutral_minions_killed, matches.neutral_minions_killed),
+            vision_score = COALESCE(excluded.vision_score, matches.vision_score),
+            role = COALESCE(excluded.role, matches.role),
+            lane = COALESCE(excluded.lane, matches.lane),
+            created_at = COALESCE(excluded.created_at, matches.created_at),
+            total_damage_to_champions = COALESCE(excluded.total_damage_to_champions, matches.total_damage_to_champions),
+            participant_id = COALESCE(excluded.participant_id, matches.participant_id),
+            subteam_id = COALESCE(excluded.subteam_id, matches.subteam_id),
+            placement = COALESCE(excluded.placement, matches.placement),
+            runes_json = CASE WHEN excluded.runes_json IS NULL THEN matches.runes_json
+                WHEN COALESCE(json_array_length(excluded.runes_json, '$.primary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.shards'), 0) >= COALESCE(json_array_length(matches.runes_json, '$.primary'), 0) + COALESCE(json_array_length(matches.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(matches.runes_json, '$.shards'), 0)
+                THEN json_patch(COALESCE(matches.runes_json, '{}'), excluded.runes_json)
+                ELSE json_patch(excluded.runes_json, matches.runes_json) END",
         params![
             row.game_id,
             puuid,
@@ -323,29 +380,101 @@ pub fn upsert_game(
             row.lane,
             now_secs(),
             row.total_damage_to_champions,
+            row.participant_id,
+            row.subteam_id,
+            row.placement,
+            row.runes_json,
         ],
     )?;
 
-    for p in parse_participant_rows(game, row.game_id) {
+    for mut p in parse_participant_rows(game, row.game_id) {
+        // Ein späteres Detail ergänzt die echte Identität derselben Person.
+        // Umgekehrt darf eine knappe Antwort keine zweite #pid-Zeile erzeugen.
+        if let Some(pid) = p.participant_id {
+            if p.puuid.starts_with('#') {
+                if let Some(real) = conn.query_row(
+                    "SELECT puuid FROM match_participants WHERE game_id = ?1 AND participant_id = ?2 AND puuid NOT LIKE '#%' ORDER BY puuid LIMIT 1",
+                    params![p.game_id, pid], |r| r.get::<_, String>(0),
+                ).optional()? { p.puuid = real; }
+            } else {
+                conn.execute(
+                    "INSERT INTO match_participants (game_id, puuid, summoner_name, tag_line, profile_icon_id, champion_id, team_id, win, kills, deaths, assists, total_damage_dealt, gold_earned, item0, item1, item2, item3, item4, item5, item6, spell1_id, spell2_id, participant_id, minions_killed, neutral_minions_killed, total_damage_to_champions, subteam_id, placement, runes_json)
+                     SELECT game_id, ?1, summoner_name, tag_line, profile_icon_id, champion_id, team_id, win, kills, deaths, assists, total_damage_dealt, gold_earned, item0, item1, item2, item3, item4, item5, item6, spell1_id, spell2_id, participant_id, minions_killed, neutral_minions_killed, total_damage_to_champions, subteam_id, placement, runes_json FROM match_participants
+                      WHERE game_id = ?2 AND participant_id = ?3 AND puuid LIKE '#%'
+                     ON CONFLICT(game_id, puuid) DO UPDATE SET
+                       summoner_name = COALESCE(match_participants.summoner_name, excluded.summoner_name),
+                       tag_line = COALESCE(match_participants.tag_line, excluded.tag_line),
+                       profile_icon_id = COALESCE(match_participants.profile_icon_id, excluded.profile_icon_id),
+                       champion_id = COALESCE(match_participants.champion_id, excluded.champion_id),
+                       team_id = COALESCE(match_participants.team_id, excluded.team_id),
+                       win = COALESCE(match_participants.win, excluded.win),
+                       kills = COALESCE(match_participants.kills, excluded.kills),
+                       deaths = COALESCE(match_participants.deaths, excluded.deaths),
+                       assists = COALESCE(match_participants.assists, excluded.assists),
+                       total_damage_dealt = COALESCE(match_participants.total_damage_dealt, excluded.total_damage_dealt),
+                       gold_earned = COALESCE(match_participants.gold_earned, excluded.gold_earned),
+                       item0 = COALESCE(match_participants.item0, excluded.item0),
+                       item1 = COALESCE(match_participants.item1, excluded.item1),
+                       item2 = COALESCE(match_participants.item2, excluded.item2),
+                       item3 = COALESCE(match_participants.item3, excluded.item3),
+                       item4 = COALESCE(match_participants.item4, excluded.item4),
+                       item5 = COALESCE(match_participants.item5, excluded.item5),
+                       item6 = COALESCE(match_participants.item6, excluded.item6),
+                       spell1_id = COALESCE(match_participants.spell1_id, excluded.spell1_id),
+                       spell2_id = COALESCE(match_participants.spell2_id, excluded.spell2_id),
+                       participant_id = COALESCE(match_participants.participant_id, excluded.participant_id),
+                       minions_killed = COALESCE(match_participants.minions_killed, excluded.minions_killed),
+                       neutral_minions_killed = COALESCE(match_participants.neutral_minions_killed, excluded.neutral_minions_killed),
+                       total_damage_to_champions = COALESCE(match_participants.total_damage_to_champions, excluded.total_damage_to_champions),
+                       subteam_id = COALESCE(match_participants.subteam_id, excluded.subteam_id),
+                       placement = COALESCE(match_participants.placement, excluded.placement),
+                       runes_json = CASE WHEN excluded.runes_json IS NULL THEN match_participants.runes_json
+                WHEN COALESCE(json_array_length(excluded.runes_json, '$.primary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.shards'), 0) >= COALESCE(json_array_length(match_participants.runes_json, '$.primary'), 0) + COALESCE(json_array_length(match_participants.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(match_participants.runes_json, '$.shards'), 0)
+                THEN json_patch(COALESCE(match_participants.runes_json, '{}'), excluded.runes_json)
+                ELSE json_patch(excluded.runes_json, match_participants.runes_json) END",
+                    params![p.puuid, p.game_id, pid],
+                )?;
+                conn.execute(
+                    "DELETE FROM match_participants WHERE game_id = ?1 AND participant_id = ?2 AND puuid LIKE '#%'",
+                    params![p.game_id, pid],
+                )?;
+            }
+        }
         conn.execute(
-            "INSERT OR REPLACE INTO match_participants (
-                game_id, puuid, summoner_name, tag_line, profile_icon_id,
-                champion_id, team_id, win, kills, deaths, assists,
-                total_damage_dealt, gold_earned,
-                item0, item1, item2, item3, item4, item5, item6,
-                spell1_id, spell2_id, participant_id,
-                minions_killed, neutral_minions_killed,
-                total_damage_to_champions
-             ) VALUES (
-                ?1, ?2, ?3, ?4,
-                COALESCE(?5, (
-                    SELECT profile_icon_id FROM match_participants
-                     WHERE game_id = ?1 AND puuid = ?2
-                )),
-                ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25,
-                ?26
-             )",
+            "INSERT INTO match_participants (
+            game_id, puuid, summoner_name, tag_line, profile_icon_id, champion_id, team_id, win, kills, deaths, assists, total_damage_dealt, gold_earned, item0, item1, item2, item3, item4, item5, item6, spell1_id, spell2_id, participant_id, minions_killed, neutral_minions_killed, total_damage_to_champions, subteam_id, placement, runes_json
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)
+         ON CONFLICT(game_id, puuid) DO UPDATE SET
+            summoner_name = COALESCE(excluded.summoner_name, match_participants.summoner_name),
+            tag_line = COALESCE(excluded.tag_line, match_participants.tag_line),
+            profile_icon_id = COALESCE(excluded.profile_icon_id, match_participants.profile_icon_id),
+            champion_id = COALESCE(excluded.champion_id, match_participants.champion_id),
+            team_id = COALESCE(excluded.team_id, match_participants.team_id),
+            win = COALESCE(excluded.win, match_participants.win),
+            kills = COALESCE(excluded.kills, match_participants.kills),
+            deaths = COALESCE(excluded.deaths, match_participants.deaths),
+            assists = COALESCE(excluded.assists, match_participants.assists),
+            total_damage_dealt = COALESCE(excluded.total_damage_dealt, match_participants.total_damage_dealt),
+            gold_earned = COALESCE(excluded.gold_earned, match_participants.gold_earned),
+            item0 = COALESCE(excluded.item0, match_participants.item0),
+            item1 = COALESCE(excluded.item1, match_participants.item1),
+            item2 = COALESCE(excluded.item2, match_participants.item2),
+            item3 = COALESCE(excluded.item3, match_participants.item3),
+            item4 = COALESCE(excluded.item4, match_participants.item4),
+            item5 = COALESCE(excluded.item5, match_participants.item5),
+            item6 = COALESCE(excluded.item6, match_participants.item6),
+            spell1_id = COALESCE(excluded.spell1_id, match_participants.spell1_id),
+            spell2_id = COALESCE(excluded.spell2_id, match_participants.spell2_id),
+            participant_id = COALESCE(excluded.participant_id, match_participants.participant_id),
+            minions_killed = COALESCE(excluded.minions_killed, match_participants.minions_killed),
+            neutral_minions_killed = COALESCE(excluded.neutral_minions_killed, match_participants.neutral_minions_killed),
+            total_damage_to_champions = COALESCE(excluded.total_damage_to_champions, match_participants.total_damage_to_champions),
+            subteam_id = COALESCE(excluded.subteam_id, match_participants.subteam_id),
+            placement = COALESCE(excluded.placement, match_participants.placement),
+            runes_json = CASE WHEN excluded.runes_json IS NULL THEN match_participants.runes_json
+                WHEN COALESCE(json_array_length(excluded.runes_json, '$.primary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.shards'), 0) >= COALESCE(json_array_length(match_participants.runes_json, '$.primary'), 0) + COALESCE(json_array_length(match_participants.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(match_participants.runes_json, '$.shards'), 0)
+                THEN json_patch(COALESCE(match_participants.runes_json, '{}'), excluded.runes_json)
+                ELSE json_patch(excluded.runes_json, match_participants.runes_json) END",
             params![
                 p.game_id,
                 p.puuid,
@@ -373,6 +502,9 @@ pub fn upsert_game(
                 p.minions_killed,
                 p.neutral_minions_killed,
                 p.total_damage_to_champions,
+                p.subteam_id,
+                p.placement,
+                p.runes_json,
             ],
         )?;
     }
@@ -452,6 +584,10 @@ fn match_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     let mut m = serde_json::Map::new();
     let game_id: i64 = r.get("game_id")?;
     m.insert("gameId".into(), json!(game_id));
+    m.insert("puuid".into(), json!(r.get::<_, String>("puuid")?));
+    put(&mut m, "participantId", r.get("participant_id")?);
+    put(&mut m, "subteamId", r.get("subteam_id")?);
+    put(&mut m, "placement", r.get("placement")?);
     put(&mut m, "championId", r.get("champion_id")?);
     put(&mut m, "queueId", r.get("queue_id")?);
     if let Some(mode) = r.get::<_, Option<String>>("game_mode")? {
@@ -490,17 +626,32 @@ fn match_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
         m.insert("position".into(), json!(pos));
     }
 
-    // cs wie im game_watcher aus beiden Minion-Feldern (je unwrap_or(0)) —
-    // immer vorhanden, notfalls 0.
     let minions: Option<i64> = r.get("minions_killed")?;
     let neutral: Option<i64> = r.get("neutral_minions_killed")?;
-    m.insert(
-        "cs".into(),
-        json!(minions.unwrap_or(0) + neutral.unwrap_or(0)),
-    );
+    if let Some(cs) = minions
+        .zip(neutral)
+        .filter(|(a, b)| *a >= 0 && *b >= 0)
+        .map(|(a, b)| a + b)
+    {
+        m.insert("cs".into(), json!(cs));
+    }
+    if crate::game_context::mode(
+        m.get("queueId").and_then(Value::as_i64),
+        m.get("gameMode").and_then(Value::as_str).unwrap_or(""),
+    ) != "RIFT"
+    {
+        m.remove("position");
+        m.remove("role");
+        m.remove("lane");
+    }
 
     // Items/Spells in Slot-Reihenfolge, leere Slots fallen raus — gleicher
     // Vertrag wie parse_match_detail.
+    if let Some(raw) = r.get::<_, Option<String>>("runes_json")? {
+        if let Ok(runes) = serde_json::from_str::<Value>(&raw) {
+            m.insert("runes".into(), runes);
+        }
+    }
     m.insert("items".into(), json!(row_items(r)?));
     m.insert("spells".into(), json!(row_spells(r)?));
     Ok(Value::Object(m))
@@ -514,6 +665,8 @@ fn participant_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     let mut m = serde_json::Map::new();
     put(&mut m, "participantId", r.get("participant_id")?);
     put(&mut m, "teamId", r.get("team_id")?);
+    put(&mut m, "subteamId", r.get("subteam_id")?);
+    put(&mut m, "placement", r.get("placement")?);
     put(&mut m, "championId", r.get("champion_id")?);
     let puuid: String = r.get("puuid")?;
     if !puuid.starts_with('#') {
@@ -542,17 +695,23 @@ fn participant_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     put(&mut m, "deaths", r.get("deaths")?);
     put(&mut m, "assists", r.get("assists")?);
     put(&mut m, "gold", r.get("gold_earned")?);
-    put(&mut m, "damageDealt", r.get("total_damage_dealt")?);
-    // cs nur, wenn mindestens eine der beiden Minion-Spalten belegt ist.
+    put(&mut m, "damageDealt", r.get("total_damage_to_champions")?);
+    // CS nur, wenn beide Minion-Spalten belegt sind.
     // Zeilen aus Schema v2 kennen sie nicht — dort fehlt das Feld, und das
     // Frontend zeigt "–" statt einer erfundenen 0.
     let minions: Option<i64> = r.get("minions_killed")?;
     let neutral: Option<i64> = r.get("neutral_minions_killed")?;
-    if minions.is_some() || neutral.is_some() {
-        m.insert(
-            "cs".into(),
-            json!(minions.unwrap_or(0) + neutral.unwrap_or(0)),
-        );
+    if let Some(cs) = minions
+        .zip(neutral)
+        .filter(|(a, b)| *a >= 0 && *b >= 0)
+        .map(|(a, b)| a + b)
+    {
+        m.insert("cs".into(), json!(cs));
+    }
+    if let Some(raw) = r.get::<_, Option<String>>("runes_json")? {
+        if let Ok(runes) = serde_json::from_str::<Value>(&raw) {
+            m.insert("runes".into(), runes);
+        }
     }
     m.insert("items".into(), json!(row_items(r)?));
     m.insert("spells".into(), json!(row_spells(r)?));
@@ -854,7 +1013,16 @@ pub fn get_match_details(state: State<'_, Storage>, game_id: i64) -> Result<Valu
         if parts.is_empty() {
             return Ok(Value::Null);
         }
-        Ok(json!({ "gameId": game_id, "participants": parts }))
+        let mut detail = json!({ "gameId": game_id, "participants": parts });
+        if let Some((queue, mode, duration)) = conn.query_row(
+            "SELECT queue_id, game_mode, game_duration FROM matches WHERE game_id = ?1 ORDER BY created_at DESC LIMIT 1",
+            params![game_id], |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<i64>>(2)?)),
+        ).optional().map_err(|e| e.to_string())? {
+            if let Some(queue) = queue { detail["queueId"] = json!(queue); }
+            if let Some(mode) = mode { detail["gameMode"] = json!(mode); }
+            if let Some(duration) = duration { detail["durationSec"] = json!(duration); }
+        }
+        Ok(detail)
     })
 }
 
@@ -872,7 +1040,8 @@ fn round2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
 
-/// Champion-Performance: pro Champion aggregiert, absteigend nach Spielanzahl.
+/// Champion-Performance: pro Champion über alle Queues außer Arena/Mayhem.
+/// Absteigend nach Spielanzahl; keine einzelne Queue repräsentiert das Aggregat.
 ///
 /// `kills`/`deaths`/`assists` sind Schnittwerte pro Spiel (KDA), `csPerMin`,
 /// `damagePerMin` und `goldPerMin` Raten — alle auf 2 Nachkommastellen. Zeilen
@@ -884,147 +1053,159 @@ pub(crate) fn champion_performance(
     puuid: &str,
     cap: i64,
 ) -> Result<Vec<Value>, String> {
-    const SQL: &str = "
-        SELECT champion_id,
-               COUNT(*)                        AS games,
-               COALESCE(SUM(win),0)            AS wins,
-               COALESCE(SUM(kills),0)          AS kills,
-               COALESCE(SUM(deaths),0)         AS deaths,
-               COALESCE(SUM(assists),0)        AS assists,
-               COALESCE(SUM(cs_by_min_num),0)  AS cs_num,
-               COALESCE(SUM(dmg_by_min_num),0) AS dmg_num,
-               COALESCE(SUM(gold_by_min_num),0) AS gold_num,
-               COALESCE(SUM(dur_secs),0)       AS dur_secs
-          FROM (
-               SELECT champion_id, win, kills, deaths, assists,
-                      CASE WHEN game_duration IS NOT NULL AND game_duration > 0
-                           THEN (COALESCE(minions_killed,0)+COALESCE(neutral_minions_killed,0))*60
-                           ELSE 0 END AS cs_by_min_num,
-                      CASE WHEN game_duration IS NOT NULL AND game_duration > 0
-                           THEN COALESCE(total_damage_to_champions,0)*60
-                           ELSE 0 END AS dmg_by_min_num,
-                      CASE WHEN game_duration IS NOT NULL AND game_duration > 0
-                           THEN COALESCE(gold_earned,0)*60
-                           ELSE 0 END AS gold_by_min_num,
-                      CASE WHEN game_duration IS NOT NULL AND game_duration > 0
-                           THEN game_duration ELSE 0 END AS dur_secs
-                 FROM matches
-                WHERE puuid = ?1 AND champion_id IS NOT NULL
-          )
-         GROUP BY champion_id
-         ORDER BY games DESC, champion_id
-         LIMIT ?2";
-    let mut stmt = conn.prepare(SQL).map_err(|e| e.to_string())?;
-    let rows = stmt
-        .query_map(params![puuid, cap], |r| {
-            Ok((
-                r.get::<_, i64>("champion_id")?,
-                r.get::<_, i64>("games")?,
-                r.get::<_, i64>("wins")?,
-                r.get::<_, i64>("kills")?,
-                r.get::<_, i64>("deaths")?,
-                r.get::<_, i64>("assists")?,
-                r.get::<_, i64>("cs_num")?,
-                r.get::<_, i64>("dmg_num")?,
-                r.get::<_, i64>("gold_num")?,
-                r.get::<_, i64>("dur_secs")?,
-            ))
-        })
-        .map_err(|e| e.to_string())?;
-
-    let mut out = Vec::new();
-    for row in rows {
-        let (champ, games, wins, kills, deaths, assists, cs_num, dmg_num, gold_num, dur) =
-            row.map_err(|e| e.to_string())?;
-        let mut m = serde_json::Map::new();
-        m.insert("championId".into(), json!(champ));
-        m.insert("games".into(), json!(games));
-        m.insert("wins".into(), json!(wins));
-        m.insert("kills".into(), json!(round2(kills as f64 / games as f64)));
-        m.insert("deaths".into(), json!(round2(deaths as f64 / games as f64)));
-        m.insert(
-            "assists".into(),
-            json!(round2(assists as f64 / games as f64)),
-        );
-        if dur > 0 {
-            m.insert("csPerMin".into(), json!(round2(cs_num as f64 / dur as f64)));
-            m.insert(
-                "damagePerMin".into(),
-                json!(round2(dmg_num as f64 / dur as f64)),
-            );
-            // Gold fehlt in Altsynchronisaten komplett (NULL ⇒ 0) — dann bleibt
-            // das Feld weg statt 0.0 Gold/min zu zeigen.
-            if gold_num > 0 {
-                m.insert(
-                    "goldPerMin".into(),
-                    json!(round2(gold_num as f64 / dur as f64)),
-                );
-            }
-        }
-        out.push(Value::Object(m));
-    }
-    Ok(out)
+    champion_performance_rows(conn, puuid, cap, false)
 }
 
-/// Mitspieler (same Team) über alle lokal gespiegelten Partien, gruppiert nach
-/// Name+Tag. Der eigene Spieler ist über `p.puuid <> ?1` UND
+/// Der Rift-Advisor nutzt nur seine unterstützten Rift-Queues, nicht den Profil-Pool.
+pub(crate) fn rift_champion_performance(
+    conn: &Connection,
+    puuid: &str,
+    cap: i64,
+) -> Result<Vec<Value>, String> {
+    champion_performance_rows(conn, puuid, cap, true)
+}
+
+fn champion_performance_rows(
+    conn: &Connection,
+    puuid: &str,
+    cap: i64,
+    rift_only: bool,
+) -> Result<Vec<Value>, String> {
+    // Jede Kennzahl benutzt nur ihre vollständigen Messungen. Fehlende Daten
+    // sind weder Niederlagen noch Nullwerte; die Stichprobe reist mit.
+    const SQL: &str = "
+        WITH measured AS (
+            SELECT *,
+                   CASE WHEN kills >= 0 AND deaths >= 0 AND assists >= 0 THEN 1 END AS kda_ok,
+                   CASE WHEN game_duration BETWEEN 60 AND 10800 AND minions_killed >= 0 AND neutral_minions_killed >= 0 THEN 1 END AS cs_ok,
+                   CASE WHEN game_duration BETWEEN 60 AND 10800 AND total_damage_to_champions >= 0 THEN 1 END AS dmg_ok,
+                   CASE WHEN game_duration BETWEEN 60 AND 10800 AND gold_earned >= 0 THEN 1 END AS gold_ok
+              FROM matches WHERE puuid = ?1 AND champion_id IS NOT NULL
+               AND COALESCE(queue_id, 0) NOT IN (1700,1710,1740,2400,3270)
+               AND COALESCE(UPPER(TRIM(game_mode)), '') NOT IN ('CHERRY','ARENA','KIWI','MAYHEM','ARAM_MAYHEM')
+               AND (?3 = 0 OR (queue_id IN (400,420,430,440,490,700)
+                    AND COALESCE(UPPER(TRIM(game_mode)), '') IN ('','CLASSIC','RIFT','SR')))
+        )
+        SELECT champion_id,
+               COUNT(*) AS games, COUNT(win) AS result_games,
+               CASE WHEN COUNT(win) = COUNT(*) THEN SUM(win) END AS wins,
+               COUNT(kda_ok) AS kda_games,
+               SUM(CASE WHEN kda_ok THEN kills END) AS kills,
+               SUM(CASE WHEN kda_ok THEN deaths END) AS deaths,
+               SUM(CASE WHEN kda_ok THEN assists END) AS assists,
+               COUNT(cs_ok) AS cs_games, COUNT(dmg_ok) AS dmg_games, COUNT(gold_ok) AS gold_games,
+               SUM(CASE WHEN cs_ok THEN (minions_killed + neutral_minions_killed) * 60.0 END) / SUM(CASE WHEN cs_ok THEN game_duration END) AS cs_rate,
+               SUM(CASE WHEN dmg_ok THEN total_damage_to_champions * 60.0 END) / SUM(CASE WHEN dmg_ok THEN game_duration END) AS dmg_rate,
+               SUM(CASE WHEN gold_ok THEN gold_earned * 60.0 END) / SUM(CASE WHEN gold_ok THEN game_duration END) AS gold_rate
+          FROM measured GROUP BY champion_id
+         ORDER BY games DESC, champion_id LIMIT ?2";
+    let mut stmt = conn.prepare(SQL).map_err(|e| e.to_string())?;
+    let result = stmt
+        .query_map(params![puuid, cap, rift_only], |r| {
+            let games: i64 = r.get("games")?;
+            let kda_games: i64 = r.get("kda_games")?;
+            let mut m = json!({
+                "championId": r.get::<_, i64>("champion_id")?,
+                "games": games, "wins": r.get::<_, Option<i64>>("wins")?,
+                "resultGames": r.get::<_, i64>("result_games")?, "kdaGames": kda_games,
+                "csGames": r.get::<_, i64>("cs_games")?,
+                "damageGames": r.get::<_, i64>("dmg_games")?,
+                "goldGames": r.get::<_, i64>("gold_games")?,
+            });
+            if kda_games > 0 {
+                let kills: i64 = r.get("kills")?;
+                let deaths: i64 = r.get("deaths")?;
+                let assists: i64 = r.get("assists")?;
+                m["kills"] = json!(round2(kills as f64 / kda_games as f64));
+                m["deaths"] = json!(round2(deaths as f64 / kda_games as f64));
+                m["assists"] = json!(round2(assists as f64 / kda_games as f64));
+                m["kda"] = json!(round2((kills + assists) as f64 / deaths.max(1) as f64));
+            }
+            for (field, column) in [
+                ("csPerMin", "cs_rate"),
+                ("damagePerMin", "dmg_rate"),
+                ("goldPerMin", "gold_rate"),
+            ] {
+                if let Some(value) = r.get::<_, Option<f64>>(column)? {
+                    m[field] = json!(round2(value));
+                }
+            }
+            Ok(m)
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string());
+    result
+}
+
+/// Mitspieler im letzten 100-Spiele-Fenster, gruppiert nach stabiler Identität.
+/// Der eigene Spieler ist über `p.puuid <> ?1` UND
 /// `own.participant_id IS NOT p.participant_id` ausgeschlossen — Letzteres
 /// fängt die eigene Zeile auch dann, wenn sie ohne echte PUUID mit dem
 /// Ersatzschlüssel `#<participantId>` gespeichert wurde. Genau deshalb darf
 /// der Ersatzschlüssel-Präfix KEIN Ausschlusskriterium sein: Er trifft auch
 /// legitime Mitspieler, denen die LCU keine PUUID geliefert hat. `IS NOT`
 /// (statt `<>`) ist NULL-sicher für Altsynchronisate ohne participant_id.
-/// JEDER echte Mitspieler zählt — auch einmalig Gespielte („Recently played
-/// with" meint hier: tatsächlich zusammen gespielt, keine Mindestschwelle).
-/// Sortierung: zuletzt gespielt zuerst, dann gemeinsame Spiele, dann Name.
-/// Identität ist `summoner_name`+`tag_line`; eine echte puuid wird zusätzlich
-/// mitgeliefert (nur wenn wirklich gespeichert — Ersatzschlüssel nie).
+/// Mindestens zwei verschiedene Partien innerhalb der letzten 100 Spiele
+/// des Profilaccounts. Echte PUUIDs überleben Namenswechsel; nur Altdaten ohne
+/// PUUID benutzen Name+Tag. Arena erfordert belegte Subteams, nie team_id.
+/// Sortierung: gemeinsame Spiele, letzter Zeitpunkt, stabile Identität.
 fn recently_played_with(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<Value>, String> {
     const SQL: &str = "
-        WITH teammate_games AS (
-             SELECT p.*, m.game_creation
-               FROM match_participants p
-               JOIN (
-                    SELECT DISTINCT game_id, team_id, participant_id
-                      FROM match_participants
-                     WHERE puuid = ?1 AND team_id IS NOT NULL
-               ) own ON own.game_id = p.game_id AND own.team_id = p.team_id
-                    AND own.participant_id IS NOT p.participant_id
-               JOIN matches m ON m.game_id = p.game_id AND m.puuid = ?1
-              WHERE p.puuid <> ?1
-                AND p.summoner_name IS NOT NULL AND p.summoner_name <> ''
+        WITH recent AS (
+             SELECT game_id, game_creation, queue_id, game_mode, win
+               FROM matches WHERE puuid = ?1
+              ORDER BY game_creation DESC, game_id DESC LIMIT 100
+        ), teammate_games AS (
+             SELECT p.*, m.game_creation, m.win AS own_win,
+                    CASE WHEN p.puuid NOT LIKE '#%' AND p.puuid <> '' THEN 'p:' || p.puuid
+                         ELSE 'n:' || p.summoner_name || '#' || COALESCE(p.tag_line, '') END AS identity_key
+               FROM recent m
+               JOIN match_participants own ON own.game_id = m.game_id AND own.puuid = ?1
+               JOIN match_participants p ON p.game_id = m.game_id
+              WHERE p.puuid <> ?1 AND own.participant_id IS NOT p.participant_id
+                AND ((p.puuid NOT LIKE '#%' AND TRIM(p.puuid) <> '')
+                     OR (p.puuid LIKE '#%' AND TRIM(COALESCE(p.summoner_name, '')) <> ''
+                         AND TRIM(COALESCE(p.tag_line, '')) <> ''))
+                AND CASE
+                    WHEN (m.queue_id IN (1700,1710,1740) AND COALESCE(UPPER(m.game_mode), '') IN ('','CHERRY','ARENA'))
+                      OR (m.queue_id IS NULL AND UPPER(m.game_mode) IN ('CHERRY','ARENA'))
+                    THEN own.subteam_id > 0 AND p.subteam_id = own.subteam_id
+                    WHEN (m.queue_id IN (400,420,430,440,490,700,830,840,850,870,880,890) AND COALESCE(UPPER(m.game_mode), '') IN ('','CLASSIC','RIFT','SR'))
+                      OR (m.queue_id = 480 AND COALESCE(UPPER(m.game_mode), '') IN ('','CLASSIC','RIFT','SR','SWIFTPLAY'))
+                      OR (m.queue_id IN (450,720) AND COALESCE(UPPER(m.game_mode), '') IN ('','ARAM'))
+                      OR (m.queue_id IN (2400,3270) AND COALESCE(UPPER(m.game_mode), '') IN ('','ARAM','KIWI','MAYHEM'))
+                      OR (m.queue_id IS NULL AND UPPER(m.game_mode) IN ('ARAM','KIWI','MAYHEM'))
+                    THEN own.team_id > 0 AND own.team_id = p.team_id
+                    ELSE 0 END
         ), summary AS (
-             SELECT summoner_name AS name,
-                    tag_line      AS tag,
-                    COUNT(*)      AS games,
-                    COALESCE(SUM(p.win),0) AS wins,
-                    MAX(p.game_creation) AS last_played_at,
-                    MAX(CASE WHEN p.puuid NOT LIKE '#%' AND p.puuid <> ''
-                             THEN p.puuid END) AS real_puuid
-               FROM teammate_games p
-              GROUP BY summoner_name, tag_line
+             SELECT identity_key, COUNT(DISTINCT game_id) AS games,
+                    COUNT(DISTINCT CASE WHEN own_win = 1 THEN game_id END) AS wins,
+                    COUNT(DISTINCT CASE WHEN own_win IS NOT NULL THEN game_id END) AS result_games,
+                    MAX(game_creation) AS last_played_at,
+                    MAX(CASE WHEN puuid NOT LIKE '#%' AND puuid <> '' THEN puuid END) AS real_puuid
+               FROM teammate_games GROUP BY identity_key
+             HAVING COUNT(DISTINCT game_id) >= 2
         )
         SELECT summary.*,
-               (
-                 SELECT candidate.profile_icon_id
-                   FROM teammate_games candidate
-                  WHERE candidate.summoner_name = summary.name
-                    AND COALESCE(candidate.tag_line, '') = COALESCE(summary.tag, '')
-                    AND candidate.profile_icon_id > 0
-                  ORDER BY candidate.game_creation DESC, candidate.game_id DESC
-                  LIMIT 1
-               ) AS profile_icon_id
+               (SELECT summoner_name FROM teammate_games t WHERE t.identity_key = summary.identity_key
+                 ORDER BY game_creation DESC, game_id DESC LIMIT 1) AS name,
+               (SELECT tag_line FROM teammate_games t WHERE t.identity_key = summary.identity_key
+                 ORDER BY game_creation DESC, game_id DESC LIMIT 1) AS tag,
+               (SELECT profile_icon_id FROM teammate_games t WHERE t.identity_key = summary.identity_key
+                   AND profile_icon_id > 0 ORDER BY game_creation DESC, game_id DESC LIMIT 1) AS profile_icon_id
           FROM summary
-         ORDER BY last_played_at DESC, games DESC, name
+         ORDER BY games DESC, last_played_at DESC, identity_key
          LIMIT ?2";
     let mut stmt = conn.prepare(SQL).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(params![puuid, cap], |r| {
             Ok((
-                r.get::<_, String>("name")?,
+                r.get::<_, Option<String>>("name")?,
                 r.get::<_, Option<String>>("tag")?,
                 r.get::<_, i64>("games")?,
                 r.get::<_, i64>("wins")?,
+                r.get::<_, i64>("result_games")?,
                 r.get::<_, Option<i64>>("profile_icon_id")?,
                 r.get::<_, Option<i64>>("last_played_at")?,
                 r.get::<_, Option<String>>("real_puuid")?,
@@ -1034,10 +1215,12 @@ fn recently_played_with(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<
 
     let mut out = Vec::new();
     for row in rows {
-        let (name, tag, games, wins, profile_icon_id, last_played_at, real_puuid) =
+        let (name, tag, games, wins, result_games, profile_icon_id, last_played_at, real_puuid) =
             row.map_err(|e| e.to_string())?;
         let mut m = serde_json::Map::new();
-        m.insert("name".into(), json!(name));
+        if let Some(name) = name.filter(|name| !name.trim().is_empty()) {
+            m.insert("name".into(), json!(name));
+        }
         if let Some(tag) = tag {
             m.insert("tagLine".into(), json!(tag));
         }
@@ -1045,7 +1228,15 @@ fn recently_played_with(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<
             m.insert("profileIconId".into(), json!(profile_icon_id));
         }
         m.insert("games".into(), json!(games));
-        m.insert("wins".into(), json!(wins));
+        m.insert(
+            "wins".into(),
+            if result_games == games {
+                json!(wins)
+            } else {
+                Value::Null
+            },
+        );
+        m.insert("resultGames".into(), json!(result_games));
         if let Some(ts) = last_played_at {
             m.insert("lastPlayedAt".into(), json!(ts));
         }
@@ -1067,7 +1258,8 @@ fn queue_records(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<Value>,
         SELECT queue_id,
                MAX(game_mode)         AS mode,
                COUNT(*)               AS games,
-               COALESCE(SUM(win),0)   AS wins
+               CASE WHEN COUNT(win) = COUNT(*) THEN SUM(win) END AS wins,
+               COUNT(win) AS result_games
           FROM matches
          WHERE puuid = ?1 AND queue_id IS NOT NULL
          GROUP BY queue_id
@@ -1080,14 +1272,15 @@ fn queue_records(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<Value>,
                 r.get::<_, i64>("queue_id")?,
                 r.get::<_, Option<String>>("mode")?,
                 r.get::<_, i64>("games")?,
-                r.get::<_, i64>("wins")?,
+                r.get::<_, Option<i64>>("wins")?,
+                r.get::<_, i64>("result_games")?,
             ))
         })
         .map_err(|e| e.to_string())?;
 
     let mut out = Vec::new();
     for row in rows {
-        let (queue_id, mode, games, wins) = row.map_err(|e| e.to_string())?;
+        let (queue_id, mode, games, wins, result_games) = row.map_err(|e| e.to_string())?;
         let mut m = serde_json::Map::new();
         m.insert("queueId".into(), json!(queue_id));
         if let Some(mode) = mode {
@@ -1095,6 +1288,7 @@ fn queue_records(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<Value>,
         }
         m.insert("games".into(), json!(games));
         m.insert("wins".into(), json!(wins));
+        m.insert("resultGames".into(), json!(result_games));
         out.push(Value::Object(m));
     }
     Ok(out)
@@ -1128,7 +1322,7 @@ fn recent_by_queue(
             Ok((
                 r.get::<_, i64>("queue_id")?,
                 r.get::<_, i64>("champion_id")?,
-                r.get::<_, i64>("win")?,
+                r.get::<_, Option<i64>>("win")?,
             ))
         })
         .map_err(|e| e.to_string())?;
@@ -1142,7 +1336,7 @@ fn recent_by_queue(
             .or_insert_with(|| json!([]))
             .as_array_mut()
             .expect("recent_by_queue legt nur Listen an");
-        list.push(json!({ "championId": champion_id, "win": win != 0 }));
+        list.push(json!({ "championId": champion_id, "win": win.map(|w| w != 0) }));
     }
     Ok(map)
 }
@@ -1156,6 +1350,10 @@ fn profile_stats_impl(conn: &Connection, puuid: &str, limit: u32) -> Result<Valu
     Ok(json!({
         "championPerformance": champion_performance(conn, puuid, cap)?,
         "recentlyPlayedWith": recently_played_with(conn, puuid, cap)?,
+        "teammateWindow": { "limit": 100, "games": conn.query_row(
+            "SELECT COUNT(*) FROM (SELECT game_id FROM matches WHERE puuid = ?1 ORDER BY game_creation DESC, game_id DESC LIMIT 100)",
+            params![puuid], |row| row.get::<_, i64>(0)
+        ).map_err(|error| error.to_string())? },
         "queueRecords": queue_records(conn, puuid, cap)?,
         "recentByQueue": recent_by_queue(conn, puuid)?,
     }))
@@ -1406,6 +1604,190 @@ mod tests {
     /// (storage.rs MIGRATIONS), nicht eine handgepflegte Kopie davon.
     fn open() -> Connection {
         crate::storage::test_connection()
+    }
+
+    #[test]
+    fn sparse_resync_and_identity_enrichment_preserve_historical_detail() {
+        let conn = open();
+        let mut full = game(7001, "me");
+        full["participants"][0]["stats"]["perk0"] = json!(8005);
+        full["participants"][0]["stats"]["perkPrimaryStyle"] = json!(8000);
+        full["participants"][0]["stats"]["perk1"] = json!(8009);
+        full["participants"][0]["stats"]["item0"] = json!(999999);
+        full["participants"][0]["playerSubteamId"] = json!(4);
+        full["participants"][0]["stats"]["subteamPlacement"] = json!(2);
+        full["participantIdentities"][1]["player"]["puuid"] = Value::Null;
+        upsert_game(&conn, "me", &full).unwrap();
+        let original = conn
+            .query_row("SELECT * FROM matches WHERE game_id = 7001", [], match_json)
+            .unwrap();
+        let original_other = conn
+            .query_row(
+                "SELECT * FROM match_participants WHERE game_id = 7001 AND participant_id = 2",
+                [],
+                participant_json,
+            )
+            .unwrap();
+        let sparse = json!({
+            "gameId": 7001,
+            "participantIdentities": [
+                { "participantId": 1, "player": { "puuid": "me" } },
+                { "participantId": 2, "player": { "puuid": "real-other" } }
+            ],
+            "participants": [ { "participantId": 1, "stats": { "perk0": 8005 } }, { "participantId": 2 } ]
+        });
+        for _ in 0..3 {
+            upsert_game(&conn, "me", &sparse).unwrap();
+        }
+        assert_eq!(
+            conn.query_row("SELECT * FROM matches WHERE game_id = 7001", [], match_json)
+                .unwrap(),
+            original
+        );
+        let enriched = conn
+            .query_row(
+                "SELECT * FROM match_participants WHERE game_id = 7001 AND puuid = 'real-other'",
+                [],
+                participant_json,
+            )
+            .unwrap();
+        assert_eq!(enriched["items"], original_other["items"]);
+        assert_eq!(enriched["damageDealt"], original_other["damageDealt"]);
+        assert_eq!(enriched["name"], original_other["name"]);
+        // A later response without PUUID must reuse the already-observed identity.
+        upsert_game(&conn, "me", &full).unwrap();
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM match_participants WHERE game_id = 7001",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 2);
+        let own = conn
+            .query_row(
+                "SELECT * FROM match_participants WHERE game_id = 7001 AND puuid = 'me'",
+                [],
+                participant_json,
+            )
+            .unwrap();
+        assert_eq!(own["runes"]["keystone"], 8005);
+        assert_eq!(
+            own["runes"]["primary"],
+            json!([8005, 8009]),
+            "partial refresh cannot shorten known rune page"
+        );
+        assert_eq!(own["placement"], 2);
+        assert_eq!(own["items"][0], 999999);
+    }
+
+    #[test]
+    fn aggregate_metrics_use_complete_samples_across_queues() {
+        let conn = open();
+        let mut good = game(7101, "me");
+        good["gameDuration"] = json!(600);
+        good["participants"][0]["stats"] = json!({
+            "win": true, "kills": 10, "deaths": 0, "assists": 10,
+            "totalDamageDealtToChampions": 10000, "goldEarned": 1000,
+            "totalMinionsKilled": 90, "neutralMinionsKilled": 10
+        });
+        upsert_game(&conn, "me", &good).unwrap();
+        let mut unknown = good.clone();
+        unknown["gameId"] = json!(7102);
+        unknown["participants"][0]["stats"] = json!({});
+        upsert_game(&conn, "me", &unknown).unwrap();
+        let mut invalid_duration = good.clone();
+        invalid_duration["gameId"] = json!(7103);
+        invalid_duration["gameDuration"] = json!(0);
+        invalid_duration["participants"][0]["stats"]["kills"] = json!(2);
+        invalid_duration["participants"][0]["stats"]["deaths"] = json!(1);
+        invalid_duration["participants"][0]["stats"]["assists"] = json!(3);
+        upsert_game(&conn, "me", &invalid_duration).unwrap();
+        let mut aram = good.clone();
+        aram["gameId"] = json!(7104);
+        aram["queueId"] = json!(450);
+        aram["gameMode"] = json!("ARAM");
+        upsert_game(&conn, "me", &aram).unwrap();
+        let perf = champion_performance(&conn, "me", 20).unwrap();
+        assert_eq!(perf.len(), 1);
+        let champion = &perf[0];
+        assert_eq!(champion["games"], 4);
+        assert_eq!(champion["resultGames"], 3);
+        assert!(champion["wins"].is_null());
+        assert_eq!(champion["kdaGames"], 3);
+        assert_eq!(
+            champion["kda"], 45.0,
+            "aggregate ratio uses sum deaths, not max(1, average deaths)"
+        );
+        assert_eq!(champion["csPerMin"], 10.0);
+        assert_eq!(champion["damagePerMin"], 1000.0);
+        assert_eq!(champion["goldPerMin"], 100.0);
+        for sample in ["csGames", "damageGames", "goldGames"] {
+            assert_eq!(champion[sample], 2);
+        }
+        let queues = queue_records(&conn, "me", 20).unwrap();
+        assert!(queues.iter().find(|r| r["queueId"] == 420).unwrap()["wins"].is_null());
+        let recent = recent_by_queue(&conn, "me").unwrap();
+        assert!(recent["420"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["win"].is_null()));
+        let missing = conn
+            .query_row("SELECT * FROM matches WHERE game_id = 7102", [], match_json)
+            .unwrap();
+        for field in ["kills", "cs", "damageDealt", "win"] {
+            assert!(missing.get(field).is_none(), "{field}");
+        }
+    }
+
+    #[test]
+    fn teammates_filter_before_limit_tie_by_identity_and_isolate_accounts() {
+        let conn = open();
+        for id in 1..=3 {
+            let mut g = game(7200 + id, "me");
+            g["gameCreation"] = json!(id * 1000);
+            g["participants"][1]["teamId"] = json!(100);
+            g["participantIdentities"][1]["player"] =
+                json!({ "puuid": "b", "gameName": "Same", "tagLine": "EUW" });
+            if id <= 2 {
+                let mut p = g["participants"][1].clone();
+                p["participantId"] = json!(3);
+                g["participants"].as_array_mut().unwrap().push(p);
+                g["participantIdentities"].as_array_mut().unwrap().push(json!({ "participantId": 3, "player": { "puuid": "a", "gameName": "Same", "tagLine": "EUW" } }));
+            }
+            upsert_game(&conn, "me", &g).unwrap();
+            upsert_game(&conn, "me", &g).unwrap();
+        }
+        let first = recently_played_with(&conn, "me", 1).unwrap();
+        assert_eq!(first[0]["puuid"], "b");
+        assert_eq!(first[0]["games"], 3);
+        assert_eq!(
+            first[0]["wins"], 3,
+            "use the profile player's actual result, not a stale teammate result"
+        );
+        conn.execute(
+            "DELETE FROM matches WHERE game_id = 7203 AND puuid = 'me'",
+            [],
+        )
+        .unwrap();
+        let tied = recently_played_with(&conn, "me", 20).unwrap();
+        assert_eq!(tied[0]["puuid"], "a");
+        assert_eq!(tied[1]["puuid"], "b");
+        let mut other = game(7300, "other-account");
+        other["participants"][1]["teamId"] = json!(100);
+        other["participantIdentities"][1]["player"]["puuid"] = json!("b");
+        upsert_game(&conn, "other-account", &other).unwrap();
+        assert!(recently_played_with(&conn, "other-account", 20)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            recently_played_with(&conn, "me", 20).unwrap()[1]["games"],
+            2
+        );
+        conn.execute("UPDATE matches SET queue_id = 99999", [])
+            .unwrap();
+        assert!(recently_played_with(&conn, "me", 20).unwrap().is_empty());
     }
 
     #[test]
@@ -1738,6 +2120,74 @@ mod tests {
     }
 
     #[test]
+    fn champion_performance_merges_queues_and_excludes_augment_modes() {
+        let conn = open();
+        let eligible = [
+            (Some(420), "CLASSIC"),
+            (Some(440), "CLASSIC"),
+            (Some(400), "CLASSIC"),
+            (Some(430), "CLASSIC"),
+            (Some(450), "ARAM"),
+            (Some(480), "SWIFTPLAY"),
+            (Some(900), "URF"),
+            (None, "CLASSIC"),
+        ];
+        let excluded = [
+            (Some(1700), "CLASSIC"),
+            (Some(1710), ""),
+            (Some(1740), "CHERRY"),
+            (Some(2400), "ARAM"),
+            (Some(3270), ""),
+            (Some(420), "CHERRY"),
+            (Some(440), "ARENA"),
+            (Some(400), "KIWI"),
+            (Some(450), "MAYHEM"),
+            (Some(430), " aram_mayhem "),
+            (None, " cherry "),
+            (None, "mayhem"),
+        ];
+        for (i, (queue, mode)) in eligible.into_iter().chain(excluded).enumerate() {
+            let mut g = game(7200 + i as i64, "me");
+            g["queueId"] = json!(queue);
+            g["gameMode"] = json!(mode);
+            g["gameDuration"] = json!(600);
+            g["participants"][0]["stats"] = json!({
+                "win": i < 3, "kills": 6, "deaths": 2, "assists": 4,
+                "totalDamageDealtToChampions": 6000, "goldEarned": 3000,
+                "totalMinionsKilled": 90, "neutralMinionsKilled": 10
+            });
+            upsert_game(&conn, "me", &g).unwrap();
+        }
+        let perf = champion_performance(&conn, "me", 20).unwrap();
+        assert_eq!(perf.len(), 1, "one row per champion across eligible queues");
+        let champion = &perf[0];
+        assert_eq!(champion["games"], 8);
+        assert_eq!(champion["wins"], 3);
+        assert_eq!(champion["resultGames"], 8);
+        assert_eq!(champion["kills"], 6.0);
+        assert_eq!(champion["deaths"], 2.0);
+        assert_eq!(champion["assists"], 4.0);
+        assert_eq!(champion["kda"], 5.0);
+        assert_eq!(champion["csPerMin"], 10.0);
+        assert_eq!(champion["damagePerMin"], 600.0);
+        assert_eq!(champion["goldPerMin"], 300.0);
+        for sample in ["kdaGames", "csGames", "damageGames", "goldGames"] {
+            assert_eq!(champion[sample], 8);
+        }
+        assert!(champion.get("queueId").is_none());
+        assert!(champion.get("gameMode").is_none());
+
+        let rift = rift_champion_performance(&conn, "me", 20).unwrap();
+        assert_eq!(rift.len(), 1);
+        assert_eq!(
+            rift[0]["games"], 4,
+            "advisor keeps only its supported Rift queues"
+        );
+        assert_eq!(rift[0]["wins"], 3);
+        assert_eq!(rift[0]["kda"], 5.0);
+    }
+
+    #[test]
     fn champion_performance_aggregates_and_orders_by_games() {
         let conn = open();
         // Champion 64: 2 Spiele (1 Sieg), verschiedene Dauern ⇒ KDA-Schnitt und
@@ -1769,7 +2219,7 @@ mod tests {
             &conn,
             1002,
             3000,
-            420,
+            440,
             "CLASSIC",
             Some(600),
             "me",
@@ -1834,20 +2284,201 @@ mod tests {
         assert!(perf[1].get("csPerMin").is_none());
         assert!(perf[1].get("damagePerMin").is_none());
 
-        // Gold: Spiel 1001 bekommt 12_000 Gold (30 min); aggregiert über beide
-        // Partien ⇒ 12000*60/2400 = 300/min.
+        // Gold: Nur die Partie mit gemessenem Goldwert trägt ihren Nenner.
         conn.execute(
             "UPDATE matches SET gold_earned = 12000 WHERE game_id = 1001",
             [],
         )
         .unwrap();
         let perf = champion_performance(&conn, "me", 20).unwrap();
-        assert_eq!(perf[0]["goldPerMin"], json!(300.0), "12000*60/(1800+600)");
+        assert_eq!(
+            perf[0]["goldPerMin"],
+            json!(400.0),
+            "12000*60/1800; missing gold does not dilute the rate"
+        );
+        assert_eq!(perf[0]["goldGames"], 1);
 
         // Limit kappt: nur der meistgespielte Champion bleibt.
         let capped = champion_performance(&conn, "me", 1).unwrap();
         assert_eq!(capped.len(), 1);
         assert_eq!(capped[0]["championId"], json!(64));
+    }
+
+    #[test]
+    fn teammates_keep_nameless_puuids_and_require_complete_legacy_identity() {
+        let conn = open();
+        for id in 1..=2 {
+            let mut g = game(7400 + id, "me");
+            g["participants"][1]["teamId"] = json!(100);
+            g["participantIdentities"][1]["player"] = json!({ "puuid": "nameless" });
+            for (pid, player, team) in [
+                (3, json!({ "gameName": "NameOnly" }), 100),
+                (4, json!({ "gameName": "Legacy", "tagLine": "EUW" }), 100),
+                (5, json!({ "gameName": "  ", "tagLine": "EUW" }), 100),
+                (6, json!({ "puuid": "nameless-opponent" }), 200),
+            ] {
+                g["participantIdentities"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({ "participantId": pid, "player": player }));
+                g["participants"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({ "participantId": pid, "teamId": team, "stats": {} }));
+            }
+            upsert_game(&conn, "me", &g).unwrap();
+        }
+        let rows = recently_played_with(&conn, "me", 20).unwrap();
+        let nameless = rows
+            .iter()
+            .find(|row| row["puuid"] == "nameless")
+            .expect("real PUUID is sufficient identity without any name fields");
+        assert_eq!(nameless["games"], 2);
+        assert_eq!(nameless["wins"], 2);
+        assert!(nameless.get("name").is_none());
+        assert_eq!(
+            rows.len(),
+            2,
+            "only real PUUID and complete legacy name+tag qualify"
+        );
+        let legacy = rows.iter().find(|row| row["name"] == "Legacy").unwrap();
+        assert_eq!(legacy["games"], 2);
+        assert_eq!(legacy["tagLine"], "EUW");
+        assert!(legacy.get("puuid").is_none());
+        assert!(!rows
+            .iter()
+            .any(|row| row["puuid"] == "me" || row["puuid"] == "nameless-opponent"));
+    }
+
+    #[test]
+    fn teammates_use_unique_matches_latest_identity_and_account_window() {
+        let conn = open();
+        assert!(recently_played_with(&conn, "me", 20).unwrap().is_empty());
+        for id in 1..=2 {
+            let mut g = game(id, "me");
+            g["gameCreation"] = json!(id * 1000);
+            g["participants"][1]["teamId"] = json!(100);
+            g["participantIdentities"][1]["player"]["gameName"] =
+                json!(if id == 1 { "Old" } else { "New" });
+            upsert_game(&conn, "me", &g).unwrap();
+            upsert_game(&conn, "me", &g).unwrap();
+            let rows = recently_played_with(&conn, "me", 20).unwrap();
+            if id == 1 {
+                assert!(rows.is_empty());
+            } else {
+                assert_eq!(rows[0]["games"], 2);
+                assert_eq!(rows[0]["name"], "New");
+            }
+        }
+        assert!(recently_played_with(&conn, "different-account", 20)
+            .unwrap()
+            .is_empty());
+        // Ein weiterer Mitspieler mit gleichem Namen, aber anderer PUUID wird nicht vereinigt.
+        let mut g = game(3, "me");
+        g["participants"][1]["teamId"] = json!(100);
+        g["participantIdentities"][1]["player"]["puuid"] = json!("namesake");
+        g["participantIdentities"][1]["player"]["gameName"] = json!("New");
+        upsert_game(&conn, "me", &g).unwrap();
+        assert_eq!(
+            recently_played_with(&conn, "me", 20).unwrap()[0]["games"],
+            2
+        );
+        let stats = profile_stats_impl(&conn, "me", 20).unwrap();
+        assert_eq!(stats["teammateWindow"]["games"], 3);
+        for id in 4..=100 {
+            let mut g = game(id, "me");
+            g["gameCreation"] = json!(id * 1_000_000_000_000i64);
+            upsert_game(&conn, "me", &g).unwrap();
+        }
+        let stats = profile_stats_impl(&conn, "me", 20).unwrap();
+        assert_eq!(stats["teammateWindow"]["games"], 100);
+        assert_eq!(
+            stats["recentlyPlayedWith"][0]["games"], 2,
+            "the 100th most recent match still contributes to the teammate pair"
+        );
+        let mut g = game(101, "me");
+        g["gameCreation"] = json!(101_000_000_000_000i64);
+        upsert_game(&conn, "me", &g).unwrap();
+        let stats = profile_stats_impl(&conn, "me", 20).unwrap();
+        assert_eq!(stats["teammateWindow"]["games"], 100);
+        assert!(
+            stats["recentlyPlayedWith"].as_array().unwrap().is_empty(),
+            "the 101st most recent match is excluded, leaving only one shared game"
+        );
+    }
+
+    #[test]
+    fn arena_teammates_require_real_duo_and_unknown_results_stay_unknown() {
+        let conn = open();
+        for id in 1..=2 {
+            let mut g = game(id, "me");
+            g["queueId"] = json!(1740);
+            g["gameMode"] = json!("CHERRY");
+            g["participants"][0]["playerSubteamId"] = json!(3);
+            g["participants"][1]["playerSubteamId"] = json!(4);
+            g["participants"][1]["teamId"] = json!(100);
+            if id == 2 {
+                g["participants"][0]["stats"]["win"] = Value::Null;
+            }
+            upsert_game(&conn, "me", &g).unwrap();
+            assert!(recently_played_with(&conn, "me", 20).unwrap().is_empty());
+            g["participants"][1]["playerSubteamId"] = json!(3);
+            if id == 2 {
+                g["participants"][0]["stats"]["win"] = Value::Null;
+            }
+            upsert_game(&conn, "me", &g).unwrap();
+        }
+        let rows = recently_played_with(&conn, "me", 20).unwrap();
+        assert_eq!(rows[0]["games"], 2);
+        assert!(rows[0]["wins"].is_null());
+        assert_eq!(rows[0]["resultGames"], 1);
+        conn.execute("UPDATE match_participants SET subteam_id = NULL", [])
+            .unwrap();
+        assert!(recently_played_with(&conn, "me", 20).unwrap().is_empty());
+    }
+
+    #[test]
+    fn teammates_admit_aram_clash_swiftplay_and_current_coop_queues_only_in_matching_modes() {
+        let conn = open();
+        for (queue, mode, admitted) in [
+            (720, "ARAM", true),
+            (720, "CLASSIC", false),
+            (480, "CLASSIC", true),
+            (480, "SWIFTPLAY", true),
+            (480, "ARAM", false),
+            (870, "CLASSIC", true),
+            (880, "CLASSIC", true),
+            (890, "CLASSIC", true),
+            (99999, "CLASSIC", false),
+        ] {
+            let mut game_one = game(queue * 10 + 1, "me");
+            game_one["queueId"] = json!(queue);
+            game_one["gameMode"] = json!(mode);
+            game_one["participants"][1]["teamId"] = json!(100);
+            game_one["participantIdentities"][1]["player"]["puuid"] =
+                json!(format!("buddy-{queue}-{mode}"));
+            let mut game_two = game(queue * 10 + 2, "me");
+            game_two["queueId"] = json!(queue);
+            game_two["gameMode"] = json!(mode);
+            game_two["participants"][1]["teamId"] = json!(100);
+            game_two["participantIdentities"][1]["player"]["puuid"] =
+                json!(format!("buddy-{queue}-{mode}"));
+            // Identische Queue, andere gameMode-Population: eigener Game-ID-Raum.
+            let offset = if mode == "ARAM" { 100_000 } else { 0 };
+            game_one["gameId"] = json!(queue * 10 + 1 + offset);
+            game_two["gameId"] = json!(queue * 10 + 2 + offset);
+            upsert_game(&conn, "me", &game_one).unwrap();
+            upsert_game(&conn, "me", &game_two).unwrap();
+            let rows = recently_played_with(&conn, "me", 20).unwrap();
+            let key = format!("buddy-{queue}-{mode}");
+            assert_eq!(
+                rows.iter()
+                    .find(|row| row["puuid"] == key)
+                    .map(|row| row["games"].as_i64().unwrap()),
+                if admitted { Some(2) } else { None },
+                "queue {queue} / {mode}"
+            );
+        }
     }
 
     #[test]
@@ -1988,6 +2619,13 @@ mod tests {
             &self_,
             &[&buddy_loss, &enemy, &ghost_b, &self_shadow],
         );
+        conn.execute("UPDATE matches SET win = 0 WHERE game_id = 2002", [])
+            .unwrap();
+        conn.execute(
+            "UPDATE match_participants SET win = 0 WHERE game_id = 2002 AND puuid IN ('me', '#1')",
+            [],
+        )
+        .unwrap();
         seed(
             &conn,
             2003,
@@ -2003,26 +2641,24 @@ mod tests {
         let with = recently_played_with(&conn, "me", 20).unwrap();
         assert_eq!(
             with.len(),
-            3,
-            "Buddy, Ghost und der Einmalspieler haben tatsächlich mitgespielt"
+            2,
+            "Nur Buddy und Ghost haben mindestens zwei gemeinsame Spiele"
         );
-        // Zuletzt gespielt zuerst; bei Gleichstand gemeinsame Spiele, dann Name.
-        assert_eq!(with[0]["name"], json!("Buddy"));
-        assert_eq!(with[0]["tagLine"], json!("EUW"));
-        assert_eq!(with[0]["games"], json!(2));
-        assert_eq!(with[0]["wins"], json!(1), "Buddy gewann 1 von 2 Spielen");
-        assert_eq!(with[0]["lastPlayedAt"], json!(9000));
-        // Ghost kam ohne echte PUUID durch — mit Namen und 2 Spielen.
-        assert_eq!(with[1]["name"], json!("Ghost"));
+        // Gleichstand: n:Ghost vor p:b1 nach stabilem Identitätsschlüssel.
+        assert_eq!(with[1]["name"], json!("Buddy"));
+        assert_eq!(with[1]["tagLine"], json!("EUW"));
         assert_eq!(with[1]["games"], json!(2));
-        assert_eq!(with[1]["wins"], json!(1), "Ghost gewann 1 von 2 Spielen");
+        assert_eq!(with[1]["wins"], json!(1), "Buddy gewann 1 von 2 Spielen");
+        assert_eq!(with[1]["lastPlayedAt"], json!(9000));
+        // Ghost kam ohne echte PUUID durch — mit Namen und 2 Spielen.
+        assert_eq!(with[0]["name"], json!("Ghost"));
+        assert_eq!(with[0]["games"], json!(2));
+        assert_eq!(with[0]["wins"], json!(1), "Ghost gewann 1 von 2 Spielen");
         assert!(
-            with[1].get("puuid").is_none(),
+            with[0].get("puuid").is_none(),
             "Ersatzschlüssel werden nie als puuid geliefert"
         );
-        // Einmal zusammen gespielt zählt ebenfalls — nur älter einsortiert.
-        assert_eq!(with[2]["name"], json!("OneOff"));
-        assert_eq!(with[2]["games"], json!(1));
+        assert!(with.iter().all(|w| w["name"] != json!("OneOff")));
         // Selbst (auch die '#1'-Schattenzeile) und Gegner erscheinen nicht.
         assert!(with.iter().all(|w| w["name"] != json!("Ich")));
         assert!(with.iter().all(|w| w["name"] != json!("Enemy")));

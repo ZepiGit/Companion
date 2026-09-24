@@ -10,7 +10,6 @@
   const listeners = new Map();
   const storage = new Map();
   const invokeCalls = [];
-  const patch = "16.17.1";
   // Playwright/background tabs may report hidden and production overlay code
   // intentionally skips rendering in that state. Preview scenarios are static
   // inspection targets, so keep their document visible without touching app code.
@@ -58,59 +57,16 @@
     return files.map((full) => ({ image: { full } }));
   }
 
-  const itemData = {
-    1026: item("Blasting Wand", 850),
-    1052: item("Amplifying Tome", 400),
-    3108: item("Fiendish Codex", 850, [1052]),
-    6653: item("Liandry's Torment", 3000, [1026, 3108]),
-    1001: item("Boots", 300),
-    3020: item("Sorcerer's Shoes", 1100, [1001]),
-    3089: item("Rabadon's Deathcap", 3600, [1026, 1026]),
-    1055: item("Doran's Blade", 450),
-    3006: item("Berserker's Greaves", 1100),
-    3032: item("Yun Tal Wildarrows", 2900),
-    // Echte Rezeptkette (Data Dragon 16.17): Next-Buy zeigt die Unteritems
-    // mit eigenem Goldfortschritt — die Fixture muss sie deshalb tragen.
-    1038: item("B. F. Sword", 1300),
-    1037: item("Pickaxe", 875),
-    1018: item("Cloak of Agility", 600),
-    3031: item("Infinity Edge", 3600, [1038, 1037, 1018]),
-    3085: item("Runaan's Hurricane", 2650),
-    // Modus-Items tragen die ECHTEN Data-Dragon-Tags (16.17.1) — nur so
-    // beschriftet LolData.buildProfileKeys die Varianten wie in der App.
-    // ACHTUNG: 773074/3074/223074, 773153/223153, 773065/3065, 6333/226333 und
-    // 3073/223073 sind DASSELBE Item in Mayhem-/ARAM-/Arena-Ausprägung — eigene
-    // IDs mit eigenem Gold und eigenen Tags, keine Copy-Paste-Dubletten. Wer sie
-    // zusammenfasst, zerlegt still die Label-Ketten der drei Modi.
-    773074: item("Ravenous Hydra", 3300, [], ["HealthRegen", "Damage", "LifeSteal", "OnHit"]),
-    773153: item("Blade of The Ruined King", 3200, [], ["Damage", "AttackSpeed", "LifeSteal", "OnHit"]),
-    773065: item("Spirit Visage", 2750, [], ["Health", "SpellBlock", "HealthRegen", "CooldownReduction"]),
-    773022: item("Frozen Mallet", 3300, [], ["Health", "Damage", "OnHit", "Slow"]),
-    773072: item("The Bloodthirster", 3200, [], ["Damage", "LifeSteal"]),
-    773156: item("Maw of Malmortius", 3200, [], ["SpellBlock", "Damage"]),
-    6631: item("Stridebreaker", 3300, [], ["Health", "Damage", "AttackSpeed", "Slow"]),
-    3073: item("Experimental Hexplate", 3000, [], ["Health", "Damage", "AttackSpeed", "CooldownReduction", "NonbootsMovement", "AbilityHaste"]),
-    6333: item("Death's Dance", 3300, [], ["Armor", "Damage", "AbilityHaste"]),
-    3065: item("Spirit Visage", 2700, [], ["Health", "SpellBlock", "HealthRegen", "CooldownReduction", "AbilityHaste"]),
-    3074: item("Ravenous Hydra", 3300, [], ["Damage", "LifeSteal", "CooldownReduction", "OnHit", "AbilityHaste"]),
-    6610: item("Sundered Sky", 3100, [], ["Health", "Damage", "CooldownReduction", "AbilityHaste"]),
-    223153: item("Blade of The Ruined King", 2500, [], ["Damage", "AttackSpeed", "LifeSteal", "Slow", "OnHit"]),
-    223073: item("Experimental Hexplate", 2500, [], ["Health", "Damage", "AttackSpeed", "CooldownReduction", "NonbootsMovement", "AbilityHaste"]),
-    226333: item("Death's Dance", 2500, [], ["Armor", "Damage", "AbilityHaste"]),
-    223074: item("Ravenous Hydra", 2500, [], ["Damage", "LifeSteal", "CooldownReduction", "OnHit", "AbilityHaste"]),
-    220007: item("Prismatic Item", 4000, [], ["Consumable"]),
-  };
-  function item(name, total, from, tags) {
-    return {
-      name,
-      gold: { total, purchasable: true },
-      image: null,
-      maps: { 11: true },
-      from: (from || []).map(String),
-      into: [],
-      tags: tags || [],
-      consumed: false,
-    };
+  // Echte DD+CDragon16.18-Felder für die bisherigen Preview-IDs + Rezeptbäume.
+  // Kein maps11-Default und keine Mayhem-Aliase für project_jade.
+  let itemMetadataLoading;
+  function itemMetadata() {
+    itemMetadataLoading ||= originalFetch("/tests/fixtures/items-preview-16.18.1.json")
+      .then(response => {
+        if (!response.ok) throw new Error("Preview item metadata unavailable");
+        return response.json();
+      });
+    return itemMetadataLoading;
   }
 
   // Patch-16.17.1-Struktur: Primärpfad = Keystone + drei Reihen,
@@ -170,21 +126,22 @@
     Teleport: { key: "12", name: "Teleport", image: { full: "SummonerTeleport.png" } },
   };
 
-  function recommendation(championId, position) {
+  async function recommendation(championId, position) {
+    const patch = (await itemMetadata()).dataDragon.version;
     const jinx = Number(championId) === 222;
     // AUTO wird wie im Backend auf eine konkrete Lane aufgelöst;
     // ARAM/ARENA laufen als echte Positionswerte durch (Moduslogik-Tests).
     const pos = position && position !== "AUTO" ? position : (jinx ? "ADC" : "MID");
-    // Modus-Cores spiegeln die Backend-Ausgabe (distinct_item_builds) für die
-    // echten op.gg-Modus-Endpunkte: verschmolzene Permutationen, nach Spielen
-    // sortiert, mit Data-Dragon-Tags für die Profil-Labels.
+    // UI-Fixtures sind ausdrücklich synthetisch. Mayhem besitzt nur die
+    // separat bewerteten Items, keine erfundenen Sequenzen oder Kaufhäufigkeiten.
+    if (pos === "MAYHEM") return {
+      provider: "Preview", championId: Number(championId), position: pos, patch: patch.split(".").slice(0, 2).join("."), partial: true,
+      context: { championId: Number(championId), mode: "MAYHEM", queue: "MAYHEM", modeVariant: null, region: "GLOBAL", tier: "all", patch: patch.split(".").slice(0, 2).join(".") },
+      runePages: [], spells: [], skills: null, starter: [], boots: [], core: [], late: [], itemPopularity: [],
+      itemRecommendations: [{ id: 3089, tier: "S", metric: "provider-tier", source: "preview-fixture" }, { id: 3031, tier: "B", metric: "provider-tier", source: "preview-fixture" }],
+      sections: { runePages: {status:"not-applicable"}, core:{status:"unavailable"}, starter:{status:"unavailable"}, spells:{status:"unavailable"}, skills:{status:"unavailable"}, trends:{status:"unavailable"}, itemPopularity:{status:"unavailable",reason:"no_item_statistics"}, itemRecommendations:{status:"available"} },
+    };
     const modeCore = {
-      MAYHEM: [
-        { ids: [773074, 773153, 773065], winRate: 139 / 242, games: 242 },
-        { ids: [773074, 773153, 773022], winRate: 88 / 166, games: 166 },
-        { ids: [773153, 773072, 773022], winRate: 35 / 68, games: 68 },
-        { ids: [773074, 773156, 773022], winRate: 23 / 44, games: 44 },
-      ],
       ARAM: [
         { ids: [6631, 3073, 6333], winRate: 116 / 183, games: 183 },
         { ids: [6631, 3073, 3065], winRate: 29 / 42, games: 42 },
@@ -194,12 +151,15 @@
       ARENA: [
         { ids: [223153, 223073, 226333], winRate: 300 / 496, games: 496 },
         { ids: [223074, 223153, 223073], winRate: 227 / 402, games: 402 },
-        { ids: [223153, 223073, 220007], winRate: 146 / 282, games: 282 },
-        { ids: [223074, 223153, 220007], winRate: 32 / 74, games: 74 },
+        { ids: [223153, 223074, 226333], games: 282 },
+        { ids: [223074, 223073, 226333], games: 74 },
       ],
     }[pos] || null;
     return {
       provider: "Preview",
+      championId: Number(championId),
+      context: { championId: Number(championId), queue: ["ARAM", "MAYHEM", "ARENA"].includes(pos) ? pos : "SR", position: pos, region: "GLOBAL", tier: "emerald", patch },
+      itemPopularity: (pos === "ARENA" ? [223153,223074] : jinx ? [3032,3031,3085,3006] : [6653,3089,3020,3135]).map((id,index)=>({id,pickRate:0.6-index*0.1,metric:"item-pick-rate",source:"preview-fixture"})),
       position: pos,
       patch,
       // Zwei Pages, damit renderRunesInto den Page-Switcher (tabbed-Zweig)
@@ -227,7 +187,7 @@
       starter: [{ ids: [jinx ? 1055 : 1052], winRate: 0.51, games: 9000 }],
       core: modeCore || [
         { ids: jinx ? [3032, 3031, 3085] : [6653, 3020, 3089], winRate: 0.54, games: 8000 },
-        { ids: jinx ? [6672, 3094, 3036] : [6655, 3118, 3135], winRate: 0.517, games: 4300 },
+        { ids: jinx ? [6672, 3094, 3036] : [3003, 3020, 3089], winRate: 0.517, games: 4300 },
       ],
       boots: [{ ids: [jinx ? 3006 : 3020], winRate: 0.52, games: 6000 }],
       prism: pos === "ARENA" ? [{ ids: [447100], winRate: 0.56, games: 1200 }] : [],
@@ -525,7 +485,7 @@
       case "set_augment_overlay_enabled": return null;
       case "fetch_champion_augment_tiers": return {
         source: "blitz.gg", mode: args?.mode || "arena", championId: args?.championId ?? 0,
-        scope: "champion-base-only", sourcePatch: null, status: "available",
+        scope: "champion-base-only", sourcePatch: null, status: "available", modeVariant: args?.modeVariant || "standard",
         // Dieselben drei Champion-Augments wie fetch_mayhem_augments: die
         // Live-Card lädt beide Modi über diesen Command.
         augments: [
@@ -534,7 +494,7 @@
           { name: "Preview Silver D", tier: "D", icon: "" },
         ],
       };
-      case "fetch_champion_trends": return { history: [], gameLengths: [] };
+      case "fetch_champion_trends": return { status: "unavailable", reason: "preview-no-trend-series", mode: ["ARAM", "MAYHEM", "ARENA"].includes(args.position) ? args.position : "RIFT", position: args.position, patch: null, winRate: [], pickRate: [], banRate: [], gameLength: [] };
       // Pick-Advisor (Phase 4): drei deterministische Vorschläge, absteigend
       // sortiert — deckt eigene WR, Meta-WR und alle Heuristik-Chips ab.
       case "get_pick_suggestions": return {
@@ -567,8 +527,15 @@
   const originalFetch = window.fetch.bind(window);
   window.fetch = async function previewFetch(input, init) {
     const url = String(typeof input === "string" ? input : input.url);
+    if (!url.includes("ddragon.leagueoflegends.com") && !url.includes("raw.communitydragon.org")) return originalFetch(input, init);
+    const metadata = await itemMetadata();
+    const patch = metadata.dataDragon.version;
+    const evidencePatch = metadata.evidence.patch;
     if (url.endsWith("/api/versions.json")) return jsonResponse([patch]);
-    if (url.includes(`/cdn/${patch}/data/`) && url.endsWith("/item.json")) return jsonResponse({ data: itemData });
+    if (url.includes(`/cdn/${patch}/data/`) && url.endsWith("/item.json")) return jsonResponse(metadata.dataDragon);
+    if (url === `https://raw.communitydragon.org/${evidencePatch}/plugins/rcp-be-lol-game-data/global/default/v1/items.json`) return jsonResponse(metadata.evidence.plugin);
+    if (url === `https://raw.communitydragon.org/${evidencePatch}/game/items.cdtb.bin.json`) return jsonResponse(metadata.evidence.catalog);
+    if (url.includes("raw.communitydragon.org")) return new Response(null, { status: 404 });
     if (url.includes(`/cdn/${patch}/data/`) && url.endsWith("/championFull.json")) return jsonResponse({ data: Object.fromEntries(Object.values(champions).map((champ) => [champ.id, champ])) });
     if (url.includes(`/cdn/${patch}/data/`) && url.endsWith("/runesReforged.json")) return jsonResponse(runes);
     if (url.includes(`/cdn/${patch}/data/`) && url.endsWith("/summoner.json")) return jsonResponse({ data: spells });
@@ -586,6 +553,8 @@
     window: {
       getCurrentWindow() {
         return {
+          innerPosition: async () => ({ x: 0, y: 0 }),
+          scaleFactor: async () => window.devicePixelRatio || 1,
           minimize: async () => {},
           toggleMaximize: async () => {},
           isMaximized: async () => false,

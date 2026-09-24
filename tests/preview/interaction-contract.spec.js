@@ -35,7 +35,7 @@ test("every shipped main-window touchpoint is classified", async ({ page }) => {
         classified.set(element, entry.key);
       }
     }
-    const touchpoints = [...document.querySelectorAll("button, a[href], input, select, textarea")];
+    const touchpoints = [...document.querySelectorAll("button, a[href], input, select, textarea, summary")];
     return {
       countMismatches,
       overlaps,
@@ -97,7 +97,8 @@ test("customize drawer traps focus, closes with Escape, and restores focus", asy
 // (Historie: 477px-Portrait) schmaler Fenster auf ~150px — Karten unlesbar, Werkzeugknöpfe
 // überlappten die Action-Row der Live-Empfehlung.
 test("customize drawer docks at the bottom and keeps cards full-width", async ({ page }) => {
-  await page.goto("/?preview=dashboard");
+  await page.goto("/?preview=ingame-early");
+  await expect(page.locator("#live-rec")).toBeVisible();
   await page.locator("#customize-btn").click();
   await expect(page.locator("#customize-drawer")).toBeVisible();
   // Das Sheet fährt mit einer transform-Transition ein — erst messen, wenn die

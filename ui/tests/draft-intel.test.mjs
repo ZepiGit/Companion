@@ -246,7 +246,7 @@ test("trinketAdvice: leere/unbekannte Position → null", () => {
   assert.equal(LolData.trinketAdvice("", {}), null);
   assert.equal(LolData.trinketAdvice(null, {}), null);
   assert.equal(LolData.trinketAdvice(undefined, {}), null);
-  assert.equal(LolData.trinketAdvice("support", {}), null); // kein kanonischer Wert
+  assert.equal(LolData.trinketAdvice("unknown-role", {}), null);
 });
 
 test("trinketAdvice: Position case-insensitiv", () => {
@@ -301,7 +301,7 @@ test("wardTips: leere/unbekannte Position → [] (Block aus)", () => {
   const LolData = makeLolData();
   deepEqualStruct(LolData.wardTips("", { engage: 3 }), []);
   deepEqualStruct(LolData.wardTips(null, {}), []);
-  deepEqualStruct(LolData.wardTips("support", { engage: 3 }), []);
+  deepEqualStruct(LolData.wardTips("unknown-role", { engage: 3 }), []);
 });
 
 test("wardTips: null/fehlende enemyTraits → nur die statischen Rollen-Tipps", () => {
@@ -314,6 +314,27 @@ test("wardTips: null/fehlende enemyTraits → nur die statischen Rollen-Tipps", 
 test("wardTips: Position case-insensitiv", () => {
   const LolData = makeLolData();
   assert.equal(LolData.wardTips("UTILITY", {}).length, 3);
+});
+
+test("canonical MID/ADC/SUPPORT preserve advice and ward locations from LCU aliases", () => {
+  const LolData = makeLolData();
+  const cases = [
+    { role: "MID", alias: "middle", trinket: "yellow", reason: "standard",
+      tips: ["draft.ward.middle.sideBushes", "draft.ward.middle.riverEntrances", "draft.ward.middle.roamTracking"] },
+    { role: "ADC", alias: "bottom", trinket: "yellow", reason: "standard",
+      tips: ["draft.ward.bottom.riverBush", "draft.ward.bottom.triBush", "draft.ward.bottom.dragonSetup"] },
+    { role: "SUPPORT", alias: "utility", trinket: "sweeper", reason: "visionControl",
+      tips: ["draft.ward.utility.laneBushes", "draft.ward.utility.riverControl", "draft.ward.utility.roamCoverage"] },
+  ];
+  for (const { role, alias, trinket, reason, tips } of cases) {
+    const advice = { trinket, reasonKey: "draft.trinket.reason." + reason };
+    // Beide Formen gegen den Rollenvertrag prüfen: null == null wäre kein Beweis.
+    deepEqualStruct(LolData.trinketAdvice(role, { burst: 1 }), advice, role);
+    deepEqualStruct(LolData.trinketAdvice(alias, { burst: 1 }), advice, alias);
+    deepEqualStruct(LolData.wardTips(role, { engage: 1 }), tips, role);
+    deepEqualStruct(LolData.wardTips(alias, { engage: 1 }), tips, alias);
+    deepEqualStruct(LolData.wardTips(role, { engage: 2 }), [...tips, "draft.ward.engage.defensive"], role);
+  }
 });
 
 // ---- gamePrediction --------------------------------------------------------

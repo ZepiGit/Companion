@@ -7,7 +7,7 @@
   "use strict";
 
   const ENTRYPOINTS = {
-    main: ["shared.js", "i18n.js", "theme.js", "dom.js", "loading-view.js", "probuilds.js", "window-chrome.js", "tab-router.js", "live-matchup.js", "profile-view.js", "main.js", "trends.js", "onboarding.js", "pet.js"],
+    main: ["shared.js", "i18n.js", "theme.js", "dom.js", "augment-selection.js", "loading-view.js", "probuilds.js", "window-chrome.js", "tab-router.js", "live-matchup.js", "profile-view.js", "main.js", "trends.js", "onboarding.js", "pet.js"],
     overlay: ["shared.js", "theme.js", "i18n.js", "augment-selection.js", "overlay.js"],
     loadscreen: ["shared.js", "i18n.js", "dom.js", "loadscreen.js"],
   };

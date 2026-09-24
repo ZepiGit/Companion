@@ -18,6 +18,7 @@ const GRADES: [&str; 15] = [
 // /build/q-CxnnKQm9.js geprüft, nicht aus Rang/Winrate geschätzt.
 const BUILD_FIELDS: &[&str] = &[
     "header",
+    "graph",
     "summary",
     "analysed",
     "avgWr",
@@ -34,6 +35,7 @@ const BUILD_FIELDS: &[&str] = &[
     "skill12",
     "skill15",
     "skill18",
+    "item",
     "item3",
     "item4",
     "item5",
@@ -307,16 +309,15 @@ fn region_code(region: &str) -> Result<&'static str> {
 
 async fn fetch(url: reqwest::Url) -> Result<String> {
     // Ehrlicher Produkt-UA; kein Nachahmen ausdrücklich gesperrter Bots.
-    // Keine Wiederholungen/Challenges: Cache und Fallback bleiben außen.
-    let mut response = crate::recommendations::http()
-        .get(url)
-        .header(
+    // Gemeinsamer begrenzter Transport; niemals Challenge-Umgehung.
+    let mut response = crate::recommendations::provider_request(
+        url.as_str(),
+        crate::recommendations::http().get(url.clone()).header(
             reqwest::header::USER_AGENT,
             "LoLCompanion/0.2 (public statistics reference)",
-        )
-        .send()
-        .await?
-        .error_for_status()?;
+        ),
+    )
+    .await?;
     ensure!(
         response.content_length().unwrap_or(0) <= MAX_PAGE_BYTES as u64,
         "lolalytics: page too large"
@@ -437,6 +438,7 @@ fn ids(value: &Value) -> Vec<i64> {
 }
 
 fn rows(value: &Value, limit: usize, minimum_ids: usize) -> Vec<Value> {
+    let mut seen = HashSet::new();
     value
         .as_array()
         .into_iter()
@@ -448,10 +450,36 @@ fn rows(value: &Value, limit: usize, minimum_ids: usize) -> Vec<Value> {
                 return None;
             }
             let games = row.get(3)?.as_u64().filter(|n| *n > 0)?;
+            let mut key = item_ids.clone();
+            key.sort_unstable();
+            if !seen.insert(key) {
+                return None;
+            }
             Some(json!({ "ids": item_ids, "winRate": win_rate(row.get(1)?),
             "pickRate": percentage(row.get(2)?), "games": games }))
         })
         .take(limit)
+        .collect()
+}
+
+// The public item table counts purchases (duplicates possible), not mutually
+// exclusive builds. Keep its observed rate, including values above 100%.
+fn item_popularity(value: &Value) -> Vec<Value> {
+    let mut seen = HashSet::new();
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let id = row[0].as_i64().filter(|id| *id > 0 && *id != 9999)?;
+            let pick_rate = percentage(&row[2])?;
+            let games = row[3].as_u64()?;
+            if !seen.insert(id) {
+                return None;
+            }
+            Some(json!({"id":id,"pickRate":pick_rate,"games":games,
+            "metric":"buy-rate","source":"lolalytics:item"}))
+        })
         .collect()
 }
 
@@ -577,20 +605,12 @@ fn normalize_build(page: &Page, champion_id: i64, queue: &str) -> Result<Value> 
         1,
     );
     ensure!(
-        !core.is_empty() && !starter.is_empty(),
+        !core.is_empty() || !starter.is_empty(),
         "lolalytics: no_data: item builds"
     );
     let runes = rune_pages(data);
     let spells = rows(&data["spells"], 2, 2);
     let skills = skills(data);
-    if queue != "ARENA" {
-        ensure!(
-            !runes.is_empty()
-                && !spells.is_empty()
-                && !skills["order"].as_array().is_none_or(Vec::is_empty),
-            "lolalytics: incomplete build"
-        );
-    }
     let boots = if queue == "ARENA" {
         // Arena besitzt keinen eigenen Boots-Bucket: nur echte Starter-Rows
         // mit bekannten Arena-Stiefel-IDs, unveränderte Statistiken.
@@ -632,6 +652,7 @@ fn normalize_build(page: &Page, champion_id: i64, queue: &str) -> Result<Value> 
         "provider": "lolalytics", "championId": champion_id, "patch": page.context["patch"],
         "position": position, "positions": positions, "runePages": runes, "spells": spells,
         "skills": skills, "starter": starter, "boots": boots, "core": core, "late": late,
+        "itemPopularity": item_popularity(&data["item"]),
         "tier": tier_from_grade(header["tier"].as_str().unwrap_or("")),
         "games": games, "winRate": win_rate(&header["wr"]), "pickRate": percentage(&header["pr"]),
         "metadata": meta,
@@ -652,6 +673,7 @@ fn normalize_build(page: &Page, champion_id: i64, queue: &str) -> Result<Value> 
             }).collect();
         out["matchups"] = json!(matchups);
     }
+    crate::recommendations::strip_restricted_outcomes(&mut out, queue);
     Ok(out)
 }
 
@@ -741,6 +763,63 @@ pub(crate) async fn build(
     normalize_build(&page, champion_id, queue)
 }
 
+pub(crate) async fn trends(
+    slug_input: &str,
+    queue: &str,
+    region: &str,
+    champion_id: Option<i64>,
+) -> Result<Value> {
+    ensure!(queue == "ARENA", "unsupported: trend mode");
+    let slug = slug(slug_input)?;
+    let html = fetch(request_url(
+        &format!("/lol/{slug}/arena/build/"),
+        None,
+        "all",
+        region,
+    )?)
+    .await?;
+    let page = parse_page(&html, false)?;
+    check_context(&page, queue, None, "all", region)?;
+    normalize_trends(&page, region, champion_id)
+}
+
+fn normalize_trends(page: &Page, region: &str, champion_id: Option<i64>) -> Result<Value> {
+    let actual_id = page.context["cid"].as_i64().filter(|id| *id > 0);
+    ensure!(
+        actual_id.is_some()
+            && actual_id == page.data["header"]["cid"].as_i64()
+            && champion_id.is_none_or(|id| Some(id) == actual_id),
+        "context-mismatch: trend champion"
+    );
+    let dates = page.data["graph"]["dates"]
+        .as_array()
+        .context("schema: trend dates")?;
+    let mut metrics = Map::new();
+    for (source, target) in [("wr", "winRate"), ("pr", "pickRate"), ("br", "banRate")] {
+        let points: Vec<Value> = dates
+            .iter()
+            .enumerate()
+            .filter_map(|(i, date)| {
+                let date = date.as_str()?;
+                let rate = page.data["graph"][source]["all"][i]
+                    .as_f64()
+                    .filter(|v| v.is_finite() && (0.0..=100.0).contains(v));
+                Some(json!({"version":date,"date":date,"rate":rate,"rank":null,
+                "games":page.data["graph"]["n"]["all"][i].as_u64()}))
+            })
+            .collect();
+        metrics.insert(target.to_owned(), json!(points));
+    }
+    ensure!(!dates.is_empty(), "empty: daily trends");
+    Ok(
+        json!({"status":"available","source":"lolalytics","patch":page.context["patch"],
+        "championId":page.context["cid"],"mode":"ARENA","position":null,"seriesKind":"daily","rateUnit":"percent",
+        "metrics":metrics,"gameLength":[],"population":null,
+        "context":{"championId":page.context["cid"],"mode":"ARENA","queue":"ARENA","role":null,"position":null,"tier":"all","region":region,"patch":page.context["patch"]},
+        "sections":{"trends":{"status":"available"}},"metadata":{"population":"all-ranks","smoothing":"none"}}),
+    )
+}
+
 pub(crate) async fn tier_list(
     queue: &str,
     role: Option<&str>,
@@ -777,6 +856,51 @@ mod tests {
     const SR: &str = include_str!("fixtures/lolalytics_sr_build.html");
     const ARAM: &str = include_str!("fixtures/lolalytics_aram_build.html");
     const ARENA: &str = include_str!("fixtures/lolalytics_arena_build.html");
+
+    #[test]
+    fn actual_arena_items_preserve_purchase_counts_without_item_outcomes() {
+        let raw: Value = serde_json::from_str(include_str!(
+            "fixtures/provider-lolalytics-diana-arena-live.json"
+        ))
+        .unwrap();
+        let page = Page {
+            context: raw["context"].clone(),
+            data: raw["data"].clone(),
+        };
+        let value = normalize_build(&page, 131, "ARENA").unwrap();
+        assert_eq!(value["itemPopularity"][0]["id"], 220000);
+        assert!((value["itemPopularity"][0]["pickRate"].as_f64().unwrap() - 6.435).abs() < 1e-9);
+        assert_eq!(value["itemPopularity"][0]["metric"], "buy-rate");
+        assert!(value["core"][0].get("winRate").is_none());
+        assert!(value["winRate"].as_f64().is_some());
+    }
+
+    #[test]
+    fn arena_trends_validate_requested_champion_against_both_source_ids() {
+        let raw: Value = serde_json::from_str(include_str!(
+            "fixtures/provider-lolalytics-diana-arena-live.json"
+        ))
+        .unwrap();
+        let mut page = Page {
+            context: raw["context"].clone(),
+            data: raw["data"].clone(),
+        };
+        assert!(normalize_trends(&page, "GLOBAL", Some(2)).is_err());
+        let value = normalize_trends(&page, "GLOBAL", Some(131)).unwrap();
+        assert_eq!(value["context"]["tier"], "all");
+        assert_eq!(value["metrics"]["winRate"][0]["date"], "2026-09-23");
+        page.data["header"]["cid"] = json!(2);
+        assert!(normalize_trends(&page, "GLOBAL", Some(131)).is_err());
+    }
+
+    #[test]
+    fn absent_runes_do_not_discard_real_build_sections() {
+        let mut page = parse_page(SR, false).unwrap();
+        page.data["summary"] = Value::Null;
+        let value = normalize_build(&page, 103, "SR").unwrap();
+        assert_eq!(value["runePages"], json!([]));
+        assert!(!value["core"].as_array().unwrap().is_empty());
+    }
 
     #[test]
     fn qwik_literals_are_not_references_and_graphs_are_bounded() {
@@ -918,7 +1042,9 @@ mod tests {
         }
         let mut page = parse_page(SR, false).unwrap();
         page.data["builtBootSet3"] = json!([]);
-        assert!(normalize_build(&page, 103, "SR").is_err());
+        let partial = normalize_build(&page, 103, "SR").unwrap();
+        assert!(partial["core"].as_array().unwrap().is_empty());
+        assert!(!partial["starter"].as_array().unwrap().is_empty());
         assert!(mode("MAYHEM").is_err());
         assert_eq!(slug("MonkeyKing").unwrap(), "wukong");
         assert_eq!(slug("AurelionSol").unwrap(), "aurelionsol");

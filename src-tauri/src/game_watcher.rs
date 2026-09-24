@@ -9,12 +9,19 @@
 //!   "summoner"     { puuid, gameName, tagLine, level, profileIconId }
 //!                  eingeloggter Spieler; bei Connect + Reconnect
 //!   "gameflow"     { phase }                    Lobby/ChampSelect/InProgress/...
-//!   "champ-select" { championId, name, enemies, position, mode }
-//!                  mode: "" | "ARAM" | "ARENA" (Arena via queue_mode=CHERRY)
-//!   "live"         { inGame, gameTime, gameMode, gold, champion, items,
-//!                    inventory, team, position, players, events, abilities }
-//!                  position: eigene Lane (TOP/JUNGLE/MIDDLE/BOTTOM/UTILITY,
-//!                  leer in ARAM/Arena/Custom); players[].position ebenso
+//!   "champ-select" { active, seq, championId, name, enemies, position, role,
+//!                    mode, gameMode, queueId, mapId, gameId, gamePatch,
+//!                    contextGeneration, myTeam, theirTeam, ... }
+//!                  mode: RIFT/ARAM/MAYHEM/ARENA/UNKNOWN aus belegtem Kontext,
+//!                  niemals aus Bench-/Browse-Einstellungen. Replay identisch.
+//!   "live"         { inGame, gameTime, gameMode, mode, queueId, mapId, gameId,
+//!                    gamePatch, contextGeneration, sessionKey, championId,
+//!                    gold, champion, items, inventory, team, role, position,
+//!                    players, events, abilities }
+//!                  IDs/Patch unbekannt: null. sessionKey ist lokal, keine Riot-ID.
+//!                  role/position: TOP/JUNGLE/MID/ADC/SUPPORT nur in Rift,
+//!                  sonst null; players[].position ebenso. API-übergreifender
+//!                  Fallback nur bei identischer positiver gameId.
 //!                  Spielende: nur { inGame: false }
 use crate::data_dragon::ChampMap;
 use crate::lcu_client::*;
@@ -175,7 +182,7 @@ pub(crate) async fn lcu_fetch(state: &AppState, path: &str) -> Option<Value> {
 }
 
 /// Vollständiges Beschwörer-Profil (Identität, Rang Solo/Flex, Top-5-Mastery,
-/// letzte 50 Matches) für die Profilansicht. Liest die aktuellen LCU-Creds; ist
+/// letzte 100 Matches) für die Profilansicht. Liest die aktuellen LCU-Creds; ist
 /// der Client nicht verbunden, kommt Value::Null zurück (Frontend behandelt das
 /// als „getrennt"). Degradationsregel durchgängig: fehlt ein Feld, wird es
 /// WEGGELASSEN, nie erfunden — unranked Queues fallen ganz raus. Die drei
@@ -183,8 +190,8 @@ pub(crate) async fn lcu_fetch(state: &AppState, path: &str) -> Option<Value> {
 /// über einen await gehalten.
 /// Match-History-Fenster seitenweise ziehen und zu EINER LCU-Response mergen.
 /// Der Endpunkt liefert pro Call nur ~20 Spiele (die Größe, die der Client
-/// selbst paginiert); das Profilfenster von 50 Spielen braucht deshalb drei
-/// Seiten (0–19, 20–39, 40–49). Die erste Seite liefert die Struktur, die
+/// selbst paginiert); das Profilfenster von 100 Spielen braucht deshalb fünf
+/// Seiten (0–19, 20–39, 40–59, 60–79, 80–99). Die erste Seite liefert die Struktur, die
 /// weiteren hängen nur an deren `games.games` an — parse_profile_matches
 /// merkt vom Mergen nichts. Leere/untervolle Seite = Historie zu Ende.
 async fn fetch_matches_window(lcu: &Lcu, puuid: &str, total: usize) -> Option<Value> {
@@ -249,8 +256,8 @@ pub async fn fetch_profile(state: &AppState) -> Value {
         }
     };
     let ranked_fut = lcu_get(&lcu, "/lol-ranked/v1/current-ranked-stats");
-    // Profilfenster 50 Spiele (Nutzerwunsch) — seitenweise via Helper gemerged.
-    let matches_fut = fetch_matches_window(&lcu, &puuid, 50);
+    // Profilfenster 100 Spiele (Nutzerwunsch) — seitenweise via Helper gemerged.
+    let matches_fut = fetch_matches_window(&lcu, &puuid, 100);
     let (ranked, mastery, matches) =
         futures_util::future::join3(ranked_fut, mastery_fut, matches_fut).await;
 
@@ -713,9 +720,9 @@ pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
         }
     };
     let ranked_fut = lcu_get(&lcu, &ranked_path);
-    // Dasselbe 50-Spiele-Profilfenster wie beim eigenen Profil (Helper merged
+    // Dasselbe 100-Spiele-Profilfenster wie beim eigenen Profil (Helper merged
     // die 20er-Seiten; fehlende Seiten degradieren einfach auf weniger).
-    let matches_fut = fetch_matches_window(&lcu, &puuid, 50);
+    let matches_fut = fetch_matches_window(&lcu, &puuid, 100);
     let (ranked, mastery, matches) =
         futures_util::future::join3(ranked_fut, mastery_fut, matches_fut).await;
 
@@ -2195,7 +2202,7 @@ mod tests {
     #[test]
     fn profile_matches_omits_missing_fields_but_computes_cs() {
         // Kein goldEarden, kein gameMode, nur ein Minion-Feld vorhanden.
-        let mh = json!({ "games": { "games": [
+        let mut mh = json!({ "games": { "games": [
             {
                 "gameCreation": 5000,
                 "gameDuration": 900,
@@ -2222,7 +2229,22 @@ mod tests {
             m.get("gameMode").is_none(),
             "gameMode muss fehlen, wenn nicht geliefert"
         );
-        assert_eq!(m["cs"], json!(50)); // 50 + 0 (neutralMinionsKilled fehlt)
+        assert!(
+            m.get("cs").is_none(),
+            "a missing neutral count is not a measured zero"
+        );
+        mh["games"]["games"][0]["participants"][0]["stats"]["neutralMinionsKilled"] = json!(0);
+        assert_eq!(
+            parse_profile_matches(&mh, "ME")[0]["cs"],
+            json!(50),
+            "50 + an observed zero"
+        );
+        mh["games"]["games"][0]["participants"][0]["stats"]["totalMinionsKilled"] = json!(0);
+        assert_eq!(
+            parse_profile_matches(&mh, "ME")[0]["cs"],
+            json!(0),
+            "two observed zero counts stay zero"
+        );
         assert_eq!(m["championId"], json!(99));
     }
 
@@ -2353,8 +2375,8 @@ mod tests {
     #[test]
     fn match_detail_omits_missing_fields_without_panic() {
         // Teilnehmer ohne stats-Objekt und ohne Identität: skalare Stats-Keys
-        // fallen weg, runes fehlt ganz, cs ist 0, Items/Spells leer — kein Panic.
-        let game = json!({
+        // fallen weg, runes und cs fehlen, Items/Spells leer — kein Panic.
+        let mut game = json!({
             "gameId": 1,
             "participants": [
                 { "participantId": 1, "teamId": 100, "championId": 42 }
@@ -2371,9 +2393,15 @@ mod tests {
         assert!(p.get("level").is_none(), "level muss fehlen ohne stats");
         assert!(p.get("name").is_none(), "name muss fehlen ohne Identität");
         assert!(p.get("runes").is_none(), "runes muss ganz wegfallen");
-        assert_eq!(p["cs"], json!(0)); // beide Minion-Felder fehlen → 0
+        assert!(
+            p.get("cs").is_none(),
+            "missing minion counts are not a measured zero"
+        );
         assert_eq!(p["items"], json!([])); // keine Items
         assert_eq!(p["spells"], json!([])); // keine Spells
+        game["participants"][0]["stats"] =
+            json!({ "totalMinionsKilled": 0, "neutralMinionsKilled": 0 });
+        assert_eq!(parse_match_detail(&game)["participants"][0]["cs"], json!(0));
     }
 
     #[test]

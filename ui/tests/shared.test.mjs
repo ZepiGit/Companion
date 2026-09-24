@@ -44,7 +44,7 @@ function fixtureItems() {
     // genannt: boundaries.spec.js verbietet solche Marker unter ui/), damit
     // Node-Test und Live-Suite dieselben Labels erwarten; beide Tabellen immer
     // gemeinsam anfassen. Gleichnamige IDs (773074/3074/223074, 773153/223153,
-    // …) sind dasselbe Item je Modus — eigene Tags/Gold, keine Dubletten.
+    // …) sind verschiedene IDs; gleiche Namen belegen keine Modus-Legalität.
     773074: { name: "Ravenous Hydra", gold: 3300, from: [], final: true, tags: ["HealthRegen", "Damage", "LifeSteal", "OnHit"] },
     773153: { name: "Blade of The Ruined King", gold: 3200, from: [], final: true, tags: ["Damage", "AttackSpeed", "LifeSteal", "OnHit"] },
     773065: { name: "Spirit Visage", gold: 2750, from: [], final: true, tags: ["Health", "SpellBlock", "HealthRegen", "CooldownReduction"] },
@@ -67,7 +67,7 @@ function fixtureItems() {
 
 // Frische LolData-Instanz + eigener AppStorage-Store pro Test (Skips/Manual-
 // Modus liegen in SQLite — sonst würden Tests einander beeinflussen).
-function makeLolData(store = {}) {
+function makeLolData(store = {}, overrides = {}) {
   const AppStorage = {
     getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
     setItem: (k, v) => {
@@ -82,14 +82,27 @@ function makeLolData(store = {}) {
     navigator: { language: "en_US" },
     fetch: () => Promise.reject(new Error("kein Netzwerk in Tests")),
     setTimeout: () => 0,
+    clearTimeout: () => {},
     console,
+    ...overrides,
   };
   vm.createContext(sandbox);
   vm.runInContext(SRC + "\nglobalThis.__LolData = LolData;", sandbox);
   const LolData = sandbox.__LolData;
   LolData.items = fixtureItems();
-  return { LolData, store };
+  return { LolData, store, sandbox };
 }
+
+test("Frontend und Backend verwenden denselben Modusvertrag", () => {
+  const { LolData } = makeLolData();
+  const cases = JSON.parse(readFileSync(join(__dirname, "../../src-tauri/src/fixtures/mode-context.json"), "utf8"));
+  for (const { input, expected } of cases) {
+    const context = LolData.normalizeContext(input);
+    for (const [key, value] of Object.entries(expected)) assert.equal(context[key], value, `${JSON.stringify(input)} ${key}`);
+  }
+  assert.equal(LolData.augmentMode("ARAM"), null);
+  assert.equal(LolData.augmentMode("KIWI"), "mayhem");
+});
 
 test("mapLocale deckt alle regulären UI-Sprachen ab", () => {
   const { LolData } = makeLolData();
@@ -650,17 +663,11 @@ test("augmentMode trennt die aufgezeichneten Live-Modi und ihre Pools", () => {
   const { LolData } = makeLolData();
   assert.equal(LolData.augmentMode("KIWI"), "mayhem");
   assert.equal(LolData.augmentMode("CHERRY"), "arena");
-  assert.equal(LolData.augmentMode("ARAM"), "mayhem");
+  assert.equal(LolData.augmentMode("ARAM"), null);
   assert.equal(LolData.augmentMode("CLASSIC"), null);
   assert.equal(LolData.mayhemMode("KIWI"), true);
   assert.equal(LolData.mayhemMode("CLASSIC"), false);
-  const data = {
-    aram: [{ name: "Steel Your Heart", tier: "S" }],
-    arena: [{ name: "From Beginning To End", tier: "A" }],
-  };
-  assert.equal(LolData.augmentsFor(data, "KIWI", 8)[0].name, "Steel Your Heart");
-  assert.equal(LolData.augmentsFor(data, "CHERRY", 8)[0].name, "From Beginning To End");
-  assert.equal(LolData.augmentsFor(data, "CLASSIC", 8).length, 0);
+  // Die alte manuelle Listen-/Wegklick-Logik existiert nicht mehr.
 });
 
 test("Stat-Shard-Katalog bildet drei Reihen à drei Optionen ab", () => {
@@ -674,4 +681,621 @@ test("Stat-Shard-Katalog bildet drei Reihen à drei Optionen ab", () => {
     LolData.runeShardIconUrl(5013),
     "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsTenacityIcon.png"
   );
+});
+
+
+// Reale, patchgebundene DD/CDragon-Felder; Änderungen unten simulieren Drift.
+const ITEM_METADATA = JSON.parse(readFileSync(join(__dirname, "fixtures/items-16.18.1.json"), "utf8"));
+function withItemMetadata(store = {}) {
+  const env = makeLolData(store);
+  Object.assign(env.LolData, env.LolData.normalizeItemData(ITEM_METADATA.dataDragon, ITEM_METADATA.evidence, "16.18.1", "en_US"));
+  env.LolData.version = env.LolData.itemVersion = "16.18.1";
+  return env;
+}
+const itemContext = mode => ({ mode, championId: 131, assetVersion: "16.18.1", sourcePatch: "16.19" });
+
+test("Item-Legalität verlangt bekannte Modi und ausdrücklich wahre Kartenflags", () => {
+  const { LolData } = withItemMetadata();
+  assert.equal(LolData.itemAllowed(3074, itemContext("RIFT"), "shop"), true);
+  assert.equal(LolData.itemAllowed(3074, itemContext("ARAM"), "shop"), true);
+  assert.equal(LolData.itemAllowed(3074, itemContext("MAYHEM"), "shop"), true);
+  assert.equal(LolData.itemAllowed(3074, itemContext("ARENA")), false);
+  assert.equal(LolData.itemAllowed(223074, itemContext("ARENA"), "target"), true);
+  for (const context of [undefined, {}, { mode: "UNKNOWN" }, { gameMode: "CLASSIC" }, { queueId: 99999, gameMode: "ARAM" }]) {
+    assert.equal(LolData.itemAllowed(3074, context), false);
+    deepEqualStruct(LolData.searchItems("Hydra", 10, context), []);
+  }
+  assert.equal(LolData.itemAllowed(3074, { ...itemContext("ARAM"), mapId: 30 }), false);
+  LolData.items[3074].maps = { 12: true };
+  assert.equal(LolData.itemAllowed(3074, itemContext("RIFT")), false);
+  LolData.items[3074].maps = { 11: "true", 12: false };
+  assert.equal(LolData.itemAllowed(3074, itemContext("RIFT")), false);
+  assert.equal(LolData.itemAllowed(3074, itemContext("ARAM")), false);
+});
+
+test("Classic-Metadaten statt Namens- oder CLASSIC-Blacklist trennen JADE von Mayhem", () => {
+  const { LolData } = withItemMetadata();
+  const rift = { queueId: 420, gameMode: "CLASSIC", mapId: 11, assetVersion: "16.18.1" };
+  assert.equal(LolData.itemAllowed(3074, rift), true);
+  assert.equal(LolData.itemAllowed(3074, { ...itemContext("MAYHEM"), modeVariant: "aram_mayhem_classic" }), true);
+  for (const mode of ["RIFT", "ARAM", "MAYHEM", "ARENA"]) assert.equal(LolData.itemAllowed(773074, itemContext(mode)), false);
+  // Selbst ohne DD-jadeUnique-Markup beweist das reale project_jade-Icon den Ausschluss.
+  const data = structuredClone(ITEM_METADATA.dataDragon);
+  data.data[773074].description = "";
+  Object.assign(LolData, LolData.normalizeItemData(data, ITEM_METADATA.evidence, "16.18.1", "en_US"));
+  assert.equal(LolData.itemAllowed(773074, itemContext("MAYHEM")), false);
+  assert.equal(LolData.items[773074].name, LolData.items[3074].name);
+});
+
+test("Gleichnamige Modus-IDs werden in Suche, Text und JSON nie umgebogen", () => {
+  const { LolData } = withItemMetadata();
+  for (const [mode, expected] of [["RIFT", 3074], ["ARAM", 3074], ["MAYHEM", 3074], ["ARENA", 223074]]) {
+    const context = itemContext(mode);
+    deepEqualStruct(LolData.searchItems("Ravenous Hydra", 20, context).map(x => x.id), [expected]);
+    assert.equal(LolData.matchItem("Ravenous Hydra", context), expected);
+    assert.equal(LolData.matchItem("773074", context), null);
+    const parsed = LolData.parseItemSet(JSON.stringify({ blocks: [{ items: [3074, 773074, 223074].map(id => ({ id })) }] }), context);
+    deepEqualStruct(parsed.ids, [expected]);
+  }
+  assert.equal(LolData.parseItemSet(JSON.stringify({ blocks: [{ items: [{ id: 773074 }] }] }), itemContext("MAYHEM")), null);
+  LolData.items[999] = { ...LolData.items[3074] };
+  assert.equal(LolData.matchItem("Ravenous Hydra", itemContext("RIFT")), null, "mehrdeutige Namen bleiben unbekannt");
+});
+
+test("Transformationen bleiben Empfehlungen, niemals Rezepte oder direkte Kaufziele", () => {
+  const { LolData } = withItemMetadata();
+  const ctx = itemContext("RIFT");
+  deepEqualStruct(LolData.itemAvailability(3040, ctx), { legal: true, acquisition: "transformation", reason: "transformation" });
+  deepEqualStruct(LolData.items[3040].from, []);
+  assert.equal(LolData.items[3040].specialRecipe, 3003);
+  assert.equal(LolData.itemAllowed(3040, ctx, "shop"), false);
+  assert.equal(LolData.itemAllowed(3040, ctx, "target"), false);
+  assert.equal(LolData.netCost(3040, []), null);
+  deepEqualStruct(LolData.componentGoldRows(3040, [], 10000, ctx), []);
+  assert.equal(LolData.resolveTarget([3040, 3074], [], ctx), 3074);
+  LolData.items[3003].maps = {};
+  assert.equal(LolData.itemAllowed(3040, ctx), false, "ohne legalen Ursprung keine bewiesene Transformation");
+});
+
+test("Arena-Prismen werden durch echte Katalogflags als Angebot und nicht Kaufpreis zugelassen", () => {
+  const { LolData, store } = withItemMetadata({ targetMode_v1: "manual", flexTarget_v1: "447100" });
+  const ctx = itemContext("ARENA");
+  for (const id of [447100, 447102, 444636]) {
+    assert.equal(LolData.itemAvailability(id, ctx).acquisition, "arena-offer");
+    assert.equal(LolData.itemAllowed(id, ctx), true);
+    assert.equal(LolData.itemAllowed(id, ctx, "shop"), false);
+    assert.equal(LolData.itemAllowed(id, ctx, "target"), false);
+    assert.equal(LolData.netCost(id, []), null);
+    assert.equal(LolData.missingGold(id, [], 5000, ctx), null);
+    deepEqualStruct(LolData.componentGoldRows(id, [], 5000, ctx), []);
+  }
+  assert.equal(LolData.resolveTarget([447100, 223074], [], ctx), 223074);
+  assert.equal(store.flexTarget_v1, "447100", "kein historisches Ziel löschen");
+  assert.equal(LolData.itemAllowed(220007, ctx, "target"), false, "Anvil ist kein Ausrüstungsziel");
+  assert.equal(LolData.itemAllowed(1221, itemContext("RIFT")), false);
+  const evidence = structuredClone(ITEM_METADATA.evidence);
+  delete evidence.catalog["Items/447100"];
+  Object.assign(LolData, LolData.normalizeItemData(ITEM_METADATA.dataDragon, evidence, "16.18.1", "en_US"));
+  assert.equal(LolData.itemAllowed(447100, ctx), false, "DD purchasable alleine belegt keinen Arena-Erwerb");
+});
+
+for (const failure of ["not-in-store", "level-99"]) {
+  test("Widersprechende ItemData-Verfügbarkeit sperrt Käufe: " + failure, () => {
+    const { LolData } = withItemMetadata();
+    const evidence = structuredClone(ITEM_METADATA.evidence);
+    if (failure === "not-in-store") evidence.catalog["Items/3074"].mItemDataAvailability.mInStore = false;
+    else evidence.catalog["Items/3074"].mRequiredLevel = 99;
+    Object.assign(LolData, LolData.normalizeItemData(ITEM_METADATA.dataDragon, evidence, "16.18.1", "en_US"));
+    for (const mode of ["RIFT", "ARAM", "MAYHEM"]) {
+      const ctx = itemContext(mode);
+      assert.equal(LolData.itemAllowed(3074, ctx, "shop"), false, mode + " darf DD/plugin nicht gegen den Binärbeleg bevorzugen");
+      assert.equal(LolData.itemAllowed(3074, ctx, "target"), false);
+      assert.equal(LolData.itemAllowed(3074, ctx, "recommendation"), false);
+      assert.equal(LolData.itemAllowed(3003, ctx, "shop"), true, "belegter Nachbar bleibt kaufbar");
+      assert.equal(LolData.itemAvailability(3040, ctx).acquisition, "transformation");
+      assert.equal(LolData.itemAllowed(3040, ctx), true, "Seraph-Transformation bleibt mit legalem Ursprung erhalten");
+    }
+    assert.equal(LolData.itemAllowed(223074, itemContext("ARENA"), "shop"), true);
+    assert.equal(LolData.itemAvailability(447100, itemContext("ARENA")).acquisition, "arena-offer");
+    assert.equal(LolData.itemAllowed(447100, itemContext("ARENA")), true);
+    assert.equal(LolData.items[3074].name, "Ravenous Hydra");
+    assert.equal(LolData.iconUrl(3074), "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/3074.png");
+  });
+}
+
+test("Fehlende oder falsche CDragon-Version öffnet keine Varianten; Statistikpatch bleibt unabhängig", () => {
+  const { LolData } = withItemMetadata();
+  assert.equal(LolData.itemAllowed(3074, itemContext("RIFT")), true, "Statistik16.19 und Assets16.18 dürfen getrennt sein");
+  assert.equal(LolData.itemAllowed(3074, { ...itemContext("RIFT"), assetVersion: "16.19.1" }), false);
+  const wrong = { ...ITEM_METADATA.evidence, patch: "16.17" };
+  Object.assign(LolData, LolData.normalizeItemData(ITEM_METADATA.dataDragon, wrong, "16.18.1", "en_US"));
+  assert.equal(LolData.itemAllowed(3074, itemContext("RIFT")), true, "DD belegt normale Rift-Käufe unabhängig vom optionalen Katalog");
+  assert.equal(LolData.itemAllowed(3074, itemContext("MAYHEM")), false);
+  assert.equal(LolData.itemAllowed(773074, itemContext("MAYHEM")), false);
+  assert.equal(LolData.itemAllowed(447100, itemContext("ARENA")), false);
+  assert.equal(LolData.iconUrl(773074).includes("16.18.1"), true, "historische Anzeige bleibt möglich");
+});
+
+test("Championgebundene Items brauchen einen bewiesenen passenden Champion", () => {
+  const { LolData } = withItemMetadata();
+  LolData.items[3074].requiredChampion = "Kalista";
+  LolData.champs = { 429: { slug: "Kalista", name: "Kalista" }, 131: { slug: "Diana", name: "Diana" } };
+  assert.equal(LolData.itemAllowed(3074, itemContext("RIFT")), false);
+  assert.equal(LolData.itemAllowed(3074, { ...itemContext("RIFT"), championId: 429 }), true);
+  assert.equal(LolData.itemAllowed(3074, { ...itemContext("RIFT"), championId: null }), false);
+});
+
+test("Gespeicherte historische Builds bleiben unverändert, nutzbarer Build ist kontextgefiltert", () => {
+  const saved = JSON.stringify({ default: { builds: [{ name: "Historical", items: [773074, 3074, 3040, 447100, 223074, 1221], off: [] }], active: 0 }, perChamp: {} });
+  const { LolData, store } = withItemMetadata({ builds_v2: saved });
+  deepEqualStruct(LolData.getBuild(null, itemContext("MAYHEM")), [3074]);
+  deepEqualStruct(LolData.getBuild(null, itemContext("ARENA")), [223074]);
+  deepEqualStruct(LolData.getBuild(null, { mode: "UNKNOWN" }), []);
+  assert.equal(store.builds_v2, saved);
+});
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+function jsonResponse(data, status = 200, retryAfter = null) {
+  return { ok: status >= 200 && status < 300, status, headers: { get: key => key === "Retry-After" ? retryAfter : null }, json: async () => data };
+}
+function loaderEnv(fetcher) {
+  const clock = { now: 1000000, delays: [] };
+  class ClockDate extends Date { static now() { return clock.now; } }
+  const env = makeLolData({}, { Date: ClockDate, fetch: fetcher,
+    setTimeout: (fn, delay) => { clock.delays.push(delay); clock.now += delay; Promise.resolve().then(fn); return 0; } });
+  env.LolData.items = null;
+  return { ...env, clock };
+}
+const drainPromises = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+
+test("Versionmanifest wird TTL-gebunden revalidiert und zusammengelegt, Assets bleiben immutable", async () => {
+  const calls = [];
+  const pending = deferred();
+  let manifest = pending.promise;
+  const { LolData, clock } = loaderEnv((url, options) => { calls.push({ url, options }); return url.endsWith("versions.json") ? manifest : Promise.resolve(jsonResponse({ data: {} })); });
+  const a = LolData.loadVersion();
+  const b = LolData.loadVersion();
+  pending.resolve(jsonResponse(["16.18.1"]));
+  deepEqualStruct(await Promise.all([a, b]), ["16.18.1", "16.18.1"]);
+  await LolData.loadVersion();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.cache, "no-cache");
+  clock.now += LolData.VERSION_TTL_MS + 1;
+  manifest = Promise.resolve(jsonResponse(["16.19.1"]));
+  assert.equal(await LolData.loadVersion(), "16.19.1");
+  await LolData.fetchJson("https://ddragon.leagueoflegends.com/cdn/16.19.1/data/en_US/item.json");
+  assert.equal(calls[1].options.cache, "no-cache");
+  assert.equal(calls[2].options.cache, "force-cache");
+});
+
+test("Offline-Revalidierung erhält explizit stale Assets und begrenzt neue Versuche", async () => {
+  let count = 0;
+  let offline = false;
+  const { LolData, clock } = loaderEnv(async () => { count++; return jsonResponse(offline ? {} : ["16.18.1"], offline ? 503 : 200); });
+  await LolData.loadVersion();
+  Object.assign(LolData, LolData.normalizeItemData(ITEM_METADATA.dataDragon, ITEM_METADATA.evidence, "16.18.1", "en_US"));
+  LolData.itemVersion = "16.18.1";
+  offline = true;
+  clock.now += LolData.VERSION_TTL_MS + 1;
+  assert.equal(await LolData.loadVersion(), "16.18.1");
+  assert.equal(LolData.versionStatus.state, "stale");
+  assert.equal(LolData.itemStatus.state, "stale");
+  assert.equal(LolData.items[3074].name, "Ravenous Hydra");
+  const exhausted = count;
+  for (let i = 0; i < 5; i++) await LolData.loadVersion();
+  assert.equal(count, exhausted);
+  assert.equal(count, 4, "ein initialer Request + höchstens drei Versuche");
+});
+
+test("429 Retry-After in Sekunden und HTTP-Datum wird nicht durch neue Aufrufe umgangen", async () => {
+  for (const dateHeader of [false, true]) {
+    let count = 0;
+    const { LolData, clock } = loaderEnv(async () => { count++; return jsonResponse({}, 429, dateHeader ? new Date(clock.now + 120000).toUTCString() : "120"); });
+    const url = "https://ddragon.leagueoflegends.com/api/versions.json";
+    await assert.rejects(LolData.fetchJson(url));
+    await assert.rejects(LolData.fetchJson(url));
+    assert.equal(count, 1);
+    assert.equal(clock.delays.length, 0, "keine vorzeitigen oder endlosen Timer");
+  }
+});
+
+test("Deterministische HTTP-/JSON-Fehler werden nicht wiederholt, Transport ist begrenzt", async () => {
+  for (const failure of [404, "json", "transport"]) {
+    let count = 0;
+    const { LolData } = loaderEnv(async () => {
+      count++;
+      if (failure === "transport") throw new Error("offline");
+      if (failure === "json") return { ...jsonResponse(null), json: async () => { throw new SyntaxError("html"); } };
+      return jsonResponse({}, failure);
+    });
+    await assert.rejects(LolData.fetchJson("https://ddragon.leagueoflegends.com/api/versions.json"));
+    assert.equal(count, failure === "transport" ? 3 : 1);
+  }
+});
+
+test("Späte Itemantworten überschreiben weder neuen Patch noch dessen historische Asset-URLs", async () => {
+  const old = deferred();
+  let version = "16.18.1";
+  const { LolData, clock } = loaderEnv(async url => {
+    if (url.endsWith("versions.json")) return jsonResponse([version]);
+    if (url.includes("16.18.1/")) return old.promise;
+    const data = structuredClone(ITEM_METADATA.dataDragon);
+    data.version = version;
+    data.data[3074].name = "New Hydra";
+    delete data.data[773074];
+    return jsonResponse(data);
+  });
+  LolData.loadItemEvidence = async v => ({ ...ITEM_METADATA.evidence, patch: v.split(".").slice(0, 2).join(".") });
+  LolData.items = { 773074: { name: "Historical Hydra", image: "773074.png", assetVersion: "16.17.1" } };
+  const first = LolData.load();
+  await drainPromises();
+  version = "16.19.1";
+  clock.now += LolData.VERSION_TTL_MS + 1;
+  await LolData.load();
+  old.resolve(jsonResponse(ITEM_METADATA.dataDragon));
+  await first;
+  assert.equal(LolData.itemVersion, "16.19.1");
+  assert.equal(LolData.items[3074].name, "New Hydra");
+  assert.equal(LolData.items[773074].name, "Historical Hydra");
+  assert.equal(LolData.itemAllowed(773074, { ...itemContext("MAYHEM"), assetVersion: "16.19.1" }), false);
+  assert.equal(LolData.iconUrl(773074).includes("16.17.1/"), true);
+});
+
+test("Locale-Wechsel installiert nur den neuesten Item-Snapshot", async () => {
+  const old = deferred();
+  const { LolData, store } = loaderEnv(async url => {
+    if (url.endsWith("versions.json")) return jsonResponse(["16.18.1"]);
+    if (url.includes("/en_US/")) return old.promise;
+    const data = structuredClone(ITEM_METADATA.dataDragon);
+    data.data[3074].name = "Gefräßige Hydra";
+    return jsonResponse(data);
+  });
+  LolData.loadItemEvidence = async () => ITEM_METADATA.evidence;
+  const first = LolData.load();
+  await drainPromises();
+  store.locale_v1 = "de_DE";
+  await LolData.load();
+  old.resolve(jsonResponse(ITEM_METADATA.dataDragon));
+  await first;
+  assert.equal(LolData.localeFile, "de_DE");
+  assert.equal(LolData.items[3074].name, "Gefräßige Hydra");
+});
+
+test("Itemfehler planen keinen rekursiven15s-Retry und optionale Katalogausfälle werden geteilt", async () => {
+  const counts = new Map();
+  const { LolData, clock } = loaderEnv(async url => {
+    counts.set(url, (counts.get(url) || 0) + 1);
+    return url.endsWith("versions.json") ? jsonResponse(["16.18.1"]) : jsonResponse({}, 404);
+  });
+  await Promise.all([LolData.load(), LolData.load()]);
+  for (let i = 0; i < 4; i++) await LolData.load();
+  assert.equal([...counts].filter(([url]) => url.endsWith("/item.json"))[0][1], 1);
+  assert.equal([...counts].filter(([url]) => url.includes("communitydragon")).reduce((sum, [, n]) => sum + n, 0), 2);
+  deepEqualStruct(clock.delays, []);
+  assert.equal(LolData.itemStatus.state, "unavailable");
+});
+
+function metaResponse(url, name) {
+  const version = /\/cdn\/([^/]+)\//.exec(url)?.[1];
+  if (url.endsWith("championFull.json")) return jsonResponse({ version, data: { Diana: { key: "131", id: "Diana", name, spells: [{ image: { full: name + "Q.png" } }] } } });
+  if (url.endsWith("runesReforged.json")) return jsonResponse([{ id: 8000, name, icon: name + ".png", slots: [] }]);
+  return jsonResponse({ version, data: { Flash: { key: "4", name, image: { full: name + ".png" } } } });
+}
+
+for (const missing of ["championFull.json", "runesReforged.json", "summoner.json", "all"]) {
+  test("Meta-Fallback lädt bei Patch-Rollout einen vollständigen Vorgänger: " + missing, async () => {
+    const calls = [];
+    let recovered = false;
+    const { LolData, clock, store } = loaderEnv(async url => {
+      calls.push(url);
+      if (url.endsWith("versions.json")) return jsonResponse(["16.19.1", "16.18.1", "16.17.1"]);
+      if (url.includes("/16.19.1/") && !recovered && (missing === "all" || url.endsWith(missing))) return jsonResponse({}, 404);
+      return metaResponse(url, url.includes("/16.19.1/") ? "New" : "Previous");
+    });
+    store.locale_v1 = "de_DE";
+    await Promise.all([LolData.loadMeta(), LolData.loadMeta()]);
+    assert.equal(LolData.version, "16.19.1");
+    assert.equal(LolData.metaVersion, "16.18.1");
+    assert.equal(LolData.metaLocaleFile, "de_DE");
+    for (const value of [LolData.champs[131], LolData.runes[8000], LolData.runeTrees[0], LolData.spells[4]]) assert.equal(value.name, "Previous");
+    assert.equal(LolData.metaStatus.state, "stale");
+    assert.equal(LolData.champIconUrl(131), "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Diana.png");
+    assert.equal(LolData.abilityIconUrl(131, "Q"), "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/spell/PreviousQ.png");
+    assert.equal(calls.filter(url => url.includes("/16.18.1/data/de_DE/")).length, 3);
+    assert.equal(calls.filter(url => url.includes("/16.19.1/data/de_DE/")).length, 3);
+    assert.equal(calls.some(url => url.includes("/16.17.1/")), false);
+    const before = calls.length;
+    await LolData.loadMeta();
+    assert.equal(calls.length, before, "verwendbarer Fallback bleibt ohne Anfrage-Sturm verfügbar");
+    recovered = true;
+    clock.now += LolData.REVALIDATE_BACKOFF_MS + 1;
+    await LolData.loadMeta();
+    assert.equal(LolData.metaVersion, "16.19.1");
+    for (const value of [LolData.champs[131], LolData.runes[8000], LolData.runeTrees[0], LolData.spells[4]]) assert.equal(value.name, "New");
+    assert.equal(LolData.metaStatus.state, "available");
+    assert.equal(LolData.abilityIconUrl(131, "Q"), "https://ddragon.leagueoflegends.com/cdn/16.19.1/img/spell/NewQ.png");
+  });
+}
+
+for (const versions of [["16.19.1"], ["16.19.1", "16.18.1", "16.17.1"]]) {
+  test("Meta-Fallback ohne nutzbaren Vorgänger bleibt begrenzt: " + versions.length, async () => {
+    const calls = [];
+    const { LolData } = loaderEnv(async url => {
+      calls.push(url);
+      if (url.endsWith("versions.json")) return jsonResponse(versions);
+      if (url.endsWith("summoner.json")) return jsonResponse({}, 404);
+      return metaResponse(url, "Partial");
+    });
+    await assert.rejects(LolData.loadMeta(), /spells/);
+    assert.equal(LolData.champs, null);
+    assert.equal(LolData.runes, null);
+    assert.equal(LolData.spells, null);
+    assert.equal(LolData.metaStatus.state, "unavailable");
+    assert.equal(calls.filter(url => !url.endsWith("versions.json")).length, versions.length === 1 ? 3 : 6);
+    assert.equal(calls.some(url => url.includes("/16.17.1/")), false);
+    const before = calls.length;
+    await assert.rejects(LolData.loadMeta());
+    assert.equal(calls.length, before);
+  });
+}
+
+test("Meta-Fallback respektiert Retry-After bis zur aktuellen Patch-Erholung", async () => {
+  const calls = [];
+  let recovered = false;
+  const { LolData, clock } = loaderEnv(async url => {
+    calls.push(url);
+    if (url.endsWith("versions.json")) return jsonResponse(["16.19.1", "16.18.1"]);
+    if (url.includes("/16.19.1/") && url.endsWith("championFull.json") && !recovered) return jsonResponse({}, 429, "120");
+    return metaResponse(url, url.includes("/16.19.1/") ? "New" : "Previous");
+  });
+  await LolData.loadMeta();
+  const before = calls.length;
+  recovered = true;
+  clock.now += LolData.REVALIDATE_BACKOFF_MS + 1;
+  await LolData.loadMeta();
+  assert.equal(calls.length, before, "auch erfolgreiche Teilfeeds warten auf Retry-After");
+  assert.equal(LolData.metaVersion, "16.18.1");
+  clock.now += 120000;
+  await LolData.loadMeta();
+  assert.equal(LolData.metaVersion, "16.19.1");
+  assert.equal(LolData.champs[131].name, "New");
+});
+
+test("Meta-Fallback ersetzt keinen bereits guten Patch-Snapshot", async () => {
+  let version = "16.17.1";
+  const calls = [];
+  const { LolData, clock } = loaderEnv(async url => {
+    calls.push(url);
+    if (url.endsWith("versions.json")) return jsonResponse([version, "16.18.1"]);
+    if (url.includes("/16.19.1/") && url.endsWith("runesReforged.json")) return jsonResponse([], 404);
+    return metaResponse(url, url.includes("/16.17.1/") ? "Good" : "New");
+  });
+  await LolData.loadMeta();
+  const snapshot = [LolData.champs, LolData.runes, LolData.runeTrees, LolData.spells];
+  version = "16.19.1";
+  clock.now += LolData.VERSION_TTL_MS + 1;
+  await assert.rejects(LolData.loadMeta());
+  assert.equal(LolData.metaVersion, "16.17.1");
+  [LolData.champs, LolData.runes, LolData.runeTrees, LolData.spells].forEach((value, index) => assert.equal(value, snapshot[index]));
+  assert.equal(calls.some(url => url.includes("/16.18.1/")), false);
+  assert.equal(LolData.metaStatus.state, "stale");
+});
+
+test("Meta-Fallback ignoriert verspätete Vorgänger-Antworten nach Locale- und Patch-Wechsel", async () => {
+  const previousStarted = deferred();
+  const previous = deferred();
+  let version = "16.19.1";
+  const { LolData, clock, store } = loaderEnv(async url => {
+    if (url.endsWith("versions.json")) return jsonResponse([version, "16.18.1"]);
+    if (url.includes("/16.19.1/")) return jsonResponse({}, 404);
+    if (url.includes("/16.18.1/")) {
+      previousStarted.resolve();
+      await previous.promise;
+      return metaResponse(url, "Old");
+    }
+    return metaResponse(url, "Neu");
+  });
+  const first = LolData.loadMeta();
+  await previousStarted.promise;
+  version = "16.20.1";
+  store.locale_v1 = "de_DE";
+  clock.now += LolData.VERSION_TTL_MS + 1;
+  await LolData.loadMeta();
+  previous.resolve();
+  await first;
+  assert.equal(LolData.metaVersion, "16.20.1");
+  assert.equal(LolData.metaLocaleFile, "de_DE");
+  for (const value of [LolData.champs[131], LolData.runes[8000], LolData.runeTrees[0], LolData.spells[4]]) assert.equal(value.name, "Neu");
+});
+
+test("Metadaten-Wechsel sind atomar: alte Locale/Patch-Antworten können keinen Teil überschreiben", async () => {
+  const old = deferred();
+  let version = "16.18.1";
+  const calls = [];
+  const { LolData, clock, store } = loaderEnv(async url => {
+    calls.push(url);
+    if (url.endsWith("versions.json")) return jsonResponse([version]);
+    if (url.includes("16.18.1/")) { await old.promise; return metaResponse(url, "Old"); }
+    return metaResponse(url, "Neu");
+  });
+  const first = LolData.loadMeta();
+  await drainPromises();
+  version = "16.19.1";
+  store.locale_v1 = "de_DE";
+  clock.now += LolData.VERSION_TTL_MS + 1;
+  await Promise.all([LolData.loadMeta(), LolData.loadMeta()]);
+  old.resolve();
+  await first;
+  assert.equal(LolData.metaVersion, "16.19.1");
+  assert.equal(LolData.metaLocaleFile, "de_DE");
+  assert.equal(LolData.champs[131].name, "Neu");
+  assert.equal(LolData.runes[8000].name, "Neu");
+  assert.equal(LolData.spells[4].name, "Neu");
+  assert.equal(calls.filter(url => url.includes("16.19.1/")).length, 3, "gleichzeitige Aufrufer teilen alle Kategorien");
+});
+
+test("Ein kaputter neuer Meta-Teil erhält den ganzen alten Snapshot samt Assetversion", async () => {
+  let broken = false;
+  const { LolData, store } = loaderEnv(async url => {
+    if (url.endsWith("versions.json")) return jsonResponse(["16.18.1"]);
+    if (broken && url.endsWith("runesReforged.json")) return jsonResponse([]);
+    return metaResponse(url, broken ? "New" : "Old");
+  });
+  await LolData.loadMeta();
+  broken = true;
+  store.locale_v1 = "de_DE";
+  await assert.rejects(LolData.loadMeta());
+  assert.equal(LolData.metaLocaleFile, "en_US");
+  assert.equal(LolData.champs[131].name, "Old");
+  assert.equal(LolData.spells[4].name, "Old");
+  assert.equal(LolData.metaStatus.state, "stale");
+  assert.equal(LolData.abilityIconUrl(131, "Q"), "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/spell/OldQ.png");
+});
+
+
+test("Gleichzeitige Item-Aufrufer erhalten beide ihren Abschluss ohne doppelte CDN-Anfragen", async () => {
+  const counts = new Map();
+  const { LolData } = loaderEnv(async url => {
+    counts.set(url, (counts.get(url) || 0) + 1);
+    if (url.endsWith("versions.json")) return jsonResponse(["16.18.1"]);
+    if (url.endsWith("/item.json")) return jsonResponse(ITEM_METADATA.dataDragon);
+    if (url.endsWith("/items.json")) return jsonResponse(ITEM_METADATA.evidence.plugin);
+    return jsonResponse(ITEM_METADATA.evidence.catalog);
+  });
+  const ready = [];
+  await Promise.all([LolData.load(() => ready.push("first")), LolData.load(() => ready.push("second"))]);
+  deepEqualStruct(ready.sort(), ["first", "second"]);
+  assert.equal([...counts.values()].every(count => count === 1), true);
+  assert.equal(LolData.itemAllowed(3074, itemContext("MAYHEM")), true);
+  assert.equal(LolData.itemAllowed(773074, itemContext("MAYHEM")), false);
+});
+
+for (const missing of ["plugin", "catalog", "both"]) {
+  test("Optionale Katalogausfälle lassen belegte Rift-/ARAM-Käufe im Picker: " + missing, async () => {
+  const { LolData } = loaderEnv(async url => {
+    if (url.endsWith("versions.json")) return jsonResponse(["16.18.1"]);
+    if (url.endsWith("/item.json")) return jsonResponse(ITEM_METADATA.dataDragon);
+    return jsonResponse({}, 404);
+  });
+  const fetcher = LolData.fetchJson.bind(LolData);
+  LolData.fetchJson = (url, options) => {
+    if (url.endsWith("/items.json") && missing === "catalog") return Promise.resolve(ITEM_METADATA.evidence.plugin);
+    if (url.endsWith("/items.cdtb.bin.json") && missing === "plugin") return Promise.resolve(ITEM_METADATA.evidence.catalog);
+    return fetcher(url, options);
+  };
+  await LolData.load();
+  assert.equal(LolData.itemStatus.state, "partial");
+  for (const mode of ["RIFT", "ARAM"]) {
+    deepEqualStruct(LolData.searchItems("Ravenous Hydra", 10, itemContext(mode)).map(item => item.id), [3074]);
+    assert.equal(LolData.resolveTarget([3074], [], itemContext(mode)), 3074);
+    assert.equal(LolData.itemAllowed(3040, itemContext(mode), "shop"), false);
+    assert.equal(LolData.itemAllowed(1221, itemContext(mode)), false);
+    assert.equal(LolData.itemAllowed(223074, itemContext(mode)), false);
+  }
+  assert.equal(LolData.items[773074].name, "Ravenous Hydra");
+  assert.equal(LolData.items[3040].name, "Seraph's Embrace");
+  assert.equal(LolData.itemAllowed(3074, itemContext("MAYHEM")), false);
+  assert.equal(LolData.itemAllowed(447100, itemContext("ARENA")), false);
+  assert.equal(LolData.itemAllowed(223074, itemContext("ARENA"), "shop"), false);
+  });
+}
+
+test("Erfolgreiche neue Locale entfernt alte Retry-After-Sperre vor Teilkatalog-Revalidierung", async () => {
+  const { LolData, clock } = loaderEnv(async url => {
+    if (url.endsWith("versions.json")) return jsonResponse(["16.18.1"]);
+    if (url.endsWith("/item.json")) return jsonResponse(ITEM_METADATA.dataDragon);
+    return jsonResponse({}, 404);
+  });
+  LolData._itemFailedKey = "16.18.1:de_DE";
+  LolData._itemFailedUntil = clock.now + 30 * 60_000;
+  await LolData.load();
+  assert.equal(LolData.itemStatus.state, "partial");
+  clock.now += LolData.REVALIDATE_BACKOFF_MS + 1;
+  assert.equal(
+    Math.max(LolData._itemNextCheck || 0, LolData._itemFailedUntil || 0) <= clock.now,
+    true,
+    "alte Locale darf die Wiederprüfung des Teilkatalogs nicht blockieren",
+  );
+});
+
+test("Patch-Rollover mit ausgefallenen Feeds erhält Picker und Kaufziele bis zur Erholung", async () => {
+  let version = "16.18.1", broken = false;
+  const { LolData, clock } = loaderEnv(async url => {
+    if (url.endsWith("versions.json")) return jsonResponse([version, "16.18.1"]);
+    if (broken) return jsonResponse({}, 404);
+    if (url.endsWith("/item.json")) return jsonResponse({ ...ITEM_METADATA.dataDragon, version });
+    if (url.endsWith("/items.json")) return jsonResponse(ITEM_METADATA.evidence.plugin);
+    return jsonResponse(ITEM_METADATA.evidence.catalog);
+  });
+  await LolData.load();
+  const oldItems = LolData.items;
+  version = "16.19.1";
+  broken = true;
+  clock.now += LolData.VERSION_TTL_MS + 1;
+  const ready = [];
+  await LolData.load(value => ready.push(value));
+  await LolData.load(value => ready.push(value));
+  assert.equal(LolData.items, oldItems);
+  assert.equal(LolData.itemStatus.state, "stale");
+  deepEqualStruct(ready, ["16.18.1", "16.18.1"]);
+  deepEqualStruct(LolData.searchItems("Hydra", 10, itemContext("RIFT")).map(item => item.id), [3074]);
+  assert.equal(LolData.resolveTarget([3074], [], itemContext("RIFT")), 3074);
+  assert.equal(LolData.itemAllowed(223074, itemContext("ARENA"), "shop"), true);
+  broken = false;
+  clock.now += LolData.REVALIDATE_BACKOFF_MS + 1;
+  await LolData.load();
+  assert.equal(LolData.itemVersion, "16.19.1");
+  assert.equal(LolData.itemStatus.state, "available");
+  assert.equal(LolData.itemAllowed(3074, { ...itemContext("RIFT"), assetVersion: "16.19.1" }), true);
+});
+
+test("Kaltstart nutzt den Manifest-Vorgänger, wenn der neue Item-Feed noch fehlt", async () => {
+  const { LolData } = loaderEnv(async url => {
+    if (url.endsWith("versions.json")) return jsonResponse(["16.19.1", "16.18.1"]);
+    if (url.includes("16.19")) return jsonResponse({}, 404);
+    if (url.endsWith("/item.json")) return jsonResponse(ITEM_METADATA.dataDragon);
+    if (url.endsWith("/items.json")) return jsonResponse(ITEM_METADATA.evidence.plugin);
+    return jsonResponse(ITEM_METADATA.evidence.catalog);
+  });
+  const ready = [];
+  await LolData.load(version => ready.push(version));
+  assert.equal(LolData.version, "16.19.1");
+  assert.equal(LolData.itemVersion, "16.18.1");
+  assert.equal(LolData.itemStatus.state, "stale");
+  deepEqualStruct(ready, ["16.18.1"]);
+  deepEqualStruct(LolData.searchItems("Hydra", 10, itemContext("ARAM")).map(item => item.id), [3074]);
+  assert.equal(LolData.itemAllowed(223074, itemContext("ARENA"), "shop"), true);
+});
+
+test("Optionale Revalidierung erhält erfolgreiche Belege desselben Patches", async () => {
+  let offline = false;
+  const { LolData, clock } = loaderEnv(async url => {
+    if (url.endsWith("versions.json")) return jsonResponse(["16.18.1"]);
+    if (url.endsWith("/item.json")) return jsonResponse(ITEM_METADATA.dataDragon);
+    if (offline) return jsonResponse({}, 404);
+    if (url.endsWith("/items.json")) return jsonResponse(ITEM_METADATA.evidence.plugin);
+    return jsonResponse(ITEM_METADATA.evidence.catalog);
+  });
+  await LolData.load();
+  offline = true;
+  clock.now += LolData.VERSION_TTL_MS + 1;
+  await LolData.load();
+  assert.equal(LolData.itemAllowed(223074, itemContext("ARENA"), "shop"), true);
+  assert.equal(LolData.itemAllowed(447100, itemContext("ARENA"), "shop"), false);
+  assert.equal(LolData.itemAllowed(447100, itemContext("ARENA")), true);
+});
+
+test("Neue Manifestversion erhält den letzten nutzbaren Item-Snapshot bis zum Asset-Wechsel", async () => {
+  const { LolData } = withItemMetadata();
+  LolData.fetchJson = async () => ["16.19.1"];
+  await LolData.loadVersion();
+  deepEqualStruct(LolData.searchItems("Ravenous Hydra", 10, itemContext("RIFT")).map(item => item.id), [3074]);
+  assert.equal(LolData.itemAllowed(3074, { ...itemContext("RIFT"), assetVersion: "16.19.1" }), false);
+  assert.equal(LolData.itemStatus.state, "stale");
+  assert.equal(LolData.iconUrl(3074).includes("16.18.1/"), true);
 });

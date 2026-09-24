@@ -45,6 +45,70 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
   });
 }
 
+test("Settings App log keeps untranslated diagnostics closed behind a localized disclosure", async ({ page }) => {
+  await page.goto("/?preview=dashboard&pet=off");
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator("#subtab-btn-app").click();
+  const log = page.locator("#log");
+  await expect(log).toBeHidden();
+  const details = page.locator("#app-log-details"), summary = details.locator("summary");
+  const raw = "LCU nicht verbunden: Originaldiagnose unverändert\nFehlercode: 503";
+  await page.evaluate((message) => window.log(message), raw);
+  for (const language of ["en", "es", "ko"]) {
+    await page.locator("#ui-lang").selectOption(language);
+    const labels = await page.evaluate(() => ({ diagnostics: I18N.t("state.diagnostics"), log: I18N.t("settings.log") }));
+    await expect(details.locator("xpath=..").locator("h2")).toHaveText(labels.log);
+    await expect(summary).toHaveText(labels.diagnostics);
+    await expect(summary).toBeVisible();
+    await expect(details).not.toHaveAttribute("open");
+    await expect(log).toBeHidden();
+    expect(await log.textContent()).toContain(raw);
+    expect(await page.locator("#subtab-app").innerText()).not.toContain(raw);
+    await summary.focus();
+    await summary.press("Enter");
+    await expect(details).toHaveAttribute("open", "");
+    await expect(log).toBeVisible();
+    expect(await log.textContent()).toContain(raw);
+    await summary.press("Enter");
+    await expect(details).not.toHaveAttribute("open");
+    await expect(log).toBeHidden();
+    expect(await log.textContent()).toContain(raw);
+  }
+});
+
+test("Settings keeps four panel hold controls and separate augment detection opt-in", async ({ page }) => {
+  await page.goto("/?preview=dashboard&pet=off");
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator("#subtab-btn-overlay").click();
+  await expect(page.locator("#overlay-hold-rows .hold-row")).toHaveCount(4);
+  await expect(page.locator("#hold-label-mayhem")).toHaveCount(0);
+  for (const id of ["panel", "skills", "itemdiff", "timers"]) {
+    const row = page.locator(".hold-row").filter({ has: page.locator("#hold-label-" + id) });
+    const mode = row.locator(".hold-mode"), key = row.locator(".hold-key");
+    await mode.selectOption("always");
+    await expect(key).toBeDisabled();
+    await mode.selectOption("hold");
+    await expect(key).toBeEnabled();
+    await key.selectOption("V");
+    await expect.poll(() => page.evaluate(id => JSON.parse(AppStorage.getItem("overlayHold_v1"))[id], id)).toEqual({ mode: "hold", key: "V" });
+  }
+  const toggle = page.locator("#mayhem-toggle");
+  const original = await toggle.isChecked();
+  await toggle.focus();
+  await toggle.press("Space");
+  await expect(toggle).toBeChecked({ checked: !original });
+  await expect.poll(() => page.evaluate(() => AppStorage.getItem("mayhemTier_v1"))).toBe(original ? "0" : "1");
+  const figure = page.locator('figure[aria-labelledby="mayhem-preview-caption"]');
+  await expect(figure).toBeVisible();
+  const boxes = await figure.locator("svg text").evaluateAll(nodes => nodes
+    .filter(node => /^[SABCD–]$/.test(node.textContent.trim()))
+    .map(node => node.getBoundingClientRect().toJSON()));
+  expect(boxes).toHaveLength(3);
+  expect(boxes[0].x + boxes[0].width).toBeLessThan(boxes[1].x);
+  expect(boxes[1].x + boxes[1].width).toBeLessThan(boxes[2].x);
+  await expect(figure.locator("svg")).not.toContainText(/\bWR\b|win\s*rate|%/i);
+});
+
 test("Settings preview captions and SVG labels follow every existing language", async ({ page }) => {
   await page.goto("/?preview=dashboard&pet=off");
   await page.locator('.tab[data-tab="settings"]').click();

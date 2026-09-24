@@ -7,145 +7,21 @@ const { listen } = window.__TAURI__.event;
 /** @type {import('@tauri-apps/api/core').invoke} */
 const { invoke } = window.__TAURI__.core;
 const panel = document.getElementById("panel");
+let nextItemCheck = 0; // Live-Tick prüft frühestens wieder nach dem Backoff.
 
-LolData.load();
+// Der einmalige Startabruf kann bei CDN-/CDragon-Ausfall ohne Itembeleg enden.
+// Im Spiel erst nach dem belegten Version-/Item-Cooldown erneut prüfen;
+// load() dedupliziert und verhindert Netzabrufe je Tick.
+LolData.load(() => render(lastLive));
 
-// ---- Mayhem-Augment-Tiers (read-only; ARAM Mayhem / Arena) ----------------
-// Daten sind beim App-Start vorgeladen; hier nur lesen + anzeigen.
-let mayhemData = null;
-function loadMayhem() {
-  invoke("get_mayhem_tiers")
-    .then((d) => {
-      mayhemData = d;
-      renderMayhem(lastLive);
-    })
-    .catch(() => {});
-}
-loadMayhem();
-listen("mayhem-tiers", loadMayhem);
-
-// Signatur der zuletzt gebauten Augment-Liste — ändert sich nur, wenn Tier-
-// Daten neu laden oder der Spieler ein Augment wegklickt, NICHT bei jedem
-// 1-Sekunden-"live"-Tick. Ohne diesen Check würde das Overlay dieselben 5
-// Zeilen jede Sekunde neu aufbauen, obwohl sich nichts ändert.
-let lastMayhemSig = null;
-function renderMayhem(p) {
-  if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
-  const box = document.getElementById("mayhem");
-  const on = LolData.getMayhemEnabled();
-  if (!p || !p.inGame || !on || !LolData.mayhemMode(p.gameMode) || !mayhemData) {
-    box.hidden = true;
-    box.innerHTML = "";
-    lastMayhemSig = null;
-    return;
-  }
-  const mode = LolData.augmentMode(p.gameMode);
-  const augs = LolData.augmentsFor(mayhemData, p.gameMode, 5);
-  if (!augs.length) {
-    box.hidden = true;
-    lastMayhemSig = null;
-    return;
-  }
-  const sig = `${p.gameMode}|${augs.map((a) => `${a.tier}:${a.name}`).join(",")}`;
-  if (sig === lastMayhemSig) {
-    box.hidden = false;
-    return;
-  }
-  lastMayhemSig = sig;
-  box.innerHTML = "";
-  const title = document.createElement("div");
-  title.className = "mh-title";
-  title.textContent = mode === "arena"
-    ? I18N.t("overlay.augments.arena")
-    : I18N.t("overlay.augments.mayhem");
-  box.appendChild(title);
-
-  // Search input for manual augment selection
-  const search = document.createElement("input");
-  search.type = "text";
-  search.id = "aug-search";
-  search.placeholder = I18N.t("mayhem.search");
-  search.autocomplete = "off";
-  search.spellcheck = false;
-  search.style.cssText = "pointer-events: auto; background: var(--bg-3, #1d1d28); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sm, 6px); width: 100%; box-sizing: border-box; padding: 4px 6px; margin-bottom: 5px; outline: none; font-size: var(--fs-xs, 11px);";
-  
-  const resultsBox = document.createElement("div");
-  resultsBox.id = "aug-results";
-
-  const renderList = (filterStr = "") => {
-    resultsBox.innerHTML = "";
-    const filterLower = filterStr.toLowerCase();
-    
-    // If searching, search the entire tier list for this game mode.
-    // If not searching, just show the recommended augments.
-    let augList = [];
-    if (filterLower.length > 0) {
-      const allAugs = (mode === "arena" ? mayhemData.arena : mayhemData.aram) || [];
-      augList = allAugs.filter(a => a.name.toLowerCase().includes(filterLower)).slice(0, 5);
-    } else {
-      augList = augs;
-    }
-
-    // Keine Treffer → ruhiger Hinweis statt leerer Fläche unter dem Suchfeld.
-    if (!augList.length) {
-      const empty = document.createElement("div");
-      empty.className = "mh-empty";
-      empty.textContent = I18N.t("mayhem.empty");
-      resultsBox.appendChild(empty);
-      return;
-    }
-
-    for (const a of augList) {
-      const row = document.createElement("div");
-      row.className = "maug";
-      row.style.pointerEvents = "auto";
-      row.style.cursor = "pointer";
-      const badge = document.createElement("span");
-      badge.className = `tier-badge t-${a.tier}`;
-      badge.textContent = a.tier;
-      const name = document.createElement("span");
-      name.className = "mh-name";
-      name.textContent = a.name;
-      row.append(badge, name);
-      
-      // Allow clicking to manually "take" the augment or simulate interaction
-      row.addEventListener("click", () => {
-        let taken = LolData.getMayhemTaken();
-        if (!taken.includes(a.name)) {
-          taken.push(a.name);
-          AppStorage.setItem("mayhemTaken_v1", JSON.stringify(taken));
-        }
-      });
-      
-      resultsBox.appendChild(row);
-    }
-  };
-
-  search.addEventListener("input", (e) => renderList(e.target.value));
-  // Stop propagation so typing in the overlay doesn't trigger other hotkeys if focused
-  search.addEventListener("keydown", (e) => e.stopPropagation());
-
-  box.appendChild(search);
-  box.appendChild(resultsBox);
-  renderList("");
-  
-  box.hidden = false;
-}
-
-// Toggle/weggeklickte Augmente werden im Hauptfenster geändert → live spiegeln
-AppStorage.addEventListener("change", (e) => {
-  if (e.key === "mayhemTier_v1" || e.key === "mayhemTaken_v1") renderMayhem(lastLive);
-});
-
-// Spielsprache vom Backend (LCU) — DB bei Wechsel neu laden
+// Spielsprache vom Backend (LCU) — DB bei Wechsel neu laden.
 listen("locale", (e) => LolData.setLocale(e.payload.locale));
 
 // Deckkraft aus den Einstellungen (Hauptfenster-Schieberegler).
-// Vorschau und natives Overlay verwenden bewusst dieselbe shared.js-Logik.
 function applyOpacity() {
   const pct = Number(AppStorage.getItem("overlayOpacity_v1") || 55);
   // Terminal-Plate (Konzept 2d): dunkler Grund statt Glas — der Regler
-  // steuert nur die Deckkraft. Als CSS-Variable, damit alle fünf Panels
+  // steuert nur die Deckkraft. Als CSS-Variable, damit alle vier Panels
   // gleich aussehen (früher lag hier ein Inline-Background nur auf #panel).
   const alpha = Math.min(0.96, Math.max(0.5, 0.55 + (pct / 100) * 0.4));
   document.documentElement.style.setProperty("--ov-plate", `rgba(2, 3, 5, ${alpha.toFixed(2)})`);
@@ -188,7 +64,6 @@ const PANEL_ANCHOR = {
   itemdiff: { fx: 62 / 1920, fy: 168 / 1080 },   // unter dem Scoreboard
   skills: { fx: 640 / 1920, fy: 846 / 1080 },    // über der Fähigkeitenleiste
   panel: { fx: 1054 / 1920, fy: 766 / 1080 },    // über den Item-Slots
-  mayhem: { fx: 640 / 1920, fy: 806 / 1080 },    // über der Skill-Zeile
 };
 
 function applyPanelPositions() {
@@ -421,15 +296,21 @@ function render(p) {
     return;
   }
   const owned = p.items || [];
-  const build = LolData.getBuild(p.champion);
-  const target = LolData.resolveTarget(build, owned);
+  const context = LolData.normalizeContext(p);
+  const build = LolData.getBuild(p.champion, context);
+  const candidate = LolData.resolveTarget(build, owned, context);
+  const target = candidate != null && LolData.itemAvailability(candidate, context, "target").legal ? candidate : null;
 
   if (target == null) {
     if (build.length === 0) {
-      // Kein Build importiert: Gold zeigen, damit klar ist dass Overlay lebt
+      // Ein gespeicherter Build kann durch einen unbekannten Modus oder fehlende
+      // Item-Metadaten nur unverifiziert sein — nicht verschwunden.
+      const hasSavedBuild = LolData.activeBuildSource(p.champion).list.length > 0;
+      const reason = context.mode === "UNKNOWN" ? "live.buildContextUnknown"
+        : hasSavedBuild ? "live.buildUnverified" : "live.noBuild";
       panel.hidden = false;
-      const text = `${Math.floor(p.gold)} G — ${I18N.t("live.noBuild")}`;
-      if (lastRowShape === "nobuild" && panel.firstChild) {
+      const text = `${Math.floor(p.gold)} G — ${I18N.t(reason)}`;
+      if (lastRowShape === reason && panel.firstChild) {
         panel.firstChild.textContent = text;
       } else {
         panel.innerHTML = "";
@@ -437,7 +318,7 @@ function render(p) {
         div.className = "orow";
         div.textContent = text;
         panel.appendChild(div);
-        lastRowShape = "nobuild";
+        lastRowShape = reason;
       }
     } else {
       // Build komplett gekauft
@@ -458,14 +339,14 @@ function render(p) {
   // Handoff §9: Komponenten über die geteilte Geldbeutel-Logik (shared.js) —
   // billigste-zuerst, kaufbare verbrauchen den Geldbeutel, jede Zeile zeigt
   // ihr eigenes Defizit (statt jede Komponente gegen das volle Gold).
-  const compRows = LolData.componentGoldRows(target, owned, p.gold);
+  const compRows = LolData.componentGoldRows(target, owned, p.gold, context);
   const iconMode = LolData.getOverlayItemMode() === "icon";
   const shape = `${target}|${compRows.map((r) => r.id).join(",")}|${iconMode ? 1 : 0}`;
 
   if (shape === lastRowShape && panel.children.length === compRows.length + 1) {
     // Gleiches Ziel + gleiche Komponenten wie im letzten Tick — nur Zahlen/
     // Balken der bestehenden Zeilen anfassen, kein DOM-Neubau.
-    updateRowContent(panel.children[0], LolData.netCost(target, owned), p.gold, false);
+    updateRowContent(panel.children[0], LolData.netCost(target, owned, context), p.gold, false);
     compRows.forEach((r, i) => {
       updateRowContent(panel.children[i + 1], r.owned ? 0 : r.cost, r.goldBefore, r.owned);
     });
@@ -474,7 +355,7 @@ function render(p) {
 
   panel.innerHTML = "";
   panel.appendChild(
-    row(target, LolData.items[target]?.name || `Item ${target}`, LolData.netCost(target, owned), p.gold, false, false)
+    row(target, LolData.items[target]?.name || `Item ${target}`, LolData.netCost(target, owned, context), p.gold, false, false)
   );
   for (const r of compRows) {
     panel.appendChild(
@@ -704,7 +585,7 @@ function renderSkills(p) {
   if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
   const box = document.getElementById("skills");
   const champId = p && p.inGame && LolData.champs ? LolData.champId(p.champion) : null;
-  const so = champId != null ? LolData.getSkillOrder(champId) : null;
+  const so = champId != null ? LolData.getSkillOrder(champId, LolData.normalizeContext(p)) : null;
   if (!p || !p.inGame || !LolData.getSkillsEnabled() || !p.abilities || !so || !so.order || !so.order.length) {
     box.hidden = true;
     box.innerHTML = "";
@@ -747,11 +628,11 @@ function renderSkills(p) {
   const lbl = document.createElement("div");
   lbl.className = "sk-next";
   if (maxedOut) {
-    lbl.textContent = "Alle Skills maximiert";
+    lbl.textContent = I18N.t("overlay.skillsMaxed");
   } else {
     const b = document.createElement("b");
     b.textContent = next;
-    lbl.append("Als Nächstes: ", b);
+    lbl.append(I18N.t("overlay.skillsNext"), b);
   }
   box.appendChild(lbl);
   box.hidden = false;
@@ -816,7 +697,7 @@ function renderItemValue(p) {
   box.hidden = false;
 }
 
-// Alle fünf Panels neu auswerten (Backend-Tick oder Rückkehr aus dem
+// Alle vier Panels neu auswerten (Backend-Tick oder Rückkehr aus dem
 // Hintergrund) — jede Funktion entscheidet selbst per Änderungs-Check, ob ein
 // DOM-Update überhaupt nötig ist.
 function renderAllPanels(p) {
@@ -824,11 +705,20 @@ function renderAllPanels(p) {
   renderSkills(p);
   renderItemValue(p);
   renderTimers(p);
-  renderMayhem(p);
 }
 
 listen("live", (e) => {
   lastLive = e.payload;
+  const needsEvidence = !LolData.items || ["partial", "unavailable", "stale"].includes(LolData.itemStatus?.state);
+  const nextAttempt = Math.max(
+    !LolData.version || LolData.versionStatus?.state === "stale" ? LolData._versionNextCheck || 0 : 0,
+    LolData.itemStatus?.state === "stale" ? 0 : LolData._itemNextCheck || 0,
+    LolData._itemFailedKey === `${LolData.version}:${LolData.requestedLocale()}` ? LolData._itemFailedUntil || 0 : 0,
+  );
+  if (lastLive?.inGame && needsEvidence && Date.now() >= Math.max(nextAttempt, nextItemCheck)) {
+    nextItemCheck = Date.now() + LolData.REVALIDATE_BACKOFF_MS;
+    LolData.load(() => render(lastLive));
+  }
   // Fenster gerade nicht sichtbar (z. B. minimiert) → kein Render-Aufwand;
   // der nächste Tick nach dem Sichtbarwerden (oder visibilitychange unten)
   // holt den aktuellen Stand nach.
@@ -863,30 +753,29 @@ AppStorage.addEventListener("change", (e) => {
 // und Revision prüft AugmentSelection; ein veralteter Snapshot blendet aus.
 const augmentBadges = document.getElementById("augment-badges");
 const augmentSelection = window.AugmentSelection.create();
-let overlayOrigin = { x: 0, y: 0, scale: window.devicePixelRatio || 1 };
+let overlayOrigin = null;
+let originSequence = 0;
 let lastBadgeSig = null;
-
 async function refreshOverlayOrigin() {
+  const seq = ++originSequence;
   const win = window.__TAURI__.window?.getCurrentWindow?.();
   try {
-    const [position, scale] = await Promise.all([win?.outerPosition?.(), win?.scaleFactor?.()]);
-    overlayOrigin = {
-      x: Number(position?.x) || 0,
-      y: Number(position?.y) || 0,
-      scale: Number(scale) || window.devicePixelRatio || 1,
-    };
+    // Client-Ursprung statt Fensterrahmen; CSS-Pixel folgen der Webview-DPI,
+    // niemals dem Zoom des Hauptfensters oder einer HUD-Schriftgröße.
+    const [position, scale] = await Promise.all([win?.innerPosition?.(), win?.scaleFactor?.()]);
+    if (seq !== originSequence) return;
+    const cssScale = window.devicePixelRatio || scale;
+    overlayOrigin = position && Number.isFinite(position.x) && Number.isFinite(position.y) && Number.isFinite(cssScale) && cssScale > 0
+      ? { x: position.x, y: position.y, scale: cssScale } : null;
   } catch {
-    overlayOrigin = { x: 0, y: 0, scale: window.devicePixelRatio || 1 };
+    if (seq !== originSequence) return;
+    overlayOrigin = null;
   }
-  lastBadgeSig = null;
   renderAugmentBadges();
 }
 
 function augmentBadge(snapshot, choice) {
-  const rect = choice.cardRectPx;
-  const client = snapshot.geometry.gameClientRectPx;
-  const left = (client.x + rect.x + rect.width / 2 - overlayOrigin.x) / overlayOrigin.scale;
-  const top = (client.y + rect.y - overlayOrigin.y) / overlayOrigin.scale;
+  const { left, top } = window.AugmentSelection.cardAnchor(snapshot, choice, overlayOrigin);
   const label = augmentSelection.rating(choice);
   const rated = label !== "–";
   const badge = document.createElement("div");
@@ -894,17 +783,12 @@ function augmentBadge(snapshot, choice) {
   badge.dataset.slot = String(choice.slot);
   badge.style.left = `${left}px`;
   badge.style.top = `${top}px`;
-  // Wie bei Blitz steht der Champion über dem Tier, wenn die Bewertung von
-  // seiner Tierseite kommt; sonst ehrlich als allgemeines Modus-Tier.
-  const scope = document.createElement("span");
-  scope.className = "aug-badge-scope";
-  scope.textContent = rated && choice.rating?.scope === "champion"
-    ? snapshot.championName || ""
-    : I18N.t("overlay.augments.general");
-  if (rated) badge.appendChild(scope);
+  // Herkunft/Region/Frische stehen im Live-Fenster, nicht auf durchklickbaren
+  // Karten. Basisbewertung bleibt sichtbar von situativer Empfehlung getrennt.
   const row = document.createElement("span");
   row.className = "aug-badge-tier";
-  row.appendChild(document.createTextNode(I18N.t("overlay.augments.tier")));
+  row.appendChild(document.createTextNode(I18N.t(choice.rating?.scope === "mode" && rated
+    ? "overlay.augments.modeTierShort" : "overlay.augments.baseTierShort")));
   const tier = document.createElement("span");
   tier.className = rated ? `tier-badge t-${label}` : "tier-badge";
   tier.textContent = label;
@@ -915,15 +799,13 @@ function augmentBadge(snapshot, choice) {
 
 function renderAugmentBadges() {
   const snapshot = augmentSelection.get();
-  if (!LolData.getMayhemEnabled() || !augmentSelection.isVisible() || !snapshot?.geometry) {
+  if (document.hidden || moving || !overlayOrigin || !LolData.getMayhemEnabled() || !augmentSelection.isVisible() || !snapshot?.geometry) {
     if (!augmentBadges.hidden) augmentBadges.hidden = true;
     augmentBadges.replaceChildren();
     lastBadgeSig = null;
     return;
   }
-  // show_overlay verschiebt das Fenster auf den League-Monitor, ohne dass ein
-  // resize feuert: beim Einblenden den Ursprung frisch lesen.
-  if (augmentBadges.hidden) refreshOverlayOrigin();
+
   // Das Backend meldet mit 4 Hz; derselbe Stand wird nicht neu gebaut.
   const sig = JSON.stringify([
     overlayOrigin,
@@ -934,10 +816,34 @@ function renderAugmentBadges() {
     lastBadgeSig = sig;
     augmentBadges.replaceChildren(...snapshot.choices.map((choice) => augmentBadge(snapshot, choice)));
   }
+  augmentBadges.dataset.session = snapshot.matchSessionId;
+  augmentBadges.dataset.offer = `${snapshot.offerId}:${snapshot.offerRevision}`;
+  augmentBadges.dataset.clientRect = JSON.stringify(snapshot.geometry.gameClientRectPx);
   augmentBadges.hidden = false;
 }
 
-augmentSelection.onChange(renderAugmentBadges);
+function onI18nApply() {
+  lastBadgeSig = null;
+  renderAugmentBadges();
+}
+
+augmentSelection.onChange(() => {
+  // Bei abgelaufener Evidenz sofort verbergen. Frische, unveränderte Karten
+  // bleiben beim asynchronen Positions-/DPI-Refresh sichtbar statt 4 Hz zu blinken.
+  const snapshot = augmentSelection.get();
+  const previousSession = augmentBadges.dataset.session;
+  const previousGeometry = augmentBadges.dataset.clientRect;
+  const currentGeometry = JSON.stringify(snapshot?.geometry?.gameClientRectPx ?? null);
+  const previousOffer = augmentBadges.dataset.offer;
+  if (!augmentSelection.isVisible() || (previousSession && previousSession !== snapshot?.matchSessionId)
+      || (previousGeometry && previousGeometry !== currentGeometry)
+      || (previousOffer && previousOffer !== `${snapshot?.offerId}:${snapshot?.offerRevision}`)) {
+    augmentBadges.hidden = true;
+    augmentBadges.replaceChildren();
+    lastBadgeSig = null;
+  }
+  refreshOverlayOrigin();
+});
 augmentSelection.connect(
   (callback) => listen("augment-selection", callback),
   () => invoke("get_augment_selection_snapshot")
@@ -946,6 +852,9 @@ AppStorage.addEventListener("change", (e) => {
   if (e.key === "mayhemTier_v1") renderAugmentBadges();
 });
 window.addEventListener("resize", refreshOverlayOrigin);
+document.addEventListener("visibilitychange", refreshOverlayOrigin);
+listen("move-mode", refreshOverlayOrigin);
+window.addEventListener("pagehide", () => { originSequence++; augmentSelection.dispose(); });
 refreshOverlayOrigin();
 
 // Startzustand herstellen: Panels an ihre (gespeicherte oder Default-)Position

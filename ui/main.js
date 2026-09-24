@@ -145,15 +145,10 @@ function liveChampId() {
 function applyBannerSecondLine(champId) {
   const phase = $("phase");
   let line = "";
-  const role = (recPos && SR_ROLES.has(recPos)) ? recPos
-    : (lastLive?.position && SR_ROLES.has(lastLive.position)) ? lastLive.position
-    : "";
+  const role = activeMatchContext?.mode === "RIFT" ? activeMatchContext.role || lastLiveRec?.position || "" : "";
   if (lastLive?.inGame) {
-    const map = lastLive.gameMode === "ARAM"
-      ? "Howling Abyss"
-      : lastLive.gameMode === "CHERRY"
-        ? "Rings of Wrath"
-        : "Summoner's Rift";
+    const mode = activeMatchContext?.mode || LolData.normalizeContext(lastLive).mode;
+    const map = I18N.t(({RIFT:"map.rift",ARAM:"map.aram",MAYHEM:"map.aram",ARENA:"map.arena"})[mode] || "queue.unknown");
     line = map + " · " + fmtTime(lastLive.gameTime || 0);
   } else if (role) {
     const roleKey = { TOP: "pos.top", JUNGLE: "pos.jungle", MID: "pos.mid", ADC: "pos.adc", SUPPORT: "pos.sup" }[role];
@@ -192,6 +187,10 @@ function resolveBannerChampion() {
   if (lastLive?.inGame && lastLive?.champion) {
     const id = liveChampId();
     if (id != null) return { id, name: LolData.champs?.[id]?.name || lastLive.champion };
+  }
+  if (activeMatchContext) {
+    const id = activeMatchContext.championId;
+    return id ? { id, name: LolData.champs?.[id]?.name || lastDraftSnapshot?.name || "" } : null;
   }
   if (bannerChamp) return bannerChamp;
   const last = getLastChamp();
@@ -272,15 +271,16 @@ function updateBanner(championId, name) {
   if (championId) bannerChamp = { id: championId, name };
   refreshBannerChampion();
 }
-// Globale Patch-Anzeige (Header-Pill) — einmal pro App, aus LolData.version
-// (Data-Dragon-Patch). Ohne Version bleibt die Pill versteckt.
+// Der Header zeigt den tatsächlich geladenen Patch statt der neuesten
+// Manifest-Version; Data-Dragon behält intern die dreiteilige Assetversion.
 function refreshPatchPill() {
   const pill = $("patch-pill");
   if (!pill) return;
-  if (LolData.version) {
-    // Die Titelleiste zeigt nur Major.Minor wie das Design-Mockup (z. B. 14.24);
-    // „Patch“ bleibt für inhaltliche Meta-Zeilen reserviert.
-    pill.textContent = String(LolData.version).split(".").slice(0, 2).join(".");
+  const version = LolData.itemVersion || LolData.metaVersion || LolData.version;
+  const patch = /^\d+\.\d+/.exec(version || "")?.[0];
+  if (patch) {
+    pill.textContent = I18N.t("version.patch").replace("{version}", patch);
+    pill.title = I18N.t("version.patchHint");
     pill.hidden = false;
   } else {
     pill.hidden = true;
@@ -336,25 +336,34 @@ listen("locale", (e) => {
       renderManager();
       refreshPatchPill();
     },
-    (err) => log(`Item-DB fehlgeschlagen: ${err}. Retry in 15s.`)
+    (err) => log(`Item-DB fehlgeschlagen: ${err}. Erneuter Versuch nach der begrenzten Rückwartezeit.`)
   );
 });
 
 listen("gameflow", (e) => {
+  const previousPhase = lastPhase;
   lastPhase = String(e.payload.phase ?? "");
+  if (lastPhase === "ChampSelect" && previousPhase !== "ChampSelect") {
+    lastAugmentPicks = null; lastObservedGameId = null; liveAugmentSeq++;
+    setDashboardCardRuntimeVisible("live-mayhem", false);
+  }
   window.LoLPet?.setMatchActive(["GameStart", "InProgress", "Reconnect"].includes(lastPhase));
   log(`gameflow: ${lastPhase}`);
   refreshBannerChampion();
   // Draft-Board ist phasengebunden: nur in ChampSelect sichtbar.
   if (lastPhase !== "ChampSelect") clearDraftBoard();
+  if (!["ChampSelect", "GameStart", "InProgress", "Reconnect"].includes(lastPhase)) {
+    activeMatchContext = null; liveRecSeq++; liveRecKey = "";
+    clearLiveRecommendations();
+    liveAugmentSeq++;
+  }
   syncDraftBoardVisibility();
 });
 
 // LCU-assignedPosition ("top", "utility", …) → kanonische Lane
 function mapAssignedPos(p) {
-  return (
-    { top: "TOP", jungle: "JUNGLE", middle: "MID", bottom: "ADC", utility: "SUPPORT" }[p] || null
-  );
+  const role = LolData.normalizeRole(p);
+  return ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"].includes(role) ? role : null;
 }
 
 listen("champ-select", (e) => {
@@ -364,6 +373,14 @@ listen("champ-select", (e) => {
   if (Number.isFinite(p.seq)) {
     if (p.seq <= draftSeq) return;
     draftSeq = p.seq;
+  }
+  if (p.active === false) {
+    activeMatchContext = null;
+    liveRecKey = ""; liveRecSeq++;
+    clearLiveRecommendations();
+    lastAugmentPicks = null; lastObservedGameId = null; liveAugmentSeq++;
+  } else {
+    updateMatchContext(p);
   }
   renderDraftBoard(p);
   // Teure Analysen (Empfehlung, Intel, Scout, Advisor) nur, wenn sich ihre
@@ -378,25 +395,9 @@ listen("champ-select", (e) => {
   draftAnalysisKey = analysisKey;
   if (p.championId) {
     updateBanner(p.championId, p.name);
-    $("rec-champ").value = p.name;
     LolData.setCurrentChamp({ id: p.championId, name: p.name });
-    saveLastChamp(p.championId, p.name); // Live-Pick zählt als „zuletzt gewählt"
-    refreshQuickPick();
-    enableChampScope(p.championId, p.name);
-    uiScope = { type: "champ", id: p.championId, name: p.name };
+    updateMatchContext(p);
     log(`champ-select: ${p.name} (${p.championId})`);
-    renderManager();
-    // Die LCU meldet Mayhem als ARAM-Lobby. Der explizite UI-Modus entscheidet
-    // deshalb, ob dieselbe Queue ARAM- oder Mayhem-Itemdaten abfragt.
-    if (p.mode === "ARAM") {
-      setRecPos(currentMode() === "mayhem" ? "MAYHEM" : "ARAM", false);
-    } else if (p.mode === "ARENA") {
-      setRecPos("ARENA", false);
-    } else {
-      const assigned = mapAssignedPos(p.position);
-      if (assigned && recPos === "AUTO") setRecPos(assigned, false);
-    }
-    loadRecommendations(p.championId);
     switchTab("live"); // Live-Tab ist die In-Game-Hauptansicht (Spec #4)
   }
   lastEnemies = (p.enemies || []).filter((x) => x.championId);
@@ -613,9 +614,9 @@ function renderDraftPickCard(me, actions) {
   $("draft-pick-sub").textContent = [champ?.name || `#${id}`, roleKey ? I18N.t(roleKey) : "", I18N.t(`draft.state.${state}`)]
     .filter(Boolean).join(" · ");
   const wr = $("draft-pick-wr");
-  const activeRole = recPos === "AUTO" ? (lastRec?.position || lastSyn?.position) : recPos;
+  const activeRole = activeMatchContext?.mode === "RIFT" ? activeMatchContext.role || lastLiveRec?.position : null;
   const opponents = LolData.laneOpponents(LolData.normalizeRole(activeRole), lastEnemyPositions);
-  const rates = recChampId === id ? LolData.matchupWinRates(lastSyn, activeRole) : {};
+  const rates = activeMatchContext?.championId === id ? LolData.matchupWinRates(lastLiveSyn, activeRole) : {};
   const opp = opponents.find((o) => Number.isFinite(rates[o.championId]?.winRate));
   if (opp) {
     $("draft-pick-wr-value").textContent = pct(rates[opp.championId].winRate);
@@ -688,9 +689,10 @@ function syncDraftBoardVisibility() {
 function draftBoardTag() {
   const roleKey = {
     TOP: "pos.top", JUNGLE: "pos.jungle", MID: "pos.mid", ADC: "pos.adc", SUPPORT: "pos.sup",
-  }[LolData.normalizeRole(recPos)];
-  const rankOption = RANK_OPTIONS.find((option) => option.value === recTier());
-  return [roleKey ? I18N.t(roleKey) : "", rankOption ? rankOption.label() : recTier()]
+  }[activeMatchContext?.mode === "RIFT" ? activeMatchContext.role || lastLiveRec?.position : null];
+  const tier = lastLiveSyn?.context?.tier || activeMatchContext?.tier || recTier();
+  const rankOption = RANK_OPTIONS.find((option) => option.value === tier);
+  return [roleKey ? I18N.t(roleKey) : "", rankOption ? rankOption.label() : tier]
     .filter(Boolean).join(" · ");
 }
 
@@ -755,12 +757,10 @@ function renderDraftMatchups() {
 
   // Champion-Meta (Data Dragon) ist beim Champ Select normalerweise längst da;
   // falls nicht, trägt der Event-Name die Zeile (Icon bleibt leer, nie kaputt).
-  const me = recChampId
-    ? (LolData.champById(recChampId) || { name: bannerChamp?.name || `#${recChampId}` })
-    : null;
-  // Gleiche Rollen-Auflösung wie scopedMatchupData (AUTO → erkannte Lane).
-  const activeRole = recPos === "AUTO" ? (lastRec?.position || lastSyn?.position) : recPos;
-  const wr = me ? LolData.matchupWinRates(lastSyn, activeRole) : {};
+  const ownId = activeMatchContext?.championId;
+  const me = ownId ? (LolData.champById(ownId) || { name: bannerChamp?.name || `#${ownId}` }) : null;
+  const activeRole = activeMatchContext?.mode === "RIFT" ? activeMatchContext.role || lastLiveRec?.position : null;
+  const wr = me ? LolData.matchupWinRates(lastLiveSyn, activeRole) : {};
   const intelById = {};
   for (const m of lastDraftIntel?.matchups || []) intelById[Number(m.championId)] = m;
 
@@ -769,7 +769,7 @@ function renderDraftMatchups() {
   const myRole = LolData.normalizeRole(activeRole);
   const opponents = me ? LolData.laneOpponents(myRole, lastEnemyPositions) : [];
   if (me && opponents.length) {
-    lane.appendChild(draftChampSide(Number(recChampId), me.name, myRole));
+    lane.appendChild(draftChampSide(ownId, me.name, myRole));
     lane.appendChild(el("span", "draft-lane-vs", I18N.t("banner.vs") || "vs"));
     for (const opp of opponents) {
       const champ = LolData.champById(opp.championId);
@@ -937,33 +937,30 @@ function profileRecap(matches) {
   const sec = profileSection(I18N.t("profile.recap").replace("{n}", matches.length));
   const box = el("div", "profile-recap");
 
-  let wins = 0, k = 0, d = 0, a = 0;
-  // CS/min über die Summen, nicht als Mittel der Einzelwerte: ein
-  // 12-Minuten-Remake soll den Schnitt nicht so stark ziehen wie ein
-  // 40-Minuten-Spiel. Partien ohne Dauer bleiben ganz außen vor.
+  let wins = 0, results = 0, kdaGames = 0, k = 0, d = 0, a = 0;
+  // Jede Kennzahl verwendet ausschließlich vollständige, passende Beobachtungen.
   let cs = 0, durSec = 0;
   const byChamp = new Map(); // championId → { games, wins }
   for (const m of matches) {
-    if (m.win) wins++;
-    k += m.kills ?? 0;
-    d += m.deaths ?? 0;
-    a += m.assists ?? 0;
-    if (m.durationSec > 0) {
-      cs += m.cs ?? 0;
+    if (typeof m.win === "boolean") { results++; if (m.win) wins++; }
+    if (profileKda(m) != null) { kdaGames++; k += m.kills; d += m.deaths; a += m.assists; }
+    if (profileDurationMinutes(m.durationSec) != null && profileNumber(m.cs) != null && LolData.normalizeContext(m).mode !== "ARENA") {
+      cs += m.cs;
       durSec += m.durationSec;
     }
-    const c = byChamp.get(m.championId) || { games: 0, wins: 0 };
+    const c = byChamp.get(m.championId) || { games: 0, wins: 0, results: 0 };
     c.games++;
-    if (m.win) c.wins++;
+    if (typeof m.win === "boolean") { c.results++; if (m.win) c.wins++; }
     byChamp.set(m.championId, c);
   }
-  const losses = matches.length - wins;
-  const wr = Math.round((wins / matches.length) * 100);
-  const ratio = ((k + a) / Math.max(1, d)).toFixed(2);
+  const losses = results - wins;
+  const wr = results ? Math.round((wins / results) * 100) : null;
+  const ratio = kdaGames ? ((k + a) / Math.max(1, d)).toFixed(2) : "–";
 
   // Bilanz: Winrate groß, S/N-Zeile darunter (Farben wie in der Rang-Karte)
   const wl = el("div", "recap-wl");
-  wl.appendChild(el("div", "recap-wr", `${wr}% ${I18N.t("profile.winrate")}`));
+  wl.appendChild(el("div", "recap-wr", `${wr == null ? "–" : wr + "%"} ${I18N.t("profile.winrate")}`));
+  wl.appendChild(el("div", "profile-side-meta", replaceTokens(I18N.t("profile.stats.sample"), { n: results, total: matches.length })));
   const rec = el("div", "recap-record");
   rec.append(
     el("span", "rank-w", `${wins}${I18N.t("profile.wins")}`),
@@ -976,6 +973,7 @@ function profileRecap(matches) {
   const kdaCol = el("div", "recap-kda");
   kdaCol.appendChild(el("div", "recap-kda-ratio", ratio));
   kdaCol.appendChild(el("div", "recap-kda-label", I18N.t("profile.avgKda")));
+  kdaCol.appendChild(el("div", "profile-side-meta", replaceTokens(I18N.t("profile.stats.sample"), { n: kdaGames, total: matches.length })));
   box.appendChild(kdaCol);
 
   // Ø CS/min — nur wenn mindestens eine Partie eine Dauer mitbringt; sonst
@@ -1001,7 +999,7 @@ function profileRecap(matches) {
     const info = el("div", "recap-champ-info");
     info.append(
       el("span", "recap-champ-games", I18N.t("profile.games").replace("{n}", c.games)),
-      el("span", "recap-champ-wr", `${Math.round((c.wins / c.games) * 100)}%`)
+      el("span", "recap-champ-wr", c.results ? `${Math.round((c.wins / c.results) * 100)}%` : "–")
     );
     chip.appendChild(info);
     chip.addEventListener("click", () => {
@@ -1020,11 +1018,11 @@ function profileRecap(matches) {
   const topChamp = topEntry ? LolData.champs?.[topEntry[0]] : null;
   const summaryText = replaceTokens(I18N.t(topChamp ? "profile.recapSummary" : "profile.recapSummaryNoChamp"), {
     n: matches.length,
-    wr,
+    wr: wr ?? "–",
     kda: ratio,
     champ: topChamp?.name || "",
     games: topEntry ? topEntry[1].games : 0,
-    cwr: topEntry ? Math.round((topEntry[1].wins / topEntry[1].games) * 100) : 0,
+    cwr: topEntry?.[1].results ? Math.round((topEntry[1].wins / topEntry[1].results) * 100) : "–",
   });
   sec.appendChild(el("p", "recap-summary", summaryText));
   sec.appendChild(box);
@@ -1044,7 +1042,7 @@ function renderProfile(d, isForeign = false, isCached = false) {
   displayedProfileCached = isCached;
   const renderSeq = ++profileRenderSeq;
   updateProfileChip(d);
-  body.appendChild(profileFavorites());
+  const favorites = profileFavorites();
   if (isCached) showCachedProfileNotice(d);
 
   // Fremdes Profil: Zurück-Zeile zum eigenen Profil ganz oben.
@@ -1106,7 +1104,7 @@ function renderProfile(d, isForeign = false, isCached = false) {
   hero.appendChild(heroContent);
   body.appendChild(hero);
   const seasonContent = el("div", "profile-season-content");
-  heroContent.insertBefore(seasonContent, head);
+  heroContent.appendChild(seasonContent);
   // Alle Saison-Endstände (LCU aktuell/Vorjahr + lokale Historie + Archiv).
   // Gecachte Stände zeigen sofort; die Antwort ersetzt sie nur, wenn sie
   // echte Saisonzeilen trägt — sonst bleibt der letzte bekannte Stand stehen.
@@ -1135,6 +1133,7 @@ function renderProfile(d, isForeign = false, isCached = false) {
   // Live-Matchliste der LCU. Sidebar-Aggregate gibt es hier bewusst nicht:
   // die lokale SQLite enthält nur die EIGENE Historie.
   if (isForeign) {
+    body.appendChild(favorites);
     const ranks = el("div", "profile-ranks");
     ranks.append(
       rankCard(I18N.t("profile.solo"), d.ranked?.solo),
@@ -1148,7 +1147,7 @@ function renderProfile(d, isForeign = false, isCached = false) {
       sec.appendChild(row);
       body.appendChild(sec);
     }
-    if (d.matches?.length) body.appendChild(matchesSection(d.matches.slice(0, 50)));
+    if (d.matches?.length) body.appendChild(matchesSection(d.matches.slice(0, 100)));
     return;
   }
 
@@ -1164,7 +1163,7 @@ function renderProfile(d, isForeign = false, isCached = false) {
 
   const subtabHost = el("div");
   const viewHost = el("div", "profile-subview");
-  body.append(subtabHost, viewHost);
+  body.append(subtabHost, favorites, viewHost);
 
   // Overview v2 (OpenDesign f87cb27d, Contract E/F/G): links Rang-Karten mit
   // LP-Verlauf + Meistgespielt + Mitspieler, rechts die Historie (Queue-
@@ -1177,12 +1176,9 @@ function renderProfile(d, isForeign = false, isCached = false) {
     const sidebar = el("div", "profile-sidebar");
     const main = el("div", "profile-main");
 
-    // Fenster-Meta der Karten: die echte Aggregationsbasis (Contract V11) —
-    // Karten rechnen über die letzten 50 lokal gespiegelten Spiele.
-    const windowLabel = I18N.t("profile.games").replace(
-      "{n}",
-      String(Math.min(50, (d.matches || []).length))
-    );
+    // Client-Fenster und lokale Historie bleiben als getrennte Quellen sichtbar;
+    // die Beschriftung nennt jeweils die tatsächliche Grundgesamtheit.
+    const windowLabel = I18N.t(isCached ? "profile.window.cachedClient" : "profile.window.client").replace("{n}", String(Math.min(100, (d.matches || []).length)));
 
     const ranks = el("div", "profile-ranks");
     ranks.append(
@@ -1191,11 +1187,14 @@ function renderProfile(d, isForeign = false, isCached = false) {
     );
     sidebar.appendChild(ranks);
 
-    sidebar.appendChild(mostPlayedCard(d.matches || [], windowLabel));
+    sidebar.appendChild(mostPlayedCard((d.matches || []).slice(0, 100), windowLabel));
     if (!statsLoaded) {
       sidebar.appendChild(stateCard("loading", "profile.side.playedWith", "profile.side.statsLoading"));
     } else {
-      sidebar.appendChild(teammatesCard(statsData?.recentlyPlayedWith, windowLabel));
+      const teammateWindow = Number(statsData?.teammateWindow?.games);
+      const teammateLabel = Number.isInteger(teammateWindow) && teammateWindow >= 0
+        ? I18N.t("profile.window.local").replace("{n}", String(teammateWindow)) : "";
+      sidebar.appendChild(teammatesCard(statsData?.recentlyPlayedWith, teammateLabel));
     }
 
     const host = el("div", "profile-history");
@@ -1210,6 +1209,7 @@ function renderProfile(d, isForeign = false, isCached = false) {
   const renderSubview = () => {
     viewHost.textContent = "";
     if (activeSubtab === "pool") {
+      viewHost.appendChild(el("p", "settings-hint", I18N.t("profile.window.pool")));
       viewHost.appendChild(
         statsLoaded
           ? championPoolView(statsData)
@@ -1236,10 +1236,10 @@ function renderProfile(d, isForeign = false, isCached = false) {
   (async () => {
     const puuid = validPuuid(d.puuid);
     try {
-      // limit 50 = das Produkt-Fenster (Contract V11): die Karten-Meta nennt
-      // „50 Spiele" — dann müssen die Aggregate auch über 50 laufen.
+      // Bis zu 100 Spiele; die Karten-Meta nennt die tatsächlich verfügbare
+      // Grundgesamtheit statt die angeforderte Fenstergröße.
       const [stats, solo, flex] = await Promise.all([
-        invoke("get_profile_stats", { puuid: puuid ?? null, limit: 50 }),
+        invoke("get_profile_stats", { puuid: puuid ?? null, limit: 100 }),
         puuid ? invoke("get_rank_history", { puuid, queue: "solo", limit: 200 }) : Promise.resolve([]),
         puuid ? invoke("get_rank_history", { puuid, queue: "flex", limit: 200 }) : Promise.resolve([]),
       ]);
@@ -1466,7 +1466,7 @@ async function fillHistory(body, liveMatches) {
     ? stored
     : liveMatches.filter(
         (m) => historyState.queueId == null || m.queueId === historyState.queueId
-      ).slice(0, 50);
+      ).slice(0, 100);
 
   body.innerHTML = "";
   if (!matches.length) {
@@ -1502,6 +1502,110 @@ let lastEnemies = []; // [{championId, name}] aus dem Champ Select (für Matchup
 let lastEnemyPositions = []; // [{championId, name, position}] — theirTeam.assignedPosition (R1)
 let lastRec = null; // zuletzt geladene Empfehlung (für Re-Render des Live-Panels)
 let lastRecChampObj = null; // zugehöriger Champion ({slug,name})
+// Browsen verändert weder die laufende Partie noch deren Antwortgeneration.
+let activeMatchContext = null, liveRecKey = "", liveRecSeq = 0;
+let lastLiveRec = null, lastLiveRecChamp = null, lastLiveSyn = null;
+function browseDataContext(championId = recChampId) {
+  const mode = currentMode().toUpperCase();
+  return { championId: Number(championId) || null, mode, modeVariant: null,
+    role: mode === "RIFT" && recPos !== "AUTO" ? LolData.normalizeRole(recPos) : null,
+    position: mode === "RIFT" ? recPos : mode,
+    region: recRegion(), tier: recTier(), assetVersion: LolData.itemVersion || LolData.version };
+}
+function dataContextKey(context, withAssets = true) {
+  return JSON.stringify([context?.championId, context?.mode, context?.modeVariant ?? null,
+    context?.role ?? null, context?.position ?? null, context?.region, context?.tier, withAssets ? context?.assetVersion : null,
+    context?.sessionKey ?? null, context?.gameId ?? null, context?.generation ?? null]);
+}
+function recommendationMode(rec) {
+  const value = String(rec?.context?.mode || rec?.context?.queue || rec?.queue || rec?.position || "").toUpperCase();
+  return value === "SR" || ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT", "AUTO"].includes(value) ? "RIFT" : value;
+}
+function compatibleRecommendation(rec, context) {
+  const result = { ...rec, sections: { ...(rec.sections || {}) } };
+  const itemContext = { ...context, assetVersion: LolData.itemVersion || LolData.version };
+  for (const section of ["core", "starter", "boots", "prism"]) {
+    result[section] = (rec[section] || []).filter(row => Array.isArray(row.ids) && row.ids.length
+      && row.ids.every(id => LolData.itemAvailability(id, itemContext, "recommendation").legal))
+      .map(row => context.mode === "ARENA" ? { ...row, winRate: null } : row);
+    if (rec[section]?.length && !result[section].length) result.sections[section] = { status: "unavailable", reason: "item-context-unverified" };
+  }
+  result.late = (rec.late || []).filter(id => LolData.itemAvailability(id, itemContext, "recommendation").legal);
+  result.itemRecommendations = (rec.itemRecommendations || []).filter(row => LolData.itemAvailability(row.id, itemContext, "recommendation").legal);
+  return result;
+}
+function recommendationMatches(rec, context) {
+  if (!rec || !context || context.mode === "UNKNOWN") return false;
+  const id = Number(rec.championId ?? rec.context?.championId);
+  return id === context.championId && recommendationMode(rec) === context.mode
+    && (context.modeVariant ?? null) === (rec.context?.modeVariant ?? null)
+    && (context.mode !== "RIFT" || !context.role || LolData.normalizeRole(rec.position) === context.role);
+}
+function clearLiveRecommendations() {
+  lastLiveRec = null; lastLiveRecChamp = null; lastLiveSyn = null;
+  planSkillOrder = null; planSkillSeq = -1; planAdv = null; planAdvSeq = -1; hideLevelPlan();
+  for (const id of ["live-runes-card", "live-spells-card", "live-skills-card", "live-power-card", "live-matchups"]) setDashboardCardRuntimeVisible(id, false);
+  $("live-variants").hidden = true; $("live-augments").hidden = true;
+  $("live-rec-meta").textContent = "";
+}
+async function loadLiveRecommendations(context) {
+  const key = dataContextKey(context);
+  if (key === liveRecKey) return;
+  liveRecKey = key;
+  const seq = ++liveRecSeq;
+  clearLiveRecommendations();
+  if (!context?.championId || context.mode === "UNKNOWN") return;
+  try {
+    await LolData.loadMeta();
+    if (seq !== liveRecSeq) return;
+    const champ = LolData.champs?.[context.championId];
+    if (!champ) return;
+    const rec = await invoke("fetch_recommendations", { slug: champ.slug, championId: context.championId,
+      position: context.mode === "RIFT" ? context.role || "AUTO" : context.mode,
+      tier: context.tier, region: context.region, modeVariant: context.modeVariant });
+    if (seq !== liveRecSeq || key !== dataContextKey(activeMatchContext) || !recommendationMatches(rec, context)) return;
+    if (rec.status === "unavailable") {
+      $("live-rec-meta").textContent = I18N.t("rec.liveUnavailable");
+      return;
+    }
+    await LolData.load();
+    if (seq !== liveRecSeq || key !== dataContextKey(activeMatchContext)) return;
+    lastLiveRec = compatibleRecommendation(rec, context); lastLiveRecChamp = champ;
+    if (rec.skills?.priority?.length) {
+      planSkillOrder = fullSkillOrder(rec.skills.order, rec.skills.priority);
+      planSkillSeq = seq;
+      LolData.setSkillOrder(context.championId, { order: planSkillOrder, priority: rec.skills.priority, context });
+      maybeRenderLevelPlan(seq);
+    }
+    renderLivePanel(rec, champ);
+    if (context.mode === "RIFT") {
+      invoke("fetch_synergies", { slug: champ.slug, position: rec.position || context.role || "AUTO", tier: context.tier, region: context.region })
+        .then(syn => {
+          if (seq !== liveRecSeq || key !== dataContextKey(activeMatchContext)) return;
+          lastLiveSyn = syn;
+          renderLiveMatchups(); renderDraftMatchups();
+        }).catch(error => { if (seq === liveRecSeq) log("Live matchups: " + error); });
+    }
+  } catch (error) {
+    if (seq !== liveRecSeq) return;
+    $("live-rec-meta").textContent = I18N.t("rec.liveUnavailable");
+    log(`Live recommendation: ${error}`);
+  }
+}
+function updateMatchContext(payload) {
+  const championId = Number(payload.championId) || LolData.champId(payload.champion) || null;
+  const context = LolData.normalizeContext({ ...payload, championId });
+  const previous = activeMatchContext;
+  activeMatchContext = { ...context, sessionKey: payload.sessionKey ?? null, gameId: payload.gameId ?? null, generation: payload.contextGeneration ?? null,
+    region: recRegion(), tier: recTier(), assetVersion: LolData.itemVersion || LolData.version };
+  if (previous && (previous.championId !== context.championId || previous.mode !== context.mode
+    || previous.sessionKey !== activeMatchContext.sessionKey || previous.generation !== activeMatchContext.generation
+    || previous.gameId !== activeMatchContext.gameId)) {
+    lastAugmentPicks = null; lastObservedGameId = null; liveAugmentSeq++;
+  }
+  loadLiveRecommendations(activeMatchContext);
+  refreshBannerChampion();
+}
 let lastSyn = null; // zuletzt geladene Synergien/Counter (für Live-Matchups)
 let liveSource = "fav"; // Live-Quelle: "rec" (Empfehlung) | "fav" (Pro-Build)
 let mayhemData = null; // vorgeladene Augment-Tiers (ARAM Mayhem / Arena)
@@ -1773,9 +1877,9 @@ function isAltGameMode() {
     || recPos === "ARENA"
     || recPos === "MAYHEM";
 }
-// Nutzerentscheid 2026-09-01 ersetzt den Build-201-Stand „ARAM hat Runen":
-// Alle Alt-Modi sind in der UI runenlos; das Backend behält ARAM-Rune-Pages,
-// damit eine spätere Rücknahme eine reine Frontend-Entscheidung bleibt.
+// Nutzerentscheid 2026-09-01: ARAM-Runen existieren im Spiel und bleiben im
+// Backend-Payload, doch die ARAM-UI nutzt diesen Platz für Build-Varianten.
+// Nur Mayhem und Arena deaktivieren Runen als Spielregel (D-08/D-56).
 function modeHidesRunes(position = recPos) {
   const mode = typeof currentMode === "function" ? currentMode() : "rift";
   return mode === "aram" || mode === "mayhem" || mode === "arena"
@@ -1870,7 +1974,7 @@ function selectChampion(id, name, { persist = true, view = "build" } = {}) {
   id = Number(id);
   $("rec-champ").value = name;
   updateBanner(id, name);
-  LolData.setCurrentChamp({ id, name });
+  if (!activeMatchContext) LolData.setCurrentChamp({ id, name });
   enableChampScope(id, name);
   uiScope = { type: "champ", id, name };
   renderManager();
@@ -2088,6 +2192,13 @@ function filterChamps(query, limit = 8) {
 function attachChampAutocomplete(input, listbox, onPick, maxHits = 8) {
   let items = []; // aktuelle Vorschläge
   let active = -1; // hervorgehobener Index
+  let blurCloseTimer = null;
+
+  function cancelBlurClose() {
+    if (blurCloseTimer == null) return;
+    clearTimeout(blurCloseTimer);
+    blurCloseTimer = null;
+  }
 
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-autocomplete", "list");
@@ -2096,6 +2207,7 @@ function attachChampAutocomplete(input, listbox, onPick, maxHits = 8) {
   listbox.setAttribute("role", "listbox");
 
   function close() {
+    cancelBlurClose();
     listbox.hidden = true;
     listbox.textContent = "";
     input.setAttribute("aria-expanded", "false");
@@ -2119,6 +2231,8 @@ function attachChampAutocomplete(input, listbox, onPick, maxHits = 8) {
   }
 
   function open(query) {
+    // Ein früherer Blur darf eine inzwischen neu geöffnete Liste nicht schließen.
+    cancelBlurClose();
     items = filterChamps(query, maxHits);
     listbox.textContent = "";
     if (!items.length) {
@@ -2153,9 +2267,13 @@ function attachChampAutocomplete(input, listbox, onPick, maxHits = 8) {
 
   input.addEventListener("input", () => open(input.value));
   input.addEventListener("focus", () => {
+    cancelBlurClose();
     if (input.value) open(input.value);
   });
-  input.addEventListener("blur", () => setTimeout(close, 120));
+  input.addEventListener("blur", () => {
+    cancelBlurClose();
+    blurCloseTimer = setTimeout(close, 120);
+  });
   input.addEventListener("keydown", (ev) => {
     if (ev.repeat) return;
     if (ev.key === "ArrowDown") {
@@ -2231,7 +2349,7 @@ function updateRecChampionHead(rec = null) {
   if (rankOption) parts.push(rankOption.label());
   else if (actualTier && mode === "rift") parts.push(actualTier);
   if (rec?.context?.region) parts.push(rec.context.region);
-  const patch = rec ? rec.patch : LolData.version;
+  const patch = rec?.patch;
   if (patch) parts.push(I18N.t("rec.metaPatch").replace("{patch}", patch));
   $("rec-champion-context").textContent = parts.join(" · ");
   head.hidden = false;
@@ -2242,12 +2360,13 @@ function updateRecActionMeta(rec) {
   const meta = $("rec-action-meta");
   if (!meta) return;
   if (!rec) { meta.textContent = ""; return; }
-  const parts = [];
-  const patch = rec.patch;
-  if (patch) parts.push(I18N.t("rec.metaPatch").replace("{patch}", patch));
-  if (rec.position) parts.push(rec.position);
-  if (rec.stale) parts.push(`[${I18N.t("rec.metaStale")}]`);
-  meta.textContent = parts.join(" · ");
+  const parts = [rec.patch ? I18N.t("rec.metaPatch").replace("{patch}", rec.patch) : I18N.t("rec.patchUnknown"), LolData.modeLabel(recommendationMode(rec))];
+  if (recommendationMode(rec) === "RIFT" && rec.position !== "AUTO") parts.push(rec.position);
+  if (rec.context?.region) parts.push(rec.context.region);
+  if (rec.context?.tier) parts.push(rec.context.tier);
+  if (rec.stale) parts.push(I18N.t("rec.metaStale"));
+  parts.push(I18N.t(rec.patchStatus === "stale" ? "rec.patchOutdated" : rec.patchStatus === "current" ? "rec.current" : "rec.freshnessUnknown"));
+  meta.textContent = `${I18N.t("rec.data")}: ${parts.filter(Boolean).join(" · ")}`;
   renderRecommendationProvenance(rec);
 }
 
@@ -2257,11 +2376,13 @@ function updateRecActionMeta(rec) {
 function renderRecommendationProvenance(rec, live = false) {
   if (!rec) return;
   const sourceText = (entry = {}) => [
-    entry.patch || rec.patch,
+    entry.provider || rec.provider,
+    entry.patch || rec.patch || I18N.t("rec.patchUnknown"),
     entry.region || rec.context?.region,
     entry.tier || rec.context?.tier,
     entry.queue || rec.context?.queue,
     (entry.stale || rec.stale) ? I18N.t("rec.metaStale") : "",
+    rec.patchStatus === "stale" ? I18N.t("rec.patchOutdated") : "",
   ].filter(Boolean).join(" · ");
   if (live) {
     const cards = [["live-runes-card", "runePages"], ["live-spells-card", "spells"],
@@ -2270,8 +2391,8 @@ function renderRecommendationProvenance(rec, live = false) {
       const card = $(id);
       if (!card) continue;
       let note = card.querySelector(":scope > .data-source-note");
-      if (!note) { note = el("p", "data-source-note"); card.appendChild(note); }
-      note.textContent = sourceText(rec.provenance?.[section]);
+      if (!note) { note = el("details", "data-source-note"); card.appendChild(note); }
+      note.replaceChildren(el("summary", "", I18N.t("rec.sources")), el("span", "", sourceText(rec.provenance?.[section])));
     }
     return;
   }
@@ -2281,7 +2402,7 @@ function renderRecommendationProvenance(rec, live = false) {
   const details = el("details", "data-provenance");
   const summary = el("summary", "", I18N.t("rec.sources"));
   details.appendChild(summary);
-  const labels = { runePages: "rec.runes", spells: "rec.spells", skills: "rec.skills", starter: "items.starting", boots: "items.boots", core: "rec.variants", late: "items.completed" };
+  const labels = { runePages: "rec.runes", spells: "rec.spells", skills: "rec.skills", starter: "items.starting", boots: "items.boots", core: "rec.variants", late: "items.completed", itemRecommendations: "rec.itemTiers", itemPopularity: "builds.itemPopularity" };
   const list = el("dl", "data-provenance-list");
   for (const [section, label] of Object.entries(labels)) {
     const data = rec[section];
@@ -2330,92 +2451,85 @@ function renderRecEmpty() {
 async function loadRecommendations(championId) {
   const seq = ++recSeq;
   recChampId = championId;
-  lastNoRunes = modeHidesRunes();
-  planSkillOrder = null; planSkillSeq = -1;
-  planAdv = null; planAdvSeq = -1;
-  hideLevelPlan();
+  let requested = browseDataContext(championId);
+  lastRec = null; lastRecChampObj = null;
+  lastNoRunes = modeHidesRunes(requested.position);
   matchupsHaveData = false;
-  // Live-Matchups und Draft-Board nicht mit Daten des vorigen Champs füllen:
-  // der champ-select-Handler rendert direkt nach diesem Aufruf die
-  // Gegner-Winrates aus lastSyn (renderDraftMatchups umgeht den recSeq-Guard).
   lastSyn = null;
   const recBox = $("rec-empty");
   recBox.hidden = false;
   recBox.classList.remove("rec-empty-hero");
   recBox.textContent = "";
-  // State-Card statt nackter Textzeile; data-i18n übersetzt bei Sprachwechsel
-  // selbst nach → recEmptyKey-Mechanik hier bewusst aus (null).
   recBox.appendChild(stateCard("loading", "state.loading", "rec.loading"));
   recEmptyKey = null;
   $("rec-content").hidden = true;
   try {
     await LolData.loadMeta();
+    if (seq !== recSeq) return;
+    if (dataContextKey(requested, false) !== dataContextKey(browseDataContext(), false)) return loadRecommendations(recChampId);
+    // Die Assetversion entsteht beim Kaltstart erst durch die Metadaten.
+    // Nur die Nutzerauswahl muss davor unverändert geblieben sein.
+    requested = browseDataContext(championId);
+    const key = dataContextKey(requested);
+    const current = () => seq === recSeq && key === dataContextKey(browseDataContext());
     const champ = LolData.champs[championId];
-    if (!champ) throw new Error(`Champion ${championId} unbekannt`);
-    const tier = recTier();
-    const region = recRegion();
-
-    // ProBuilds sind eine unabhängige Rift-Datenquelle. Der Abruf startet vor
-    // den Empfehlungen, damit ein Providerfehler dort diese Liste nicht blockiert.
+    if (!champ) throw new Error("unknown-champion");
     const proHost = $("rec-probuilds");
     proHost.innerHTML = "";
-    if (!isAltGameMode()) {
+    if (requested.mode === "RIFT") {
       proHost.appendChild(stateCard("loading", "state.loading", "rec.probuildsLoading"));
       invoke("fetch_probuilds", { slug: champ.slug, championId })
-        .then((pb) => {
-          if (seq === recSeq) renderProBuilds(pb);
-        })
-        .catch((e) => {
-          if (seq !== recSeq) return;
+        .then(pb => { if (current()) renderProBuilds(pb); })
+        .catch(error => {
+          if (!current()) return;
           proHost.innerHTML = "";
           const card = stateCard("error", "state.error");
-          card.appendChild(el("div", "state-card-body", `${I18N.t("builds.origin.pro")}: ${providerDiagnosticText(e)}`));
-          console.warn("Pro match data:", e);
+          card.append(el("div", "state-card-body", I18N.t("rec.failed")), providerDiagnostic(error));
+          console.warn("Pro match data:", error);
           proHost.appendChild(card);
         });
     }
-
-    const rec = await invoke("fetch_recommendations", {
-      slug: champ.slug,
-      championId,
-      position: recPos,
-      tier,
-      region,
+    let rec = await invoke("fetch_recommendations", {
+      slug: champ.slug, championId, position: requested.position,
+      tier: requested.tier, region: requested.region, modeVariant: requested.modeVariant,
     });
-    if (seq !== recSeq) return; // inzwischen neue Anfrage gestartet
+    if (seq !== recSeq) return;
+    if (!current()) return loadRecommendations(recChampId);
+    if (!recommendationMatches(rec, requested)) throw new Error("incompatible-context");
+    if (rec.status === "unavailable") {
+      lastRec = null;
+      recBox.replaceChildren(stateCard("unavailable", "rec.noCompatibleSource", null, {
+        labelKey: "state.retry", onClick: () => loadRecommendations(championId),
+      }));
+      if (rec.diagnostics?.length) recBox.appendChild(providerDiagnostic(JSON.stringify(rec.diagnostics)));
+      $("rec-content").hidden = true;
+      return;
+    }
+    await LolData.load();
+    if (seq !== recSeq) return;
+    if (!current()) return loadRecommendations(recChampId);
+    rec = compatibleRecommendation(rec, requested);
     lastRec = rec;
     lastRecChampObj = champ;
-    // Volle Skill-Reihenfolge fürs Overlay persistieren (Skill-Order-Feature).
-    if (rec.skills && rec.skills.priority?.length) {
-      const full = fullSkillOrder(rec.skills.order, rec.skills.priority);
-      LolData.setSkillOrder(championId, { order: full, priority: rec.skills.priority });
-      planSkillOrder = full;
-    } else {
-      planSkillOrder = null;
-    }
-    planSkillSeq = seq;
-    maybeRenderLevelPlan(seq); // Draft-Intel evtl. schon fertig
     renderRecommendations(rec, champ);
     renderLivePanel(rec, champ);
-    // Rift-Synergien sind positionsgebunden; Alt-Modi haben dafür keinen gültigen Endpunkt.
-    if (!isAltGameMode()) {
-      invoke("fetch_synergies", { slug: champ.slug, position: rec.position || recPos, tier, region })
-        .then((syn) => {
-          if (seq === recSeq) renderSynergies(syn);
-        })
-        .catch((e) => log(`Synergien: ${e}`));
+    if (requested.mode === "RIFT") {
+      invoke("fetch_synergies", { slug: champ.slug, position: rec.position || requested.position, tier: requested.tier, region: requested.region })
+        .then(syn => { if (current()) renderSynergies(syn); })
+        .catch(error => { if (current()) log("Synergien: " + error); });
     }
-  } catch (e) {
+  } catch (error) {
     if (seq !== recSeq) return;
-    recEmptyKey = null; // dynamischer Fehlertext — Sprachwechsel überschreibt nicht
+    if (dataContextKey(requested, false) !== dataContextKey(browseDataContext(), false)) return loadRecommendations(recChampId);
+    recEmptyKey = null;
     recBox.textContent = "";
     const card = stateCard("error", "state.error", null, {
-      labelKey: "state.retry",
-      onClick: () => loadRecommendations(championId),
+      labelKey: "state.retry", onClick: () => loadRecommendations(championId),
     });
-    card.insertBefore(el("p", "state-card-body", `${I18N.t("rec.failed")}: ${providerDiagnosticText(e)}`), card.lastChild);
+    card.insertBefore(el("p", "state-card-body", I18N.t("rec.failed")), card.lastChild);
+    card.appendChild(providerDiagnostic(error));
     recBox.appendChild(card);
-    log(`Empfehlungen: ${e}`);
+    log("Empfehlungen: " + error);
   }
 }
 
@@ -2431,7 +2545,9 @@ function itemIconRow(ids, withArrow) {
     // genau dafür gedacht — als Rückfall, nicht als Ersatz (das image-Feld
     // trägt bei einigen Items abweichende Dateinamen).
     const url = LolData.iconUrl(id) || LolData.itemIconUrl(id);
-    row.appendChild(imgEl(url, "rec-item-icon", LolData.items?.[id]?.name || `Item ${id}`));
+    const item = LolData.items?.[id];
+    row.appendChild(imgEl(url, "rec-item-icon", item?.name || `Item ${id}`));
+    if (["arena-offer", "transformation"].includes(item?.acquisition)) row.appendChild(el("span", "item-acquisition", I18N.t(item.acquisition === "arena-offer" ? "items.acquisition.offer" : "items.acquisition.transformation")));
   });
   return row;
 }
@@ -2735,7 +2851,7 @@ function renderSkillsInto(container, rec, champ, headSlot = null) {
       }
       head.appendChild(chip);
     }
-    const expl = `Max ${p[0]} zuerst` + (p[1] ? `, dann ${p[1]}` : "") + (p[2] ? `, dann ${p[2]}` : "") + ". R auf Level 6 / 11 / 16.";
+    const expl = I18N.t("rec.skillPriority").replace("{skills}", p.join(" → "));
     head.appendChild(el("div", "skill-expl", expl));
 
     // Hauptteil (U.GG-Referenz): links die Max-Prioritätskette als Ability-
@@ -2801,7 +2917,7 @@ function renderSkillsInto(container, rec, champ, headSlot = null) {
     wrap.append(prio, grid);
     container.appendChild(wrap);
   } else {
-    container.appendChild(el("div", "rec-empty", "Keine Daten."));
+    container.appendChild(stateCard("nodata", "state.nodata", "rec.sectionUnavailable"));
   }
 }
 
@@ -2840,7 +2956,7 @@ function renderItemsInto(container, rec) {
     const group=el("div","item-group");
     group.appendChild(el("div","item-group-label",I18N.t(label)));
     const options=el("div");
-    renderItemOptions(options,rows);
+    renderItemOptions(options, rows, rec);
     group.appendChild(options);
     container.appendChild(group);
   }
@@ -2876,7 +2992,24 @@ function renderRecommendations(rec, champ) {
     ...(rec.late?.length ? [{ids: rec.late}] : []),
   ]);
 
-  // Sichtbarkeit der Blöcke nach Settings-Schaltern + ARAM-Modus
+  const tiers = rec.itemRecommendations || [];
+  if (tiers.length) {
+    const host = $("rec-completed");
+    host.append(el("h3", "", I18N.t("rec.itemTiers")), el("p", "settings-hint", I18N.t("rec.itemTiersHint")));
+    for (const item of tiers) {
+      const row = el("div", "item-line");
+      row.append(itemIconRow([item.id], false), el("span", "tier-badge", item.tier || "–"));
+      host.appendChild(row);
+    }
+  }
+  for (const [id, section] of [["rec-variants-list", "core"], ["rec-starter", "starter"], ["rec-completed", "late"], ["rec-spells", "spells"], ["rec-skills", "skills"]]) {
+    const host = $(id);
+    if (!host.childElementCount || (section === "core" && !rec.core?.length) || (section === "skills" && !rec.skills)) {
+      host.replaceChildren(stateCard("nodata", "state.nodata", "rec.sectionUnavailable"));
+      host.dataset.dataState = rec.sections?.[section]?.status || "unavailable";
+    }
+  }
+  // Sichtbarkeit bleibt pro Sektion; echte Teildaten überleben fehlende Abschnitte.
   applyElementVisibility();
 
   // Aktionsleiste: Meta-Zeile (Provider · Patch · Lane) + Save nur mit Core
@@ -2967,7 +3100,7 @@ function renderLivePowerSpikes(rec) {
   }
   if (Number.isFinite(primary?.winRate) || primary?.games) {
     const parts = [];
-    if (Number.isFinite(primary?.winRate)) parts.push(pct(primary.winRate));
+    if (recommendationMode(rec) !== "ARENA" && Number.isFinite(primary?.winRate)) parts.push(pct(primary.winRate));
     if (primary?.games) parts.push(primary.games.toLocaleString(I18N.getLang()) + " " + I18N.t("stat.games"));
     meta.textContent = parts.join(" · ");
   }
@@ -3002,8 +3135,14 @@ function liveBuildLabel(liveName) {
 // Matchups). Existiert ein favorisierter Pro-Build, erscheint eine Leiste zum
 // Umschalten zwischen normaler Empfehlung und dem Pro-Build.
 function renderLivePanel(rec, champ) {
-  const fav = LolData.getFavoriteBuild(recChampId);
-  const hasPro = !!(fav && fav.build.pro);
+  if (activeMatchContext) {
+    rec = lastLiveRec; champ = lastLiveRecChamp;
+    if (!recommendationMatches(rec, activeMatchContext) || !champ) return;
+  }
+  if (!rec || !champ) return;
+  const context = activeMatchContext || browseDataContext(rec.championId ?? recChampId);
+  const fav = LolData.getFavoriteBuild(context.championId);
+  const hasPro = context.mode === "RIFT" && !!(fav && fav.build.pro);
   const bar = $("live-source");
   if (hasPro) {
     if (liveSource !== "rec" && liveSource !== "fav") liveSource = "fav";
@@ -3017,7 +3156,7 @@ function renderLivePanel(rec, champ) {
       });
       return button;
     };
-    bar.append(makeSourceButton("rec", "Empfehlung"), makeSourceButton("fav", "★ " + fav.build.name));
+    bar.append(makeSourceButton("rec", I18N.t("rec.recommendation")), makeSourceButton("fav", "★ " + fav.build.name));
   } else {
     bar.hidden = true;
     liveSource = "rec";
@@ -3031,7 +3170,7 @@ function renderLivePanel(rec, champ) {
 
   // Nutzerentscheid 2026-09-01: In Alt-Modi entfällt die Live-Runenkarte
   // vollständig; die bestehende Variantenkarte übernimmt ihren Zweck.
-  const hideRunes = modeHidesRunes(effective.position || recPos);
+  const hideRunes = context.mode !== "RIFT"; // ARAM-UI bewusst verborgen, nicht spielbedingt deaktiviert.
   if (hideRunes) {
     setDashboardCardRuntimeVisible("live-runes-card", false);
   } else {
@@ -3066,13 +3205,14 @@ function renderLivePanel(rec, champ) {
   updateGoldTarget(lastGold);
 }
 
-function renderItemOptions(host, options) {
+function renderItemOptions(host, options, rec = lastRec) {
   host.replaceChildren();
   for (const option of options) {
     if (!Array.isArray(option?.ids) || !option.ids.length) continue;
     const row = el("div", "item-line");
     row.append(itemIconRow(option.ids, false));
-    if (Number.isFinite(option.winRate) || Number.isFinite(option.pickRate) || option.games > 0) row.append(statTag(option));
+    const stats = recommendationMode(rec) === "ARENA" ? { ...option, winRate: null } : option;
+    if (Number.isFinite(stats.winRate) || Number.isFinite(stats.pickRate) || stats.games > 0) row.append(statTag(stats));
     host.appendChild(row);
   }
 }
@@ -3086,7 +3226,7 @@ function renderBuildVariantsInto(container, rec, headSlot = null) {
   const adopt = interactive ? $("rec-adopt") : null;
   if (adopt) { adopt.hidden = !cores.length; adopt.onclick = null; }
   if (!cores.length) { container.appendChild(stateCard("nodata", "state.nodata")); return; }
-  const profiles = LolData.buildProfileKeys(cores);
+  // Reale Quellkombinationen behalten neutrale Varianten-Namen.
   const keys = cores.map((core) => (core.ids || []).join(","));
   let selected = Math.max(0, keys.indexOf(container.dataset.selectedCore));
   const cards = [];
@@ -3103,9 +3243,9 @@ function renderBuildVariantsInto(container, rec, headSlot = null) {
     const card = el(interactive ? "button" : "div", "build-variant");
     if (interactive) { card.type = "button"; card.addEventListener("click", () => select(index)); }
     const head = el("span", "build-variant-head");
-    const label = profiles[index] ? I18N.t(`build.profile.${profiles[index]}`) : I18N.t("live.variantN").replace("{n}", String(index + 1));
+    const label = I18N.t("live.variantN").replace("{n}", String(index + 1));
     head.appendChild(el("span", "build-variant-name", label));
-    if (Number.isFinite(core.winRate) || core.games > 0) head.appendChild(statTag(core, {rich: true}));
+    if (Number.isFinite(core.winRate) || core.games > 0) head.appendChild(statTag(recommendationMode(rec) === "ARENA" ? { ...core, winRate: null } : core, {rich: true}));
     card.append(head, itemIconRow(core.ids || [], currentMode() !== "mayhem"));
     cards.push(card);
     container.appendChild(card);
@@ -3118,7 +3258,7 @@ function renderLiveBuildVariants(rec) {
   const list = $("live-variants-list");
   if (!sec || !list) return;
   // Gate auf den Spielmodus (nicht nur das Body-Flag) — konsistent zu hideRunes.
-  const alt = isAltGameMode();
+  const alt = ["ARAM", "MAYHEM", "ARENA"].includes(recommendationMode(rec));
   const cores = Array.isArray(rec?.core) ? rec.core.slice(0, 3) : [];
   if (!alt || cores.length < 2) {
     sec.hidden = true;
@@ -3126,17 +3266,15 @@ function renderLiveBuildVariants(rec) {
     return;
   }
   list.innerHTML = "";
-  const profiles = LolData.buildProfileKeys(cores);
+  // Reale Quellkombinationen behalten neutrale Varianten-Namen.
   cores.forEach((c, i) => {
     const card = el("div", "build-variant" + (i === 0 ? " primary" : ""));
     const head = el("div", "build-variant-head");
-    const label = profiles[i]
-      ? I18N.t(`build.profile.${profiles[i]}`)
-      : I18N.t("live.variantN").replace("{n}", String(i + 1));
+    const label = I18N.t("live.variantN").replace("{n}", String(i + 1));
     head.appendChild(el("span", "build-variant-name", label));
     // Leer-Guard wie in comboChip: ohne WR/Games hinge hier ein leerer Chip.
     const hasStats = Number.isFinite(c?.winRate) || !!c?.games;
-    if (hasStats && typeof statTag === "function") head.appendChild(statTag(c, { rich: true }));
+    if (hasStats && typeof statTag === "function") head.appendChild(statTag(recommendationMode(rec) === "ARENA" ? { ...c, winRate: null } : c, { rich: true }));
     card.appendChild(head);
     if (typeof itemIconRow === "function") {
       card.appendChild(itemIconRow(c.ids || [], currentMode() !== "mayhem"));
@@ -3168,40 +3306,38 @@ function renderLiveAugmentList(augments) {
   sec.hidden = false;
 }
 
+let liveAugmentKey = "", liveAugmentRetryAt = 0;
 function renderLiveAugments(champ) {
   const sec = $("live-augments");
-  if (!sec) return;
-  // Handoff §2 Mode-Matrix: Augments werden NUR in Arena gezeigt (Rift/ARAM/
-  // Mayhem: „–"). Spielmodus ODER Champ-Select-Position, damit der Zweig im
-  // echten Arena-Spiel nicht toter Code bleibt. Champion-spezifische
-  // ARAM-Mayhem-Augmente bleiben dem Mayhem-Hub und dem In-Game-Tracker
-  // (#live-mayhem) vorbehalten.
-  const mode = typeof currentMode === "function" ? currentMode() : "rift";
-  const arena = mode === "arena" || recPos === "ARENA";
-  if (!arena) {
-    sec.hidden = true;
-    return;
+  const context = activeMatchContext;
+  const key = dataContextKey(context);
+  if (!context || !["ARENA", "MAYHEM"].includes(context.mode)) {
+    liveAugmentSeq++; liveAugmentKey = ""; sec.hidden = true; return;
   }
-  if (mayhemData) {
-    renderLiveAugmentList(LolData.augmentsFor(mayhemData, "CHERRY", 9));
-    return;
-  }
-  const slug = (champ?.slug || champ?.name || "").toString();
-  if (!slug) {
-    sec.hidden = true;
-    return;
-  }
+  if (key === liveAugmentKey && Date.now() < liveAugmentRetryAt) return;
+  liveAugmentKey = key; liveAugmentRetryAt = Date.now() + 60_000;
   const seq = ++liveAugmentSeq;
-  invoke("fetch_mayhem_augments", { slug, championId: Number(recChampId) || 0 })
-    .then((data) => {
+  sec.hidden = true;
+  const mode = context.mode.toLowerCase();
+  const variant = context.modeVariant;
+  if (!variant) {
+    $("live-augments-list").replaceChildren(stateCard("nodata", "rec.sources", "rec.variantUnknown"));
+    sec.hidden = false;
+    return;
+  }
+  invoke("fetch_champion_augment_tiers", { championId: context.championId, mode, modeVariant: variant })
+    .then(data => {
+      if (seq !== liveAugmentSeq || key !== dataContextKey(activeMatchContext) || data?.championId !== context.championId || data.mode !== mode || data.modeVariant !== variant) return;
+      liveAugmentRetryAt = Date.now() + Math.min(3600, Number(data.ttlSeconds) || 300) * 1000;
+      renderLiveAugmentList(data.augments || []);
+      if (!data.augments?.length) {
+        $("live-augments-list").replaceChildren(stateCard("nodata", "rec.sources", "rec.sectionUnavailable"));
+        sec.hidden = false;
+      }
+    }).catch(() => {
       if (seq !== liveAugmentSeq) return;
-      const augs = Array.isArray(data?.augments) ? data.augments : [];
-      if (augs.length) renderLiveAugmentList(augs);
-      else sec.hidden = true;
-    })
-    .catch(() => {
-      if (seq !== liveAugmentSeq) return;
-      sec.hidden = true;
+      $("live-augments-list").replaceChildren(stateCard("error", "state.error", "rec.sectionUnavailable"));
+      sec.hidden = false;
     });
 }
 
@@ -3257,8 +3393,8 @@ function renderDraftTraitCompare(ally, enemy) {
 // Cache-Einträge hatten die Position nur am Response, neuere zusätzlich pro
 // Counter. Beides wird hier vereinheitlicht. Bei ADC bleiben Synergien strikt
 // auf SUPPORT — keine Mid-/Jungle-Duo-Einträge in der Botlane-Liste.
-function scopedMatchupData(syn) {
-  const activeRole = recPos === "AUTO" ? (lastRec?.position || syn?.position) : recPos;
+function scopedMatchupData(syn, role = null) {
+  const activeRole = role || (recPos === "AUTO" ? (lastRec?.position || syn?.position) : recPos);
   return LolData.scopeMatchups(syn, activeRole);
 }
 
@@ -3295,8 +3431,8 @@ function fillMatchupSide(host, entries) {
   return entries.length > 0;
 }
 
-function mountMatchupsCard(ids, syn) {
-  const scoped = scopedMatchupData(syn);
+function mountMatchupsCard(ids, syn, role = null) {
+  const scoped = scopedMatchupData(syn, role);
   const sides = splitMatchupSides(scoped);
   const hasFavored = fillMatchupSide($(ids.favored), sides.favored);
   const hasCounters = fillMatchupSide($(ids.counters), sides.counters);
@@ -3322,7 +3458,8 @@ function mountMatchupsCard(ids, syn) {
 
 function renderLiveMatchups() {
   const draftOpen = Array.isArray(lastEnemies) && lastEnemies.length > 0;
-  if ((!lastLive?.inGame && !draftOpen) || !lastSyn || !recElementOn("matchups")) {
+  const syn = activeMatchContext ? lastLiveSyn : lastSyn;
+  if ((activeMatchContext && activeMatchContext.mode !== "RIFT") || (!lastLive?.inGame && !draftOpen) || !syn || !recElementOn("matchups")) {
     setDashboardCardRuntimeVisible("live-matchups", false);
     return;
   }
@@ -3332,7 +3469,7 @@ function renderLiveMatchups() {
     favoredCol: "live-col-favored",
     countersCol: "live-col-ctr",
     meta: "live-matchup-meta",
-  }, lastSyn);
+  }, syn, activeMatchContext ? activeMatchContext.role || lastLiveRec?.position : null);
   setDashboardCardRuntimeVisible("live-matchups", hasData);
 }
 
@@ -3403,8 +3540,8 @@ function renderDraftIntelInto(intel, position) {
   // Level-Plan: Early/Late-Aggregat dieses Picks cachen und (falls Skill-Order
   // schon da) rendern. recSeq ist hier aktuell — der Aufruf ist seq-gekoppelt.
   planAdv = LolData.aggregateMatchupAdv(norm.matchups);
-  planAdvSeq = recSeq;
-  maybeRenderLevelPlan(recSeq);
+  planAdvSeq = liveRecSeq;
+  maybeRenderLevelPlan(liveRecSeq);
 
   // Team-Comp: Warnungen + Prognose + Trait-Vergleich (blendet das Board ein).
   renderLiveComp();
@@ -3437,7 +3574,7 @@ function renderGamePrediction(ally, enemy) {
 // Daten — bleibt der Block still aus. seq-Guard gegen späte Antworten eines
 // überholten Picks.
 function maybeRenderLevelPlan(seq) {
-  if (seq !== recSeq) return;
+  if (seq !== liveRecSeq || activeMatchContext?.mode !== "RIFT") return;
   if (planSkillSeq !== seq || planAdvSeq !== seq || !planSkillOrder || !planAdv) {
     hideLevelPlan();
     return;
@@ -3558,18 +3695,19 @@ function clearLobbyScout() {
 // Draft-Intel für den aktuellen Pick laden + rendern. Fehler oder keine Daten
 // (Backend evtl. noch nicht bereit) → Sektion still ausblenden. An recSeq
 // gekoppelt, damit eine späte Antwort nicht über einen neueren Pick rendert.
+let draftIntelSeq = 0;
 function loadDraftIntel(myChampionId, allyIds, enemyIds, position) {
-  const seq = recSeq;
+  const seq = ++draftIntelSeq;
   invoke("get_draft_intel", {
     myChampionId,
     allyIds: allyIds || [],
     enemyIds: enemyIds || [],
   })
     .then((intel) => {
-      if (seq === recSeq) renderDraftIntelInto(intel, position);
+      if (seq === draftIntelSeq && activeMatchContext?.championId === myChampionId) renderDraftIntelInto(intel, position);
     })
     .catch((e) => {
-      if (seq !== recSeq) return;
+      if (seq !== draftIntelSeq) return;
       clearDraftIntel();
       log(`Draft-Intel: ${e}`);
     });
@@ -3579,6 +3717,7 @@ function loadDraftIntel(myChampionId, allyIds, enemyIds, position) {
 // vorigen Champions zeigen). Lane-/Gegner-Leiste bleiben — sie hängen am
 // champ-select-Event, nicht am Intel — verlieren aber ihre Verdikt-Chips.
 function clearDraftIntel() {
+  draftIntelSeq++;
   lastDraftIntel = null;
   const un = $("draft-unknown");
   if (un) un.hidden = true;
@@ -3673,7 +3812,7 @@ function syncLiveBoardVisibility() {
   const board = $("live-rec");
   if (!board) return;
   const editing = document.body.classList.contains("edit-mode");
-  board.hidden = !editing && !LAYOUT_DEFAULT.some((id) => {
+  board.hidden = !editing && ![...LAYOUT_DEFAULT, "live-mayhem"].some((id) => {
     const card = $(id);
     return card && !card.hidden;
   });
@@ -4611,9 +4750,8 @@ function renderMayhemHubTab() {
   }
 
   for (const a of augments) {
-    const winRate = Number(a.winRate);
     const pickRate = Number(a.pickRate);
-    const wr = Number.isFinite(winRate) && winRate > 0 ? pct(winRate) : "–";
+    const wr = "–"; // Riot untersagt Augment-Winrates auf allen Oberflächen.
     const pr = Number.isFinite(pickRate) && pickRate > 0 ? pct(pickRate) : "–";
     const card = document.createElement("button");
     card.className = "aug-card";
@@ -4632,7 +4770,7 @@ function renderMayhemHubTab() {
       el("span", "aug-card-type", I18N.t("mayhem.augment"))
     );
     identity.append(iconBox, labels);
-    head.append(identity, el("span", `tier-badge t-${a.tier || "D"}`, a.tier || "–"));
+    head.append(identity, el("span", `tier-badge${a.tier ? ` t-${a.tier}` : ""}`, a.tier || "–"));
     card.appendChild(head);
     if (wr !== "–" || pr !== "–") {
       const stats = el("div", "aug-card-stats");
@@ -4654,53 +4792,19 @@ $("mayhem-search")?.addEventListener("input", renderMayhemHubTab);
 // Sekunde, die Liste ändert sich aber nur beim Neuladen der Tier-Daten oder
 // wenn ein Augment weggeklickt wird. Ohne diesen Check würde die Liste (inkl.
 // neuer Buttons) jede Sekunde umsonst neu gebaut.
-let lastLiveMayhemSig = null;
-let mayhemChampAugments = null; // champion-spezifische Blitz.gg-Tiers (Phase 3)
-let mayhemChampSeq = 0; // Seq-Guard gegenüber überholte Antworten
+let lastLive = null;
 
-// Champion-spezifische ARAM-Mayhem-Augments nachladen (Phase 3). Der eigene
-// Champion ist im Live-Event nur als NAME vorhanden — Auflösung über die
-// geladene Meta (LolData.champs). Lazy + Seq-Guard: nur der jüngste Lauf
-// rendert; Antwort landet in einer Modul-Variablen, renderLiveMayhem holt sie
-// beim nächsten Tick ab (RecCache deckt das Backend 1 h ab).
-function loadLiveMayhemChampAugs(champName, mode) {
-  const entry = Object.values(LolData.champs || {}).find(
-    (c) => LolData.normalize(c.name) === LolData.normalize(champName)
-  );
-  const championId = Number(entry?.id) || LolData.champId?.(champName) || 0;
-  const slug = entry?.slug || "";
-  if (!slug && !championId) return;
-  if (mayhemChampAugments?.slug === slug && mayhemChampAugments?.mode === mode) return;
-  const seq = ++mayhemChampSeq;
-  const request = championId > 0
-    ? invoke("fetch_champion_augment_tiers", { championId, mode, modeVariant: null })
-    : mode === "mayhem"
-      ? invoke("fetch_mayhem_augments", { slug, championId: 0 })
-      : Promise.reject(new Error("no champion id"));
-  request
-    .then((res) => {
-      if (seq !== mayhemChampSeq) return;
-      mayhemChampAugments = res?.augments?.length ? { ...res, slug, mode } : null;
-      if (lastLive) renderLiveMayhem(lastLive);
-    })
-    .catch(() => {
-      if (seq !== mayhemChampSeq) return;
-      mayhemChampAugments = null;
-    });
-}
-
-// Augment-Liste mit Tier-Badge + "gewählt"-Knopf (blendet das Augment aus).
-// Phase 3: ZWEITE Sektion „Champion-Tiers" — champion-spezifische blitz.gg-
-// Augments (nur ARAM-Mayhem; Arena hat keine Per-Champion-Mayhem-Seite),
-// geladen aus dem eigenen Live-Champion. Zeilen wie der globale Pool, plus
-// Tier-Badge statt Winrate (Per-Champion-Daten liefern kein winRate).
-let lastAugmentPicks = null;
+// EOG enthält nur belegte gewählte Augments, niemals die angebotenen Karten.
+let lastAugmentPicks = null, lastObservedGameId = null;
 
 function renderPickedAugments(picks) {
   const card = $("live-mayhem");
   const listEl = $("live-mayhem-list");
-  if (!card || !listEl || !picks?.players?.length) return;
-  const local = picks.players.find((player) => player.local) || picks.players[0];
+  if (!card || !listEl || !picks?.players?.length || !lastObservedGameId || String(picks.gameId) !== String(lastObservedGameId)) {
+    setDashboardCardRuntimeVisible("live-mayhem", false); return;
+  }
+  const local = picks.players.find((player) => player.local);
+  if (!local) return;
   const labels = (local.names || []).map((name, index) => name || `#${local.ids?.[index] ?? ""}`).filter(Boolean);
   if (!labels.length) return;
   setDashboardCardRuntimeVisible("live-mayhem", true);
@@ -4708,81 +4812,50 @@ function renderPickedAugments(picks) {
   if (mode) mode.textContent = picks.mode === "arena" ? I18N.t("tiers.queue.arena") : I18N.t("mayhem.mode.aram");
   listEl.innerHTML = "";
   listEl.appendChild(el("div", "mayhem-champ-tiers-head", I18N.t("live.augments.picked")));
-  for (const name of labels) listEl.appendChild(mayhemAugRow({ name, tier: "–" }, false));
+  for (const name of labels) listEl.appendChild(el("div", "maug-row", name));
 }
 
+const liveSelection = window.AugmentSelection.create();
+liveSelection.onChange(() => { if (typeof lastLive !== "undefined") renderLiveMayhem(lastLive); });
+liveSelection.connect(callback => listen("augment-selection", callback), () => invoke("get_augment_selection_snapshot"));
+
 function renderLiveMayhem(p) {
-  const card = $("live-mayhem");
-  const on = LolData.getMayhemEnabled();
-  if (p?.inGame && Number(p.gameTime) < 20) lastAugmentPicks = null;
-  if (!p?.inGame && lastAugmentPicks) {
-    renderPickedAugments(lastAugmentPicks);
+  const list = $("live-mayhem-list");
+  if (!p?.inGame) {
+    if (lastAugmentPicks) renderPickedAugments(lastAugmentPicks);
+    else setDashboardCardRuntimeVisible("live-mayhem", false);
     return;
   }
-  if (!p || !p.inGame || !on || !LolData.mayhemMode(p.gameMode) || !mayhemData) {
-    setDashboardCardRuntimeVisible("live-mayhem", false);
-    lastLiveMayhemSig = null;
-    return;
-  }
-  const augmentMode = LolData.augmentMode(p.gameMode);
-  $("live-mayhem-mode").textContent = augmentMode === "arena"
-    ? I18N.t("tiers.queue.arena")
-    : I18N.t("mayhem.mode.aram");
-  const augs = LolData.augmentsFor(mayhemData, p.gameMode, 8);
+  const context = LolData.normalizeContext({ ...p, championId: Number(p.championId) || LolData.champId(p.champion) });
+  const snapshot = liveSelection.get();
+  const gameId = Number(p.gameId);
+  const same = Number.isSafeInteger(gameId) && gameId > 0 && context.augmentsApplicable && snapshot?.mode === context.mode.toLowerCase()
+    && snapshot.championId === context.championId
+    && snapshot.matchSessionId === `${gameId}:${context.championId}`
+    && liveSelection.isOpen();
+  if (!same || !LolData.getMayhemEnabled()) { setDashboardCardRuntimeVisible("live-mayhem", false); return; }
   setDashboardCardRuntimeVisible("live-mayhem", true);
-  // Beide Modi haben champion-spezifische Tierseiten. Die drei angebotenen
-  // Karten stehen nicht in der Live-API; die Liste ist die Tierhilfe zum Pick.
-  if (p.champion) loadLiveMayhemChampAugs(p.champion, augmentMode);
-  const champAugs = mayhemChampAugments?.mode === augmentMode
-    ? (mayhemChampAugments.augments || [])
-    : [];
-  const sig = `${p.gameMode}|${p.champion}|${augs.map((a) => a.name).join(",")}|${champAugs.map((a) => a.name).join(",")}`;
-  if (sig === lastLiveMayhemSig) return;
-  lastLiveMayhemSig = sig;
-  const listEl = $("live-mayhem-list");
-  listEl.innerHTML = "";
-  if (!augs.length && !champAugs.length) {
-    listEl.appendChild(el("div", "rec-empty", I18N.t("mayhem.live.empty")));
+  $("live-mayhem-mode").textContent = LolData.modeLabel(context.mode);
+  list.replaceChildren(el("p", "settings-hint", I18N.t(snapshot.phase === "pending_visible" ? "live.augments.offer" : "live.augments.hidden")));
+  for (const choice of snapshot.choices) {
+    const row = el("div", "maug-row");
+    row.append(el("span", "tier-badge", liveSelection.rating(choice)), el("span", "maug-name", choice.localizedName));
+    list.appendChild(row);
   }
-  for (const a of augs) {
-    listEl.appendChild(mayhemAugRow(a, true));
-  }
-  // ── Champion-Tiers (Phase 3): eigene Unter-Überschrift, Tier-sortiert ──
-  if (champAugs.length) {
-    const head = el("div", "mayhem-champ-tiers-head", I18N.t("mayhem.live.champTiers"));
-    head.title = replaceTokens(I18N.t("mayhem.live.champTiersTitle"), { champion: p.champion || "?" });
-    listEl.appendChild(head);
-    const sorted = [...champAugs].sort(
-      (x, y) => mmTierRank(y.tier) - mmTierRank(x.tier) || String(x.name).localeCompare(String(y.name))
-    );
-    for (const a of sorted) {
-      listEl.appendChild(mayhemAugRow(a, false));
-    }
-  }
+  const details = el("details", "data-provenance");
+  details.append(el("summary", "", I18N.t("rec.sources")), el("p", "settings-hint", I18N.t("overlay.augments.baseTier")));
+  const rating = snapshot.choices.find(choice => choice.rating)?.rating;
+  if (rating) details.appendChild(el("p", "", [rating.provider,
+    I18N.t(rating.scope === "mode" ? "overlay.augments.modeTierShort" : "overlay.augments.baseTierShort"),
+    rating.sourceVariant, rating.sourcePatch || I18N.t("rec.patchUnknown"), rating.region]
+    .filter(Boolean).join(" · ")));
+  list.appendChild(details);
 }
 
 // Tier-Rang für Sortierung (S=5 … D=1, unbekannt=0) — Spiegel des Rust-
 // mm_tier_rank, damit Frontend-Sortierung derselben Ordnung folgt.
 function mmTierRank(tier) {
   return { S: 5, A: 4, B: 3, C: 2, D: 1 }[String(tier).toUpperCase()] || 0;
-}
-
-// Eine Zeile der Live-Mayhem-Liste: Tier-Badge, Name, optional WR, „gewählt"-
-// Knopf (globaler Pool zeigt WR, Per-Champion-Tiers nur Tier).
-function mayhemAugRow(a, withWinRate) {
-  const row = el("div", "maug-row");
-  row.appendChild(el("span", `tier-badge t-${a.tier}`, a.tier));
-  row.appendChild(el("span", "maug-name", a.name));
-  if (withWinRate && a.winRate) row.appendChild(el("span", "stat", `WR ${(a.winRate * 100).toFixed(1)}%`));
-  const btn = el("button", "mini", I18N.t("mayhem.chosen"));
-  btn.title = I18N.t("mayhem.chosenTitle");
-  btn.addEventListener("click", () => {
-    LolData.addMayhemTaken(a.name);
-    log(replaceTokens(I18N.t("mayhem.chosenLog"), { augment: a.name }));
-    renderLiveMayhem(lastLive);
-  });
-  row.appendChild(btn);
-  return row;
 }
 
 function renderSynergies(syn) {
@@ -4846,7 +4919,7 @@ function saveProAsFavorite(m) {
     skillOrder: m.skillOrder || [],
     finalBuild: m.finalBuild || [],
   };
-  const build = { name, items: ids, off: [], src: "ProBuild", pro, patch: LolData.version || null };
+  const build = { name, items: ids, off: [], src: "ProBuild", pro, patch: m.patch || null, assetVersion: LolData.itemVersion || LolData.version || null };
   if (idx >= 0) c.builds[idx] = build;
   else {
     c.builds.push(build);
@@ -4876,7 +4949,9 @@ function neutralSourceLabel(src) {
 }
 
 function adoptBuild(rec, core) {
-  const champ = LolData.champs?.[recChampId];
+  const championId = Number(rec.championId ?? rec.context?.championId);
+  const context = { ...rec.context, championId, mode: recommendationMode(rec), assetVersion: LolData.itemVersion || LolData.version };
+  const champ = LolData.champs?.[championId];
   if (!champ) return;
   const ids = [];
   for (const s of (rec.starter || []).slice(0, 1)) for (const id of s.ids) ids.push(id);
@@ -4886,17 +4961,17 @@ function adoptBuild(rec, core) {
   // Unbekannte Items (Patch-Drift) und Verbrauchsgüter (Tränke/Wards aus
   // Starter-Sets) aussortieren — die gehören nicht in die Gold-Planung
   const clean = ids.filter(
-    (id) => LolData.items?.[id] && !LolData.items[id].consumable
+    (id) => LolData.itemAvailability(id, context, "recommendation").legal && !LolData.items[id]?.consumable
   );
-
+  if (!clean.length) return;
   const builds = LolData.getBuilds();
-  const c = LolData.scopeContainer({ type: "champ", id: recChampId }, builds);
+  const c = LolData.scopeContainer({ type: "champ", id: championId }, builds);
   // Handoff §8 (Audit P43): Build-Name ohne Provider — neutrale Kategorie.
   const name = `${neutralSourceLabel(rec.provider)} ${rec.position}`;
   const existing = c.builds.findIndex((b) => b.name === name);
-  // Patch-Stand der Quelle mitspeichern — Grundlage für den Stale-Hinweis,
-  // wenn ein alter Build auf einem neueren Data-Dragon-Patch benutzt wird.
-  const stamp = rec.patch || LolData.version || null;
+  // Den belegten Patch-Stand der Quelle erhalten, ohne ihn mit der
+  // unabhängigen Data-Dragon-Assetversion zu vergleichen.
+  const stamp = rec.patch || null;
   if (existing >= 0) {
     c.builds[existing] = { name, items: clean, off: [], src: rec.provider, patch: stamp };
     c.active = existing;
@@ -4905,8 +4980,8 @@ function adoptBuild(rec, core) {
     c.active = c.builds.length - 1;
   }
   LolData.saveBuilds(builds);
-  uiScope = { type: "champ", id: recChampId, name: champ.name };
-  enableChampScope(recChampId, champ.name);
+  uiScope = { type: "champ", id: championId, name: champ.name };
+  enableChampScope(championId, champ.name);
   log(`Build "${name}" übernommen (${clean.length} Items).`);
   showDashboardToast("builds.savedToast", false);
   renderManager();
@@ -5010,6 +5085,7 @@ function loadBuildsProbuilds(championId) {
   const card = $("builds-probuilds-card");
   const host = $("builds-probuilds");
   if (!card || !host) return;
+  if (currentMode() !== "rift") { ++buildsProSeq; card.hidden = true; host.replaceChildren(); return; }
   if (!championId) {
     card.hidden = true;
     // Scope ohne Champion (Global/Rolle): Memo verwerfen, damit ein Wechsel
@@ -5036,13 +5112,13 @@ function loadBuildsProbuilds(championId) {
   const seq = ++buildsProSeq;
   invoke("fetch_probuilds", { slug: champ?.slug || "", championId: Number(championId) })
     .then((pb) => {
-      if (seq !== buildsProSeq) return;
+      if (seq !== buildsProSeq || currentMode() !== "rift" || Number(championId) !== buildsScopeChampId()) return;
       lastBuildsPro = pb;
       lastBuildsProChampId = championId;
       renderBuildsProResult(pb);
     })
     .catch((err) => {
-      if (seq !== buildsProSeq) return;
+      if (seq !== buildsProSeq || currentMode() !== "rift" || Number(championId) !== buildsScopeChampId()) return;
       // Fehler NICHT memoisieren — der nächste Render darf es neu versuchen.
       lastBuildsPro = null;
       lastBuildsProChampId = null;
@@ -5151,12 +5227,10 @@ function renderChips() {
     // Herkunft klar markieren: Provider/ProBuild/Import aus b.src; ohne
     // Quelle ist es ein von Hand angelegter Build → „Custom".
     chip.appendChild(el("span", "chip-src", neutralSourceLabel(b.src)));
-    // Patch-Stand: gespeicherte Builds altern — bei Drift zum aktuellen
-    // Data-Dragon-Patch einen Stale-Chip zeigen (UX-Audit §3, Vertrauen).
-    if (b.patch && LolData.version && b.patch !== LolData.version) {
-      const stale = el("span", "state-chip state-chip--stale", I18N.t("state.stale"));
-      stale.title = replaceTokens(I18N.t("builds.staleTitle"), { patch: b.patch });
-      chip.appendChild(stale);
+    // Der belegte Statistikpatch ist kein Assetpatch. Ohne passende aktuelle
+    // Quellversion wird keine künstliche Veraltung behauptet.
+    if (b.patch) {
+      chip.appendChild(el("span", "tag", I18N.t("builds.savedVersion").replace("{patch}", b.patch)));
     }
     // Tags am Chip andeuten (max. 2, Rest als +N)
     (b.tags || []).slice(0, 2).forEach((t) => chip.appendChild(el("span", "chip-tag", t)));
@@ -5236,6 +5310,9 @@ $("build-champ").addEventListener("change", () => {
   const c = champByName($("build-champ").value);
   if (!c) return;
   $("build-champ").value = c.name;
+  // Autocomplete hat diesen Scope bereits gesetzt. Ein Blur darf das gerade
+  // angeklickte Item nicht zwischen Pointerdown und Click aus dem DOM entfernen.
+  if (uiScope.type === "champ" && Number(uiScope.id) === Number(c.id)) return;
   uiScope = { type: "champ", id: c.id, name: c.name };
   renderManager();
   updateGoldTarget(lastGold);
@@ -5248,7 +5325,7 @@ searchInput.addEventListener("input", () => renderSearch());
 // Enter: besten Treffer direkt übernehmen
 searchInput.addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter" || !LolData.items) return;
-  const top = LolData.searchItems(searchInput.value, 1)[0];
+  const top = LolData.searchItems(searchInput.value, 1, buildsDataContext())[0];
   if (top) addItemToBuild(top.id);
 });
 $("search-clear").addEventListener("click", () => {
@@ -5261,7 +5338,8 @@ function renderSearch() {
   const grid = $("search-results");
   grid.innerHTML = "";
   if (!LolData.items) return;
-  const results = LolData.searchItems(searchInput.value, 48);
+  const highlighted = new Set(popularItemsNotInBuild(uiActiveBuild()?.items || []).map(row => row.id));
+  const results = LolData.searchItems(searchInput.value, 400, buildsDataContext()).filter(row => !highlighted.has(row.id));
   for (const r of results) {
     const cell = document.createElement("button");
     cell.className = "item-cell" + (r.final ? "" : " comp");
@@ -5285,6 +5363,7 @@ function renderSearch() {
 
 // Such-Treffer ans Ende des aktiven Builds hängen
 function addItemToBuild(id) {
+  if (!LolData.itemAvailability(id, buildsDataContext(), "shop").legal) return;
   const builds = LolData.getBuilds();
   const b = uiActiveBuild(builds);
   b.items.push(id);
@@ -5304,7 +5383,7 @@ function parseBuildInput() {
   }
   const raw = $("build-input").value;
   // LoL-Item-Set-JSON (Export aus dem Client) zuerst probieren
-  const set = LolData.parseItemSet(raw.trim());
+  const set = LolData.parseItemSet(raw.trim(), buildsDataContext());
   if (set) {
     const names = set.ids.map((id) => LolData.items[id]?.name).join(", ");
     log(`Item-Set "${set.title || "?"}" erkannt: ${names}`);
@@ -5316,7 +5395,7 @@ function parseBuildInput() {
     .filter(Boolean);
   const ids = [];
   for (const line of lines) {
-    const id = LolData.matchItem(line);
+    const id = LolData.matchItem(line, buildsDataContext());
     if (id) ids.push(id);
     else log(`Item nicht erkannt: "${line}"`);
   }
@@ -5410,7 +5489,7 @@ function renderBuild() {
   const totalEl = $("build-gold-total");
   if (totalEl) {
     const goldTotal = list.reduce(
-      (sum, id, i) => (off.includes(i) ? sum : sum + (Number(LolData.items[id]?.gold) || 0)),
+      (sum, id, i) => (off.includes(i) || !LolData.itemAvailability(id, buildsDataContext(), "target").legal ? sum : sum + (Number(LolData.items[id]?.gold) || 0)),
       0
     );
     totalEl.textContent = list.length
@@ -5426,6 +5505,9 @@ function renderBuild() {
     li.draggable = true;
     li.dataset.index = String(i);
     const isOff = off.includes(i);
+    const available = LolData.itemAvailability(id, buildsDataContext(), "target").legal;
+    li.classList.toggle("item-unavailable", !available);
+    if (!available) li.title = I18N.t("builds.itemUnavailable");
 
     const handle = el("span", "build-drag-handle", "⋮⋮");
     handle.title = I18N.t("builds.modeBuild");
@@ -5435,7 +5517,8 @@ function renderBuild() {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = !isOff;
-    cb.title = "Item in der Gold-Planung berücksichtigen";
+    cb.disabled = !available;
+    cb.title = available ? I18N.t("builds.includeItem") : I18N.t("builds.itemUnavailable");
     cb.addEventListener("change", () => toggleBuildItem(i));
     li.appendChild(cb);
 
@@ -5445,10 +5528,11 @@ function renderBuild() {
     const name = document.createElement("span");
     name.textContent = LolData.items[id]?.name || `Item ${id}`;
     name.className = "item-name";
-    name.title = "Anklicken: als manuelles Ziel setzen";
-    name.addEventListener("click", () => setManualTarget(id));
+    name.title = available ? I18N.t("builds.setTarget") : I18N.t("builds.itemUnavailable");
+    if (available) name.addEventListener("click", () => setManualTarget(id));
     li.appendChild(name);
-    const gold = Number(LolData.items[id]?.gold);
+    if (!available) li.appendChild(el("span", "item-acquisition", I18N.t("builds.itemUnavailable")));
+    const gold = available ? Number(LolData.items[id]?.gold) : NaN;
     if (Number.isFinite(gold) && gold > 0) {
       li.appendChild(el("span", "build-gold", gold.toLocaleString(I18N.getLang()) + " g"));
     }
@@ -5539,64 +5623,72 @@ function moveBuildTo(from, to) {
 // kleiner Cache; die globale Empfehlung bleibt unangetastet. Trifft die
 // Antwort ein, rendert die Schnellauswahl nach (Nachrücken bleibt erhalten).
 let buildsQpRec = null, buildsQpChampId = null, buildsQpSeq = 0, lastQpBuildIds = [];
+let buildsQpKey = "", buildsQpStatus = "unavailable", buildsQpExpires = 0;
 function buildsScopeChampId() {
-  return uiScope?.type === "champ" && uiScope.id ? Number(uiScope.id) : recChampId;
+  return uiScope?.type === "champ" && uiScope.id ? Number(uiScope.id) : null;
 }
+function buildsDataContext() { return browseDataContext(buildsScopeChampId()); }
 function quickPickRec() {
-  const id = buildsScopeChampId();
-  if (!id || id === recChampId) return lastRec;
-  if (id === buildsQpChampId) return buildsQpRec;
+  let context = buildsDataContext();
+  let key = dataContextKey(context);
+  if (key === buildsQpKey && (buildsQpStatus === "loading" || Date.now() < buildsQpExpires)) return buildsQpRec;
+  buildsQpKey = key; buildsQpChampId = context.championId; buildsQpRec = null;
   const seq = ++buildsQpSeq;
-  LolData.loadMeta()
-    .then(() => {
-      const champ = LolData.champs?.[id];
-      if (!champ) return null;
-      return invoke("fetch_recommendations", {
-        slug: champ.slug,
-        championId: id,
-        position: recPos,
-        tier: recTier(),
-        region: recRegion(),
-      });
-    })
-    .then((rec) => {
-      if (!rec || seq !== buildsQpSeq) return;
-      buildsQpChampId = id;
-      buildsQpRec = rec;
-      renderBuildItemQuickPick(lastQpBuildIds);
-    })
-    .catch(() => {});
+  buildsQpStatus = context.championId ? "loading" : "unavailable";
+  buildsQpExpires = Date.now() + 60_000;
+  if (!context.championId) return null;
+  LolData.loadMeta().then(() => {
+    if (seq !== buildsQpSeq) return null;
+    const hydrated = buildsDataContext();
+    if (dataContextKey(context, false) !== dataContextKey(hydrated, false)) {
+      renderBuildItemQuickPick(lastQpBuildIds); return null;
+    }
+    context = hydrated; key = dataContextKey(context); buildsQpKey = key;
+    const champ = LolData.champs?.[context.championId];
+    if (!champ) throw new Error("unknown-champion");
+    return invoke("fetch_recommendations", { slug: champ.slug, championId: context.championId,
+      position: context.position, tier: context.tier, region: context.region, modeVariant: context.modeVariant });
+  }).then(rec => {
+    if (seq !== buildsQpSeq) return;
+    if (key !== dataContextKey(buildsDataContext())) {
+      renderBuildItemQuickPick(lastQpBuildIds); return;
+    }
+    if (!recommendationMatches(rec, context)) throw new Error("incompatible-context");
+    buildsQpRec = rec;
+    buildsQpStatus = rec.sections?.itemPopularity?.status || (rec.itemPopularity?.length ? "available" : "unavailable");
+    buildsQpExpires = Date.now() + 300_000;
+    renderBuildItemQuickPick(lastQpBuildIds);
+    renderSearch();
+  }).catch(error => {
+    if (seq !== buildsQpSeq) return;
+    const current = buildsDataContext();
+    if (dataContextKey(context, false) !== dataContextKey(current, false)) {
+      renderBuildItemQuickPick(lastQpBuildIds); return;
+    }
+    // Auch ein Metadatenfehler beendet den Ladezustand, selbst wenn zuvor
+    // schon eine neue Manifestversion bekannt wurde.
+    buildsQpKey = dataContextKey(current);
+    buildsQpStatus = "error"; buildsQpRec = null;
+    buildsQpExpires = Date.now() + 60_000;
+    log("Item popularity: " + error);
+    renderBuildItemQuickPick(lastQpBuildIds);
+  });
   return null;
 }
 
 function popularItemsNotInBuild(buildIds) {
   const inBuild = new Set((buildIds || []).map(Number));
-  const scored = [];
-  const push = (entry) => {
-    const ids = Array.isArray(entry?.ids) ? entry.ids : [entry];
-    const rate = Number(entry?.pickRate);
-    for (const raw of ids) {
-      const id = Number(raw);
-      if (!id || inBuild.has(id) || !LolData.items?.[id] || LolData.items[id].consumable) continue;
-      scored.push({
-        id,
-        pickRate: Number.isFinite(rate) ? rate : 0,
-        gold: Number(LolData.items[id].gold) || 0,
-        name: LolData.items[id].name,
-      });
-    }
-  };
   const rec = quickPickRec();
-  (rec?.starter || []).forEach(push);
-  (rec?.core || []).forEach(push);
-  (rec?.boots || []).forEach(push);
-  (rec?.late || []).forEach((id) => push(typeof id === "object" ? id : { ids: [id] }));
+  const context = buildsDataContext();
   const best = new Map();
-  for (const row of scored) {
-    const prev = best.get(row.id);
-    if (!prev || row.pickRate > prev.pickRate) best.set(row.id, row);
+  for (const row of rec?.itemPopularity || []) {
+    const id = Number(row.id);
+    if (!Number.isFinite(row.pickRate) || row.pickRate < 0 || !["buy-rate", "last-item-pick-rate", "item-pick-rate"].includes(row.metric) || (row.metric !== "buy-rate" && row.pickRate > 1)) continue;
+    if (inBuild.has(id) || !LolData.itemAvailability(id, context, "shop").legal || LolData.items[id]?.consumable) continue;
+    // Einzelitem-Populationen werden nicht mit Buildkombinationen vermischt.
+    if (!best.has(id)) best.set(id, { ...row, id, name: LolData.items[id].name, gold: LolData.items[id].gold });
   }
-  return [...best.values()].sort((a, b) => b.pickRate - a.pickRate).slice(0, 8);
+  return [...best.values()].sort((a, b) => b.pickRate - a.pickRate || a.id - b.id).slice(0, 8);
 }
 
 function renderBuildItemQuickPick(buildIds) {
@@ -5612,11 +5704,19 @@ function renderBuildItemQuickPick(buildIds) {
   panel.hidden = false;
   grid.textContent = "";
   const rows = popularItemsNotInBuild(buildIds);
+  const metric = buildsQpRec?.itemPopularity?.[0]?.metric;
+  const labelKey = metric === "buy-rate" ? "builds.itemQp" : metric === "last-item-pick-rate" ? "builds.lastItemPicks" : metric === "item-pick-rate" ? "builds.itemPickRate" : "builds.itemPopularity";
+  const label = $("build-item-popularity-label");
+  if (label) { label.dataset.i18n = labelKey; label.textContent = I18N.t(labelKey); }
   empty.hidden = rows.length > 0;
+  const emptyKey = buildsQpStatus === "loading" ? "builds.popularityLoading"
+    : buildsQpStatus === "error" ? "builds.popularityError"
+    : buildsQpRec?.itemPopularity?.length ? "builds.popularityIncluded" : "builds.popularityUnavailable";
+  empty.dataset.i18n = emptyKey; empty.textContent = I18N.t(emptyKey);
   for (const row of rows) {
     const tile = el("button", "qp-tile");
     tile.type = "button";
-    const rate = row.pickRate > 0 ? pct(row.pickRate) : "–";
+    const rate = row.metric === "buy-rate" ? I18N.t("items.buyRate").replace("{n}", row.pickRate.toFixed(2)) : I18N.t("items.pickRate").replace("{n}", pct(row.pickRate));
     tile.title = [row.name, rate, row.gold ? row.gold.toLocaleString(I18N.getLang()) + " g" : ""]
       .filter(Boolean).join(" · ");
     tile.appendChild(imgEl(
@@ -5647,6 +5747,10 @@ function moveInBuild(pos, dir) {
 // Nur Hotkey-Ziele werden am Spielende automatisch verworfen.
 let hotkeyTargetActive = false;
 function setManualTarget(id, source = "click") {
+  if (!LolData.itemAvailability(id, activeMatchContext || buildsDataContext(), "target").legal) {
+    showDashboardToast("builds.itemUnavailable", false);
+    return;
+  }
   LolData.setFlexTarget(id);
   LolData.setTargetMode("manual");
   hotkeyTargetActive = source === "hotkey";
@@ -5750,15 +5854,15 @@ function updateGoldTarget(currentGold) {
   const componentsWrap = $("next-components-wrap");
   const thenWrap = $("next-then-wrap");
   const liveName = wasInGame ? $("live-champ").textContent : null;
-  const build = LolData.items ? LolData.getBuild(liveName) : [];
+  const build = LolData.items ? LolData.getBuild(liveName, activeMatchContext || buildsDataContext()) : [];
   let target = null;
   if (LolData.items && LolData.getTargetMode() === "manual") {
     const manual = LolData.getFlexTarget();
-    if (manual != null) target = manual;
+    if (manual != null && LolData.itemAvailability(manual, activeMatchContext || buildsDataContext(), "target").legal) target = manual;
   }
-  if (target == null && LolData.items) target = LolData.resolveTarget(build, ownedIds);
+  if (target == null && LolData.items) target = LolData.resolveTarget(build, ownedIds, activeMatchContext || buildsDataContext());
 
-  if (target == null || !LolData.items?.[target]) {
+  if (target == null || !LolData.itemAvailability(target, activeMatchContext || buildsDataContext(), "target").legal) {
     row.hidden = true;
     componentsWrap.hidden = true;
     thenWrap.hidden = true;
@@ -5768,7 +5872,7 @@ function updateGoldTarget(currentGold) {
   }
 
   const item = LolData.items[target];
-  const netCost = Math.max(0, LolData.netCost(target, ownedIds));
+  const netCost = Math.max(0, LolData.netCost(target, ownedIds, activeMatchContext || buildsDataContext()));
   const missing = Math.max(0, netCost - lastGold);
   const progress = netCost > 0 ? Math.min(100, Math.max(0, (lastGold / netCost) * 100)) : 100;
   row.hidden = false;
@@ -5795,7 +5899,7 @@ function updateGoldTarget(currentGold) {
   // dieselbe Bewertung nutzt das In-Game-Overlay und die Settings-Preview.
   const componentHost = $("next-components");
   componentHost.textContent = "";
-  for (const r of LolData.componentGoldRows(target, ownedIds, lastGold)) {
+  for (const r of LolData.componentGoldRows(target, ownedIds, lastGold, activeMatchContext || buildsDataContext())) {
     componentHost.appendChild(componentGoldRow(r));
   }
   componentsWrap.hidden = componentHost.childElementCount === 0;
@@ -5863,7 +5967,7 @@ function renderOverlayInlinePreview(targetOverride = null) {
   host.textContent = "";
   const alpha = Number(AppStorage.getItem("overlayOpacity_v1")) || 55;
   const champName = LolData.getCurrentChamp?.()?.name || lastRecChampObj?.name || null;
-  const build = LolData.items ? LolData.getBuild(champName) : [];
+  const build = LolData.items ? LolData.getBuild(champName, activeMatchContext || buildsDataContext()) : [];
   const targets = LolData.items ? LolData.remainingBuildTargets(build, ownedIds) : [];
   const canCycle = targets.length > 0;
   for (const button of [$("hk-cycle-prev"), $("hk-cycle-next")]) {
@@ -5878,8 +5982,8 @@ function renderOverlayInlinePreview(targetOverride = null) {
   }
   const target = targetOverride != null
     ? Number(targetOverride)
-    : LolData.items ? LolData.resolveTarget(build, ownedIds) : null;
-  if (target == null || !LolData.items?.[target]) {
+    : LolData.items ? LolData.resolveTarget(build, ownedIds, activeMatchContext || buildsDataContext()) : null;
+  if (target == null || !LolData.itemAvailability(target, activeMatchContext || buildsDataContext(), "target").legal) {
     host.hidden = false;
     const head = el("div", "live-buy-target");
     const main = el("div", "live-buy-main");
@@ -5900,7 +6004,7 @@ function renderOverlayInlinePreview(targetOverride = null) {
   }
   host.hidden = false;
   const item = LolData.items[target];
-  const netCost = Math.max(0, LolData.netCost(target, ownedIds));
+  const netCost = Math.max(0, LolData.netCost(target, ownedIds, activeMatchContext || buildsDataContext()));
   const progress = netCost > 0 ? Math.min(100, Math.max(0, (lastGold / netCost) * 100)) : 100;
   const head = el("div", "live-buy-target");
   const iconUrl = LolData.iconUrl(target) || LolData.itemIconUrl(target);
@@ -5919,7 +6023,7 @@ function renderOverlayInlinePreview(targetOverride = null) {
   head.appendChild(main);
   host.appendChild(head);
   const comps = el("div", "live-component-row");
-  for (const r of LolData.componentGoldRows(target, ownedIds, lastGold)) {
+  for (const r of LolData.componentGoldRows(target, ownedIds, lastGold, activeMatchContext || buildsDataContext())) {
     comps.appendChild(componentGoldRow(r));
   }
   if (comps.childElementCount) host.appendChild(comps);
@@ -5939,13 +6043,13 @@ function cycleSettingsPreview(direction) {
   const host = $("overlay-inline-preview");
   const status = $("build-hotkeys-status");
   const champName = LolData.getCurrentChamp?.()?.name || lastRecChampObj?.name || null;
-  const build = LolData.items ? LolData.getBuild(champName) : [];
+  const build = LolData.items ? LolData.getBuild(champName, activeMatchContext || buildsDataContext()) : [];
   const storedTarget = Number(host?.dataset.previewTarget);
   const current = Number.isFinite(storedTarget) && LolData.items?.[storedTarget]
     ? storedTarget
-    : LolData.items ? LolData.resolveTarget(build, ownedIds) : null;
+    : LolData.items ? LolData.resolveTarget(build, ownedIds, activeMatchContext || buildsDataContext()) : null;
   const next = LolData.items
-    ? LolData.cycleBuildTarget(build, ownedIds, current, direction)
+    ? LolData.cycleBuildTarget(build, ownedIds, current, direction, activeMatchContext || buildsDataContext())
     : null;
   if (next == null) {
     for (const button of [$("hk-cycle-prev"), $("hk-cycle-next")]) {
@@ -5959,7 +6063,7 @@ function cycleSettingsPreview(direction) {
   }
 
   if (host) host.dataset.previewTarget = String(next);
-  const missing = Math.max(0, LolData.netCost(next, ownedIds) - lastGold);
+  const missing = Math.max(0, LolData.netCost(next, ownedIds, activeMatchContext || buildsDataContext()) - lastGold);
   updateOverlayDiagram(next, missing, build);
   renderOverlayInlinePreview(next);
 }
@@ -5967,7 +6071,6 @@ function cycleSettingsPreview(direction) {
 // ---- Live-Events -------------------------------------------------------
 
 let wasInGame = false;
-let lastLive = null;
 listen("live", (e) => {
   const p = e.payload;
   lastLive = p;
@@ -5987,10 +6090,10 @@ listen("live", (e) => {
   if (liveTabVisible()) renderLiveMayhem(p);
   if (p.inGame) {
     if (!wasInGame) {
+      lastAugmentPicks = null; lastObservedGameId = null;
       log("Spiel erkannt");
       // Skips, weggeklickte Augmente + Kauf-Tracker gelten pro Partie
       LolData.clearSkips();
-      LolData.clearMayhemTaken();
       switchTab("live");
       // Vollbild-Hinweis der letzten Partie ausblenden — das Backend meldet
       // ihn für diese neue Runde ohnehin erneut, falls er wieder zutrifft.
@@ -6000,10 +6103,9 @@ listen("live", (e) => {
     wasInGame = true;
     // Laufendes ARAM/Arena-Spiel erkannt → automatisch Mode-Empfehlung laden
     // (statt Lane). Läuft genau einmal, sobald recPos noch nicht passt.
-    const liveMode = p.gameMode === "CHERRY" ? "ARENA" : p.gameMode === "ARAM" ? "ARAM" : null;
-    if (liveMode && recPos !== liveMode && recChampId) {
-      setRecPos(liveMode, true);
-    }
+    updateMatchContext(p);
+    if (Number(p.gameId) > 0) lastObservedGameId = Number(p.gameId);
+    if (activeMatchContext.championId) LolData.setCurrentChamp({ id: activeMatchContext.championId, name: p.champion });
     $("live-champ").textContent = p.champion;
     $("live-time").textContent = fmtTime(p.gameTime);
     $("live-gold").textContent = `${Math.floor(p.gold)} G`;
@@ -6031,6 +6133,9 @@ listen("live", (e) => {
     updateGoldTarget(p.gold);
   } else if (wasInGame) {
     wasInGame = false;
+    activeMatchContext = null; liveRecKey = ""; liveRecSeq++;
+    clearLiveRecommendations();
+    liveAugmentSeq++;
     if (hotkeyTargetActive) {
       LolData.setFlexTarget(null);
       LolData.setTargetMode("build");
@@ -6052,11 +6157,11 @@ listen("global-key", (e) => {
   if (!direction) return;
 
   const liveName = $("live-champ").textContent;
-  const build = LolData.getBuild(liveName);
+  const build = LolData.getBuild(liveName, activeMatchContext || buildsDataContext());
   const current = LolData.getTargetMode() === "manual"
     ? LolData.getFlexTarget()
-    : LolData.resolveTarget(build, ownedIds);
-  const target = LolData.cycleBuildTarget(build, ownedIds, current, direction);
+    : LolData.resolveTarget(build, ownedIds, activeMatchContext || buildsDataContext());
+  const target = LolData.cycleBuildTarget(build, ownedIds, current, direction, activeMatchContext || buildsDataContext());
   if (target == null) {
     log(I18N.t("settings.hotkeys.noTarget"));
     return;
@@ -6088,8 +6193,8 @@ $("next-skip").addEventListener("click", () => {
     LolData.setTargetMode("build");
     log("Ziel erledigt: " + LolData.items[manual]?.name);
   } else {
-    const build = LolData.getBuild(liveName);
-    const target = LolData.resolveTarget(build, ownedIds);
+    const build = LolData.getBuild(liveName, activeMatchContext || buildsDataContext());
+    const target = LolData.resolveTarget(build, ownedIds, activeMatchContext || buildsDataContext());
     if (target == null) return;
     // Angezeigt wird das naechste ganze Item. Alle offenen Kauf-Schritte bis
     // einschliesslich dieses Items ueberspringen, damit "Have it" sichtbar
@@ -6210,6 +6315,7 @@ document.querySelectorAll(".ls-field").forEach((cb) => {
     try {
       await listen("mayhem-tiers", () => refreshMayhemData());
       await listen("augment-picks", (event) => {
+        if (!lastObservedGameId || String(event.payload?.gameId) !== String(lastObservedGameId)) return;
         lastAugmentPicks = event.payload;
         renderLiveMayhem(lastLive);
       });
@@ -6628,7 +6734,7 @@ function onI18nApply() {
   renderDraftMatchups();
   if (lastDraftIntel) {
     renderTrinketWards(lastDraftPosition, lastDraftIntel.enemy);
-    maybeRenderLevelPlan(recSeq);
+    maybeRenderLevelPlan(liveRecSeq);
   }
   if (lastRec && typeof renderLiveBuildVariants === "function") renderLiveBuildVariants(lastRec);
 
@@ -6647,7 +6753,6 @@ function onI18nApply() {
   renderMayhemHubTab();
   // Build-Chips (FAVORIT/Custom/Stale-Labels) neu übersetzen
   renderManager();
-  lastLiveMayhemSig = null;
   renderLiveMayhem(lastLive);
   if (lastSyn) renderSynergies(lastSyn);
   if (displayedProfileData && (profileView === "own" || profileView === "foreign")) {
@@ -6816,7 +6921,7 @@ LolData.load(
     renderManager();
     refreshPatchPill();
   },
-  (err) => log(`Item-DB fehlgeschlagen: ${err}. Retry in 15s.`)
+  (err) => log(`Item-DB fehlgeschlagen: ${err}. Erneuter Versuch nach der begrenzten Rückwartezeit.`)
 );
 // Icons im statischen Markup (Tier Lists, Quick Compare, Dashboard) füllen,
 // sobald die Champion-Meta da ist.
@@ -7104,6 +7209,7 @@ window.onAppModeChange = (mode) => {
     reloadStarted = Boolean(recChampId);
   }
   applyElementVisibility();
+  renderBuild(); renderSearch(); loadBuildsProbuilds(buildsScopeChampId());
   refreshBannerChampion();
   // D1: sichtbares Champions-Overview folgt dem Modus (Tier-Liste ↔ Hub).
   window.ChampionTrends?.refreshOverview?.();
@@ -7111,10 +7217,7 @@ window.onAppModeChange = (mode) => {
   // loadRecommendations rendert selbst (recSeq-Guard). Ohne Reload (z. B.
   // aram→mayhem, recPos bleibt ARAM) beide Oberflächen neu malen, damit
   // Champs-Runen (#rec-runes) dem Modus folgen — nicht nur das Live-Panel.
-  if (lastRec && lastRecChampObj && !reloadStarted) {
-    renderRecommendations(lastRec, lastRecChampObj);
-    renderLivePanel(lastRec, lastRecChampObj);
-  }
+  if (recChampId && !reloadStarted) loadRecommendations(recChampId);
 };
 if (typeof currentMode === "function" && currentMode() !== "rift") {
   window.onAppModeChange(currentMode());

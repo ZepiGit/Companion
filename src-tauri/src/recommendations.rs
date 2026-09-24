@@ -138,68 +138,191 @@ pub(crate) fn http() -> &'static reqwest::Client {
     })
 }
 
-/// Max. Wiederholungen + Backoff (ms) für transiente Fehler. Grund: op.gg
-/// antwortet gelegentlich kurz mit 503, obwohl derselbe Endpunkt Sekunden
-/// später 200 liefert — ohne Retry bricht die komplette Empfehlung ab, obwohl
-/// die Daten da wären. Kurzer Backoff hält die zusätzliche UI-Latenz klein.
-const RETRY_ATTEMPTS: usize = 2;
-const RETRY_BACKOFF_MS: [u64; RETRY_ATTEMPTS] = [400, 900];
+/// Bounded transport shared by all build adapters. A 429 cools down the host;
+/// ordinary failures cool down the endpoint. No immediate rate-limit retries.
+const RETRY_ATTEMPTS: usize = 1;
+const RETRY_BACKOFF_MS: [u64; RETRY_ATTEMPTS] = [400];
+static PROVIDER_COOLDOWNS: std::sync::OnceLock<Mutex<HashMap<String, (u64, &'static str)>>> =
+    std::sync::OnceLock::new();
 
-/// Reine Retry-Entscheidung: Ist ein (optionaler) HTTP-Status transient?
-/// 5xx (Server-Fehler, Backend gerade überlastet) → wiederholen. 4xx
-/// (Client-Fehler, deterministisch) → niemals. `None` (kein HTTP-Status, z. B.
-/// Timeout/Connect-Verlust) wird als transient behandelt. Bewusst ohne
-/// Netzwerk — separat unit-testbar.
+fn cooldowns() -> &'static Mutex<HashMap<String, (u64, &'static str)>> {
+    PROVIDER_COOLDOWNS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
 fn ist_transient(status: Option<reqwest::StatusCode>) -> bool {
+    status.is_none_or(|code| code.is_server_error())
+}
+
+fn http_failure(status: u16) -> &'static str {
     match status {
-        Some(code) => code.is_server_error(),
-        None => true,
+        403 => "forbidden",
+        404 => "not-found",
+        422 => "unsupported",
+        429 => "rate-limited",
+        500..=599 => "server-error",
+        _ => "http-error",
     }
 }
 
-/// GET mit begrenztem Retry auf transiente Fehler:
-///   * HTTP 5xx → bis zu `RETRY_ATTEMPTS` weitere Versuche mit Backoff.
-///   * reqwest Timeout-/Connect-Fehler → ebenso wiederholbar.
-///   * 4xx → deterministischer Client-Fehler, NIE wiederholt.
-///   * Übrige Transportfehler (TLS, Redirect-Loop, ungültige URL) → sofort ab.
-///
-/// Nach dem letzten Fehlversuch wird der Fehler unverändert propagiert
-/// (anyhow, gleiches Fehlerbild wie vorher), damit der Aufrufer ihn wie bisher
-/// behandelt. Die Antwort ist bereits `error_for_status()`-geprüft.
-async fn get_with_retry(url: &str) -> anyhow::Result<reqwest::Response> {
-    let mut attempt = 0usize;
-    loop {
-        match http().get(url).send().await {
-            Ok(resp) => {
-                // 4xx → deterministisch, niemals wiederholen.
-                if resp.status().is_client_error() {
-                    return resp.error_for_status().map_err(anyhow::Error::from);
+// IMF-fixdate is the HTTP Retry-After date format. No locale/timezone guesses.
+fn http_date_seconds(raw: &str) -> Option<u64> {
+    let parts: Vec<_> = raw.split_whitespace().collect();
+    if parts.len() != 6 || parts[5] != "GMT" {
+        return None;
+    }
+    let day: i64 = parts[1].parse().ok()?;
+    let month = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .iter()
+    .position(|month| *month == parts[2])? as i64
+        + 1;
+    let mut year: i64 = parts[3].parse().ok()?;
+    let time: Vec<u64> = parts[4]
+        .split(':')
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    if time.len() != 3 || time[0] > 23 || time[1] > 59 || time[2] > 59 || !(1..=31).contains(&day) {
+        return None;
+    }
+    year -= i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let yoe = year - era * 400;
+    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+    let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+    u64::try_from(days)
+        .ok()
+        .map(|days| days * 86400 + time[0] * 3600 + time[1] * 60 + time[2])
+}
+
+fn retry_after_seconds(value: Option<&str>, now: u64) -> u64 {
+    value
+        .and_then(|value| {
+            value
+                .parse::<u64>()
+                .ok()
+                .or_else(|| http_date_seconds(value).map(|at| at.saturating_sub(now)))
+        })
+        .unwrap_or(60)
+        .clamp(30, 3600)
+}
+
+pub(crate) async fn provider_request(
+    url: &str,
+    request: reqwest::RequestBuilder,
+) -> anyhow::Result<reqwest::Response> {
+    let origin = reqwest::Url::parse(url)?.origin().ascii_serialization();
+    {
+        let now = now_secs();
+        let mut entries = cooldowns().lock_recover();
+        entries.retain(|_, (until, _)| *until > now);
+        if let Some((until, reason)) = entries.get(&origin).or_else(|| entries.get(url)) {
+            anyhow::bail!("{reason}: cooldown until {until}");
+        }
+    }
+    for retry_delay in RETRY_BACKOFF_MS
+        .into_iter()
+        .map(Some)
+        .chain(std::iter::once(None))
+    {
+        let request = request
+            .try_clone()
+            .ok_or_else(|| anyhow::anyhow!("transport: request is not replayable"))?;
+        match request.send().await {
+            Ok(response) => {
+                let status = response.status();
+                if status.is_success() {
+                    return Ok(response);
                 }
-                // 5xx → transient, sofern Retry-Budget vorhanden; sonst melden.
-                if ist_transient(Some(resp.status())) {
-                    if attempt < RETRY_ATTEMPTS {
-                        tokio::time::sleep(Duration::from_millis(RETRY_BACKOFF_MS[attempt])).await;
-                        attempt += 1;
-                        continue;
-                    }
-                    return resp.error_for_status().map_err(anyhow::Error::from);
+                let retry_after = response
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|v| v.to_str().ok());
+                if let Some(delay) =
+                    retry_delay.filter(|_| ist_transient(Some(status)) && retry_after.is_none())
+                {
+                    tokio::time::sleep(Duration::from_millis(delay)).await;
+                    continue;
                 }
-                // 2xx/3xx (Redirekts folgt reqwest selbst) → Erfolg.
-                return resp.error_for_status().map_err(anyhow::Error::from);
+                let reason = http_failure(status.as_u16());
+                let seconds = if status.as_u16() == 429 || retry_after.is_some() {
+                    retry_after_seconds(retry_after, now_secs())
+                } else if status.is_client_error() {
+                    300
+                } else {
+                    30
+                };
+                let key = if status.as_u16() == 429 {
+                    origin.clone()
+                } else {
+                    url.to_owned()
+                };
+                cooldowns()
+                    .lock_recover()
+                    .insert(key, (now_secs() + seconds, reason));
+                return response.error_for_status().map_err(anyhow::Error::from);
             }
-            Err(e) => {
-                // Nur Timeout/Connect gelten als transient — alles andere
-                // (TLS, ungültige URL, Redirect-Loop) bricht sofort ab.
-                if !(e.is_timeout() || e.is_connect()) {
-                    return Err(e.into());
+            Err(error) => {
+                if let Some(delay) =
+                    retry_delay.filter(|_| error.is_timeout() || error.is_connect())
+                {
+                    tokio::time::sleep(Duration::from_millis(delay)).await;
+                    continue;
                 }
-                if attempt >= RETRY_ATTEMPTS {
-                    return Err(e.into());
-                }
-                tokio::time::sleep(Duration::from_millis(RETRY_BACKOFF_MS[attempt])).await;
-                attempt += 1;
+                let reason = if error.is_timeout() {
+                    "timeout"
+                } else {
+                    "transport"
+                };
+                cooldowns()
+                    .lock_recover()
+                    .insert(url.to_owned(), (now_secs() + 30, reason));
+                return Err(error.into());
             }
         }
+    }
+    unreachable!("bounded request loop always returns")
+}
+
+async fn get_with_retry(url: &str) -> anyhow::Result<reqwest::Response> {
+    provider_request(url, http().get(url)).await
+}
+
+fn failure_reason(error: &anyhow::Error) -> &'static str {
+    if let Some(error) = error.downcast_ref::<reqwest::Error>() {
+        if let Some(status) = error.status() {
+            return http_failure(status.as_u16());
+        }
+        if error.is_timeout() {
+            return "timeout";
+        }
+        if error.is_decode() {
+            return "schema";
+        }
+        return "transport";
+    }
+    let text = format!("{error:#}").to_ascii_lowercase();
+    for reason in [
+        "rate-limited",
+        "forbidden",
+        "not-found",
+        "server-error",
+        "timeout",
+        "transport",
+        "context-mismatch",
+        "source-context-unverified",
+        "unsupported",
+        "empty",
+    ] {
+        if text.contains(reason) {
+            return reason;
+        }
+    }
+    if text.contains("no_data") || text.contains("keine build-daten") {
+        "empty"
+    } else {
+        "schema"
     }
 }
 
@@ -209,29 +332,6 @@ async fn get_json(url: &str) -> anyhow::Result<Value> {
 
 async fn get_text(url: &str) -> anyhow::Result<String> {
     Ok(get_with_retry(url).await?.text().await?)
-}
-
-/// Externe Bild-URLs auf genau die Hosts begrenzen, die auch die Tauri-CSP
-/// freigibt. Provider-HTML ist untrusted Input; ein beliebiges `https://` darf
-/// weder als scheinbar funktionierendes Icon in den Vertrag noch als dauernde
-/// CSP-Fehlanfrage in den Renderer gelangen.
-pub(crate) fn approved_image_url(url: &str) -> Option<String> {
-    let parsed = reqwest::Url::parse(url).ok()?;
-    let allowed_host = matches!(
-        parsed.host_str(),
-        Some(
-            "ddragon.leagueoflegends.com"
-                | "raw.communitydragon.org"
-                | "blitz-cdn.blitz.gg"
-                | "blitz-cdn-plain.blitz.gg"
-        )
-    );
-    (parsed.scheme() == "https"
-        && parsed.port_or_known_default() == Some(443)
-        && parsed.username().is_empty()
-        && parsed.password().is_none()
-        && allowed_host)
-        .then(|| parsed.to_string())
 }
 
 fn cache_get(cache: &RecCache, key: &str) -> Option<Value> {
@@ -627,7 +727,7 @@ async fn opgg_champion_trends(
 
 /// Versionierter Namensraum: alte manuell gewählte Antworten werden nicht
 /// als automatisch geprüfte Ergebnisse wiederverwendet.
-const AUTO_EPOCH: &str = "auto:v2";
+const AUTO_EPOCH: &str = "auto:v3";
 const REC_SECTIONS: [&str; 7] = [
     "runePages",
     "spells",
@@ -642,7 +742,15 @@ const SOURCE_TIMEOUT: Duration = Duration::from_secs(15);
 fn rec_queue(position: &str) -> &str {
     match position {
         "ARAM" | "ARENA" | "MAYHEM" => position,
-        _ => "SR",
+        "AUTO" | "TOP" | "JUNGLE" | "MID" | "ADC" | "SUPPORT" => "SR",
+        _ => "UNKNOWN",
+    }
+}
+
+fn rec_mode(position: &str) -> &str {
+    match rec_queue(position) {
+        "SR" => "RIFT",
+        mode => mode,
     }
 }
 
@@ -657,6 +765,9 @@ fn valid_ids(value: &Value, minimum: usize, exact: bool) -> bool {
 }
 
 fn section_present(value: &Value, section: &str) -> bool {
+    if section == "trends" {
+        return value[section]["status"] == "available";
+    }
     if section == "skills" {
         return value[section]["priority"].as_array().is_some_and(|ids| {
             ids.len() == 3
@@ -675,10 +786,13 @@ fn section_present(value: &Value, section: &str) -> bool {
         .is_some_and(|rows| !rows.is_empty())
 }
 
-/// Ungültige Teildaten verschwinden statt einen scheinbar vollständigen Build
-/// zu bilden. Ein gültiger Core bleibt als explizit partieller Rückfall nutzbar.
+/// Ungültige Zeilen entfallen einzeln. Jede echte kompatible Sektion bleibt
+/// nutzbar; fehlende Runen/Trends dürfen keine vorhandenen Items vernichten.
 fn sanitize_rec(value: &mut Value) -> anyhow::Result<()> {
-    anyhow::ensure!(value.is_object(), "kein Build-Objekt");
+    anyhow::ensure!(value.is_object(), "schema: no build object");
+    if value["patch"].as_str().is_none_or(str::is_empty) {
+        value["patch"] = Value::Null;
+    }
     for section in ["core", "starter", "boots", "spells", "runePages"] {
         if let Some(rows) = value[section].as_array_mut() {
             rows.retain(|row| match section {
@@ -695,6 +809,14 @@ fn sanitize_rec(value: &mut Value) -> anyhow::Result<()> {
             value[section] = json!([]);
         }
     }
+    let mut core_sets = HashSet::new();
+    if let Some(rows) = value["core"].as_array_mut() {
+        rows.retain(|row| {
+            let mut ids = ids_vec(&row["ids"]);
+            ids.sort_unstable();
+            core_sets.insert(ids)
+        });
+    }
     if let Some(ids) = value["late"].as_array_mut() {
         ids.retain(|id| id.as_i64().is_some_and(|id| id > 0));
     } else {
@@ -703,7 +825,19 @@ fn sanitize_rec(value: &mut Value) -> anyhow::Result<()> {
     if !section_present(value, "skills") {
         value["skills"] = Value::Null;
     }
-    anyhow::ensure!(section_present(value, "core"), "kein gültiger Core-Build");
+    if let Some(rows) = value["itemRecommendations"].as_array_mut() {
+        rows.retain(|row| {
+            row["id"].as_i64().is_some_and(|id| id > 0)
+                && matches!(row["tier"].as_str(), Some("S" | "A" | "B" | "C" | "D"))
+        });
+    }
+    anyhow::ensure!(
+        REC_SECTIONS
+            .iter()
+            .any(|section| section_present(value, section))
+            || section_present(value, "itemRecommendations"),
+        "empty: no usable build sections"
+    );
     Ok(())
 }
 
@@ -720,9 +854,7 @@ fn source_context(
     region: &str,
     is_tier: bool,
 ) -> Value {
-    let queue = value["fallbackMode"]
-        .as_str()
-        .unwrap_or(rec_queue(position));
+    let queue = rec_queue(position);
     // Adapter liefern ihre tatsächlichen Rank-/Regions-Filter in metadata
     // (tier_actual/region_actual, kanonisch). Fehlen sie, gelten die ehrlichen
     // populationsunabhängigen Standard-Sichten: Deeplol ist KR-fixiert, Blitz
@@ -752,8 +884,12 @@ fn source_context(
             .to_string()
     };
     json!({
+        "championId": value["championId"],
+        "mode": rec_mode(position),
+        "modeVariant": value["metadata"]["modeVariant"],
         "queue": actual("queue", "queue_actual", queue),
-        "position": value["position"],
+        "position": if queue == "SR" { value["position"].clone() } else { Value::Null },
+        "role": if queue == "SR" { value["position"].clone() } else { Value::Null },
         "region": actual("region", "region_actual", default_region),
         "tier": actual("tier", "tier_actual", default_tier),
         "patch": value["patch"],
@@ -761,11 +897,132 @@ fn source_context(
     })
 }
 
+fn section_applicable(queue: &str, section: &str) -> bool {
+    !((matches!(queue, "ARENA" | "MAYHEM") && section == "runePages")
+        || (queue == "ARENA" && section == "spells"))
+}
+
+// Also applied to stale entries and donor candidates before selection.
+fn candidate_compatible(value: &Value, requested: &Value, is_tier: bool) -> bool {
+    if value["context"]["queue"] != requested["queue"] || value.get("fallbackMode").is_some() {
+        return false;
+    }
+    let queue = requested["queue"].as_str().unwrap_or("UNKNOWN");
+    if !matches!(queue, "SR" | "ARAM" | "ARENA" | "MAYHEM") {
+        return false;
+    }
+    let mode = if queue == "SR" { "RIFT" } else { queue };
+    if value["context"]["mode"] != mode {
+        return false;
+    }
+    if !is_tier
+        && (requested["championId"].as_i64().is_none_or(|id| id <= 0)
+            || value["championId"] != requested["championId"]
+            || value["context"]["championId"] != requested["championId"])
+    {
+        return false;
+    }
+    if requested["modeVariant"] != value["context"]["modeVariant"] {
+        return false;
+    }
+    if queue == "SR" {
+        let role = requested["position"].as_str();
+        if role == Some("AUTO") {
+            return value["position"]
+                .as_str()
+                .is_some_and(|position| OPGG_POSITIONS.contains(&position));
+        }
+        if role.is_some() && value["context"]["position"] != requested["position"] {
+            return false;
+        }
+    }
+    true
+}
+
+// Defense in depth: Arena item outcomes and all augment outcomes never leave
+// the backend. Champion win rates at the top level/stats remain valid.
+pub(crate) fn strip_restricted_outcomes(value: &mut Value, queue: &str) {
+    let keys: &[&str] = if queue == "ARENA" {
+        &[
+            "starter",
+            "boots",
+            "core",
+            "late",
+            "prism",
+            "itemPopularity",
+            "itemRecommendations",
+            "augments",
+        ]
+    } else {
+        &["augments"]
+    };
+    fn strip(value: &mut Value) {
+        match value {
+            Value::Object(object) => {
+                for key in [
+                    "winRate",
+                    "win_rate",
+                    "wins",
+                    "win",
+                    "firstPlaceRate",
+                    "avgPlacement",
+                    "total_place",
+                    "first_place",
+                ] {
+                    object.remove(key);
+                }
+                for child in object.values_mut() {
+                    strip(child);
+                }
+            }
+            Value::Array(rows) => {
+                for row in rows {
+                    strip(row);
+                }
+            }
+            _ => {}
+        }
+    }
+    for key in keys {
+        if let Some(section) = value.get_mut(*key) {
+            strip(section);
+        }
+    }
+    if matches!(queue, "ARENA" | "MAYHEM") {
+        value["runePages"] = json!([]);
+    }
+}
+
+fn describe_sections(value: &mut Value) {
+    let queue = value["context"]["queue"]
+        .as_str()
+        .unwrap_or("UNKNOWN")
+        .to_owned();
+    let mut sections = serde_json::Map::new();
+    for section in
+        REC_SECTIONS
+            .into_iter()
+            .chain(["itemPopularity", "itemRecommendations", "trends"])
+    {
+        let state = if !section_applicable(&queue, section) {
+            json!({"status":"not-applicable", "reason":"mode-has-no-section"})
+        } else if section_present(value, section)
+            || (section == "trends" && value[section]["status"] == "available")
+        {
+            json!({"status":if value["stale"] == true { "stale" } else { "available" }})
+        } else {
+            json!({"status":"unavailable", "reason":if section == "itemPopularity" { "no_item_statistics" } else if section == "trends" { "mode-trends-unavailable" } else { "source-section-empty" }})
+        };
+        sections.insert(section.to_owned(), state);
+    }
+    value["sections"] = Value::Object(sections);
+}
+
 fn rec_complete(value: &Value) -> bool {
-    let arena = value["context"]["queue"] == "ARENA";
+    let queue = value["context"]["queue"].as_str().unwrap_or("");
     ["core", "starter", "skills", "spells", "runePages"]
         .iter()
-        .filter(|section| !arena || !matches!(**section, "spells" | "runePages"))
+        .filter(|section| section_applicable(queue, section))
         .all(|section| section_present(value, section))
 }
 
@@ -780,16 +1037,23 @@ fn same_population(left: &Value, right: &Value) -> bool {
     let patch = patch_number(left["context"]["patch"].as_str().unwrap_or(""));
     patch.is_some()
         && patch == patch_number(right["context"]["patch"].as_str().unwrap_or(""))
-        && ["queue", "position", "region", "tier", "population"]
-            .iter()
-            .all(|key| {
-                !left["context"][key].is_null() && left["context"][key] == right["context"][key]
-            })
+        && left["championId"].as_i64().is_some_and(|id| id > 0)
+        && left["championId"] == right["championId"]
+        && [
+            "mode",
+            "modeVariant",
+            "queue",
+            "position",
+            "region",
+            "tier",
+            "population",
+        ]
+        .iter()
+        .all(|key| left["context"][key] == right["context"][key])
 }
 
-/// Auswahlrangfolge. is_current (Patch == aktuellem Data-Dragon-Major.Minor;
-/// Arena/Mayhem-Modi laufen bewusst auf separaten Patch-Zyklen und bleiben
-/// davon ausgenommen) wiegt stärker als jedes Vollständigkeitsmerkmal — ein
+/// Auswahlrangfolge. is_current vergleicht belegte Patches im selben Namespace.
+/// Kein Modus ist von der Frischeprüfung ausgenommen — ein
 /// veralteter Datensatz ist kein Kandidat erster Wahl. Stichproben bleiben
 /// Option: null = unbekannt, niemals synthetisch 0.
 type CandidateScore = (bool, bool, bool, bool, u8, usize, Option<u64>);
@@ -819,19 +1083,15 @@ fn candidate_score(
         .filter_map(|row| row["games"].as_u64())
         .filter(|games| *games > 0)
         .max();
-    let queue = context["queue"].as_str().unwrap_or("");
-    let patch_current = match queue {
-        "ARENA" | "MAYHEM" => true,
-        _ => current.is_none_or(|current| {
-            patch_number(value["patch"].as_str().unwrap_or(""))
-                .is_some_and(|patch| patch == current)
-        }),
-    };
+    let patch_not_older = current.is_some_and(|current| {
+        patch_number(value["patch"].as_str().unwrap_or(""))
+            .is_some_and(|source| source.0 == current.0 && source.1 >= current.1)
+    });
     let exact = u8::from(context["region"] == requested["region"])
         + u8::from(context["tier"] == requested["tier"]);
     (
         candidate_fresh(value),
-        patch_current,
+        patch_not_older,
         context["queue"] == requested["queue"],
         if is_tier {
             coverage >= 20
@@ -847,7 +1107,7 @@ fn candidate_score(
 /// Aktuelles Data-Dragon-Major.Minor, 1 h im RecCache. Nur schon gezogene
 /// Daten werden gecacht; ein Fehlschlag liefert None (kein synthetischer Patch).
 async fn current_patch(cache: &RecCache) -> Option<(u32, u32)> {
-    const KEY: &str = "auto:v2:ddg";
+    const KEY: &str = "auto:v3:ddg";
     if let Some(value) = cache_get(cache, KEY) {
         if let Some(patch) = value.as_str().and_then(patch_number) {
             return Some(patch);
@@ -877,16 +1137,36 @@ fn choose_candidate(
     is_tier: bool,
     current: Option<(u32, u32)>,
 ) -> Option<Value> {
+    candidates.retain(|value| candidate_compatible(value, requested, is_tier));
     candidates.sort_by_key(|value| {
         std::cmp::Reverse(candidate_score(value, requested, is_tier, current))
     });
     let mut base = candidates.first()?.clone();
     base["requestedContext"] = requested.clone();
-    base["stale"] = json!(!candidate_fresh(&base));
+    let patch = patch_number(base["patch"].as_str().unwrap_or(""));
+    let comparable = patch
+        .zip(current)
+        .filter(|(patch, current)| patch.0 == current.0);
+    let patch_stale = comparable.is_some_and(|(patch, current)| patch.1 < current.1);
+    base["patchStatus"] = json!(if patch_stale {
+        "stale"
+    } else if comparable.is_some_and(|(patch, current)| patch == current) {
+        "current"
+    } else {
+        "unknown"
+    });
+    base["stale"] = json!(!candidate_fresh(&base)); // transport/cache age only; patchStatus tracks game-patch age
     if !is_tier {
         let mut provenance = serde_json::Map::new();
         let base_provenance = section_provenance(&base);
-        for section in REC_SECTIONS {
+        for section in
+            REC_SECTIONS
+                .into_iter()
+                .chain(["itemPopularity", "itemRecommendations", "trends"])
+        {
+            if !section_applicable(base["context"]["queue"].as_str().unwrap_or(""), section) {
+                continue;
+            }
             if section_present(&base, section) {
                 provenance.insert(section.to_string(), base_provenance.clone());
             } else if let Some(donor) = candidates.iter().skip(1).find(|donor| {
@@ -900,6 +1180,9 @@ fn choose_candidate(
         }
         base["provenance"] = Value::Object(provenance);
         base["partial"] = json!(!rec_complete(&base));
+        let queue = base["context"]["queue"].as_str().unwrap_or("").to_owned();
+        strip_restricted_outcomes(&mut base, &queue);
+        describe_sections(&mut base);
     }
     for key in ["region", "tier", "queue"] {
         base[key] = base["context"][key].clone();
@@ -908,9 +1191,12 @@ fn choose_candidate(
     Some(base)
 }
 
-fn auto_cached(cache: &RecCache, key: &str) -> Option<Value> {
+fn auto_cached(cache: &RecCache, key: &str, requested: &Value, is_tier: bool) -> Option<Value> {
     let value = cache_get(cache, key)?;
-    if !candidate_fresh(&value) || value["partial"] == true {
+    if !candidate_fresh(&value)
+        || value["partial"] == true
+        || !candidate_compatible(&value, requested, is_tier)
+    {
         return None;
     }
     // Eine degradierte Auswahl darf eine inzwischen erholte Quelle nicht für
@@ -924,27 +1210,72 @@ fn auto_cached(cache: &RecCache, key: &str) -> Option<Value> {
     Some(value)
 }
 
+// Shared requests for the same identity coalesce behind its cache check.
+static SOURCE_LOCKS: std::sync::OnceLock<
+    Mutex<HashMap<String, std::sync::Weak<futures_util::lock::Mutex<()>>>>,
+> = std::sync::OnceLock::new();
+fn source_lock(key: &str) -> std::sync::Arc<futures_util::lock::Mutex<()>> {
+    let mut locks = SOURCE_LOCKS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock_recover();
+    locks.retain(|_, lock| lock.strong_count() > 0);
+    if let Some(lock) = locks.get(key).and_then(std::sync::Weak::upgrade) {
+        return lock;
+    }
+    let lock = std::sync::Arc::new(futures_util::lock::Mutex::new(()));
+    locks.insert(key.to_owned(), std::sync::Arc::downgrade(&lock));
+    lock
+}
+
+fn recommendation_cache_key(source: Option<&str>, requested: &Value) -> String {
+    // JSON string serialization keeps null, named variants and delimiter-containing
+    // names distinct. Source identity is never inferred from this request key.
+    format!(
+        "{AUTO_EPOCH}:rec:v2:{}:{}:{}:{}:{}:{}",
+        source.unwrap_or("auto"),
+        requested["championId"],
+        requested["position"],
+        requested["tier"],
+        requested["region"],
+        requested["modeVariant"]
+    )
+}
+
 async fn build_candidate(
     cache: &RecCache,
     source: &str,
     slug: &str,
-    champion_id: i64,
-    position: &str,
-    tier: &str,
-    region: &str,
+    requested: &Value,
 ) -> Option<Value> {
-    let key = format!("{AUTO_EPOCH}:source:{source}:{champion_id}:{position}:{tier}:{region}");
+    let champion_id = requested["championId"].as_i64()?;
+    let position = requested["position"].as_str()?;
+    let tier = requested["tier"].as_str()?;
+    let region = requested["region"].as_str()?;
+    let key = recommendation_cache_key(Some(source), requested);
+    let source_lock = source_lock(&key);
+    let _guard = source_lock.lock().await;
     if let Some(value) = cache_get(cache, &key) {
-        if candidate_fresh(&value) {
+        if candidate_fresh(&value) && candidate_compatible(&value, requested, false) {
             return Some(value);
         }
     }
+    let error_key = format!("{key}:failure");
+    if cache_get_ttl(cache, &error_key, 60).is_some() {
+        return cache_get_stale(cache, &key)
+            .filter(|value| candidate_compatible(value, requested, false))
+            .map(|mut value| {
+                value["stale"] = json!(true);
+                value
+            });
+    }
     let fetch = async {
         match source {
+            "opgg" if position == "MAYHEM" => opgg_mayhem_page(slug, tier, region).await,
             "opgg" if rec_queue(position) != "SR" => aram_arena(slug, position, tier, region).await,
             "opgg" => opgg(slug, position, tier, region).await,
-            // Blitz/Deeplol führen keine Modus-Buckets: falsche Queue ist nie
-            // ein Kandidat, auch nicht frisch.
+            // Blitz Mayhem has an independent item-tier endpoint. Ordinary
+            // Blitz/Deeplol builds remain strictly Rift-only.
+            "blitz" if position == "MAYHEM" => blitz_mayhem(champion_id).await,
             "blitz" if rec_queue(position) == "SR" => {
                 blitz(champion_id, position, tier, region).await
             }
@@ -955,26 +1286,47 @@ async fn build_candidate(
             "lolalytics" => {
                 crate::lolalytics_direct::build(slug, champion_id, position, tier, region).await
             }
-            _ => anyhow::bail!("Quelle unterstützt diesen Modus nicht"),
+            _ => anyhow::bail!("unsupported: provider mode"),
         }
     };
-    if let Ok(Ok(mut value)) = tokio::time::timeout(SOURCE_TIMEOUT, fetch).await {
-        if sanitize_rec(&mut value).is_ok() {
-            let actual_position = value["position"].as_str().unwrap_or("");
-            if actual_position == position
-                || (position == "AUTO" && OPGG_POSITIONS.contains(&actual_position))
-            {
-                value["context"] = source_context(&value, source, position, tier, region, false);
-                value["fetchedAt"] = json!(now_secs());
-                value["stale"] = json!(false);
-                cache_put(cache, key, value.clone());
-                return Some(value);
-            }
+    let result = match tokio::time::timeout(SOURCE_TIMEOUT, fetch).await {
+        Ok(result) => result,
+        Err(_) => Err(anyhow::anyhow!("timeout: source deadline")),
+    }
+    .and_then(|mut value| {
+        value["context"] = source_context(&value, source, position, tier, region, false);
+        anyhow::ensure!(
+            candidate_compatible(&value, requested, false),
+            "context-mismatch: champion, mode or role"
+        );
+        strip_restricted_outcomes(&mut value, rec_queue(position));
+        sanitize_rec(&mut value)?;
+        value["context"]["patch"] = value["patch"].clone();
+        value["context"]["sourcePatch"] = value["patch"].clone();
+        value["fetchedAt"] = json!(now_secs());
+        value["stale"] = json!(false);
+        Ok(value)
+    });
+    match result {
+        Ok(value) => {
+            cache_put(cache, key, value.clone());
+            Some(value)
+        }
+        Err(error) => {
+            cache_put(
+                cache,
+                error_key,
+                json!({"provider":source,"status":"unavailable",
+                "reason":failure_reason(&error),"observedAt":now_secs()}),
+            );
+            cache_get_stale(cache, &key)
+                .filter(|value| candidate_compatible(value, requested, false))
+                .map(|mut value| {
+                    value["stale"] = json!(true);
+                    value
+                })
         }
     }
-    let mut stale = cache_get_stale(cache, &key)?;
-    stale["stale"] = json!(true);
-    Some(stale)
 }
 
 /// Automatische Auswahl nach Patch, Vollständigkeit, realem Kontext und Sample.
@@ -986,42 +1338,37 @@ pub async fn fetch_recommendations(
     position: String,
     tier: Option<String>,
     region: Option<String>,
+    mode_variant: Option<String>,
 ) -> Result<Value, String> {
     let cache = app.state::<RecCache>();
     let tier = trends_tier(tier.as_deref());
     let reg = normalize_region(&region);
     let position = position.to_ascii_uppercase();
-    if position != "AUTO"
-        && rec_queue(&position) == "SR"
-        && !OPGG_POSITIONS.contains(&position.as_str())
-    {
+    if champion_id <= 0 || rec_queue(&position) == "UNKNOWN" {
         return Err("ungültige Position".into());
     }
-    let requested =
-        json!({"position":position,"queue":rec_queue(&position),"tier":tier,"region":reg});
-    let key = format!("{AUTO_EPOCH}:rec:{champion_id}:{position}:{tier}:{reg}");
-    if let Some(value) = auto_cached(&cache, &key) {
+    if mode_variant.as_deref().is_some_and(str::is_empty) {
+        return Err("context-mismatch: empty explicit mode variant".into());
+    }
+    let requested = json!({"championId":champion_id,"mode":rec_mode(&position),"modeVariant":mode_variant,"role":if rec_queue(&position)=="SR" { Some(position.as_str()) } else { None },"position":position,"queue":rec_queue(&position),"tier":tier,"region":reg});
+    let key = recommendation_cache_key(None, &requested);
+    if let Some(value) = auto_cached(&cache, &key, &requested, false) {
         return Ok(value);
     }
     let mut candidates = Vec::new();
-    // Mayhem besitzt einen eigenen Itempool. Ein erfolgreicher Modus-Datensatz
-    // bleibt erhalten, selbst wenn normale ARAM-Daten einen jüngeren Patch haben.
+    // Mayhem sources are admitted only with explicit mode evidence. The
+    // public page may fail admission while genuine item-tier sections survive.
     if position == "MAYHEM" {
-        candidates.extend(
-            build_candidate(&cache, "opgg", &slug, champion_id, &position, tier, reg).await,
+        let (opgg, blitz) = futures_util::join!(
+            build_candidate(&cache, "opgg", &slug, &requested),
+            build_candidate(&cache, "blitz", &slug, &requested)
         );
+        candidates.extend(opgg);
+        candidates.extend(blitz);
     } else {
         let (opgg, lola) = futures_util::join!(
-            build_candidate(&cache, "opgg", &slug, champion_id, &position, tier, reg),
-            build_candidate(
-                &cache,
-                "lolalytics",
-                &slug,
-                champion_id,
-                &position,
-                tier,
-                reg
-            )
+            build_candidate(&cache, "opgg", &slug, &requested),
+            build_candidate(&cache, "lolalytics", &slug, &requested)
         );
         candidates.extend(opgg);
         candidates.extend(lola);
@@ -1036,40 +1383,26 @@ pub async fn fetch_recommendations(
     if !sufficient && position != "MAYHEM" {
         if rec_queue(&position) == "SR" {
             let (moba, deep, blitz) = futures_util::join!(
-                build_candidate(
-                    &cache,
-                    "mobalytics",
-                    &slug,
-                    champion_id,
-                    &position,
-                    tier,
-                    reg
-                ),
-                build_candidate(&cache, "deeplol", &slug, champion_id, &position, tier, reg),
-                build_candidate(&cache, "blitz", &slug, champion_id, &position, tier, reg)
+                build_candidate(&cache, "mobalytics", &slug, &requested),
+                build_candidate(&cache, "deeplol", &slug, &requested),
+                build_candidate(&cache, "blitz", &slug, &requested)
             );
             candidates.extend(moba);
             candidates.extend(deep);
             candidates.extend(blitz);
         } else {
-            candidates.extend(
-                build_candidate(
-                    &cache,
-                    "mobalytics",
-                    &slug,
-                    champion_id,
-                    &position,
-                    tier,
-                    reg,
-                )
-                .await,
-            );
+            candidates.extend(build_candidate(&cache, "mobalytics", &slug, &requested).await);
         }
     }
     // Deeplol-Matchups stammen bereits aus dem Build-Payload. Partner-IDs aus
     // dem unspezifischen teams-Feld werden ausschließlich nach ChampMap-Join genutzt.
     let champions = app.state::<crate::data_dragon::ChampMap>();
     for candidate in &candidates {
+        // Legacy synergy requests have no variant argument. Never publish a
+        // variant-qualified population under their unqualified cache keys.
+        if !candidate["context"]["modeVariant"].is_null() {
+            continue;
+        }
         if let Some(mut matchups) = candidate.get("matchupData").cloned() {
             if let Some(rows) = matchups["synergies"].as_array_mut() {
                 let map = champions.read_recover();
@@ -1100,9 +1433,27 @@ pub async fn fetch_recommendations(
         }
     }
     let current = current_patch(&cache).await;
-    let mut result = choose_candidate(candidates, &requested, false, current).ok_or_else(|| {
-        "Keine kompatiblen Empfehlungen verfügbar (alle Quellen fehlgeschlagen)".to_string()
-    })?;
+    let diagnostics: Vec<Value> = ["opgg", "lolalytics", "mobalytics", "deeplol", "blitz"]
+        .iter()
+        .filter_map(|source| {
+            cache_get_ttl(
+                &cache,
+                &format!(
+                    "{}:failure",
+                    recommendation_cache_key(Some(source), &requested)
+                ),
+                60,
+            )
+        })
+        .collect();
+    let mut result = choose_candidate(candidates, &requested, false, current).unwrap_or_else(|| {
+        let mut value = json!({"championId":champion_id,"position":position,"context":requested,"requestedContext":requested,
+            "provider":null,"patch":null,"patchStatus":"unknown","status":"unavailable","partial":true,
+            "core":[],"starter":[],"boots":[],"spells":[],"runePages":[],"skills":null,"late":[],"itemPopularity":[]});
+        describe_sections(&mut value);
+        value
+    });
+    result["diagnostics"] = json!(diagnostics);
     result["resolvedAt"] = json!(now_secs());
     if result["stale"] != true {
         cache_put(&cache, key, result.clone());
@@ -1221,13 +1572,124 @@ pub(crate) async fn synergies_cached(
     }
 }
 
+fn unavailable_trends(mode: &str, reason: &str) -> Value {
+    let status = if matches!(
+        reason,
+        "mode-trends-unavailable" | "unsupported" | "empty" | "source-context-unverified"
+    ) {
+        "unavailable"
+    } else {
+        "error"
+    };
+    json!({"status":status,"reason":reason,"mode":mode,"position":null,"patch":null,
+        "metrics":{"winRate":[],"pickRate":[],"banRate":[]},"gameLength":[],
+        "sections":{"trends":{"status":status,"reason":reason}}})
+}
+
+fn opgg_api_trends(raw: &Value, position: &str) -> Value {
+    let data = &raw["data"];
+    let mut metrics = serde_json::Map::new();
+    for (source, target) in [("win", "winRate"), ("pick", "pickRate"), ("ban", "banRate")] {
+        let mut points: Vec<Value> = data["trends"][source]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|row| {
+                let version = row["version"].as_str()?;
+                let rate = row["rate"]
+                    .as_f64()
+                    .filter(|rate| rate.is_finite() && (0.0..=1.0).contains(rate))?;
+                Some(json!({"version":version,"rate":rate*100.0,"rank":row["rank"].as_u64()}))
+            })
+            .collect();
+        points.sort_by_key(|row| patch_number(row["version"].as_str().unwrap_or("")));
+        metrics.insert(target.to_owned(), json!(points));
+    }
+    if metrics
+        .values()
+        .all(|rows| rows.as_array().is_none_or(Vec::is_empty))
+    {
+        return unavailable_trends(rec_mode(position), "mode-trends-unavailable");
+    }
+    let game_length: Vec<Value> = data["game_lengths"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let length = row["game_length"].as_u64()?;
+            let rate = row["rate"]
+                .as_f64()
+                .filter(|rate| rate.is_finite() && (0.0..=1.0).contains(rate))?;
+            Some(json!({"game_length":length,"rate":rate*100.0,
+            "average":row["average"].as_f64().map(|rate|rate*100.0),"rank":row["rank"].as_u64()}))
+        })
+        .collect();
+    json!({"status":"available","source":"op.gg","championId":data["summary"]["id"],
+        "mode":rec_mode(position),"position":if rec_queue(position)=="SR" { Some(position) } else { None },
+        "patch":raw["meta"]["version"],"seriesKind":"patch","rateUnit":"percent",
+        "summary":{"winRate":metrics["winRate"].as_array().and_then(|rows|rows.last()).map(|row| &row["rate"]),
+            "pickRate":metrics["pickRate"].as_array().and_then(|rows|rows.last()).map(|row| &row["rate"]),
+            "banRate":metrics["banRate"].as_array().and_then(|rows|rows.last()).map(|row| &row["rate"])},
+        "metrics":metrics,"gameLength":game_length,"population":data["trends"]["total_position_rank"],
+        "sections":{"trends":{"status":"available"}}})
+}
+
+fn trends_cache_key(
+    slug: &str,
+    position: &str,
+    tier: &str,
+    region: &str,
+    champion_id: Option<i64>,
+) -> String {
+    // Arena's public graph is all-rank regardless of the requested rank.
+    let actual_tier = if position == "ARENA" { "all" } else { tier };
+    format!(
+        "{AUTO_EPOCH}:trends:v2:{slug}:{}:{position}:{actual_tier}:{region}",
+        champion_id.unwrap_or(0)
+    )
+}
+
+fn validate_trend_champion(value: &Value, champion_id: Option<i64>) -> anyhow::Result<()> {
+    if let Some(champion_id) = champion_id {
+        anyhow::ensure!(
+            champion_id > 0 && value["championId"].as_i64() == Some(champion_id),
+            "context-mismatch: trend champion"
+        );
+        anyhow::ensure!(
+            value["context"]["championId"].is_null()
+                || value["context"]["championId"].as_i64() == Some(champion_id),
+            "context-mismatch: trend context champion"
+        );
+    }
+    Ok(())
+}
+
+fn cached_trends(cache: &RecCache, key: &str, champion_id: Option<i64>) -> Option<Value> {
+    cache_get(cache, key).filter(|value| validate_trend_champion(value, champion_id).is_ok())
+}
+
+fn checked_opgg_api_trends(
+    raw: &Value,
+    position: &str,
+    champion_id: Option<i64>,
+) -> anyhow::Result<Value> {
+    let actual_id = raw["data"]["summary"]["id"].as_i64().filter(|id| *id > 0);
+    anyhow::ensure!(
+        actual_id.is_some() && champion_id.is_none_or(|id| Some(id) == actual_id),
+        "context-mismatch: OP.GG trend champion"
+    );
+    let mut value = opgg_api_trends(raw, position);
+    value["championId"] = json!(actual_id);
+    Ok(value)
+}
+
 /// Historische Champion-Metriken für den Trends-Unterpunkt im Champions-Tab.
 ///
-/// OP.GG veröffentlicht hierfür kein stabiles JSON-Endpunkt-Schema. Die
-/// servergerenderte Trends-Seite enthält aber alle vier benötigten Reihen in
-/// ihrem RSC-Stream. Wir konsumieren ausschließlich diese bereits öffentliche
-/// Darstellung, normalisieren sie sofort und cachen das Ergebnis wie die
-/// übrigen Read-only-Statistiken.
+/// Mit Champion-ID werden OP.GG-Reihen erst nach Prüfung der numerischen
+/// Antwortidentität zugelassen. Legacy-Aufrufer ohne ID behalten den öffentlichen
+/// Rift-SSR-Pfad in einem getrennten Cache-Namensraum. Arena verwendet die echte
+/// All-Rank-Population der öffentlichen Lolalytics-Tagesreihe; angefragte Ränge
+/// erzeugen dafür keine separaten Netzwerkabfragen.
 #[tauri::command]
 pub async fn fetch_champion_trends(
     cache: State<'_, RecCache>,
@@ -1235,21 +1697,69 @@ pub async fn fetch_champion_trends(
     position: String,
     tier: Option<String>,
     region: Option<String>,
+    champion_id: Option<i64>,
 ) -> Result<Value, String> {
+    if champion_id.is_some_and(|id| id <= 0) {
+        return Err("context-mismatch: invalid champion ID".into());
+    }
+    let position = position.to_ascii_uppercase();
+    if matches!(position.as_str(), "ARAM" | "ARENA" | "MAYHEM") {
+        let slug = trends_slug(&slug).map_err(|error| error.to_string())?;
+        let tier = trends_tier(tier.as_deref());
+        let reg = normalize_region(&region);
+        let key = trends_cache_key(&slug, &position, tier, reg, champion_id);
+        let request_lock = source_lock(&key);
+        let _guard = request_lock.lock().await;
+        if let Some(value) = cached_trends(&cache, &key, champion_id) {
+            return Ok(value);
+        }
+        let fetched = if position == "MAYHEM" {
+            Ok(unavailable_trends("MAYHEM", "mode-trends-unavailable"))
+        } else if position == "ARENA" {
+            crate::lolalytics_direct::trends(&slug, &position, reg, champion_id).await
+        } else {
+            let url = opgg_mode_url(&position, &slug, opgg_tier(tier), reg);
+            get_json(&url).await.and_then(|raw| {
+                let mut value = checked_opgg_api_trends(&raw, &position, champion_id)?;
+                value["context"] = json!({"championId":raw["data"]["summary"]["id"],"mode":"ARAM","queue":"ARAM","role":null,"position":null,"tier":tier,"region":reg,"patch":raw["meta"]["version"]});
+                Ok(value)
+            })
+        };
+        let result =
+            fetched.unwrap_or_else(|error| unavailable_trends(&position, failure_reason(&error)));
+        if result["status"] == "available" {
+            cache_put(&cache, key, result.clone());
+        }
+        return Ok(result);
+    }
     let role = trends_role(&position).map_err(|error| format!("OP.GG Trends: {error}"))?;
     let slug = trends_slug(&slug).map_err(|error| format!("OP.GG Trends: {error}"))?;
     let requested_tier = trends_tier(tier.as_deref());
     let provider_tier = opgg_tier(requested_tier);
     let reg = normalize_region(&region);
-    let key = format!("trends:{slug}:{role}:{provider_tier}:{reg}");
-    if let Some(v) = cache_get(&cache, &key) {
+    let api_position = role.to_ascii_uppercase();
+    let key = trends_cache_key(&slug, &api_position, provider_tier, reg, champion_id);
+    let request_lock = source_lock(&key);
+    let _guard = request_lock.lock().await;
+    if let Some(v) = cached_trends(&cache, &key, champion_id) {
         return Ok(v);
     }
 
-    let trends = match opgg_champion_trends(&slug, role, requested_tier, reg).await {
+    let fetched = if champion_id.is_some() {
+        opgg_fetch(&slug, &api_position, provider_tier, reg).await.and_then(|raw| {
+            let mut value = checked_opgg_api_trends(&raw, &api_position, champion_id)?;
+            value["context"] = json!({"championId":raw["data"]["summary"]["id"],"mode":"RIFT","queue":"SR","role":api_position,"position":api_position,"tier":requested_tier,"region":reg,"patch":raw["meta"]["version"]});
+            Ok(value)
+        })
+    } else {
+        opgg_champion_trends(&slug, role, requested_tier, reg).await
+    };
+    let trends = match fetched {
         Ok(v) => v,
         Err(error) => {
-            if let Some(mut stale) = cache_get_stale(&cache, &key) {
+            if let Some(mut stale) = cache_get_stale(&cache, &key)
+                .filter(|value| validate_trend_champion(value, champion_id).is_ok())
+            {
                 if let Some(obj) = stale.as_object_mut() {
                     obj.insert("stale".into(), json!(true));
                 }
@@ -1363,7 +1873,7 @@ pub async fn fetch_tier_list(
         "{AUTO_EPOCH}:tier:{queue}:{}:{tier}:{reg}",
         role.unwrap_or("ALL")
     );
-    if let Some(value) = auto_cached(&cache, &key) {
+    if let Some(value) = auto_cached(&cache, &key, &requested, true) {
         return Ok(value);
     }
     let map = app
@@ -1406,119 +1916,6 @@ pub async fn fetch_tier_list(
 // <img class=tier-icon src=.../tier-{s,a,b,c,d}.svg> und <span class=name>.
 // Winrate/Pickrate werden dort NICHT ausgeliefert — nur Tier je Augment.
 
-fn mm_tag_ranges(html: &str, tag_name: &str) -> Vec<(usize, usize)> {
-    let needle = format!("<{tag_name}");
-    let mut ranges = Vec::new();
-    let mut cursor = 0;
-    while let Some(relative) = html[cursor..].find(&needle) {
-        let start = cursor + relative;
-        let Some(relative_end) = html[start..].find('>') else {
-            break;
-        };
-        let end = start + relative_end + 1;
-        ranges.push((start, end));
-        cursor = end;
-    }
-    ranges
-}
-
-fn mm_attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    for quote in ['"', '\''] {
-        let needle = format!("{name}={quote}");
-        if let Some(found) = tag.find(&needle) {
-            let start = found + needle.len();
-            let end = tag[start..].find(quote)? + start;
-            return Some(&tag[start..end]);
-        }
-    }
-    None
-}
-
-fn mm_class_has(tag: &str, class_name: &str) -> bool {
-    mm_attr(tag, "class")
-        .is_some_and(|classes| classes.split_ascii_whitespace().any(|c| c == class_name))
-}
-
-fn mm_decode_html(input: &str) -> String {
-    let mut output = String::with_capacity(input.len());
-    let mut rest = input;
-    while let Some(amp) = rest.find('&') {
-        output.push_str(&rest[..amp]);
-        rest = &rest[amp..];
-        let Some(semi) = rest.find(';').filter(|index| *index <= 12) else {
-            output.push('&');
-            rest = &rest[1..];
-            continue;
-        };
-        let entity = &rest[1..semi];
-        let decoded = match entity {
-            "amp" => Some('&'),
-            "apos" | "#39" => Some('\''),
-            "quot" => Some('"'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            _ if entity.starts_with("#x") || entity.starts_with("#X") => {
-                u32::from_str_radix(&entity[2..], 16)
-                    .ok()
-                    .and_then(char::from_u32)
-            }
-            _ if entity.starts_with('#') => {
-                entity[1..].parse::<u32>().ok().and_then(char::from_u32)
-            }
-            _ => None,
-        };
-        if let Some(character) = decoded {
-            output.push(character);
-        } else {
-            output.push_str(&rest[..=semi]);
-        }
-        rest = &rest[semi + 1..];
-    }
-    output.push_str(rest);
-    output
-}
-
-fn mm_text(fragment: &str) -> String {
-    let mut plain = String::new();
-    let mut in_tag = false;
-    for character in fragment.chars() {
-        match character {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => plain.push(character),
-            _ => {}
-        }
-    }
-    mm_decode_html(plain.trim())
-}
-
-fn mm_tier_letter(segment: &str) -> Option<&'static str> {
-    const TIER_FOR: [(&str, &str); 5] = [
-        ("tier-s.svg", "S"),
-        ("tier-a.svg", "A"),
-        ("tier-b.svg", "B"),
-        ("tier-c.svg", "C"),
-        ("tier-d.svg", "D"),
-    ];
-    // Tier kommt NUR aus einem img-Tag mit class=tier-icon. Das Segment einer
-    // Karte kann nachfolgende, nicht als Karte erkannte Inhalte enthalten
-    // (z. B. Aggregat-Widgets ohne card-container ähnlicher Struktur) — ein
-    // nacktes find über das ganze Segment würde sonst deren tier-icon mopsen.
-    // Daher: erstes img.tier-icon im Segment gilt, alle weiteren ignoriert.
-    for (i_start, i_end) in mm_tag_ranges(segment, "img") {
-        let tag = &segment[i_start..i_end];
-        if !mm_class_has(tag, "tier-icon") {
-            continue;
-        }
-        let src = mm_attr(tag, "src")?;
-        return TIER_FOR
-            .iter()
-            .find(|(file, _)| src.ends_with(file))
-            .map(|(_, letter)| *letter);
-    }
-    None
-}
-
 fn mm_tier_rank(tier: &str) -> u8 {
     match tier {
         "S" => 0,
@@ -1530,80 +1927,36 @@ fn mm_tier_rank(tier: &str) -> u8 {
     }
 }
 
-/// Per-Champion-Karten parsen. Karten haben auf blitz.gg die Klassen
-/// "augment ..." am eigenen div (OHNE "card-container", sonst Matchen auf
-/// Container/Aggregat-Widgets) — Eindeutigkeit wie in mayhem.rs über die
-/// Klassen-Tokens; Dedup über (name, tier), Sortierung Tier → Name.
+/// Dieselben begrenzten, decoy-sicheren Karten wie der Augment-Provider
+/// parsen; Namen mit widersprüchlichen Tiers bleiben ausdrücklich unbekannt.
 fn parse_mayhem_champion_cards(html: &str) -> Vec<Value> {
-    let cards: Vec<(usize, usize)> = mm_tag_ranges(html, "div")
-        .into_iter()
-        .filter(|(start, end)| {
-            let tag = &html[*start..*end];
-            mm_class_has(tag, "augment") && !mm_class_has(tag, "card-container")
-        })
-        .collect();
-    let mut augments = Vec::new();
-    let mut seen = HashSet::new();
-    for (index, (_tag_start, content_start)) in cards.iter().copied().enumerate() {
-        let end = cards
-            .get(index + 1)
-            .map(|(next_start, _)| *next_start)
-            .unwrap_or(html.len());
-        let segment = &html[content_start..end];
-        // Name: <span class="name type-caption--bold">…</span>
-        let mut name = String::new();
-        for (s_start, s_end) in mm_tag_ranges(segment, "span") {
-            let tag = &segment[s_start..s_end];
-            if !mm_class_has(tag, "name") {
-                continue;
-            }
-            let Some(close) = segment[s_end..].find("</span>").map(|i| i + s_end) else {
-                continue;
-            };
-            name = mm_text(&segment[s_end..close]);
-            if !name.is_empty() {
-                break;
-            }
-        }
-        let Some(tier) = mm_tier_letter(segment) else {
-            continue;
-        };
-        if name.is_empty() {
-            continue;
-        }
-        let mut icon = String::new();
-        for (i_start, i_end) in mm_tag_ranges(segment, "img") {
-            let img_tag = &segment[i_start..i_end];
-            if mm_class_has(img_tag, "augment-img") {
-                icon = mm_attr(img_tag, "src")
-                    .map(mm_decode_html)
-                    .and_then(|url| approved_image_url(&url))
-                    .unwrap_or_default();
-                break;
-            }
-        }
-        if !seen.insert((name.clone(), tier)) {
-            continue;
-        }
-        augments.push(json!({
-            "name": name,
-            "tier": tier,
-            "icon": icon,
-            // blitz liefert hier kein WR/PR — Schema bleibt, Werte bleiben
-            // ausdrücklich unbekannt (UI rendert "–" statt erfundener Zahlen).
-        }));
+    let mut entries =
+        lol_companion::augment_tiers::parse_champion_tiers(html, "mayhem").unwrap_or_default();
+    // Doppelbelegte Namen mit widersprüchlichen Tiers bleiben unbekannt;
+    // eine Quelle kann dieselbe Karte nicht zugleich S und B belegen.
+    let mut seen: HashMap<String, Option<String>> = HashMap::new();
+    for entry in &entries {
+        let key = entry["name"].as_str().unwrap_or("").to_ascii_lowercase();
+        let tier = entry["tier"].as_str().map(str::to_owned);
+        seen.entry(key)
+            .and_modify(|previous| {
+                if *previous != tier {
+                    *previous = None;
+                }
+            })
+            .or_insert(tier);
     }
-    augments.sort_by(|a, b| {
+    for entry in &mut entries {
+        let key = entry["name"].as_str().unwrap_or("").to_ascii_lowercase();
+        entry["tier"] = json!(seen.get(&key).and_then(Option::as_deref));
+    }
+    entries.sort_by(|a, b| {
         mm_tier_rank(a["tier"].as_str().unwrap_or(""))
             .cmp(&mm_tier_rank(b["tier"].as_str().unwrap_or("")))
-            .then_with(|| {
-                a["name"]
-                    .as_str()
-                    .unwrap_or("")
-                    .cmp(b["name"].as_str().unwrap_or(""))
-            })
+            .then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
     });
-    augments
+    entries.dedup_by(|a, b| a["name"] == b["name"]);
+    entries
 }
 
 /// Tauri-Command: Champion-spezifische ARAM-Mayhem-Augment-Tiers.
@@ -1624,8 +1977,12 @@ pub async fn fetch_mayhem_augments(
     {
         return Err("ungültiger Champion-Slug".into());
     }
-    let key = format!("mayhem-champ:{slug_lower}");
-    if let Some(v) = cache_get(&cache, &key) {
+    let key = format!("mayhem-champ:{champion_id}:{slug_lower}");
+    if let Some(v) = cache_get(&cache, &key).filter(|cached| {
+        cached["championId"] == champion_id
+            && cached["slug"] == slug_lower
+            && cached["mode"] == "aram-mayhem"
+    }) {
         return Ok(v);
     }
     let url = format!("https://blitz.gg/lol/champions/{slug_lower}/aram-mayhem");
@@ -1978,7 +2335,13 @@ async fn opgg_aram(slug: &str, position: &str, tier: &str, region: &str) -> anyh
         for request_region in [region, "GLOBAL"].into_iter().take(region_attempts) {
             let url = opgg_mode_url(position, &cand, tier, request_region);
             match get_json(&url).await {
-                Ok(v) => return Ok(opgg_normalize(&v, position)),
+                Ok(v) => {
+                    let mut value = opgg_normalize(&v, position);
+                    value["metadata"] = json!({"region_actual":request_region,
+                        "tier_actual":if position == "ARENA" { "all" } else { tier.strip_suffix("_plus").unwrap_or(tier) },
+                        "queue_actual":position, "endpoint":url});
+                    return Ok(value);
+                }
                 Err(e) => last = e,
             }
         }
@@ -1986,26 +2349,182 @@ async fn opgg_aram(slug: &str, position: &str, tier: &str, region: &str) -> anyh
     Err(last)
 }
 
-/// Mayhem versucht zuerst seinen eigenen Itempool. Fehlt eine Champion-Stichprobe,
-/// bleibt ARAM als sichtbar markierter Ersatz verfügbar; andere Modi fallen nicht um.
-async fn aram_arena(slug: &str, position: &str, tier: &str, region: &str) -> anyhow::Result<Value> {
-    match opgg_aram(slug, position, tier, region).await {
-        Ok(value) => Ok(value),
-        Err(mayhem_error) if position == "MAYHEM" => {
-            match opgg_aram(slug, "ARAM", tier, region).await {
-                Ok(mut fallback) => {
-                    // Datenquelle bleibt für die UI sichtbar, der angefragte Modus
-                    // aber auch für Build-Namen und gespeicherte Positionen korrekt.
-                    fallback["fallbackMode"] = json!("ARAM");
-                    fallback["position"] = json!("MAYHEM");
-                    fallback["positions"] = json!(["MAYHEM"]);
-                    Ok(fallback)
-                }
-                Err(_) => Err(mayhem_error),
+// The current Mayhem API mode is not published (422); the public website
+// publishes recommendation rows in Next Flight. Decode JSON only, never JS.
+fn flight_values(html: &str) -> anyhow::Result<BTreeMap<String, Value>> {
+    anyhow::ensure!(html.len() <= 8 * 1024 * 1024, "schema: page too large");
+    let mut flight = String::new();
+    let marker = "self.__next_f.push(";
+    for part in html.split(marker).skip(1) {
+        let Some(end) = part.find("</script>") else {
+            continue;
+        };
+        let encoded = part[..end]
+            .trim()
+            .trim_end_matches(';')
+            .trim_end_matches(')');
+        if let Ok(value) = serde_json::from_str::<Value>(encoded) {
+            if let Some(text) = value[1].as_str() {
+                flight.push_str(text);
             }
         }
-        Err(error) => Err(error),
     }
+    let mut values = BTreeMap::new();
+    for line in flight.lines() {
+        if let Some((id, data)) = line.split_once(':') {
+            if let Ok(value) = serde_json::from_str::<Value>(data) {
+                values.insert(id.to_owned(), value);
+            }
+        }
+    }
+    anyhow::ensure!(!values.is_empty(), "schema: missing public Flight data");
+    Ok(values)
+}
+
+fn walk_flight(
+    value: &Value,
+    values: &BTreeMap<String, Value>,
+    depth: usize,
+    budget: &mut usize,
+    visit: &mut impl FnMut(&Value),
+) {
+    if depth > 48 || *budget == 0 {
+        return;
+    }
+    *budget -= 1;
+    visit(value);
+    match value {
+        Value::Array(rows) => {
+            for row in rows {
+                walk_flight(row, values, depth + 1, budget, visit);
+            }
+        }
+        Value::Object(object) => {
+            for child in object.values() {
+                walk_flight(child, values, depth + 1, budget, visit);
+            }
+        }
+        Value::String(reference) => {
+            let id = reference
+                .strip_prefix("$L")
+                .or_else(|| reference.strip_prefix('$'));
+            if let Some(target) = id.and_then(|id| values.get(id)) {
+                walk_flight(target, values, depth + 1, budget, visit);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_opgg_mayhem_page(html: &str, slug: &str) -> anyhow::Result<Value> {
+    let values = flight_values(html)?;
+    let mut patch = None;
+    let mut region = None;
+    let mut champion_id = None;
+    let mut champion_key = false;
+    let mut source_mode = None;
+    let mut rows: BTreeMap<String, Value> = BTreeMap::new();
+    let mut budget = 200_000;
+    let inline_values = BTreeMap::new();
+    for value in values.values() {
+        walk_flight(value, &inline_values, 0, &mut budget, &mut |value| {
+            if value["main"] == "modes" && value["sub"] == "aram_mayhem" {
+                patch = value["params"]["game_patch_version"]
+                    .as_str()
+                    .map(str::to_owned);
+                region = value["params"]["game_region"]
+                    .as_str()
+                    .map(str::to_ascii_uppercase);
+            }
+            if value["championKey"] == slug {
+                champion_key = true;
+            }
+            if value["championName"] == slug {
+                source_mode = value["type"].as_str().map(str::to_owned);
+            }
+            if value["key"] == slug {
+                champion_id = value["champion_id"]
+                    .as_i64()
+                    .or_else(|| value["id"].as_i64());
+            }
+            if let Some(array) = value.as_array() {
+                if let Some(key) = array.get(2).and_then(Value::as_str) {
+                    if ["core_items_", "starter_items_", "boots_"]
+                        .iter()
+                        .any(|prefix| key.starts_with(prefix))
+                    {
+                        rows.entry(key.to_owned()).or_insert_with(|| value.clone());
+                    }
+                }
+            }
+        });
+    }
+    anyhow::ensure!(budget > 0, "schema: Flight traversal limit");
+    anyhow::ensure!(
+        champion_key && champion_id.is_some() && patch.is_some(),
+        "context-mismatch: Mayhem page identity"
+    );
+    anyhow::ensure!(
+        source_mode.as_deref() == Some("aram_mayhem"),
+        "source-context-unverified: Mayhem page uses a different statistical source mode"
+    );
+    let mut out = json!({"provider":"op.gg", "championId":champion_id, "patch":patch,
+        "position":"MAYHEM", "positions":["MAYHEM"], "core":[], "starter":[], "boots":[],
+        "runePages":[], "spells":[], "skills":null, "late":[], "itemPopularity":[],
+        "metadata":{"modeVariant":null, "queue_actual":"MAYHEM", "region_actual":region,
+            "tier_actual":"all", "population":"provider-recommendation", "statisticsScope":"recommendation",
+            "access":"public_html", "sourceMode":source_mode, "queueId":null}});
+    for (key, row) in rows {
+        let mut ids = Vec::new();
+        let mut budget = 20_000;
+        walk_flight(&row, &values, 0, &mut budget, &mut |value| {
+            if value["metaType"] == "item" {
+                if let Some(id) = value["metaId"].as_i64().filter(|id| *id > 0) {
+                    ids.push(id);
+                }
+            }
+        });
+        anyhow::ensure!(budget > 0, "schema: Flight row traversal limit");
+        let section = if key.starts_with("core_items_") {
+            "core"
+        } else if key.starts_with("starter_items_") {
+            "starter"
+        } else {
+            "boots"
+        };
+        if !ids.is_empty() {
+            let rows = out[section].as_array_mut().expect("initialized section");
+            let mut identity = ids.clone();
+            identity.sort_unstable();
+            if !rows.iter().any(|row| {
+                let mut previous = ids_vec(&row["ids"]);
+                previous.sort_unstable();
+                previous == identity
+            }) {
+                rows.push(json!({"ids":ids, "pickRate":null, "winRate":null, "games":null}));
+            }
+        }
+    }
+    sanitize_rec(&mut out)?;
+    Ok(out)
+}
+
+async fn opgg_mayhem_page(slug: &str, tier: &str, region: &str) -> anyhow::Result<Value> {
+    let slug = trends_slug(slug)?;
+    let url = format!(
+        "https://op.gg/lol/modes/aram-mayhem/{slug}/build?region={}&tier={}",
+        region.to_ascii_lowercase(),
+        opgg_tier(tier)
+    );
+    let html = get_text(&url).await?;
+    let mut value = parse_opgg_mayhem_page(&html, &slug)?;
+    value["metadata"]["endpoint"] = json!(url);
+    Ok(value)
+}
+
+/// Modus-Daten bleiben strikt getrennt; leere Mayhem-Stichproben sind kein ARAM-Build.
+async fn aram_arena(slug: &str, position: &str, tier: &str, region: &str) -> anyhow::Result<Value> {
+    opgg_aram(slug, position, tier, region).await
 }
 
 /// Fasst Item-Reihenfolgen zu einem Build zusammen und priorisiert anschließend
@@ -2024,47 +2543,35 @@ pub(crate) fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
         }
         let mut canonical = ids.clone();
         canonical.sort_unstable();
-        let games = entry["play"].as_i64().unwrap_or(0);
-        let wins = entry["win"].as_i64().unwrap_or(0);
-        let pick_rate = f(&entry["pick_rate"]);
-
-        let build = grouped.entry(canonical).or_insert_with(|| {
-            json!({
-                "ids": ids.clone(),
-                "bestGames": games,
-                "pickRate": 0.0,
-                "games": 0,
-                "wins": 0,
-                "orderings": 0,
-            })
-        });
-        if games > build["bestGames"].as_i64().unwrap_or(0) {
-            build["ids"] = json!(ids);
-            build["bestGames"] = json!(games);
+        canonical.dedup();
+        if canonical.len() != ids.len() {
+            continue;
         }
-        build["pickRate"] = json!(f(&build["pickRate"]) + pick_rate);
-        build["games"] = json!(build["games"].as_i64().unwrap_or(0) + games);
-        build["wins"] = json!(build["wins"].as_i64().unwrap_or(0) + wins);
-        build["orderings"] = json!(build["orderings"].as_i64().unwrap_or(0) + 1);
+        // Kaufreihenfolgen können dieselben Matches enthalten. Nie summieren:
+        // pro Itembild bleibt ausschließlich die größte belegte Einzelzeile.
+        let games = entry["play"].as_u64();
+        let replace = grouped
+            .get(&canonical)
+            .is_none_or(|old| games > old["games"].as_u64());
+        if replace {
+            let win_rate = entry["win"]
+                .as_f64()
+                .zip(games)
+                .filter(|(wins, games)| *games > 0 && *wins >= 0.0 && *wins <= *games as f64)
+                .map(|(wins, games)| wins / games as f64);
+            grouped.insert(
+                canonical,
+                json!({"ids":ids, "games":games,
+                "pickRate":entry["pick_rate"], "winRate":win_rate}),
+            );
+        }
     }
-
-    let mut candidates: Vec<Value> = grouped
-        .into_values()
-        .map(|mut build| {
-            let games = build["games"].as_i64().unwrap_or(0);
-            build["winRate"] = json!(f(&build["wins"]) / (games as f64).max(1.0));
-            let object = build.as_object_mut().expect("Build-Aggregat ist Objekt");
-            object.remove("wins");
-            object.remove("bestGames");
-            build
-        })
-        .collect();
-    candidates.sort_by(|left, right| {
-        right["games"]
-            .as_i64()
-            .unwrap_or(0)
-            .cmp(&left["games"].as_i64().unwrap_or(0))
-            .then_with(|| f(&right["pickRate"]).total_cmp(&f(&left["pickRate"])))
+    let mut candidates: Vec<Value> = grouped.into_values().collect();
+    candidates.sort_by(|a, b| {
+        b["games"]
+            .as_u64()
+            .cmp(&a["games"].as_u64())
+            .then_with(|| a["ids"].to_string().cmp(&b["ids"].to_string()))
     });
 
     // Popularität und Verschiedenheit zusammen gewichten: Ein Build, der sich
@@ -2239,9 +2746,24 @@ fn opgg_normalize(v: &Value, position: &str) -> Value {
         }
     }
 
-    json!({
+    let item_popularity: Vec<Value> = d["last_items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let ids = row["ids"].as_array().filter(|ids| ids.len() == 1)?;
+            let id = ids[0].as_i64().filter(|id| *id > 0)?;
+            let rate = row["pick_rate"]
+                .as_f64()
+                .filter(|rate| rate.is_finite() && *rate >= 0.0)?;
+            Some(json!({"id":id,"pickRate":rate,"games":row["play"].as_u64(),
+                "metric":"last-item-pick-rate","source":"op.gg:last_items"}))
+        })
+        .collect();
+    let mut out = json!({
         "provider": "op.gg",
-        "patch": v["meta"]["version"].as_str().unwrap_or(""),
+        "championId": d["summary"]["id"],
+        "patch": v["meta"]["version"].as_str().filter(|patch| !patch.is_empty()),
         "position": position,
         "positions": positions,
         "runePages": rune_pages,
@@ -2252,7 +2774,11 @@ fn opgg_normalize(v: &Value, position: &str) -> Value {
         "core": distinct_item_builds(&d["core_items"], 4),
         "prism": top_rates(&d["prism_items"], 3),
         "late": late,
-    })
+        "itemPopularity": item_popularity,
+        "trends": opgg_api_trends(v, position),
+    });
+    strip_restricted_outcomes(&mut out, position);
+    out
 }
 
 async fn opgg_synergies(
@@ -2358,6 +2884,47 @@ fn matchup_envelope(pos: &str, synergies: Vec<Value>, mut matchups: Vec<Value>) 
 
 // ---- blitz.gg --------------------------------------------------------------
 
+fn blitz_mayhem_normalize(raw: &Value, champion_id: i64) -> anyhow::Result<Value> {
+    anyhow::ensure!(
+        raw["meta"]["query"] == "aram_mayhem_champion",
+        "context-mismatch: Blitz mode"
+    );
+    let row = raw["data"]
+        .as_array()
+        .and_then(|rows| {
+            rows.iter().find(|row| {
+                row["champion_id"]
+                    .as_i64()
+                    .or_else(|| row["champion_id"].as_str()?.parse().ok())
+                    == Some(champion_id)
+            })
+        })
+        .ok_or_else(|| anyhow::anyhow!("context-mismatch: Blitz champion"))?;
+    let mut items: Vec<Value> = row["data"]["items"].as_object().into_iter().flatten().filter_map(|(id, item)| {
+        let id = id.parse::<i64>().ok().filter(|id| *id > 0)?;
+        // Public TierIcon (nIXzKzVX2.js): [s,a,b,c,d,none][tier-1].
+        let code = item["tier"].as_u64()?;
+        let tier = code.checked_sub(1).and_then(|index| ["S","A","B","C","D"].get(index as usize)).copied()?;
+        Some(json!({"id":id,"tier":tier,"sourceTier":code,"metric":"provider-tier",
+            "source":"blitz:aram_mayhem_champion","patch":row["patch"],"championId":champion_id,"mode":"MAYHEM"}))
+    }).collect();
+    items.sort_by_key(|item| (item["sourceTier"].as_u64(), item["id"].as_i64()));
+    anyhow::ensure!(!items.is_empty(), "empty: Mayhem item recommendations");
+    Ok(
+        json!({"provider":"blitz.gg","championId":champion_id,"position":"MAYHEM","positions":["MAYHEM"],
+        "patch":row["patch"].as_str().filter(|patch| !patch.is_empty()),"itemRecommendations":items,"itemPopularity":[],
+        "core":[],"starter":[],"boots":[],"late":[],"runePages":[],"spells":[],"skills":null,
+        "metadata":{"queue_actual":"MAYHEM","modeVariant":null,"region_actual":"GLOBAL","tier_actual":"all",
+            "population":"champion-item-tiers","statisticsScope":"provider-tier","sourceDate":row["dt"],
+            "endpoint":"https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion"}}),
+    )
+}
+
+async fn blitz_mayhem(champion_id: i64) -> anyhow::Result<Value> {
+    let url = format!("https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id={champion_id}");
+    blitz_mayhem_normalize(&get_json(&url).await?, champion_id)
+}
+
 fn blitz_pos(p: &str) -> &str {
     match p {
         "ADC" => "BOT",
@@ -2438,6 +3005,21 @@ async fn blitz(
         "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/champion_builds_tags?champion_id={champion_id}&queue_id=RANKED_SOLO_5X5&build_tier=Standard&individual_position={pos}"
     )).await?;
     let mut value = blitz_normalize(&v, &pos)?;
+    anyhow::ensure!(
+        v["data"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().all(|row| {
+                let id = row["champion_id"]
+                    .as_i64()
+                    .or_else(|| row["champion_id"].as_str()?.parse().ok());
+                id.is_none_or(|id| id == champion_id)
+                    && row["queue_id"]
+                        .as_str()
+                        .is_none_or(|queue| queue == "RANKED_SOLO_5X5")
+            })),
+        "context-mismatch: blitz champion or mode"
+    );
+    value["championId"] = json!(champion_id);
     value["metadata"] = json!({"region_actual":"GLOBAL", "tier_actual":"all", "queue_actual":"SR", "roleRegion":role_region, "roleTier":tier});
     Ok(value)
 }
@@ -2751,7 +3333,13 @@ async fn deeplol_at(
         "https://b2c-api-cdn.deeplol.gg/champion/build?platform_id=KR&champion_id={champion_id}&game_version={ver}&tier={dtier}"
     ))
     .await?;
-    deeplol_normalize(&v, position, ver, tier)
+    let mut value = deeplol_normalize(&v, position, ver, tier)?;
+    anyhow::ensure!(
+        v["champion_id"].as_i64().is_none_or(|id| id == champion_id),
+        "context-mismatch: deeplol champion"
+    );
+    value["championId"] = json!(champion_id);
+    Ok(value)
 }
 
 /// deeplol-`champion/build`-Antwort in unser gemeinsames Schema normalisieren.
@@ -3261,10 +3849,10 @@ mod tests {
         assert_eq!(aram["matchups"], json!([]));
     }
 
-    /// Partial-Antworten: unvollständige Zeilen verschwinden, ein Build ohne
-    /// gültigen Core ist ein harter Fehler statt eines leeren Schein-Builds.
+    /// Partial-Antworten behalten gültige Sektionen; vollständig leere
+    /// Antworten sind kein erfolgreicher Build.
     #[test]
-    fn sanitize_rec_drops_invalid_rows_and_requires_core() {
+    fn sanitize_rec_drops_invalid_rows_and_rejects_empty_results() {
         let mut partial = json!({
             "provider": "x", "patch": "16.17", "position": "MID",
             "runePages": [{ "runes": [1,2,3], "secondary": [4,5], "shards": [6,7,8] },
@@ -3288,10 +3876,11 @@ mod tests {
     /// Population (gleiche Region/Tier/Patch/Queue/Position).
     #[test]
     fn choose_candidate_prefers_fresh_complete_and_strict_enrichment() {
-        let requested = json!({"queue":"SR","position":"MID","tier":"emerald","region":"EUW"});
+        let requested =
+            json!({"championId":131,"queue":"SR","position":"MID","tier":"emerald","region":"EUW"});
         let base = json!({
-            "provider": "a", "patch": "16.17", "position": "MID",
-            "context": {"queue":"SR","position":"MID","region":"EUW","tier":"emerald","patch":"16.17","population":"ranked-solo"},
+            "provider": "a", "championId":131, "patch": "16.17", "position": "MID",
+            "context": {"championId":131,"mode":"RIFT","queue":"SR","position":"MID","region":"EUW","tier":"emerald","patch":"16.17","population":"ranked-solo"},
             "fetchedAt": now_secs(),
             "core": [{ "ids": [1, 2], "games": 900 }],
             "starter": [{ "ids": [3] }],
@@ -3302,8 +3891,8 @@ mod tests {
             "late": [11]
         });
         let stale_other_region = json!({
-            "provider": "b", "patch": "16.17", "position": "MID",
-            "context": {"queue":"SR","position":"MID","region":"KR","tier":"emerald","patch":"16.17","population":"ranked-solo"},
+            "provider": "b", "championId":131, "patch": "16.17", "position": "MID",
+            "context": {"championId":131,"mode":"RIFT","queue":"SR","position":"MID","region":"KR","tier":"emerald","patch":"16.17","population":"ranked-solo"},
             "fetchedAt": now_secs().saturating_sub(2 * TTL_SECS),
             "core": [{ "ids": [1, 2], "games": 9000 }],
             "starter": [{ "ids": [3] }],
@@ -3367,21 +3956,16 @@ mod tests {
     }
 
     #[test]
-    fn distinct_item_builds_merges_permutations() {
-        let fixture: Value = serde_json::from_str(OPGG_MAYHEM_FIXTURE).unwrap();
-        let builds = distinct_item_builds(&fixture["data"]["core_items"], 4);
-
-        assert_eq!(builds.len(), 4);
-        assert_eq!(builds[0]["ids"], json!([773074, 773153, 773065]));
-        assert_eq!(builds[0]["games"], 242);
-        assert_eq!(builds[0]["orderings"], 3);
-        assert!((f(&builds[0]["winRate"]) - 139.0 / 242.0).abs() < 1e-6);
+    fn distinct_item_builds_keep_observed_samples_instead_of_summing_overlaps() {
+        let rows = json!([
+            {"ids":[1,2,3],"play":100,"win":60,"pick_rate":0.4},
+            {"ids":[3,2,1],"play":90,"win":45,"pick_rate":0.3},
+            {"ids":[1,2,3],"play":100,"win":60,"pick_rate":0.4}
+        ]);
+        let builds = distinct_item_builds(&rows, 4);
         assert_eq!(
-            builds
-                .iter()
-                .map(|build| build["games"].as_i64())
-                .collect::<Vec<_>>(),
-            vec![Some(242), Some(166), Some(68), Some(44)]
+            builds,
+            vec![json!({"ids":[1,2,3],"games":100,"winRate":0.6,"pickRate":0.4})]
         );
     }
 
@@ -3414,62 +3998,21 @@ mod tests {
         assert_eq!(distinct_item_builds(&thin, 4).len(), 3);
     }
 
-    /// ARAM liefert dieselben drei Items in mehreren Kaufreihenfolgen. Sie
-    /// gehören zu EINEM Build (summierte Spiele), nicht zu drei Varianten.
+    /// Varianten bleiben beobachtete Einzelzeilen, keine addierten Samples.
     #[test]
-    fn distinct_item_builds_aram_merges_permutations() {
-        let fixture: Value = serde_json::from_str(OPGG_ARAM_FIXTURE).unwrap();
-        let builds = distinct_item_builds(&fixture["data"]["core_items"], 4);
-
-        assert_eq!(
-            builds
-                .iter()
-                .map(|build| build["ids"].clone())
-                .collect::<Vec<_>>(),
-            vec![
-                json!([6631, 3073, 6333]),
-                json!([6631, 3073, 3065]),
-                json!([3074, 3073, 6333]),
-                json!([6631, 3073, 6610]),
-            ]
-        );
-        assert_eq!(
-            builds
-                .iter()
-                .map(|build| build["games"].as_i64())
-                .collect::<Vec<_>>(),
-            vec![Some(183), Some(42), Some(23), Some(21)]
-        );
-        assert_eq!(
-            builds
-                .iter()
-                .map(|build| build["orderings"].as_i64())
-                .collect::<Vec<_>>(),
-            vec![Some(3), Some(2), Some(1), Some(2)]
-        );
-        assert!((f(&builds[0]["winRate"]) - 116.0 / 183.0).abs() < 1e-6);
-    }
-
-    /// Die alte Stufen-Lockerung verwarf den 282-Spiele-Build zugunsten eines
-    /// 74-Spiele-Randfalls. Popularität × Verschiedenheit hält ihn drin, und die
-    /// 4er-Obermenge desselben Itembilds fliegt raus.
-    #[test]
-    fn distinct_item_builds_arena_prefers_popular_distinct_over_marginal() {
-        let fixture: Value = serde_json::from_str(OPGG_ARENA_FIXTURE).unwrap();
-        let builds = distinct_item_builds(&fixture["data"]["core_items"], 4);
-
-        assert_eq!(
-            builds
-                .iter()
-                .map(|build| build["games"].as_i64())
-                .collect::<Vec<_>>(),
-            vec![Some(496), Some(402), Some(282), Some(74)]
-        );
-        assert_eq!(builds[1]["ids"], json!([223074, 223153, 223073]));
-        assert_eq!(builds[1]["orderings"], 3);
-        assert!(builds
-            .iter()
-            .all(|build| build["ids"].as_array().map(Vec::len) == Some(3)));
+    fn deduplicated_variants_retain_one_actual_source_row() {
+        for fixture in [OPGG_ARAM_FIXTURE, OPGG_ARENA_FIXTURE, OPGG_MAYHEM_FIXTURE] {
+            let raw: Value = serde_json::from_str(fixture).unwrap();
+            for build in distinct_item_builds(&raw["data"]["core_items"], 4) {
+                assert!(raw["data"]["core_items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["ids"] == build["ids"]
+                        && row["play"] == build["games"]
+                        && row["pick_rate"] == build["pickRate"]));
+            }
+        }
     }
 
     /// Der Überlappungs-Riegel (`overlap >= 1.0`) ist die EINZIGE Stelle, die
@@ -3494,8 +4037,8 @@ mod tests {
         // Limit 4, aber nur zwei echte Itembilder: lieber zwei Builds zeigen
         // als das Limit mit Dubletten auffüllen.
         assert_eq!(builds.len(), 2, "kein Auffüllen mit Dubletten: {builds:?}");
-        assert_eq!(builds[0]["games"], 190);
-        assert_eq!(builds[0]["orderings"], 2);
+        assert_eq!(builds[0]["games"], 100);
+        assert_eq!(builds[0]["pickRate"], 0.50);
         assert_eq!(ids_vec(&builds[1]["ids"]), vec![5, 6, 7]);
     }
 
@@ -3537,13 +4080,111 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "live op.gg endpoint; run explicitly when the provider contract changes"]
+    #[ignore = "live public mode source; run explicitly when the provider contract changes"]
     async fn live_opgg_mayhem_endpoint_contract() {
-        let out = opgg_aram("olaf", "MAYHEM", "emerald", "GLOBAL")
+        // The current route alone is not proof: this page declares type:aram.
+        // Do not require fabricated builds from the empty legacy classic API.
+        let error = opgg_mayhem_page("diana", "all", "GLOBAL")
             .await
-            .expect("aram_mayhem_classic liefert Olaf-Daten");
-        assert_eq!(out["position"], "MAYHEM");
-        assert!(out["core"].as_array().is_some_and(|core| !core.is_empty()));
+            .expect_err("ordinary ARAM recommendations must fail Mayhem admission");
+        assert_eq!(failure_reason(&error), "source-context-unverified");
+    }
+
+    #[tokio::test]
+    #[ignore = "live Diana provider/resolver proof; external network required"]
+    async fn live_diana_mode_adapters_keep_verified_partial_sections() {
+        let cache = RecCache::default();
+        let mayhem_request = json!({"championId":131,"queue":"MAYHEM","mode":"MAYHEM","modeVariant":null,"position":"MAYHEM","tier":"all","region":"GLOBAL"});
+        let arena_request = json!({"championId":131,"queue":"ARENA","mode":"ARENA","modeVariant":null,"position":"ARENA","tier":"all","region":"GLOBAL"});
+        let (mayhem, arena, arena_trends, current) = futures_util::join!(
+            build_candidate(&cache, "blitz", "diana", &mayhem_request),
+            build_candidate(&cache, "opgg", "diana", &arena_request),
+            crate::lolalytics_direct::trends("diana", "ARENA", "GLOBAL", Some(131)),
+            current_patch(&cache)
+        );
+        let mayhem = mayhem.unwrap_or_else(|| {
+            panic!(
+                "Mayhem adapter failed: {:?}",
+                cache_get(
+                    &cache,
+                    &format!(
+                        "{}:failure",
+                        recommendation_cache_key(Some("blitz"), &mayhem_request)
+                    )
+                )
+            )
+        });
+        let mayhem = choose_candidate(vec![mayhem], &mayhem_request, false, current)
+            .expect("verified Mayhem identity admitted");
+        let item_tiers = mayhem["itemRecommendations"]
+            .as_array()
+            .expect("real item tiers");
+        assert!(
+            !item_tiers.is_empty(),
+            "public champion item-tier population is required"
+        );
+        assert!(item_tiers.iter().all(|row| row["championId"] == 131
+            && row["mode"] == "MAYHEM"
+            && row["metric"] == "provider-tier"
+            && row["id"].as_i64().is_some_and(|id| id > 0)
+            && matches!(row["tier"].as_str(), Some("S" | "A" | "B" | "C" | "D"))
+            && row.get("pickRate").is_none()
+            && row.get("winRate").is_none()));
+        assert_eq!(mayhem["core"], json!([]));
+        assert_eq!(mayhem["itemPopularity"], json!([]));
+        assert_eq!(mayhem["sections"]["core"]["status"], "unavailable");
+        assert_eq!(mayhem["sections"]["runePages"]["status"], "not-applicable");
+        assert_eq!(
+            mayhem["sections"]["itemPopularity"]["reason"],
+            "no_item_statistics"
+        );
+        assert_eq!(mayhem["partial"], true);
+
+        let arena = arena.unwrap_or_else(|| {
+            panic!(
+                "Arena adapter failed: {:?}",
+                cache_get(
+                    &cache,
+                    &format!(
+                        "{}:failure",
+                        recommendation_cache_key(Some("opgg"), &arena_request)
+                    )
+                )
+            )
+        });
+        let arena = choose_candidate(vec![arena], &arena_request, false, current)
+            .expect("verified Arena identity admitted");
+        assert_eq!(arena["championId"], 131);
+        assert_eq!(arena["context"]["mode"], "ARENA");
+        assert!(arena["context"]["role"].is_null());
+        assert!(arena["core"].as_array().is_some_and(|rows| !rows.is_empty()
+            && rows
+                .iter()
+                .all(|row| valid_ids(&row["ids"], 2, false) && row.get("winRate").is_none())));
+        assert_eq!(arena["sections"]["runePages"]["status"], "not-applicable");
+        let trends = arena_trends.expect("actual public Arena daily champion trends");
+        assert_eq!(trends["championId"], 131);
+        assert_eq!(trends["mode"], "ARENA");
+        assert_eq!(trends["seriesKind"], "daily");
+        assert_eq!(trends["context"]["tier"], "all");
+        assert!(trends["metrics"]["winRate"]
+            .as_array()
+            .is_some_and(|points| !points.is_empty()
+                && points.iter().all(|point| point["date"].as_str().is_some()
+                    && (point["rate"].is_null()
+                        || point["rate"]
+                            .as_f64()
+                            .is_some_and(|rate| (0.0..=100.0).contains(&rate))))));
+        println!(
+            "{}",
+            json!({"championId":131,"currentAssetPatch":current,
+            "mayhem":{"source":mayhem["provider"],"patch":mayhem["patch"],"patchStatus":mayhem["patchStatus"],
+                "itemTierCount":item_tiers.len(),"sections":mayhem["sections"]},
+            "arena":{"source":arena["provider"],"patch":arena["patch"],"patchStatus":arena["patchStatus"],
+                "coreCount":arena["core"].as_array().map(Vec::len),"sections":arena["sections"]},
+            "arenaTrends":{"source":trends["source"],"patch":trends["patch"],"kind":trends["seriesKind"],
+                "points":trends["metrics"]["winRate"].as_array().map(Vec::len)}})
+        );
     }
 
     #[tokio::test]
@@ -4057,21 +4698,40 @@ mod tests {
     #[test]
     fn parses_blitz_champ_augments_and_ignores_decoys() {
         let parsed = parse_mayhem_champion_cards(MAYHEM_CHAMP_FIXTURE);
-        // 4 Karten wären denkbar (Goliath, Tap Dancer, Goliath-Dup, No Tier)
-        // — Dup+Ohne-Tier müssen raus, Nav-Decoy und Aggregat-Widget dürfen
-        // nicht hinein.
+        // Ein Augment ohne eigenes Tier bleibt erhalten, aber unbewertet.
+        // Nav-Decoy und Aggregat-Widget dürfen nicht hinein.
         let names: Vec<&str> = parsed.iter().map(|a| a["name"].as_str().unwrap()).collect();
         assert_eq!(
             names,
-            vec!["Goliath", "Tap Dancer", "Scopiest Weapons"],
+            vec![
+                "Goliath",
+                "Tap Dancer",
+                "Scopiest Weapons",
+                "No Tier Augment"
+            ],
             "{names:?}"
         );
         assert_eq!(parsed[0]["tier"], "S");
         assert_eq!(parsed[1]["tier"], "A");
         assert_eq!(parsed[2]["tier"], "B");
+        assert!(
+            parsed[3]["tier"].is_null(),
+            "missing card tier cannot borrow from following widget"
+        );
         assert!(parsed[0]["icon"].as_str().unwrap().starts_with("https://"));
         // Aggregat-Widget mit card-container darf nicht parsen
         assert!(!names.contains(&"Aggregat Decoy"));
+    }
+
+    #[test]
+    fn mayhem_champion_unranked_card_does_not_borrow_following_widget_or_script_tier() {
+        let html = r#"<div class="augment"><span class="name">Unrated</span></div>
+          <script><div class="augment"><span class="name">Fake</span><img class="tier-icon" src="/tier-s.svg"></div></script>
+          <div class="augment card-container"><img class="tier-icon" src="/tier-s.svg"></div>"#;
+        let entries = parse_mayhem_champion_cards(html);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0]["name"], "Unrated");
+        assert!(entries[0]["tier"].is_null());
     }
 
     #[test]
@@ -4182,12 +4842,13 @@ mod tests {
         let entries = parse_mayhem_champion_cards(&html);
         assert!(!entries.is_empty(), "Fixture muss parsen");
         for entry in &entries {
-            // Renderer: a.name (Fallback i18n-String), a.tier (Badge, Default "D"),
-            // a.icon nur wenn https:// (sonst Symbol-Fallback ✦).
+            // Renderer: a.name und optionales S..D-Tier (null → „–"),
+            // a.icon nur wenn https:// (sonst Symbol-Fallback).
             assert!(entry["name"].is_string(), "name fehlt/kein String");
             assert!(
-                matches!(entry["tier"].as_str(), Some("S" | "A" | "B" | "C" | "D")),
-                "tier muss S..D sein (Frontend-CSS: .t-S..t-D), ist {:?}",
+                entry["tier"].is_null()
+                    || matches!(entry["tier"].as_str(), Some("S" | "A" | "B" | "C" | "D")),
+                "tier muss S..D oder null sein (Frontend zeigt dann „–“), ist {:?}",
                 entry["tier"]
             );
             assert!(entry["icon"].is_string(), "icon fehlt/kein String");
@@ -4209,26 +4870,11 @@ mod tests {
     }
 
     #[test]
-    fn provider_image_urls_match_the_tauri_csp_allowlist() {
-        assert!(approved_image_url(
-            "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/goliath.webp"
-        )
-        .is_some());
-        assert!(
-            approved_image_url("https://raw.communitydragon.org/latest/path/icon.png").is_some()
-        );
-        assert!(approved_image_url("https://evil.example/icon.png").is_none());
-        assert!(approved_image_url("http://blitz-cdn.blitz.gg/icon.png").is_none());
-        assert!(approved_image_url("https://blitz-cdn.blitz.gg:444/icon.png").is_none());
-        assert!(approved_image_url("https://evil@blitz-cdn.blitz.gg/icon.png").is_none());
-    }
-
-    #[test]
     fn sorts_by_tier_then_name() {
         let parsed = parse_mayhem_champion_cards(MAYHEM_CHAMP_FIXTURE);
         let ranks: Vec<u8> = parsed
             .iter()
-            .map(|a| mm_tier_rank(a["tier"].as_str().unwrap()))
+            .map(|a| mm_tier_rank(a["tier"].as_str().unwrap_or("")))
             .collect();
         assert!(ranks.windows(2).all(|w| w[0] <= w[1]), "{ranks:?}");
     }
@@ -4256,6 +4902,303 @@ mod tests {
         assert!(!ist_transient(Some(StatusCode::NO_CONTENT))); // 204
                                                                // Kein HTTP-Status (Timeout/Connect-Verlust) → transient
         assert!(ist_transient(None));
+    }
+
+    #[test]
+    fn recommendation_variant_admission_rejects_missing_standard_and_foreign_sources() {
+        let raw: Value =
+            serde_json::from_str(include_str!("fixtures/provider-opgg-diana-arena-live.json"))
+                .unwrap();
+        let mut source = opgg_normalize(&raw, "ARENA");
+        source["context"] = source_context(&source, "opgg", "ARENA", "all", "GLOBAL", false);
+        source["fetchedAt"] = json!(now_secs());
+        let mut requested = json!({"championId":131,"queue":"ARENA","mode":"ARENA","position":"ARENA","tier":"all","region":"GLOBAL","modeVariant":"variant-a"});
+        assert!(
+            source["context"]["modeVariant"].is_null(),
+            "request cannot manufacture source variant proof"
+        );
+        for variant in [Value::Null, json!("standard"), json!("variant-b")] {
+            let mut candidate = source.clone();
+            candidate["context"]["modeVariant"] = variant;
+            assert!(choose_candidate(vec![candidate], &requested, false, Some((16, 18))).is_none());
+        }
+        source["context"]["modeVariant"] = json!("variant-a");
+        assert_eq!(
+            choose_candidate(vec![source.clone()], &requested, false, Some((16, 18))).unwrap()
+                ["context"]["modeVariant"],
+            "variant-a"
+        );
+        requested["modeVariant"] = Value::Null;
+        assert!(
+            choose_candidate(vec![source.clone()], &requested, false, Some((16, 18))).is_none(),
+            "unknown variant cannot borrow a named population"
+        );
+        source["context"]["modeVariant"] = Value::Null;
+        assert!(choose_candidate(vec![source], &requested, false, Some((16, 18))).is_some());
+    }
+
+    #[tokio::test]
+    async fn recommendation_variant_cache_keeps_independent_source_populations() {
+        let raw: Value =
+            serde_json::from_str(include_str!("fixtures/provider-opgg-diana-arena-live.json"))
+                .unwrap();
+        let cache = RecCache::default();
+        let base = opgg_normalize(&raw, "ARENA");
+        let mut requests = Vec::new();
+        for variant in [
+            Value::Null,
+            json!("variant-a"),
+            json!("variant-b"),
+            json!("null"),
+        ] {
+            let requested = json!({"championId":131,"queue":"ARENA","mode":"ARENA","position":"ARENA","tier":"all","region":"GLOBAL","modeVariant":variant});
+            let mut value = base.clone();
+            value["metadata"] = json!({"modeVariant":variant});
+            value["context"] = source_context(&value, "opgg", "ARENA", "all", "GLOBAL", false);
+            value["fetchedAt"] = json!(now_secs());
+            cache_put(
+                &cache,
+                recommendation_cache_key(Some("opgg"), &requested),
+                value,
+            );
+            requests.push(requested);
+        }
+        for requested in &requests {
+            let actual = build_candidate(&cache, "opgg", "diana", requested)
+                .await
+                .expect("same-variant cached source survives other variant writes");
+            assert_eq!(actual["context"]["modeVariant"], requested["modeVariant"]);
+            assert_eq!(actual["core"][0]["ids"], base["core"][0]["ids"]);
+        }
+        // Even a corrupted entry placed under the correct key must not bypass
+        // admission on either the fresh or stale/error-cache return path.
+        let requested = &requests[1];
+        let key = recommendation_cache_key(Some("opgg"), requested);
+        let mut unproven = base;
+        unproven["context"] = source_context(&unproven, "opgg", "ARENA", "all", "GLOBAL", false);
+        unproven["fetchedAt"] = json!(now_secs());
+        cache_put(&cache, key.clone(), unproven);
+        cache_put(
+            &cache,
+            format!("{key}:failure"),
+            json!({"reason":"context-mismatch"}),
+        );
+        assert!(build_candidate(&cache, "opgg", "diana", requested)
+            .await
+            .is_none());
+    }
+
+    #[test]
+    fn current_mayhem_page_cannot_relabel_aram_recommendations() {
+        let page = include_str!("fixtures/provider-opgg-diana-mayhem-page.html");
+        let error = parse_opgg_mayhem_page(page, "diana").unwrap_err();
+        assert_eq!(failure_reason(&error), "source-context-unverified");
+        assert!(parse_opgg_mayhem_page(page, "olaf").is_err());
+    }
+
+    #[test]
+    fn genuine_mayhem_item_tiers_are_not_builds_or_purchase_statistics() {
+        let raw: Value = serde_json::from_str(include_str!(
+            "fixtures/provider-blitz-diana-mayhem-live.json"
+        ))
+        .unwrap();
+        let mut value = blitz_mayhem_normalize(&raw, 131).unwrap();
+        assert!(blitz_mayhem_normalize(&raw, 2).is_err());
+        assert_eq!(value["itemPopularity"], json!([]));
+        assert_eq!(value["core"], json!([]));
+        assert_eq!(value["itemRecommendations"][0]["tier"], "S");
+        assert_eq!(
+            value["itemRecommendations"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()["tier"],
+            "D"
+        );
+        value["context"] = source_context(&value, "blitz", "MAYHEM", "emerald", "EUW", false);
+        sanitize_rec(&mut value).unwrap();
+        describe_sections(&mut value);
+        assert_eq!(value["sections"]["runePages"]["status"], "not-applicable");
+        assert_eq!(
+            value["sections"]["itemRecommendations"]["status"],
+            "available"
+        );
+        assert_eq!(value["sections"]["core"]["status"], "unavailable");
+    }
+
+    #[test]
+    fn legacy_empty_mayhem_is_not_substituted_with_aram() {
+        let raw: Value = serde_json::from_str(include_str!(
+            "fixtures/provider-opgg-diana-mayhem-classic-empty.json"
+        ))
+        .unwrap();
+        let mut value = opgg_normalize(&raw, "MAYHEM");
+        assert!(sanitize_rec(&mut value).is_err());
+        assert_eq!(value["patch"], "16.15");
+    }
+
+    #[test]
+    fn arena_outcomes_are_removed_but_item_pick_rates_and_champion_stats_remain() {
+        let raw: Value =
+            serde_json::from_str(include_str!("fixtures/provider-opgg-diana-arena-live.json"))
+                .unwrap();
+        let mut value = opgg_normalize(&raw, "ARENA");
+        value["stats"] = json!({"winRate":0.53});
+        strip_restricted_outcomes(&mut value, "ARENA");
+        for key in ["core", "starter", "boots", "prism", "itemPopularity"] {
+            for row in value[key].as_array().unwrap() {
+                assert!(row.get("winRate").is_none());
+            }
+        }
+        assert_eq!(value["stats"]["winRate"], 0.53);
+        assert_eq!(value["itemPopularity"][0]["id"], 223089);
+        assert_eq!(value["itemPopularity"][0]["pickRate"], 0.0846);
+    }
+
+    #[test]
+    fn foreign_champion_and_mode_are_rejected_before_selection_and_cache_reuse() {
+        let requested = json!({"championId":131,"queue":"ARAM","position":"ARAM"});
+        let base = json!({"provider":"correct","championId":131,"patch":"16.19","position":"ARAM",
+            "context":{"championId":131,"queue":"ARAM","mode":"ARAM","position":null,"region":"GLOBAL","tier":"all","population":"ARAM","patch":"16.19"},
+            "fetchedAt":now_secs(),"core":[{"ids":[1,2]}]});
+        let mut other = base.clone();
+        other["championId"] = json!(2);
+        other["context"]["championId"] = json!(2);
+        other["spells"] = json!([{"ids":[4,32]}]);
+        let mut wrong_mode = base.clone();
+        wrong_mode["context"]["queue"] = json!("SR");
+        assert!(choose_candidate(
+            vec![other.clone(), wrong_mode],
+            &requested,
+            false,
+            Some((16, 19))
+        )
+        .is_none());
+        let selected =
+            choose_candidate(vec![base, other.clone()], &requested, false, Some((16, 19))).unwrap();
+        assert_eq!(selected["provider"], "correct");
+        assert!(selected["spells"].is_null());
+        other["requestedContext"] = json!({"championId":2,"queue":"ARAM","position":"ARAM"});
+        let cache = RecCache::default();
+        cache_put(&cache, "wrong-key".into(), other);
+        assert!(auto_cached(&cache, "wrong-key", &requested, false).is_none());
+    }
+
+    #[test]
+    fn mayhem_and_arena_patch_age_and_unknown_patch_are_not_exempt() {
+        for mode in ["MAYHEM", "ARENA"] {
+            let requested = json!({"championId":131,"queue":mode,"position":mode});
+            let mut value = json!({"championId":131,"patch":"16.9","position":mode,"fetchedAt":now_secs(),
+                "context":{"championId":131,"queue":mode,"mode":mode,"position":null},"core":[{"ids":[1,2]}]});
+            let result =
+                choose_candidate(vec![value.clone()], &requested, false, Some((16, 19))).unwrap();
+            assert_eq!(result["patchStatus"], "stale");
+            assert_eq!(
+                result["stale"], false,
+                "fresh source on older patch is not an offline cache"
+            );
+            value["patch"] = json!("16.20");
+            let ahead =
+                choose_candidate(vec![value.clone()], &requested, false, Some((16, 19))).unwrap();
+            assert_eq!(
+                ahead["patchStatus"], "unknown",
+                "newer source is neither older nor proven current"
+            );
+            assert_eq!(ahead["stale"], false);
+            value["patch"] = Value::Null;
+            assert_eq!(
+                choose_candidate(vec![value], &requested, false, Some((16, 19))).unwrap()
+                    ["patchStatus"],
+                "unknown"
+            );
+        }
+    }
+
+    #[test]
+    fn retry_after_is_bounded_and_accepts_http_dates() {
+        let now = http_date_seconds("Wed, 23 Sep 2026 12:00:00 GMT").unwrap();
+        assert_eq!(
+            retry_after_seconds(Some("Wed, 23 Sep 2026 12:02:00 GMT"), now),
+            120
+        );
+        assert_eq!(retry_after_seconds(Some("999999"), now), 3600);
+        assert_eq!(retry_after_seconds(Some("0"), now), 30);
+        assert_eq!(http_failure(429), "rate-limited");
+        assert_eq!(http_failure(403), "forbidden");
+        assert_eq!(http_failure(404), "not-found");
+    }
+
+    #[test]
+    fn aram_api_trends_keep_mode_and_observed_percent_scale() {
+        let raw: Value =
+            serde_json::from_str(include_str!("fixtures/provider-opgg-diana-aram-live.json"))
+                .unwrap();
+        let value = opgg_api_trends(&raw, "ARAM");
+        assert_eq!(value["mode"], "ARAM");
+        assert!(value["position"].is_null());
+        assert!(
+            (value["metrics"]["winRate"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()["rate"]
+                .as_f64()
+                .unwrap()
+                - 48.48)
+                .abs()
+                < 1e-8
+        );
+        assert_eq!(
+            opgg_api_trends(&json!({"data":{}}), "ARENA")["status"],
+            "unavailable"
+        );
+    }
+
+    #[test]
+    fn trend_identity_rejects_wrong_raw_and_cached_champions() {
+        let raw: Value =
+            serde_json::from_str(include_str!("fixtures/provider-opgg-diana-aram-live.json"))
+                .unwrap();
+        assert!(checked_opgg_api_trends(&raw, "ARAM", Some(2)).is_err());
+        let accepted = checked_opgg_api_trends(&raw, "ARAM", Some(131)).unwrap();
+        assert_eq!(accepted["championId"], 131);
+        let mut malformed = raw;
+        malformed["data"]["summary"]["id"] = Value::Null;
+        assert!(checked_opgg_api_trends(&malformed, "ARAM", Some(131)).is_err());
+        let cache = RecCache::default();
+        let key = trends_cache_key("diana", "ARAM", "all", "GLOBAL", Some(131));
+        let mut wrong = accepted.clone();
+        wrong["championId"] = json!(2);
+        cache_put(&cache, key.clone(), wrong);
+        assert!(cached_trends(&cache, &key, Some(131)).is_none());
+        cache_put(&cache, key.clone(), accepted);
+        assert_eq!(
+            cached_trends(&cache, &key, Some(131)).unwrap()["championId"],
+            131
+        );
+    }
+
+    #[test]
+    fn arena_rank_changes_reuse_only_the_actual_all_rank_population() {
+        let raw: Value = serde_json::from_str(include_str!(
+            "fixtures/provider-lolalytics-diana-arena-live.json"
+        ))
+        .unwrap();
+        let cache = RecCache::default();
+        let value = json!({"championId":raw["context"]["cid"],"mode":"ARENA",
+            "context":{"championId":raw["context"]["cid"],"tier":raw["context"]["tier"]},
+            "dates":raw["data"]["graph"]["dates"]});
+        let emerald_key = trends_cache_key("diana", "ARENA", "emerald", "GLOBAL", Some(131));
+        cache_put(&cache, emerald_key, value);
+        let diamond_key = trends_cache_key("diana", "ARENA", "diamond", "GLOBAL", Some(131));
+        let cached = cached_trends(&cache, &diamond_key, Some(131))
+            .expect("same source population survives requested rank change");
+        assert_eq!(cached["context"]["tier"], "all");
+        assert_eq!(cached["dates"][0], "2026-09-23");
+        let other_champion = trends_cache_key("diana", "ARENA", "diamond", "GLOBAL", Some(2));
+        assert!(cached_trends(&cache, &other_champion, Some(2)).is_none());
+        let other_region = trends_cache_key("diana", "ARENA", "diamond", "KR", Some(131));
+        assert!(cached_trends(&cache, &other_region, Some(131)).is_none());
     }
 
     #[test]

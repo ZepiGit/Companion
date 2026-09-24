@@ -146,18 +146,25 @@ const MAX_PLAUSIBLE_GAME_SECS: i64 = 3 * 60 * 60;
 /// Backfill holt bewusst ALTE Partien, bei denen eine 1000-fach zu große Dauer
 /// still jede Rate im Profil verfälscht (DPM/GPM/CS pro Minute).
 ///
-/// Diskriminator ist bewusst der WERT, nicht das Vorhandensein von
-/// `gameEndTimestamp`: fehlt dieses Feld in einer modernen Antwort (oder in
-/// einer Fixture), würde eine Feld-Prüfung eine korrekte Sekundenangabe durch
-/// 1000 teilen und aus 30 Minuten 1 Sekunde machen. Die Plausibilitätsgrenze
-/// kann einen gültigen Sekundenwert nie verfälschen.
+/// Vor Patch 11.20 war gameDuration in Millisekunden. Nur belegte alte
+/// Versionen werden umgerechnet; ein übergroßer moderner/undatierter Wert
+/// darf nicht plötzlich als kurze Partie in die Statistik eingehen.
 fn v5_game_duration_secs(info: &Value) -> Option<i64> {
     let raw = info["gameDuration"].as_i64()?;
-    if raw > MAX_PLAUSIBLE_GAME_SECS {
-        Some(raw / 1000)
-    } else {
-        Some(raw)
-    }
+    let old_units = info["gameVersion"]
+        .as_str()
+        .and_then(|version| {
+            let mut parts = version.split('.');
+            Some((
+                parts.next()?.parse::<u32>().ok()?,
+                parts.next()?.parse::<u32>().ok()?,
+            ))
+        })
+        .is_some_and(|version| version < (11, 20));
+    let seconds = if old_units { raw / 1000 } else { raw };
+    (1..=MAX_PLAUSIBLE_GAME_SECS)
+        .contains(&seconds)
+        .then_some(seconds)
 }
 
 /// Ein Match-V5-Detail (`/lol/match/v5/matches/{id}`) in das LCU-Match-Format
@@ -165,77 +172,91 @@ fn v5_game_duration_secs(info: &Value) -> Option<i64> {
 /// die komplette Bestands-Logik (matches/match_participants, Statistiken,
 /// Profil, Pick-Advisor) ohne zweite Tabellen-Struktur.
 ///
-/// Feld-Mapping v5 → LCU-Shape (nur was `parse_match_row` liest):
-/// - `info.participants[]` (gefiltert auf puuid) → `participants[0].stats`
-/// - `info.gameDuration` → `gameDuration`, normalisiert auf Sekunden
-///   (`v5_game_duration_secs`)
-/// - `info.gameCreation` (ms) → `gameCreation`
-/// - teamPosition (TOP/JUNGLE/MIDDLE/BOTTOM/UTILITY) → timeline.role/lane
-/// - v5-Umbenennungen: `summoner1Id`/`summoner2Id` → `spell1Id`/`spell2Id`,
-///   `damageDealtToChampions` → `totalDamageDealtToChampions`,
-///   `minionsKilled` → `totalMinionsKilled`
-pub(crate) fn parse_match_v5_row(match_detail: &Value, puuid: &str) -> Value {
+/// Alle tatsächlich gelieferten Teilnehmer bleiben erhalten. Die Account-Zuordnung
+/// erfolgt erst beim Upsert über ihre echte PUUID; keine synthetische Eigenzeile.
+pub(crate) fn parse_match_v5_row(match_detail: &Value) -> Value {
     let info = &match_detail["info"];
-    let metadata = &match_detail["metadata"];
-    // Nur der eigene Teilnehmer wird gelesen; die zehn fremden bleiben im
-    // Original, ohne Kopie. Fehlt er, liefert die leere Map lauter Null-Felder.
-    let empty = json!({});
-    let own = info["participants"]
-        .as_array()
-        .and_then(|list| list.iter().find(|p| p["puuid"].as_str() == Some(puuid)))
-        .unwrap_or(&empty);
-
-    let team_position = own["teamPosition"].as_str().unwrap_or("");
-    // Match-IDs haben die Form "<PLATFORM>_<nummer>" (z. B. "EUW1_123"): der
-    // numerische Suffix ist der lokale gameId-Schlüssel. Nicht-numerische IDs
-    // (zukünftiges Format) verwirft parse_match_row als wertlose Zeile.
-    let game_id = metadata["matchId"]
+    let game_id = match_detail["metadata"]["matchId"]
         .as_str()
         .and_then(|id| id.rsplit_once('_'))
         .and_then(|(_, tail)| tail.parse::<i64>().ok());
+    let mut identities = Vec::new();
+    let mut participants = Vec::new();
+    for p in info["participants"].as_array().into_iter().flatten() {
+        let mut stats = serde_json::Map::new();
+        for field in [
+            "win",
+            "kills",
+            "deaths",
+            "assists",
+            "champLevel",
+            "item0",
+            "item1",
+            "item2",
+            "item3",
+            "item4",
+            "item5",
+            "item6",
+            "totalDamageDealt",
+            "totalDamageTaken",
+            "goldEarned",
+            "neutralMinionsKilled",
+            "visionScore",
+            "playerSubteamId",
+            "subteamPlacement",
+            "placement",
+        ] {
+            if let Some(value) = p.get(field).filter(|v| !v.is_null()) {
+                stats.insert(field.into(), value.clone());
+            }
+        }
+        for (target, source, legacy) in [
+            (
+                "totalDamageDealtToChampions",
+                "totalDamageDealtToChampions",
+                "damageDealtToChampions",
+            ),
+            ("totalMinionsKilled", "totalMinionsKilled", "minionsKilled"),
+        ] {
+            if let Some(value) = p
+                .get(source)
+                .filter(|v| !v.is_null())
+                .or_else(|| p.get(legacy).filter(|v| !v.is_null()))
+            {
+                stats.insert(target.into(), value.clone());
+            }
+        }
+        identities.push(json!({
+            "participantId": p["participantId"],
+            "player": {
+                "puuid": p["puuid"],
+                "gameName": p["riotIdGameName"],
+                "tagLine": p["riotIdTagline"],
+                "summonerName": p["summonerName"],
+                "profileIcon": p["profileIcon"],
+            }
+        }));
+        participants.push(json!({
+            "participantId": p["participantId"],
+            "championId": p["championId"],
+            "teamId": p["teamId"],
+            "playerSubteamId": p["playerSubteamId"],
+            "placement": p["placement"],
+            "spell1Id": p["summoner1Id"],
+            "spell2Id": p["summoner2Id"],
+            "timeline": { "role": p["teamPosition"], "lane": p["teamPosition"] },
+            "perks": p["perks"],
+            "stats": stats,
+        }));
+    }
     json!({
         "gameId": game_id,
-        "gameCreation": info["gameCreation"].as_i64(),
+        "gameCreation": info["gameCreation"],
         "gameDuration": v5_game_duration_secs(info),
-        "gameMode": info["gameMode"].as_str(),
-        "queueId": info["queueId"].as_i64(),
-        "participantIdentities": [
-            { "participantId": 1, "player": { "puuid": puuid } }
-        ],
-        "participants": [
-            {
-                "participantId": 1,
-                "championId": own["championId"].as_i64(),
-                "spell1Id": own["summoner1Id"].as_i64(),
-                "spell2Id": own["summoner2Id"].as_i64(),
-                "timeline": {
-                    "role": if team_position.is_empty() { Value::Null } else { json!(team_position) },
-                    "lane": if team_position.is_empty() { Value::Null } else { json!(team_position) },
-                },
-                "stats": {
-                    "win": own["win"].as_bool(),
-                    "kills": own["kills"].as_i64(),
-                    "deaths": own["deaths"].as_i64(),
-                    "assists": own["assists"].as_i64(),
-                    "champLevel": own["champLevel"].as_i64(),
-                    "item0": own["item0"].as_i64(),
-                    "item1": own["item1"].as_i64(),
-                    "item2": own["item2"].as_i64(),
-                    "item3": own["item3"].as_i64(),
-                    "item4": own["item4"].as_i64(),
-                    "item5": own["item5"].as_i64(),
-                    "item6": own["item6"].as_i64(),
-                    "totalDamageDealt": own["totalDamageDealt"].as_i64(),
-                    "totalDamageTaken": own["totalDamageTaken"].as_i64(),
-                    "totalDamageDealtToChampions": own["damageDealtToChampions"].as_i64()
-                        .or_else(|| own["totalDamageDealtToChampions"].as_i64()),
-                    "goldEarned": own["goldEarned"].as_i64(),
-                    "totalMinionsKilled": own["minionsKilled"].as_i64(),
-                    "neutralMinionsKilled": own["neutralMinionsKilled"].as_i64(),
-                    "visionScore": own["visionScore"].as_i64(),
-                }
-            }
-        ]
+        "gameMode": info["gameMode"],
+        "queueId": info["queueId"],
+        "participantIdentities": identities,
+        "participants": participants,
     })
 }
 
@@ -423,7 +444,7 @@ pub async fn riot_backfill(
         let url = format!("https://{cluster}/lol/match/v5/matches/{match_id}");
         match riot_get(&url, &key).await {
             Ok(Some(detail)) => {
-                let lcu_shaped = parse_match_v5_row(&detail, &account_puuid);
+                let lcu_shaped = parse_match_v5_row(&detail);
                 let outcome = storage.with_connection(|conn| {
                     crate::match_history::upsert_game(conn, &account_puuid, &lcu_shaped)
                         .map_err(|e| e.to_string())
@@ -537,6 +558,8 @@ mod tests {
             "queueId": 420,
             "participants": [
                 {
+                    "participantId": 4, "teamId": 100,
+                    "riotIdGameName": "ActualOwn", "riotIdTagline": "EUW",
                     "puuid": "ME",
                     "championId": 103,
                     "win": true,
@@ -555,6 +578,8 @@ mod tests {
                     "visionScore": 33
                 },
                 {
+                    "participantId": 8, "teamId": 200,
+                    "riotIdGameName": "ActualOther", "riotIdTagline": "NA1",
                     "puuid": "OTHER",
                     "championId": 222,
                     "win": false,
@@ -595,7 +620,7 @@ mod tests {
 
     #[test]
     fn v5_game_duration_is_normalized_to_seconds() {
-        // Post-11.20-Antwort: Sekunden bleiben unangetastet.
+        // Post-11.20 bzw. ohne Versionsbeleg: plausible Sekunden unverändert.
         assert_eq!(
             v5_game_duration_secs(&json!({ "gameDuration": 1845 })),
             Some(1845)
@@ -604,7 +629,7 @@ mod tests {
         // eine 30-Minuten-Partie als 1_845_000 s in die Raten des Profils
         // eingehen (DPM/GPM/CS pro Minute praktisch null).
         assert_eq!(
-            v5_game_duration_secs(&json!({ "gameDuration": 1_845_000 })),
+            v5_game_duration_secs(&json!({ "gameDuration": 1_845_000, "gameVersion": "11.19.1" })),
             Some(1845)
         );
         // Grenzwert selbst gilt noch als Sekunden (3 h Marathon-Partie).
@@ -619,7 +644,7 @@ mod tests {
     #[test]
     fn parse_match_v5_row_maps_own_participant_into_lcu_shape() {
         let detail: Value = serde_json::from_str(V5_MATCH_FIXTURE).unwrap();
-        let shaped = parse_match_v5_row(&detail, "ME");
+        let shaped = parse_match_v5_row(&detail);
         // gameId aus dem numerischen Suffix der Match-ID.
         assert_eq!(shaped["gameId"].as_i64(), Some(1234567890));
         assert_eq!(shaped["gameDuration"].as_i64(), Some(1845));
@@ -638,23 +663,85 @@ mod tests {
     }
 
     #[test]
-    fn parse_match_v5_row_without_own_puuid_still_shapes_but_rejects_downstream() {
+    fn v5_maps_every_actual_identity_and_rejects_an_absent_account() {
         let detail: Value = serde_json::from_str(V5_MATCH_FIXTURE).unwrap();
-        let shaped = parse_match_v5_row(&detail, "SOMEONE-ELSE");
-        // Der Form-Mapper bleibt robust: die Partie behält ihre Identität, der
-        // eigene Teilnehmer trägt nur Null-Felder — nie die Werte eines fremden
-        // Spielers. Die Wertlosigkeit entscheidet parse_match_row im
-        // match_history-Teil.
-        assert_eq!(shaped["gameId"].as_i64(), Some(1234567890));
-        let own = &shaped["participants"][0];
-        assert!(own["championId"].is_null());
-        assert!(own["stats"]["win"].is_null());
-        assert!(own["stats"]["kills"].is_null());
-        assert!(own["timeline"]["role"].is_null());
+        let shaped = parse_match_v5_row(&detail);
+        let parsed = crate::profile_parser::parse_match_detail(&shaped);
+        let parts = parsed["participants"].as_array().unwrap();
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0]["participantId"], 4);
+        assert_eq!(parts[1]["participantId"], 8);
+        assert_eq!(parts[0]["teamId"], 100);
+        assert_eq!(parts[1]["teamId"], 200);
+        assert_eq!(parts[0]["name"], "ActualOwn #EUW");
+        assert_eq!(parts[1]["name"], "ActualOther #NA1");
+        assert_eq!(parts[1]["puuid"], "OTHER");
+        assert_eq!(parts[1]["kills"], 1);
+        assert!(parts[1].get("cs").is_none());
+        assert!(parts[1].get("damageDealt").is_none());
+        let conn = crate::storage::test_connection();
         assert_eq!(
-            shaped["participantIdentities"][0]["player"]["puuid"],
-            "SOMEONE-ELSE"
+            crate::match_history::upsert_game(&conn, "SOMEONE-ELSE", &shaped).unwrap(),
+            crate::match_history::UpsertOutcome::Rejected
         );
+        assert_eq!(
+            crate::match_history::upsert_game(&conn, "ME", &shaped).unwrap(),
+            crate::match_history::UpsertOutcome::Inserted
+        );
+        let rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM match_participants", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 2);
+    }
+
+    #[test]
+    fn v5_preserves_arena_subteams_placement_perks_and_historical_items() {
+        let participants: Vec<Value> = (1..=6).map(|pid| json!({
+            "participantId": pid, "puuid": format!("player-{pid}"),
+            "riotIdGameName": format!("Player {pid}"), "riotIdTagline": "EUW",
+            "teamId": 100, "playerSubteamId": (pid + 1) / 2,
+            "subteamPlacement": (pid + 1) / 2, "win": pid <= 4,
+            "championId": 103, "item0": 999999, "item1": 0,
+            "perks": { "styles": [
+                { "description": "primaryStyle", "style": 8000, "selections": [{ "perk": 8005 }] },
+                { "description": "subStyle", "style": 8100, "selections": [{ "perk": 8126 }, { "perk": 8138 }] }
+            ], "statPerks": { "offense": 5008, "flex": 5008, "defense": 5001 } }
+        })).collect();
+        let shaped = parse_match_v5_row(&json!({ "metadata": { "matchId": "EUW1_42" }, "info": {
+            "queueId": 1700, "gameMode": "CHERRY", "participants": participants
+        } }));
+        let parsed = crate::profile_parser::parse_match_detail(&shaped);
+        let parts = parsed["participants"].as_array().unwrap();
+        assert_eq!(
+            parts.len(),
+            6,
+            "historical format is not forced to ten or sixteen players"
+        );
+        for (i, part) in parts.iter().enumerate() {
+            assert_eq!(part["subteamId"], json!((i + 2) / 2));
+            assert_eq!(part["placement"], json!((i + 2) / 2));
+            assert_eq!(
+                part["win"],
+                json!(i < 4),
+                "placement 2 can still be an actual win"
+            );
+            assert_eq!(part["items"], json!([999999]));
+            assert_eq!(part["runes"]["primary"], json!([8005]));
+            assert_eq!(part["runes"]["secondary"], json!([8126, 8138]));
+            assert_eq!(part["runes"]["shards"], json!([5008, 5008, 5001]));
+            assert!(part.get("kills").is_none());
+        }
+    }
+
+    #[test]
+    fn v5_rejects_implausible_durations_instead_of_turning_them_into_short_games() {
+        for raw in [-1, 0, 10801, 12000, 60000, 1_845_000, 60000 * 181] {
+            assert_eq!(
+                v5_game_duration_secs(&json!({ "gameDuration": raw })),
+                None,
+                "{raw}"
+            );
+        }
     }
 
     #[test]

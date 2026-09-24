@@ -14,9 +14,8 @@ pub enum Mode {
 impl Mode {
     pub fn from_queue(queue: i64, game_mode: &str) -> Option<Self> {
         match (queue, game_mode) {
-            (2400 | 3270, "KIWI") => Some(Self::Mayhem),
-            // 1740 ist Bravery Arena (Mitschnitt 2026-09-23, gameMode CHERRY).
-            // 1700/1710 bleiben die älteren Arena-Queues.
+            (2400 | 3270, "KIWI" | "ARAM") => Some(Self::Mayhem),
+            // Die Queue belegt Arena, aber keine optionale Spieler-Variante.
             (1700 | 1710 | 1740, "CHERRY") => Some(Self::Arena),
             _ => None,
         }
@@ -56,7 +55,7 @@ pub struct Session {
     pub champion_name: String,
     pub queue_id: i64,
     pub mode: Mode,
-    pub mode_variant: String,
+    pub mode_variant: Option<String>,
     pub game_patch: Option<String>,
 }
 
@@ -123,6 +122,14 @@ pub struct Rating {
     pub mode: Option<Mode>,
     pub source_patch: Option<String>,
     pub scope: Option<String>,
+    pub applicability: Option<String>,
+    pub mode_variant: Option<String>,
+    pub source_variant: Option<String>,
+    pub region: Option<String>,
+    pub source_url: Option<String>,
+    pub data_version: Option<String>,
+    pub evaluated_at_unix_seconds: Option<u64>,
+    pub ttl_seconds: Option<u64>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -186,6 +193,11 @@ pub enum Evidence {
         offer_id: String,
         unchanged_options: bool,
     },
+    /// Verdeckte Karten/Alt-Tab sind keine gewählte Option. Die letzte
+    /// Auswahl bleibt erhalten, aber ohne sichtbare/frische Kartenbehauptung.
+    Obscured {
+        reason: String,
+    },
     Resolved {
         reason: String,
     },
@@ -208,7 +220,9 @@ pub struct RatingTicket {
     pub session_id: String,
     pub champion_id: i64,
     pub mode: Mode,
+    pub queue_id: i64,
     pub game_patch: Option<String>,
+    pub mode_variant: Option<String>,
     pub offer_id: String,
     pub offer_revision: u64,
 }
@@ -287,10 +301,8 @@ impl SelectionState {
         matches!(self.phase, Phase::PendingVisible | Phase::PendingHidden)
     }
     fn fresh(&self, now: u64) -> bool {
-        self.open_ms.is_some_and(|at| {
-            now.checked_sub(at)
-                .is_some_and(|age| age <= EVIDENCE_TTL_MS)
-        })
+        self.open_ms
+            .is_some_and(|at| now.checked_sub(at).is_some_and(|age| age < EVIDENCE_TTL_MS))
     }
     fn invalidate(&mut self, phase: Phase, reason: Option<String>) {
         self.phase = phase;
@@ -305,9 +317,23 @@ impl SelectionState {
         self.minimized = false;
         self.revision += 1;
     }
+    fn obscure(&mut self, reason: String) {
+        if self.offer_id.is_none() {
+            self.invalidate(Phase::Unknown, Some(reason));
+            return;
+        }
+        self.phase = Phase::PendingHidden;
+        self.reason = Some(reason);
+        self.geometry = None;
+        self.foreground = false;
+        for choice in &mut self.choices {
+            choice.card_rect_px = None;
+        }
+        self.revision += 1;
+    }
     pub fn watchdog(&mut self, now: u64) -> bool {
-        if self.open() && !self.fresh(now) {
-            self.invalidate(Phase::Unknown, Some("evidence_expired".into()));
+        if self.open() && !self.fresh(now) && self.reason.as_deref() != Some("evidence_expired") {
+            self.obscure("evidence_expired".into());
             true
         } else {
             false
@@ -402,6 +428,10 @@ impl SelectionState {
                 }
                 self.open_ms = Some(observation.now_ms);
             }
+            Evidence::Obscured { reason } => {
+                self.obscure(reason);
+                return true;
+            }
             Evidence::Resolved { reason } => {
                 self.invalidate(Phase::Resolved, Some(reason));
                 return true;
@@ -430,14 +460,15 @@ impl SelectionState {
             rating_revision: self.rating_revision,
             mode: self.session.as_ref().map(|s| s.mode),
             queue_id: self.session.as_ref().map(|s| s.queue_id),
-            mode_variant: self.session.as_ref().map(|s| s.mode_variant.clone()),
+            mode_variant: self.session.as_ref().and_then(|s| s.mode_variant.clone()),
             champion_id: self.session.as_ref().map(|s| s.champion_id),
             champion_name: self.session.as_ref().map(|s| s.champion_name.clone()),
             game_patch: self.session.as_ref().and_then(|s| s.game_patch.clone()),
             phase: self.phase,
             dialog_visibility: match self.phase {
                 Phase::PendingVisible => DialogVisibility::Visible,
-                Phase::PendingHidden => DialogVisibility::Hidden,
+                Phase::PendingHidden if self.reason.is_none() => DialogVisibility::Hidden,
+                Phase::PendingHidden => DialogVisibility::Unknown,
                 _ => DialogVisibility::Unknown,
             },
             observation_sequence: self.sequence,
@@ -454,7 +485,7 @@ impl SelectionState {
     }
     pub fn rating_ticket(&mut self, now: u64) -> Option<RatingTicket> {
         self.watchdog(now);
-        if !self.open() {
+        if !self.open() || !self.fresh(now) {
             return None;
         }
         let session = self.session.as_ref()?;
@@ -463,7 +494,9 @@ impl SelectionState {
             session_id: session.id.clone(),
             champion_id: session.champion_id,
             mode: session.mode,
+            queue_id: session.queue_id,
             game_patch: session.game_patch.clone(),
+            mode_variant: session.mode_variant.clone(),
             offer_id: self.offer_id.clone()?,
             offer_revision: self.offer_revision,
         })
@@ -476,7 +509,17 @@ impl SelectionState {
         now: u64,
     ) -> bool {
         if self.rating_ticket(now).as_ref() != Some(ticket)
-            || rating.champion_id != Some(ticket.champion_id)
+            || (rating.scope.as_deref() == Some("champion")
+                && rating.champion_id != Some(ticket.champion_id))
+            || (rating.scope.as_deref() == Some("mode") && rating.champion_id.is_some())
+            || rating.mode_variant != ticket.mode_variant
+            || rating.source_variant != ticket.mode_variant
+            || (ticket.mode_variant.is_none()
+                && !(matches!(
+                    (ticket.mode, ticket.queue_id),
+                    (Mode::Arena, 1700 | 1710) | (Mode::Mayhem, 2400)
+                ) && rating.scope.as_deref() == Some("mode")
+                    && rating.source_variant.is_none()))
             || rating.mode != Some(ticket.mode)
             || (rating.source_patch.is_some()
                 && ticket.game_patch.is_some()
@@ -488,7 +531,8 @@ impl SelectionState {
             && (rating.label.as_deref().is_none_or(str::is_empty)
                 || rating.scale.as_deref().is_none_or(str::is_empty)
                 || rating.provider.as_deref().is_none_or(str::is_empty)
-                || !matches!(rating.scope.as_deref(), Some("champion" | "base-only")))
+                || !matches!(rating.label.as_deref(), Some("S" | "A" | "B" | "C" | "D"))
+                || !matches!(rating.scope.as_deref(), Some("champion" | "mode")))
         {
             return false;
         }
@@ -514,7 +558,7 @@ impl SelectionState {
             choice.action_kind,
             ActionKind::Upgrade | ActionKind::Replace | ActionKind::Unknown
         ) {
-            rating.scope = Some("base-only".into());
+            rating.applicability = Some("base-only".into());
         }
         if choice.rating.as_ref() == Some(&rating) {
             return false;
@@ -536,7 +580,7 @@ mod tests {
             champion_name: "Akali".into(),
             queue_id: if mode == Mode::Mayhem { 3270 } else { 1700 },
             mode,
-            mode_variant: "standard".into(),
+            mode_variant: Some("standard".into()),
             game_patch: Some("16.18".into()),
         }
     }
@@ -601,6 +645,14 @@ mod tests {
             mode: Some(Mode::Mayhem),
             source_patch: Some("16.18".into()),
             scope: Some("champion".into()),
+            applicability: Some("base-only".into()),
+            mode_variant: Some("standard".into()),
+            source_variant: Some("standard".into()),
+            region: None,
+            source_url: None,
+            data_version: Some("test".into()),
+            evaluated_at_unix_seconds: Some(1000),
+            ttl_seconds: Some(3600),
         }
     }
     fn hidden(s: &SelectionState, seq: u64, now: u64) -> Observation {
@@ -617,9 +669,112 @@ mod tests {
         }
     }
     #[test]
+    fn unknown_variant_keeps_observed_choices_but_requires_source_and_queue_proof() {
+        let mut session = session(Mode::Arena);
+        session.queue_id = 1740;
+        session.mode_variant = None;
+        let mut state = SelectionState::default();
+        let generation = state.begin_session(session).unwrap();
+        state.apply(visible(generation, 1, 0));
+        let snapshot = state.snapshot(1);
+        assert_eq!(snapshot.phase, Phase::PendingVisible);
+        assert_eq!(
+            snapshot
+                .choices
+                .iter()
+                .map(|choice| choice.key.as_str())
+                .collect::<Vec<_>>(),
+            vec!["id0", "id1", "id2"]
+        );
+        assert!(snapshot.mode_variant.is_none());
+        assert!(serde_json::to_value(snapshot).unwrap()["modeVariant"].is_null());
+        assert!(
+            state.rating_ticket(1).is_some(),
+            "the offer remains rateable only if source and documented queue prove its population"
+        );
+    }
+
+    #[test]
+    fn occlusion_and_expiry_keep_offer_but_never_visible_geometry() {
+        let mut s = state();
+        s.apply(visible(1, 1, 0));
+        let id = s.offer_id.clone();
+        let mut observation = visible(1, 2, 100);
+        observation.evidence = Evidence::Obscured {
+            reason: "game_not_foreground".into(),
+        };
+        s.apply(observation);
+        let hidden = s.snapshot(5000);
+        assert_eq!(hidden.phase, Phase::PendingHidden);
+        assert_eq!(hidden.dialog_visibility, DialogVisibility::Unknown);
+        assert_eq!(hidden.offer_id, id);
+        assert_eq!(hidden.choices[0].key, "id0");
+        assert!(hidden.geometry.is_none());
+        assert!(hidden
+            .choices
+            .iter()
+            .all(|choice| choice.card_rect_px.is_none()));
+        assert!(s.rating_ticket(5000).is_none());
+        s.apply(visible(1, 3, 6000));
+        assert_eq!(s.snapshot(6000).offer_id, id);
+        assert_eq!(s.snapshot(6000).phase, Phase::PendingVisible);
+    }
+    #[test]
+    fn replacement_level_change_invalidates_rating_without_erasing_scope() {
+        let mut s = state();
+        s.apply(visible(1, 1, 0));
+        let old = s.rating_ticket(0).unwrap();
+        assert!(s.apply_rating(&old, 0, rate(), 1));
+        let mut next = visible(1, 2, 20);
+        if let Evidence::Visible { choices, .. } = &mut next.evidence {
+            choices[0].action_kind = ActionKind::Replace;
+            choices[0].offered_level = Some(3);
+        }
+        s.apply(next);
+        assert!(s.choices[0].rating.is_none());
+        assert!(!s.apply_rating(&old, 0, rate(), 21));
+        let new = s.rating_ticket(21).unwrap();
+        assert!(s.apply_rating(&new, 0, rate(), 22));
+        let rating = s.choices[0].rating.as_ref().unwrap();
+        assert_eq!(rating.scope.as_deref(), Some("champion"));
+        assert_eq!(rating.applicability.as_deref(), Some("base-only"));
+    }
+    #[test]
+    fn mode_rating_has_no_invented_champion_and_wrong_variant_is_rejected() {
+        let mut s = state();
+        s.apply(visible(1, 1, 0));
+        let ticket = s.rating_ticket(0).unwrap();
+        let general = Rating {
+            scope: Some("mode".into()),
+            champion_id: None,
+            ..rate()
+        };
+        assert!(s.apply_rating(&ticket, 0, general.clone(), 1));
+        assert!(!s.apply_rating(
+            &ticket,
+            1,
+            Rating {
+                mode_variant: Some("bravery".into()),
+                ..general.clone()
+            },
+            2
+        ));
+        assert!(!s.apply_rating(
+            &ticket,
+            1,
+            Rating {
+                champion_id: Some(84),
+                ..general
+            },
+            2
+        ));
+    }
+    #[test]
     fn correct_modes_only() {
         assert_eq!(Mode::from_queue(3270, "KIWI"), Some(Mode::Mayhem));
         assert_eq!(Mode::from_queue(2400, "KIWI"), Some(Mode::Mayhem));
+        assert_eq!(Mode::from_queue(2400, "ARAM"), Some(Mode::Mayhem));
+        assert_eq!(Mode::from_queue(3270, "ARAM"), Some(Mode::Mayhem));
         assert_eq!(Mode::from_queue(1710, "CHERRY"), Some(Mode::Arena));
         assert_eq!(Mode::from_queue(1740, "CHERRY"), Some(Mode::Arena));
         assert!(Mode::from_queue(1740, "KIWI").is_none());
@@ -704,7 +859,7 @@ mod tests {
     fn watchdog_does_not_advance_source_sequence_or_renew_evidence() {
         let mut s = state();
         s.apply(visible(1, 1, 0));
-        assert!(s.watchdog(1201));
+        assert!(s.watchdog(EVIDENCE_TTL_MS));
         assert!(!s.watchdog(2500));
         assert_eq!(s.sequence, 1);
         assert!(s.apply(visible(1, 2, 2600)));
@@ -738,7 +893,7 @@ mod tests {
         s.apply(visible(1, 1, 0));
         let t = s.rating_ticket(0).unwrap();
         s.apply_rating(&t, 0, rate(), 1100);
-        assert_eq!(s.snapshot(1201).phase, Phase::Unknown);
+        assert_eq!(s.snapshot(1201).phase, Phase::PendingHidden);
         assert!(!s.apply_rating(&t, 0, rate(), 1202));
     }
     #[test]
@@ -755,7 +910,12 @@ mod tests {
             let t = s.rating_ticket(i * 10).unwrap();
             s.apply_rating(&t, 0, rate(), i * 10);
             assert_eq!(
-                s.choices[0].rating.as_ref().unwrap().scope.as_deref(),
+                s.choices[0]
+                    .rating
+                    .as_ref()
+                    .unwrap()
+                    .applicability
+                    .as_deref(),
                 Some("base-only")
             );
             let mut o = visible(1, i * 2 + 2, i * 10 + 1);

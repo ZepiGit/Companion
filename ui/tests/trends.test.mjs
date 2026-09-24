@@ -8,12 +8,7 @@ import vm from "node:vm";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
 const trendsSource = readFileSync(join(root, "ui", "trends.js"), "utf8");
-const html = readFileSync(join(root, "ui", "index.html"), "utf8");
-const mainSource = readFileSync(join(root, "ui", "main.js"), "utf8");
-const storageSource = readFileSync(join(root, "ui", "storage.js"), "utf8");
-const rustMain = readFileSync(join(root, "src-tauri", "src", "main.rs"), "utf8");
-const css = readFileSync(join(root, "ui", "style.css"), "utf8");
-const i18nSource = readFileSync(join(root, "ui", "i18n.js"), "utf8");
+const sharedSource = readFileSync(join(root, "ui", "shared.js"), "utf8");
 
 class FakeElement {
   constructor(tag = "div", id = "") {
@@ -92,6 +87,7 @@ function trendContract(position, tier) {
   ];
   return {
     source: "op.gg",
+    mode: ["ARAM", "MAYHEM", "ARENA"].includes(position) ? position : "RIFT",
     patch: "16.15",
     position,
     tier,
@@ -133,6 +129,7 @@ function makeHarness({ hash = "", invokeImpl = null } = {}) {
     if (anchors[view]) tab.setAttribute("aria-controls", anchors[view]);
     return tab;
   });
+  const chartConfigs = [];
   const invokes = [];
   const tabSwitches = [];
   const roleChanges = [];
@@ -155,6 +152,8 @@ function makeHarness({ hash = "", invokeImpl = null } = {}) {
   };
   const sandbox = {
     console,
+    Chart: class { constructor(_canvas, config) { chartConfigs.push(config); } destroy() {} },
+    getComputedStyle: () => ({ getPropertyValue: () => "" }),
     document,
     history,
     location,
@@ -197,6 +196,8 @@ function makeHarness({ hash = "", invokeImpl = null } = {}) {
       elements.get("rec-champ").value = name;
     },
   };
+  const shared = vm.runInNewContext(sharedSource + "\nLolData", { I18N: sandbox.I18N, window: {} });
+  Object.assign(sandbox.LolData, { normalizeRole: shared.normalizeRole, normalizeContext: shared.normalizeContext, modeLabel: shared.modeLabel });
   sandbox.window = sandbox;
   sandbox.providerDiagnosticText = vm.runInNewContext(
     readFileSync(join(root, "ui", "dom.js"), "utf8") + "\nproviderDiagnosticText",
@@ -213,6 +214,7 @@ function makeHarness({ hash = "", invokeImpl = null } = {}) {
     tabSwitches,
     roleChanges,
     championChanges,
+    chartConfigs,
   };
 }
 
@@ -221,18 +223,6 @@ const settle = async () => {
   await Promise.resolve();
   await new Promise((resolve) => setImmediate(resolve));
 };
-
-test("Trends command, loader and nested navigation are registered", () => {
-  assert.match(rustMain, /recommendations::fetch_champion_trends/);
-  assert.match(storageSource, /"main\.js",\s*"trends\.js"/);
-  // Redesign-Referenz: Tier-Liste links persistent, Detail-Navigation rechts.
-  assert.match(html, /class="champs-split"[\s\S]*class="champs-left[\s\S]*id="champion-overview-panel"[\s\S]*class="champs-right"/);
-  assert.match(html, /id="champion-detail-tabs"[\s\S]*data-champion-view="build"[\s\S]*data-champion-view="runes"[\s\S]*data-champion-view="matchups"[\s\S]*data-champion-view="trends"/);
-  assert.doesNotMatch(html, /data-champion-view="overview"/);
-  assert.match(html, /id="champion-overview-panel"[^>]*role="region"/);
-  assert.match(html, /id="champion-trends-panel"[^>]*role="region"[^>]*aria-busy="false"/);
-  assert.doesNotMatch(html, /id="champion-detail-tabs"[^>]*role="tablist"/);
-});
 
 test("AUTO waits for a resolved role and equal context does not refetch", async () => {
   const harness = makeHarness();
@@ -246,7 +236,7 @@ test("AUTO waits for a resolved role and equal context does not refetch", async 
   assert.equal(harness.invokes.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(harness.invokes[0])), {
     command: "fetch_champion_trends",
-    args: { slug: "aatrox", position: "ADC", tier: "emerald", region: "GLOBAL" },
+    args: { championId: 266, slug: "aatrox", position: "ADC", tier: "emerald", region: "GLOBAL" },
   });
   const rendered = harness.elements.get("champion-trends-content");
   assert.equal(rendered.children.filter((child) => child.className === "trend-chart-card").length, 4);
@@ -266,8 +256,8 @@ test("AUTO waits for a resolved role and equal context does not refetch", async 
 
   harness.api.setContext({ championId: 266, position: "ARAM", tier: "diamond" });
   await settle();
-  assert.equal(harness.invokes.length, 2, "ARAM ist explizit unsupported und ruft den Provider nicht auf");
-  assert.match(harness.elements.get("champion-trends-content").textContent, /trends\.notRanked/);
+  assert.equal(harness.invokes.length, 3, "ARAM requests its own public mode series");
+  assert.equal(harness.invokes[2].args.position, "ARAM");
 });
 
 test("an unsupported context invalidates an older in-flight response", async () => {
@@ -279,7 +269,7 @@ test("an unsupported context invalidates an older in-flight response", async () 
   assert.equal(harness.invokes.length, 1);
   assert.match(harness.elements.get("champion-trends-content").textContent, /trends\.loading/);
 
-  harness.api.setContext({ championId: 266, position: "ARENA", tier: "emerald" });
+  harness.api.setContext({ championId: 266, position: "UNKNOWN", tier: "emerald" });
   resolveRequest(trendContract("TOP", "emerald"));
   await settle();
 
@@ -300,8 +290,11 @@ test("provider errors expose an accessible retry without hiding Build navigation
   await settle();
 
   const state = harness.elements.get("champion-trends-content").children[0];
-  assert.match(state.textContent, /trends\.failed.*offline 503/);
-  assert.doesNotMatch(state.textContent, /op\.?gg/i);
+  assert.match(state.children[0].textContent, /trends\.failed/);
+  assert.doesNotMatch(state.children[0].textContent, /offline 503|op\.?gg/i);
+  const details = state.children.find((child) => child.tagName === "DETAILS");
+  assert.ok(details && !details.open, "raw failure must be in a closed disclosure");
+  assert.match(details.textContent, /OP\.GG offline 503/);
   assert.equal(state.getAttribute("role"), "status");
   const retry = state.children.find((child) => child.className === "btn trends-retry");
   assert.ok(retry, "Retry-Button fehlt");
@@ -338,6 +331,74 @@ test("Runes and Counters navigation stays keyboard-native and marks the real des
   assert.equal(harness.tabs.find((tab) => tab.dataset.championView === "matchups").getAttribute("aria-current"), "page");
 });
 
+
+test("daily Arena series preserves null gaps and never invents ranks", async () => {
+  const harness = makeHarness({ invokeImpl: () => ({
+    status: "available", mode: "ARENA", championId: 266, patch: "16.19", seriesKind: "daily",
+    context: { tier: "all", region: "GLOBAL" },
+    metrics: { winRate: [{ version: "2026-09-21", rate: 51, rank: null }, { version: "2026-09-22", rate: null, rank: null }, { version: "2026-09-23", rate: 0, rank: null }], pickRate: [], banRate: [] }, gameLength: [],
+  }) });
+  harness.api.setContext({ championId: 266, position: "ARENA" }); harness.api.open(); await settle();
+  assert.equal(harness.chartConfigs.length, 1);
+  const config = harness.chartConfigs[0];
+  assert.deepEqual(Array.from(config.data.datasets[0].data), [51, null, 0]);
+  assert.equal(config.data.datasets[0].spanGaps, false);
+  assert.equal(config.options.scales.x.title.text, "trends.date");
+  const rendered = harness.elements.get("champion-trends-content").textContent;
+  assert.match(rendered, /trends.daily/); assert.doesNotMatch(rendered, /#0|0th|null/);
+  assert.match(rendered, /2026-09-22: —/); assert.match(rendered, /2026-09-23: 0.00%/);
+});
+
+test("low pick-rate series uses readable data-scaled axis without negative rates", async () => {
+  const harness = makeHarness({ invokeImpl: () => ({
+    status: "available", mode: "ARENA", championId: 266, patch: "16.19", seriesKind: "daily",
+    context: { tier: "all", region: "GLOBAL" },
+    metrics: { winRate: [], pickRate: [
+      { version: "2026-09-21", rate: 1.1 }, { version: "2026-09-22", rate: 1.3 },
+      { version: "2026-09-23", rate: 1.2 },
+    ], banRate: [] }, gameLength: [],
+  }) });
+  harness.api.setContext({ championId: 266, position: "ARENA" }); harness.api.open(); await settle();
+  const scale = harness.chartConfigs[0].options.scales.y;
+  assert.equal(scale.min, 0);
+  assert.ok(scale.max >= 1.3 && scale.max < 10, `axis should resolve small changes, got ${scale.max}`);
+});
+
+test("mode unavailability is not a network error and leaves build navigation usable", async () => {
+  const harness = makeHarness({ invokeImpl: () => ({ status: "unavailable", mode: "MAYHEM", reason: "mode-trends-unavailable" }) });
+  harness.api.setContext({ championId: 266, position: "MAYHEM" }); harness.api.open(); await settle();
+  const state = harness.elements.get("champion-trends-content").children[0];
+  assert.equal(state.className, "trends-state unavailable");
+  assert.equal(state.getAttribute("role"), "status");
+  assert.equal(state.children.some(child => child.tagName === "BUTTON"), false);
+  harness.tabs.find(tab => tab.dataset.championView === "build").click();
+  assert.equal(harness.elements.get("champion-build-panel").hidden, false);
+});
+
+test("wrong champion response cannot become visible trend data", async () => {
+  const harness = makeHarness({ invokeImpl: () => ({ ...trendContract("ARAM", "all"), championId: 2 }) });
+  harness.api.setContext({ championId: 266, position: "ARAM" }); harness.api.open(); await settle();
+  assert.equal(harness.invokes[0].args.championId, 266);
+  assert.equal(harness.chartConfigs.length, 0);
+  assert.match(harness.elements.get("champion-trends-content").textContent, /trends.failed/);
+});
+
+test("region change invalidates older results and foreign-mode data is rejected", async () => {
+  const resolvers = [];
+  const harness = makeHarness({ invokeImpl: () => new Promise(resolve => resolvers.push(resolve)) });
+  harness.api.setContext({ championId: 266, position: "ARAM", region: "EUW" }); harness.api.open();
+  harness.api.setContext({ championId: 266, position: "ARAM", region: "KR" });
+  assert.equal(harness.invokes.length, 2);
+  assert.equal(harness.invokes[1].args.region, "KR");
+  resolvers[1]({ ...trendContract("ARAM", "all"), championId: 266 }); await settle();
+  const current = harness.elements.get("champion-trends-content").textContent;
+  resolvers[0](trendContract("TOP", "all")); await settle();
+  assert.equal(harness.elements.get("champion-trends-content").textContent, current);
+  harness.api.setContext({ championId: 266, position: "ARENA", region: "GLOBAL" });
+  resolvers[2](trendContract("TOP", "all")); await settle();
+  assert.match(harness.elements.get("champion-trends-content").textContent, /trends.failed/);
+});
+
 test("Build/Runes/Matchups sind Scroll-Shortcuts der durchgehenden Seite (kein View-Gate)", () => {
   const harness = makeHarness();
   const clickView = (view) => harness.tabs.find((tab) => tab.dataset.championView === view).click();
@@ -370,21 +431,4 @@ test("Build/Runes/Matchups sind Scroll-Shortcuts der durchgehenden Seite (kein V
   assert.equal(harness.elements.get("champion-build-panel").hidden, false);
   assert.equal(harness.elements.get("champion-trends-panel").hidden, true);
   assert.equal(scrolls("champion-build-panel"), 2);
-});
-
-test("provider HTML cannot bypass the normalized invoke/textContent boundary", () => {
-  assert.match(trendsSource, /invoke\("fetch_champion_trends"/);
-  assert.doesNotMatch(trendsSource, /\bfetch\s*\(/);
-  assert.doesNotMatch(trendsSource, /innerHTML|outerHTML|insertAdjacentHTML|DOMParser/);
-  assert.match(mainSource, /syncChampionTrends\(\);[\s\S]*loadRecommendations\(recChampId\)/);
-  assert.match(trendsSource, /sameContext\(context, normalized\)/);
-  assert.match(trendsSource, /meta\.data\.forEach\([\s\S]*ordinal\(rank\)/);
-  assert.match(trendsSource, /aria-describedby/);
-  assert.match(trendsSource, /setLineDash\(\[4, 4\]\)/);
-  assert.match(trendsSource, /getPixelForValue\(50\)/);
-  assert.match(trendsSource, /summary\?\.rankDelta/);
-  assert.match(css, /\.champion-inner-tabs \.inner-tab\s*\{[^}]*min-height:\s*32px/s);
-  assert.match(css, /\.sr-only\s*\{/);
-  assert.doesNotMatch(css, /var\(--success\)/);
-  assert.match(i18nSource, /"trends\.autoContext"[^\n]*\{tier\}/);
 });

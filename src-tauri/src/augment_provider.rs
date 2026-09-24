@@ -35,8 +35,11 @@ impl Context {
             "arena" => "arena",
             _ => return Err("Unbekannter Augment-Modus".into()),
         };
-        let variant = variant.unwrap_or("standard");
-        if variant != "standard" && !(mode == "mayhem" && variant == "kiwi-custom") {
+        let variant = variant.ok_or("augment_source_variant_unavailable")?;
+        if variant != "standard"
+            && !(mode == "mayhem" && variant == "kiwi-custom")
+            && !(mode == "arena" && variant == "bravery")
+        {
             return Err("Nicht verifizierte Modusvariante".into());
         }
         let slug = slug.to_ascii_lowercase();
@@ -186,7 +189,7 @@ fn http() -> Result<&'static reqwest::Client, String> {
         .map_err(Clone::clone)
 }
 
-fn fingerprint(html: &str) -> String {
+pub(crate) fn fingerprint(html: &str) -> String {
     let mut hash = 0xcbf29ce484222325u64;
     for byte in html.bytes() {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
@@ -204,18 +207,32 @@ fn envelope(context: &Context, champion: &ChampInfo, html: &str) -> Result<Value
         "modeVariant":context.variant, "championId":context.champion_id,
         "championName":champion.name, "slug":context.slug,
         "scope":"champion-base-only", "scale":["S","A","B","C","D"],
-        "sourcePatch":null, "dataVersion":fingerprint(html),
+        "sourcePatch":null, "region":null, "dataVersion":fingerprint(html),
+        "ttlSeconds":TTL.as_secs(),
         "evaluatedAtUnixSeconds":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
         "coverage":"published-subset", "status":"available", "augments":augments
     }))
 }
 
 async fn fetch(context: Context, champion: ChampInfo) -> Result<Value, String> {
+    // Die öffentlichen Seiten belegen keine getrennte Variantenpopulation.
+    if context.variant != "standard" {
+        return Err("augment_source_variant_unavailable".into());
+    }
     let mut response = http()?
         .get(context.url())
         .send()
         .await
         .map_err(|e| e.to_string())?;
+    let expected = reqwest::Url::parse(&context.url()).map_err(|e| e.to_string())?;
+    if !response
+        .url()
+        .path()
+        .trim_end_matches('/')
+        .eq_ignore_ascii_case(expected.path())
+    {
+        return Err("augment_source_context_mismatch".into());
+    }
     if !response.status().is_success() {
         return Err(format!("blitz.gg: HTTP {}", response.status()));
     }
@@ -272,7 +289,7 @@ pub async fn fetch_champion_augment_tiers(
 mod tests {
     use super::*;
     fn context(mode: &str) -> Context {
-        Context::new(222, "Jinx", mode, None).unwrap()
+        Context::new(222, "Jinx", mode, Some("standard")).unwrap()
     }
     async fn assert_live_source(mode: &str) {
         let champion = ChampInfo {
@@ -306,9 +323,25 @@ mod tests {
             context("mayhem"),
             Context::new(222, "Jinx", "mayhem", Some("kiwi-custom")).unwrap()
         );
+        assert!(Context::new(222, "Jinx", "arena", None).is_err());
         assert!(Context::new(222, "Jinx", "arena", Some("unknown")).is_err());
         assert!(Context::new(222, "Jinx", "ARAM", None).is_err());
-        assert!(Context::new(222, "../Jinx", "arena", None).is_err());
+        assert!(Context::new(222, "../Jinx", "arena", Some("standard")).is_err());
+    }
+    #[tokio::test]
+    async fn unproven_variant_never_requests_or_relabels_standard_source() {
+        let ctx = Context::new(222, "Jinx", "arena", Some("bravery")).unwrap();
+        let error = fetch(
+            ctx,
+            ChampInfo {
+                name: "Jinx".into(),
+                slug: "Jinx".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error, "augment_source_variant_unavailable");
     }
     #[test]
     fn cache_does_not_cross_champion_or_mode() {
@@ -317,7 +350,7 @@ mod tests {
         assert!(cache.get(&context("mayhem")).is_some());
         assert!(cache.get(&context("arena")).is_none());
         assert!(cache
-            .get(&Context::new(103, "Ahri", "mayhem", None).unwrap())
+            .get(&Context::new(103, "Ahri", "mayhem", Some("standard")).unwrap())
             .is_none());
         cache.store(context("mayhem"), json!({"dataVersion":"v2"}));
         assert_eq!(cache.entries.len(), 1);
@@ -328,7 +361,7 @@ mod tests {
         let mut cache = CacheInner::default();
         for id in 1..=40 {
             cache.store(
-                Context::new(id, "Jinx", "arena", None).unwrap(),
+                Context::new(id, "Jinx", "arena", Some("standard")).unwrap(),
                 json!({"dataVersion":"v"}),
             );
         }
@@ -337,7 +370,7 @@ mod tests {
             *at = Instant::now() - TTL - Duration::from_secs(1);
         }
         assert!(cache
-            .get(&Context::new(40, "Jinx", "arena", None).unwrap())
+            .get(&Context::new(40, "Jinx", "arena", Some("standard")).unwrap())
             .is_none());
     }
     #[tokio::test]

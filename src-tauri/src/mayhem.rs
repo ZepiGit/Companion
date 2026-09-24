@@ -7,7 +7,6 @@
 use crate::lock_ext::LockExt;
 use futures_util::lock::Mutex as AsyncMutex;
 use serde_json::{json, Value};
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -33,7 +32,13 @@ fn empty_cache() -> Value {
         "arenaUpdated": 0,
         "aram": [],
         "arena": [],
+        "metadata": {},
     })
+}
+
+struct FetchedPool {
+    entries: Vec<Value>,
+    metadata: Value,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -204,12 +209,26 @@ impl MayhemTiers {
 
     /// Allgemeine Tierliste eines Modus (`"aram"` = Mayhem, `"arena"`) für die
     /// Karten-Badges, wenn die Champion-Seite ein Augment nicht führt.
-    pub(crate) async fn pool(&self, name: &str) -> Vec<Value> {
+    pub(crate) async fn pool(&self, name: &str, variant: Option<&str>) -> Value {
+        if !matches!(name, "aram" | "arena") || variant.is_some() {
+            return Value::Null;
+        }
         self.refresh_if_needed().await;
-        self.data.lock_recover()[name]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
+        let data = self.data.lock_recover();
+        if !pool_fresh_at(&data, name, now_secs()) {
+            return Value::Null;
+        }
+        let Some(metadata) = data["metadata"][name].as_object() else {
+            return Value::Null;
+        };
+        let mut envelope = Value::Object(metadata.clone());
+        envelope["augments"] = data[name].clone();
+        envelope["status"] = json!(if pool_fresh_at(&data, name, now_secs()) {
+            "available"
+        } else {
+            "stale"
+        });
+        envelope
     }
 }
 
@@ -217,6 +236,9 @@ fn ensure_cache_shape(data: &mut Value) {
     if !data.is_object() {
         *data = empty_cache();
         return;
+    }
+    if !data["metadata"].is_object() {
+        data["metadata"] = json!({});
     }
     for key in ["aram", "arena"] {
         if !data[key].is_array() {
@@ -250,7 +272,17 @@ fn pool_nonempty(data: &Value, pool: &str) -> bool {
 }
 
 fn pool_fresh_at(data: &Value, pool: &str, now: u64) -> bool {
-    pool_nonempty(data, pool) && now.saturating_sub(pool_updated(data, pool)) < TTL_SECS
+    pool_nonempty(data, pool)
+        && data["metadata"][pool]["metadataSchema"] == 2
+        && data["metadata"][pool]["scope"] == "mode"
+        && data["metadata"][pool].get("sourceVariant") == Some(&Value::Null)
+        && data["metadata"][pool].get("modeVariant") == Some(&Value::Null)
+        && data["metadata"][pool]["dataVersion"]
+            .as_str()
+            .is_some_and(|version| !version.is_empty())
+        && now
+            .checked_sub(pool_updated(data, pool))
+            .is_some_and(|age| age < TTL_SECS)
 }
 
 fn report_from_cache(data: &Value, now: u64) -> RefreshReport {
@@ -274,7 +306,7 @@ fn merge_pool(
     data: &mut Value,
     pool: &str,
     was_fresh: bool,
-    fetched: Option<anyhow::Result<Vec<Value>>>,
+    fetched: Option<anyhow::Result<FetchedPool>>,
     now: u64,
 ) -> PoolStatus {
     if was_fresh {
@@ -287,8 +319,9 @@ fn merge_pool(
     }
 
     match fetched.expect("stale pools are fetched") {
-        Ok(entries) => {
-            data[pool] = Value::Array(entries);
+        Ok(fetched) => {
+            data[pool] = Value::Array(fetched.entries);
+            data["metadata"][pool] = fetched.metadata;
             data[timestamp_key(pool)] = json!(now);
             PoolStatus {
                 ready: true,
@@ -352,202 +385,60 @@ fn http() -> &'static reqwest::Client {
 
 /// Fetch one mode and parse the current Svelte SSR cards. An empty parse is an
 /// error, never a valid replacement for a previously cached pool.
-async fn fetch_pool(url: &str) -> anyhow::Result<Vec<Value>> {
-    let response = http()
+async fn fetch_pool(url: &str) -> anyhow::Result<FetchedPool> {
+    let mut response = http()
         .get(url)
         .send()
         .await
         .map_err(|error| anyhow::anyhow!("{url}: {error}"))?;
     let status = response.status();
     anyhow::ensure!(status.is_success(), "{url}: HTTP {status}");
-    let html = response
-        .text()
-        .await
-        .map_err(|error| anyhow::anyhow!("{url}: HTML konnte nicht gelesen werden: {error}"))?;
+    let expected = reqwest::Url::parse(url)?;
+    anyhow::ensure!(
+        response.url().host_str() == expected.host_str()
+            && response.url().path().trim_end_matches('/') == expected.path(),
+        "augment_source_context_mismatch"
+    );
+    const MAX_BODY: usize = 4_000_000;
+    anyhow::ensure!(
+        !response
+            .content_length()
+            .is_some_and(|n| n > MAX_BODY as u64),
+        "augment_source_too_large"
+    );
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        anyhow::ensure!(
+            bytes.len().saturating_add(chunk.len()) <= MAX_BODY,
+            "augment_source_too_large"
+        );
+        bytes.extend_from_slice(&chunk);
+    }
+    let html = String::from_utf8(bytes)?;
     let augments = parse_svelte_cards(&html);
     anyhow::ensure!(
         !augments.is_empty(),
         "{url}: keine Augment-Karten im Svelte-SSR gefunden"
     );
-    Ok(augments)
+    Ok(FetchedPool {
+        entries: augments,
+        metadata: json!({
+            "source":"blitz.gg", "sourceUrl":url, "sourcePatch":null, "region":null,
+            "mode":if url == ARENA_URL { "arena" } else { "mayhem" },
+            "modeVariant":null, "sourceVariant":null, "metadataSchema":2,
+            "championId":null, "scope":"mode",
+            "scale":["S","A","B","C","D"], "dataVersion":crate::augment_provider::fingerprint(&html),
+            "evaluatedAtUnixSeconds":now_secs(), "ttlSeconds":TTL_SECS, "coverage":"published-subset"
+        }),
+    })
 }
 
-fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    for quote in ['"', '\''] {
-        let needle = format!("{name}={quote}");
-        if let Some(found) = tag.find(&needle) {
-            let start = found + needle.len();
-            let end = tag[start..].find(quote)? + start;
-            return Some(&tag[start..end]);
-        }
-    }
-    None
-}
-
-fn class_has(tag: &str, class_name: &str) -> bool {
-    attr(tag, "class")
-        .is_some_and(|classes| classes.split_ascii_whitespace().any(|c| c == class_name))
-}
-
-fn tag_ranges(html: &str, tag_name: &str) -> Vec<(usize, usize)> {
-    let needle = format!("<{tag_name}");
-    let mut ranges = Vec::new();
-    let mut cursor = 0;
-    while let Some(relative) = html[cursor..].find(&needle) {
-        let start = cursor + relative;
-        let Some(relative_end) = html[start..].find('>') else {
-            break;
-        };
-        let end = start + relative_end + 1;
-        ranges.push((start, end));
-        cursor = end;
-    }
-    ranges
-}
-
-fn decode_html(input: &str) -> String {
-    let mut output = String::with_capacity(input.len());
-    let mut rest = input;
-    while let Some(amp) = rest.find('&') {
-        output.push_str(&rest[..amp]);
-        rest = &rest[amp..];
-        let Some(semi) = rest.find(';').filter(|index| *index <= 12) else {
-            output.push('&');
-            rest = &rest[1..];
-            continue;
-        };
-        let entity = &rest[1..semi];
-        let decoded = match entity {
-            "amp" => Some('&'),
-            "apos" | "#39" => Some('\''),
-            "quot" => Some('"'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            _ if entity.starts_with("#x") || entity.starts_with("#X") => {
-                u32::from_str_radix(&entity[2..], 16)
-                    .ok()
-                    .and_then(char::from_u32)
-            }
-            _ if entity.starts_with('#') => {
-                entity[1..].parse::<u32>().ok().and_then(char::from_u32)
-            }
-            _ => None,
-        };
-        if let Some(character) = decoded {
-            output.push(character);
-        } else {
-            output.push_str(&rest[..=semi]);
-        }
-        rest = &rest[semi + 1..];
-    }
-    output.push_str(rest);
-    output
-}
-
-fn text_content(fragment: &str) -> String {
-    let mut plain = String::with_capacity(fragment.len());
-    let mut in_tag = false;
-    for character in fragment.chars() {
-        match character {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => plain.push(character),
-            _ => {}
-        }
-    }
-    decode_html(plain.trim())
-}
-
-fn find_name(segment: &str) -> Option<String> {
-    for (start, end) in tag_ranges(segment, "h4") {
-        let tag = &segment[start..end];
-        if !class_has(tag, "name") {
-            continue;
-        }
-        let close = segment[end..].find("</h4>")? + end;
-        let name = text_content(&segment[end..close]);
-        if !name.is_empty() {
-            return Some(name);
-        }
-    }
-    None
-}
-
-fn find_icon(segment: &str) -> String {
-    for (start, end) in tag_ranges(segment, "img") {
-        let tag = &segment[start..end];
-        if class_has(tag, "augment-img") {
-            return attr(tag, "src")
-                .map(decode_html)
-                .and_then(|url| crate::recommendations::approved_image_url(&url))
-                .unwrap_or_default();
-        }
-    }
-    String::new()
-}
-
-fn find_tier(segment: &str) -> Option<&'static str> {
-    [
-        ("tier-s.svg", "S"),
-        ("tier-a.svg", "A"),
-        ("tier-b.svg", "B"),
-        ("tier-c.svg", "C"),
-        ("tier-d.svg", "D"),
-    ]
-    .into_iter()
-    .find_map(|(needle, tier)| segment.contains(needle).then_some(tier))
-}
-
-/// Parse only cards whose opening div contains both exact class tokens. This
-/// avoids collecting navigation, champion, or related-content tier widgets.
 fn parse_svelte_cards(html: &str) -> Vec<Value> {
-    let cards: Vec<(usize, usize)> = tag_ranges(html, "div")
-        .into_iter()
-        .filter(|(start, end)| {
-            let tag = &html[*start..*end];
-            class_has(tag, "augment") && class_has(tag, "card-container")
-        })
-        .collect();
-    let mut augments = Vec::new();
-    let mut seen = HashSet::new();
-
-    for (index, (start, content_start)) in cards.iter().copied().enumerate() {
-        let end = cards
-            .get(index + 1)
-            .map(|(next_start, _)| *next_start)
-            .unwrap_or(html.len());
-        let opening = &html[start..content_start];
-        let segment = &html[content_start..end];
-        let Some(id) = attr(opening, "id").and_then(|value| value.parse::<i64>().ok()) else {
-            continue;
-        };
-        let (Some(name), Some(tier)) = (find_name(segment), find_tier(segment)) else {
-            continue;
-        };
-        if !seen.insert((id, name.clone())) {
-            continue;
-        }
-        augments.push(json!({
-            "id": id,
-            "name": name,
-            "tier": tier,
-            // Current aggregate pages expose tier and ordering, but no honest
-            // global WR/PR. Keep the existing schema without inventing rates.
-            "winRate": 0.0,
-            "pickRate": 0.0,
-            "icon": find_icon(segment),
-        }));
-    }
-
+    let mut augments = lol_companion::augment_tiers::parse_mode_tiers(html);
     augments.sort_by(|a, b| {
         tier_rank(a["tier"].as_str().unwrap_or(""))
             .cmp(&tier_rank(b["tier"].as_str().unwrap_or("")))
-            .then_with(|| {
-                a["name"]
-                    .as_str()
-                    .unwrap_or("")
-                    .cmp(b["name"].as_str().unwrap_or(""))
-            })
+            .then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
     });
     augments
 }
@@ -566,11 +457,12 @@ fn tier_rank(tier: &str) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     const SVELTE_FIXTURE: &str = r#"
       <nav><img src="/tier-icon/tier-s.svg"><h4 class="name">Ignore me</h4></nav>
       <div id="11" class="card-container augment svelte-a">
-        <img src="https://blitz-cdn.blitz.gg/one.webp" alt="It's Critical" class="augment-img svelte-b">
+        <img src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/one.webp" alt="It's Critical" class="augment-img svelte-b">
         <img src="https://blitz-cdn-plain.blitz.gg/tier-icon/tier-s.svg" class="tier-icon">
         <h4 class="type-title name">It&#39;s Critical</h4>
       </div>
@@ -586,13 +478,19 @@ mod tests {
     "#;
 
     #[test]
-    fn parses_only_complete_svelte_augment_cards() {
+    fn preserves_unrated_cards_without_borrowing_tiers() {
         let parsed = parse_svelte_cards(SVELTE_FIXTURE);
-        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed.len(), 3);
+        assert!(parsed[2]["tier"].is_null());
+        assert!(parsed[0].get("winRate").is_none());
+        assert!(parsed[0].get("pickRate").is_none());
         assert_eq!(parsed[0]["id"], 11);
         assert_eq!(parsed[0]["name"], "It's Critical");
         assert_eq!(parsed[0]["tier"], "S");
-        assert_eq!(parsed[0]["icon"], "https://blitz-cdn.blitz.gg/one.webp");
+        assert_eq!(
+            parsed[0]["icon"],
+            "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/one.webp"
+        );
         assert_eq!(parsed[1]["name"], "Bread & Butter");
         assert_eq!(parsed[1]["tier"], "B");
     }
@@ -604,6 +502,8 @@ mod tests {
         *state.data.lock().unwrap() = json!({
             "updated": now,
             "aram": [{"name":"A"}],
+            "metadata":{"aram":{"dataVersion":"v1","metadataSchema":2,"scope":"mode","sourceVariant":null,"modeVariant":null},
+                        "arena":{"dataVersion":"v2","metadataSchema":2,"scope":"mode","sourceVariant":null,"modeVariant":null}},
             "arena": [],
         });
         assert!(!state.cached_fresh_at(now));
@@ -611,6 +511,14 @@ mod tests {
         assert!(state.cached_fresh_at(now));
     }
 
+    #[test]
+    fn legacy_or_future_timestamp_cannot_make_unproven_data_fresh() {
+        let mut data = json!({"updated":1000, "aram":[{"name":"Legacy", "tier":"S"}]});
+        assert!(!pool_fresh_at(&data, "aram", 1001));
+        data["metadata"] = json!({"aram":{"dataVersion":"html-v2","metadataSchema":2,"scope":"mode","sourceVariant":null,"modeVariant":null}});
+        assert!(!pool_fresh_at(&data, "aram", 999));
+        assert!(pool_fresh_at(&data, "aram", 1001));
+    }
     #[test]
     fn failed_pool_refresh_preserves_stale_entries() {
         let now = 80_000;
@@ -650,7 +558,10 @@ mod tests {
             &mut data,
             "aram",
             false,
-            Some(Ok(vec![json!({"id":3,"name":"Fresh ARAM"})])),
+            Some(Ok(FetchedPool {
+                entries: vec![json!({"id":3,"name":"Fresh ARAM"})],
+                metadata: json!({"dataVersion":"new"}),
+            })),
             now,
         );
         assert!(status.ready);
@@ -667,8 +578,8 @@ mod tests {
     async fn live_blitz_svelte_pages_produce_separate_pools() {
         let (aram, arena) =
             futures_util::future::join(fetch_pool(ARAM_URL), fetch_pool(ARENA_URL)).await;
-        let aram = aram.expect("ARAM Mayhem SSR");
-        let arena = arena.expect("Arena SSR");
+        let aram = aram.expect("ARAM Mayhem SSR").entries;
+        let arena = arena.expect("Arena SSR").entries;
         assert!(
             aram.len() > 50,
             "ARAM pool unexpectedly small: {}",

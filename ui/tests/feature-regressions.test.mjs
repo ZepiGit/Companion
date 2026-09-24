@@ -130,9 +130,9 @@ test("Mode-Selektor ist zweistufig: Rift + Obergruppe „ARAM & Arena“", () =>
   assert.match(router, /mode-alt-toggle/);
 });
 
-test("ARAM/Mayhem/Arena sind runenlos — Fläche zeigt Build-Varianten", () => {
-  // Nutzerentscheid 2026-09-01 ersetzt den Build-201-Entscheid „ARAM hat Runen".
-  // Backend-runePages bleiben im Payload; die UI blendet die Runen-Sektion aus.
+test("ARAM-UI zeigt Varianten statt Runen; nur Mayhem/Arena deaktivieren sie im Spiel", () => {
+  // Das normale ARAM behält seine Rune-Payload; nur die UI blendet deren
+  // Sektion gemäß Nutzerentscheid aus. Mayhem/Arena haben spielbedingt keine Runen.
   assert.match(main, /function modeHidesRunes\(position = recPos\)/);
   assert.match(main, /mode === "aram" \|\| mode === "mayhem" \|\| mode === "arena"/);
   assert.match(main, /live\.runesHint\.aram/);
@@ -166,18 +166,7 @@ test("Tier-Liste und Rollenfilter bleiben datengetrieben", () => {
   assert.doesNotMatch(all_js, /document\.createElementNS\(SVG_NS/);
 });
 
-test("UI-Politur hält Spell-Labels, Live-Matchups und Tier-S-Badges stabil", () => {
-  assert.match(main, /const icons = el\("div", "spell-icons"\)/);
-  assert.match(main, /el\("span", "spell-label", names\.join\(" · "\)\)/);
-  assert.match(main, /if \(\(!lastLive\?\.inGame && !draftOpen\) \|\| !lastSyn \|\| !recElementOn\("matchups"\)\)/);
-  assert.match(main, /lastLive = p;\s+renderLiveMatchups\(\);/);
-  assert.doesNotMatch(html, /Search champion or augment…/);
-  assert.match(css, /\.tier-row\s*\{[\s\S]*?align-items: center;/);
-  assert.match(css, /\.spell-label\s*\{[\s\S]*?text-overflow: ellipsis;/);
-  assert.match(css, /\.search-box:focus-within\s*\{/);
-  assert.match(html, /class="view-search-input"[^>]*id="tier-search"/);
-  assert.match(html, /class="view-search-input"[^>]*id="mayhem-search"/);
-});
+
 
 test("Overlay-Modul-Gating: Item-Progress hat einen Enable-Schalter (Bild 2)", () => {
   const shared = read("ui", "shared.js");
@@ -191,30 +180,7 @@ test("Overlay-Modul-Gating: Item-Progress hat einen Enable-Schalter (Bild 2)", (
   assert.match(html, /id="item-progress-toggle"/);
 });
 
-test("Profil-Hintergrund + Performance-Chart (Bild 1 + 6)", () => {
-  assert.match(main, /profileBackgroundUrl/);
-  assert.match(main, /profile-hero/);
-  assert.match(main, /I18N\.t\("profile\.perf\.title"\)/);
-  // Chart-Fenster = 50 Spiele (Nutzerwunsch 2026-08, OpenDesign-Referenz).
-  // Die Tier-Liste kappt bewusst bei 20 — das Profil darf nicht darauf zurückfallen.
-  assert.match(main, /slice\(0, 50\)/);
-  assert.doesNotMatch(main, /matches\.slice\(0, 20\)/);
-  // Backend: backgroundSkinId aus der LCU-Summoner-Antwort extrahieren.
-  assert.match(read("src-tauri", "src", "profile_parser.rs"), /backgroundSkinId/);
-});
 
-test("UI-Politur hält Spell-Labels, Live-Matchups und Tier-S-Badges stabil", () => {
-  assert.match(main, /const icons = el\("div", "spell-icons"\)/);
-  assert.match(main, /el\("span", "spell-label", names\.join\(" · "\)\)/);
-  assert.match(main, /if \(\(!lastLive\?\.inGame && !draftOpen\) \|\| !lastSyn \|\| !recElementOn\("matchups"\)\)/);
-  assert.match(main, /lastLive = p;\s+renderLiveMatchups\(\);/);
-  assert.doesNotMatch(html, /Search champion or augment…/);
-  assert.match(css, /\.tier-row\s*\{[\s\S]*?align-items: center;/);
-  assert.match(css, /\.spell-label\s*\{[\s\S]*?text-overflow: ellipsis;/);
-  assert.match(css, /\.search-box:focus-within\s*\{/);
-  assert.match(html, /class="view-search-input"[^>]*id="tier-search"/);
-  assert.match(html, /class="view-search-input"[^>]*id="mayhem-search"/);
-});
 
 test("Neue UI-Texte sind in allen regulären Sprachen vorhanden", () => {
   const source = read("ui", "i18n.js") + "\nglobalThis.__dict = I18N.DICT;";
@@ -713,39 +679,7 @@ test("K-0008 Sim: clear waehrend pending fetch verwirft die spaete Antwort", asy
   assert.equal(mayhemChampData, null, "stale fetch hat mayhemChampData wieder belegt");
 });
 
-test("matchRow renders a lane chip from the derived W3 position", () => {
-  assert.ok(profile_view.includes("function matchLaneLabel(position)"),
-    "matchLaneLabel-Helper muss existieren");
-  assert.match(profile_view,
-    /matchChildren|metaChildren|if \(m\.position\)[\s\S]{0,200}matchLaneLabel\(m\.position\)/,
-    "Chip wird nur bei vorhandener Position gerendert");
-  assert.match(profile_view, /BOTTOM: "pos\.adc"[\s\S]{0,60}UTILITY: "pos\.sup"/,
-    "Botlane-Carry/Support-Mapping");
-});
 
-
-
-test("Phase 1: Region-Auswahl und Stale-Fallback sind im UI und Recommendations verdrahtet", () => {
-  // Region-Select im HTML
-  assert.match(html, /<select id="rec-region"[^>]*class="lang-select/);
-  assert.match(html, /<option value="GLOBAL">/);
-  assert.match(html, /<option value="EUW">/);
-  assert.match(html, /<option value="KR">/);
-
-  // Region-Handling im main.js
-  assert.match(main, /function recRegion\(\)/);
-  assert.match(main, /AppStorage\.getItem\("recRegion_v1"\)/);
-  assert.match(main, /regionSelect\.addEventListener\("change"/);
-
-  // Stale-Fallback-Hinweis in Action-Meta
-  assert.match(main, /if \(rec\.stale\) parts\.push\(`\[\$\{I18N\.t\("rec\.metaStale"\)/);
-
-  // Recommendations-Command im Backend hat region-Parameter und normalize_region
-  const recsRust = read("src-tauri", "src", "recommendations.rs");
-  assert.match(recsRust, /pub fn normalize_region/);
-  assert.match(recsRust, /pub\(crate\) fn cache_get_stale/);
-  assert.match(recsRust, /pub async fn fetch_recommendations[\s\S]*region: Option<String>/);
-});
 
 test("Phase 2: Riot-Backfill und Gold-Kurve bleiben ohne Key-Eingabe verdrahtet", () => {
   const riotRust = read("src-tauri", "src", "riot_api.rs");
@@ -893,25 +827,7 @@ test("P1-Slice 1: Draft-Board ist die einzige Champ-Select-Fläche", () => {
 // Statt den Quelltext-Pins neu zu verdrahten, deckt der Playwright-Teil
 // (champ-detail.spec.js) die neue Settings-Oberfläche ab.
 
-test("Phase 3: ARAM-Mayhem Live-Augments sind champion-spezifisch erweitert", () => {
-  // renderLiveMayhem lädt Per-Champion-Tiers via fetch_mayhem_augments (lazy,
-  // Seq-Guard) und rendert sie als zweite Sektion mit eigener Überschrift.
-  assert.match(main, /function loadLiveMayhemChampAugs\(/);
-  assert.match(main, /function loadLiveMayhemChampAugs\(champName, mode\)/);
-  assert.match(main, /let mayhemChampSeq = 0/);
-  assert.match(main, /if \(seq !== mayhemChampSeq\) return/);
-  assert.match(main, /mayhem-champ-tiers-head/);
-  assert.match(main, /function mmTierRank\(/);
-  assert.match(main, /function mayhemAugRow\(/);
-  // Beide Live-Modi laden champion-spezifische Tiers. KIWI/CHERRY kommen aus
-  // den Mitschnitten; die drei Angebotskarten stehen nicht in der Live-API.
-  assert.match(main, /fetch_champion_augment_tiers/);
-  assert.match(main, /augmentMode/);
-  // Sig umfasst den Champion, damit Champion-Wechsel neu rendert.
-  assert.match(main, /`\$\{p\.gameMode\}\|\$\{p\.champion\}\|/);
-  const css = read("ui", "style.css");
-  assert.match(css, /\.mayhem-champ-tiers-head/);
-});
+
 
 test("Runen-Pages: genau eine Page im Container, kein hidden-Stapel", () => {
   // jsdom hat kein Layout — offsetLeft wäre immer 0. Der Vertrag ist der

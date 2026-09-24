@@ -34,7 +34,7 @@
 /* Das EL-Weather-Gefühl sitzt ausschließlich in der reversiblen Chrom-Schicht:
    echte Champion- und Item-Grafiken sowie die Informationsarchitektur bleiben unangetastet. */
 :root[data-variant="terminal"] .card,
-:root[data-variant="terminal"] button,
+:root[data-variant="terminal"] button:not(.md-player-icon-btn),
 :root[data-variant="terminal"] .badge,
 :root[data-variant="terminal"] .tag,
 :root[data-variant="terminal"] .tab,

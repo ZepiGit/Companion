@@ -5,7 +5,35 @@ import { JSDOM } from "jsdom";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const i18n = readFileSync(new URL("../i18n.js", import.meta.url), "utf8");
+// mayhem bleibt der Opt-in für Karten-Erkennung, nicht für ein Listenpanel.
 const modules = ["item-progress", "skills", "itemdiff", "timers", "mayhem", "ls"];
+
+// Die Illustration darf nicht wieder die entfernte vertikale Auswahlliste
+// zeigen: genau drei Performance-Badges gehören nebeneinander zu drei Karten.
+test("augment opt-in illustrates three separate horizontal card badges", () => {
+  const dom = new JSDOM(html);
+  try {
+    const doc = dom.window.document;
+    const toggle = doc.getElementById("mayhem-toggle");
+    const caption = doc.getElementById(toggle.getAttribute("aria-describedby"));
+    const figure = caption.closest("figure");
+    const badges = [...figure.querySelectorAll("svg text")].filter(node => /^[SABCD–]$/.test(node.textContent.trim()));
+    assert.equal(badges.length, 3);
+    const horizontalPosition = (node) => {
+      let x = Number(node.getAttribute("x") || 0);
+      for (let parent = node.parentElement; parent && parent.localName !== "svg"; parent = parent.parentElement) {
+        const translate = /translate\(\s*([-\d.]+)/.exec(parent.getAttribute("transform") || "");
+        if (translate) x += Number(translate[1]);
+      }
+      return x;
+    };
+    const positions = badges.map(horizontalPosition);
+    assert.ok(positions[0] < positions[1] && positions[1] < positions[2], "badges must occupy distinct card columns, not legacy list rows");
+    assert.equal(figure.querySelector("input, button, a"), null);
+    assert.doesNotMatch(figure.querySelector("svg").textContent, /\bWR\b|win\s*rate|%/i);
+  } finally { dom.window.close(); }
+});
+
 
 for (const module of modules) {
   test(`${module} toggle has its own accessible illustrative graphic`, () => {

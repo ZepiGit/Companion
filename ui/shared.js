@@ -2,10 +2,12 @@
 // AppStorage spiegelt den SQLite-Zustand synchron zwischen allen Fenstern.
 const LolData = {
   items: null, // id -> { name, gold, from: [ids], image }
-  nameIndex: null, // normalisierter Name -> id (nur kaufbare Items)
+  nameIndex: null, // normalisierter Name -> IDs (Kontext entscheidet, keine Aliase)
   localeFile: null, // aktuell geladene Item-Locale
   metaLocaleFile: null, // aktuell geladene Champion-/Runen-/Spell-Locale
-  version: null, // aktueller Data-Dragon-Patch (für Item-Icons)
+  version: null, // zuletzt ermittelter Data-Dragon-Asset-Patch, KEIN Statistikpatch
+  itemVersion: null, // atomar installierter Item-Snapshot
+  metaVersion: null, // atomar installierter Champion-/Runen-/Spell-Snapshot
 
   // Ein gemeinsamer Kalibrierungsvertrag für Settings und Spiel-Fenster.
   loadingCalibration() {
@@ -27,6 +29,33 @@ const LolData = {
     if (role === "UTILITY") return "SUPPORT";
     if (role === "MIDDLE") return "MID";
     return role;
+  },
+
+  // Derselbe Vertrag wie game_context.rs; gemeinsame JSON-Fälle prüfen beide.
+  normalizeContext(input = {}) {
+    const queueId = Number.isInteger(input.queueId) ? input.queueId : null;
+    const gameMode = typeof input.gameMode === "string" ? input.gameMode : "";
+    const raw = gameMode.trim().toUpperCase();
+    const queued = [400, 420, 430, 440, 480, 490, 700, 830, 840, 850, 870, 880, 890].includes(queueId) ? "RIFT"
+      : [450, 720].includes(queueId) ? "ARAM" : [2400, 3270].includes(queueId) ? "MAYHEM"
+      : [1700, 1710, 1740].includes(queueId) ? "ARENA" : queueId == null ? "" : "UNKNOWN";
+    const named = raw === "SWIFTPLAY" && queueId === 480 ? "RIFT"
+      : ({ CLASSIC: "RIFT", RIFT: "RIFT", SR: "RIFT", ARAM: "ARAM", KIWI: "MAYHEM", MAYHEM: "MAYHEM", CHERRY: "ARENA", ARENA: "ARENA", "": "" })[raw] ?? "UNKNOWN";
+    const mode = queued ? ((named === "" || queued === named || (queued === "MAYHEM" && named === "ARAM")) ? queued : "UNKNOWN")
+      : raw === "CLASSIC" && input.mapId === 11 ? "RIFT"
+      : named && named !== "RIFT" ? named : "UNKNOWN";
+    const role = this.normalizeRole(input.position);
+    const text = key => typeof input[key] === "string" ? input[key] : null;
+    return { championId: Number.isInteger(input.championId) && input.championId > 0 ? input.championId : null,
+      mode, queueId, gameMode, modeVariant: text("modeVariant"), mapId: Number.isInteger(input.mapId) ? input.mapId : null,
+      role: mode === "RIFT" && ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"].includes(role) ? role : null,
+      region: text("region"), tier: text("tier"), sourcePatch: text("sourcePatch"), assetVersion: text("assetVersion"),
+      runesApplicable: mode === "RIFT" || mode === "ARAM", augmentsApplicable: mode === "MAYHEM" || mode === "ARENA" };
+  },
+  modeLabel(context) {
+    const mode = typeof context === "string" ? context.toUpperCase() : this.normalizeContext(context).mode;
+    const key = { RIFT: "queue.rift", ARAM: "queue.aram", MAYHEM: "queue.mayhem", ARENA: "queue.arena" }[mode] || "queue.unknown";
+    return typeof I18N !== "undefined" ? I18N.t(key) : mode;
   },
 
   // Aus den Gegner-Positionen des Champ Select (theirTeam[].assignedPosition,
@@ -132,141 +161,252 @@ const LolData = {
     return "en_US";
   },
 
-  // Data-Dragon-Metadaten sind versioniert und idempotent. Ein gemeinsamer,
-  // begrenzter Fetch-Pfad prueft HTTP-Status und JSON-Form, statt dass jeder
-  // Aufrufer still `response.json()` auf 403/HTML versucht. Nur Transport,
-  // 408/429 und 5xx werden wiederholt; 4xx/Parsefehler sind deterministisch.
-  async fetchJson(url) {
-    const delays = [0, 350, 900];
-    let lastError = null;
-    for (let attempt = 0; attempt < delays.length; attempt++) {
-      if (delays[attempt]) {
-        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
-      }
-      let timeout = null;
-      try {
-        const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-        if (controller) timeout = setTimeout(() => controller.abort(), 10000);
-        const response = await fetch(url, {
-          cache: "force-cache",
-          signal: controller?.signal,
-        });
-        if (!response.ok) {
-          const error = new Error(`Data Dragon HTTP ${response.status}: ${url}`);
-          error.retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+  // Manifest ist veränderlich; Assets sind nach Patch+Locale unveränderlich.
+  VERSION_TTL_MS: 6 * 60 * 60 * 1000,
+  REVALIDATE_BACKOFF_MS: 60 * 1000,
+
+  fetchJson(url, { cache, attempts = 3 } = {}) {
+    this._jsonLoading ||= new Map();
+    this._retryAfter ||= new Map();
+    if (this._jsonLoading.has(url)) return this._jsonLoading.get(url);
+    const immutable = /\/cdn\/\d+\.\d+\.\d+\//.test(url) || /raw\.communitydragon\.org\/\d+\.\d+\//.test(url);
+    const task = (async () => {
+      const maxAttempts = Math.max(1, Math.min(3, attempts));
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const wait = Math.max(0, (this._retryAfter.get(url) || 0) - Date.now());
+        if (wait > 10000) {
+          const error = new Error(`CDN Retry-After: ${url}`);
+          error.retryAt = this._retryAfter.get(url);
           throw error;
         }
+        if (wait || attempt) await new Promise(resolve => setTimeout(resolve, Math.max(wait, attempt ? [0, 350, 900][attempt] : 0)));
+        let timeout = null;
         try {
-          return await response.json();
-        } catch (cause) {
-          const error = new Error(`Data Dragon JSON ungueltig: ${url}`, { cause });
-          error.retryable = false;
-          throw error;
+          const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+          if (controller) timeout = setTimeout(() => controller.abort(), 10000);
+          const response = await fetch(url, { cache: cache || (immutable ? "force-cache" : "no-cache"), signal: controller?.signal });
+          if (!response.ok) {
+            const error = new Error(`CDN HTTP ${response.status}: ${url}`);
+            error.status = response.status;
+            error.retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+            if (response.status === 429 || response.status === 503) {
+              const header = response.headers?.get("Retry-After");
+              const seconds = header == null ? NaN : Number(header);
+              const delay = Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : Math.max(0, Date.parse(header) - Date.now());
+              error.retryAt = Date.now() + (Number.isFinite(delay) ? delay : 1000);
+              this._retryAfter.set(url, error.retryAt);
+            }
+            throw error;
+          }
+          try {
+            const data = await response.json();
+            this._retryAfter.delete(url);
+            return data;
+          } catch (cause) {
+            const error = new Error(`CDN JSON ungueltig: ${url}`, { cause });
+            error.retryable = false;
+            throw error;
+          }
+        } catch (error) {
+          if (error?.retryable === false || attempt === maxAttempts - 1 || error?.retryAt > Date.now() + 10000) throw error;
+        } finally {
+          if (timeout != null) clearTimeout(timeout);
         }
-      } catch (error) {
-        lastError = error;
-        if (error?.retryable === false || attempt === delays.length - 1) throw error;
-      } finally {
-        if (timeout != null) clearTimeout(timeout);
       }
-    }
-    throw lastError || new Error(`Data Dragon nicht erreichbar: ${url}`);
+    })();
+    this._jsonLoading.set(url, task);
+    task.finally(() => { if (this._jsonLoading.get(url) === task) this._jsonLoading.delete(url); }).catch(() => {});
+    return task;
   },
 
-  async loadVersion() {
-    if (this.version) return this.version;
+  loadVersion() {
     if (this._versionLoading) return this._versionLoading;
-    this._versionLoading = this.fetchJson("https://ddragon.leagueoflegends.com/api/versions.json")
-      .then((versions) => {
+    if (Date.now() < (this._versionNextCheck || 0)) {
+      if (this.version) return Promise.resolve(this.version);
+      return Promise.reject(this._versionError || new Error("Data-Dragon-Version nicht verfügbar"));
+    }
+    const task = this.fetchJson("https://ddragon.leagueoflegends.com/api/versions.json", { cache: "no-cache" })
+      .then(versions => {
         const version = Array.isArray(versions) ? String(versions[0] || "").trim() : "";
-        if (!/^\d+\.\d+\.\d+$/.test(version)) {
-          const error = new Error("Data Dragon lieferte keine gueltige Patch-Version");
-          error.retryable = false;
-          throw error;
-        }
+        if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Data Dragon lieferte keine gueltige Patch-Version");
         this.version = version;
+        this.versions = versions.filter(value => typeof value === "string" && /^\d+\.\d+\.\d+$/.test(value));
+        this._versionError = null;
+        this._versionNextCheck = Date.now() + this.VERSION_TTL_MS;
+        this.versionStatus = { state: "available", version, checkedAt: Date.now() };
+        if (this.itemVersion && this.itemVersion !== version) this.itemStatus = { ...this.itemStatus, state: "stale" };
+        if (this.metaVersion && this.metaVersion !== version) this.metaStatus = { ...this.metaStatus, state: "stale" };
         return version;
       })
-      .finally(() => { this._versionLoading = null; });
-    return this._versionLoading;
+      .catch(error => {
+        this._versionError = error;
+        this._versionNextCheck = Math.max(Date.now() + this.REVALIDATE_BACKOFF_MS, error.retryAt || 0);
+        this.versionStatus = { ...this.versionStatus, state: this.version ? "stale" : "unavailable", version: this.version, error: String(error) };
+        if (this.items) this.itemStatus = { ...this.itemStatus, state: "stale" };
+        if (this.metaVersion) this.metaStatus = { ...this.metaStatus, state: "stale" };
+        if (this.version) return this.version;
+        throw error;
+      })
+      .finally(() => { if (this._versionLoading === task) this._versionLoading = null; });
+    this._versionLoading = task;
+    return task;
   },
 
-  // Vom Backend gemeldete Spielsprache übernehmen; DB neu laden wenn nötig
+  // Niemals die alte geladene Locale als neuen Wunsch interpretieren.
+  requestedLocale() {
+    return this.mapLocale(AppStorage.getItem("locale_v1") || navigator.language);
+  },
   setLocale(riotLocale, onReady, onError) {
     AppStorage.setItem("locale_v1", riotLocale);
-    const locale = this.mapLocale(riotLocale);
-    if (locale !== this.localeFile) this.load(onReady, onError);
-    if (locale !== this.metaLocaleFile) this.loadMeta().catch((error) => onError?.(error));
+    this.load(onReady, onError);
+    this.loadMeta().catch(error => onError?.(error));
   },
 
-  async load(onReady, onError) {
-    const locale = this.mapLocale(
-      AppStorage.getItem("locale_v1") || navigator.language
-    );
-    // Locale-Wechsel darf eine langsamere Altantwort nicht zurueckschreiben;
-    // ausserdem existiert hoechstens EIN 15-s-Retry-Timer pro Fenster.
-    const seq = (this._itemLoadSeq || 0) + 1;
-    this._itemLoadSeq = seq;
-    if (this._itemRetryTimer != null) {
-      clearTimeout(this._itemRetryTimer);
-      this._itemRetryTimer = null;
+  // Zwei optionale, versionierte Kataloge; kein /latest und kein Retry-Timer.
+  // Auch Fehler werden pro Patch kurz gehalten, damit Render-Aufrufe keinen Sturm erzeugen.
+  loadItemEvidence(version) {
+    const patch = version.split(".").slice(0, 2).join(".");
+    this._itemEvidence ||= new Map();
+    const cached = this._itemEvidence.get(patch);
+    if (cached && Date.now() < cached.until) return cached.task;
+    const root = `https://raw.communitydragon.org/${patch}`;
+    const urls = [`${root}/plugins/rcp-be-lol-game-data/global/default/v1/items.json`, `${root}/game/items.cdtb.bin.json`];
+    const entry = { until: Infinity, task: null };
+    entry.task = Promise.allSettled(urls.map(url => this.fetchJson(url, { attempts: 1 }))).then(results => {
+      const pluginValid = results[0].status === "fulfilled" && Array.isArray(results[0].value) && results[0].value.length > 0;
+      const catalogValid = results[1].status === "fulfilled" && results[1].value && !Array.isArray(results[1].value)
+        && Object.values(results[1].value).some(row => row?.__type === "ItemData");
+      // Patchgebundene erfolgreiche Belege nicht durch einen temporären Ausfall löschen.
+      const plugin = pluginValid ? results[0].value : cached?.value?.plugin || [];
+      const catalog = catalogValid ? results[1].value : cached?.value?.catalog || {};
+      const complete = plugin.length > 0 && Object.values(catalog).some(row => row?.__type === "ItemData");
+      entry.until = Date.now() + (pluginValid && catalogValid ? this.VERSION_TTL_MS : this.REVALIDATE_BACKOFF_MS);
+      entry.value = { plugin, catalog, patch, urls, complete, revalidateAt: entry.until };
+      return entry.value;
+    });
+    this._itemEvidence.set(patch, entry);
+    // Nur aktive/neuste Snapshots halten; alte IDs bleiben in der Item-DB.
+    if (this._itemEvidence.size > 2) this._itemEvidence.delete(this._itemEvidence.keys().next().value);
+    return entry.task;
+  },
+
+  normalizeItemData(data, evidence, version, locale) {
+    if (!data?.data || typeof data.data !== "object" || Array.isArray(data.data) || !Object.keys(data.data).length || (data.version && data.version !== version)) throw new Error("Data Dragon item.json ohne passenden Datensatz");
+    const matched = evidence?.patch === version.split(".").slice(0, 2).join(".");
+    const plugin = new Map((matched ? evidence.plugin || [] : []).map(row => [Number(row.id), row]));
+    const items = {};
+    const nameIndex = {};
+    for (const [id, raw] of Object.entries(data.data)) {
+      if (!raw || typeof raw.name !== "string" || !raw.gold || !Number.isFinite(raw.gold.total)) throw new Error(`Ungültiges Item ${id}`);
+      const extra = plugin.get(Number(id));
+      const bin = matched ? evidence?.catalog?.[`Items/${id}`] : null;
+      const verified = bin?.__type === "ItemData" && bin.itemID === Number(id);
+      // 16.18: project_jade-Icon/Markup bezeichnet League Classic, NICHT KIWI.
+      const jade = /project_jade/i.test(extra?.iconPath || "") || /<jade[a-z]*/i.test(raw.description || "");
+      const tags = Array.isArray(raw.tags) ? raw.tags : [];
+      const consumable = raw.consumed === true || tags.includes("Consumable");
+      const specialRecipe = Number(extra?.specialRecipe) || 0;
+      const offer = raw.maps?.["30"] === true && verified && bin.epicness === 9 && bin.mRequiredLevel === 99 && !consumable;
+      const inStore = raw.inStore !== false && extra?.inStore !== false;
+      const purchasable = raw.gold.purchasable === true && inStore;
+      // DD belegt normale Rift-/ARAM-Käufe selbst. Fehlende optionale Kataloge
+      // sind kein Gegenbeleg; vorhandene ItemData-Sperren bleiben verbindlich.
+      const catalogPurchase = verified && bin.mItemDataAvailability?.mInStore === true
+        && (bin.mRequiredLevel || 0) < 99 && bin.epicness !== 9;
+      const acquisition = offer ? "arena-offer" : specialRecipe > 0 && !purchasable ? "transformation"
+        : purchasable && (!verified || catalogPurchase) ? "purchase" : "unavailable";
+      items[id] = {
+        name: raw.name, gold: raw.gold.total, image: raw.image?.full,
+        maps: { ...(raw.maps || {}) }, sr: raw.maps?.["11"] === true,
+        from: (raw.from || []).map(Number), specialRecipe,
+        final: !(raw.into && raw.into.length) || (tags.includes("Boots") && raw.gold.total >= 900),
+        purchasable, inStore,
+        tags, consumable, requiredChampion: raw.requiredChampion || extra?.requiredChampion || null,
+        requiredAlly: extra?.requiredAlly || null, modeVariant: jade ? "project_jade" : null,
+        acquisition, assetVersion: version, locale,
+        provenance: { schema: "dd-item+cdragon-itemdata-v1", dataDragon: `https://ddragon.leagueoflegends.com/cdn/${version}/data/${locale}/item.json`,
+          cdragonPatch: evidence?.patch || null, plugin: extra ? evidence.urls?.[0] || null : null,
+          catalog: verified ? evidence.urls?.[1] || null : null, variantKnown: typeof extra?.iconPath === "string" && extra.iconPath.length > 0,
+          epicness: verified ? bin.epicness ?? null : null, requiredLevel: verified ? bin.mRequiredLevel ?? 0 : null },
+      };
+      const name = this.normalize(raw.name);
+      (nameIndex[name] ||= []).push(Number(id));
     }
+    return { items, nameIndex };
+  },
+  async load(onReady, onError) {
+    const locale = this.requestedLocale();
+    let version = null;
     try {
-      const version = await this.loadVersion();
-      const data = await this.fetchJson(
-        `https://ddragon.leagueoflegends.com/cdn/${version}/data/${locale}/item.json`
-      );
-      if (!data?.data || typeof data.data !== "object") {
-        throw new Error("Data Dragon item.json ohne data-Objekt");
+      version = await this.loadVersion();
+      if (locale !== this.requestedLocale()) return;
+      const key = version + ":" + locale;
+      this._itemDesiredKey = key;
+      if (this.itemVersion === version && this.localeFile === locale && Date.now() < (this._itemNextCheck || 0)) {
+        this.itemStatus = { ...this.itemStatus, state: this.versionStatus?.state === "stale" ? "stale" : this.itemStatus.evidenceComplete ? "available" : "partial" };
+        onReady?.(version, Object.keys(this.items).length);
+        return;
       }
-      if (seq !== this._itemLoadSeq) return;
-      const items = {};
-      const nameIndex = {};
-      for (const [id, it] of Object.entries(data.data)) {
-        items[id] = {
-          name: it.name,
-          gold: it.gold.total,
-          image: it.image?.full, // Dateiname für Item-Icon (Data Dragon)
-          // Auf Summoner's Rift kaufbar? maps["11"]===false markiert in Data
-          // Dragon entfernte/Nicht-SR-Items (Atmas, Quest-Items, alte Reliquien)
-          sr: it.maps?.["11"] !== false,
-          from: (it.from || []).map(Number),
-          // "final" = baut in nichts weiter (fertiges Item), für JSON-Import.
-          // Tier-2-Stiefel zählen als fertig, obwohl sie via Boot-Upgrades
-          // ein `into` haben.
-          final:
-            !(it.into && it.into.length) ||
-            ((it.tags || []).includes("Boots") && it.gold.total >= 900),
-          purchasable: !!it.gold.purchasable,
-          // Tags bleiben für Mayhem-Build-Profile erhalten.
-          tags: it.tags || [],
-          // consumed-Flag fehlt z. B. beim Nachfüllbaren Trank — Tag fängt das
-          consumable: !!it.consumed || (it.tags || []).includes("Consumable"),
-        };
-        if (it.gold.purchasable) nameIndex[this.normalize(it.name)] = Number(id);
+      if (this._itemFailedKey === key && Date.now() < (this._itemFailedUntil || 0)) {
+        if (this.items) onReady?.(this.itemVersion, Object.keys(this.items).length);
+        return;
       }
-      // Erst nach vollständig erfolgreicher Normalisierung atomar tauschen;
-      // ein einzelner Drift-Eintrag darf keine halbe Item-DB installieren.
-      this.localeFile = locale;
-      this.version = version;
-      this.items = items;
-      this.nameIndex = nameIndex;
-      if (onReady) onReady(version, Object.keys(items).length);
-    } catch (err) {
-      if (seq !== this._itemLoadSeq) return;
-      if (onError) onError(err);
-      this._itemRetryTimer = setTimeout(() => {
-        this._itemRetryTimer = null;
-        this.load(onReady, onError);
-      }, 15000);
+      this._itemLoads ||= new Map();
+      let task = this._itemLoads.get(key);
+      if (!task) {
+        task = (async () => {
+          // Beim Kaltstart höchstens den direkten Manifest-Vorgänger versuchen;
+          // ein bereits geladener guter Snapshot wird bei Ausfall nicht ersetzt.
+          const previous = !this.itemVersion && this.versions?.find(candidate => candidate !== version);
+          const candidates = previous ? [version, previous] : [version];
+          let next, evidence, loadedVersion, currentError;
+          for (const candidate of candidates) {
+            try {
+              const [data, metadata] = await Promise.all([
+                this.fetchJson("https://ddragon.leagueoflegends.com/cdn/" + candidate + "/data/" + locale + "/item.json"),
+                this.loadItemEvidence(candidate),
+              ]);
+              next = this.normalizeItemData(data, metadata, candidate, locale);
+              evidence = metadata;
+              loadedVersion = candidate;
+              break;
+            } catch (error) {
+              currentError ||= error;
+              if (candidate === candidates[candidates.length - 1]) throw currentError;
+            }
+          }
+          if (this._itemDesiredKey !== key || locale !== this.requestedLocale() || version !== this.version) return;
+          // Historische IDs bleiben lesbar, sind aber nie neue Shopbelege.
+          this.items = { ...(this.items || {}), ...next.items };
+          this.nameIndex = next.nameIndex;
+          this.localeFile = locale;
+          this.itemVersion = loadedVersion;
+          const fallback = loadedVersion !== version;
+          this.itemStatus = { state: fallback || this.versionStatus?.state === "stale" ? "stale" : evidence.complete ? "available" : "partial", version: loadedVersion, locale, loadedAt: Date.now(), evidenceComplete: evidence.complete, ...(fallback ? { error: String(currentError) } : {}) };
+          this._itemNextCheck = evidence.revalidateAt || Date.now() + (evidence.complete ? this.VERSION_TTL_MS : this.REVALIDATE_BACKOFF_MS);
+          this._itemFailedKey = fallback ? key : null;
+          this._itemFailedUntil = fallback ? Math.max(Date.now() + this.REVALIDATE_BACKOFF_MS, currentError?.retryAt || 0) : 0;
+        })().finally(() => this._itemLoads.delete(key));
+        this._itemLoads.set(key, task);
+      }
+      await task;
+      if (this._itemDesiredKey === key && locale === this.requestedLocale() && version === this.version) onReady?.(this.itemVersion, Object.keys(this.items).length);
+    } catch (error) {
+      if (locale !== this.requestedLocale() || (version && version !== this.version)) return;
+      this._itemFailedKey = this.version + ":" + locale;
+      this._itemFailedUntil = Math.max(Date.now() + this.REVALIDATE_BACKOFF_MS, error.retryAt || 0);
+      this.itemStatus = { ...this.itemStatus, state: this.items ? "stale" : "unavailable", error: String(error) };
+      if (this.items) onReady?.(this.itemVersion, Object.keys(this.items).length);
+      onError?.(error);
     }
   },
 
   // Item-Icon-URL aus Data Dragon (null wenn DB/Version noch nicht geladen)
   iconUrl(id) {
     const img = this.items?.[id]?.image;
-    return img && this.version
-      ? `https://ddragon.leagueoflegends.com/cdn/${this.version}/img/item/${img}`
+    const version = this.items?.[id]?.assetVersion || this.itemVersion || this.version;
+    return img && version
+      ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/item/${img}`
       : null;
   },
 
@@ -289,8 +429,9 @@ const LolData = {
   // Match-Details Icons zeigen, auch wenn item.json noch nicht geladen ist.
   itemIconUrl(id) {
     const itemId = Number(id);
-    return Number.isInteger(itemId) && itemId > 0 && this.version
-      ? `https://ddragon.leagueoflegends.com/cdn/${this.version}/img/item/${itemId}.png`
+    const version = this.items?.[itemId]?.assetVersion || this.itemVersion || this.version;
+    return Number.isInteger(itemId) && itemId > 0 && version
+      ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/item/${itemId}.png`
       : null;
   },
 
@@ -379,119 +520,149 @@ const LolData = {
   },
 
   async loadMeta() {
-    const loc = this.localeFile || this.mapLocale(
-      AppStorage.getItem("locale_v1") || navigator.language
-    );
-    if (this.champs && this.runes && this.spells && this.metaLocaleFile === loc) return;
-    // In-Flight-Dedup: gleichzeitige Aufrufer (Start-fillChampList vs.
-    // schnelles champ-select) teilen sich EINEN Fetch statt doppelt zu laden.
-    if (this._metaLoading) return this._metaLoading;
-    this._metaLoading = (async () => {
-      const version = await this.loadVersion();
-      const refreshLocale = this.metaLocaleFile !== loc;
-      const jobs = [];
-      if (refreshLocale || !this.champs) {
-        // championFull ist derselbe versionierte Riot-Datensatz wie
-        // champion.json, enthaelt aber zusaetzlich die echten Ability-
-        // Dateinamen. `{Champion}{Q/W/E/R}.png` ist kein gueltiger Vertrag.
-        jobs.push(["champs", this.fetchJson(
-          `https://ddragon.leagueoflegends.com/cdn/${version}/data/${loc}/championFull.json`
-        )]);
-      }
-      if (refreshLocale || !this.runes) {
-        jobs.push(["runes", this.fetchJson(
-          `https://ddragon.leagueoflegends.com/cdn/${version}/data/${loc}/runesReforged.json`
-        )]);
-      }
-      if (refreshLocale || !this.spells) {
-        jobs.push(["spells", this.fetchJson(
-          `https://ddragon.leagueoflegends.com/cdn/${version}/data/${loc}/summoner.json`
-        )]);
-      }
-
-      const settled = await Promise.allSettled(jobs.map(([, promise]) => promise));
-      const failures = [];
-      settled.forEach((result, index) => {
-        const kind = jobs[index][0];
-        if (result.status === "rejected") {
-          failures.push(`${kind}: ${result.reason}`);
-          return;
-        }
-        const data = result.value;
-        if (kind === "champs") {
-          if (!data?.data || typeof data.data !== "object") {
-            failures.push("champs: data-Objekt fehlt");
-            return;
-          }
-          const champs = {};
-          for (const c of Object.values(data.data)) {
-            const id = Number(c.key);
-            if (!Number.isInteger(id) || !c.id || !c.name) continue;
-            const abilities = {};
-            ["Q", "W", "E", "R"].forEach((key, abilityIndex) => {
-              const file = c.spells?.[abilityIndex]?.image?.full;
-              if (typeof file === "string" && file) abilities[key] = file;
-            });
-            champs[id] = {
-              slug: c.id,
-              name: c.name,
-              title: c.title,
-              blurb: c.blurb,
-              tags: c.tags || [],
-              info: c.info || null,
-              stats: c.stats || null,
-              abilities,
-            };
-          }
-          if (Object.keys(champs).length) this.champs = champs;
-          else failures.push("champs: leere Champion-Liste");
-        } else if (kind === "runes") {
-          if (!Array.isArray(data) || !data.length) {
-            failures.push("runes: leere Baum-Liste");
-            return;
-          }
-          const runes = {};
-          this.runeTrees = data;
-          for (const tree of data) {
-            runes[tree.id] = { icon: tree.icon, name: tree.name };
-            for (const slot of tree.slots || []) {
-              for (const rune of slot.runes || []) {
-                runes[rune.id] = { icon: rune.icon, name: rune.name, tree: tree.id };
-              }
+    const loc = this.requestedLocale();
+    const version = await this.loadVersion();
+    if (loc !== this.requestedLocale()) return;
+    const key = `${version}:${loc}`;
+    this._metaDesiredKey = key;
+    if (this.metaVersion === version && this.metaLocaleFile === loc && this.champs && this.runes && this.spells) {
+      this.metaStatus = { ...this.metaStatus, state: this.versionStatus?.state === "stale" ? "stale" : "available" };
+      return;
+    }
+    if (this._metaLoading && this._metaLoadingKey === key) return this._metaLoading;
+    if (this._metaFailedKey === key && Date.now() < (this._metaFailedUntil || 0)) {
+      if (this.metaVersion && this.metaLocaleFile === loc) return;
+      throw this._metaError;
+    }
+    const task = (async () => {
+      // Nur beim Kaltstart den direkten Manifest-Vorgänger versuchen.
+      // Alle drei Kategorien müssen aus demselben Patch und derselben Locale stammen.
+      const previous = !this.metaVersion && this.versions?.find(candidate => candidate !== version);
+      const candidates = previous ? [version, previous] : [version];
+      let currentError;
+      for (const candidate of candidates) {
+        try {
+          const jobs = [
+            ["champs", this.fetchJson(`https://ddragon.leagueoflegends.com/cdn/${candidate}/data/${loc}/championFull.json`)],
+            ["runes", this.fetchJson(`https://ddragon.leagueoflegends.com/cdn/${candidate}/data/${loc}/runesReforged.json`)],
+            ["spells", this.fetchJson(`https://ddragon.leagueoflegends.com/cdn/${candidate}/data/${loc}/summoner.json`)],
+          ];
+          const settled = await Promise.allSettled(jobs.map(([, promise]) => promise));
+          const failures = [];
+          let retryAt = 0;
+          const next = {};
+          settled.forEach((result, index) => {
+            const kind = jobs[index][0];
+            if (result.status === "rejected") {
+              failures.push(`${kind}: ${result.reason}`);
+              retryAt = Math.max(retryAt, result.reason?.retryAt || 0);
+              return;
             }
+            const data = result.value;
+            if (data?.version && data.version !== candidate) {
+              failures.push(`${kind}: Assetversion stimmt nicht überein`);
+              return;
+            }
+            if (kind === "champs") {
+              if (!data?.data || typeof data.data !== "object") {
+                failures.push("champs: data-Objekt fehlt");
+                return;
+              }
+              const champs = {};
+              for (const c of Object.values(data.data)) {
+                const id = Number(c.key);
+                if (!Number.isInteger(id) || !c.id || !c.name) continue;
+                const abilities = {};
+                ["Q", "W", "E", "R"].forEach((key, abilityIndex) => {
+                  const file = c.spells?.[abilityIndex]?.image?.full;
+                  if (typeof file === "string" && file) abilities[key] = file;
+                });
+                champs[id] = {
+                  slug: c.id,
+                  name: c.name,
+                  title: c.title,
+                  blurb: c.blurb,
+                  tags: c.tags || [],
+                  info: c.info || null,
+                  stats: c.stats || null,
+                  abilities,
+                };
+              }
+              if (Object.keys(champs).length) next.champs = champs;
+              else failures.push("champs: leere Champion-Liste");
+            } else if (kind === "runes") {
+              if (!Array.isArray(data) || !data.length) {
+                failures.push("runes: leere Baum-Liste");
+                return;
+              }
+              const runes = {};
+              next.runeTrees = data;
+              for (const tree of data) {
+                runes[tree.id] = { icon: tree.icon, name: tree.name };
+                for (const slot of tree.slots || []) {
+                  for (const rune of slot.runes || []) {
+                    runes[rune.id] = { icon: rune.icon, name: rune.name, tree: tree.id };
+                  }
+                }
+              }
+              for (const [id, legacy] of Object.entries(this.LEGACY_RUNES)) {
+                if (!runes[id]) runes[id] = legacy;
+              }
+              next.runes = runes;
+            } else if (kind === "spells") {
+              if (!data?.data || typeof data.data !== "object") {
+                failures.push("spells: data-Objekt fehlt");
+                return;
+              }
+              const spells = {};
+              for (const spell of Object.values(data.data)) {
+                const id = Number(spell.key);
+                const img = spell.image?.full;
+                if (Number.isInteger(id) && img) spells[id] = { img, name: spell.name };
+              }
+              if (Object.keys(spells).length) next.spells = spells;
+              else failures.push("spells: leere Zauberliste");
+            }
+          });
+          if (this._metaDesiredKey !== key || this.version !== version || this.requestedLocale() !== loc) return;
+          if (failures.length) {
+            const error = new Error(failures.join(" | "));
+            error.retryAt = retryAt;
+            throw error;
           }
-          for (const [id, legacy] of Object.entries(this.LEGACY_RUNES)) {
-            if (!runes[id]) runes[id] = legacy;
-          }
-          this.runes = runes;
-        } else if (kind === "spells") {
-          if (!data?.data || typeof data.data !== "object") {
-            failures.push("spells: data-Objekt fehlt");
-            return;
-          }
-          const spells = {};
-          for (const spell of Object.values(data.data)) {
-            const id = Number(spell.key);
-            const img = spell.image?.full;
-            if (Number.isInteger(id) && img) spells[id] = { img, name: spell.name };
-          }
-          if (Object.keys(spells).length) this.spells = spells;
-          else failures.push("spells: leere Zauberliste");
+          // Keine Mischung aus Sprachen/Patches, auch nicht bei Teilausfällen.
+          this.champs = next.champs;
+          this.runes = next.runes;
+          this.runeTrees = next.runeTrees;
+          this.spells = next.spells;
+          this._champIndex = null;
+          this.metaVersion = candidate;
+          this.metaLocaleFile = loc;
+          const fallback = candidate !== version;
+          this.metaStatus = { state: fallback || this.versionStatus?.state === "stale" ? "stale" : "available", version: candidate, locale: loc, loadedAt: Date.now(), ...(fallback ? { error: String(currentError) } : {}) };
+          this._metaError = fallback ? currentError : null;
+          this._metaFailedKey = fallback ? key : null;
+          this._metaFailedUntil = fallback ? Math.max(Date.now() + this.REVALIDATE_BACKOFF_MS, currentError?.retryAt || 0) : 0;
+          return;
+        } catch (error) {
+          if (this._metaDesiredKey !== key || this.version !== version || this.requestedLocale() !== loc) return;
+          currentError ||= error;
         }
-      });
-
-      // Ein einzelner fehlender Teil darf Profile/Empfehlungen nicht komplett
-      // blockieren: erfolgreiche Metadaten bleiben installiert und der naechste
-      // loadMeta-Aufruf versucht nur die fehlenden Kategorien erneut.
-      if (failures.length) console.warn(`[LolData] Teilweise Metadaten: ${failures.join(" | ")}`);
-      else this.metaLocaleFile = loc;
-      if (!this.champs && !this.runes && !this.spells) {
-        throw new Error(failures.join(" | ") || "Data-Dragon-Metadaten fehlen");
       }
-    })().finally(() => {
-      this._metaLoading = null;
+      throw currentError;
+    })().catch(error => {
+      if (this._metaDesiredKey !== key || this.version !== version || this.requestedLocale() !== loc) return;
+      this._metaError = error;
+      this._metaFailedKey = key;
+      this._metaFailedUntil = Math.max(Date.now() + this.REVALIDATE_BACKOFF_MS, error.retryAt || 0);
+      this.metaStatus = { ...this.metaStatus, state: this.metaVersion ? "stale" : "unavailable", error: String(error) };
+      throw error;
+    }).finally(() => {
+      if (this._metaLoading === task) this._metaLoading = null;
     });
-    return this._metaLoading;
+    this._metaLoading = task;
+    this._metaLoadingKey = key;
+    return task;
   },
 
   // Champion zur numerischen ID auflösen (this.champs) oder null.
@@ -512,8 +683,9 @@ const LolData = {
 
   champIconUrl(championId) {
     const c = this.champById(championId);
-    return c && this.version
-      ? `https://ddragon.leagueoflegends.com/cdn/${this.version}/img/champion/${c.slug}.png`
+    const version = this.metaVersion || this.version;
+    return c && version
+      ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${c.slug}.png`
       : null;
   },
 
@@ -525,8 +697,9 @@ const LolData = {
       ? championOrId
       : this.champById(championOrId);
     const file = champion?.abilities?.[String(key || "").toUpperCase()];
-    return file && this.version
-      ? `https://ddragon.leagueoflegends.com/cdn/${this.version}/img/spell/${file}`
+    const version = this.metaVersion || this.version;
+    return file && version
+      ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/spell/${file}`
       : null;
   },
 
@@ -546,32 +719,71 @@ const LolData = {
 
   spellIconUrl(spellId) {
     const s = this.spells?.[spellId];
-    return s && this.version
-      ? `https://ddragon.leagueoflegends.com/cdn/${this.version}/img/spell/${s.img}`
+    const version = this.metaVersion || this.version;
+    return s && version
+      ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/spell/${s.img}`
       : null;
   },
 
-  // Item-Suche fürs manuelle Zusammenbauen.
-  //   Leere Query  → nur fertige Items ab 2200 G (komplette Builditems),
-  //                   nach Gold absteigend — übersichtlicher Default.
-  //   Mit Query    → ALLE kaufbaren SR-Items inkl. Starter (Doran's …) und
-  //                   Komponenten (Langschwert, Stiefel-Basis …), fertige zuerst.
-  // Raus bleiben immer nur Verbrauchsgüter (Tränke/Wards) und Nicht-SR-Items.
+  // Ein ID-Vertrag für Suche, Imports, Empfehlungen und Live-Kaufziele.
+  // sourcePatch ist Statistik-Provenienz; niemals mit assetVersion gleichsetzen.
+  itemAvailability(id, context, purpose = "recommendation") {
+    const deny = (reason, acquisition = "unavailable") => ({ legal: false, acquisition, reason });
+    const ctx = context && ["RIFT", "ARAM", "MAYHEM", "ARENA"].includes(context.mode)
+      ? context : this.normalizeContext(context || {});
+    const map = { RIFT: 11, ARAM: 12, MAYHEM: 12, ARENA: 30 }[ctx.mode];
+    if (!map) return deny("unknown-mode");
+    if (ctx.mapId != null && ctx.mapId !== map) return deny("context-map-mismatch");
+    if (!["shop", "recommendation", "target"].includes(purpose)) return deny("unknown-purpose");
+    const item = this.items?.[id];
+    if (!item) return deny("unknown-item");
+    const acquisition = item.acquisition || "unavailable";
+    const version = ctx.assetVersion || this.itemVersion || this.version;
+    if (!version || item.assetVersion !== version || (this.itemVersion && item.assetVersion !== this.itemVersion)) return deny("asset-version-mismatch", acquisition);
+    if (item.maps?.[String(map)] !== true) return deny("map-not-proven", acquisition);
+    if ((ctx.mode === "MAYHEM" || ctx.mode === "ARENA") && (!item.provenance?.variantKnown || !item.provenance?.catalog)) return deny("variant-unverified", acquisition);
+    if (item.modeVariant === "project_jade" || ["project_jade", "jade", "league_classic"].includes(String(ctx.modeVariant || "").toLowerCase())) return deny("unsupported-variant", acquisition);
+    if (item.requiredAlly) return deny("ally-restriction-unverified", acquisition);
+    if (item.requiredChampion) {
+      const champ = this.champs?.[ctx.championId];
+      if (!champ || this.normalize(champ.slug) !== this.normalize(String(item.requiredChampion))) return deny("champion-restriction", acquisition);
+    }
+    if (item.consumable && purpose !== "shop") return deny("consumable", acquisition);
+    if (acquisition === "arena-offer") return ctx.mode === "ARENA" && purpose === "recommendation"
+      ? { legal: true, acquisition, reason: "arena-offer-not-direct-purchase" } : deny("not-direct-purchase", acquisition);
+    if (acquisition === "transformation") {
+      if (purpose !== "recommendation") return deny("not-direct-purchase", acquisition);
+      if (!item.specialRecipe || !this.itemAvailability(item.specialRecipe, ctx, "shop").legal) return deny("transformation-base-unavailable", acquisition);
+      return { legal: true, acquisition, reason: "transformation" };
+    }
+    if (acquisition !== "purchase" || !item.purchasable || !item.inStore) return deny("not-purchasable", acquisition);
+    return { legal: true, acquisition, reason: "direct-purchase" };
+  },
+  itemAllowed(id, context, purpose = "recommendation") {
+    return this.itemAvailability(id, context, purpose).legal;
+  },
+
+  // Ohne Kontext bleibt reine historische Goldmathe aufrufbar. Bekannte
+  // Angebote/Transformationen sind auch dann niemals Kaufziele.
+  canPriceItem(id, context) {
+    if (context !== undefined) return this.itemAllowed(id, context, "target");
+    const item = this.items?.[id];
+    return !!item && !item.consumable && (!item.acquisition || item.acquisition === "purchase");
+  },
+
   COMPLETE_MIN_GOLD: 2200,
-  searchItems(query, limit = 400) {
+  searchItems(query, limit = 400, context) {
     if (!this.items) return [];
     const q = this.normalize(query || "");
     const out = [];
     for (const [id, it] of Object.entries(this.items)) {
-      if (!it.purchasable || it.consumable || !it.sr) continue;
+      if (!this.itemAllowed(id, context, "shop") || it.consumable) continue;
       if (q) {
         if (!this.normalize(it.name).includes(q)) continue;
-      } else if (!(it.final && it.gold >= this.COMPLETE_MIN_GOLD)) {
-        continue; // Default: nur komplette Items zeigen
-      }
-      out.push({ id: Number(id), name: it.name, gold: it.gold, final: it.final });
+      } else if (!(it.final && it.gold >= this.COMPLETE_MIN_GOLD)) continue;
+      out.push({ id: Number(id), name: it.name, gold: it.gold, final: it.final, acquisition: it.acquisition });
     }
-    out.sort((a, b) => (a.final === b.final ? b.gold - a.gold : a.final ? -1 : 1));
+    out.sort((a, b) => (a.final === b.final ? b.gold - a.gold || a.id - b.id : a.final ? -1 : 1));
     return out.slice(0, limit);
   },
 
@@ -737,7 +949,6 @@ const LolData = {
     { id: "skills", nameKey: "overlay.panel.skills" },
     { id: "itemdiff", nameKey: "overlay.panel.itemdiff" },
     { id: "timers", nameKey: "overlay.panel.timers" },
-    { id: "mayhem", nameKey: "overlay.panel.mayhem" },
   ],
 
   // Panel-Position in den sichtbaren Bereich klemmen. Monitor/Auflösung kann
@@ -829,37 +1040,11 @@ const LolData = {
   // 2026-09-23: Queue 2400 bzw. 1740). ARAM bleibt, weil der Client Mayhem
   // im Champ Select noch als ARAM ausgibt.
   augmentMode(gameMode) {
-    if (gameMode === "CHERRY") return "arena";
-    if (gameMode === "KIWI" || gameMode === "ARAM") return "mayhem";
-    return null;
+    const context = this.normalizeContext(typeof gameMode === "object" ? gameMode : { gameMode });
+    return context.augmentsApplicable ? context.mode.toLowerCase() : null;
   },
   mayhemMode(gameMode) {
     return this.augmentMode(gameMode) != null;
-  },
-  // Manuell "weggeklickte" (= ausgewählte) Augmente, pro Partie
-  getMayhemTaken() {
-    return this.readJSON("mayhemTaken_v1", []);
-  },
-  addMayhemTaken(key) {
-    const s = this.getMayhemTaken();
-    if (!s.includes(key)) {
-      s.push(key);
-      AppStorage.setItem("mayhemTaken_v1", JSON.stringify(s));
-    }
-  },
-  clearMayhemTaken() {
-    AppStorage.removeItem("mayhemTaken_v1");
-  },
-  // Sichtbare Augmente für den Spielmodus: Arena (CHERRY) zieht den Arena-Pool,
-  // Mayhem (KIWI, im Champ Select noch ARAM) den ARAM-Pool — getrennte Listen.
-  // Bereits gewählte (weggeklickte) raus, auf `limit` gekürzt. Es ist die
-  // Tierliste des Modus, nicht die drei gerade angebotenen Karten: die liefert
-  // keine read-only-API.
-  augmentsFor(data, gameMode, limit = 8) {
-    if (!data || !this.augmentMode(gameMode)) return [];
-    const list = (this.augmentMode(gameMode) === "arena" ? data.arena : data.aram) || [];
-    const taken = new Set(this.getMayhemTaken());
-    return list.filter((a) => !taken.has(a.name)).slice(0, limit);
   },
   // Champion-Bezeichner → numerische ID. Robust gegen die verschiedenen Formen:
   // die Live-Client-API liefert den ANZEIGENAMEN ("Miss Fortune"), Data Dragon
@@ -883,10 +1068,13 @@ const LolData = {
   // ---- Skill-Reihenfolge je Champion (fürs Skill-Order-Overlay) ----------
   // Das Hauptfenster persistiert beim Laden einer Empfehlung die volle
   // 18er-Reihenfolge; das Overlay liest sie per Champion-ID. { order, priority }.
-  getSkillOrder(champId) {
+  getSkillOrder(champId, context) {
     if (champId == null) return null;
     const all = this.readJSON("skillOrder_v1", {});
-    return all[champId] || null;
+    const entry = all[champId];
+    if (!entry) return null;
+    if (context && (entry.context?.mode !== context.mode || entry.context?.modeVariant !== context.modeVariant)) return null;
+    return entry;
   },
   setSkillOrder(champId, data) {
     if (champId == null || !data) return;
@@ -906,16 +1094,16 @@ const LolData = {
 
   // Anzeigeziel auflösen: manuelles Ziel solange unbesessen, sonst
   // nächstes ganzes Item der Build-Reihenfolge
-  resolveTarget(build, ownedIds) {
+  resolveTarget(build, ownedIds, context) {
     if (this.getTargetMode() === "manual") {
       const ft = this.getFlexTarget();
-      if (ft != null) {
+      if (ft != null && this.canPriceItem(ft, context)) {
         const counts = this.ownedCounts(ownedIds);
         for (const id of ownedIds) this.creditTree(id, counts);
         if (!(counts[ft] > 0)) return ft;
       }
     }
-    const t = this.nextTargets(build, ownedIds);
+    const t = this.nextTargets(build, ownedIds, context);
     return t.final ?? t.step;
   },
 
@@ -923,12 +1111,13 @@ const LolData = {
   // gekaufte fertige Items schreiben ihre Rezeptkomponenten wie nextTargets()
   // gut. Gleiche Item-IDs werden dedupliziert, weil ein manuelles Ziel per ID
   // und nicht per Build-Position gespeichert wird.
-  remainingBuildTargets(build, ownedIds) {
+  remainingBuildTargets(build, ownedIds, context) {
     const counts = this.ownedCounts(ownedIds);
     for (const id of ownedIds) this.creditTree(id, counts);
     const seen = new Set();
     const out = [];
     for (const id of build) {
+      if (!this.canPriceItem(id, context)) continue;
       if (counts[id] > 0) {
         counts[id]--;
         continue;
@@ -944,8 +1133,8 @@ const LolData = {
   // Ziel zyklisch vor/zurück wechseln; bei keinem aktuellen manuellen Ziel ist
   // das normale Companion-Ziel der Ausgangspunkt. Reine Funktion bezüglich der
   // Auswahl — Persistenz übernimmt der Aufrufer nur während einer Partie.
-  cycleBuildTarget(build, ownedIds, currentTarget, direction) {
-    const targets = this.remainingBuildTargets(build, ownedIds);
+  cycleBuildTarget(build, ownedIds, currentTarget, direction, context) {
+    const targets = this.remainingBuildTargets(build, ownedIds, context);
     if (!targets.length) return null;
     const step = direction < 0 ? -1 : 1;
     const index = targets.indexOf(currentTarget);
@@ -990,9 +1179,10 @@ const LolData = {
 
   // Aktiver Build für die Gold-Logik: abgewählte Positionen und pro Partie
   // übersprungene Schritte herausgefiltert.
-  getBuild(liveChampName) {
+  getBuild(liveChampName, context) {
     const src = this.activeBuildSource(liveChampName);
-    return this.effectiveBuild(src.list.filter((_, i) => !src.off.includes(i)));
+    return this.effectiveBuild(src.list.filter((_, i) => !src.off.includes(i)))
+      .filter(id => this.itemAllowed(id, context, "target"));
   },
 
   // LoL-Item-Set-JSON (Client-Export): [{ title, associatedChampions,
@@ -1000,7 +1190,7 @@ const LolData = {
   // Kaufreihenfolge inkl. Teilitems; nur Verbrauchsgüter (Tränke, Wards)
   // und Gratis-Trinkets fliegen raus.
   // Rückgabe: { ids, champions, title } oder null wenn kein Item-Set-JSON.
-  parseItemSet(text) {
+  parseItemSet(text, context) {
     let data;
     try {
       // Toleranz für umschließende Anführungszeichen aus manchen Copy-Quellen
@@ -1018,11 +1208,11 @@ const LolData = {
       for (const c of set.associatedChampions || []) champions.push(c);
       for (const block of set.blocks) {
         for (const entry of block.items || []) {
-          const it = this.items[entry.id];
+          const it = this.items?.[entry.id];
           // Raus: Nicht-Kaufbares, Verbrauchsgüter, Gratis-Trinkets sowie
           // Starter-Items (Dorans, Tränke, Wards: "fertig" aber unter 500 G —
           // echte Komponenten wie Schwerter bauen weiter und bleiben drin)
-          if (!it || !it.purchasable || it.consumable || !it.gold) continue;
+          if (!it || !this.itemAllowed(entry.id, context, "recommendation") || it.consumable || !it.gold) continue;
           if (it.final && it.gold < 500) continue;
           for (let i = 0; i < (entry.count || 1); i++) ids.push(Number(entry.id));
         }
@@ -1031,22 +1221,20 @@ const LolData = {
     return ids.length ? { ids, champions, title } : null;
   },
 
-  matchItem(line) {
-    const n = this.normalize(line);
-    if (!n) return null;
-    if (this.nameIndex[n] != null) return this.nameIndex[n];
-    // Teiltreffer in beide Richtungen: Eingabe im Itemnamen oder
-    // Itemname in der Eingabe (Build-Sites hängen oft Zusätze an).
-    let best = null;
-    for (const [name, id] of Object.entries(this.nameIndex)) {
-      if (
-        (name.includes(n) || n.includes(name)) &&
-        (best === null || name.length < best.len)
-      ) {
-        best = { id, len: name.length };
-      }
+  matchItem(line, context) {
+    const n = this.normalize(String(line || ""));
+    if (!n || !this.items) return null;
+    // Eine ausdrückliche ID wird nie durch den gleichnamigen Modus-Alias ersetzt.
+    if (/^\d+$/.test(n)) return this.itemAllowed(Number(n), context) ? Number(n) : null;
+    const matches = [];
+    for (const [id, item] of Object.entries(this.items)) {
+      if (!this.itemAllowed(id, context)) continue;
+      const name = this.normalize(item.name);
+      if (name === n || name.includes(n) || n.includes(name)) matches.push({ id: Number(id), exact: name === n, length: name.length });
     }
-    return best ? best.id : null;
+    matches.sort((a, b) => Number(b.exact) - Number(a.exact) || a.length - b.length);
+    if (!matches.length || (matches[1] && matches[0].exact === matches[1].exact && matches[0].length === matches[1].length)) return null;
+    return matches[0].id;
   },
 
   ownedCounts(ownedIds) {
@@ -1079,19 +1267,20 @@ const LolData = {
     }
   },
 
-  nextBuildItem(build, ownedIds) {
-    return this.nextTargets(build, ownedIds).step;
+  nextBuildItem(build, ownedIds, context) {
+    return this.nextTargets(build, ownedIds, context).step;
   },
 
   // Nächster offener Kaufschritt (auch Teilitem) UND nächstes ganzes Item —
   // beides zusammen erlaubt Backport-Planung. final == step wenn der
   // nächste Schritt selbst ein ganzes Item ist.
-  nextTargets(build, ownedIds) {
+  nextTargets(build, ownedIds, context) {
     const counts = this.ownedCounts(ownedIds);
     for (const id of ownedIds) this.creditTree(id, counts);
     let step = null;
     let final = null;
     for (const id of build) {
+      if (!this.canPriceItem(id, context)) continue;
       if (counts[id] > 0) {
         counts[id]--;
         continue;
@@ -1107,7 +1296,8 @@ const LolData = {
 
   // Noch fehlende Direkt-Komponenten eines Items — bereits besessene oder
   // in fertige Items verbaute fallen raus
-  missingComponents(itemId, ownedIds) {
+  missingComponents(itemId, ownedIds, context) {
+    if (!this.canPriceItem(itemId, context)) return [];
     const counts = this.ownedCounts(ownedIds);
     for (const id of ownedIds) this.creditTree(id, counts);
     const out = [];
@@ -1124,19 +1314,17 @@ const LolData = {
   // verbaute Komponente muss neu gekauft werden. creditTree() ist die
   // Fortschritts-Semantik von nextTargets() (Schritt erledigt), NICHT die
   // Kosten-Semantik. Die beiden dürfen hier nicht angeglichen werden.
-  netCost(itemId, ownedIds) {
+  netCost(itemId, ownedIds, context) {
+    if (this.items?.[itemId] && !this.canPriceItem(itemId, context)) return null;
     return (
       (this.items[itemId]?.gold || 0) -
       this.componentDiscount(itemId, this.ownedCounts(ownedIds))
     );
   },
 
-  missingGold(itemId, ownedIds, currentGold) {
-    return (
-      (this.items[itemId]?.gold || 0) -
-      this.componentDiscount(itemId, this.ownedCounts(ownedIds)) -
-      currentGold
-    );
+  missingGold(itemId, ownedIds, currentGold, context) {
+    const cost = this.netCost(itemId, ownedIds, context);
+    return cost == null ? null : cost - currentGold;
   },
 
   // Komponenten-Gold (Handoff §3/§8/§9) — EINE Logik für Live-Karte, Settings-
@@ -1145,9 +1333,9 @@ const LolData = {
   // verbrauchen den Geldbeutel; jede Zeile trägt dadurch ihr eigenes, reales
   // Golddefizit (missing) statt des Item-Totals. goldBefore = Geldbeutelstand,
   // gegen den DIESE Zeile bewertet wurde (für Fortschrittsbalken).
-  componentGoldRows(targetId, ownedIds, gold) {
+  componentGoldRows(targetId, ownedIds, gold, context) {
     const item = this.items?.[targetId];
-    if (!item) return [];
+    if (!this.canPriceItem(targetId, context)) return [];
     const owned = this.ownedCounts(ownedIds);
     let purse = Math.max(0, Number(gold) || 0);
     const ids = [...(item.from || [])].sort(
@@ -1156,7 +1344,7 @@ const LolData = {
     const rows = [];
     for (const id of ids) {
       const component = this.items[id];
-      if (!component) continue;
+      if (!component || !this.canPriceItem(id, context)) continue;
       const alreadyOwned = (owned[id] || 0) > 0;
       if (alreadyOwned) owned[id]--;
       // Auch verbaubare Unterkomponenten sind endlich: derselbe gehaltene
@@ -1251,7 +1439,7 @@ const LolData = {
   // Positionswerte wie im champ-select-Event ("top"/"jungle"/"middle"/
   // "bottom"/"utility"); leer im Blind Pick/ARAM. Alles defensiv: unbekannte
   // Position → null/[] (Block ausgeblendet), fehlende enemyTraits = 0 Zähler.
-  DRAFT_POSITIONS: ["top", "jungle", "middle", "bottom", "utility"],
+  DRAFT_POSITIONS: ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"],
 
   // Trait-Zähler defensiv lesen (fehlendes Team-Objekt/Nicht-Zahl → 0).
   draftTraitCount(traits, key) {
@@ -1266,10 +1454,10 @@ const LolData = {
   //   Lane gegen viel Burst (enemy.burst ≥ 2) → nach der Lane-Phase auf Sweeper
   //   sonst Lane → Gelbes Trinket (Standard: eigene Lane-Vision)
   trinketAdvice(position, enemyTraits) {
-    const pos = typeof position === "string" ? position.toLowerCase() : "";
+    const pos = this.normalizeRole(position);
     if (!this.DRAFT_POSITIONS.includes(pos)) return null;
-    if (pos === "utility") return { trinket: "sweeper", reasonKey: "draft.trinket.reason.visionControl" };
-    if (pos === "jungle") return { trinket: "sweeper", reasonKey: "draft.trinket.reason.jungleTracking" };
+    if (pos === "SUPPORT") return { trinket: "sweeper", reasonKey: "draft.trinket.reason.visionControl" };
+    if (pos === "JUNGLE") return { trinket: "sweeper", reasonKey: "draft.trinket.reason.jungleTracking" };
     if (this.draftTraitCount(enemyTraits, "burst") >= 2) {
       return { trinket: "sweeper", reasonKey: "draft.trinket.reason.burstSwap" };
     }
@@ -1279,11 +1467,11 @@ const LolData = {
   // Rollenspezifische Ward-Tipps als i18n-Schlüssel (3 statisch je Rolle). Kein
   // Champion-spezifisches Wissen, nur allgemeingültige Karten-Positionen.
   WARD_TIPS: {
-    top: ["draft.ward.top.riverBush", "draft.ward.top.triBush", "draft.ward.top.flank"],
-    jungle: ["draft.ward.jungle.buffEntrances", "draft.ward.jungle.objectivePits", "draft.ward.jungle.crossmap"],
-    middle: ["draft.ward.middle.sideBushes", "draft.ward.middle.riverEntrances", "draft.ward.middle.roamTracking"],
-    bottom: ["draft.ward.bottom.riverBush", "draft.ward.bottom.triBush", "draft.ward.bottom.dragonSetup"],
-    utility: ["draft.ward.utility.laneBushes", "draft.ward.utility.riverControl", "draft.ward.utility.roamCoverage"],
+    TOP: ["draft.ward.top.riverBush", "draft.ward.top.triBush", "draft.ward.top.flank"],
+    JUNGLE: ["draft.ward.jungle.buffEntrances", "draft.ward.jungle.objectivePits", "draft.ward.jungle.crossmap"],
+    MID: ["draft.ward.middle.sideBushes", "draft.ward.middle.riverEntrances", "draft.ward.middle.roamTracking"],
+    ADC: ["draft.ward.bottom.riverBush", "draft.ward.bottom.triBush", "draft.ward.bottom.dragonSetup"],
+    SUPPORT: ["draft.ward.utility.laneBushes", "draft.ward.utility.riverControl", "draft.ward.utility.roamCoverage"],
   },
 
   // Ward-Tipps für eine Position: die statische Rollen-Liste plus EIN defensiver
@@ -1291,7 +1479,7 @@ const LolData = {
   // Dedupliziert (Reihenfolge erhalten), auf 4 gekappt. Leere/unbekannte
   // Position → [] (Block ausblenden).
   wardTips(position, enemyTraits) {
-    const pos = typeof position === "string" ? position.toLowerCase() : "";
+    const pos = this.normalizeRole(position);
     const base = this.WARD_TIPS[pos];
     if (!base) return [];
     const tips = [...base];

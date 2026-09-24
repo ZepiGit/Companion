@@ -12,6 +12,7 @@ struct Tag {
 
 #[derive(Clone, Copy)]
 struct Block {
+    opening_start: usize,
     content_start: usize,
     content_end: usize,
 }
@@ -29,6 +30,36 @@ pub fn parse_champion_tiers(html: &str, mode: &str) -> Result<Vec<Value>, String
         .into_iter()
         .filter(|entry| seen.insert(entry.to_string()))
         .collect())
+}
+
+/// Allgemeine Modusliste: dieselben gebundenen Karten-/Tierregeln wie beim
+/// Champion. Nachfolgende Karten und Navigation liefern keine Ersatztiers.
+pub fn parse_mode_tiers(source: &str) -> Vec<Value> {
+    let html = mask_decoys(source);
+    balanced_blocks(&html, 0, html.len(), "div", |tag| {
+        class_has(tag, "augment") && class_has(tag, "card-container")
+    })
+    .into_iter()
+    .filter_map(|block| {
+        let opening = &html[block.opening_start..block.content_start];
+        let id = attr(opening, "id")?
+            .parse::<i64>()
+            .ok()
+            .filter(|id| *id > 0)?;
+        let content = &html[block.content_start..block.content_end];
+        let name_block = balanced_blocks(content, 0, content.len(), "h4", |tag| {
+            class_has(tag, "name")
+        })
+        .into_iter()
+        .next()?;
+        let name = text_content(&content[name_block.content_start..name_block.content_end]);
+        if name.is_empty() {
+            return None;
+        }
+        Some(json!({ "id": id, "name": name, "tier": find_tier(content),
+            "icon": find_icon(content), "provider": "blitz.gg", "scope": "mode" }))
+    })
+    .collect()
 }
 
 fn parse_mayhem(source: &str) -> Vec<Value> {
@@ -102,7 +133,7 @@ fn make_entry(html: &str, block: Block, arena: bool) -> Option<Value> {
     } else {
         find_named_span(content)?
     };
-    let tier = find_tier(content)?;
+    let tier = find_tier(content);
     let icon = find_icon(content);
     Some(json!({
         "name": name,
@@ -164,6 +195,7 @@ fn find_icon(fragment: &str) -> String {
 
 fn find_tier(fragment: &str) -> Option<&'static str> {
     let mut cursor = 0;
+    let mut tier = None;
     while let Some(tag) = next_tag(fragment, cursor) {
         cursor = tag.end;
         let raw = &fragment[tag.start..tag.end];
@@ -172,16 +204,20 @@ fn find_tier(fragment: &str) -> Option<&'static str> {
         }
         let source = decode_html(&attr(raw, "src")?);
         let filename = source.split(['?', '#']).next()?.rsplit('/').next()?;
-        return match filename.to_ascii_lowercase().as_str() {
+        let found = match filename.to_ascii_lowercase().as_str() {
             "tier-s.svg" => Some("S"),
             "tier-a.svg" => Some("A"),
             "tier-b.svg" => Some("B"),
             "tier-c.svg" => Some("C"),
             "tier-d.svg" => Some("D"),
             _ => None,
-        };
+        }?;
+        if tier.is_some_and(|old| old != found) {
+            return None;
+        }
+        tier = Some(found);
     }
-    None
+    tier
 }
 
 fn approved_icon(source: &str) -> Option<&str> {
@@ -228,6 +264,7 @@ where
         };
         if block_end <= limit {
             blocks.push(Block {
+                opening_start: tag.start,
                 content_start: tag.end,
                 content_end,
             });
@@ -462,6 +499,34 @@ mod tests {
     }
 
     #[test]
+    fn provider_scale_uses_only_explicit_unambiguous_tier_icons() {
+        for (filename, tier) in [("s", "S"), ("a", "A"), ("b", "B"), ("c", "C"), ("d", "D")] {
+            let html = format!(
+                r#"<div class="augment"><span class="name">Card</span><img class="tier-icon" alt="Tier number" src="/tier-{filename}.svg"></div>"#
+            );
+            assert_eq!(
+                parse_champion_tiers(&html, "mayhem").unwrap()[0]["tier"],
+                tier
+            );
+        }
+        for icons in [
+            r#"<img class="rarity" src="/tier-s.svg">"#,
+            r#"<img class="tier-icon" src="/tier-1.svg">"#,
+            r#"<img class="tier-icon" src="/tier-s.svg"><img class="tier-icon" src="/tier-d.svg">"#,
+        ] {
+            let html =
+                format!(r#"<div class="augment"><span class="name">Card</span>{icons}</div>"#);
+            assert!(parse_champion_tiers(&html, "mayhem").unwrap()[0]["tier"].is_null());
+        }
+    }
+    #[test]
+    fn general_card_cannot_borrow_tier_from_footer_or_script() {
+        let html = r#"<div class="augment card-container" id="12"><h4 class="name">Unrated</h4><script><img class="tier-icon" src="/tier-s.svg"></script></div><footer><img class="tier-icon" src="/tier-d.svg"></footer>"#;
+        let rows = parse_mode_tiers(html);
+        assert_eq!(rows[0]["name"], "Unrated");
+        assert!(rows[0]["tier"].is_null());
+    }
+    #[test]
     fn real_arena_markup_places_id_on_section_heading() {
         let html = r#"<section><span class="section-title" id="augments">Augments</span><div class="items-grid"><div class="item"><img class="augment-img" alt="Tap Dancer"><img class="tier-icon" src="/tier-s.svg"><span class="name">PR</span></div></div></section>"#;
         assert_eq!(
@@ -497,7 +562,8 @@ mod tests {
     fn mayhem_does_not_borrow_tier_from_last_card() {
         let html = r#"<div class="augment"><span class="name">First</span><img class="tier-icon" src="/tier-a.svg"></div><div class="augment"><span class="name">Last</span></div>"#;
         let entries = parse_champion_tiers(html, "mayhem").unwrap();
-        assert_eq!(names(&entries), vec!["First"]);
+        assert_eq!(names(&entries), vec!["First", "Last"]);
+        assert!(entries[1]["tier"].is_null());
     }
 
     #[test]
@@ -533,7 +599,8 @@ mod tests {
     fn arena_does_not_borrow_tier_from_next_item() {
         let html = r#"<section id="augments"><div class="item"><img class="augment-img" alt="No Tier" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/none.webp"></div><div class="item"><img class="augment-img" alt="Has Tier" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/has.webp"><img class="tier-icon" src="/tier-c.svg"></div></section>"#;
         let entries = parse_champion_tiers(html, "arena").unwrap();
-        assert_eq!(names(&entries), vec!["Has Tier"]);
+        assert_eq!(names(&entries), vec!["No Tier", "Has Tier"]);
+        assert!(entries[0]["tier"].is_null());
     }
 
     #[test]

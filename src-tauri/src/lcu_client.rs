@@ -2,7 +2,7 @@ use crate::data_dragon::ChampMap;
 
 use crate::local_http::local_client;
 use crate::lock_ext::{LockExt, RwLockExt};
-use crate::state::{AppState, Lcu};
+use crate::state::{AppState, Lcu, QueueModeState};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -16,15 +16,31 @@ use std::time::Duration;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
-fn emit_runtime_event(app: &AppHandle, event: &str, payload: Value) {
+fn emit_runtime_event(app: &AppHandle, event: &str, mut payload: Value) {
     let state = app.state::<AppState>();
+    if event == "champ-select" {
+        {
+            let queue = state.queue_mode.lock_recover();
+            let mut runtime = state.runtime.lock_recover();
+            if payload["active"] == true {
+                if payload["contextGeneration"].as_u64() != Some(queue.generation) {
+                    return;
+                }
+                // Der Fetch kann zwischen Draft-Parsing und Commit fertig werden.
+                apply_draft_context(&mut payload, &queue);
+            }
+            payload["seq"] = json!(state.champ_select_seq.fetch_add(1, Ordering::AcqRel) + 1);
+            runtime.champ_select = Some(payload.clone());
+        }
+        let _ = app.emit(event, payload);
+        return;
+    }
     {
         let mut runtime = state.runtime.lock_recover();
         match event {
             "gameflow" => runtime.gameflow = Some(payload.clone()),
             "locale" => runtime.locale = Some(payload.clone()),
             "summoner" => runtime.summoner = Some(payload.clone()),
-            "champ-select" => runtime.champ_select = Some(payload.clone()),
             _ => {}
         }
     }
@@ -32,10 +48,12 @@ fn emit_runtime_event(app: &AppHandle, event: &str, payload: Value) {
 }
 
 fn begin_queue_session(state: &AppState) -> u64 {
-    let generation = state.queue_generation.fetch_add(1, Ordering::SeqCst) + 1;
     let mut queue = state.queue_mode.lock_recover();
-    queue.generation = generation;
-    queue.mode.clear();
+    let generation = state.queue_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    *queue = QueueModeState {
+        generation,
+        ..Default::default()
+    };
     generation
 }
 
@@ -43,27 +61,202 @@ fn invalidate_queue_session(state: &AppState) {
     let _ = begin_queue_session(state);
 }
 
-fn update_queue_mode(state: &AppState, generation: u64, mode: &str) -> bool {
-    if state.queue_generation.load(Ordering::SeqCst) != generation {
-        return false;
+#[cfg(test)]
+fn queue_context(session: &Value, generation: u64) -> QueueModeState {
+    queue_context_for_owner(session, generation, None)
+}
+
+fn queue_context_for_owner(
+    session: &Value,
+    generation: u64,
+    own_puuid: Option<&str>,
+) -> QueueModeState {
+    let game = &session["gameData"];
+    let queue = &game["queue"];
+    let own = own_puuid.filter(|id| !id.is_empty());
+    let mut matches = ["teamOne", "teamTwo"]
+        .into_iter()
+        .flat_map(|team| game[team].as_array().into_iter().flatten())
+        .filter(|player| own.is_some() && player["puuid"].as_str() == own);
+    let local_champion_id = matches
+        .next()
+        .and_then(|player| player["championId"].as_i64())
+        .filter(|id| *id > 0)
+        .filter(|_| matches.next().is_none());
+    let running = matches!(
+        session["phase"].as_str(),
+        Some("GameStart" | "InProgress" | "Reconnect")
+    );
+    QueueModeState {
+        generation,
+        mode: queue["gameMode"].as_str().unwrap_or("").to_string(),
+        queue_id: queue["id"].as_i64(),
+        map_id: game["mapId"]
+            .as_i64()
+            .or_else(|| queue["mapId"].as_i64())
+            .filter(|id| *id > 0),
+        game_id: game["gameId"]
+            .as_i64()
+            .or_else(|| game["game"]["gameId"].as_i64())
+            .filter(|id| *id > 0),
+        game_patch: game["gameVersion"]
+            .as_str()
+            .or_else(|| game["gamePatch"].as_str())
+            .filter(|patch| !patch.is_empty())
+            .map(str::to_string),
+        mode_variant: game["modeVariant"]
+            .as_str()
+            .filter(|variant| !variant.is_empty())
+            .map(str::to_string),
+        local_champion_id,
+        own_roster_proven: running && local_champion_id.is_some(),
+        ..Default::default()
     }
+}
+
+fn update_queue_mode(state: &AppState, mut context: QueueModeState) -> bool {
     let mut queue = state.queue_mode.lock_recover();
-    if queue.generation != generation {
+    if state.queue_generation.load(Ordering::SeqCst) != context.generation
+        || queue.generation != context.generation
+        || matches!((queue.game_id, context.game_id), (Some(old), Some(new)) if old != new)
+    {
         return false;
     }
-    queue.mode = mode.to_string();
+    // Eine späte Metadaten-Antwort darf inzwischen beobachteten Draft/Phasen-
+    // Beweis nicht löschen. Ein eigener Roster-Treffer ist stärker als ein Pick.
+    context.phase = queue.phase.clone();
+    context.draft_transition = queue.draft_transition;
+    context.game_id = context.game_id.or(queue.game_id);
+    context.queue_id = context.queue_id.or(queue.queue_id);
+    context.map_id = context.map_id.or(queue.map_id);
+    if context.mode.is_empty() {
+        context.mode.clone_from(&queue.mode);
+    }
+    if context.game_patch.is_none() {
+        context.game_patch.clone_from(&queue.game_patch);
+    }
+    if context.mode_variant.is_none() {
+        context.mode_variant.clone_from(&queue.mode_variant);
+    }
+    if context.local_champion_id.is_none()
+        || (queue.own_roster_proven && !context.own_roster_proven)
+    {
+        context.local_champion_id = queue.local_champion_id;
+        context.own_roster_proven = queue.own_roster_proven;
+    }
+    *queue = context;
     true
 }
 
-fn current_select_mode(state: &AppState, aram: bool) -> String {
-    if aram {
-        return "ARAM".into();
+/// Verwertet ausschließlich eine ohnehin angeforderte Gameflow-Antwort.
+/// Ladebildschirm und Queue-Fetch teilen denselben Generation-Commit.
+pub(crate) fn observe_gameflow_session(
+    state: &AppState,
+    generation: u64,
+    session: &Value,
+) -> Option<QueueModeState> {
+    let own = state.own_puuid.lock_recover().clone();
+    let context = queue_context_for_owner(session, generation, own.as_deref());
+    if !update_queue_mode(state, context) {
+        return None;
     }
-    if state.queue_mode.lock_recover().mode == "CHERRY" {
-        "ARENA".into()
+    let queue = state.queue_mode.lock_recover();
+    (queue.generation == generation).then(|| queue.clone())
+}
+
+fn observe_queue_phase(state: &AppState, phase: &str) {
+    let mut queue = state.queue_mode.lock_recover();
+    if queue.phase == "ChampSelect" && matches!(phase, "GameStart" | "InProgress") {
+        queue.draft_transition = true;
+    }
+    queue.phase = phase.to_string();
+}
+
+fn observe_draft_champion(state: &AppState, data: &Value) {
+    let cell = data["localPlayerCellId"].as_i64();
+    let champion = cell
+        .and_then(|cell| {
+            data["myTeam"]
+                .as_array()?
+                .iter()
+                .find(|player| player["cellId"].as_i64() == Some(cell))
+        })
+        .and_then(|player| player["championId"].as_i64())
+        .filter(|id| *id > 0);
+    let mut queue = state.queue_mode.lock_recover();
+    if queue.phase == "ChampSelect" {
+        queue.local_champion_id = champion;
+        queue.own_roster_proven = false;
+    }
+}
+
+fn current_select_mode(queue: &QueueModeState) -> &'static str {
+    crate::game_context::mode_with_map(queue.queue_id, &queue.mode, queue.map_id)
+}
+
+fn apply_draft_context(payload: &mut Value, queue: &QueueModeState) -> bool {
+    let mode = current_select_mode(queue);
+    let role = if mode == "RIFT" {
+        crate::game_context::role(payload["rawPosition"].as_str().unwrap_or(""))
     } else {
-        String::new()
+        None
+    };
+    let mut changed = false;
+    for (key, value) in [
+        ("mode", json!(mode)),
+        ("gameMode", json!(queue.mode)),
+        ("queueId", json!(queue.queue_id)),
+        ("mapId", json!(queue.map_id)),
+        ("gameId", json!(queue.game_id)),
+        ("gamePatch", json!(queue.game_patch)),
+        ("modeVariant", json!(queue.mode_variant)),
+        ("contextGeneration", json!(queue.generation)),
+        ("role", json!(role)),
+        ("position", json!(role)),
+    ] {
+        if payload.get(key) != Some(&value) {
+            payload[key] = value;
+            changed = true;
+        }
     }
+    for team in ["myTeam", "theirTeam", "enemyPositions"] {
+        for player in payload[team].as_array_mut().into_iter().flatten() {
+            for (field, raw_field) in if team == "enemyPositions" {
+                &[("position", "rawPosition")][..]
+            } else {
+                &[
+                    ("assignedPosition", "rawAssignedPosition"),
+                    ("selectedPosition", "rawSelectedPosition"),
+                ][..]
+            } {
+                let role = if mode == "RIFT" {
+                    crate::game_context::role(player[*raw_field].as_str().unwrap_or(""))
+                } else {
+                    None
+                };
+                let value = json!(role);
+                if player.get(*field) != Some(&value) {
+                    player[*field] = value;
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
+}
+
+fn refresh_draft_context(state: &AppState, queue: &QueueModeState) -> Option<Value> {
+    let mut runtime = state.runtime.lock_recover();
+    let payload = runtime.champ_select.as_mut()?;
+    if state.queue_generation.load(Ordering::SeqCst) != queue.generation
+        || payload["contextGeneration"].as_u64() != Some(queue.generation)
+        || payload["active"] != true
+        || !apply_draft_context(payload, queue)
+    {
+        return None;
+    }
+    payload["seq"] = json!(state.champ_select_seq.fetch_add(1, Ordering::AcqRel) + 1);
+    Some(payload.clone())
 }
 
 pub(crate) async fn lcu_lifecycle(app: AppHandle, champs: ChampMap) {
@@ -106,6 +299,7 @@ pub(crate) async fn lcu_lifecycle(app: AppHandle, champs: ChampMap) {
             }
             invalidate_queue_session(&state);
             *state.current_lcu.lock_recover() = None;
+            *state.own_puuid.lock_recover() = None;
             clear_champ_select(&app);
             // Der Spielprozess kann während eines LCU-Reconnects weiterladen.
             crate::loadscreen_manager::sync_window(&app);
@@ -302,11 +496,19 @@ pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
                 crate::loadscreen_manager::finish_loading(app);
                 state.game_started.store(false, Ordering::Release);
                 let generation = begin_queue_session(&state);
+                observe_queue_phase(&state, "ChampSelect");
                 crate::win_overlay::reset_fullscreen_hint(app);
                 tauri::async_runtime::spawn(fetch_queue_mode(app.clone(), lcu.clone(), generation));
+            } else {
+                observe_queue_phase(&state, phase);
             }
         }
-        "GameStart" | "InProgress" => crate::loadscreen_manager::start_loading(app, lcu),
+        "GameStart" | "InProgress" => {
+            observe_queue_phase(&state, phase);
+            crate::loadscreen_manager::start_loading(app, lcu);
+        }
+        // Reconnect ist weiterhin dieselbe Partie, kein Queue-Reset.
+        "Reconnect" => observe_queue_phase(&state, phase),
         _ => {
             invalidate_queue_session(&state);
             crate::loadscreen_manager::finish_loading(app);
@@ -327,11 +529,13 @@ pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
 
 fn clear_champ_select(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let seq = state.champ_select_seq.fetch_add(1, Ordering::AcqRel) + 1;
     emit_runtime_event(
         app,
         "champ-select",
-        json!({"active":false,"seq":seq,"championId":0,
+        json!({"active":false,"championId":0,
+        "contextGeneration":state.queue_generation.load(Ordering::SeqCst),
+        "mode":"UNKNOWN","gameMode":null,"queueId":null,"mapId":null,"gameId":null,"gamePatch":null,"modeVariant":null,
+        "role":null,"position":null,
         "allies":[],"enemies":[],"enemyPositions":[],"myTeam":[],"theirTeam":[],"actions":[]}),
     );
 }
@@ -341,7 +545,7 @@ fn clear_champ_select(app: &AppHandle) {
 fn draft_snapshot(
     data: &Value,
     champs: &std::collections::HashMap<i64, crate::data_dragon::ChampInfo>,
-    mode: &str,
+    queue: &QueueModeState,
 ) -> Value {
     let cell = data["localPlayerCellId"].as_i64().unwrap_or(-1);
     let actions: Vec<Value> = data["actions"]
@@ -381,14 +585,14 @@ fn draft_snapshot(
                     "championIdHovered",
                     "spell1Id",
                     "spell2Id",
-                    "assignedPosition",
-                    "selectedPosition",
                     "rerollRemaining",
                 ] {
                     if let Some(v) = p.get(key) {
                         out.insert(key.into(), v.clone());
                     }
                 }
+                out.insert("rawAssignedPosition".into(), p["assignedPosition"].clone());
+                out.insert("rawSelectedPosition".into(), p["selectedPosition"].clone());
                 // Mitspieler-Identitäten nur weitergeben, wenn die LCU sie tatsächlich offenlegt.
                 if key == "myTeam" {
                     if let Some(id) = p["puuid"].as_str().filter(|id| !id.is_empty()) {
@@ -431,12 +635,14 @@ fn draft_snapshot(
         .filter(|p| picked(p) > 0)
         .map(|p| json!({"championId":picked(p),"name":name(picked(p))}))
         .collect();
-    let positions:Vec<Value>=parse_enemy_positions(data).into_iter().map(|p|json!({"championId":p.champion_id,"name":name(p.champion_id),"position":p.position})).collect();
-    json!({"active":true,"championId":champion,"name":name(champion),
-        "position":me.and_then(|p|p["assignedPosition"].as_str()).unwrap_or(""),"mode":mode,
+    let positions:Vec<Value>=parse_enemy_positions(data).into_iter().map(|p|json!({"championId":p.champion_id,"name":name(p.champion_id),"rawPosition":p.position})).collect();
+    let mut snapshot = json!({"active":true,"championId":champion,"name":name(champion),
+        "rawPosition":me.and_then(|p|p["rawAssignedPosition"].as_str()),
         "allies":allies,"enemies":enemies,"enemyPositions":positions,"myTeamCell":cell,
         "myTeam":my_team,"theirTeam":their_team,"actions":actions,"bans":data["bans"],
-        "timer":data["timer"],"benchEnabled":data["benchEnabled"],"benchChampions":data["benchChampions"]})
+        "timer":data["timer"],"benchEnabled":data["benchEnabled"],"benchChampions":data["benchChampions"]});
+    apply_draft_context(&mut snapshot, queue);
+    snapshot
 }
 
 /// Timeränderungen sind billige Snapshots; die UI entkoppelt Netzwerk-Abfragen
@@ -473,23 +679,22 @@ pub(crate) fn handle_lcu_event(
                 *state = ChampSelectState::default();
                 return;
             }
-            let mode = current_select_mode(&app.state::<AppState>(), data["benchEnabled"] == true);
-            let mut snapshot = {
+            let app_state = app.state::<AppState>();
+            if app_state.gameflow_phase.lock_recover().as_str() != "ChampSelect" {
+                return;
+            }
+            observe_draft_champion(&app_state, data);
+            let queue = app_state.queue_mode.lock_recover().clone();
+            let snapshot = {
                 let map = champs.read_recover();
-                draft_snapshot(data, &map, &mode)
+                draft_snapshot(data, &map, &queue)
             };
             if snapshot == state.snapshot {
                 return;
             }
             state.champ = snapshot["championId"].as_i64().unwrap_or(0);
-            state.mode = mode;
+            state.mode = current_select_mode(&queue).into();
             state.snapshot = snapshot.clone();
-            snapshot["seq"] = json!(
-                app.state::<AppState>()
-                    .champ_select_seq
-                    .fetch_add(1, Ordering::AcqRel)
-                    + 1
-            );
             emit_runtime_event(app, "champ-select", snapshot);
         }
         _ => {}
@@ -555,12 +760,9 @@ pub(crate) async fn lcu_get(lcu: &Lcu, path: &str) -> Option<Value> {
         .ok()
 }
 
-/// Ladebildschirm-Overlay je nach Gameflow-Phase anzeigen/verstecken.
-/// GameStart = Loading läuft; sobald die Live-API antwortet (Spiel gerendert)
-/// blendet der Live-Poll aus. Alle anderen Phasen räumen auf.
-/// gameMode der aktuellen Lobby aus der Gameflow-Session lesen (für die
-/// Arena-Erkennung im Champ Select). Best-effort: schlägt der Call fehl,
-/// bleibt der zuletzt bekannte Wert stehen.
+/// Bestehende Gameflow-Abfrage liefert den ganzen belegten Sitzungskontext.
+/// Eine späte Antwort korrigiert auch den Replay-Snapshot, aber niemals eine
+/// neuere Generation; fehlende Felder bleiben unbekannt.
 pub(crate) async fn fetch_queue_mode(app: AppHandle, lcu: Lcu, generation: u64) {
     let state = app.state::<AppState>();
     let auth = lcu_auth(&lcu);
@@ -577,29 +779,9 @@ pub(crate) async fn fetch_queue_mode(app: AppHandle, lcu: Lcu, generation: u64) 
     };
     if let Ok(resp) = resp.error_for_status() {
         if let Ok(v) = resp.json::<Value>().await {
-            if let Some(m) = v["gameData"]["queue"]["gameMode"].as_str() {
-                if update_queue_mode(&state, generation, m) {
-                    let mode = if m == "CHERRY" { "ARENA" } else { "" };
-                    let changed = {
-                        let mut runtime = state.runtime.lock_recover();
-                        runtime.champ_select.as_mut().and_then(|payload| {
-                            if payload["active"] != false
-                                && payload["mode"].as_str() != Some("ARAM")
-                                && payload["mode"].as_str() != Some(mode)
-                            {
-                                payload["mode"] = json!(mode);
-                                payload["seq"] = json!(
-                                    state.champ_select_seq.fetch_add(1, Ordering::AcqRel) + 1
-                                );
-                                Some(payload.clone())
-                            } else {
-                                None
-                            }
-                        })
-                    };
-                    if let Some(payload) = changed {
-                        let _ = app.emit("champ-select", payload);
-                    }
+            if let Some(context) = observe_gameflow_session(&state, generation, &v) {
+                if let Some(payload) = refresh_draft_context(&state, &context) {
+                    let _ = app.emit("champ-select", payload);
                 }
             }
         }
@@ -725,66 +907,206 @@ mod tests {
             "theirTeam":[{"cellId":5,"championId":0,"assignedPosition":"top"}],
             "actions":[[{"type":"pick","actorCellId":0,"championId":103,"completed":false}]],
             "timer":{"phase":"PLANNING","adjustedTimeLeftInPhase":22000}});
-        let hovering = draft_snapshot(&data, &champs, "");
+        let hovering = draft_snapshot(&data, &champs, &QueueModeState::default());
         assert_eq!(hovering["championId"], 103);
         assert_eq!(hovering["theirTeam"][0]["championId"], 0);
         assert_eq!(hovering["enemies"], json!([]));
         data["myTeam"][0]["championId"] = json!(222);
         data["myTeam"][0]["spell1Id"] = json!(7);
         data["actions"][0][0]["completed"] = json!(true);
-        let locked = draft_snapshot(&data, &champs, "");
+        let locked = draft_snapshot(&data, &champs, &QueueModeState::default());
         assert_eq!(locked["championId"], 222);
         assert_eq!(locked["myTeam"][0]["spell1Id"], 7);
         assert_eq!(locked["actions"][0]["completed"], true);
         data["myTeam"][0]["championId"] = json!(0);
         data["myTeam"][0]["championPickIntent"] = json!(0);
-        let empty = draft_snapshot(&data, &champs, "");
+        let empty = draft_snapshot(&data, &champs, &QueueModeState::default());
         assert_eq!(empty["championId"], 0);
         assert_eq!(empty["active"], true);
         assert_eq!(empty["allies"], json!([]));
     }
 
     #[test]
-    fn champion_event_before_mode_fetch_becomes_a_dedup_change() {
-        let state = AppState::default();
-        let generation = begin_queue_session(&state);
-        let before = ChampSelectState {
-            champ: 103,
-            mode: current_select_mode(&state, false),
-            ..Default::default()
-        };
-        assert!(update_queue_mode(&state, generation, "CHERRY"));
-        let after = ChampSelectState {
-            champ: 103,
-            mode: current_select_mode(&state, false),
-            ..Default::default()
-        };
-        assert_ne!(before, after);
-        assert_eq!(after.mode, "ARENA");
+    fn own_roster_identity_requires_unique_puuid_and_running_source_phase() {
+        let mut source = json!({"phase":"InProgress","gameData":{"gameId":99,"mapId":12,
+            "queue":{"id":3270,"gameMode":"KIWI"},
+            "teamOne":[{"puuid":"own-fixture","championId":131},{"puuid":"other-fixture","championId":222}]}});
+        let verified = queue_context_for_owner(&source, 7, Some("own-fixture"));
+        assert_eq!(verified.local_champion_id, Some(131));
+        assert!(verified.own_roster_proven);
+        assert!(verified.mode_variant.is_none());
+        assert!(!queue_context_for_owner(&source, 7, None).own_roster_proven);
+        source["gameData"]["teamTwo"] = json!([{"puuid":"own-fixture","championId":222}]);
+        assert!(queue_context_for_owner(&source, 7, Some("own-fixture"))
+            .local_champion_id
+            .is_none());
+        source["gameData"]["teamTwo"] = json!([]);
+        source["phase"] = json!("ChampSelect");
+        assert!(!queue_context_for_owner(&source, 7, Some("own-fixture")).own_roster_proven);
     }
 
     #[test]
-    fn mode_fetch_before_champion_event_is_visible_immediately() {
+    fn queue_reply_keeps_witnessed_final_pick_and_phase_without_loadscreen() {
         let state = AppState::default();
+        state.loadscreen_on.store(false, Ordering::Release);
+        state.loadscreen_live.store(false, Ordering::Release);
         let generation = begin_queue_session(&state);
-        assert!(update_queue_mode(&state, generation, "CHERRY"));
-        assert_eq!(current_select_mode(&state, false), "ARENA");
-        assert_eq!(current_select_mode(&state, true), "ARAM");
+        observe_queue_phase(&state, "ChampSelect");
+        let mut draft = json!({"localPlayerCellId":2,"myTeam":[{"cellId":2,"championId":0,"championPickIntent":131}]});
+        observe_draft_champion(&state, &draft);
+        assert!(state.queue_mode.lock_recover().local_champion_id.is_none());
+        draft["myTeam"][0]["championId"] = json!(131);
+        observe_draft_champion(&state, &draft);
+        observe_queue_phase(&state, "GameStart");
+        let source = json!({"phase":"ChampSelect","gameData":{"gameId":99,"mapId":12,"queue":{"id":3270,"gameMode":"KIWI"}}});
+        let committed = observe_gameflow_session(&state, generation, &source).unwrap();
+        assert_eq!(committed.local_champion_id, Some(131));
+        assert!(committed.draft_transition);
+        assert_eq!(committed.phase, "GameStart");
+        assert_eq!(committed.game_id, Some(99));
+        invalidate_queue_session(&state);
+        assert!(observe_gameflow_session(&state, generation, &source).is_none());
+        assert!(state.queue_mode.lock_recover().local_champion_id.is_none());
+        assert!(!state.queue_mode.lock_recover().draft_transition);
     }
 
     #[test]
-    fn late_arena_response_cannot_contaminate_next_session() {
+    fn late_partial_queue_response_cannot_erase_verified_own_roster() {
         let state = AppState::default();
-        let arena_generation = begin_queue_session(&state);
-        assert!(update_queue_mode(&state, arena_generation, "CHERRY"));
-        assert_eq!(current_select_mode(&state, false), "ARENA");
+        let generation = begin_queue_session(&state);
+        observe_queue_phase(&state, "InProgress");
+        *state.own_puuid.lock_recover() = Some("own-fixture".into());
+        let source = json!({"phase":"InProgress","gameData":{"gameId":99,"mapId":12,
+            "queue":{"id":2400,"gameMode":"KIWI"},"teamOne":[{"puuid":"own-fixture","championId":131}]}});
+        observe_gameflow_session(&state, generation, &source).unwrap();
+        let committed =
+            observe_gameflow_session(&state, generation, &json!({"phase":"ChampSelect"})).unwrap();
+        assert!(committed.own_roster_proven);
+        assert_eq!(committed.local_champion_id, Some(131));
+        assert_eq!(committed.game_id, Some(99));
+        assert_eq!(committed.queue_id, Some(2400));
+        assert_eq!(committed.phase, "InProgress");
+    }
 
-        let classic_generation = begin_queue_session(&state);
-        assert_ne!(arena_generation, classic_generation);
-        assert!(!update_queue_mode(&state, arena_generation, "CHERRY"));
-        assert_eq!(current_select_mode(&state, false), "");
-        assert!(update_queue_mode(&state, classic_generation, "CLASSIC"));
-        assert_eq!(current_select_mode(&state, false), "");
+    fn draft_with_lane(queue: &QueueModeState) -> Value {
+        draft_snapshot(
+            &json!({"localPlayerCellId":0,"benchEnabled":true,
+            "myTeam":[{"cellId":0,"championId":103,"assignedPosition":"middle"}],
+            "theirTeam":[{"cellId":1,"championId":222,"assignedPosition":"bottom"}]}),
+            &std::collections::HashMap::new(),
+            queue,
+        )
+    }
+
+    #[test]
+    fn late_context_updates_live_and_replay_including_rift_role() {
+        let state = AppState::default();
+        let generation = begin_queue_session(&state);
+        let initial = draft_with_lane(&state.queue_mode.lock_recover());
+        assert_eq!(initial["mode"], "UNKNOWN");
+        assert!(initial["role"].is_null());
+        state.runtime.lock_recover().champ_select = Some(initial);
+        let context = queue_context(
+            &json!({"gameData":{"gameId":123,"mapId":11,
+            "gameVersion":"16.18.1","queue":{"id":420,"gameMode":"CLASSIC"}}}),
+            generation,
+        );
+        assert!(update_queue_mode(&state, context.clone()));
+        let emitted = refresh_draft_context(&state, &context).unwrap();
+        assert_eq!(emitted["mode"], "RIFT");
+        assert_eq!(emitted["role"], "MID");
+        assert_eq!(emitted["theirTeam"][0]["assignedPosition"], "ADC");
+        assert_eq!(emitted["queueId"], 420);
+        assert_eq!(emitted["gameId"], 123);
+        assert_eq!(emitted["mapId"], 11);
+        assert_eq!(emitted["gamePatch"], "16.18.1");
+        assert_eq!(state.runtime.lock_recover().champ_select, Some(emitted));
+        assert!(refresh_draft_context(&state, &context).is_none());
+    }
+
+    #[test]
+    fn authoritative_queue_overrides_bench_and_gates_every_role() {
+        for (id, raw, expected) in [
+            (420, "CLASSIC", "RIFT"),
+            (450, "ARAM", "ARAM"),
+            (2400, "KIWI", "MAYHEM"),
+            (3270, "ARAM", "MAYHEM"),
+            (1700, "CHERRY", "ARENA"),
+            (1710, "CHERRY", "ARENA"),
+            (1740, "CHERRY", "ARENA"),
+            (99999, "CLASSIC", "UNKNOWN"),
+            (0, "CLASSIC", "UNKNOWN"),
+            (-1, "KIWI", "UNKNOWN"),
+        ] {
+            let queue = QueueModeState {
+                queue_id: Some(id),
+                mode: raw.into(),
+                ..Default::default()
+            };
+            let snapshot = draft_with_lane(&queue);
+            assert_eq!(snapshot["mode"], expected);
+            if expected == "RIFT" {
+                assert_eq!(snapshot["position"], "MID");
+                assert_eq!(snapshot["enemyPositions"][0]["position"], "ADC");
+            } else {
+                assert!(snapshot["role"].is_null());
+                assert!(snapshot["position"].is_null());
+                assert!(snapshot["myTeam"][0]["assignedPosition"].is_null());
+                assert!(snapshot["enemyPositions"][0]["position"].is_null());
+            }
+        }
+    }
+
+    #[test]
+    fn late_reply_and_old_draft_cannot_cross_reset_or_game_identity() {
+        let state = AppState::default();
+        let generation = begin_queue_session(&state);
+        let old = queue_context(
+            &json!({"gameData":{"gameId":11,"mapId":30,
+            "gameVersion":"16.17.1","queue":{"id":1740,"gameMode":"CHERRY"}}}),
+            generation,
+        );
+        assert!(update_queue_mode(&state, old.clone()));
+        state.runtime.lock_recover().champ_select = Some(draft_with_lane(&old));
+        let different_game = QueueModeState {
+            game_id: Some(12),
+            ..old.clone()
+        };
+        assert!(!update_queue_mode(&state, different_game));
+        invalidate_queue_session(&state);
+        assert!(!update_queue_mode(&state, old.clone()));
+        assert!(refresh_draft_context(&state, &old).is_none());
+        let reset = state.queue_mode.lock_recover().clone();
+        assert_eq!(
+            reset,
+            QueueModeState {
+                generation: generation + 1,
+                ..Default::default()
+            }
+        );
+        assert!(refresh_draft_context(&state, &reset).is_none());
+        assert_eq!(draft_with_lane(&reset)["mode"], "UNKNOWN");
+        assert!(draft_with_lane(&reset)["queueId"].is_null());
+    }
+
+    #[test]
+    fn ended_draft_is_not_revived_by_late_reply() {
+        let state = AppState::default();
+        let generation = begin_queue_session(&state);
+        state.runtime.lock_recover().champ_select =
+            Some(json!({"active":false,"contextGeneration":generation}));
+        let queue = QueueModeState {
+            generation,
+            queue_id: Some(1740),
+            mode: "CHERRY".into(),
+            ..Default::default()
+        };
+        assert!(update_queue_mode(&state, queue.clone()));
+        assert!(refresh_draft_context(&state, &queue).is_none());
+        assert_eq!(
+            state.runtime.lock_recover().champ_select.as_ref().unwrap()["active"],
+            false
+        );
     }
 
     #[tokio::test]

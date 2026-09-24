@@ -653,7 +653,7 @@
   box-shadow: 0 0 0 1px var(--line-strong);
 }
 :root[data-theme="terminal"][data-tight="1"] .live-buy-target { position: relative; }
-:root[data-theme="terminal"][data-tight="1"] .live-buy-target::before,
+:root[data-theme="terminal"][data-tight="1"] .live-buy-target:has(> .live-buy-icon)::before,
 :root[data-theme="terminal"][data-tight="1"] .topbar-champ::before {
   content: "";
   position: absolute;
@@ -718,6 +718,8 @@
 .data-provenance-list { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; }
 .data-provenance-list dt { color: var(--text); }
 .data-provenance-list dd { margin: 0; overflow-wrap: anywhere; }
+.provider-diagnostic { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; font: inherit; color: var(--muted); }
+.item-acquisition { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
 /* Loading-Ansicht besitzt nur die aktuelle Phase, nie die Customize-Persistenz. */
 body.loading-stats-active #live-rec,
 body.loading-stats-active #live-draft,

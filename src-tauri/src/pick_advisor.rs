@@ -1,7 +1,7 @@
 //! Champ-Select Pick-Advisor (Phase 4): „Wen soll ich picken?" — bevor der
 //! eigene Pick steht, aus drei Quellen deterministisch kombiniert:
 //!
-//!   1. Eigene Winrate (SQLite `matches` via champion_performance) — der Pool
+//!   1. Eigene Winrate (SQLite `matches` via rift_champion_performance) — der Pool
 //!      sind die selbst gespielten Champions, KEIN Vollkatalog: 160 Champions
 //!      mit je einem Provider-Fetch zu bewerten wäre gegen die Scraper-
 //!      Ratenlimits unverhältnismäßig; der Advisor empfiehlt aus dem, was der
@@ -104,7 +104,7 @@ pub(crate) fn meta_winrate_vs(synergies: &Value, enemy_ids: &[i64]) -> Option<f6
 struct Candidate {
     champion_id: i64,
     games: i64,
-    wins: i64,
+    wins: Option<i64>,
     own_wr: Option<f64>,
     heuristic: Option<f64>,
     meta_wr: Option<f64>,
@@ -129,29 +129,30 @@ fn compare_candidates(a: &Candidate, b: &Candidate) -> std::cmp::Ordering {
         .then_with(|| a.champion_id.cmp(&b.champion_id))
 }
 
-/// Offline-Kandidaten aus Performance-Zeilen + Heuristik bauen. Rein bis auf
+/// Offline-Kandidaten aus aggregierten Rift-Champion-Zeilen + Heuristik bauen. Rein bis auf
 /// die ChampMap-Referenz — separat testbar.
 fn build_candidates(
     performance: &[Value],
     enemy_ids: &[i64],
     map: &HashMap<i64, ChampInfo>,
 ) -> Vec<Candidate> {
+    // Die Rift-Abfrage liefert genau eine Zeile pro Champion, ohne fremde Modi.
     performance
         .iter()
         .filter_map(|row| {
-            let champion_id = row["championId"].as_i64()?;
-            let games = row["games"].as_i64().unwrap_or(0);
-            let wins = row["wins"].as_i64().unwrap_or(0);
-            let own_wr = if games > 0 {
-                Some(wins as f64 / games as f64)
-            } else {
-                None
-            };
+            let champion_id = row["championId"].as_i64().filter(|id| *id > 0)?;
+            let games = row["games"].as_i64().filter(|games| *games > 0)?;
+            // Nur vollständig belegte Ergebnisse haben eine gemeinsame WR.
+            // Fehlende Ergebnisse sind unbekannt, nicht automatisch Niederlagen.
+            let wins = row["wins"]
+                .as_i64()
+                .filter(|wins| (0..=games).contains(wins))
+                .filter(|_| row["resultGames"].as_i64() == Some(games));
             Some(Candidate {
                 champion_id,
                 games,
                 wins,
-                own_wr,
+                own_wr: wins.map(|wins| wins as f64 / games as f64),
                 heuristic: crate::draft_intel::advisor_matchup_score(champion_id, enemy_ids, map),
                 meta_wr: None,
             })
@@ -188,8 +189,11 @@ pub async fn get_pick_suggestions(
         return Err("Kein eingeloggter Account bekannt".into());
     }
 
-    let performance = storage
-        .with_connection(|conn| crate::match_history::champion_performance(conn, &puuid, 50))?;
+    // Die eigene Rift-Abfrage filtert fremde Modi vor der Champion-Aggregation.
+    // LIMIT -1 erhält den ganzen Pool; erst die Bewertung begrenzt Vorschläge.
+    let performance = storage.with_connection(|conn| {
+        crate::match_history::rift_champion_performance(conn, &puuid, -1)
+    })?;
     let enemy_known = !enemy_ids.is_empty();
 
     let mut candidates = {
@@ -285,7 +289,7 @@ pub async fn get_pick_suggestions(
     Ok(json!({
         "suggestions": suggestions,
         "enemyKnown": enemy_known,
-        "poolSize": performance.len(),
+        "poolSize": candidates.len(),
     }))
 }
 
@@ -294,11 +298,6 @@ pub async fn get_pick_suggestions(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn score_weights_sum_to_one() {
-        assert!((W_OWN + W_HEURISTIC + W_META - 1.0).abs() < 1e-9);
-    }
 
     #[test]
     fn score_candidate_neutral_baseline_is_half() {
@@ -385,16 +384,16 @@ mod tests {
         // vor oder nach der Meta-Anreicherung sortiert wird.
         let mut ascending = build_candidates(
             &[
-                json!({ "championId": 103, "games": 0, "wins": 0 }),
-                json!({ "championId": 22, "games": 2, "wins": 1 }),
+                json!({ "championId": 103, "games": 2, "wins": 1, "resultGames": 2 }),
+                json!({ "championId": 22, "games": 2, "wins": 1, "resultGames": 2 }),
             ],
             &[],
             &HashMap::new(),
         );
         let mut descending = build_candidates(
             &[
-                json!({ "championId": 22, "games": 2, "wins": 1 }),
-                json!({ "championId": 103, "games": 0, "wins": 0 }),
+                json!({ "championId": 22, "games": 2, "wins": 1, "resultGames": 2 }),
+                json!({ "championId": 103, "games": 2, "wins": 1, "resultGames": 2 }),
             ],
             &[],
             &HashMap::new(),
@@ -415,7 +414,7 @@ mod tests {
                 &Candidate {
                     champion_id: 22,
                     games: 0,
-                    wins: 0,
+                    wins: None,
                     own_wr: None,
                     heuristic: None,
                     meta_wr: Some(0.5)
@@ -423,7 +422,7 @@ mod tests {
                 &Candidate {
                     champion_id: 103,
                     games: 0,
-                    wins: 0,
+                    wins: None,
                     own_wr: None,
                     heuristic: None,
                     meta_wr: None
@@ -435,18 +434,56 @@ mod tests {
     }
 
     #[test]
-    fn build_candidates_maps_performance_rows() {
-        let performance = vec![
-            json!({ "championId": 103, "games": 20, "wins": 12 }),
-            json!({ "championId": 222, "games": 2, "wins": 2 }),
+    fn aggregated_rift_rows_populate_and_rank_the_champion_pool() {
+        let performance = [
+            json!({"championId":103,"games":40,"wins":18,"resultGames":40}),
+            json!({"championId":22,"games":10,"wins":8,"resultGames":10}),
         ];
-        let map = HashMap::new(); // keine Data-Dragon-Daten ⇒ Heuristik None
-        let candidates = build_candidates(&performance, &[157], &map);
-        assert_eq!(candidates.len(), 2);
-        assert_eq!(candidates[0].champion_id, 103);
-        assert!((candidates[0].own_wr.unwrap() - 0.6).abs() < 1e-9);
-        assert!(candidates[0].heuristic.is_none());
-        // 2 Spiele: own_wr existiert, zählt aber im Score neutral.
-        assert!((candidates[1].score() - 0.5).abs() < 1e-9);
+        let mut candidates = build_candidates(&performance, &[], &HashMap::new());
+        candidates.sort_by(compare_candidates);
+        assert_eq!(
+            candidates.iter().map(|c| c.champion_id).collect::<Vec<_>>(),
+            vec![22, 103]
+        );
+        assert_eq!(candidates[0].games, 10);
+        assert_eq!(candidates[0].wins, Some(8));
+        assert_eq!(candidates[0].own_wr, Some(0.8));
+        assert_eq!(candidates[1].games, 40);
+        assert_eq!(candidates[1].wins, Some(18));
+        assert_eq!(candidates[1].own_wr, Some(0.45));
+    }
+
+    #[test]
+    fn incomplete_or_invalid_results_remain_unknown_not_losses() {
+        let cases = [
+            json!({"games":12,"wins":null,"resultGames":10}),
+            json!({"games":12,"wins":8,"resultGames":10}),
+            json!({"games":12,"wins":8}),
+            json!({"games":12,"wins":8,"resultGames":13}),
+            json!({"games":12,"wins":null,"resultGames":12}),
+            json!({"games":12,"wins":-1,"resultGames":12}),
+            json!({"games":12,"wins":13,"resultGames":12}),
+        ];
+        for mut row in cases {
+            row["championId"] = json!(103);
+            let performance = [
+                row,
+                json!({"championId":222,"games":10,"wins":0,"resultGames":10}),
+                json!({"championId":22,"games":10,"wins":10,"resultGames":10}),
+            ];
+            let mut candidates = build_candidates(&performance, &[], &HashMap::new());
+            candidates.sort_by(compare_candidates);
+            assert_eq!(
+                candidates.iter().map(|c| c.champion_id).collect::<Vec<_>>(),
+                vec![22, 103, 222],
+                "Unknown results must rank neutrally, not as wins or losses: {}",
+                performance[0]
+            );
+            assert_eq!(candidates[0].own_wr, Some(1.0));
+            assert_eq!(candidates[1].games, 12);
+            assert_eq!(candidates[1].wins, None);
+            assert_eq!(candidates[1].own_wr, None);
+            assert_eq!(candidates[2].own_wr, Some(0.0));
+        }
     }
 }

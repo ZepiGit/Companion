@@ -1,0 +1,32 @@
+{
+  "meta": {
+    "version": "16.15",
+    "cached_at": "2026-09-24 03:51:30"
+  },
+  "data": {
+    "summary": {
+      "id": 131,
+      "is_rotation": false,
+      "is_rip": false,
+      "average_stats": null,
+      "positions": null,
+      "roles": []
+    },
+    "summoner_spells": [],
+    "core_items": [],
+    "boots": [],
+    "starter_items": [],
+    "last_items": [],
+    "rune_pages": [],
+    "skill_masteries": [],
+    "skills": [],
+    "trends": {
+      "total_rank": 245,
+      "total_position_rank": 60,
+      "win": [],
+      "pick": [],
+      "ban": []
+    },
+    "game_lengths": []
+  }
+}

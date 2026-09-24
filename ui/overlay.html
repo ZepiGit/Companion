@@ -39,7 +39,7 @@
        verankerte Default-Position, siehe PANEL_ANCHOR in overlay.js). */
     body { position: relative; width: 100vw; height: 100vh; }
     html[data-preview] body { background: #070a10; }
-    #panel, #skills, #itemdiff, #timers, #mayhem { position: absolute; }
+    #panel, #skills, #itemdiff, #timers { position: absolute; }
     #panel {
       min-width: calc(var(--s-6) * 10);
       white-space: normal;
@@ -56,7 +56,7 @@
        Terminal-Platte ist bewusst dunkler als jede Kartenfläche, damit sie
        über jedem Spielfondo AA hält (gemessen ≥ 6:1).
        ═══════════════════════════════════════════════════════════════════════ */
-    #panel, #timers, #mayhem, .opanel {
+    #panel, #timers, .opanel {
       display: inline-block;
       border-radius: 0;
       background: var(--ov-plate, rgba(2, 3, 5, 0.82));
@@ -74,7 +74,7 @@
        hold-Gating hinweg (höhere Spezifität als [hidden]/[data-holdhidden]
        plus !important). */
     body.moving #panel, body.moving #skills, body.moving #itemdiff,
-    body.moving #timers, body.moving #mayhem {
+    body.moving #timers {
       display: inline-block !important;
       outline: 2px dashed color-mix(in srgb, var(--accent) 80%, transparent);
       cursor: move;
@@ -90,8 +90,8 @@
       white-space: nowrap;
     }
 
-    /* ── Panel-Titel (Item-Gold / Skill-Order / Mayhem) ──────────────────── */
-    .op-title, .mh-title {
+    /* ── Panel-Titel (Item-Gold / Skill-Order) ──────────────────── */
+    .op-title {
       font-size: 10px;
       font-weight: 500;
       letter-spacing: 0.08em;
@@ -207,31 +207,6 @@
       padding-top: 4px;
     }
 
-    /* ── Arena-/Mayhem-Augments (#mayhem) ───────────────────────────────── */
-    .maug {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      padding: 2px 0;
-      font-size: 11.5px;
-      font-weight: 500;
-    }
-    .maug .mh-name {
-      flex: 1;
-      max-width: 150px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      color: #e6e6e6;
-    }
-    /* Ruhiger Leer-Hinweis, wenn die Augment-Suche nichts findet. */
-    .mh-empty {
-      font-size: 10px;
-      color: #8c8c8c;
-      padding: 2px 0;
-      white-space: normal;
-      max-width: 180px;
-    }
-
     /* ── Zeitachse (#timers) ───────────────────────────────────────────────
        Ruhezustand ist ein 1-px-Strich mit Marken: unten "jetzt", nach oben die
        Zukunft. Eine Marke klappt nur bei einem Ereignis zu einer Zeile auf
@@ -287,29 +262,23 @@
        overlay.js setzt left/top je Karte aus den gemessenen Kartenrahmen;
        das Badge sitzt zentriert direkt über der Oberkante der Karte. */
     #augment-badges { position: absolute; inset: 0; pointer-events: none; }
+    #augment-badges * { pointer-events: none; }
     .aug-badge {
       position: absolute;
       transform: translate(-50%, calc(-100% - 8px));
       display: flex;
-      flex-direction: column;
       align-items: center;
-      gap: 4px;
-      padding: 6px 10px;
+      gap: 6px;
+      padding: 4px 7px;
       background: rgba(2, 3, 5, 0.9);
       border: 1px solid #2A2A2A;
       font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
       color: #e6e6e6;
       white-space: nowrap;
     }
-    .aug-badge-scope {
-      font-size: 10px;
-      font-weight: 500;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #8c8c8c;
-    }
     .aug-badge-tier { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
-    .aug-badge .tier-badge { min-width: 22px; height: 20px; font-size: 12px; }
+    .aug-badge .tier-badge { min-width: 22px; height: 20px; font-size: 12px; background: transparent; color: #fff; border: 1px solid #8c8c8c; border-radius: 0; box-shadow: none; }
+    .aug-badge .tier-badge.t-S { border-color: #ff4444; }
     .aug-badge.unrated .aug-badge-tier { color: #8c8c8c; }
   </style>
 </head>
@@ -318,7 +287,6 @@
   <div id="skills" class="opanel" hidden></div>
   <div id="itemdiff" class="opanel" hidden></div>
   <div id="timers" hidden></div>
-  <div id="mayhem" hidden></div>
   <div id="augment-badges" hidden aria-hidden="true"></div>
   <script src="storage.js" data-entry="overlay"></script>
 </body>

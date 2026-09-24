@@ -13,6 +13,13 @@ function providerDiagnosticText(value) {
   return text.replace(/\b(?:op\.?gg|u\.gg|blitz(?:\.gg)?|mobalytics(?:\.gg)?|lolalytics(?:\.com)?|deeplol(?:\.gg)?|probuildstats(?:\.com)?|parse\.bot)\b/gi, label);
 }
 
+// Originalfehler bleiben unverändert verfügbar, aber nicht als gemischtsprachige Hauptmeldung.
+function providerDiagnostic(error) {
+  const details = el("details", "data-provenance");
+  details.append(el("summary", "", I18N.t("state.diagnostics")), el("pre", "provider-diagnostic", String(error)));
+  return details;
+}
+
 window.log = function log(line) {
   const logEl = document.getElementById("log");
   if (logEl) {

@@ -106,10 +106,25 @@ pub struct LoadingState {
     pub players: Vec<Value>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct QueueModeState {
     pub generation: u64,
+    /// Rohwert aus der Gameflow-API; kein Modus aus Browse-Einstellungen.
     pub mode: String,
+    pub queue_id: Option<i64>,
+    pub map_id: Option<i64>,
+    pub game_id: Option<i64>,
+    pub game_patch: Option<String>,
+    /// Nur ein direkt geliefertes Variantenfeld; niemals aus queue_id abgeleitet.
+    pub mode_variant: Option<String>,
+    /// Tatsächlich zugewiesener eigener Champion, nie Hover/Pick-Intent.
+    pub local_champion_id: Option<i64>,
+    /// Eigener PUUID-Treffer in einer frischen laufenden Gameflow-Sitzung.
+    pub own_roster_proven: bool,
+    /// Beobachteter Übergang dieser Draft-Generation in die Partie.
+    pub draft_transition: bool,
+    /// Gameflow-Phase derselben Queue-Generation (nicht Browse-/UI-Zustand).
+    pub phase: String,
 }
 
 /// Laufzeitzustand der App. Wird in `main` per `.manage()` registriert und ist
@@ -132,9 +147,9 @@ pub struct AppState {
     /// „Spiel läuft", damit die Keep-on-top-Schleife nicht zu früh ausblendet.
     pub game_started: AtomicBool,
 
-    /// Aktueller Warteschlangen-Modus (CLASSIC/ARAM/CHERRY). Champ-Select-
-    /// Events brauchen ihn für die Arena-Erkennung. `generation` bindet eine
-    /// asynchrone Antwort an genau die Sitzung, die sie angefordert hat.
+    /// Autoritativer Queue-/Partiekontext aus der LCU, niemals Browse-Zustand.
+    /// Champ-Select und Live teilen die belegten Felder; `generation` bindet
+    /// asynchrone Antworten an genau die Sitzung, die sie angefordert hat.
     pub queue_mode: Mutex<QueueModeState>,
     pub queue_generation: AtomicU64,
     /// Ladebildschirm-Overlay aktiviert. Einzige Laufzeitquelle für diesen

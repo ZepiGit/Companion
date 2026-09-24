@@ -46,6 +46,28 @@ test("profile overview v2 classifies every touchpoint with exact counts", async 
   await expect(page.locator(".most-played-row")).toHaveCount(1);
 });
 
+test("profile client windows include up to 100 games and report smaller samples honestly", async ({ page }) => {
+  await openProfile(page);
+  for (const available of [101, 37]) {
+    const count = Math.min(100, available);
+    await page.evaluate((available) => {
+      const base = displayedProfileData.matches[0];
+      const matches = Array.from({ length: available }, (_, i) => ({
+        ...base, gameId: 8_000_000 + i, queueId: 420, gameMode: "CLASSIC",
+        championId: i === 100 ? 103 : 21,
+      }));
+      renderProfile({ ...displayedProfileData, matches });
+    }, available);
+    await expect(page.locator(".teammate-row").first()).toBeVisible();
+    await expect(page.locator(".most-played-row")).toHaveCount(1);
+    await expect(page.locator(".most-played-kda")).toContainText(new RegExp(`\\b${count}\\b`));
+    await expect(page.locator(".most-played-card .profile-side-meta")).toContainText(new RegExp(`\\b${count}\\b`));
+
+    await page.evaluate(() => renderProfile(displayedProfileData, true));
+    await expect(page.locator("#profile-body .match-row")).toHaveCount(count);
+  }
+});
+
 test("profile skin background uses the Data-Dragon slug, not the localized name", async ({ page }) => {
   await openProfile(page);
   const url = await page.evaluate(() => {
@@ -165,32 +187,37 @@ test("champion pool rows expand to detail panels with mastery, stats, matches, a
   const years = await page.locator(".season-badge .season-year").allTextContents();
   expect(years).toEqual(["2025", "2024"]);
 
-  // Champion-Pool-Untertab: 5 klickbare Zeilen der Fixture.
+  // Vier Champions: Sivirs Solo- und Flex-Partien ergeben eine gemeinsame Zeile.
   await page.locator(".profile-subtab").nth(1).click();
   await expect(page.locator(".champ-pool")).toBeVisible();
   await expectCounts(page, profileInteractionManifest.pool);
+  expect(await page.locator(".champ-pool-row").evaluateAll((rows) => rows.map((row) => row.id)))
+    .toEqual(["champ-pool-row-15", "champ-pool-row-222", "champ-pool-row-40", "champ-pool-row-51"]);
 
-  // Erste Zeile (Jinx, 14 Spiele) aufklappen: Panel sichtbar, Zeile offen.
-  const row = page.locator(".champ-pool-row").first();
+  // Jinx (drei Spiele) aufklappen: Panel sichtbar, Zeile offen.
+  const row = page.locator("#champ-pool-row-222");
   await row.click();
   await expect(row).toHaveAttribute("aria-expanded", "true");
-  const detail = page.locator(".champ-pool-detail").first();
+  const detail = page.locator("#champ-pool-detail-222");
   await expect(detail).toBeVisible();
-  // Mastery-Badge (M7 aus ownProfile), WR-Balken mit 9W-5L-Bilanz, Kennzahlen
+  // Mastery-Badge (M7 aus ownProfile), WR-Balken für drei echte Solo-Siege, Kennzahlen
   // inkl. Gold/min und Build-Sprungbutton.
   await expect(detail.locator(".cp-mastery")).toHaveText("M7");
-  await expect(detail.locator(".cp-wr-value")).toHaveText("64%");
-  await expect(detail.locator(".cp-wr-record")).toHaveText("9W 5L");
+  await expect(detail.locator(".cp-wr-value")).toHaveText("100%");
+  await expect(detail.locator(".cp-wr-record")).toHaveText("3W 0L");
   await expect(detail.locator(".cp-stat").first()).toContainText("KDA");
   await expect(detail.locator(".cp-builds-btn")).toHaveCount(1);
   // Letzte Partien auf Jinx: 3 der 8 Fixture-Matches laufen auf Champion 222.
   await expect(detail.locator(".cp-match")).toHaveCount(3);
 
-  // Zweite Zeile klappen: Panels sind je Zeile unabhängig, beide offen.
-  const row2 = page.locator(".champ-pool-row").nth(1);
+  // Sivirs gemischte Queues: ein Solo-Verlust plus Flex-Sieg und -Verlust.
+  const row2 = page.locator("#champ-pool-row-15");
   await row2.click();
   await expect(row2).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator(".champ-pool-detail")).toHaveCount(2);
+  const sivirDetail = page.locator("#champ-pool-detail-15");
+  await expect(sivirDetail.locator(".cp-wr-record")).toHaveText("1W 2L");
+  await expect(sivirDetail.locator(".cp-match")).toHaveCount(3);
 
   // Build-Sprungbutton wechselt auf den Champions-Tab und wählt Jinx aus.
   await detail.locator(".cp-builds-btn").click();

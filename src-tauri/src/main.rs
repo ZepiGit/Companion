@@ -8,6 +8,7 @@ mod augment_provider;
 mod data_dragon;
 mod draft_intel;
 mod game_config;
+mod game_context;
 mod game_watcher;
 mod hold_keys;
 mod lcu_client;

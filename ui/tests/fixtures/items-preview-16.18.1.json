@@ -1,0 +1,4296 @@
+{
+  "capturedAt": "2026-09-23",
+  "sources": [
+    "https://ddragon.leagueoflegends.com/cdn/16.18.1/data/en_US/item.json",
+    "https://raw.communitydragon.org/16.18/plugins/rcp-be-lol-game-data/global/default/v1/items.json",
+    "https://raw.communitydragon.org/16.18/game/items.cdtb.bin.json"
+  ],
+  "dataDragon": {
+    "version": "16.18.1",
+    "data": {
+      "1001": {
+        "name": "Boots",
+        "gold": {
+          "base": 300,
+          "purchasable": true,
+          "total": 300,
+          "sell": 210
+        },
+        "image": {
+          "full": "1001.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 0,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "3005",
+          "3047",
+          "3008",
+          "3006",
+          "3009",
+          "3010",
+          "3020",
+          "3111",
+          "3117",
+          "3158"
+        ],
+        "tags": [
+          "Boots"
+        ]
+      },
+      "1006": {
+        "name": "Rejuvenation Bead",
+        "gold": {
+          "base": 300,
+          "purchasable": true,
+          "total": 300,
+          "sell": 120
+        },
+        "image": {
+          "full": "1006.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 96,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "3109",
+          "3211",
+          "323109",
+          "3801"
+        ],
+        "tags": [
+          "HealthRegen"
+        ]
+      },
+      "1018": {
+        "name": "Cloak of Agility",
+        "gold": {
+          "base": 600,
+          "purchasable": true,
+          "total": 600,
+          "sell": 420
+        },
+        "image": {
+          "full": "1018.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 192,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "123430",
+          "667666",
+          "3031",
+          "3086",
+          "6670",
+          "3033",
+          "3039",
+          "3508",
+          "3095",
+          "6676"
+        ],
+        "tags": [
+          "CriticalStrike"
+        ]
+      },
+      "1026": {
+        "name": "Blasting Wand",
+        "gold": {
+          "base": 850,
+          "purchasable": true,
+          "total": 850,
+          "sell": 595
+        },
+        "image": {
+          "full": "1026.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 240,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "2522",
+          "3100",
+          "326621",
+          "4637",
+          "3135",
+          "3165",
+          "3115",
+          "324005",
+          "2510",
+          "3116",
+          "3118",
+          "326657",
+          "6621",
+          "6657"
+        ],
+        "tags": [
+          "SpellDamage"
+        ]
+      },
+      "1027": {
+        "name": "Sapphire Crystal",
+        "gold": {
+          "base": 300,
+          "purchasable": true,
+          "total": 300,
+          "sell": 210
+        },
+        "image": {
+          "full": "1027.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 288,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "3024",
+          "3802",
+          "3803"
+        ],
+        "tags": [
+          "Mana"
+        ]
+      },
+      "1028": {
+        "name": "Ruby Crystal",
+        "gold": {
+          "base": 400,
+          "purchasable": true,
+          "total": 400,
+          "sell": 280
+        },
+        "image": {
+          "full": "1028.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 336,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "3742",
+          "1011",
+          "3068",
+          "2021",
+          "323222",
+          "323075",
+          "326617",
+          "323107",
+          "3012",
+          "3147",
+          "3067",
+          "3211",
+          "2502",
+          "322526",
+          "2526",
+          "3023",
+          "3044",
+          "3053",
+          "3066",
+          "3075",
+          "3152",
+          "3161",
+          "3801",
+          "3803",
+          "4401",
+          "4635",
+          "6035",
+          "6660",
+          "6662"
+        ],
+        "tags": [
+          "Health"
+        ]
+      },
+      "1029": {
+        "name": "Cloth Armor",
+        "gold": {
+          "base": 300,
+          "purchasable": true,
+          "total": 300,
+          "sell": 210
+        },
+        "image": {
+          "full": "1029.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 384,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "2421",
+          "2420",
+          "1031",
+          "323050",
+          "323190",
+          "2019",
+          "3193",
+          "3047",
+          "3024",
+          "3050",
+          "2524",
+          "3023",
+          "3076",
+          "3082",
+          "3105",
+          "3190"
+        ],
+        "tags": [
+          "Armor"
+        ]
+      },
+      "1033": {
+        "name": "Null-Magic Mantle",
+        "gold": {
+          "base": 400,
+          "purchasable": true,
+          "total": 400,
+          "sell": 280
+        },
+        "image": {
+          "full": "1033.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 0,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "1057",
+          "3140",
+          "323050",
+          "323190",
+          "3193",
+          "3050",
+          "3001",
+          "3211",
+          "2524",
+          "3155",
+          "3105",
+          "3111",
+          "3190",
+          "4632"
+        ],
+        "tags": [
+          "SpellBlock"
+        ]
+      },
+      "1036": {
+        "name": "Long Sword",
+        "gold": {
+          "base": 350,
+          "purchasable": true,
+          "total": 350,
+          "sell": 245
+        },
+        "image": {
+          "full": "1036.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 96,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "1053",
+          "4003",
+          "6701",
+          "2015",
+          "2019",
+          "2021",
+          "3077",
+          "6670",
+          "3133",
+          "2517",
+          "323004",
+          "3142",
+          "3004",
+          "2523",
+          "3032",
+          "3035",
+          "3044",
+          "3051",
+          "3155",
+          "6690",
+          "3123",
+          "3134",
+          "6699",
+          "6671",
+          "6692"
+        ],
+        "tags": [
+          "Damage",
+          "Lane"
+        ]
+      },
+      "1037": {
+        "name": "Pickaxe",
+        "gold": {
+          "base": 875,
+          "purchasable": true,
+          "total": 875,
+          "sell": 613
+        },
+        "image": {
+          "full": "1037.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 144,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "667666",
+          "3071",
+          "6333",
+          "3031",
+          "3153",
+          "6701",
+          "2020",
+          "2517",
+          "3087",
+          "6695",
+          "2523",
+          "3053",
+          "3072",
+          "3124",
+          "3181",
+          "3139",
+          "3161",
+          "6029",
+          "6035",
+          "6673",
+          "6676",
+          "6692"
+        ],
+        "tags": [
+          "Damage"
+        ]
+      },
+      "1038": {
+        "name": "B. F. Sword",
+        "gold": {
+          "base": 1300,
+          "purchasable": true,
+          "total": 1300,
+          "sell": 910
+        },
+        "image": {
+          "full": "1038.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 192,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "3031",
+          "3026",
+          "3032",
+          "3072",
+          "3095",
+          "4403",
+          "6671"
+        ],
+        "tags": [
+          "Damage"
+        ]
+      },
+      "1042": {
+        "name": "Dagger",
+        "gold": {
+          "base": 250,
+          "purchasable": true,
+          "total": 250,
+          "sell": 175
+        },
+        "image": {
+          "full": "1042.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 336,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "1043",
+          "3086",
+          "2510",
+          "3006",
+          "3046",
+          "3051",
+          "3073",
+          "3131",
+          "3144",
+          "6631",
+          "6675",
+          "6677"
+        ],
+        "tags": [
+          "AttackSpeed"
+        ]
+      },
+      "1052": {
+        "name": "Amplifying Tome",
+        "gold": {
+          "base": 400,
+          "purchasable": true,
+          "total": 400,
+          "sell": 280
+        },
+        "image": {
+          "full": "1052.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 432,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "3113",
+          "2421",
+          "2420",
+          "3145",
+          "124011",
+          "4637",
+          "3916",
+          "6656",
+          "3147",
+          "3146",
+          "3802",
+          "4005",
+          "2508",
+          "326616",
+          "3108",
+          "3116",
+          "3124",
+          "4630",
+          "323504",
+          "4628",
+          "4632",
+          "4635",
+          "4642",
+          "4644"
+        ],
+        "tags": [
+          "SpellDamage"
+        ]
+      },
+      "1053": {
+        "name": "Vampiric Scepter",
+        "gold": {
+          "base": 550,
+          "purchasable": true,
+          "total": 900,
+          "sell": 630
+        },
+        "image": {
+          "full": "1053.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 0,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1036"
+        ],
+        "into": [
+          "3153",
+          "3146",
+          "3072",
+          "3074",
+          "3139",
+          "4403"
+        ],
+        "tags": [
+          "Damage",
+          "LifeSteal"
+        ]
+      },
+      "1055": {
+        "name": "Doran's Blade",
+        "gold": {
+          "base": 450,
+          "purchasable": true,
+          "total": 450,
+          "sell": 180
+        },
+        "image": {
+          "full": "1055.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 96,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "tags": [
+          "Health",
+          "Damage",
+          "LifeSteal",
+          "SpellVamp",
+          "Lane"
+        ]
+      },
+      "1058": {
+        "name": "Needlessly Large Rod",
+        "gold": {
+          "base": 1200,
+          "purchasable": true,
+          "total": 1200,
+          "sell": 840
+        },
+        "image": {
+          "full": "1058.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 240,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "3157",
+          "4645",
+          "3089",
+          "3102",
+          "3128",
+          "4403"
+        ],
+        "tags": [
+          "SpellDamage"
+        ]
+      },
+      "1221": {
+        "name": "Top Lane Quest Reward",
+        "gold": {
+          "base": 0,
+          "purchasable": false,
+          "total": 0,
+          "sell": 0
+        },
+        "image": {
+          "full": "1221.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 288,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": false,
+          "453": false
+        },
+        "inStore": false,
+        "tags": [
+          "Lane"
+        ]
+      },
+      "2019": {
+        "name": "Steel Sigil",
+        "gold": {
+          "base": 150,
+          "purchasable": true,
+          "total": 1100,
+          "sell": 770
+        },
+        "image": {
+          "full": "2019.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 48,
+          "y": 432,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1029",
+          "1036",
+          "1029"
+        ],
+        "into": [
+          "6333",
+          "6700",
+          "3026"
+        ],
+        "tags": [
+          "Armor",
+          "Damage"
+        ]
+      },
+      "2021": {
+        "name": "Tunneler",
+        "gold": {
+          "base": 400,
+          "purchasable": true,
+          "total": 1150,
+          "sell": 805
+        },
+        "image": {
+          "full": "2021.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 144,
+          "y": 432,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1036",
+          "1028"
+        ],
+        "into": [
+          "2501",
+          "3053",
+          "3073",
+          "3814",
+          "3181",
+          "3161",
+          "3748",
+          "6610"
+        ],
+        "tags": [
+          "Health",
+          "Damage"
+        ]
+      },
+      "2022": {
+        "name": "Glowing Mote",
+        "gold": {
+          "base": 250,
+          "purchasable": true,
+          "total": 250,
+          "sell": 175
+        },
+        "image": {
+          "full": "2022.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 192,
+          "y": 432,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "2020",
+          "3024",
+          "3133",
+          "3802",
+          "3067",
+          "3057",
+          "3108",
+          "3158",
+          "4642",
+          "6660"
+        ],
+        "tags": [
+          "CooldownReduction"
+        ]
+      },
+      "2508": {
+        "name": "Fated Ashes",
+        "gold": {
+          "base": 500,
+          "purchasable": true,
+          "total": 900,
+          "sell": 630
+        },
+        "image": {
+          "full": "2508.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 192,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1052"
+        ],
+        "into": [
+          "2503",
+          "6653"
+        ],
+        "tags": [
+          "SpellDamage"
+        ]
+      },
+      "3003": {
+        "name": "Archangel's Staff",
+        "gold": {
+          "base": 450,
+          "purchasable": true,
+          "total": 2900,
+          "sell": 2030
+        },
+        "image": {
+          "full": "3003.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 336,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "3070",
+          "3802",
+          "3108"
+        ],
+        "tags": [
+          "SpellDamage",
+          "Mana",
+          "AbilityHaste"
+        ]
+      },
+      "3006": {
+        "name": "Berserker's Greaves",
+        "gold": {
+          "base": 300,
+          "purchasable": true,
+          "total": 1100,
+          "sell": 770
+        },
+        "image": {
+          "full": "3006.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 0,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1001",
+          "1042",
+          "1042"
+        ],
+        "into": [
+          "3172"
+        ],
+        "tags": [
+          "AttackSpeed",
+          "Boots"
+        ]
+      },
+      "3020": {
+        "name": "Sorcerer's Shoes",
+        "gold": {
+          "base": 800,
+          "purchasable": true,
+          "total": 1100,
+          "sell": 770
+        },
+        "image": {
+          "full": "3020.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 336,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1001"
+        ],
+        "into": [
+          "3175"
+        ],
+        "tags": [
+          "Boots",
+          "MagicPenetration"
+        ]
+      },
+      "3031": {
+        "name": "Infinity Edge",
+        "gold": {
+          "base": 725,
+          "purchasable": true,
+          "total": 3500,
+          "sell": 2450
+        },
+        "image": {
+          "full": "3031.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 48,
+          "y": 144,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1038",
+          "1037",
+          "1018"
+        ],
+        "tags": [
+          "CriticalStrike",
+          "Damage"
+        ]
+      },
+      "3032": {
+        "name": "Yun Tal Wildarrows",
+        "gold": {
+          "base": 750,
+          "purchasable": true,
+          "total": 3000,
+          "sell": 2100
+        },
+        "image": {
+          "full": "3032.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 96,
+          "y": 144,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1038",
+          "3144",
+          "1036"
+        ],
+        "tags": [
+          "Damage",
+          "CriticalStrike",
+          "AttackSpeed"
+        ]
+      },
+      "3040": {
+        "name": "Seraph's Embrace",
+        "gold": {
+          "base": 2900,
+          "purchasable": false,
+          "total": 2900,
+          "sell": 2030
+        },
+        "image": {
+          "full": "3040.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 336,
+          "y": 144,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "inStore": false,
+        "tags": [
+          "SpellDamage",
+          "Mana",
+          "AbilityHaste"
+        ]
+      },
+      "3044": {
+        "name": "Phage",
+        "gold": {
+          "base": 350,
+          "purchasable": true,
+          "total": 1100,
+          "sell": 770
+        },
+        "image": {
+          "full": "3044.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 0,
+          "y": 192,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1028",
+          "1036"
+        ],
+        "into": [
+          "3071",
+          "3078",
+          "3073",
+          "6630",
+          "6631"
+        ],
+        "tags": [
+          "Health",
+          "Damage",
+          "NonbootsMovement"
+        ]
+      },
+      "3065": {
+        "name": "Spirit Visage",
+        "gold": {
+          "base": 650,
+          "purchasable": true,
+          "total": 2700,
+          "sell": 1890
+        },
+        "image": {
+          "full": "3065.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 336,
+          "y": 192,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "3211",
+          "3067"
+        ],
+        "tags": [
+          "Health",
+          "SpellBlock",
+          "HealthRegen",
+          "CooldownReduction",
+          "AbilityHaste"
+        ]
+      },
+      "3067": {
+        "name": "Kindlegem",
+        "gold": {
+          "base": 150,
+          "purchasable": true,
+          "total": 800,
+          "sell": 560
+        },
+        "image": {
+          "full": "3067.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 432,
+          "y": 192,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1028",
+          "2022"
+        ],
+        "into": [
+          "3071",
+          "8020",
+          "323050",
+          "328020",
+          "124011",
+          "323190",
+          "323222",
+          "3165",
+          "6620",
+          "3050",
+          "3109",
+          "6656",
+          "326617",
+          "323107",
+          "2502",
+          "2510",
+          "2524",
+          "2525",
+          "6617",
+          "3065",
+          "3152",
+          "3119",
+          "326620",
+          "3190",
+          "3222",
+          "323109",
+          "323119",
+          "4403",
+          "4629",
+          "4644",
+          "6630",
+          "6632",
+          "8001"
+        ],
+        "tags": [
+          "Health",
+          "CooldownReduction",
+          "AbilityHaste"
+        ]
+      },
+      "3070": {
+        "name": "Tear of the Goddess",
+        "gold": {
+          "base": 400,
+          "purchasable": true,
+          "total": 400,
+          "sell": 280
+        },
+        "image": {
+          "full": "3070.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 48,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "3003",
+          "3004",
+          "2526",
+          "3119"
+        ],
+        "tags": [
+          "Mana",
+          "ManaRegen"
+        ]
+      },
+      "3073": {
+        "name": "Experimental Hexplate",
+        "gold": {
+          "base": 500,
+          "purchasable": true,
+          "total": 3000,
+          "sell": 2100
+        },
+        "image": {
+          "full": "3073.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 192,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "2021",
+          "1042",
+          "3044"
+        ],
+        "tags": [
+          "Health",
+          "Damage",
+          "AttackSpeed",
+          "CooldownReduction",
+          "NonbootsMovement",
+          "AbilityHaste"
+        ]
+      },
+      "3074": {
+        "name": "Ravenous Hydra",
+        "gold": {
+          "base": 150,
+          "purchasable": true,
+          "total": 3300,
+          "sell": 2310
+        },
+        "image": {
+          "full": "3074.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 240,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "3077",
+          "1053",
+          "3133"
+        ],
+        "tags": [
+          "Damage",
+          "LifeSteal",
+          "CooldownReduction",
+          "OnHit",
+          "AbilityHaste"
+        ]
+      },
+      "3077": {
+        "name": "Tiamat",
+        "gold": {
+          "base": 500,
+          "purchasable": true,
+          "total": 1200,
+          "sell": 840
+        },
+        "image": {
+          "full": "3077.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 384,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1036",
+          "1036"
+        ],
+        "into": [
+          "3074",
+          "3748",
+          "6698",
+          "6631"
+        ],
+        "tags": [
+          "Damage",
+          "OnHit"
+        ]
+      },
+      "3085": {
+        "name": "Runaan's Hurricane",
+        "gold": {
+          "base": 850,
+          "purchasable": true,
+          "total": 2650,
+          "sell": 1855
+        },
+        "image": {
+          "full": "3085.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 144,
+          "y": 288,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "3086",
+          "3144"
+        ],
+        "tags": [
+          "CriticalStrike",
+          "AttackSpeed",
+          "OnHit",
+          "NonbootsMovement"
+        ]
+      },
+      "3086": {
+        "name": "Zeal",
+        "gold": {
+          "base": 350,
+          "purchasable": true,
+          "total": 1200,
+          "sell": 840
+        },
+        "image": {
+          "full": "3086.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 192,
+          "y": 288,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1018",
+          "1042"
+        ],
+        "into": [
+          "2512",
+          "3094",
+          "3046",
+          "3085",
+          "4403",
+          "6671",
+          "6675"
+        ],
+        "tags": [
+          "CriticalStrike",
+          "AttackSpeed",
+          "NonbootsMovement"
+        ]
+      },
+      "3089": {
+        "name": "Rabadon's Deathcap",
+        "gold": {
+          "base": 1100,
+          "purchasable": true,
+          "total": 3500,
+          "sell": 2450
+        },
+        "image": {
+          "full": "3089.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 288,
+          "y": 288,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1058",
+          "1058"
+        ],
+        "tags": [
+          "SpellDamage"
+        ]
+      },
+      "3108": {
+        "name": "Fiendish Codex",
+        "gold": {
+          "base": 200,
+          "purchasable": true,
+          "total": 850,
+          "sell": 595
+        },
+        "image": {
+          "full": "3108.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 192,
+          "y": 336,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1052",
+          "2022"
+        ],
+        "into": [
+          "123430",
+          "4636",
+          "323003",
+          "3115",
+          "3003",
+          "326616",
+          "3107",
+          "3128",
+          "3137",
+          "8010",
+          "6616",
+          "4628",
+          "4629",
+          "4633"
+        ],
+        "tags": [
+          "SpellDamage",
+          "CooldownReduction",
+          "AbilityHaste"
+        ]
+      },
+      "3133": {
+        "name": "Caulfield's Warhammer",
+        "gold": {
+          "base": 100,
+          "purchasable": true,
+          "total": 1050,
+          "sell": 735
+        },
+        "image": {
+          "full": "3133.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 48,
+          "y": 432,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1036",
+          "2022",
+          "1036"
+        ],
+        "into": [
+          "6333",
+          "126697",
+          "6697",
+          "4402",
+          "3156",
+          "2517",
+          "323004",
+          "6693",
+          "3004",
+          "3508",
+          "3074",
+          "3179",
+          "6691",
+          "6609",
+          "6610",
+          "6632",
+          "6692",
+          "6694",
+          "6696"
+        ],
+        "tags": [
+          "Damage",
+          "CooldownReduction",
+          "AbilityHaste"
+        ]
+      },
+      "3144": {
+        "name": "Scout's Slingshot",
+        "gold": {
+          "base": 100,
+          "purchasable": true,
+          "total": 600,
+          "sell": 420
+        },
+        "image": {
+          "full": "3144.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 432,
+          "y": 432,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1042",
+          "1042"
+        ],
+        "into": [
+          "2512",
+          "3094",
+          "3087",
+          "3032",
+          "3085",
+          "3095"
+        ],
+        "tags": [
+          "AttackSpeed"
+        ]
+      },
+      "3147": {
+        "name": "Haunting Guise",
+        "gold": {
+          "base": 500,
+          "purchasable": true,
+          "total": 1300,
+          "sell": 910
+        },
+        "image": {
+          "full": "3147.png",
+          "sprite": "item4.png",
+          "group": "item",
+          "x": 96,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1052",
+          "1028"
+        ],
+        "into": [
+          "8010",
+          "4633",
+          "6653"
+        ],
+        "tags": [
+          "Health",
+          "SpellDamage"
+        ]
+      },
+      "3211": {
+        "name": "Spectre's Cowl",
+        "gold": {
+          "base": 150,
+          "purchasable": true,
+          "total": 1250,
+          "sell": 875
+        },
+        "image": {
+          "full": "3211.png",
+          "sprite": "item4.png",
+          "group": "item",
+          "x": 240,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1028",
+          "1033",
+          "1006"
+        ],
+        "into": [
+          "2504",
+          "3065",
+          "6664"
+        ],
+        "tags": [
+          "Health",
+          "HealthRegen",
+          "SpellBlock"
+        ]
+      },
+      "3802": {
+        "name": "Lost Chapter",
+        "gold": {
+          "base": 250,
+          "purchasable": true,
+          "total": 1200,
+          "sell": 840
+        },
+        "image": {
+          "full": "3802.png",
+          "sprite": "item4.png",
+          "group": "item",
+          "x": 96,
+          "y": 336,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1052",
+          "1027",
+          "2022"
+        ],
+        "into": [
+          "2522",
+          "323003",
+          "6656",
+          "3003",
+          "6655",
+          "2503",
+          "3118",
+          "4644"
+        ],
+        "tags": [
+          "SpellDamage",
+          "Mana",
+          "ManaRegen",
+          "CooldownReduction",
+          "AbilityHaste"
+        ]
+      },
+      "6333": {
+        "name": "Death's Dance",
+        "gold": {
+          "base": 275,
+          "purchasable": true,
+          "total": 3300,
+          "sell": 2310
+        },
+        "image": {
+          "full": "6333.png",
+          "sprite": "item5.png",
+          "group": "item",
+          "x": 336,
+          "y": 384,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "2019",
+          "1037",
+          "3133"
+        ],
+        "tags": [
+          "Armor",
+          "Damage",
+          "AbilityHaste"
+        ]
+      },
+      "6610": {
+        "name": "Sundered Sky",
+        "gold": {
+          "base": 900,
+          "purchasable": true,
+          "total": 3100,
+          "sell": 2170
+        },
+        "image": {
+          "full": "6610.png",
+          "sprite": "item5.png",
+          "group": "item",
+          "x": 432,
+          "y": 384,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "2021",
+          "3133"
+        ],
+        "tags": [
+          "Health",
+          "Damage",
+          "CooldownReduction",
+          "AbilityHaste"
+        ]
+      },
+      "6631": {
+        "name": "Stridebreaker",
+        "gold": {
+          "base": 750,
+          "purchasable": true,
+          "total": 3300,
+          "sell": 2310
+        },
+        "image": {
+          "full": "6631.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 48,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "3077",
+          "3044",
+          "1042"
+        ],
+        "tags": [
+          "Health",
+          "Damage",
+          "AttackSpeed",
+          "Slow"
+        ]
+      },
+      "6653": {
+        "name": "Liandry's Torment",
+        "gold": {
+          "base": 800,
+          "purchasable": true,
+          "total": 3000,
+          "sell": 2100
+        },
+        "image": {
+          "full": "6653.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 432,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "3147",
+          "2508"
+        ],
+        "tags": [
+          "Health",
+          "SpellDamage"
+        ]
+      },
+      "220007": {
+        "name": "Prismatic Item",
+        "gold": {
+          "base": 4000,
+          "purchasable": true,
+          "total": 4000,
+          "sell": 4000
+        },
+        "image": {
+          "full": "220007.png",
+          "sprite": "item1.png",
+          "group": "item",
+          "x": 336,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Consumable"
+        ],
+        "consumed": true
+      },
+      "223073": {
+        "name": "Experimental Hexplate",
+        "gold": {
+          "base": 2500,
+          "purchasable": true,
+          "total": 2500,
+          "sell": 1750
+        },
+        "image": {
+          "full": "223073.png",
+          "sprite": "item1.png",
+          "group": "item",
+          "x": 336,
+          "y": 384,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Health",
+          "Damage",
+          "AttackSpeed",
+          "CooldownReduction",
+          "NonbootsMovement",
+          "AbilityHaste"
+        ]
+      },
+      "223074": {
+        "name": "Ravenous Hydra",
+        "gold": {
+          "base": 2500,
+          "purchasable": true,
+          "total": 2500,
+          "sell": 1250
+        },
+        "image": {
+          "full": "223074.png",
+          "sprite": "item1.png",
+          "group": "item",
+          "x": 384,
+          "y": 384,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Damage",
+          "LifeSteal",
+          "CooldownReduction",
+          "OnHit",
+          "AbilityHaste"
+        ]
+      },
+      "223153": {
+        "name": "Blade of The Ruined King",
+        "gold": {
+          "base": 2500,
+          "purchasable": true,
+          "total": 2500,
+          "sell": 1250
+        },
+        "image": {
+          "full": "223153.png",
+          "sprite": "item2.png",
+          "group": "item",
+          "x": 432,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Damage",
+          "AttackSpeed",
+          "LifeSteal",
+          "Slow",
+          "OnHit"
+        ]
+      },
+      "226333": {
+        "name": "Death's Dance",
+        "gold": {
+          "base": 2500,
+          "purchasable": true,
+          "total": 2500,
+          "sell": 1250
+        },
+        "image": {
+          "full": "226333.png",
+          "sprite": "item2.png",
+          "group": "item",
+          "x": 96,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Armor",
+          "Damage",
+          "AbilityHaste"
+        ]
+      },
+      "444636": {
+        "name": "Night Harvester",
+        "gold": {
+          "base": 2750,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1100
+        },
+        "image": {
+          "full": "444636.png",
+          "sprite": "item5.png",
+          "group": "item",
+          "x": 0,
+          "y": 144,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Health",
+          "SpellDamage",
+          "CooldownReduction",
+          "NonbootsMovement",
+          "AbilityHaste"
+        ]
+      },
+      "447100": {
+        "name": "Mirage Blade",
+        "gold": {
+          "base": 2750,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1100
+        },
+        "image": {
+          "full": "447100.png",
+          "sprite": "item5.png",
+          "group": "item",
+          "x": 432,
+          "y": 144,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Damage",
+          "AttackSpeed",
+          "SpellDamage",
+          "NonbootsMovement",
+          "AbilityHaste"
+        ]
+      },
+      "447102": {
+        "name": "Reality Fracture",
+        "gold": {
+          "base": 2750,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1100
+        },
+        "image": {
+          "full": "447102.png",
+          "sprite": "item5.png",
+          "group": "item",
+          "x": 48,
+          "y": 192,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Health",
+          "AttackSpeed",
+          "SpellDamage"
+        ]
+      },
+      "771006": {
+        "name": "Rejuvenation Bead",
+        "gold": {
+          "base": 180,
+          "purchasable": true,
+          "total": 180,
+          "sell": 126
+        },
+        "image": {
+          "full": "771006.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 240,
+          "y": 192,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "771080",
+          "773052",
+          "773064",
+          "773077",
+          "773083",
+          "773096",
+          "773512"
+        ],
+        "tags": [
+          "HealthRegen"
+        ]
+      },
+      "771011": {
+        "name": "Giant's Belt",
+        "gold": {
+          "base": 1000,
+          "purchasable": true,
+          "total": 1000,
+          "sell": 700
+        },
+        "image": {
+          "full": "771011.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 288,
+          "y": 192,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "773116",
+          "773022",
+          "773068",
+          "773073",
+          "773083"
+        ],
+        "tags": [
+          "Health"
+        ]
+      },
+      "771028": {
+        "name": "Ruby Crystal",
+        "gold": {
+          "base": 475,
+          "purchasable": true,
+          "total": 475,
+          "sell": 333
+        },
+        "image": {
+          "full": "771028.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 0,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "773056",
+          "773010",
+          "773132",
+          "773178",
+          "773067",
+          "773102",
+          "773071",
+          "772049",
+          "773022",
+          "773044",
+          "773063",
+          "773136",
+          "773138",
+          "773211"
+        ],
+        "tags": [
+          "Health"
+        ]
+      },
+      "771033": {
+        "name": "Null-Magic Mantle",
+        "gold": {
+          "base": 400,
+          "purchasable": true,
+          "total": 400,
+          "sell": 280
+        },
+        "image": {
+          "full": "771033.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 144,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "773111",
+          "773064",
+          "773023",
+          "773028",
+          "773091",
+          "773105",
+          "773107",
+          "773155"
+        ],
+        "tags": [
+          "SpellBlock"
+        ]
+      },
+      "771036": {
+        "name": "Long Sword",
+        "gold": {
+          "base": 400,
+          "purchasable": true,
+          "total": 400,
+          "sell": 280
+        },
+        "image": {
+          "full": "771036.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 192,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "773209",
+          "773123",
+          "773134",
+          "773144",
+          "771053",
+          "773004",
+          "773035",
+          "773044",
+          "773077",
+          "773141",
+          "773155"
+        ],
+        "tags": [
+          "Damage"
+        ]
+      },
+      "771037": {
+        "name": "Pickaxe",
+        "gold": {
+          "base": 875,
+          "purchasable": true,
+          "total": 875,
+          "sell": 613
+        },
+        "image": {
+          "full": "771037.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 240,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "773124",
+          "773172",
+          "773031",
+          "773022",
+          "773035",
+          "773077",
+          "773109",
+          "773156"
+        ],
+        "tags": [
+          "Damage"
+        ]
+      },
+      "771038": {
+        "name": "B. F. Sword",
+        "gold": {
+          "base": 1550,
+          "purchasable": true,
+          "total": 1550,
+          "sell": 1085
+        },
+        "image": {
+          "full": "771038.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 288,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "773031",
+          "773072",
+          "773139"
+        ],
+        "tags": [
+          "Damage"
+        ]
+      },
+      "771042": {
+        "name": "Dagger",
+        "gold": {
+          "base": 400,
+          "purchasable": true,
+          "total": 400,
+          "sell": 280
+        },
+        "image": {
+          "full": "771042.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 384,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "773114",
+          "773153",
+          "773046",
+          "773131",
+          "773006",
+          "773085",
+          "773086",
+          "773101"
+        ],
+        "tags": [
+          "AttackSpeed"
+        ]
+      },
+      "771053": {
+        "name": "Vampiric Scepter",
+        "gold": {
+          "base": 400,
+          "purchasable": true,
+          "total": 800,
+          "sell": 560
+        },
+        "image": {
+          "full": "771053.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 96,
+          "y": 288,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "771036"
+        ],
+        "into": [
+          "773074",
+          "773144",
+          "773072",
+          "773050"
+        ],
+        "tags": [
+          "Damage",
+          "LifeSteal"
+        ]
+      },
+      "771057": {
+        "name": "Negatron Cloak",
+        "gold": {
+          "base": 720,
+          "purchasable": true,
+          "total": 720,
+          "sell": 504
+        },
+        "image": {
+          "full": "771057.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 288,
+          "y": 288,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "into": [
+          "773140",
+          "773064",
+          "773026",
+          "773001",
+          "773211",
+          "773512"
+        ],
+        "tags": [
+          "SpellBlock"
+        ]
+      },
+      "773022": {
+        "name": "Frozen Mallet",
+        "gold": {
+          "base": 950,
+          "purchasable": true,
+          "total": 3300,
+          "sell": 2310
+        },
+        "image": {
+          "full": "773022.png",
+          "sprite": "item6.png",
+          "group": "item",
+          "x": 192,
+          "y": 432,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "771028",
+          "771011",
+          "771037"
+        ],
+        "tags": [
+          "Health",
+          "Damage",
+          "OnHit",
+          "Slow"
+        ]
+      },
+      "773065": {
+        "name": "Spirit Visage",
+        "gold": {
+          "base": 500,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1925
+        },
+        "image": {
+          "full": "773065.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 336,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "773211",
+          "773067"
+        ],
+        "tags": [
+          "Health",
+          "SpellBlock",
+          "HealthRegen",
+          "CooldownReduction"
+        ]
+      },
+      "773067": {
+        "name": "Kindlegem",
+        "gold": {
+          "base": 375,
+          "purchasable": true,
+          "total": 850,
+          "sell": 595
+        },
+        "image": {
+          "full": "773067.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 384,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "771028"
+        ],
+        "into": [
+          "773050",
+          "773063",
+          "773065",
+          "773069",
+          "773207"
+        ],
+        "tags": [
+          "Health",
+          "CooldownReduction"
+        ]
+      },
+      "773072": {
+        "name": "The Bloodthirster",
+        "gold": {
+          "base": 850,
+          "purchasable": true,
+          "total": 3200,
+          "sell": 2240
+        },
+        "image": {
+          "full": "773072.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 144,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "771038",
+          "771053"
+        ],
+        "tags": [
+          "Damage",
+          "LifeSteal"
+        ]
+      },
+      "773074": {
+        "name": "Ravenous Hydra",
+        "gold": {
+          "base": 600,
+          "purchasable": true,
+          "total": 3300,
+          "sell": 2310
+        },
+        "image": {
+          "full": "773074.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 240,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "773077",
+          "771053"
+        ],
+        "tags": [
+          "HealthRegen",
+          "Damage",
+          "LifeSteal",
+          "OnHit"
+        ]
+      },
+      "773077": {
+        "name": "Tiamat",
+        "gold": {
+          "base": 265,
+          "purchasable": true,
+          "total": 1900,
+          "sell": 1330
+        },
+        "image": {
+          "full": "773077.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 336,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "771037",
+          "771036",
+          "771006",
+          "771006"
+        ],
+        "into": [
+          "773074"
+        ],
+        "tags": [
+          "HealthRegen",
+          "Damage",
+          "OnHit"
+        ]
+      },
+      "773144": {
+        "name": "Bilgewater Cutlass",
+        "gold": {
+          "base": 200,
+          "purchasable": true,
+          "total": 1400,
+          "sell": 980
+        },
+        "image": {
+          "full": "773144.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 432,
+          "y": 288,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "771053",
+          "771036"
+        ],
+        "into": [
+          "773153",
+          "773146"
+        ],
+        "tags": [
+          "Damage",
+          "LifeSteal",
+          "Slow"
+        ]
+      },
+      "773153": {
+        "name": "Blade of The Ruined King",
+        "gold": {
+          "base": 1000,
+          "purchasable": true,
+          "total": 3200,
+          "sell": 2240
+        },
+        "image": {
+          "full": "773153.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 192,
+          "y": 336,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "771042",
+          "773144",
+          "771042"
+        ],
+        "tags": [
+          "Damage",
+          "AttackSpeed",
+          "LifeSteal",
+          "OnHit"
+        ]
+      },
+      "773155": {
+        "name": "Hexdrinker",
+        "gold": {
+          "base": 550,
+          "purchasable": true,
+          "total": 1350,
+          "sell": 945
+        },
+        "image": {
+          "full": "773155.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 288,
+          "y": 336,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "771036",
+          "771033"
+        ],
+        "into": [
+          "773156"
+        ],
+        "tags": [
+          "SpellBlock",
+          "Damage"
+        ]
+      },
+      "773156": {
+        "name": "Maw of Malmortius",
+        "gold": {
+          "base": 975,
+          "purchasable": true,
+          "total": 3200,
+          "sell": 2240
+        },
+        "image": {
+          "full": "773156.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 336,
+          "y": 336,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "773155",
+          "771037"
+        ],
+        "tags": [
+          "SpellBlock",
+          "Damage"
+        ]
+      },
+      "773211": {
+        "name": "Spectre's Cowl",
+        "gold": {
+          "base": 205,
+          "purchasable": true,
+          "total": 1400,
+          "sell": 980
+        },
+        "image": {
+          "full": "773211.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 48,
+          "y": 432,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "771028",
+          "771057"
+        ],
+        "into": [
+          "773102",
+          "773065"
+        ],
+        "tags": [
+          "Health",
+          "SpellBlock",
+          "HealthRegen"
+        ]
+      }
+    }
+  },
+  "evidence": {
+    "patch": "16.18",
+    "urls": [
+      "https://raw.communitydragon.org/16.18/plugins/rcp-be-lol-game-data/global/default/v1/items.json",
+      "https://raw.communitydragon.org/16.18/game/items.cdtb.bin.json"
+    ],
+    "complete": true,
+    "plugin": [
+      {
+        "id": 1001,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1001_Class_T1_BootsofSpeed.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1006,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1006_Tank_T1_RejuvenationBead.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1018,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1018_Base_T1_CloakAgility.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1026,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1026_Mage_T1_BlastingWand.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1027,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1027_Base_T1_SaphireCrystal.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1028,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1028_Base_T1_RubyCrystal.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1029,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1029_Base_T1_ClothArmor.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1033,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1033_Base_T1_MagicMantle.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1036,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1036_Class_T1_LongSword.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1037,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1037_Class_T1_Pickaxe.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1038,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1038_Marksman_T1_BFSword.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1042,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1042_Base_T1_Dagger.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1052,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1052_Mage_T2_AmpTome.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1053,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1053_Fighter_T2_VampiricScepter.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1055,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1055_Marksman_T1_DoransBlade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1058,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1058_Mage_T1_LargeRod.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1221,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/RoleQuest_TopReward1_Complete.png",
+        "inStore": false,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 2019,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/2019_Steel_Sigil.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 2021,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/2012_Tunneler.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 2022,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/2022_GlowingMote.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 2508,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/2508_FatedAshes64.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3003,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3003_Mage_T3_ArchangelStaff.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3006,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3006_Class_T2_BerserkersGreaves.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3020,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3020_Class_T2_SorcerersShoes.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3031,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3031_Marksman_T3_InfinityEdge.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3032,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3032_YunTalWildarrows.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3040,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3048_Mage_T3_SeraphsEmbrace.png",
+        "inStore": false,
+        "specialRecipe": 3003,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3044,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3044_Fighter_T2_Phage.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3065,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3065_Tank_T3_SpiritVisage.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3067,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3067_Tank_T1_Kindlegem.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3070,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3070_All_T1_TearOfTheGoddess.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3073,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3073_Hexaegis.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3074,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3074_Fighter_T3_RavenousHydra.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3077,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3077_Fighter_T2_Tiamat.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3085,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3085_Marksman_T3_Runaans.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3086,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3086_Fighter_T2_Zeal.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3089,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3089_Mage_T3_Deathcap.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3108,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3108_Mage_T2_FiendishCodex.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3133,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3133_Fighter_T2_CaulfieldsWarhammer.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3144,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3144_ScoutSlingshot.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3147,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3147_HauntingGuise.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3211,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3211_Tank_T2_SpectresCowl.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3802,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3802_Mage_Tier2_LostChapter.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 6333,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/6333_Fighter_T3_DeathsDance.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 6610,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/6610_SunderedSky.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 6631,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/6631_Fighter_T4_StrideBreaker.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 6653,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/6653_Mage_T4_LiandrysAnguish.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 220007,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/220007_PrismaticAnvil.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 223073,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3073_Hexaegis.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 223074,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3074_Fighter_T3_RavenousHydra.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 223153,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3153_Fighter_T3_BladeOfTheRuinedKing.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 226333,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/6333_Fighter_T3_DeathsDance.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 444636,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/4636_Mage_T4_NightHarvester.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 447100,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/7100_MirageBlade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 447102,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/7102_RealityFracture.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 771006,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/771006_Rejuvenation_Bead.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 771011,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/771011_Giants_Belt.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 771028,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/771028_Ruby_Crystal.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 771033,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/771033_Null_Magic_Mantle.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 771036,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/771036_Long_Sword.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 771037,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/771037_Pickaxe.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 771038,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/771038_BF_Sword.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 771042,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1042_Dagger_Jade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 771053,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1053_Vampiric_Scepter_Jade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 771057,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/771057_Negatron_Cloak.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773022,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/771039_Frozen_Mallet.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773065,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3065_Spirit_Visage.project_jade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773067,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/773067_Kindlegem.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773072,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/773072_The_Bloodthirster.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773074,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3074_Ravenous_Hydra.project_jade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773077,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3077_Tiamat.project_jade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773144,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/Jade/3144_Bilgewater_Cutlass.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773153,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3153_Blade_of_the_Ruined_King.project_jade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773155,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3155_Hexdrinker.project_jade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773156,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3156_PhaseBlade.project_jade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773211,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/773211_SpectresCowl.project_jade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      }
+    ],
+    "catalog": {
+      "Items/1001": {
+        "itemID": 1001,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1006": {
+        "itemID": 1006,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1018": {
+        "itemID": 1018,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1026": {
+        "itemID": 1026,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1027": {
+        "itemID": 1027,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1028": {
+        "itemID": 1028,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1029": {
+        "itemID": 1029,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1033": {
+        "itemID": 1033,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1036": {
+        "itemID": 1036,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1037": {
+        "itemID": 1037,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1038": {
+        "itemID": 1038,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1042": {
+        "itemID": 1042,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1052": {
+        "itemID": 1052,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1053": {
+        "itemID": 1053,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1055": {
+        "itemID": 1055,
+        "__type": "ItemData",
+        "epicness": 1,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1058": {
+        "itemID": 1058,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1221": {
+        "itemID": 1221,
+        "__type": "ItemData",
+        "epicness": 1,
+        "mItemDataAvailability": {
+          "mForceLoad": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/2019": {
+        "itemID": 2019,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/2021": {
+        "itemID": 2021,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/2022": {
+        "itemID": 2022,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/2508": {
+        "itemID": 2508,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3003": {
+        "itemID": 3003,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3006": {
+        "itemID": 3006,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3020": {
+        "itemID": 3020,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3031": {
+        "itemID": 3031,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3032": {
+        "itemID": 3032,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3040": {
+        "itemID": 3040,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mForceLoad": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3044": {
+        "itemID": 3044,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3065": {
+        "itemID": 3065,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3067": {
+        "itemID": 3067,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3070": {
+        "itemID": 3070,
+        "__type": "ItemData",
+        "epicness": 1,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3073": {
+        "itemID": 3073,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3074": {
+        "itemID": 3074,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3077": {
+        "itemID": 3077,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3085": {
+        "itemID": 3085,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3086": {
+        "itemID": 3086,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3089": {
+        "itemID": 3089,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3108": {
+        "itemID": 3108,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3133": {
+        "itemID": 3133,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3144": {
+        "itemID": 3144,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3147": {
+        "itemID": 3147,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3211": {
+        "itemID": 3211,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3802": {
+        "itemID": 3802,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/6333": {
+        "itemID": 6333,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/6610": {
+        "itemID": 6610,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/6631": {
+        "itemID": 6631,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/6653": {
+        "itemID": 6653,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/220007": {
+        "itemID": 220007,
+        "__type": "ItemData",
+        "epicness": 8,
+        "mRequiredLevel": 99,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/223073": {
+        "itemID": 223073,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/223074": {
+        "itemID": 223074,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/223153": {
+        "itemID": 223153,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/226333": {
+        "itemID": 226333,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/444636": {
+        "itemID": 444636,
+        "__type": "ItemData",
+        "epicness": 9,
+        "mRequiredLevel": 99,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/447100": {
+        "itemID": 447100,
+        "__type": "ItemData",
+        "epicness": 9,
+        "mRequiredLevel": 99,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/447102": {
+        "itemID": 447102,
+        "__type": "ItemData",
+        "epicness": 9,
+        "mRequiredLevel": 99,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/771006": {
+        "itemID": 771006,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/771011": {
+        "itemID": 771011,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/771028": {
+        "itemID": 771028,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/771033": {
+        "itemID": 771033,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/771036": {
+        "itemID": 771036,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/771037": {
+        "itemID": 771037,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/771038": {
+        "itemID": 771038,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/771042": {
+        "itemID": 771042,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/771053": {
+        "itemID": 771053,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/771057": {
+        "itemID": 771057,
+        "__type": "ItemData",
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773022": {
+        "itemID": 773022,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773065": {
+        "itemID": 773065,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773067": {
+        "itemID": 773067,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773072": {
+        "itemID": 773072,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773074": {
+        "itemID": 773074,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773077": {
+        "itemID": 773077,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773144": {
+        "itemID": 773144,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773153": {
+        "itemID": 773153,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773155": {
+        "itemID": 773155,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773156": {
+        "itemID": 773156,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773211": {
+        "itemID": 773211,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      }
+    }
+  }
+}

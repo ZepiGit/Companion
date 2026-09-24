@@ -1,0 +1,615 @@
+{
+  "meta": {
+    "version": "16.18",
+    "cached_at": "2026-09-24 03:51:30"
+  },
+  "data": {
+    "summary": {
+      "id": 131,
+      "is_rotation": false,
+      "is_rip": false,
+      "average_stats": {
+        "win": 25966,
+        "play": 53183,
+        "total_place": 188675,
+        "first_place": 8138,
+        "pick_rate": 0.074997,
+        "ban_rate": 0.0123277,
+        "kills": 421002,
+        "assists": 547048,
+        "deaths": 422417,
+        "tier": 4,
+        "rank": 143,
+        "tier_data": {
+          "tier": 4,
+          "rank": 143,
+          "rank_prev": 144,
+          "rank_prev_patch": 142
+        }
+      }
+    },
+    "core_items": [
+      {
+        "ids": [
+          222510,
+          223115,
+          223089
+        ],
+        "win": 427,
+        "play": 768,
+        "total_place": 2480,
+        "first_place": 117,
+        "pick_rate": 0.0272
+      },
+      {
+        "ids": [
+          222510,
+          223089,
+          224645
+        ],
+        "win": 321,
+        "play": 556,
+        "total_place": 1764,
+        "first_place": 84,
+        "pick_rate": 0.0197
+      },
+      {
+        "ids": [
+          222510,
+          223089,
+          223157
+        ],
+        "win": 176,
+        "play": 302,
+        "total_place": 923,
+        "first_place": 63,
+        "pick_rate": 0.0107
+      }
+    ],
+    "boots": [
+      {
+        "ids": [
+          223020
+        ],
+        "win": 6235,
+        "play": 16387,
+        "total_place": 64526,
+        "first_place": 1502,
+        "pick_rate": 0.7135
+      },
+      {
+        "ids": [
+          223158
+        ],
+        "win": 893,
+        "play": 2837,
+        "total_place": 11813,
+        "first_place": 254,
+        "pick_rate": 0.1235
+      },
+      {
+        "ids": [
+          223008
+        ],
+        "win": 636,
+        "play": 1574,
+        "total_place": 5996,
+        "first_place": 194,
+        "pick_rate": 0.0685
+      }
+    ],
+    "starter_items": [],
+    "last_items": [
+      {
+        "ids": [
+          223089
+        ],
+        "win": 10754,
+        "play": 19111,
+        "total_place": 62535,
+        "first_place": 2992,
+        "pick_rate": 0.0846
+      },
+      {
+        "ids": [
+          223020
+        ],
+        "win": 6253,
+        "play": 16458,
+        "total_place": 64832,
+        "first_place": 1512,
+        "pick_rate": 0.0728
+      },
+      {
+        "ids": [
+          222510
+        ],
+        "win": 7302,
+        "play": 13720,
+        "total_place": 46286,
+        "first_place": 2153,
+        "pick_rate": 0.0607
+      }
+    ],
+    "prism_items": [
+      {
+        "ids": [
+          444636
+        ],
+        "win": 5052,
+        "play": 8914,
+        "total_place": 28986,
+        "first_place": 1580,
+        "pick_rate": 0.14325892354916991
+      },
+      {
+        "ids": [
+          447113
+        ],
+        "win": 3972,
+        "play": 7330,
+        "total_place": 24676,
+        "first_place": 1239,
+        "pick_rate": 0.11780209890233515
+      },
+      {
+        "ids": [
+          447108
+        ],
+        "win": 3045,
+        "play": 6123,
+        "total_place": 21576,
+        "first_place": 881,
+        "pick_rate": 0.0984041270912685
+      }
+    ],
+    "skill_masteries": [
+      {
+        "ids": [
+          "Q",
+          "W",
+          "E"
+        ],
+        "play": 31178,
+        "win": 18829,
+        "total_place": 94944,
+        "first_place": 5883,
+        "pick_rate": 0.8559,
+        "builds": [
+          {
+            "order": [
+              "Q",
+              "W",
+              "E",
+              "Q",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "W",
+              "R",
+              "W",
+              "W",
+              "W",
+              "E",
+              "E"
+            ],
+            "play": 22987,
+            "win": 14033,
+            "pick_rate": 0.7373
+          },
+          {
+            "order": [
+              "Q",
+              "E",
+              "W",
+              "Q",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "W",
+              "R",
+              "W",
+              "W",
+              "W",
+              "E",
+              "E"
+            ],
+            "play": 1777,
+            "win": 1034,
+            "pick_rate": 0.057
+          },
+          {
+            "order": [
+              "E",
+              "W",
+              "Q",
+              "Q",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "W",
+              "R",
+              "W",
+              "W",
+              "W",
+              "E",
+              "E"
+            ],
+            "play": 1038,
+            "win": 638,
+            "pick_rate": 0.0333
+          },
+          {
+            "order": [
+              "Q",
+              "W",
+              "E",
+              "Q",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "E",
+              "R",
+              "W",
+              "W",
+              "W",
+              "W",
+              "E"
+            ],
+            "play": 401,
+            "win": 222,
+            "pick_rate": 0.0129
+          },
+          {
+            "order": [
+              "E",
+              "Q",
+              "W",
+              "Q",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "W",
+              "R",
+              "W",
+              "W",
+              "W",
+              "E",
+              "E"
+            ],
+            "play": 372,
+            "win": 219,
+            "pick_rate": 0.0119
+          }
+        ]
+      },
+      {
+        "ids": [
+          "Q",
+          "E",
+          "W"
+        ],
+        "play": 2868,
+        "win": 1625,
+        "total_place": 9063,
+        "first_place": 510,
+        "pick_rate": 0.0787,
+        "builds": [
+          {
+            "order": [
+              "Q",
+              "W",
+              "E",
+              "Q",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "E",
+              "R",
+              "E",
+              "E",
+              "E",
+              "W",
+              "W"
+            ],
+            "play": 1608,
+            "win": 920,
+            "pick_rate": 0.5607
+          },
+          {
+            "order": [
+              "E",
+              "W",
+              "Q",
+              "Q",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "E",
+              "R",
+              "E",
+              "E",
+              "E",
+              "W",
+              "W"
+            ],
+            "play": 105,
+            "win": 57,
+            "pick_rate": 0.0366
+          },
+          {
+            "order": [
+              "Q",
+              "W",
+              "E",
+              "Q",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "W",
+              "R",
+              "E",
+              "E",
+              "E",
+              "E",
+              "W"
+            ],
+            "play": 85,
+            "win": 47,
+            "pick_rate": 0.0296
+          },
+          {
+            "order": [
+              "Q",
+              "E",
+              "W",
+              "Q",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "E",
+              "R",
+              "E",
+              "E",
+              "E",
+              "W",
+              "W"
+            ],
+            "play": 69,
+            "win": 41,
+            "pick_rate": 0.0241
+          },
+          {
+            "order": [
+              "Q",
+              "W",
+              "E",
+              "Q",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "E",
+              "R",
+              "E",
+              "E",
+              "W",
+              "E",
+              "W"
+            ],
+            "play": 55,
+            "win": 34,
+            "pick_rate": 0.0192
+          }
+        ]
+      },
+      {
+        "ids": [
+          "W",
+          "Q",
+          "E"
+        ],
+        "play": 1595,
+        "win": 969,
+        "total_place": 4812,
+        "first_place": 328,
+        "pick_rate": 0.0438,
+        "builds": [
+          {
+            "order": [
+              "Q",
+              "W",
+              "E",
+              "W",
+              "W",
+              "R",
+              "W",
+              "W",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "Q",
+              "E",
+              "E"
+            ],
+            "play": 689,
+            "win": 429,
+            "pick_rate": 0.432
+          },
+          {
+            "order": [
+              "E",
+              "W",
+              "Q",
+              "W",
+              "W",
+              "R",
+              "W",
+              "W",
+              "Q",
+              "R",
+              "Q",
+              "Q",
+              "Q",
+              "E",
+              "E"
+            ],
+            "play": 59,
+            "win": 41,
+            "pick_rate": 0.037
+          },
+          {
+            "order": [
+              "Q",
+              "W",
+              "E",
+              "Q",
+              "W",
+              "R",
+              "W",
+              "W",
+              "W",
+              "R",
+              "Q",
+              "Q",
+              "Q",
+              "E",
+              "E"
+            ],
+            "play": 54,
+            "win": 32,
+            "pick_rate": 0.0339
+          },
+          {
+            "order": [
+              "Q",
+              "W",
+              "E",
+              "Q",
+              "Q",
+              "R",
+              "W",
+              "W",
+              "W",
+              "R",
+              "W",
+              "Q",
+              "Q",
+              "E",
+              "E"
+            ],
+            "play": 50,
+            "win": 23,
+            "pick_rate": 0.0313
+          },
+          {
+            "order": [
+              "Q",
+              "W",
+              "E",
+              "W",
+              "W",
+              "R",
+              "Q",
+              "W",
+              "W",
+              "R",
+              "Q",
+              "Q",
+              "Q",
+              "E",
+              "E"
+            ],
+            "play": 32,
+            "win": 19,
+            "pick_rate": 0.0201
+          }
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "order": [
+          "Q",
+          "W",
+          "E",
+          "Q",
+          "Q",
+          "R",
+          "Q",
+          "Q",
+          "W",
+          "R",
+          "W",
+          "W",
+          "W",
+          "E",
+          "E"
+        ],
+        "play": 22987,
+        "win": 14033,
+        "total_place": 69422,
+        "first_place": 4439,
+        "pick_rate": 0.6311
+      },
+      {
+        "order": [
+          "Q",
+          "E",
+          "W",
+          "Q",
+          "Q",
+          "R",
+          "Q",
+          "Q",
+          "W",
+          "R",
+          "W",
+          "W",
+          "W",
+          "E",
+          "E"
+        ],
+        "play": 1777,
+        "win": 1034,
+        "total_place": 5523,
+        "first_place": 315,
+        "pick_rate": 0.0488
+      },
+      {
+        "order": [
+          "Q",
+          "W",
+          "E",
+          "Q",
+          "Q",
+          "R",
+          "Q",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "E",
+          "W",
+          "W"
+        ],
+        "play": 1608,
+        "win": 920,
+        "total_place": 5050,
+        "first_place": 293,
+        "pick_rate": 0.0441
+      }
+    ]
+  }
+}

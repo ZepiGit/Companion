@@ -94,12 +94,17 @@ function fetchPayload(url) {
       },
     };
   }
-  if (value.endsWith("/runesReforged.json")) return [];
-  if (value.endsWith("/summoner.json")) return { data: {} };
+  if (value.endsWith("/runesReforged.json")) return [{
+    id: 8000, name: "Precision", icon: "perk-images/Styles/7201_Precision.png",
+    slots: [{ runes: [{ id: 8005, name: "Press the Attack", icon: "perk-images/Styles/Precision/PressTheAttack/PressTheAttack.png" }] }],
+  }];
+  if (value.endsWith("/summoner.json")) return { data: {
+    SummonerFlash: { key: "4", name: "Flash", image: { full: "SummonerFlash.png" } },
+  } };
   return {};
 }
 
-async function loadReleasedDom() {
+async function loadReleasedDom({ cdnOffline = false, cdnDelayed = false } = {}) {
   const virtualConsole = new VirtualConsole();
   const consoleErrors = [];
   virtualConsole.on("jsdomError", (error) => consoleErrors.push(error));
@@ -115,6 +120,10 @@ async function loadReleasedDom() {
   const startupErrors = [];
   const runtimeErrors = [];
   const values = new Map();
+  const fetches = [];
+  const local = { online: true };
+  let releaseMeta;
+  const metaGate = new Promise((resolve) => { releaseMeta = resolve; });
 
   window.addEventListener("error", (event) => {
     runtimeErrors.push(event.error || new Error(event.message));
@@ -137,7 +146,12 @@ async function loadReleasedDom() {
     });
   }
   window.HTMLCanvasElement.prototype.getContext = () => null;
-  window.fetch = async (url) => ({ ok: true, json: async () => fetchPayload(url) });
+  window.fetch = async (url) => {
+    fetches.push(String(url));
+    if (cdnOffline) throw new Error("CDN unavailable");
+    if (cdnDelayed && /championFull\.json|runesReforged\.json|summoner\.json/.test(String(url))) await metaGate;
+    return { ok: true, json: async () => fetchPayload(url) };
+  };
 
   window.AppStorage = {
     get length() { return values.size; },
@@ -163,7 +177,7 @@ async function loadReleasedDom() {
     invokes.push({ command, args });
     switch (command) {
       case "get_profile":
-        return structuredClone(ownProfile);
+        return local.online ? structuredClone(ownProfile) : null;
       case "get_match_history":
         return structuredClone(ownProfile.matches);
       case "get_match_detail":
@@ -171,6 +185,10 @@ async function loadReleasedDom() {
       case "get_match_details":
         return null;
       case "get_profile_for":
+        return local.online && args.puuid === "opponent-puuid" ? structuredClone({
+          ...ownProfile, puuid: "opponent-puuid", gameName: "Opponent",
+          matches: [{ ...ownProfile.matches[0], championId: 2, win: false, kills: 2, deaths: 7, assists: 3 }],
+        }) : null;
       case "search_summoner":
       case "check_update":
       case "get_mayhem_tiers":
@@ -234,6 +252,10 @@ async function loadReleasedDom() {
     startupErrors,
     runtimeErrors,
     consoleErrors,
+    fetches,
+    local,
+    releaseMeta,
+    run: (source) => vm.runInContext(source, context),
   };
 }
 
@@ -304,6 +326,90 @@ test("released DOM: an individual match opens, renders details, collapses, and r
   );
   assert.equal(app.runtimeErrors.length, 0, app.runtimeErrors.map((error) => error?.stack || String(error)).join("\n"));
 });
+
+test("released DOM: CDN outage does not block local profiles, match details, foreign profiles, or cached recovery", async (t) => {
+  const app = await loadReleasedDom({ cdnOffline: true });
+  t.after(() => app.dom.window.close());
+  await app.emit("summoner", ownProfile);
+  app.document.querySelector('.tab[data-tab="profile"]').click();
+  await app.settle(16);
+  assert(app.fetches.length > 0, "the real metadata path must encounter the unavailable CDN");
+  assert.equal(app.document.querySelector(".profile-name")?.textContent, ownProfile.gameName);
+  const row = app.document.querySelector(".match-row.expandable");
+  assert(row, "local history is readable without external assets");
+  row.click();
+  await app.settle(16);
+  assert.equal(app.document.querySelectorAll(".match-detail .detail-part").length, 2);
+  const opponent = app.document.querySelector(".match-detail .detail-part-link");
+  assert(opponent, "real participant PUUID remains navigable without champion metadata");
+  opponent.click();
+  await app.settle(16);
+  assert.equal(app.document.querySelector(".profile-name")?.textContent, "Opponent");
+  assert(app.document.querySelector(".profile-back-btn"));
+  // Local service then goes away as well: the earlier successful account
+  // snapshots, not the failed metadata response, are the recovery source.
+  app.local.online = false;
+  await app.window.openForeignProfile("opponent-puuid");
+  await app.settle();
+  assert.equal(app.document.querySelector(".profile-name")?.textContent, "Opponent");
+  assert(app.document.querySelector(".profile-cache-notice"));
+  await app.window.loadOwnProfile();
+  await app.settle();
+  assert.equal(app.document.querySelector(".profile-name")?.textContent, ownProfile.gameName);
+  assert(app.document.querySelector(".profile-cache-notice"));
+  assert.equal(app.startupErrors.length, 0, errorSummary(app.startupErrors));
+  assert.equal(app.runtimeErrors.length, 0, app.runtimeErrors.map(String).join("\n"));
+});
+
+for (const scenario of [
+  { account: "own", interaction: "pool" },
+  { account: "own", interaction: "collection" },
+  { account: "own", interaction: "search" },
+  { account: "foreign", interaction: "favorite" },
+]) {
+  test("released DOM: late CDN preserves " + scenario.account + " profile " + scenario.interaction + " interaction", async (t) => {
+    const app = await loadReleasedDom({ cdnDelayed: true });
+    t.after(() => app.dom.window.close());
+    app.document.querySelector('.tab[data-tab="profile"]').click();
+    await app.settle(16);
+    if (scenario.account === "foreign") {
+      await app.window.openForeignProfile("opponent-puuid");
+      await app.settle();
+    }
+    const favorites = app.document.querySelector(".profile-favorites");
+    const follows = (first, second) => !!(first.compareDocumentPosition(second) & app.window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert(follows(app.document.querySelector(".profile-head"), favorites), "identity must precede favorites");
+    assert(follows(app.document.querySelector(".profile-season-content"), favorites), "historical ranks must precede favorites");
+    if (scenario.account === "own") assert(follows(app.document.querySelector(".profile-subtabs"), favorites), "own subtabs must precede favorites");
+    let focused;
+    if (["pool", "collection"].includes(scenario.interaction)) {
+      focused = app.document.getElementById("profile-subtab-btn-" + scenario.interaction);
+      focused.click();
+      await app.settle();
+      focused = app.document.getElementById("profile-subtab-btn-" + scenario.interaction);
+    } else if (scenario.interaction === "search") {
+      app.document.querySelector(".profile-name-search").click();
+      focused = app.document.querySelector(".profile-search-input");
+      focused.value = "KeepThis#EUW";
+    } else {
+      focused = app.document.querySelector(".profile-favorite-toggle");
+    }
+    focused.focus();
+    assert.equal(app.document.activeElement, focused);
+    app.releaseMeta();
+    await app.settle(16);
+    assert.equal(app.run("LolData.metaVersion"), "1.0.0", "the real delayed metadata response completed");
+    if (["pool", "collection"].includes(scenario.interaction)) {
+      assert.equal(app.document.getElementById("profile-subtab-btn-" + scenario.interaction).getAttribute("aria-selected"), "true", "late assets must not reset the chosen subtab");
+    }
+    assert.equal(app.document.activeElement, focused, "late assets must not replace the focused control");
+    if (scenario.interaction === "search") {
+      assert.equal(focused.value, "KeepThis#EUW");
+      assert.equal(app.document.getElementById("profile-search-row").hidden, false);
+    }
+    assert.equal(app.runtimeErrors.length, 0, app.runtimeErrors.map(String).join("\n"));
+  });
+}
 
 test("released DOM: Customize keeps every card editable, removable, addable, and reorderable across live ticks", async (t) => {
   const app = await loadReleasedDom();
