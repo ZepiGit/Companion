@@ -1,5 +1,55 @@
 # CHANGELOG
 
+# CHANGELOG
+
+## [Lokaler Build 20 — Performance-/Stabilitäts-Batch nach AUDIT.md] - 2026-09-25
+
+Umsetzung der Audit-Befunde (AUDIT.md, Stand e859d4d) in vier Wellen — ohne
+Änderung von Funktionalität, UI, Datenqualität oder Aktualität. Bewusst nicht
+umgesetzt (Audit P2-3, P3-3, P3-7, P3-8, P3-12, P3-15, TTL-/Negativcache):
+Robustheits-/Frische-Mechanismen, die nur mit Spielhardware-Messung oder mit
+sichtbaren Verhaltensänderungen sicher umsetzbar sind.
+
+- **Backend (6738850):** SQLite-Connection-Locks poison-resilient
+  (`lock_recover`, 8 Stellen) mit Regressionstest; Match-Detail-Backfill
+  fragt dauerhaft nicht verfügbare LCU-Details 24 h nicht erneut
+  (prozesslokal, Cap 512); Single-Flight-Koaleszierung für Tier-Listen,
+  Probuilds, Synergien (UI + Advisor), Champion-Meta, Saison-Archiv und
+  Augment-Katalog (CACHE-Mutex nicht mehr über Netz-Calls); RecCache-
+  Persistenz koalesziert (≤30 s Gate, atomarer tmp+rename-Write,
+  TTL-Eviction beim Schreiben); `emit_summoner` überschreibt die Identität
+  nicht mehr bei zwischenzeitlichem LCU-Verbindungswechsel (Generations-
+  Guard); Loadscreen-Sessions sind an LCU-Credentials gebunden (Token-/Port-
+  Wechsel mitten in GameStart starten die Session neu) und die
+  Fenster-Syncs (200-ms-Supervisor, 250-ms-Live-Poll) laufen im Ruhelande
+  als No-ops durch, statt tao-Ex-Styles immer wieder neu zu schreiben.
+- **Augment-Subsystem (cbb6eb2, 4273a27):** Staging-Textur und Capture-
+  Puffer werden über Ticks wiederverwendet statt je 250 ms neu angelegt;
+  die Vision-Scan-Puffer (Maske/Flood-Fill-Stack) ebenso; bei Foreground-
+  Verlust schließt das Capture (Session + Frame-Pool) über das Drop von
+  Vision; OCR-Fehler pro Karte haben ein 500-ms-Backoff, das nur bei
+  echtem Bandwechsel zurückgesetzt wird. CPU/GPU-Effekte dieser Welle sind
+  statisch verifiziert, Laufzeitmessung ausstehend (nur mit laufender
+  Arena-Partie auf Spielhardware messbar).
+- **Frontend (9bdaa5f):** Matchup-Karte baut bei unveränderten Daten nicht
+  neu (Signatur-Gate, Reset bei Sprachwechsel, Nachholen bei Tab-Rückkehr);
+  Live-Render-Pfade (Mayhem, Matchups, Loading-View, Draft-Timer) rendern
+  nur bei sichtbarem Live-Tab; Timeline-/Match-Detail-Caches mit
+  RAM-Deckel (Cap 50); Overlay-Origin ereignisgetrieben (onMoved/
+  onScaleChanged) statt 2 IPC pro 4-Hz-Snapshot; Profil-Aggregate und
+  Mayhem-Tiers verwerfen verspätete Antworten (Session-/Generations-Guard);
+  Boot-Replay läuft nur noch einmal (LoadingView statt Doppelaufruf);
+  AppStorage.init kann nach Boot-Timeout sauber abgebrochen werden
+  (Listener-Waise + verspätetes Vollenden sterben); Begleiter misst im
+  Off-Modus nicht mehr; `setImgSrc` überspringt No-op-Neuzuweisungen.
+
+Gates auf diesem Stand: `npm test` 355/355; `npm run verify` — Playwright
+128/128 ohne Snapshot-Regeneration (1 Spec flaky, im Retry grün), `test:hmr`
+grün; `cargo fmt --all -- --check`, `cargo clippy --all-targets
+--all-features -- -D warnings`, `cargo test --all-targets --all-features`
+(363 bestanden, 18 ignoriert). Review-Wellen je Commit mit CliProxy
+GPT-6-Astra (effort high); Wave-2-Fix (OCR-Backoff-Reset) aus dem Review.
+
 ## [Lokaler Build 18 — Profil- und Patchkorrekturen; Live-Exe noch gesperrt] - 2026-09-24
 
 - **Items/Champs:** Der Desktop-CSP erlaubt jetzt den bereits genutzten
