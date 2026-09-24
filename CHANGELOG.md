@@ -7,17 +7,22 @@
 Umsetzung der Audit-Befunde (AUDIT.md, Stand e859d4d) in vier Wellen — ohne
 Änderung von Funktionalität, UI, Datenqualität oder Aktualität. Bewusst nicht
 umgesetzt (Audit P2-3, P3-3, P3-7, P3-8, P3-12, P3-15, TTL-/Negativcache):
-Robustheits-/Frische-Mechanismen, die nur mit Spielhardware-Messung oder mit
-sichtbaren Verhaltensänderungen sicher umsetzbar sind.
+P2-3 braucht eine Fenstermodus-Matrix auf Spielhardware; P3-3 und P3-15
+ändern sichtbares Verhalten (Ladebildschirm-Werte, Slider-Live-Follow);
+P3-7/P3-8/P3-12 setzen Vertrags- bzw. Signal-Verifikation voraus; die
+TTL-/Negativcache-Zusammenlegung bleibt eine Datenqualitätsentscheidung.
 
 - **Backend (6738850):** SQLite-Connection-Locks poison-resilient
   (`lock_recover`, 8 Stellen) mit Regressionstest; Match-Detail-Backfill
-  fragt dauerhaft nicht verfügbare LCU-Details 24 h nicht erneut
-  (prozesslokal, Cap 512); Single-Flight-Koaleszierung für Tier-Listen,
-  Probuilds, Synergien (UI + Advisor), Champion-Meta, Saison-Archiv und
+  belegt dauerhaft nicht verfügbare LCU-Details (nur 404-Antworten) mit
+  einem 24-h-Cooling (prozesslokal, Cap 512); Transport-/Server-/JSON-
+  Fehler bleiben transient und werden beim nächsten Sync erneut versucht;
+  Single-Flight-Koaleszierung für Tier-Listen, Probuilds, Synergien
+  (UI + Advisor), Champion-Meta, Saison-Archiv (Cache-Deckel 64) und
   Augment-Katalog (CACHE-Mutex nicht mehr über Netz-Calls); RecCache-
-  Persistenz koalesziert (≤30 s Gate, atomarer tmp+rename-Write,
-  TTL-Eviction beim Schreiben); `emit_summoner` überschreibt die Identität
+  Persistenz koalesziert (≤30 s Gate; übersprungene Writes als Dirty
+  markiert und beim nächsten Cache-Zugriff nachgeholt; atomarer
+  tmp+rename-Write, TTL-Eviction beim Schreiben); `emit_summoner` überschreibt die Identität
   nicht mehr bei zwischenzeitlichem LCU-Verbindungswechsel (Generations-
   Guard); Loadscreen-Sessions sind an LCU-Credentials gebunden (Token-/Port-
   Wechsel mitten in GameStart starten die Session neu) und die
@@ -44,11 +49,16 @@ sichtbaren Verhaltensänderungen sicher umsetzbar sind.
   Off-Modus nicht mehr; `setImgSrc` überspringt No-op-Neuzuweisungen.
 
 Gates auf diesem Stand: `npm test` 355/355; `npm run verify` — Playwright
-128/128 ohne Snapshot-Regeneration (1 Spec flaky, im Retry grün), `test:hmr`
-grün; `cargo fmt --all -- --check`, `cargo clippy --all-targets
+128/128 ohne Snapshot-Regeneration (einzelne Specs flaky, im Retry grün),
+`test:hmr` grün; `cargo fmt --all -- --check`, `cargo clippy --all-targets
 --all-features -- -D warnings`, `cargo test --all-targets --all-features`
-(363 bestanden, 18 ignoriert). Review-Wellen je Commit mit CliProxy
-GPT-6-Astra (effort high); Wave-2-Fix (OCR-Backoff-Reset) aus dem Review.
+(368 bestanden, 18 ignoriert). Review-Wellen je Commit plus Gesamt-Review
+mit CliProxy GPT-6-Astra (effort high); daraus entstanden: 4273a27
+(OCR-Backoff-Reset nur bei Bandwechsel), d83b99c (Matchup-Signatur bei
+Verbergen invalidiert, sprach-/rangabhängiges Gate, Loading-Sync bei
+Sichtbarwerden, Mayhem-Fehler-Guard, Storage-Abort nach Invoke) und der
+Nachbesserungs-Commit (Detail-Cooling nur für 404, RecCache-Dirty-Flush,
+Matchups/Draft-Timer bei Sichtbar- und Tab-Rückkehr).
 
 ## [Lokaler Build 18 — Profil- und Patchkorrekturen; Live-Exe noch gesperrt] - 2026-09-24
 

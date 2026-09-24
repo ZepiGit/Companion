@@ -181,6 +181,24 @@ pub(crate) async fn lcu_fetch(state: &AppState, path: &str) -> Option<Value> {
     lcu_get(&lcu, path).await
 }
 
+/// Match-Detail-Backfill mit Klassifikation (match_history): `Permanent`
+/// nur bei einer 404-Antwort des Endpunkts; nicht verbunden, Transport-
+/// fehler, 5xx/429 und kaputtes JSON sind `Transient`. Der Lock wird nur
+/// zum Klonen der Creds gehalten, nie über das await.
+pub(crate) async fn lcu_detail_fetch(
+    state: &AppState,
+    path: &str,
+) -> crate::lcu_client::DetailFetch {
+    let lcu = {
+        let guard = state.current_lcu.lock_recover();
+        guard.as_ref().cloned()
+    };
+    let Some(lcu) = lcu else {
+        return crate::lcu_client::DetailFetch::Transient;
+    };
+    crate::lcu_client::lcu_detail_fetch(&lcu, path).await
+}
+
 /// Vollständiges Beschwörer-Profil (Identität, Rang Solo/Flex, Top-5-Mastery,
 /// letzte 100 Matches) für die Profilansicht. Liest die aktuellen LCU-Creds; ist
 /// der Client nicht verbunden, kommt Value::Null zurück (Frontend behandelt das

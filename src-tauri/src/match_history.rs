@@ -941,14 +941,23 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
         if detail_recently_failed(game_id) {
             continue;
         }
-        let Some(detail) = crate::game_watcher::lcu_fetch(
+        // Klassifikation statt blindem Cooling: nur ein antwortender
+        // Endpunkt (404) belegt die 24-h-Sperre — Transport-/Server-/JSON-
+        // Fehler sind transient und bleiben in der Kandidatenliste, sonst
+        // würde ein Verbindungsabbruch mitten im Backfill alle restlichen
+        // Partien sperren (Review Gesamtsicht).
+        let detail = match crate::game_watcher::lcu_detail_fetch(
             app_state,
             &format!("/lol-match-history/v1/games/{game_id}"),
         )
         .await
-        else {
-            note_detail_failure(game_id);
-            continue; // Partie zu alt bzw. Detail nicht mehr verfügbar
+        {
+            crate::lcu_client::DetailFetch::Available(detail) => detail,
+            crate::lcu_client::DetailFetch::Permanent => {
+                note_detail_failure(game_id);
+                continue;
+            }
+            crate::lcu_client::DetailFetch::Transient => continue,
         };
         let has_participants = detail["participants"]
             .as_array()

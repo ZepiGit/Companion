@@ -772,6 +772,49 @@ pub(crate) async fn lcu_get(lcu: &Lcu, path: &str) -> Option<Value> {
         .ok()
 }
 
+/// Ergebnis eines Match-Detail-Abgriffs für das Backfill-Cooling
+/// (match_history): nur `Permanent` darf die 24-h-Sperre belegen.
+pub(crate) enum DetailFetch {
+    Available(Value),
+    /// Endpunkt antwortete und kennt die Partie nicht (404) — dauerhaft,
+    /// weil alte LCU-Details nie wieder auftauchen.
+    Permanent,
+    /// Transport-/Server-/JSON-Fehler oder Client nicht verbunden — über
+    /// die Partie selbst ist keine Aussage möglich, der nächste Sync
+    /// versucht es erneut.
+    Transient,
+}
+
+/// Klassifikation eines HTTP-Status für `lcu_detail_fetch`: nur 404 ist ein
+/// beweisbar dauerhafter Ausfall; 429/5xx und alles unterhalb der
+/// HTTP-Schicht kann sich mit der Verbindung ändern. Pure fn — so ist die
+/// 404-Sonderrolle im Test belegbar.
+fn detail_status_is_permanent(status: u16) -> bool {
+    status == 404
+}
+
+pub(crate) async fn lcu_detail_fetch(lcu: &Lcu, path: &str) -> DetailFetch {
+    let response = local_client()
+        .get(format!("https://127.0.0.1:{}{}", lcu.port, path))
+        .header("Authorization", format!("Basic {}", lcu_auth(lcu)))
+        .send()
+        .await;
+    let Ok(response) = response else {
+        return DetailFetch::Transient;
+    };
+    if !response.status().is_success() {
+        return if detail_status_is_permanent(response.status().as_u16()) {
+            DetailFetch::Permanent
+        } else {
+            DetailFetch::Transient
+        };
+    }
+    match response.json::<Value>().await {
+        Ok(json) => DetailFetch::Available(json),
+        Err(_) => DetailFetch::Transient,
+    }
+}
+
 /// Bestehende Gameflow-Abfrage liefert den ganzen belegten Sitzungskontext.
 /// Eine späte Antwort korrigiert auch den Replay-Snapshot, aber niemals eine
 /// neuere Generation; fehlende Felder bleiben unbekannt.
@@ -910,6 +953,21 @@ const LOCKFILE_SUBDIRS: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detail_cooling_only_for_confirmed_permanent() {
+        // 404: der Endpunkt kennt die Partie — dauerhaft, das 24-h-Cooling
+        // darf greifen.
+        assert!(detail_status_is_permanent(404));
+        // Alles andere kann sich mit der Verbindung ändern: Transport,
+        // Auth (Token-Wechsel), Rate-Limit, Service-Störung — kein Cooling.
+        for status in [400, 401, 403, 405, 429, 500, 502, 503] {
+            assert!(
+                !detail_status_is_permanent(status),
+                "{status} ist transient"
+            );
+        }
+    }
 
     #[test]
     fn draft_snapshot_keeps_hover_swaps_spells_and_empty_slots() {

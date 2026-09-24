@@ -126,6 +126,9 @@ function switchTab(name, opts) {
     // Matchup-Karte nachholen (Signatur-Gate rendert bei unveränderten Daten
     // ohnehin als No-op durch); global in main.js definiert.
     renderLiveMatchups();
+    // Draft-Timer sofort auf aktuellen Stand: inaktive Ticks haben nichts
+    // gezeichnet, und ohne Partie-Event kann der nächste Tick weit weg sein.
+    draftTimerTick();
     window.LoadingView?.sync();
   }
   // Champions-Tab: Overview-Default/-Refresh entscheidet der Subtab-Router
@@ -247,6 +250,10 @@ document.addEventListener("keydown", (ev) => {
 document.addEventListener("visibilitychange", () => {
   if (liveTabVisible()) {
     renderLiveMayhem(lastLive);
+    // Matchups + Draft-Timer ebenso nachholen: inaktive Ticks haben nichts
+    // gerendert bzw. nichts gezeichnet (Review Gesamtsicht).
+    renderLiveMatchups();
+    draftTimerTick();
     // Während document.hidden empfangene Loading-Snapshots wurden nicht
     // gerendert, und das Backend liefert für denselben Stand keine neue
     // Revision — ohne dieses Nachholen bliebe die Ansicht leer/veraltet.

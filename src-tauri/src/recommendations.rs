@@ -46,6 +46,7 @@ use crate::lock_ext::{LockExt, RwLockExt};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{Manager, State};
@@ -58,9 +59,13 @@ use tauri::{Manager, State};
 pub struct RecCache {
     map: Mutex<HashMap<String, (u64, Value)>>,
     path: Mutex<Option<PathBuf>>,
-    /// Zeitstempel des letzten Disk-Schreibvorgangs — Gate für die
-    /// Koaleszierung in `persist` (Option<Instant> defaulted auf None).
+    /// Zeitstempel des letzten ERFOLGREICHEN Disk-Schreibvorgangs — Gate für
+    /// die Koaleszierung in `persist` (Option<Instant> defaulted auf None).
     last_persist: Mutex<Option<Instant>>,
+    /// Innerhalb des Intervalls übersprungene Writes: der nächste Cache-
+    /// Zugriff holt sie nach, auch ohne weiteren cache_put (Review
+    /// Gesamtsicht — sonst könnte der letzte Stand nie auf Disk landen).
+    dirty: AtomicBool,
 }
 
 const TTL_SECS: u64 = 3600;
@@ -118,15 +123,16 @@ impl RecCache {
             return;
         };
         // Intervall-Gate VOR dem Serialisieren: Schreibvorgänge im Abstand
-        // < PERSIST_MIN_INTERVAL werden gedroppt. Kostet ≤30 s Cache-Verlust
-        // bei einem Crash — das ist nur ein Cache-Miss + Refetch; die
-        // Frische-/Stale-Verträge bleiben unangetastet.
+        // < PERSIST_MIN_INTERVAL werden übersprungen, als Dirty markiert und
+        // vom nächsten Cache-Zugriff nachgeholt (maybe_flush) — der letzte
+        // Stand landet auch dann auf Disk, wenn kein weiterer cache_put mehr
+        // kommt. Frische-/Stale-Verträge bleiben unangetastet.
         {
-            let mut last = self.last_persist.lock_recover();
+            let last = self.last_persist.lock_recover();
             if last.is_some_and(|at| at.elapsed() < PERSIST_MIN_INTERVAL) {
+                self.dirty.store(true, Ordering::Release);
                 return;
             }
-            *last = Some(Instant::now());
         }
         // Map-Lock nur zum Serialisieren halten, NICHT während des Disk-Writes
         // (sonst blockiert die I/O alle anderen Cache-Zugriffe). Abgelaufene
@@ -142,9 +148,23 @@ impl RecCache {
             // Atomar: Crash mitten im Write hinterlässt die alte Datei statt
             // eines halben JSON, das init_persistence still verwerfen müsste.
             let tmp = path.with_extension("tmp");
-            if std::fs::write(&tmp, &s).is_ok() {
-                let _ = std::fs::rename(&tmp, path);
+            let written = std::fs::write(&tmp, &s).is_ok() && std::fs::rename(&tmp, path).is_ok();
+            if written {
+                // Gate-Zeitpunkt erst nach erfolgreichem Schreiben: ein
+                // fehlgeschlagener Write verbraucht das Intervall nicht,
+                // der nächste Zugriff versucht es sofort erneut.
+                *self.last_persist.lock_recover() = Some(Instant::now());
+                self.dirty.store(false, Ordering::Release);
             }
+        }
+    }
+
+    /// Nachholen von innerhalb des Intervalls übersprungenen Writes: der
+    /// nächste Cache-Zugriff triggert persist erneut, das Intervall-Gate
+    /// entscheidet dann über den tatsächlichen Write.
+    fn maybe_flush(&self) {
+        if self.dirty.load(Ordering::Acquire) {
+            self.persist();
         }
     }
 }
@@ -368,6 +388,7 @@ fn cache_get(cache: &RecCache, key: &str) -> Option<Value> {
 
 /// Cache-Lesen mit aufruferspezifischer Frische (Parse.bot: 12 h statt 1 h).
 pub(crate) fn cache_get_ttl(cache: &RecCache, key: &str, ttl_secs: u64) -> Option<Value> {
+    cache.maybe_flush();
     let map = cache.map.lock_recover();
     map.get(key)
         .filter(|(t, _)| now_secs().saturating_sub(*t) < ttl_secs.min(MAX_TTL_SECS))
@@ -375,6 +396,7 @@ pub(crate) fn cache_get_ttl(cache: &RecCache, key: &str, ttl_secs: u64) -> Optio
 }
 
 pub(crate) fn cache_get_stale(cache: &RecCache, key: &str) -> Option<Value> {
+    cache.maybe_flush();
     let map = cache.map.lock_recover();
     map.get(key).map(|(_, v)| v.clone())
 }
@@ -3812,6 +3834,34 @@ mod tests {
     }
 
     // ---- Resolver-Mapping (rein, kein Netzwerk) ----------------------------
+
+    /// Nachgeholter Flush: ein innerhalb des Intervalls übersprungener Put
+    /// landet beim nächsten Lesezugriff auf Disk — auch OHNE weiteren Put
+    /// (Review Gesamtsicht; der Koaleszierungs-Test allein deckt das nicht).
+    #[test]
+    fn cache_put_persistence_flushes_dirty_on_next_read() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-dirty-flush.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+
+        cache_put(&cache, "key1".into(), json!({ "a": 1 })); // schreibt
+        cache_put(&cache, "key2".into(), json!({ "b": 2 })); // Gate → dirty
+        assert!(
+            !std::fs::read_to_string(&path).unwrap().contains("key2"),
+            "innerhalb des Intervalls darf key2 noch nicht auf Disk sein"
+        );
+        // Intervall verstreichen lassen, ohne einen weiteren Put zu machen:
+        *cache.last_persist.lock_recover() =
+            Some(Instant::now() - PERSIST_MIN_INTERVAL - Duration::from_secs(1));
+        // Rein lesender Zugriff triggert den nachgeholten Flush:
+        assert_eq!(cache_get(&cache, "key2"), Some(json!({ "b": 2 })));
+        let final_map: HashMap<String, (u64, Value)> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(final_map.contains_key("key1"));
+        assert!(final_map.contains_key("key2"));
+        let _ = std::fs::remove_file(&path);
+    }
 
     /// Persist-Koaleszierung: zwei Puts innerhalb des 30-s-Intervalls führen
     /// zu genau einem Disk-Write; nach Reset des Gates wird wieder geschrieben.
