@@ -510,6 +510,34 @@ mod tests {
     }
 
     #[test]
+    fn card_scanner_reuse_matches_fresh_scanner() {
+        // Wiederverwendung darf nicht an Masken-/Stack-Resten hängen: die
+        // Flood-Fills setzen Einträge zurück, der nächste Tick muss die Maske
+        // vollständig neu befüllen (Audit P1-2). Derselbe Scanner liefert
+        // deshalb nach einem Treffer-Tick dasselbe wie ein frischer.
+        let (w, h) = (800, 450);
+        let mut pixels = vec![0u8; w * h * 4];
+        for left in [180, 325, 470] {
+            for y in 80..310 {
+                for x in left..left + 125 {
+                    if !(left + 5..left + 120).contains(&x) || !(85..305).contains(&y) {
+                        pixels[(y * w + x) * 4..(y * w + x) * 4 + 3].fill(210);
+                    }
+                }
+            }
+        }
+        let mut reused = CardScanner::new();
+        let first = reused.frames(&pixels, w, h, w * 4, h);
+        assert_eq!(first.len(), 3);
+        assert_eq!(reused.frames(&pixels, w, h, w * 4, h), first);
+        pixels.fill(0);
+        assert!(reused.frames(&pixels, w, h, w * 4, h).is_empty());
+        assert!(CardScanner::new()
+            .frames(&pixels, w, h, w * 4, h)
+            .is_empty());
+    }
+
+    #[test]
     fn text_crop_is_bounded_and_scaled_without_row_padding() {
         let p = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
         assert_eq!(

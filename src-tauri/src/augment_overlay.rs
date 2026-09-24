@@ -805,10 +805,20 @@ fn tick(
             (Some(last), Some(now)) if !vision::signature_changed(last, now)
         );
         // Bei Reroll/Upgrade niemals die alte Bewertung auf eine neue Karte
-        // übertragen. Erst nach stabiler frischer OCR erneut zuordnen; der
-        // Reset nimmt auch das Backoff mit — Rerolls lesen sofort neu.
+        // übertragen. Erst nach stabiler frischer OCR erneut zuordnen.
         if changed {
             card.identity = None;
+        }
+        // Backoff-Reset nur bei echtem Bandwechsel gegenüber dem letzten
+        // Tick: `changed` vergleicht gegen die letzte erfolgreiche OCR und
+        // bleibt auch bei dauerhaft fehlschlagender OCR true — ein Reset
+        // dort würde das 500-ms-Backoff jeden Tick aufheben (Review Wave 2).
+        let rerolled = match (&card.last, &signature) {
+            (Some(last), Some(now)) => vision::signature_changed(last, now),
+            (None, None) => false,
+            _ => true,
+        };
+        if rerolled {
             card.next_retry = None;
         }
         if changed && stable && card.next_retry.is_none_or(|at| Instant::now() >= at) {
