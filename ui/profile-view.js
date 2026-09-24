@@ -838,6 +838,12 @@ async function loadMatchDetail(panel, m) {
       panel.appendChild(el("div", "match-detail-note", I18N.t("profile.detail.notAvailable")));
       return;
     }
+    // RAM-Deckel wie timelineCache in main.js (Cap 50, Insertion-Order-
+    // Eviction) — die Details einzelner Spiele sammeln sich sonst unbegrenzt.
+    if (matchDetailCache.size >= 50 && !matchDetailCache.has(m.gameId)) {
+      const oldest = matchDetailCache.keys().next().value;
+      if (oldest !== undefined) matchDetailCache.delete(oldest);
+    }
     matchDetailCache.set(m.gameId, detail);
     // Das Panel kann während der Fetches verworfen worden sein (match-history-
     // Refresh baut die History-Liste neu auf, Profil-Neuladen leert #profile-

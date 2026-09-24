@@ -240,7 +240,12 @@
     const visible = enabled && snapshot?.active === true;
     host.hidden = !visible;
     document.body.classList.toggle("loading-stats-active", visible);
-    if (visible) render();
+    // Rendern nur, wenn der Live-Tab auch sichtbar ist — die 4-Hz-Syncs im
+    // Hintergrund haben sonst ein verborgenes DOM neu aufgebaut. Inline statt
+    // liveTabVisible(): loading-view.js lädt vor tab-router.js, der frühe
+    // enabled-Callback kann vor dessen Definition laufen.
+    const tabVisible = !document.hidden && document.getElementById("tab-live")?.classList.contains("active");
+    if (visible && tabVisible) render();
     if (visible !== lastVisible) {
       lastVisible = visible;
       window.dispatchEvent(new CustomEvent("loading-view:visibility-changed", { detail: { visible } }));

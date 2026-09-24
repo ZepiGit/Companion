@@ -834,6 +834,9 @@
     // Verdeckte Fenster brauchen keine Kollisionskarte. Beim Sichtbarwerden
     // wird vor dem nächsten Animationsframe vollständig neu vermessen.
     if (paused) return;
+    // Aus (match aktiv oder Begleiter aus): keine Vermessung; Reaktivierung
+    // misst über apply→start() vollständig neu (kollisionssicher).
+    if (mode() === "off") return;
     const wasBg = s.layer === "bg", prevCard = s.hideCard; measure();
     if (R.arriving) {
       const entry = [s.cur, ...s.plan].find((action) => action?.t === "move");

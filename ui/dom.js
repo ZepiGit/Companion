@@ -71,6 +71,11 @@ function setImgSrc(image, url, fallbackUrl) {
     image.hidden = true;
     return image;
   }
+  // Gleiche Quelle und bereits geladen: kein erneutes src-Setzen — der
+  // Browser würde sonst (Re-)Decode und onloads je Render-Tick neu fahren.
+  // Fehlgeschlagene Bilder bleiben hidden und probieren den nächsten Tick
+  // wieder den vollen Pfad (Retry-Logik unten unangetastet).
+  if (!image.hidden && image.complete && image.getAttribute("src") === sources[0]) return image;
 
   let sourceIndex = 0;
   let retried = false;

@@ -123,6 +123,9 @@ function switchTab(name, opts) {
   // nächsten Tick (max. 1 s) zu warten.
   if (name === "live") {
     renderLiveMayhem(lastLive);
+    // Matchup-Karte nachholen (Signatur-Gate rendert bei unveränderten Daten
+    // ohnehin als No-op durch); global in main.js definiert.
+    renderLiveMatchups();
     window.LoadingView?.sync();
   }
   // Champions-Tab: Overview-Default/-Refresh entscheidet der Subtab-Router

@@ -842,7 +842,11 @@ augmentSelection.onChange(() => {
     augmentBadges.replaceChildren();
     lastBadgeSig = null;
   }
-  refreshOverlayOrigin();
+  // Bei bekanntem Ursprung genügt das Badge-Re-Render — die zwei asynchronen
+  // Fenster-IPC (innerPosition/scaleFactor) pro 4-Hz-Snapshot entfallen;
+  // Geometrie-/DPI-Änderungen kommen jetzt ereignisgetrieben (unten).
+  if (overlayOrigin) renderAugmentBadges();
+  else refreshOverlayOrigin();
 });
 augmentSelection.connect(
   (callback) => listen("augment-selection", callback),
@@ -854,6 +858,11 @@ AppStorage.addEventListener("change", (e) => {
 window.addEventListener("resize", refreshOverlayOrigin);
 document.addEventListener("visibilitychange", refreshOverlayOrigin);
 listen("move-mode", refreshOverlayOrigin);
+// Fenster-Geometrie/DPI ereignisgetrieben nachziehen (Tauri 2 Window-API):
+// ersetzt den Ursprungspoll pro Snapshot durch echte Move-/Scale-Events.
+const overlayWindow = window.__TAURI__?.window?.getCurrentWindow?.();
+overlayWindow?.onMoved?.(() => refreshOverlayOrigin());
+overlayWindow?.onScaleChanged?.(() => refreshOverlayOrigin());
 window.addEventListener("pagehide", () => { originSequence++; augmentSelection.dispose(); });
 refreshOverlayOrigin();
 

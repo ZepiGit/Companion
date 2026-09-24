@@ -167,10 +167,20 @@
       const legacy = legacyEntries();
       const bufferedChanges = [];
       let snapshotLoaded = false;
-      await listen("app-storage-changed", (event) => {
+      // boot() bricht per Timeout in den Degraded-Modus ab — ohne abortInit
+      // bliebe der Listener als Waise hängen und ein späteres Vollenden würde
+      // den bereits ersetzten Store weiter befüllen.
+      let unlisten = null;
+      let aborted = false;
+      AppStorage.abortInit = () => {
+        aborted = true;
+        if (unlisten) { unlisten(); unlisten = null; }
+      };
+      unlisten = await listen("app-storage-changed", (event) => {
         if (snapshotLoaded) applyRemoteChange(event.payload);
         else bufferedChanges.push(event.payload);
       });
+      if (aborted) { unlisten(); return false; }
       const snapshot = await invoke("storage_initialize", {
         legacyEntries: legacy.entries,
         legacyReadSucceeded: legacy.readSucceeded,
@@ -257,6 +267,9 @@
       storageReady = true;
     } catch (error) {
       console.error("SQLite-Initialisierung fehlgeschlagen:", error);
+      // Wartende init() abmelden: verwaister Listener + verspätetes Vollenden
+      // sterben hier, der Degraded-Modus bleibt davon unberührt.
+      AppStorage.abortInit?.();
       const degraded = createDegradedStorage();
       for (const key of Object.keys(window.AppStorage)) {
         if (!(key in degraded)) degraded[key] = window.AppStorage[key];

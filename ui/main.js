@@ -327,6 +327,7 @@ listen("status", (e) => {
 
 // Spielsprache vom Backend (LCU region-locale) — Item-DB ggf. neu laden
 listen("locale", (e) => {
+  lastMatchupSig = null; // Sprachwechsel erzwingt Neu-Rendern der Labels
   const loc = e.payload.locale;
   log(`Spielsprache: ${loc}`);
   LolData.setLocale(
@@ -556,6 +557,9 @@ function stopDraftTimer() {
 }
 
 function draftTimerTick() {
+  // Hintergrund-Tabs zahlen keinen Tick: die Deadline bleibt absolut
+  // (Date.now()-Vergleich), die Rückkehr in den Live-Tab holt den Stand nach.
+  if (!liveTabVisible()) return;
   const host = $("draft-timer");
   const clock = host?.querySelector(".draft-timer-clock");
   if (!clock) return stopDraftTimer();
@@ -912,6 +916,11 @@ function renderPickAdvisor(res) {
 const timelineCache = new Map(); // gameId → Promise<timeline|null>
 function loadTimeline(gameId) {
   if (timelineCache.has(gameId)) return timelineCache.get(gameId);
+  // RAM-Deckel (Cap 50, Insertion-Order-Eviction): ältester Eintrag weicht.
+  if (timelineCache.size >= 50 && !timelineCache.has(gameId)) {
+    const oldest = timelineCache.keys().next().value;
+    if (oldest !== undefined) timelineCache.delete(oldest);
+  }
   const promise = invoke("get_match_timeline", { gameId });
   // Fehlschlag entwertet den Cache-Eintrag → ein späterer Klick darf neu laden.
   promise.catch(() => timelineCache.delete(gameId));
@@ -925,6 +934,11 @@ function loadTimeline(gameId) {
 const timelineV5Cache = new Map(); // gameId → Promise<v5timeline|null>
 function loadTimelineV5(gameId) {
   if (timelineV5Cache.has(gameId)) return timelineV5Cache.get(gameId);
+  // RAM-Deckel wie loadTimeline (Null-Caching bleibt — nur der Umfang).
+  if (timelineV5Cache.size >= 50 && !timelineV5Cache.has(gameId)) {
+    const oldest = timelineV5Cache.keys().next().value;
+    if (oldest !== undefined) timelineV5Cache.delete(oldest);
+  }
   const promise = invoke("get_match_v5_timeline", { gameId })
     .catch(() => null);
   timelineV5Cache.set(gameId, promise);
@@ -1254,8 +1268,12 @@ function renderProfile(d, isForeign = false, isCached = false) {
       statsData = null;
       rankHistoryData = seedRankHistoryFromRanked(null, d.ranked);
     }
+    // Nur die jüngste Profil-Session mit verbundenem ViewHost darf den
+    // Abschluss rendern — eine veraltete Antwort oder ein inzwischen
+    // ausgebauter Profil-Tab bricht hier still ab (try- UND catch-Pfad).
+    if (session !== profileSession || !viewHost.isConnected) return;
     statsLoaded = true;
-    if (session === profileSession) renderSubview();
+    renderSubview();
   })();
 }
 
@@ -3456,6 +3474,7 @@ function mountMatchupsCard(ids, syn, role = null) {
   return hasFavored || hasCounters;
 }
 
+let lastMatchupSig = null;
 function renderLiveMatchups() {
   const draftOpen = Array.isArray(lastEnemies) && lastEnemies.length > 0;
   const syn = activeMatchContext ? lastLiveSyn : lastSyn;
@@ -3463,13 +3482,19 @@ function renderLiveMatchups() {
     setDashboardCardRuntimeVisible("live-matchups", false);
     return;
   }
+  // Signatur-Gate: unveränderte Daten (Syn + Rolle) bauen die Matchup-Karte
+  // nicht neu auf — die 1-s-Live-Ticks kosten dann kein DOM-Rebuild.
+  const role = activeMatchContext ? activeMatchContext.role || lastLiveRec?.position : null;
+  const sig = JSON.stringify([syn, role]);
+  if (sig === lastMatchupSig) return;
+  lastMatchupSig = sig;
   const hasData = mountMatchupsCard({
     favored: "live-favored",
     counters: "live-counters",
     favoredCol: "live-col-favored",
     countersCol: "live-col-ctr",
     meta: "live-matchup-meta",
-  }, syn, activeMatchContext ? activeMatchContext.role || lastLiveRec?.position : null);
+  }, syn, role);
   setDashboardCardRuntimeVisible("live-matchups", hasData);
 }
 
@@ -4550,6 +4575,9 @@ function renderChampionOverview() {
 // ---- Mayhem-Augment-Tiers (Live-Tab; Wegklick-Steuerung) -----------------
 let mayhemLoadState = "idle";
 let mayhemLoadError = null;
+// Generations-Zähler wie mayhemChampRequest: nur die jüngste Antwort darf
+// mayhemData überschreiben (verspätete Parallel-Läufe verwerfen sich).
+let mayhemRequest = 0;
 
 function updateMayhemStatus() {
   const status = $("mayhem-status");
@@ -4571,12 +4599,14 @@ function updateMayhemStatus() {
 }
 
 async function refreshMayhemData() {
+  const requestId = ++mayhemRequest;
   mayhemLoadState = "loading";
   mayhemLoadError = null;
   updateMayhemStatus();
   renderMayhemHubTab();
   try {
     const data = await invoke("get_mayhem_tiers");
+    if (requestId !== mayhemRequest) return; // inzwischen erneut angefragt
     mayhemData = {
       ...(data && typeof data === "object" ? data : {}),
       aram: Array.isArray(data?.aram) ? data.aram : [],
@@ -6074,7 +6104,9 @@ let wasInGame = false;
 listen("live", (e) => {
   const p = e.payload;
   lastLive = p;
-  renderLiveMatchups();
+  // Gleiches Muster wie renderLiveMayhem unten: kein Render-Aufwand, wenn
+  // weder Fenster noch Live-Tab sichtbar sind; switchTab() holt nach.
+  if (liveTabVisible()) renderLiveMatchups();
   window.LoLPet?.setMatchActive(Boolean(p.inGame) || ["GameStart", "InProgress", "Reconnect"].includes(lastPhase));
   refreshBannerChampion();
   $("badge-live").classList.toggle("on", p.inGame);
@@ -6931,11 +6963,15 @@ log("UI bereit, warte auf Backend-Events.");
 
 // SQLite kann den restlichen Skript-Boot deutlich verzögern. Währenddessen
 // bereits eingetroffene one-shot LCU-Ereignisse nach Registrierung aller
-// Listener geordnet erneut anfordern.
+// Listener geordnet erneut anfordern. LoadingView.init() registriert seinen
+// Listener und stößt das Replay selbst an (auch im Preview über den Mock);
+// dieser Fallback greift nur, wenn loading-view.js nicht geladen wurde.
 window.LoadingView?.init();
-invoke("replay_runtime_snapshot").catch((error) => {
-  log(`Runtime-Startzustand konnte nicht geladen werden: ${error}`);
-});
+if (!window.LoadingView) {
+  invoke("replay_runtime_snapshot").catch((error) => {
+    log(`Runtime-Startzustand konnte nicht geladen werden: ${error}`);
+  });
+}
 
 // Einmaliger, dezenter Update-Check gegen GitHub Releases (best-effort).
 checkForUpdate();
