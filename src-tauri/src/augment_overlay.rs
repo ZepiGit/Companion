@@ -574,6 +574,10 @@ struct Vision {
     client_offset: (i32, i32),
     language: Option<String>,
     capture: Capture,
+    /// Wiederverwendete Tick-Puffer (Audit P1-1/P1-2): Capture-Pixel und
+    /// Flood-Fill-Maske bleiben über Ticks allokiert statt je 250 ms neu.
+    scanner: vision::CardScanner,
+    pixels: Vec<u8>,
     ocr: Ocr,
 }
 
@@ -597,6 +601,8 @@ impl Vision {
             ),
             language,
             capture,
+            scanner: vision::CardScanner::new(),
+            pixels: Vec::new(),
             ocr,
         })
     }
@@ -621,6 +627,10 @@ struct CardTrack {
     /// Namensband zur letzten gelesenen OCR.
     read: Option<Vec<u8>>,
     identity: Option<CatalogName>,
+    /// Backoff nach OCR-Fehler: 500 ms = 2 Ticks, bleibt innerhalb der
+    /// 1,2-s-Evidenzfrist. Ein dauerhaft unlesbares Band kostet so nicht
+    /// jede Runde einen OCR-Lauf (Audit P3-10).
+    next_retry: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -737,6 +747,10 @@ fn tick(
 ) -> Result<(), String> {
     let window = capture::find_game()?;
     if !capture::is_foreground(window) {
+        // Fokusverlust: Capture-Session + Frame-Pool über das Drop von Vision
+        // schließen (GPU-Ressourcen freigeben, solange ohnehin nichts
+        // gemessen wird); bei Rückkehr baut der Tick unten neu auf.
+        *vision_slot = None;
         hide(app, overlay, active, tracker, "game_not_foreground");
         return Ok(());
     }
@@ -753,15 +767,17 @@ fn tick(
         )?);
         tracker.reset_cards();
     }
-    let Some(view) = vision_slot.as_ref() else {
+    let Some(view) = vision_slot.as_mut() else {
         return Ok(());
     };
-    let Some(pixels) = view.capture.latest(view.roi)? else {
+    // Kein neues Bild: Pufferstände bleiben stehen, nichts scannen.
+    if !view.capture.latest(view.roi, &mut view.pixels)? {
         return Ok(());
-    };
+    }
+    let pixels: &[u8] = &view.pixels;
     let (width, height) = (view.roi.width as usize, view.roi.height as usize);
-    let rects = vision::card_frames(
-        &pixels,
+    let rects = view.scanner.frames(
+        pixels,
         width,
         height,
         width * 4,
@@ -779,7 +795,7 @@ fn tick(
         tracker.reset_cards();
     }
     for (card, rect) in tracker.cards.iter_mut().zip(&rects) {
-        let signature = vision::title_signature(&pixels, width, height, *rect);
+        let signature = vision::title_signature(pixels, width, height, *rect);
         let changed = match (&card.read, &signature) {
             (Some(read), Some(now)) => vision::signature_changed(read, now),
             _ => true,
@@ -789,16 +805,22 @@ fn tick(
             (Some(last), Some(now)) if !vision::signature_changed(last, now)
         );
         // Bei Reroll/Upgrade niemals die alte Bewertung auf eine neue Karte
-        // übertragen. Erst nach stabiler frischer OCR erneut zuordnen.
+        // übertragen. Erst nach stabiler frischer OCR erneut zuordnen; der
+        // Reset nimmt auch das Backoff mit — Rerolls lesen sofort neu.
         if changed {
             card.identity = None;
+            card.next_retry = None;
         }
-        if changed && stable {
-            if let Ok(identity) =
-                read_title(&view.ocr, &pixels, width, height, *rect, &active.names)
-            {
-                card.identity = identity;
-                card.read = signature.clone();
+        if changed && stable && card.next_retry.is_none_or(|at| Instant::now() >= at) {
+            match read_title(&view.ocr, pixels, width, height, *rect, &active.names) {
+                Ok(identity) => {
+                    card.identity = identity;
+                    card.read = signature.clone();
+                    card.next_retry = None;
+                }
+                Err(_) => {
+                    card.next_retry = Some(Instant::now() + Duration::from_millis(500));
+                }
             }
         }
         card.last = signature;

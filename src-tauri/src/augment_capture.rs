@@ -6,7 +6,7 @@
 //! gespeichert noch versendet. Genutzt vom Overlay-Runtime und vom Diagnose-Probe.
 #![cfg(windows)]
 
-use crate::augment_vision::{packed_bgra, Rect};
+use crate::augment_vision::{packed_bgra_into, Rect};
 use std::time::{Duration, Instant};
 use windows::{
     core::{w, Interface, HSTRING, PWSTR},
@@ -195,6 +195,10 @@ pub struct Capture {
     session: GraphicsCaptureSession,
     pool: Direct3D11CaptureFramePool,
     size: SizeInt32,
+    /// Staging-Textur + (Width, Height) des letzten Anlegens: der ROI ändert
+    /// sich pro Session nie — jede Tick-neue Texturanlage kostet GPU-Zeit
+    /// (Audit P1-1). Geometriewechsel bauen die ganze Vision neu auf.
+    staging: Option<(ID3D11Texture2D, u32, u32)>,
 }
 
 impl Drop for Capture {
@@ -266,12 +270,15 @@ impl Capture {
             session,
             pool,
             size,
+            staging: None,
         })
     }
 
-    /// Kopiert `region` (Aufnahmepixel) aus dem neuesten Frame. `Ok(None)`: seit
-    /// dem letzten Aufruf kam kein neues Bild.
-    pub fn latest(&self, region: Rect) -> CaptureResult<Option<Vec<u8>>> {
+    /// Kopiert `region` (Aufnahmepixel) aus dem neuesten Frame in `out`.
+    /// `Ok(false)`: seit dem letzten Aufruf kam kein neues Bild; `Ok(true)`:
+    /// `out` enthält die gepackten BGRA-Pixel. Der Puffer bleibt beim Aufrufer
+    /// und wird über Ticks wiederverwendet (Audit P1-1).
+    pub fn latest(&mut self, region: Rect, out: &mut Vec<u8>) -> CaptureResult<bool> {
         let mut newest = None;
         while let Ok(frame) = self.pool.TryGetNextFrame() {
             if let Some(old) = newest.replace(frame) {
@@ -279,7 +286,7 @@ impl Capture {
             }
         }
         let Some(frame) = newest else {
-            return Ok(None);
+            return Ok(false);
         };
         let result = (|| {
             let size = frame.ContentSize().map_err(|e| fail("Frame-Größe", e))?;
@@ -292,13 +299,18 @@ impl Capture {
                 .map_err(|e| fail("Frame-Oberfläche", e))?;
             let texture: ID3D11Texture2D =
                 unsafe { access.GetInterface() }.map_err(|e| fail("Frame-Textur", e))?;
-            self.copy_region(&texture, region)
+            self.copy_region(&texture, region, out)
         })();
         let _ = frame.Close();
-        result.map(Some)
+        result.map(|_| true)
     }
 
-    fn copy_region(&self, texture: &ID3D11Texture2D, region: Rect) -> CaptureResult<Vec<u8>> {
+    fn copy_region(
+        &mut self,
+        texture: &ID3D11Texture2D,
+        region: Rect,
+        out: &mut Vec<u8>,
+    ) -> CaptureResult<()> {
         let mut desc = D3D11_TEXTURE2D_DESC::default();
         unsafe {
             texture.GetDesc(&mut desc);
@@ -320,13 +332,23 @@ impl Capture {
         desc.BindFlags = 0;
         desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
         desc.MiscFlags = 0;
-        let mut staging = None;
-        unsafe {
-            self.device
-                .CreateTexture2D(&desc, None, Some(&mut staging))
-                .map_err(|e| fail("Staging-Textur", e))?;
+        // Nur neu anlegen, wenn keine (Width, Height)-passende Staging-Textur
+        // existiert — der Copy-/Map-Pfad unten nutzt sie unverändert wieder.
+        let recreate = !matches!(
+            &self.staging,
+            Some((_, width, height)) if *width == region.width && *height == region.height
+        );
+        if recreate {
+            let mut staging = None;
+            unsafe {
+                self.device
+                    .CreateTexture2D(&desc, None, Some(&mut staging))
+                    .map_err(|e| fail("Staging-Textur", e))?;
+            }
+            let staging = staging.ok_or("Staging-Textur fehlt")?;
+            self.staging = Some((staging, region.width, region.height));
         }
-        let staging = staging.ok_or("Staging-Textur fehlt")?;
+        let staging = &self.staging.as_ref().expect("Staging-Textur gesetzt").0;
         let source = D3D11_BOX {
             left: region.x as u32,
             top: region.y as u32,
@@ -338,12 +360,12 @@ impl Capture {
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
         unsafe {
             self.context
-                .CopySubresourceRegion(&staging, 0, 0, 0, 0, texture, 0, Some(&source));
+                .CopySubresourceRegion(staging, 0, 0, 0, 0, texture, 0, Some(&source));
             self.context
-                .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+                .Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
                 .map_err(|e| fail("GPU-Puffer", e))?;
         }
-        let bytes = if mapped.pData.is_null() {
+        let packed = if mapped.pData.is_null() {
             None
         } else {
             (mapped.RowPitch as usize)
@@ -351,7 +373,8 @@ impl Capture {
                 .and_then(|size| {
                     let data =
                         unsafe { std::slice::from_raw_parts(mapped.pData.cast::<u8>(), size) };
-                    packed_bgra(
+                    packed_bgra_into(
+                        out,
                         data,
                         region.width as usize,
                         region.height as usize,
@@ -360,9 +383,9 @@ impl Capture {
                 })
         };
         unsafe {
-            self.context.Unmap(&staging, 0);
+            self.context.Unmap(staging, 0);
         }
-        bytes.ok_or_else(|| "Ungültiger GPU-Puffer".into())
+        packed.ok_or_else(|| "Ungültiger GPU-Puffer".into())
     }
 }
 

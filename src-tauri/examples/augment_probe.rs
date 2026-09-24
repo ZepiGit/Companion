@@ -196,7 +196,7 @@ mod probe {
         let window = capture::find_game()?;
         let geometry = capture::geometry(window)?;
         let ocr = Ocr::new(None)?;
-        let session = Capture::start(window, geometry.frame, false)?;
+        let mut session = Capture::start(window, geometry.frame, false)?;
         let client = Rect {
             x: geometry.client.x - geometry.frame.x,
             y: geometry.client.y - geometry.frame.y,
@@ -205,11 +205,12 @@ mod probe {
         };
         let started = Instant::now();
         let mut count = 0;
+        let mut pixels = Vec::new();
         while started.elapsed() < Duration::from_secs(8) && count < 2 {
-            let Some(pixels) = session.latest(client)? else {
+            if !session.latest(client, &mut pixels)? {
                 std::thread::sleep(Duration::from_millis(20));
                 continue;
-            };
+            }
             if capture::find_game()? != window || capture::geometry(window)? != geometry {
                 return Err("Fenster oder Geometrie während der Aufnahme geändert".into());
             }

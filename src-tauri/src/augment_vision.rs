@@ -42,6 +42,21 @@ pub fn analysis_crop(frame: Rect, client: Rect) -> Option<Rect> {
 }
 
 pub fn packed_bgra(bytes: &[u8], width: usize, height: usize, stride: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    packed_bgra_into(&mut out, bytes, width, height, stride)?;
+    Some(out)
+}
+
+/// Wie `packed_bgra`, aber in einen vom Aufrufer gehaltenen Puffer: der
+/// Capture-Tick läuft mit 4 Hz — ohne Wiederverwendung würde jede Runde ein
+/// neuer Allokationszyklus fällig (Audit P1-1).
+pub fn packed_bgra_into(
+    out: &mut Vec<u8>,
+    bytes: &[u8],
+    width: usize,
+    height: usize,
+    stride: usize,
+) -> Option<()> {
     let row = width.checked_mul(4)?;
     if row == 0 || height == 0 || stride < row {
         return None;
@@ -50,11 +65,12 @@ pub fn packed_bgra(bytes: &[u8], width: usize, height: usize, stride: usize) -> 
     if bytes.len() < needed {
         return None;
     }
-    let mut out = Vec::with_capacity(row.checked_mul(height)?);
+    out.clear();
+    out.reserve(row.checked_mul(height)?);
     for y in 0..height {
         out.extend_from_slice(&bytes[y * stride..y * stride + row]);
     }
-    Some(out)
+    Some(())
 }
 
 pub fn text_key(text: &str) -> String {
@@ -111,6 +127,143 @@ pub fn crop_bgra(
 
 // Kandidatengeometrie, noch keine Augment-Klassifikation. Nur zusammenhängende
 // Rahmen werden gemessen; Kartennamen und verdeckende Dialoge prüft der Caller.
+
+/// Wiederverwendbare Scan-Puffer: Maske (Bool je Pixel) und Flood-Fill-Stack
+/// bleiben über Ticks allokiert statt je 250 ms neu (Audit P1-2).
+pub struct CardScanner {
+    mask: Vec<bool>,
+    candidates: Vec<Rect>,
+    stack: Vec<usize>,
+}
+
+impl Default for CardScanner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl CardScanner {
+    pub fn new() -> Self {
+        Self {
+            mask: Vec::new(),
+            candidates: Vec::new(),
+            stack: Vec::new(),
+        }
+    }
+
+    pub fn frames(
+        &mut self,
+        bytes: &[u8],
+        width: usize,
+        height: usize,
+        stride: usize,
+        client_height: usize,
+    ) -> Vec<Rect> {
+        let Some(total) = width.checked_mul(height).filter(|n| *n <= 16_777_216) else {
+            return vec![];
+        };
+        if width == 0
+            || height == 0
+            || stride < width * 4
+            || stride.checked_mul(height).is_none_or(|n| bytes.len() < n)
+        {
+            return vec![];
+        }
+        // Maske vollständig neu befüllen — die Flood-Fills des letzten Ticks
+        // haben besuchte Einträge zurückgesetzt, die Schleife überschreibt
+        // alle wieder; resize erhält die Allokation über Ticks.
+        self.mask.clear();
+        self.mask.resize(total, false);
+        for y in 0..height {
+            for x in 0..width {
+                let p = &bytes[y * stride + x * 4..y * stride + x * 4 + 3];
+                self.mask[y * width + x] =
+                    (u32::from(p[0]) * 114 + u32::from(p[1]) * 587 + u32::from(p[2]) * 299) / 1000
+                        > 135;
+            }
+        }
+        self.candidates.clear();
+        self.stack.clear();
+        for index in 0..total {
+            if !self.mask[index] {
+                continue;
+            }
+            self.mask[index] = false;
+            self.stack.push(index);
+            let (mut left, mut right, mut top, mut bottom) =
+                (index % width, index % width, index / width, index / width);
+            let mut area = 0;
+            while let Some(i) = self.stack.pop() {
+                let (x, y) = (i % width, i / width);
+                area += 1;
+                left = left.min(x);
+                right = right.max(x);
+                top = top.min(y);
+                bottom = bottom.max(y);
+                for ny in y.saturating_sub(1)..=(y + 1).min(height - 1) {
+                    for nx in x.saturating_sub(1)..=(x + 1).min(width - 1) {
+                        let j = ny * width + nx;
+                        if self.mask[j] {
+                            self.mask[j] = false;
+                            self.stack.push(j);
+                        }
+                    }
+                }
+            }
+            let (w, h) = (right - left + 1, bottom - top + 1);
+            if h < client_height * 30 / 100
+                || h > client_height * 75 / 100
+                || w * 100 < h * 40
+                || w * 100 > h * 85
+                || area < (w + h) * 2
+                || area > w * h / 2
+            {
+                continue;
+            }
+            self.candidates.push(Rect {
+                x: left as i32,
+                y: top as i32,
+                width: w as u32,
+                height: h as u32,
+            });
+        }
+        self.candidates
+            .sort_by_key(|r| std::cmp::Reverse(r.width * r.height));
+        let mut cards: Vec<Rect> = Vec::new();
+        for r in &self.candidates {
+            if cards.iter().any(|a| {
+                r.x < a.x + a.width as i32
+                    && r.x + r.width as i32 > a.x
+                    && r.y < a.y + a.height as i32
+                    && r.y + r.height as i32 > a.y
+            }) {
+                continue;
+            }
+            cards.push(*r);
+        }
+        cards.sort_by_key(|r| r.x);
+        if cards.len() != 3 {
+            return vec![];
+        }
+        let reference = &cards[1];
+        if cards.iter().any(|r| {
+            r.y.abs_diff(reference.y) > reference.height / 12
+                || r.height.abs_diff(reference.height) > reference.height / 8
+                || r.width.abs_diff(reference.width) > reference.width / 6
+        }) {
+            return vec![];
+        }
+        let gaps = [
+            cards[1].x - cards[0].x - cards[0].width as i32,
+            cards[2].x - cards[1].x - cards[1].width as i32,
+        ];
+        if gaps[0] <= 0 || gaps[1] <= 0 || gaps[0].abs_diff(gaps[1]) > reference.width / 4 {
+            return vec![];
+        }
+        cards
+    }
+}
+
 pub fn card_frames(
     bytes: &[u8],
     width: usize,
@@ -118,103 +271,7 @@ pub fn card_frames(
     stride: usize,
     client_height: usize,
 ) -> Vec<Rect> {
-    let Some(total) = width.checked_mul(height).filter(|n| *n <= 16_777_216) else {
-        return vec![];
-    };
-    if width == 0
-        || height == 0
-        || stride < width * 4
-        || stride.checked_mul(height).is_none_or(|n| bytes.len() < n)
-    {
-        return vec![];
-    }
-    let mut mask = vec![false; total];
-    for y in 0..height {
-        for x in 0..width {
-            let p = &bytes[y * stride + x * 4..y * stride + x * 4 + 3];
-            mask[y * width + x] =
-                (u32::from(p[0]) * 114 + u32::from(p[1]) * 587 + u32::from(p[2]) * 299) / 1000
-                    > 135;
-        }
-    }
-    let mut candidates = Vec::new();
-    let mut stack = Vec::new();
-    for index in 0..total {
-        if !mask[index] {
-            continue;
-        }
-        mask[index] = false;
-        stack.push(index);
-        let (mut left, mut right, mut top, mut bottom) =
-            (index % width, index % width, index / width, index / width);
-        let mut area = 0;
-        while let Some(i) = stack.pop() {
-            let (x, y) = (i % width, i / width);
-            area += 1;
-            left = left.min(x);
-            right = right.max(x);
-            top = top.min(y);
-            bottom = bottom.max(y);
-            for ny in y.saturating_sub(1)..=(y + 1).min(height - 1) {
-                for nx in x.saturating_sub(1)..=(x + 1).min(width - 1) {
-                    let j = ny * width + nx;
-                    if mask[j] {
-                        mask[j] = false;
-                        stack.push(j);
-                    }
-                }
-            }
-        }
-        let (w, h) = (right - left + 1, bottom - top + 1);
-        if h < client_height * 30 / 100
-            || h > client_height * 75 / 100
-            || w * 100 < h * 40
-            || w * 100 > h * 85
-            || area < (w + h) * 2
-            || area > w * h / 2
-        {
-            continue;
-        }
-        candidates.push(Rect {
-            x: left as i32,
-            y: top as i32,
-            width: w as u32,
-            height: h as u32,
-        });
-    }
-    candidates.sort_by_key(|r| std::cmp::Reverse(r.width * r.height));
-    let mut cards: Vec<Rect> = Vec::new();
-    for r in candidates {
-        if cards.iter().any(|a| {
-            r.x < a.x + a.width as i32
-                && r.x + r.width as i32 > a.x
-                && r.y < a.y + a.height as i32
-                && r.y + r.height as i32 > a.y
-        }) {
-            continue;
-        }
-        cards.push(r);
-    }
-    cards.sort_by_key(|r| r.x);
-    if cards.len() != 3 {
-        return vec![];
-    }
-    let reference = &cards[1];
-    if cards.iter().any(|r| {
-        r.y.abs_diff(reference.y) > reference.height / 12
-            || r.height.abs_diff(reference.height) > reference.height / 8
-            || r.width.abs_diff(reference.width) > reference.width / 6
-    }) {
-        return vec![];
-    }
-    let gaps = [
-        cards[1].x - cards[0].x - cards[0].width as i32,
-        cards[2].x - cards[1].x - cards[1].width as i32,
-    ];
-    if gaps[0] <= 0 || gaps[1] <= 0 || gaps[0].abs_diff(gaps[1]) > reference.width / 4 {
-        return vec![];
-    }
-    cards
+    CardScanner::new().frames(bytes, width, height, stride, client_height)
 }
 
 /// Namensband einer Karte: Arena- und Mayhem-Karten setzen den Titel zwischen
