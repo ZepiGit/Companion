@@ -58,6 +58,10 @@ function setMode(mode) {
   AppStorage.setItem("mode_v1", mode);
   document.body.dataset.mode = mode;
   syncModeButtons(mode);
+  // Drawer-Overlay gehört zum vorherigen Modus-Kontext (Augment-Liste des
+  // Hubs) — beim Moduswechsel schließen statt über der neuen Rangliste
+  // stehen zu bleiben (P3-Review Build 22).
+  if (typeof closeDeepDive === "function") closeDeepDive();
   // Aktiver Tab im neuen Modus nicht sichtbar? → auf Live zurückfallen
   // (gehört beiden Modis an, ist nie versteckt).
   const active = document.querySelector(".tab.active");
@@ -92,6 +96,12 @@ function switchTab(name, opts) {
   // denselben Tab — dann ist der Wechsel ohnehin kein Opfer des Pins).
   if (auto && manualTabPin && manualTabPin !== name) return;
   if (!auto) manualTabPin = name;
+  // Der Deep-Dive-Drawer gehört der Champions-Ansicht; ein Tab-Wechsel
+  // lässt ihn sonst als fixed Fläche über der neuen Ansicht stehen
+  // (P3-Review Build 22). Bewusst VOR der Panel-Umschaltung: die Fokus-
+  // Rückgabe darf nicht in das gerade verlassene Panel springen.
+  // Boot-Zeitpunkt: Drawer ist hidden → No-op.
+  if (typeof closeDeepDive === "function") closeDeepDive();
   document.querySelectorAll(".tab").forEach((t) => {
     const isActive = t.dataset.tab === name;
     t.classList.toggle("active", isActive);

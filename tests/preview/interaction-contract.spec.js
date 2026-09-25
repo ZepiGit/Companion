@@ -141,6 +141,60 @@ test("customize drawer docks at the bottom and keeps cards full-width", async ({
   expect(geo.hScroll).toBe(false);
 });
 
+test("Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape", async ({ page }) => {
+  await page.goto("/?preview=dashboard");
+  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#mode-alt-toggle").click();
+  await page.locator('.mode-btn[data-mode="mayhem"]').click();
+  await expect(page.locator(".aug-card")).toHaveCount(12);
+
+  // Scroll-Cap: nur 10 Karten passen in den Port, der Rest bleibt per
+  // Scroll erreichbar (Nutzerbefund 2026-09-25).
+  const overflows = await page
+    .locator("#mayhem-augment-grid")
+    .evaluate((el) => el.scrollHeight > el.clientHeight);
+  expect(overflows, "hub list scrolls beyond the 10-card cap").toBe(true);
+
+  const drawer = page.locator("#deep-dive-drawer");
+  const cards = page.locator(".aug-card");
+
+  // Öffnen mit Beschreibung + Top-Champions; die Kopfzeile sitzt unter der
+  // Titelbar (Close-Knopf nimmt echte Pointer-Klicks an — z-index-Contract).
+  await cards.nth(0).click();
+  await expect(drawer).toBeVisible();
+  await expect(page.locator("#deep-dive-title")).toHaveText("Augment details");
+  await expect(page.locator("#deep-dive-content .deep-dive-name")).toHaveText("Critical Missile");
+  await expect(page.locator("#deep-dive-content .deep-dive-description")).toContainText("missile");
+  await expect(page.locator("#deep-dive-content .deep-dive-chip").first()).toHaveText("Jinx");
+  const closeBox = await page.locator("#close-deep-dive").boundingBox();
+  expect(closeBox.y, "close button clears the 44px titlebar").toBeGreaterThanOrEqual(44);
+  await page.locator("#close-deep-dive").click();
+  await expect(drawer).toBeHidden();
+
+  // Dieselbe Karte togglet zu; eine andere Karte ersetzt den Inhalt.
+  await cards.nth(3).click();
+  await expect(drawer).toBeVisible();
+  await cards.nth(3).click();
+  await expect(drawer).toBeHidden();
+  await cards.nth(4).click();
+  await expect(drawer).toBeVisible();
+  await expect(page.locator("#deep-dive-content .deep-dive-name")).toHaveText("Blunt Force");
+
+  // A11y der NEUEN Oberfläche: MAYHEM-Ansicht mit offenen Drawer und
+  // Tier-Scroll-Port durch axe scannen (deckte der Default-Lauf nicht ab).
+  const violations = await axeViolations(page);
+  for (const v of violations) {
+    console.log(`VIOLATION: ${v.id}:`);
+    for (const n of v.nodes) console.log(`  Target: ${n.target.join(", ")} | ${n.failureSummary}`);
+  }
+  expect(violations, "mayhem view with open drawer").toEqual([]);
+
+  // Escape schließt und gibt den Fokus auf die auslösende Karte zurück.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(cards.nth(4)).toBeFocused();
+});
+
 test("main, loadscreen, and overlay previews have no WCAG A or AA axe violations", async ({ page }) => {
   test.setTimeout(120_000);
   const routes = [

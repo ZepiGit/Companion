@@ -159,10 +159,13 @@ test("Arena blendet die Spells-Sektion aus statt „No Data Yet“ zu zeigen", (
   // Reset pro Ladevorgang, damit ein Moduswechsel die Sektion zurückgibt.
   const loadBlock = main.slice(main.indexOf("async function loadRecommendations"), main.indexOf("async function loadRecommendations") + 1200);
   assert.match(loadBlock, /lastSpellsNotApplicable = false;/);
-  // Sichtbarkeits-Gate und das Auslassen der Leerkarte.
-  assert.match(main, /setSec\("spells", recElementOn\("spells"\) && !lastSpellsNotApplicable\)/);
+  // Sichtbarkeits-Gate und das Auslassen der Leerkarte. Seit dem
+  // Nutzerbefund 2026-09-25 blendet dasselbe Gate auch die übrigen
+  // strukturell quellenlosen ARENA/MAYHEM-Sektionen aus (lastHiddenSections).
+  assert.match(main, /setSec\("spells", recElementOn\("spells"\) && !lastSpellsNotApplicable && !lastHiddenSections\.has\("spells"\)\)/);
   const loop = main.slice(main.indexOf('["rec-variants-list", "core"]'), main.indexOf('["rec-variants-list", "core"]') + 900);
   assert.match(loop, /status === "not-applicable"\) continue;/);
+  assert.match(loop, /lastHiddenSections\.has\(elem\)\) continue;/);
 });
 
 test("Build-Hotkeys bleiben Companion-only und nutzen den read-only Tastenpoller", () => {
@@ -327,6 +330,10 @@ test("Neue UI-Texte sind in allen regulären Sprachen vorhanden", () => {
     "mayhem.status.ready",
     "mayhem.status.partial",
     "mayhem.status.error",
+    "mayhem.description",
+    "mayhem.topChampions",
+    "mayhem.closeDetails",
+    "rec.itemTierGroup",
   ];
   for (const key of keys) {
     for (const language of ["en", "de", "es", "ko"]) {

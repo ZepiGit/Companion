@@ -1,5 +1,70 @@
 # CHANGELOG
 
+## [Lokaler Build 22 — Mayhem-Hub: Tier-Ranking, Scroll-Cap, Augment-Details, schließbarer Drawer] - 2026-09-25
+
+Nutzerbefund 2026-09-25 (Screenshots Mayhem/Jinx, Patch 16.19): „No Data
+Yet"-Leerkarten im Mayhem-Build-Panel, ungeordnete Published-Item-Tiers-Liste,
+zu lange Augment-Rangliste, Detail-Drawer ohne Augment-Beschreibung und ohne
+möglichen Close. Analyse/Plan: CliProxy/gpt-6-sol (effort high); Umsetzung
+hauptagentlich; Verifikation: CliProxy/claude-opus-5-5 (effort medium).
+
+- **Strukturell leere Sektionen verstecken (ARENA/MAYHEM):** `lastHiddenSections`
+  erweitert das ARENA-Spells-Muster („Sektion verstecken, nicht eine Leerkarte
+  rendern") auf Build-Varianten, Starter, Spells und Skills, wenn das Backend
+  `unavailable`/`not-applicable` meldet — Mayhem besitzt dafür keine Quelle,
+  ein Mayhem→ARAM-Fallback bleibt unzulässig (D-56). Die ehrliche Herkunft
+  bleibt im aufklappbaren „Data status". Rift/ARAM behalten die sichtbare
+  Leer-/Fehlerdarstellung.
+- **Published Item Tiers als geordnetes Tier-Ranking:** Gruppen S→D
+  (Unbekannt zuletzt) mit Tier-Badge, Label und Anzahl, ein Scroll-Port
+  (`.rec-item-tiers-scroll`) statt endloser Zeilen; innerhalb der Gruppe
+  bleibt die Provider-Reihenfolge. Bleibt Provider-Rating, keine
+  Kaufhäufigkeit oder Build-Reihenfolge (D-61).
+- **Augment-Hub mit 10-Karten-Scroll-Cap:** `#mayhem-augment-grid` ist ein
+  einspaltiger Scroll-Port (`#mayhem-augment-grid.mayhem-augment-scroll`,
+  max-height über 10 gemessene Karten); die Scope-Notiz steht außerhalb und
+  bleibt beim Scrollen sichtbar. Suche filtert weiterhin den vollen Pool.
+- **Augment-Beschreibung + Top-Champions im Detail-Drawer:** `augment_tiers.rs`
+  extrahiert aus denselben Blitz-Karten den Klartext der
+  `rich-description` (`<br>` → Zeilenumbruch, Spiel-Keyword-Tags gestrippt,
+  Entities decodiert), bis zu fünf eindeutige Top-Champion-Namen
+  (`img.alt`, block-gebunden) und die positive Karten-ID; alle drei Pfade
+  (Modusliste, Champion-Tiers, Hub-Champion-Command) tragen
+  `description`/`topChampions`/`id` weiter. Keine WR/PR-Erfindung — der
+  ehrliche No-Stats-Hinweis bleibt, wenn beide Metriken fehlen.
+- **Drawer schließbar (Wurzelursache behoben):** `.side-drawer` startete mit
+  `top:0` hinter der z-index-400-Titelbar — die Kopfzeile samt Close-Knopf
+  war unsichtbar und unklickbar. Neu: `top/height` über neues Token
+  `--titlebar-h` (44px), Kopfzeile statisch „Augment details", Close-Knopf
+  mit aria-label (`mayhem.closeDetails`), `role="dialog"`. Erneutes Klicken
+  desselben Augments togglet zu (Schlüssel `scope:id:tier`), andere Karten
+  ersetzen den Inhalt, Escape/Fokus-Rückgabe über den bestehenden
+  tab-router-Pfad; Close-Timer respektiert die 350-ms-Transition und bricht
+  bei Re-Open ab.
+- **Tests/Doku:** Mock-Pool auf 12 Augmente mit Beschreibungen erweitert
+  (ohne Fake-WR/PR), Manifest-Count 12, neuer Interaction-Contract-Test
+  (Drawer öffnen/Beschreibung/echter Close-Klick/Toggle/Escape/Fokus,
+  Scroll-Cap, axe-Lauf der MAYHEM-Ansicht mit offenem Drawer),
+  champ-detail.spec auf versteckte Sektionen + Tier-Gruppen umgestellt,
+  i18n-Keys in allen 4 Sprachen, `tauri-types.d.ts` um `AugmentTierEntry`
+  erweitert (totes `MayhemAugment` entfernt). Gates:
+  cargo fmt/clippy/test grün (inkl. neuer Parser-Tests), `npm run verify`.
+- **Verifikationsrunde (CliProxy/claude-opus-5-5, effort medium):** K1–K6
+  PASS, keine P1/P2; elf P3-Hinweise umgesetzt — versteckte Sektionen in der
+  „Data status“-Disclosure sichtbar (Status+Grund), `item-context-unverified`
+  nicht als strukturell versteckt, `#rec-adopt`-Reset, rohe Quell-HTML-
+  Umbrüche in Beschreibungen werden Leerzeichen (nur `<br>` bricht),
+  Standalone-Mock ohne Fake-Raten und mit 12 Einträgen, `role="region"` für
+  den Tier-Scroll-Port, Drawer-Rebuild beim Sprachwechsel (eigener Renderer
+  leert den Container — Review-N1: Verdoppelung behoben), Fokus-Rückgabe per
+  Karten-Key auch nach Grid-Re-Render, Drawer schließt bei Tab- und
+  Moduswechsel (Fokus-Rückgabe vor Panelwechsel, Review-N3), `setSec` auf
+  `#rec-content` gescoped (Customize-Schalter blieben sonst in MAYHEM
+  weg), Dedup über (Name, Tier), Cap-Dokumentation Listenhöhe vs.
+  Viewport. Re-Check des Verifier-Agenten: alle Fixstellen bestätigt.
+
+Kein Commit, Push, Merge oder Release ohne Freigabe.
+
 ## [Lokaler Build 20 — Review-Nachschärfung: Donor-Grenzen und Verbund-Frische] - 2026-09-25
 
 Astra-Gesamtreview (CliProxy/gpt-6-astra, effort high) über den Arbeitsbaum

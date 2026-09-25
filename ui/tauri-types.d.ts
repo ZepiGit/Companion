@@ -203,7 +203,18 @@ interface ChampionAugmentTiers {
   scale: string[];
   coverage: 'published-subset';
   status: 'available';
-  augments: Array<{ name: string; tier: string | null; icon: string; provider: string; scope: string }>;
+  augments: AugmentTierEntry[];
+}
+
+interface AugmentTierEntry {
+  id: number | null;
+  name: string;
+  tier: string | null;
+  icon: string;
+  description: string | null;
+  topChampions: string[];
+  provider: string;
+  scope: string;
 }
 
 interface ModeAugmentTier {
@@ -211,6 +222,8 @@ interface ModeAugmentTier {
   name: string;
   tier: string | null;
   icon: string;
+  description: string | null;
+  topChampions: string[];
   provider: string;
   scope: 'mode';
 }
@@ -333,14 +346,6 @@ interface ProBuild {
   spells: number[];
   matchId: string;
   timestamp: number;
-}
-
-interface MayhemAugment {
-  id: string;
-  name: string;
-  description: string;
-  tier: number;
-  iconUrl: string;
 }
 
 interface UpdateInfo {

@@ -92,6 +92,12 @@
   /* ── Radii ── */
   --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-full: 999px;
 
+  /* Höhe der eigenen Titelbar im Hauptfenster. Anker für fixed Elemente
+     (.side-drawer): deren Kopfzeile verschwand sonst hinter der
+     z-index-400-Leiste und der Close-Knopf war unklickbar
+     (Nutzerbefund 2026-09-25). */
+  --titlebar-h: 44px;
+
   /* ── Spacing (4px-Basis) ── */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px;
   --s-5: 24px; --s-6: 32px;

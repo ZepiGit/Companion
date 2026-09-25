@@ -1888,6 +1888,14 @@ let lastNoRunes = false; // Alt-Modi zeigen Build-Varianten statt Rune-Pages
 // Arena-eigenes „Flee“) — keine Wahl, keine Statistikverteilung. Der Backend-
 // Status "not-applicable" blendet die Sektion aus, statt „No Data Yet“ zu zeigen.
 let lastSpellsNotApplicable = false;
+// ARENA/MAYHEM haben für Build-Varianten, Spells, Starter und Skills
+// strukturell keine Quelle (Backend-Status "unavailable"; Blitz liefert nur
+// Item-Tiers, ein Mayhem→ARAM-Fallback bleibt unzulässig, D-56). Statt
+// „No Data Yet“-Leerkarten (Nutzerbefund 2026-09-24/25) werden diese
+// Sektionen ausgeblendet — die ehrliche Herkunft bleibt im aufklappbaren
+// „Data status“. Rift/ARAM behalten die sichtbare Leer-/Fehlerdarstellung,
+// weil dort eine Lücke ein vorübergehender Provider-Zustand sein kann.
+let lastHiddenSections = new Set();
 // Alt-Spielmodus (ARAM/Mayhem/Arena): entweder per Mode-Button gesetztes Body-Flag
 // ODER die vom Champ-Select gemeldete Position. Der Champ-Select-Handler setzt
 // NUR recPos — Features, die allein am Body-Flag hängen, sind im echten Spiel
@@ -1924,9 +1932,12 @@ function renderRunesHintInto(container, headSlot = null) {
 let matchupsHaveData = false; // ob die Synergien-Anfrage Daten lieferte
 
 function setSec(elem, on) {
+  // Bewusst auf #rec-content gescoped: die Customize-Schalter (#rec-toggles)
+  // tragen dieselben data-elem-Attribute und dürfen nicht mitgeblendet
+  // werden (sonst verschwinden in MAYHEM vier Schalter samt Auswahlzustand).
   // dataset.empty="1" setzt BuildsLive bei inhaltslosen Sektionen — ein
   // Schalter-Umschwung darf sie nicht wieder einblenden.
-  document.querySelectorAll(`[data-elem="${elem}"]`).forEach((n) => (n.hidden = !on || n.dataset.empty === "1"));
+  document.querySelectorAll(`#rec-content [data-elem="${elem}"]`).forEach((n) => (n.hidden = !on || n.dataset.empty === "1"));
 }
 function applyMatchupsVisibility() {
   $("sec-matchups").hidden = !(recElementOn("matchups") && matchupsHaveData);
@@ -1936,10 +1947,10 @@ function applyElementVisibility() {
   // Build-Variants-Sektion); die Variants-Sektion existiert in ALLEN Modi.
   const noRunes = modeHidesRunes();
   setSec("runes", recElementOn("runes") && !noRunes);
-  setSec("spells", recElementOn("spells") && !lastSpellsNotApplicable);
-  setSec("skills", recElementOn("skills"));
-  setSec("variants", recElementOn("variants"));
-  setSec("starter", recElementOn("starter"));
+  setSec("spells", recElementOn("spells") && !lastSpellsNotApplicable && !lastHiddenSections.has("spells"));
+  setSec("skills", recElementOn("skills") && !lastHiddenSections.has("skills"));
+  setSec("variants", recElementOn("variants") && !lastHiddenSections.has("variants"));
+  setSec("starter", recElementOn("starter") && !lastHiddenSections.has("starter"));
   setSec("completed", recElementOn("completed"));
   setSec("probuilds", recElementOn("probuilds") && !isAltGameMode());
   // Alt-Modi haben keine Runen: der Runen-Shortcut führt dort zu den
@@ -2431,6 +2442,16 @@ function renderRecommendationProvenance(rec, live = false) {
     if (!data || (Array.isArray(data) && !data.length)) continue;
     list.append(el("dt", "", I18N.t(label)), el("dd", "", sourceText(rec.provenance?.[section])));
   }
+  // Versteckte Sektionen (strukturell quellenlos in ARENA/MAYHEM) bleiben in
+  // der Disclosure sichtbar — Status + Grund statt Leerkarte, damit „die
+  // Herkunft bleibt im Data status" nicht nur ein Versprechen ist.
+  const hiddenLabels = { variants: ["rec.variants", "core"], starter: ["items.starting", "starter"], spells: ["rec.spells", "spells"], skills: ["rec.skills", "skills"] };
+  for (const [elem, [label, section]] of Object.entries(hiddenLabels)) {
+    if (!lastHiddenSections.has(elem)) continue;
+    const state = rec.sections?.[section] || { status: "unavailable" };
+    list.append(el("dt", "", I18N.t(label)),
+      el("dd", "", `${state.status}${state.reason ? ` (${state.reason})` : ""}`));
+  }
   details.appendChild(list);
   host.appendChild(details);
 }
@@ -2477,6 +2498,7 @@ async function loadRecommendations(championId) {
   lastRec = null; lastRecChampObj = null;
   lastNoRunes = modeHidesRunes(requested.position);
   lastSpellsNotApplicable = false;
+  lastHiddenSections = new Set();
   matchupsHaveData = false;
   lastSyn = null;
   const recBox = $("rec-empty");
@@ -2990,6 +3012,22 @@ function renderRecommendations(rec, champ) {
   // Alt-Modi nutzen diese Fläche für Item-Build-Varianten statt Rune-Pages.
   lastNoRunes = modeHidesRunes(rec.position || recPos);
   lastSpellsNotApplicable = rec.sections?.spells?.status === "not-applicable";
+  // Strukturell leere Sektionen im ARENA/MAYHEM-Modus ausblenden (s.
+  // lastHiddenSections-Kommentar). "completed" bleibt unangetastet: dort
+  // übernehmen die Published Item Tiers die Fläche.
+  lastHiddenSections = new Set();
+  if (["ARENA", "MAYHEM"].includes(rec.position || recPos)) {
+    for (const [elem, section] of [["variants", "core"], ["starter", "starter"], ["spells", "spells"], ["skills", "skills"]]) {
+      const status = rec.sections?.[section]?.status;
+      // item-context-unverified ist vorübergehend (Item-Kontext ungeprüft)
+      // und bleibt als sichtbare Leer-/Fehlerkarte stehen — versteckt wird
+      // nur strukturelle Quellenlosigkeit.
+      if (status === "not-applicable"
+        || (status === "unavailable" && rec.sections?.[section]?.reason !== "item-context-unverified")) {
+        lastHiddenSections.add(elem);
+      }
+    }
+  }
   // Lane-Tabs auf tatsächlich geladene Lane setzen (AUTO-Auflösung zeigen)
   document.querySelectorAll(".pos-tab").forEach((t) =>
     t.classList.toggle(
@@ -3007,10 +3045,24 @@ function renderRecommendations(rec, champ) {
   });
 
   renderRunesInto($("rec-runes"), rec, $("rec-rune-head"));
-  renderSpellsInto($("rec-spells"), rec);
-  renderSkillsInto($("rec-skills"), rec, champ, $("rec-skill-head"));
-  renderBuildVariantsInto($("rec-variants-list"), rec);
-  renderItemOptions($("rec-starter"), rec.starter || []);
+  // Versteckte Sektionen leeren statt veralteten Inhalt zu behalten (ARAM-
+  // Restbestand würde im DOM bleiben); sichtbare Sektionen rendern frisch —
+  // die Renderer malen sonst selbst „No Data Yet“-Karten in die
+  // ausgeblendeten Flächen.
+  for (const [elem, hostId] of [["spells", "rec-spells"], ["skills", "rec-skills"], ["variants", "rec-variants-list"], ["starter", "rec-starter"]]) {
+    if (lastHiddenSections.has(elem)) $(hostId).replaceChildren();
+  }
+  if (lastHiddenSections.has("variants")) {
+    // Ahnen-Zustand zurücksetzen: adopt.hidden/onclick kommen aus dem
+    // vorherigen Render und renderBuildVariantsInto läuft hier nicht.
+    const adopt = $("rec-adopt");
+    if (adopt) { adopt.hidden = true; adopt.onclick = null; }
+  }
+  if (lastHiddenSections.has("skills")) $("rec-skill-head")?.replaceChildren();
+  if (!lastHiddenSections.has("spells")) renderSpellsInto($("rec-spells"), rec);
+  if (!lastHiddenSections.has("skills")) renderSkillsInto($("rec-skills"), rec, champ, $("rec-skill-head"));
+  if (!lastHiddenSections.has("variants")) renderBuildVariantsInto($("rec-variants-list"), rec);
+  if (!lastHiddenSections.has("starter")) renderItemOptions($("rec-starter"), rec.starter || []);
   renderItemOptions($("rec-completed"), [
     ...(rec.boots || []), ...(rec.prism || []),
     ...(rec.late?.length ? [{ids: rec.late}] : []),
@@ -3020,18 +3072,52 @@ function renderRecommendations(rec, champ) {
   if (tiers.length) {
     const host = $("rec-completed");
     host.append(el("h3", "", I18N.t("rec.itemTiers")), el("p", "settings-hint", I18N.t("rec.itemTiersHint")));
+    // Provider-Rating als geordnetes Tier-Ranking (Nutzerbefund 2026-09-25):
+    // Gruppen S→D, Unbekannt zuletzt; innerhalb der Gruppe bleibt die
+    // Provider-Reihenfolge. Bleibt ausdrücklich kein Kaufhäufigkeits- oder
+    // Build-Reihenfolge-Signal (D-61) — der Hint oben erklärt es.
+    const byTier = new Map();
     for (const item of tiers) {
-      const row = el("div", "item-line");
-      row.append(itemIconRow([item.id], false), el("span", "tier-badge", item.tier || "–"));
-      host.appendChild(row);
+      const key = item.tier || "?";
+      if (!byTier.has(key)) byTier.set(key, []);
+      byTier.get(key).push(item);
     }
+    const scroll = el("div", "rec-item-tiers-scroll");
+    scroll.tabIndex = 0;
+    // role=region macht das aria-label gültig (axe: aria-prohibited-attr auf
+    // generischen div) und markiert den Port als navigierbare Region.
+    scroll.setAttribute("role", "region");
+    scroll.setAttribute("aria-label", I18N.t("rec.itemTiers"));
+    for (const tier of ["S", "A", "B", "C", "D", "?"]) {
+      const rows = byTier.get(tier);
+      if (!rows?.length) continue;
+      const group = el("div", "rec-item-tier-group");
+      const heading = el("div", "rec-item-tier-heading");
+      heading.append(
+        el("span", `tier-badge t-${tier}`, tier === "?" ? "–" : tier),
+        el("span", "rec-item-tier-label",
+          replaceTokens(I18N.t("rec.itemTierGroup"), { tier: tier === "?" ? "–" : tier })),
+        el("span", "rec-item-tier-count", String(rows.length))
+      );
+      group.appendChild(heading);
+      for (const item of rows) {
+        const row = el("div", "item-line");
+        row.append(itemIconRow([item.id], false));
+        group.appendChild(row);
+      }
+      scroll.appendChild(group);
+    }
+    host.appendChild(scroll);
   }
   for (const [id, section] of [["rec-variants-list", "core"], ["rec-starter", "starter"], ["rec-completed", "late"], ["rec-spells", "spells"], ["rec-skills", "skills"]]) {
     const host = $(id);
     // Modusbedingt nicht anwendbare Sektionen (z. B. Arena-Spells) bleiben
     // leer und werden von applyElementVisibility ausgeblendet — keine
-    // „No Data Yet“-Karte für etwas, das der Modus nicht hat.
+    // „No Data Yet“-Karte für etwas, das der Modus nicht hat. Dasselbe gilt
+    // für strukturell quellenlose Sektionen in ARENA/MAYHEM.
     if (rec.sections?.[section]?.status === "not-applicable") continue;
+    const elem = { core: "variants", starter: "starter", late: "completed", spells: "spells", skills: "skills" }[section];
+    if (lastHiddenSections.has(elem)) continue;
     if (!host.childElementCount || (section === "core" && !rec.core?.length) || (section === "skills" && !rec.skills)) {
       host.replaceChildren(stateCard("nodata", "state.nodata", "rec.sectionUnavailable"));
       host.dataset.dataState = rec.sections?.[section]?.status || "unavailable";
@@ -4748,6 +4834,10 @@ function renderMayhemHubTab() {
   const grid = $("mayhem-augment-grid");
   if (!grid) return;
   grid.innerHTML = "";
+  // Scope-Notiz lebt außerhalb des Scroll-Containers, damit sie beim
+  // Durchscrollen der Augment-Liste stehen bleibt.
+  const noteHost = $("mayhem-scope-note");
+  if (noteHost) noteHost.hidden = true;
 
   // Quellenwahl: Champion-Auswahl aktiv → champ-spezifische Liste; sonst
   // globaler ARAM-Pool (bestehende mayhemData). Lade-/Fehlerzustände je Scope.
@@ -4786,8 +4876,10 @@ function renderMayhemHubTab() {
   }
 
   // Scope-Notiz (Modus-Rangliste vs. Für <Champion>) über der Trefferliste.
-  const note = el("div", "mayhem-scope-note", mayhemScopeNote());
-  grid.appendChild(note);
+  if (noteHost) {
+    noteHost.textContent = mayhemScopeNote();
+    noteHost.hidden = false;
+  }
 
   const filterText = LolData.normalize($("mayhem-search")?.value || "");
   const augments = sourceList.filter((a) =>
@@ -4805,6 +4897,9 @@ function renderMayhemHubTab() {
     const card = document.createElement("button");
     card.className = "aug-card";
     card.type = "button";
+    // Key am Element: closeDeepDive findet die Karte für die Fokus-Rückgabe
+    // wieder, wenn das Grid inzwischen neu gerendert hat.
+    card.dataset.deepDiveKey = `${mayhemChampSel ? "champ" : "mode"}:${a.id ?? a.name}:${a.tier ?? ""}`;
     const head = el("div", "aug-card-head");
     const identity = el("div", "aug-card-identity");
     const iconBox = el("span", "aug-card-iconbox");
@@ -4827,9 +4922,8 @@ function renderMayhemHubTab() {
       if (pr !== "–") stats.appendChild(el("span", "aug-stat", `${I18N.t("stat.pickrateShort")} ${pr}`));
       card.appendChild(stats);
     }
-    card.addEventListener("click", () =>
-      openDeepDive(a.name || I18N.t("mayhem.augment"), a.icon || "", I18N.t("mayhem.augment"), a.tier || "–", wr, pr)
-    );
+    card.setAttribute("aria-controls", "deep-dive-drawer");
+    card.addEventListener("click", () => openAugmentDeepDive(a, card));
     grid.appendChild(card);
   }
 }
@@ -6802,6 +6896,12 @@ function onI18nApply() {
   if (tierListData || tierListError) renderTierList();
   updateMayhemStatus();
   renderMayhemHubTab();
+  // Offener Augment-Drawer: übersetzte Labels/Hinweis sind dynamisch →
+  // Inhalt mit denselben Daten neu zeichnen (Fokus bleibt im Drawer).
+  if (deepDiveIsOpen() && deepDiveEntry) {
+    const diveContent = $("deep-dive-content");
+    if (diveContent) renderAugmentDeepDiveContent(diveContent, deepDiveEntry);
+  }
   // Build-Chips (FAVORIT/Custom/Stale-Labels) neu übersetzen
   renderManager();
   renderLiveMayhem(lastLive);
@@ -6999,30 +7099,133 @@ if (!window.LoadingView) {
 checkForUpdate();
 
 // --- Deep Dive Drawer Logic ---
-function openDeepDive(name, icon, type, tier, wr, pr) {
+// Der Drawer ist nicht-modal: der Close-Knopf, Escape (tab-router) und das
+// erneute Anklicken desselben Augments schließen ihn. Die Kopfzeile bleibt
+// statisch „Augment details" — der Augment-Name gehört in den Hero. Der
+// Drawer darf die eigene Kopfzeile nicht hinter der Titelleiste verlieren:
+// CSS (.side-drawer) startet deshalb unterhalb der 44-px-Titelbar, deren
+// z-index 400 die Klicks sonst frisst (Nutzerbefund 2026-09-25).
+let deepDiveKey = null;
+let deepDiveTrigger = null;
+let deepDiveEntry = null;
+let deepDiveHideTimer = 0;
+
+function deepDiveIsOpen() {
   const drawer = document.getElementById("deep-dive-drawer");
-  const title = document.getElementById("deep-dive-title");
+  return !!drawer && !drawer.hidden && drawer.classList.contains("open");
+}
+
+/// Öffnet den Drawer für einen neuen Schlüssel; derselbe Schlüssel togglet
+/// zu. `build(content)` zeichnet den Inhalt, `trigger` ist die Karte für
+/// Fokus-Rückgabe und aria-expanded.
+function openDeepDive(key, trigger, build) {
+  const drawer = document.getElementById("deep-dive-drawer");
   const content = document.getElementById("deep-dive-content");
-  
-  if (!drawer || !title || !content) return;
-  
-  title.textContent = name;
+  if (!drawer || !content) return;
+  if (deepDiveIsOpen() && key === deepDiveKey) {
+    closeDeepDive();
+    return;
+  }
+  clearTimeout(deepDiveHideTimer);
+  deepDiveKey = key;
+  if (trigger !== deepDiveTrigger) {
+    deepDiveTrigger?.removeAttribute("aria-expanded");
+    if (trigger) trigger.setAttribute("aria-expanded", "true");
+    deepDiveTrigger = trigger || null;
+  }
   content.innerHTML = "";
+  build(content);
+  drawer.hidden = false;
+  void drawer.offsetWidth; // Trigger reflow
+  drawer.classList.add("open");
+  // Fokus in den Drawer (Close-Knopf) — Escape/tab-router schließt ihn wieder.
+  $("close-deep-dive")?.focus();
+}
+
+function closeDeepDive() {
+  const drawer = document.getElementById("deep-dive-drawer");
+  if (!drawer || drawer.hidden) return;
+  drawer.classList.remove("open");
+  clearTimeout(deepDiveHideTimer);
+  // hidden erst nach der sichtbaren Transition (--dur-trans 350ms) — ein
+  // schneller Re-Open bricht den Timer ab, statt in den leeren Drawer zu
+  // rendern.
+  deepDiveHideTimer = setTimeout(() => {
+    drawer.hidden = true;
+    deepDiveKey = null;
+    deepDiveEntry = null;
+  }, 360);
+  if (deepDiveTrigger?.isConnected) {
+    deepDiveTrigger.removeAttribute("aria-expanded");
+    deepDiveTrigger.focus?.();
+  } else if (deepDiveKey) {
+    // Das Grid kann zwischen Öffnen und Schließen neu gerendert haben
+    // (Suche/Sprachwechsel/Datenrefresh) — die Karte über ihren Key
+    // wiederfinden statt den Fokus auf body fallen zu lassen.
+    document.querySelector(`[data-deep-dive-key="${CSS.escape(deepDiveKey)}"]`)?.focus?.();
+  }
+  deepDiveTrigger = null;
+}
+
+$("close-deep-dive")?.addEventListener("click", closeDeepDive);
+
+/// Detailansicht eines Augments: Klartext-Beschreibung und die vom Provider
+/// veröffentlichten Top-Champions kommen aus derselben Blitz-Karte wie Name/
+/// Tier (keine zweite Quelle, keine erfundenen Raten — D-56/D-57).
+function openAugmentDeepDive(entry, trigger) {
+  const scope = mayhemChampSel ? "champ" : "mode";
+  const key = `${scope}:${entry.id ?? entry.name}:${entry.tier ?? ""}`;
+  // Entry merken: onI18nApply baut den offenen Drawer mit denselben Daten
+  // neu auf (Labels/Hinweis sind übersetzt, Name/Beschreibung bleiben Daten).
+  deepDiveEntry = entry;
+  openDeepDive(key, trigger, (content) => renderAugmentDeepDiveContent(content, entry));
+}
+
+function renderAugmentDeepDiveContent(content, entry) {
+  // Der Renderer ist die einzige Quelle des Drawer-Inhalts und leert selbst —
+  // sonst verdoppelt der i18n-Rebuild den Inhalt statt ihn zu ersetzen.
+  content.replaceChildren();
+  const name = entry.name || I18N.t("mayhem.augment");
   const hero = el("div", "deep-dive-hero");
   const iconBox = el("div", "deep-dive-iconbox");
-  if (typeof icon === "string" && icon.startsWith("https://")) {
-    iconBox.appendChild(imgEl(icon, "deep-dive-icon", name));
+  if (typeof entry.icon === "string" && entry.icon.startsWith("https://")) {
+    iconBox.appendChild(imgEl(entry.icon, "deep-dive-icon", name));
   } else {
     iconBox.appendChild(el("span", "deep-dive-symbol", "✦"));
   }
   const labels = el("div", "deep-dive-labels");
   labels.append(
     el("div", "deep-dive-name", name),
-    el("div", "deep-dive-type", `${type} · ${replaceTokens(I18N.t("mayhem.tier"), { tier })}`)
+    el("div", "deep-dive-type", `${I18N.t("mayhem.augment")} · ${replaceTokens(I18N.t("mayhem.tier"), { tier: entry.tier || "–" })}`)
   );
   hero.append(iconBox, labels);
   content.appendChild(hero);
 
+  if (entry.description) {
+    const section = el("div", "deep-dive-section");
+    section.append(
+      el("span", "deep-dive-stat-label", I18N.t("mayhem.description")),
+      el("p", "deep-dive-description", entry.description)
+    );
+    content.appendChild(section);
+  }
+
+  const topChampions = Array.isArray(entry.topChampions) ? entry.topChampions : [];
+  if (topChampions.length) {
+    const section = el("div", "deep-dive-section");
+    section.appendChild(el("span", "deep-dive-stat-label", I18N.t("mayhem.topChampions")));
+    const chips = el("div", "deep-dive-top-champions");
+    for (const champion of topChampions) chips.appendChild(el("span", "deep-dive-chip", champion));
+    section.appendChild(chips);
+    content.appendChild(section);
+  }
+
+  // Riot untersagt Augment-Winrates auf allen Oberflächen; der Provider
+  // liefert hier weder WR noch PR. Der ehrliche Hinweis bleibt, solange
+  // beide Metriken fehlen — die Beschreibung ersetzt keine Statistik.
+  const pickRate = Number(entry.pickRate);
+  const wr = "–";
+  const pr = Number.isFinite(pickRate) && pickRate > 0 ? pct(pickRate) : "–";
   if (wr !== "–" || pr !== "–") {
     const stats = el("div", "deep-dive-stats");
     const addStat = (label, value, className = "") => {
@@ -7037,24 +7240,7 @@ function openDeepDive(name, icon, type, tier, wr, pr) {
   } else {
     content.appendChild(el("p", "deep-dive-note", I18N.t("mayhem.detailsNoStats")));
   }
-
-  drawer.hidden = false;
-  void drawer.offsetWidth; // Trigger reflow
-  drawer.classList.add("open");
-  // Fokus in den Drawer (Close-Knopf) — Escape/tab-router schließt ihn wieder.
-  $("close-deep-dive")?.focus();
 }
-
-function closeDeepDive() {
-  const drawer = document.getElementById("deep-dive-drawer");
-  if (!drawer) return;
-  drawer.classList.remove("open");
-  setTimeout(() => {
-    drawer.hidden = true;
-  }, 200);
-}
-
-$("close-deep-dive")?.addEventListener("click", closeDeepDive);
 
 // ---- Overlay Settings Handlers ----
 const checkGameConfigBtn = $("check-game-config");

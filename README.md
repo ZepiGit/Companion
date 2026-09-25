@@ -288,6 +288,17 @@ wird nicht umetikettiert. Der ältere `aram_mayhem_classic`-API-Datensatz war
 leer und blieb auf 16.15. Fehlende Abschnitte heißen ausdrücklich
 `unavailable`, nicht erfundene „AD/AP/Tank“-Varianten.
 
+**Mayhem-Panel-Verhalten (Build 22):** Strukturell quellenlose Sektionen
+(Build-Varianten, Starter, Spells, Skills) werden in ARENA/MAYHEM ausgeblendet
+statt „No Data Yet“-Karten zu zeigen; ihre Herkunft bleibt im aufklappbaren
+„Data status“. Die Published Item Tiers erscheinen als geordnetes Tier-Ranking
+(Gruppen S→D mit Anzahl) in einem Scroll-Bereich und bleiben ausdrücklich
+Provider-Rating. Der Augment-Hub zeigt genau 10 Karten im Viewport-Port und
+blättert per Scroll weiter; der Detail-Drawer bietet die
+Provider-Klartext-Beschreibung, bis zu fünf Top-Champion-Namen und den
+weiterhin ehrlichen Hinweis, wenn Win-/Pick-Raten fehlen — schließbar über
+Close-Knopf, Escape oder erneutes Klicken desselben Augments.
+
 **Statische Items sind keine Statistik.** `LolData.itemAvailability(id, context,
 purpose)` prüft Kartenflags, Championbeschränkungen, Variante, Assetversion und
 Erwerbsart; unbekannte Metadaten lassen die Zulassung geschlossen. `shop` und
@@ -343,7 +354,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `fetch_tier_list` | Tier-Liste je Modus (Rift/ARAM/Arena), Quelle automatisch (op.gg, Mobalytics, Lolalytics) mit Herkunftsangabe |
 | `get_season_ranks(puuid?)` | Saison-Endstände: LCU (aktuell/Vorjahr) + öffentliches Archiv aller früheren Saisons + lokale Snapshots |
 | `fetch_probuilds(slug, championId)` | letzte Profi-Matches (probuildstats) |
-| `fetch_mayhem_augments` / `get_mayhem_tiers` | Mayhem-Hub-Abruf bzw. allgemeine Modus-Tiers (auch Rückfall der Karten-Badges) |
+| `fetch_mayhem_augments` / `get_mayhem_tiers` | Mayhem-Hub-Abruf bzw. allgemeine Modus-Tiers (auch Rückfall der Karten-Badges); Einträge tragen Name, Tier, Icon, Provider-Klartext-Beschreibung, bis zu fünf Top-Champion-Namen und Karten-ID aus derselben Blitz-Seite — keine Win-/Pick-Raten |
 | `get_augment_selection_snapshot` / `set_augment_overlay_enabled(enabled)` | Aktueller Auswahl-Snapshot fürs Overlay / Spiegel des Schalters „Augmente“; ohne ihn keine Fensteraufnahme |
 | `fetch_champion_augment_tiers(championId, mode, modeVariant)` | Getrennt gecachter Champion-Basis-Tierabruf für `mayhem`/`arena`; numerische Champion-ID wird im Backend aufgelöst. Die Spieler-Variante muss explizit belegt sein: `null` wird abgewiesen, nicht zu `standard` umbenannt. Liefert veröffentlichte Teilmenge, Quellenfingerabdruck und unbekannten Quellpatch ausdrücklich als `null`; keine Win-/Pick-Raten. |
 | `get_draft_intel` | Draft-Analyse aus dem Champ Select |

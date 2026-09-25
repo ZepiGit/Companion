@@ -542,7 +542,8 @@
               <button type="button" id="mayhem-champ-clear" class="mini" data-i18n="mayhem.champClear" data-i18n-aria="mayhem.champClear" hidden>Clear champion filter</button>
             </div>
             <div id="mayhem-champ-bar" hidden></div>
-            <div id="mayhem-augment-grid" class="augment-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-4);">
+            <div id="mayhem-scope-note" class="mayhem-scope-note" hidden></div>
+            <div id="mayhem-augment-grid" class="augment-grid mayhem-augment-scroll">
               <!-- Populated by JS -->
             </div>
           </div>
@@ -1126,12 +1127,12 @@
   </div>
 
   <!-- ============ DEEP DIVE DRAWER ============ -->
-  <aside class="side-drawer" id="deep-dive-drawer" aria-labelledby="deep-dive-title" hidden>
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--s-2);">
-      <h3 style="margin: 0; font-size: 18px;" id="deep-dive-title" data-i18n="mayhem.detailsTitle">Augment details</h3>
-      <button class="mini" id="close-deep-dive" type="button" data-i18n="common.close">Close</button>
+  <aside class="side-drawer" id="deep-dive-drawer" role="dialog" aria-labelledby="deep-dive-title" hidden>
+    <div class="deep-dive-header">
+      <h3 id="deep-dive-title" data-i18n="mayhem.detailsTitle">Augment details</h3>
+      <button class="mini deep-dive-close" id="close-deep-dive" type="button" data-i18n="common.close" data-i18n-aria="mayhem.closeDetails">Close</button>
     </div>
-    <div id="deep-dive-content" style="display: flex; flex-direction: column; gap: var(--s-3);">
+    <div id="deep-dive-content" class="deep-dive-content">
       <!-- Populated by JS -->
     </div>
   </aside>

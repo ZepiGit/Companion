@@ -219,15 +219,30 @@
     ],
   };
 
-  const augment = (name, tier, winRate, pickRate) => ({ name, tier, winRate, pickRate, icon: "" });
+  // Dieselbe ehrliche Form wie tools/preview/mock-bootstrap.js: Name, Tier,
+  // Icon, Provider-Klartext-Beschreibung, Top-Champions, Karten-ID — KEINE
+  // erfundenen Win-/Pick-Raten, >10 Einträge für den Hub-Scroll-Cap.
+  const augment = (id, name, tier, description, topChampions = []) =>
+    ({ id, name, tier, icon: "", description, topChampions });
   const mayhemAram = [
-    augment("Blunt Force", "S", 0.56, 0.12), augment("Critical Missile", "S", 0.55, 0.1),
-    augment("Deft", "S", 0.54, 0.11), augment("Eureka", "A", 0.52, 0.09),
-    augment("Goliath", "A", 0.51, 0.08), augment("Hypercharge", "A", 0.5, 0.07),
-    augment("Iceborn", "B", 0.49, 0.06), augment("Juggernaut", "B", 0.48, 0.05),
-    augment("Keystone", "B", 0.47, 0.04), augment("Lethal", "C", 0.46, 0.03),
+    augment(1001, "Blunt Force", "S", "Attacks deal bonus damage based on the target's maximum health.", ["Darius", "Garen"]),
+    augment(1002, "Critical Missile", "S", "Every 4 seconds, your next attack fires a missile that deals bonus physical damage.", ["Jinx", "Ashe"]),
+    augment(1003, "Deft", "S", "Attacks grant stacking attack speed."),
+    augment(1004, "Eureka", "A", "Takedowns reduce your ultimate cooldown."),
+    augment(1005, "Goliath", "A", "Gain bonus health and tenacity, but reduced movement speed."),
+    augment(1006, "Hypercharge", "A", "Gain attack speed and movement speed after casting an ability."),
+    augment(1007, "Iceborn", "B", "Attacks chill the target, slowing movement and attack speed."),
+    augment(1008, "Juggernaut", "B", "Gain health regeneration that scales with missing health."),
+    augment(1009, "Keystone", "B", "Your first attack on an enemy deals bonus damage."),
+    augment(1010, "Lethal", "C", "Critical strikes deal increased damage to low-health targets."),
+    augment(1011, "Momentum", "C", "Moving builds stacks that release as bonus damage on your next attack."),
+    augment(1012, "Nimbus", "D", "Gain a small shield after using an ability."),
   ];
-  const mayhemArena = [augment("Arena Blunt", "S", 0.55, 0.11), augment("Arena Deft", "A", 0.52, 0.09), augment("Arena Goliath", "B", 0.49, 0.07)];
+  const mayhemArena = [
+    augment(1101, "Arena Blunt", "S", "Preview arena effect.", []),
+    augment(1102, "Arena Deft", "A", "Preview arena effect.", []),
+    augment(1103, "Arena Goliath", "B", "Preview arena effect.", []),
+  ];
 
   const tp = (version, rank, rate) => ({ version, rank, rate });
   const trends = {
@@ -317,7 +332,7 @@
           case "fetch_synergies": return synergies;
           case "fetch_probuilds": return probuilds;
           case "fetch_tier_list": return tierList;
-          case "fetch_mayhem_augments": return mayhemAram;
+          case "fetch_mayhem_augments": return { source: "blitz.gg", mode: "aram-mayhem", augments: mayhemAram };
           case "fetch_champion_trends": return trends;
           case "get_mayhem_tiers": return { aram: mayhemAram, arena: mayhemArena };
           case "get_draft_intel": return draftIntel;

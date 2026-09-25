@@ -33,7 +33,7 @@ export const interactionManifest = Object.freeze([
   { key: "external-repository-link", selector: "a[href='https://github.com/ZepiGit/LoLCompanion']", count: 1, coverage: "static", reason: "External navigation is not followed by autonomous tests." },
   { key: "tier-controls", selector: ".seg-icon-btn, #tier-search", count: 10, coverage: "node", reason: "Roving tier controls and filters are covered by feature regression tests." },
   { key: "mayhem-controls", selector: "#mayhem-search, #mayhem-champ, #mayhem-champ-clear", count: 3, coverage: "node", reason: "Mayhem filtering and autocomplete contracts are covered by feature regression tests." },
-  { key: "mayhem-augment-cards", selector: ".aug-card", count: 2, coverage: "automated", reason: "Augment deep-dive cards from the preloaded global ARAM pool (mock get_mayhem_tiers); the deep-dive modal itself is covered by modal-controls." },
+  { key: "mayhem-augment-cards", selector: ".aug-card", count: 12, coverage: "automated", reason: "Augment deep-dive cards from the preloaded global ARAM pool (mock get_mayhem_tiers, 12 Einträge > Scroll-Cap 10); the deep-dive modal itself is covered by modal-controls and the interaction contract." },
   { key: "modal-controls", selector: "#close-deep-dive, #close-fullscreen-warning", count: 2, coverage: "automated" },
 ]);
 

@@ -456,13 +456,27 @@
           { championId: 40,  tier: "D", winRate: 0.451, pickRate: 0.021, games: 900, rank: 40 }
         ],
       };
+      // Globaler ARAM-Mayhem-Pool: >10 Karten, damit der Scroll-Cap des
+      // Hubs (10 sichtbar, Nutzerbefund 2026-09-25) im Preview belegbar ist.
+      // Bewusst KEINE winRate/pickRate-Felder: die Quelle liefert nur
+      // Name/Tier/Beschreibung/Top-Champions — das Preview bleibt ehrlich.
       case "get_mayhem_tiers": return {
         aram: [
-          { name: "Global ARAM Tier A", tier: "A", winRate: 0.54, pickRate: 0.3 },
-          { name: "Global ARAM Tier B", tier: "B", winRate: 0.51, pickRate: 0.25 },
+          { id: 1001, name: "Critical Missile", tier: "S", icon: "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/criticalmissile_large.webp", description: "Every 4 seconds, your next attack fires a missile that deals bonus physical damage.", topChampions: ["Jinx", "Ashe"] },
+          { id: 1002, name: "Phenomenal Evil", tier: "S", icon: "", description: "Gain increasing Ability Power for each neutral monster or enemy champion takedown.", topChampions: [] },
+          { id: 1003, name: "Recursion", tier: "S", icon: "", description: "Your ultimate ability cooldown is reduced and refunds mana on takedown." },
+          { id: 1004, name: "Back To Basics", tier: "A", icon: "", description: "Gain increased Ability Damage, Healing, Shielding, and Ability Haste, but you cannot use your Ultimate Ability.\nWhen you die, deal a large amount of true damage and Fear nearby enemies.", topChampions: ["Ryze", "Taliyah", "Gangplank"] },
+          { id: 1005, name: "Blunt Force", tier: "A", icon: "", description: "Attacks deal bonus damage based on the target's maximum health." },
+          { id: 1006, name: "Celestial Body", tier: "A", icon: "", description: "Gain 100 bonus health and increased healing from all sources." },
+          { id: 1007, name: "Shrink Engine", tier: "B", icon: "", description: "Your attacks reduce the target's damage output for a short duration.", topChampions: ["Nasus"] },
+          { id: 1008, name: "Soul Siphon", tier: "B", icon: "", description: "Damage abilities heal you for a portion of the damage dealt." },
+          { id: 1009, name: "Transmute: Prismatic", tier: "B", icon: "", description: "Transmute your Silver and Gold augments into Prismatic ones." },
+          { id: 1010, name: "Warlock Juicebox", tier: "C", icon: "", description: "Gain spell vamp and increased ability power scaling with health." },
+          { id: 1011, name: "It's Critical", tier: "C", icon: "", description: "Attacks can critically strike for increased damage." },
+          { id: 1012, name: "Bread & Butter", tier: "D", icon: "", description: "Gain attack damage and ability power. Bread and butter, nothing fancy." },
         ],
         arena: [
-          { name: "Global Arena Tier S", tier: "S", winRate: 0.56, pickRate: 0.4 },
+          { id: 1101, name: "Global Arena Tier S", tier: "S", icon: "", description: "Preview arena augment.", topChampions: [] },
         ],
       };
       // Champion-spezifische Tiers (Phase 3): Ahri als deterministischer
@@ -473,9 +487,9 @@
         championId: args?.championId ?? 0,
         slug: args?.slug || "ahri",
         augments: [
-          { name: "Preview Prismatic S", tier: "S", icon: "" },
-          { name: "Preview Gold A", tier: "A", icon: "" },
-          { name: "Preview Silver D", tier: "D", icon: "" },
+          { id: 2001, name: "Preview Prismatic S", tier: "S", icon: "", description: "Preview effect with two lines.\nSecond line for pre-line rendering.", topChampions: ["Ahri", "Syndra"] },
+          { id: 2002, name: "Preview Gold A", tier: "A", icon: "", description: null, topChampions: [] },
+          { id: 2003, name: "Preview Silver D", tier: "D", icon: "", description: "Preview silver effect." },
         ],
       };
       // Augment-Kartenbadges: Snapshot des Szenarios bzw. Leerlauf; der

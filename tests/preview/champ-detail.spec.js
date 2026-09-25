@@ -343,14 +343,22 @@ test("Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine 
 
   // Mayhem liefert hier nur Item-Tiers: kein Classic-Fallback und keine
   // erfundene Build-Reihenfolge, während die belegte Teilsektion nutzbar bleibt.
+  // Strukturell quellenlose Sektionen werden versteckt (Nutzerbefund
+  // 2026-09-24/25) statt „No Data Yet“-Karten zu malen; die Herkunft bleibt
+  // im aufklappbaren „Data status“.
   await page.locator('.mode-btn[data-mode="mayhem"]').click();
   await expect(variants).toHaveCount(0);
   await expect(page.locator("#sec-runes")).toBeHidden();
-  for (const selector of ["#rec-variants-list", "#rec-starter", "#rec-spells", "#rec-skills"]) {
-    await expect(page.locator(selector)).toHaveAttribute("data-data-state", "unavailable");
-    await expect(page.locator(selector).locator(".state-card")).toBeVisible();
+  for (const elem of ["variants", "starter", "spells", "skills"]) {
+    await expect(page.locator(`.rec-section[data-elem="${elem}"]`)).toBeHidden();
   }
-  await expect(page.locator("#rec-completed .item-line .tier-badge")).toHaveText(["S", "B"]);
+  for (const selector of ["#rec-variants-list", "#rec-starter", "#rec-spells", "#rec-skills"]) {
+    await expect(page.locator(selector)).toBeEmpty();
+  }
+  // Published Item Tiers als geordnetes Tier-Ranking im Scroll-Port.
+  await expect(page.locator("#rec-completed .rec-item-tiers-scroll")).toBeVisible();
+  await expect(page.locator("#rec-completed .rec-item-tier-heading .tier-badge")).toHaveText(["S", "B"]);
+  await expect(page.locator("#rec-completed .rec-item-tier-group .item-line")).toHaveCount(2);
   await expect(page.locator('#rec-completed img[src$="/3089.png"]')).toHaveCount(1);
   await expect(page.locator('#rec-completed img[src$="/3031.png"]')).toHaveCount(1);
   await expect(page.locator("#rec-completed .settings-hint")).toContainText("not purchase frequency or a build order");

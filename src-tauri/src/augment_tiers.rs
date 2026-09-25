@@ -28,7 +28,15 @@ pub fn parse_champion_tiers(html: &str, mode: &str) -> Result<Vec<Value>, String
     let mut seen = std::collections::HashSet::new();
     Ok(parsed
         .into_iter()
-        .filter(|entry| seen.insert(entry.to_string()))
+        .filter(|entry| {
+            // Dedup über (Name, Tier) statt dem ganzen Entry-JSON: die neuen
+            // Beiwerk-Felder (id/description/topChampions) dürfen gleich-
+            // namige Karten nicht mehr als „verschieden" durchlassen.
+            seen.insert((
+                entry["name"].as_str().unwrap_or("").to_owned(),
+                entry["tier"].as_str().map(str::to_owned),
+            ))
+        })
         .collect())
 }
 
@@ -57,7 +65,10 @@ pub fn parse_mode_tiers(source: &str) -> Vec<Value> {
             return None;
         }
         Some(json!({ "id": id, "name": name, "tier": find_tier(content),
-            "icon": find_icon(content), "provider": "blitz.gg", "scope": "mode" }))
+            "icon": find_icon(content),
+            "description": find_description(content),
+            "topChampions": find_top_champions(content),
+            "provider": "blitz.gg", "scope": "mode" }))
     })
     .collect()
 }
@@ -135,10 +146,18 @@ fn make_entry(html: &str, block: Block, arena: bool) -> Option<Value> {
     };
     let tier = find_tier(content);
     let icon = find_icon(content);
+    // Karten-ID ist optional: Arena-Karten tragen keine numerische ID und
+    // dürfen nicht daran scheitern.
+    let id = attr(&html[block.opening_start..block.content_start], "id")
+        .and_then(|id| id.parse::<i64>().ok())
+        .filter(|id| *id > 0);
     Some(json!({
+        "id": id,
         "name": name,
         "tier": tier,
         "icon": icon,
+        "description": find_description(content),
+        "topChampions": find_top_champions(content),
         "provider": "blitz.gg",
         "scope": "champion-base-only",
     }))
@@ -191,6 +210,98 @@ fn find_icon(fragment: &str) -> String {
         return approved_icon(&source).unwrap_or_default().to_string();
     }
     String::new()
+}
+
+/// Augment-Beschreibung als reiner Klartext aus dem ersten Beschreibungs-
+/// Absatz INNERHALB des Kartenblocks. `<br>` wird zum Zeilenumbruch; das
+/// übrige Spiel-Keyword-Markup (<healing> etc.) fällt weg und behält nur
+/// seinen Text. Entities decodiert, Leerraum je Zeile normalisiert — es
+/// verlässt den Parser nie HTML-Markup.
+fn find_description(fragment: &str) -> Option<String> {
+    let mut cursor = 0;
+    while let Some(tag) = next_tag(fragment, cursor) {
+        cursor = tag.end;
+        let raw = &fragment[tag.start..tag.end];
+        if is_closing(raw) || !tag_name_is(raw, "p") {
+            continue;
+        }
+        if !class_has(raw, "rich-description") && !class_has(raw, "description") {
+            continue;
+        }
+        let (content_end, _) = balanced_range(fragment, tag, "p")?;
+        let text = description_text(&fragment[tag.end..content_end]);
+        return (!text.is_empty()).then_some(text);
+    }
+    None
+}
+
+fn description_text(fragment: &str) -> String {
+    let mut text = String::with_capacity(fragment.len());
+    let mut cursor = 0;
+    while let Some(relative) = fragment[cursor..].find('<') {
+        let start = cursor + relative;
+        // Rohe Umbrüche des formatierten Quell-HTML sind KEINE Zeilenumbrüche
+        // — nur <br> bricht die Zeile, sonst würde jede Quellformatierung als
+        // sichtbarer Umbruch landen.
+        text.push_str(&fragment[cursor..start].replace(['\r', '\n'], " "));
+        let Some(end) = fragment[start..].find('>').map(|index| start + index + 1) else {
+            break;
+        };
+        // Nur der Zeilenumbruch überlebt das Tag-Markup, kein HTML-Fragment.
+        if tag_name_is(&fragment[start..end], "br") {
+            text.push('\n');
+        }
+        cursor = end;
+    }
+    text.push_str(&fragment[cursor..].replace(['\r', '\n'], " "));
+    let decoded = decode_html(&text);
+    let mut lines: Vec<String> = Vec::new();
+    for line in decoded.split('\n') {
+        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !line.is_empty() {
+            lines.push(line);
+        }
+    }
+    lines.join("\n")
+}
+
+/// Bis zu fünf eindeutige Champion-Namen aus dem Top-Champions-Block
+/// derselben Karte (img-alt). Der Block ist balancen-gebunden — Inhalte
+/// nachfolgender Karten werden nie betrachtet.
+fn find_top_champions(fragment: &str) -> Vec<String> {
+    let mut cursor = 0;
+    while let Some(tag) = next_tag(fragment, cursor) {
+        cursor = tag.end;
+        let raw = &fragment[tag.start..tag.end];
+        if is_closing(raw) || !tag_name_is(raw, "div") || !class_has(raw, "top-champions") {
+            continue;
+        }
+        let Some((content_end, _)) = balanced_range(fragment, tag, "div") else {
+            return Vec::new();
+        };
+        let block = &fragment[tag.end..content_end];
+        let mut champions: Vec<String> = Vec::new();
+        let mut scan = 0;
+        while let Some(inner) = next_tag(block, scan) {
+            scan = inner.end;
+            let raw = &block[inner.start..inner.end];
+            if is_closing(raw) || !tag_name_is(raw, "img") || !class_has(raw, "champ-img") {
+                continue;
+            }
+            let Some(name) = attr(raw, "alt").map(|value| decode_html(value.trim())) else {
+                continue;
+            };
+            let unique = !champions.iter().any(|c| c.eq_ignore_ascii_case(&name));
+            if !name.is_empty() && unique {
+                champions.push(name);
+            }
+            if champions.len() == 5 {
+                return champions;
+            }
+        }
+        return champions;
+    }
+    Vec::new()
 }
 
 fn find_tier(fragment: &str) -> Option<&'static str> {
@@ -553,9 +664,83 @@ mod tests {
         assert_eq!(entries[0]["tier"], "S");
         assert_eq!(entries[0]["provider"], "blitz.gg");
         assert_eq!(entries[0]["scope"], "champion-base-only");
-        assert!(entries[0].get("id").is_none());
+        assert!(entries[0]["id"].is_null());
+        assert!(entries[0]["description"].is_null());
+        assert_eq!(entries[0]["topChampions"], json!([]));
         assert!(entries[0].get("winRate").is_none());
         assert!(entries[0].get("pickRate").is_none());
+    }
+
+    #[test]
+    fn description_is_plain_text_with_line_breaks_and_no_markup() {
+        let html = r#"<div class="augment"><span class="name">Back To Basics</span><img class="tier-icon" src="/tier-a.svg"><p class="rich-description description type-caption--semi">Gain <healing>Healing</healing> &amp; <scaleAbilityHaste>Ability Haste</scaleAbilityHaste>, but you <keywordMajor>cannot use your Ultimate</keywordMajor>.<br>When you die, deal <trueDamage>true damage</trueDamage>.</p></div>"#;
+        let entries = parse_champion_tiers(html, "mayhem").unwrap();
+        assert_eq!(
+            entries[0]["description"],
+            json!("Gain Healing & Ability Haste, but you cannot use your Ultimate.\nWhen you die, deal true damage.")
+        );
+        // Kein Markup-Leck in irgendeinem Textfeld.
+        assert!(!entries[0]["description"].as_str().unwrap().contains('<'));
+    }
+
+    #[test]
+    fn source_formatting_newlines_do_not_become_line_breaks() {
+        // Formatiertes Quell-HTML mit Umbrüchen und Einrückung zwischen den
+        // Tags — nur <br> darf einen sichtbaren Umbruch erzeugen.
+        let html = "<div class=\"augment\"><span class=\"name\">Wrapped</span>\n  <img class=\"tier-icon\" src=\"/tier-s.svg\">\n  <p class=\"rich-description\">\n    Gain <healing>Healing</healing>\n    over time.\n    <br>\n    Second line\n  </p>\n</div>";
+        let entries = parse_champion_tiers(html, "mayhem").unwrap();
+        assert_eq!(
+            entries[0]["description"],
+            json!("Gain Healing over time.\nSecond line")
+        );
+    }
+
+    #[test]
+    fn identical_augments_with_different_bywork_deduplicate() {
+        // Gleiches (Name, Tier), unterschiedliche Beiwerk-Felder → ein Entry.
+        let html = r#"
+          <div class="augment"><span class="name">Twin</span><img class="tier-icon" src="/tier-a.svg"><p class="rich-description">First variant.</p></div>
+          <div class="augment"><span class="name">Twin</span><img class="tier-icon" src="/tier-a.svg"><p class="rich-description">Second variant.</p><div class="top-champions"><img class="champ-img" alt="Ahri"></div></div>
+        "#;
+        let entries = parse_champion_tiers(html, "mayhem").unwrap();
+        assert_eq!(names(&entries), vec!["Twin"]);
+        assert_eq!(entries[0]["description"], "First variant.");
+    }
+
+    #[test]
+    fn section_headers_are_not_card_descriptions() {
+        // Der Absatz "Tierlist of the best…" steht AUSERHALB der Karten und
+        // darf nie als Kartenbeschreibung landen.
+        let html = r#"<p class="description type-subtitle--semi">Tierlist of the best augments.</p><div class="augment"><span class="name">Real</span><img class="tier-icon" src="/tier-b.svg"></div>"#;
+        let entries = parse_champion_tiers(html, "mayhem").unwrap();
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0]["description"].is_null());
+    }
+
+    #[test]
+    fn top_champions_come_only_from_the_same_card_block() {
+        let html = r#"
+          <div class="augment"><span class="name">One</span><img class="tier-icon" src="/tier-s.svg">
+            <div class="top-champions"><a href="/lol/champions/Ryze/aram-mayhem"><img class="champ-img" alt="Ryze"></a><img class="champ-img" alt="Ryze"><a><img class="champ-img" alt="Taliyah"></a></div>
+          </div>
+          <div class="top-champions"><img class="champ-img" alt="Foreign"></div>
+          <div class="augment"><span class="name">Two</span><img class="tier-icon" src="/tier-b.svg"></div>
+        "#;
+        let entries = parse_champion_tiers(html, "mayhem").unwrap();
+        assert_eq!(entries[0]["topChampions"], json!(["Ryze", "Taliyah"]));
+        assert_eq!(entries[1]["topChampions"], json!([]));
+    }
+
+    #[test]
+    fn mode_cards_keep_numeric_id_and_carry_description() {
+        let html = r#"<div class="augment card-container" id="1004"><img class="augment-img" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/backtobasics_large.webp" alt="Back To Basics"><img class="tier-icon" src="/tier-a.svg"><h4 class="name">Back To Basics</h4><p class="rich-description description">Gain increased Ability Damage.</p></div>"#;
+        let entries = parse_mode_tiers(html);
+        assert_eq!(entries[0]["id"], 1004);
+        assert_eq!(entries[0]["description"], "Gain increased Ability Damage.");
+        // Arena-/Champion-Karten ohne numerische ID scheitern nicht.
+        let arena = r#"<section id="augments"><div class="item"><img class="augment-img" alt="No Id" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/n.webp"><img class="tier-icon" src="/tier-s.svg"></div></section>"#;
+        let entries = parse_champion_tiers(arena, "arena").unwrap();
+        assert!(entries[0]["id"].is_null());
     }
 
     #[test]

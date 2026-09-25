@@ -78,7 +78,7 @@ textarea:focus-visible {
   position: sticky;
   top: 0;
   z-index: 400;
-  height: 44px;
+  height: var(--titlebar-h);
   display: flex;
   align-items: stretch;
   justify-content: space-between;
@@ -759,11 +759,14 @@ body.edit-mode .card.dragging { opacity: 0.4; border-style: solid; z-index: 50; 
 /* ---- Generic Side Drawer ---- */
 .side-drawer {
   position: fixed;
-  top: 0;
+  /* Bewusst UNTERHALB der Titelbar (z-index 400, opak): top:0 ließ den
+     Drawer-Kopf inkl. Close-Knopf hinter ihr verschwinden — unklickbar
+     (Nutzerbefund 2026-09-25). */
+  top: var(--titlebar-h);
   right: 0;
   width: 400px;
   max-width: 90vw;
-  height: 100vh;
+  height: calc(100vh - var(--titlebar-h));
   background: rgba(var(--bg-rgb, 20, 20, 20), 0.85);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -780,6 +783,99 @@ body.edit-mode .card.dragging { opacity: 0.4; border-style: solid; z-index: 50; 
 }
 .side-drawer.open { transform: translateX(0); }
 .side-drawer[hidden] { display: none !important; }
+
+/* Deep-Dive-Drawer (Augment-Details): statische Kopfzeile mit Close-Knopf,
+   Inhalt als Datenkarte (Beschreibung, Top-Champions, ehrlicher
+   Statistik-Hinweis). */
+.deep-dive-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-2);
+  margin-bottom: var(--s-2);
+}
+.deep-dive-header h3 { margin: 0; font-size: 18px; }
+.deep-dive-close { min-height: 28px; }
+.deep-dive-content { display: flex; flex-direction: column; gap: var(--s-3); }
+.deep-dive-section { display: flex; flex-direction: column; gap: 4px; }
+.deep-dive-description {
+  margin: 0;
+  padding: 12px;
+  color: var(--text);
+  background: var(--bg2);
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  line-height: 1.55;
+  /* Klartext aus dem Parser: <br> kommt als echtes \n an. */
+  white-space: pre-line;
+}
+.deep-dive-top-champions { display: flex; flex-wrap: wrap; gap: 6px; }
+.deep-dive-chip {
+  font: 600 11px var(--font-mono);
+  color: var(--text);
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  padding: 3px 10px;
+}
+
+/* Published Item Tiers als geordnetes Ranking (Nutzerbefund 2026-09-25):
+   Gruppen S→D mit Kopfzeile, ein Scroll-Port statt endloser Liste. */
+.rec-item-tiers-scroll {
+  max-height: 380px; /* ≈ 10 Item-Zeilen inkl. Gruppenköpfen */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--off) transparent;
+  scrollbar-gutter: stable;
+  padding: 4px 8px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+}
+.rec-item-tiers-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rec-item-tier-group { display: flex; flex-direction: column; gap: 3px; }
+.rec-item-tier-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 2px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.rec-item-tier-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.rec-item-tier-count { margin-left: auto; font: 500 9px var(--font-mono); color: var(--off); }
+.rec-item-tier-group .item-line { margin-bottom: 0; padding: 1px 2px; }
+
+/* ARAM Mayhem Hub: genau 10 Augment-Karten sichtbar, Rest per Scroll
+   (Nutzerbefund 2026-09-25). Bewusst EINE Spalte via ID-Selektor — die
+   generische .augment-grid-Regel (auto-fill, später im File) würde sonst
+   ab ~520px zwei Spalten erzwingen, und der Höhencap zählte dann 2×n
+   Karten statt 10. Kartenhöhe gemessen (2026-09-25): 66px. Der Cap
+   definiert die LISTENHÖHE, nicht die Viewport-Passung: im 1080×720-
+   Minimalfenster scrollt die umgebende Champions-Seite zusätzlich
+   (kontinuierliche Seite), der Nutzerbefund stammt von einem hohen
+   Fenster — verschachteltes Scrollen ist hier das vorhandene
+   Seitenmuster (ebenso rec-item-tiers-scroll). */
+#mayhem-augment-grid.mayhem-augment-scroll {
+  --aug-card-h: 66px; /* Padding 2 × --s-3 + Iconbox 36 + Rahmen */
+  --aug-visible: 10;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: calc(var(--aug-visible) * var(--aug-card-h) + (var(--aug-visible) - 1) * var(--s-3) + 2px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--off) transparent;
+  scrollbar-gutter: stable;
+}
+/* Status-Karten (Laden/Fehler/leer) füllen die Liste aus, ohne am
+   Höhencap zu kleben. */
+#mayhem-augment-grid .state-card { min-width: 0; }
 
 /* ---- Einstellungen: Sub-Tab-Navigation ----
    Bewusst dem Haupt-Tab (.tab) untergeordnet: kleiner, Pill-Look statt
