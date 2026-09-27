@@ -66,41 +66,33 @@ impl Context {
 
 #[derive(Default)]
 struct CacheInner {
-    // Der Inhaltsfingerabdruck ist eine Datenversion, ausdrücklich keine Patchnummer.
-    entries: HashMap<(Context, String), (Instant, Value)>,
-    latest: HashMap<Context, String>,
+    // Pro Kontext bleibt nur der neueste Wert; dataVersion lebt im Payload.
+    entries: HashMap<Context, (Instant, Value)>,
     pending: HashMap<Context, (u64, Fetch)>,
     next_request: u64,
 }
 
 impl CacheInner {
     fn get(&self, context: &Context) -> Option<Value> {
-        let version = self.latest.get(context)?;
-        let (at, value) = self.entries.get(&(context.clone(), version.clone()))?;
+        let (at, value) = self.entries.get(context)?;
         (at.elapsed() < TTL).then(|| value.clone())
     }
 
     fn store(&mut self, context: Context, value: Value) {
-        let version = value["dataVersion"].as_str().unwrap_or("").to_string();
-        if let Some(previous) = self.latest.remove(&context) {
-            self.entries.remove(&(context.clone(), previous));
-        }
+        self.entries.remove(&context);
         while self.entries.len() >= MAX_ENTRIES {
             let oldest = self
                 .entries
                 .iter()
                 .min_by_key(|(_, (at, _))| *at)
                 .map(|(key, _)| key.clone());
-            if let Some((key, version)) = oldest {
-                self.entries.remove(&(key.clone(), version));
-                self.latest.remove(&key);
+            if let Some(key) = oldest {
+                self.entries.remove(&key);
             } else {
                 break;
             }
         }
-        self.latest.insert(context.clone(), version.clone());
-        self.entries
-            .insert((context, version), (Instant::now(), value));
+        self.entries.insert(context, (Instant::now(), value));
     }
 }
 
@@ -366,6 +358,14 @@ mod tests {
             );
         }
         assert_eq!(cache.entries.len(), MAX_ENTRIES);
+        // Ersetzen bei vollem Cache darf keinen zweiten Kontext verdrängen.
+        let newest = Context::new(40, "Jinx", "arena", Some("standard")).unwrap();
+        cache.store(newest.clone(), json!({"dataVersion":"updated"}));
+        assert_eq!(cache.entries.len(), MAX_ENTRIES);
+        assert_eq!(cache.get(&newest).unwrap()["dataVersion"], "updated");
+        assert!(cache
+            .get(&Context::new(9, "Jinx", "arena", Some("standard")).unwrap())
+            .is_some());
         for (at, _) in cache.entries.values_mut() {
             *at = Instant::now() - TTL - Duration::from_secs(1);
         }

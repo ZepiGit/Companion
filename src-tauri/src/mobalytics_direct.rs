@@ -52,6 +52,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 use crate::data_dragon::ChampInfo;
+use crate::game_context::role as moba_role;
 use crate::recommendations::{http, provider_request};
 
 const GQL_ENDPOINT: &str = "https://extwidget.mobalytics.gg/lol-gql";
@@ -73,19 +74,6 @@ const REGIONS: &[&str] = &[
 ];
 
 // ---- Reine Mappings ----------------------------------------------------------
-
-/// Kanonische App-Rolle → Mobalytics-`Rolename`-Enum. AUTO → None (wird über
-/// die Tier-Populationen aufgelöst), ARAM/ARENA sind Modi, keine Rollen.
-fn moba_role(position: &str) -> Option<&'static str> {
-    match position.trim().to_ascii_uppercase().as_str() {
-        "TOP" => Some("TOP"),
-        "JUNGLE" => Some("JUNGLE"),
-        "MID" | "MIDDLE" => Some("MID"),
-        "ADC" | "BOT" | "BOTTOM" => Some("ADC"),
-        "SUPPORT" | "UTILITY" => Some("SUPPORT"),
-        _ => None,
-    }
-}
 
 /// Kanonischer App-Rang (gold..challenger, „+"-Buckets bedeuten Rang und
 /// höher, Default emerald) → `LolChampionRankFilter`. Mobalytics hat exakte

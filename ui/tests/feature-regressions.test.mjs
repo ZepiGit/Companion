@@ -135,8 +135,21 @@ test("ARAM-UI zeigt Varianten statt Runen; nur Mayhem/Arena deaktivieren sie im 
   // Sektion gemäß Nutzerentscheid aus. Mayhem/Arena haben spielbedingt keine Runen.
   assert.match(main, /function modeHidesRunes\(position = recPos\)/);
   assert.match(main, /mode === "aram" \|\| mode === "mayhem" \|\| mode === "arena"/);
-  assert.match(main, /live\.runesHint\.aram/);
-  assert.match(read("ui", "i18n.js"), /live\.runesHint\.aram/);
+  // Den aktiven Sichtbarkeitsvertrag prüfen; der frühere Hinweis-Renderer
+  // hatte keinen Aufrufer mehr und war nur noch über seinen String belegt.
+  const source = main.match(/function modeHidesRunes\(position = recPos\) \{[\s\S]*?\n\}/)?.[0];
+  assert.ok(source);
+  const context = vm.createContext({ recPos: "MID", currentMode: () => "rift" });
+  vm.runInContext(source, context);
+  for (const mode of ["aram", "mayhem", "arena"]) {
+    context.currentMode = () => mode;
+    assert.equal(context.modeHidesRunes(), true, mode);
+  }
+  context.currentMode = () => "rift";
+  assert.equal(context.modeHidesRunes(), false);
+  for (const position of ["ARAM", "MAYHEM", "ARENA"]) {
+    assert.equal(context.modeHidesRunes(position), true, position);
+  }
   assert.match(main, /function renderBuildVariantsInto\(/);
   // isAltGameMode gated weiterhin Augment-/Alt-Features inkl. ARAM.
   assert.match(main, /function isAltGameMode\(\)/);
