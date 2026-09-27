@@ -1917,18 +1917,6 @@ function modeHidesRunes(position = recPos) {
     || position === "ARENA"
     || position === "MAYHEM";
 }
-// Fehlen Build-Varianten, erklärt ein modusgerechter Hinweis die leere Fläche.
-function runesHintKey() {
-  const mode = typeof currentMode === "function" ? currentMode() : "rift";
-  if (mode === "mayhem") return "live.runesHint.mayhem";
-  if (mode === "arena" || recPos === "ARENA") return "live.runesHint.arena";
-  return "live.runesHint.aram";
-}
-function renderRunesHintInto(container, headSlot = null) {
-  container.innerHTML = "";
-  if (headSlot) headSlot.innerHTML = "";
-  container.appendChild(el("p", "settings-hint", I18N.t(runesHintKey())));
-}
 let matchupsHaveData = false; // ob die Synergien-Anfrage Daten lieferte
 
 function setSec(elem, on) {
@@ -4995,12 +4983,6 @@ function renderLiveMayhem(p) {
   list.appendChild(details);
 }
 
-// Tier-Rang für Sortierung (S=5 … D=1, unbekannt=0) — Spiegel des Rust-
-// mm_tier_rank, damit Frontend-Sortierung derselben Ordnung folgt.
-function mmTierRank(tier) {
-  return { S: 5, A: 4, B: 3, C: 2, D: 1 }[String(tier).toUpperCase()] || 0;
-}
-
 function renderSynergies(syn) {
   lastSyn = syn;
   const hasSides = mountMatchupsCard({
@@ -7466,4 +7448,3 @@ window.onAppModeChange = (mode) => {
 if (typeof currentMode === "function" && currentMode() !== "rift") {
   window.onAppModeChange(currentMode());
 }
-

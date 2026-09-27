@@ -28,10 +28,6 @@ function applyOpacity() {
 }
 applyOpacity();
 AppStorage.addEventListener("change", applyOpacity);
-new MutationObserver(applyOpacity).observe(document.documentElement, {
-  attributes: true,
-  attributeFilter: ["data-theme"],
-});
 
 // ---- Panel-Positionen (jedes Panel einzeln frei verschiebbar) -------------
 // Overlay ist ingame eine vollflächige Klick-durch-Fläche; die Panels liegen
