@@ -397,20 +397,6 @@
     };
   }
 
-  // Suchindex für search_summoner (Contract MapProfiles: {puuid, gameName,
-  // tagLine, displayName, profileIconId, summonerLevel}): Schlüssel klein-
-  // geschrieben, einmal nur gameName, einmal gameName#tagLine.
-  function profileSearchIndexFixture(profiles, own) {
-    const index = {};
-    const add = (profile) => {
-      index[String(profile.gameName).toLowerCase()] = profile.puuid;
-      index[`${profile.gameName}#${profile.tagLine}`.toLowerCase()] = profile.puuid;
-    };
-    add(own);
-    for (const profile of Object.values(profiles)) add(profile);
-    return index;
-  }
-
   // Storage-Seeds für das saved-profile-Szenario: exakt die ProfileExperience-
   // Keys (ui/profile-view.js) — eigene Identität, Favoriten, Profil-Cache mit
   // festem cachedAt (Snapshots dürfen nicht an Date.now() hängen) und LRU.

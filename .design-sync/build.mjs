@@ -12,7 +12,7 @@
  * Ausgabe-Layout (der Vertrag, den die claude.ai/design-App liest):
  *   styles.css          Entry — nur dessen @import-Hülle erreicht Entwürfe
  *   tokens/tokens.css   alle Design-Tokens (aus ui/tokens.css)
- *   tokens/themes.css   4 Alternativ-Themes (aus ui/themes.css)
+ *   tokens/themes.css   festes Terminal-Theme (aus ui/themes.css)
  *   _ds_bundle.css      Komponenten-Stylesheet (Kopie von ui/style.css)
  *   grid-overlay.css    Ausrichtungshilfe (DS-only, nicht aus ui/)
  *   README.md           Conventions-Header für den Design-Agenten
@@ -37,21 +37,15 @@ if (existsSync(out)) {
 }
 mkdirSync(join(out, 'tokens'), { recursive: true });
 
-/** Quelle → Ziel im Bundle.
- *
- * Die App lädt SIEBEN Stylesheets (siehe <link>-Reihenfolge in ui/index.html).
- * Ein früherer Sync hatte nur drei davon übertragen — variants/index/settings/
- * profile fehlten, allein profile.css mit 52 KB. Ergebnis: das DS beschrieb
- * knapp die Hälfte der App. Wer hier etwas ergänzt, muss es AUCH in
- * APP_STYLESHEETS unten eintragen, sonst wird es nicht importiert. */
+// Das Markup bestimmt Dateien UND Reihenfolge. Zwei zusätzliche handgepflegte
+// Listen waren bereits auseinander gelaufen (Terminal, Draft und Loading fehlten).
+const indexHtml = readFileSync(join(repo, 'ui/index.html'), 'utf8');
+const appCss = [...indexHtml.matchAll(/href="([^"]+\.css)"/g)].map(m => m[1]);
+const bundleCss = file => file === 'style.css' ? '_ds_bundle.css'
+  : ['tokens.css', 'themes.css'].includes(file) ? `tokens/${file}` : file;
+const APP_STYLESHEETS = appCss.map(bundleCss);
 const copies = [
-  ['ui/tokens.css', 'tokens/tokens.css'],
-  ['ui/themes.css', 'tokens/themes.css'],
-  ['ui/style.css', '_ds_bundle.css'],
-  ['ui/variants.css', 'variants.css'],
-  ['ui/index.css', 'index.css'],
-  ['ui/settings.css', 'settings.css'],
-  ['ui/profile.css', 'profile.css'],
+  ...appCss.map(file => [`ui/${file}`, bundleCss(file)]),
   ['.design-sync/grid-overlay.css', 'grid-overlay.css'],
 ];
 for (const [src, dst] of copies) {
@@ -67,15 +61,6 @@ for (const [src, dst] of copies) {
 // Umsortieren erzeugt Kaskadenkonflikte, die in der App nicht existieren.
 // Entwürfe erhalten NUR diese @import-Hülle — was hier nicht verlinkt ist,
 // existiert für ein gerendertes Design nicht.
-const APP_STYLESHEETS = [
-  'tokens/tokens.css',  // ui/tokens.css
-  '_ds_bundle.css',     // ui/style.css
-  'tokens/themes.css',  // ui/themes.css
-  'variants.css',
-  'index.css',
-  'settings.css',
-  'profile.css',
-];
 writeFileSync(join(out, 'styles.css'),
   `/* LoLCompanion design system — entry stylesheet.
    Import order mirrors the <link> order in ui/index.html exactly, so the
@@ -109,22 +94,7 @@ for (const m of entry.matchAll(/@import url\("([^"]+)"\)/g)) {
 // [CSS_BUNDLE_UNREACHABLE]: Komponenten-CSS muss aus styles.css erreichbar sein.
 if (!entry.includes('_ds_bundle.css')) errs.push('[CSS_BUNDLE_UNREACHABLE] styles.css importiert _ds_bundle.css nicht');
 
-// [APP_COVERAGE] — der Grund, warum dieses Gate existiert:
-// Ein früherer Sync übertrug nur 3 der 7 Stylesheets, die die App lädt. Das
-// fiel niemandem auf, weil das DS für sich betrachtet plausibel aussah. Statt
-// die Liste von Hand zu pflegen, wird sie aus ui/index.html abgeleitet — die
-// einzige Quelle, die nicht lügen kann, weil die App selbst danach rendert.
-const indexHtml = readFileSync(join(repo, 'ui/index.html'), 'utf8');
-const appCss = [...indexHtml.matchAll(/href="([^"]+\.css)"/g)].map(m => m[1]);
-// tokens/themes liegen im Bundle unter tokens/, der Rest flach.
-const covered = new Set(APP_STYLESHEETS.map(f => f.replace(/^tokens\//, '')
-  .replace('_ds_bundle.css', 'style.css')));
-const missing = appCss.filter(f => !covered.has(f));
-if (missing.length) {
-  errs.push(`[APP_COVERAGE] ui/index.html lädt ${appCss.length} Stylesheets, im DS fehlen: ${missing.join(', ')}`
-    + ' — in copies UND APP_STYLESHEETS eintragen');
-}
-console.log(`  coverage: ${appCss.length - missing.length}/${appCss.length} App-Stylesheets im DS`);
+console.log(`  coverage: ${appCss.length}/${appCss.length} App-Stylesheets aus dem Markup übernommen`);
 
 const tokens = readFileSync(join(out, 'tokens/tokens.css'), 'utf8');
 // CSP-Regression: die App darf keine Remote-Fonts laden (tauri-config.spec).

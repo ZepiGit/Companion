@@ -260,7 +260,6 @@
 
   async function boot(entrypoint) {
     const loader = document.getElementById("app-loading-screen");
-    let storageReady = false;
     
     const timeoutPromise = new Promise((_, reject) => {
       setTimeout(() => reject(new Error(`storage_initialize timed out after ${STORAGE_INIT_TIMEOUT_MS}ms`)), STORAGE_INIT_TIMEOUT_MS);
@@ -268,7 +267,6 @@
     
     try {
       await Promise.race([AppStorage.init(), timeoutPromise]);
-      storageReady = true;
     } catch (error) {
       console.error("SQLite-Initialisierung fehlgeschlagen:", error);
       // Wartende init() abmelden: verwaister Listener + verspätetes Vollenden

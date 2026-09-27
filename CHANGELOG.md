@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## [Unreleased — Ponytail-Bereinigung] - 2026-09-27
+
+- Ungenutztes `ui/index.css` samt Einbindungen, sechs alte Settings-Klassen,
+  vier nicht aufgerufene JS-Helfer, ungenutzten Boot-Status und den Observer
+  für das dauerhaft feste Overlay-Theme entfernt. Aktive UI-Pfade bleiben gleich.
+- Design-Sync liest CSS-Dateien und deren Reihenfolge direkt aus `index.html`.
+  Die doppelten Listen entfallen; Terminal-, Draft- und Loading-Styles werden
+  dadurch erstmals vollständig übernommen (zuvor 7/10, jetzt 9/9 Stylesheets).
+- Mobalytics verwendet die vorhandene Rollen-Normalisierung. Augment-Tiers
+  brauchen nur noch eine Cache-Tabelle pro Kontext; Datenversion im Payload,
+  Ablaufzeit, Begrenzung und Zusammenführung paralleler Abrufe bleiben erhalten.
+- Bestehenden Cache-Test um Aktualisierung bei voller Kapazität erweitert.
+  Eine Quelltext-Assertion über einen toten Renderer prüft jetzt den aktiven
+  Runen-Sichtbarkeitsvertrag. Kein bestehender Test oder Snapshot entfernt.
+- Windows-CI für die vorhandenen Frontend-/Rust-Gates ergänzt. Kein Release-Build.
+
+Lokal geprüft: 355/355 Node-Tests, Standalone-Build inklusive Frischeprüfung,
+Design-Sync, Rust-Format sowie fünf isolierte Prüfungen des betroffenen
+Rust-Produktivcodes erfolgreich. Vollständige lokale Gates sind durch fehlendes
+Chromium bzw. pkg-config/GTK blockiert; Windows-CI muss vor dem Merge bestehen.
+Keine Exe erzeugt, daher keine neue lokale Build-Nummer.
+
 ## [Lokaler Build 20 — Review-Nachschärfung: Donor-Grenzen und Verbund-Frische] - 2026-09-25
 
 Astra-Gesamtreview (CliProxy/gpt-6-astra, effort high) über den Arbeitsbaum

@@ -24,7 +24,7 @@ const CLOSE = "</" + "script>";
 const escapeForInline = (code) => code.split("</" + "script").join("<\\/" + "script");
 const tag = (code) => OPEN + "\n" + escapeForInline(code) + "\n" + CLOSE;
 
-const CSS_FILES = ["tokens.css", "style.css", "themes.css", "variants.css", "index.css", "settings.css", "profile.css", "terminal.css", "draft.css", "loading-view.css"];
+const CSS_FILES = ["tokens.css", "style.css", "themes.css", "variants.css", "settings.css", "profile.css", "terminal.css", "draft.css", "loading-view.css"];
 const JS_FILES = [
   "chart.umd.js", "shared.js", "i18n.js", "theme.js", "dom.js", "probuilds.js",
   "window-chrome.js", "tab-router.js", "live-matchup.js", "profile-view.js",
