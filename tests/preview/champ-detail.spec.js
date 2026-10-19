@@ -355,7 +355,7 @@ test("Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine 
   for (const selector of ["#rec-variants-list", "#rec-starter", "#rec-spells", "#rec-skills"]) {
     await expect(page.locator(selector)).toBeEmpty();
   }
-  // Published Item Tiers als geordnetes Tier-Ranking im Scroll-Port.
+  // Published Item Tiers behalten Tier-Sortierung und denselben Scroll-Port.
   await expect(page.locator("#rec-completed .rec-item-tiers-scroll")).toBeVisible();
   await expect(page.locator("#rec-completed .rec-item-tier-heading .tier-badge")).toHaveText(["S", "B"]);
   await expect(page.locator("#rec-completed .rec-item-tier-group .item-line")).toHaveCount(2);
@@ -582,6 +582,71 @@ test("ARAM-Mayhem Live-Card zeigt beobachtete Karten und geschlossene Quellenher
   await expect(provenance).not.toHaveAttribute("open", "");
   await provenance.locator("summary").click();
   await expect(provenance).toHaveAttribute("open", "");
-  await expect(provenance).toContainText("preview-fixture");
+  await expect(provenance).toContainText("blitz.gg");
+  await expect(provenance).toContainText("16.20");
+  const scopes = await page.evaluate(() => ({
+    champion: I18N.t("overlay.augments.championTierShort"),
+    mode: I18N.t("overlay.augments.modeTierShort"),
+  }));
+  await expect(provenance).toContainText(scopes.champion);
+  await expect(rows.nth(1)).toContainText(scopes.mode);
   await expect(provenance).toContainText(/Base tier|Basis-Tier|Tier base|기본 티어/);
 });
+
+for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+  test(`Mayhem item tiers form compact wrapping icon rows at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openChampsDetail(page);
+    await page.locator("#mode-alt-toggle").click();
+    await page.locator('.mode-btn[data-mode="mayhem"]').click();
+    const tiers = page.locator("#rec-completed .rec-item-tiers-scroll");
+    await expect(tiers).toBeVisible();
+    await page.evaluate(() => {
+      const items = Object.entries(LolData.items).filter(([id, item]) =>
+        item.final && !item.consumable && item.gold >= 2000 && LolData.itemAllowed(Number(id), lastRec.context, "recommendation")).slice(0, 15);
+      const itemRecommendations = items.map(([id], index) => ({
+        id: Number(id), tier: ["S", "A", "B", "C", "D"][index % 5], metric: "provider-tier", source: "preview-fixture",
+      }));
+      renderRecommendations({ ...lastRec, itemRecommendations }, lastRecChampObj);
+    });
+    await tiers.scrollIntoViewIfNeeded();
+    await expect(tiers.locator(".rec-item-tier-heading .tier-badge")).toHaveText(["S", "A", "B", "C", "D"]);
+    await expect(tiers.locator(".item-line")).toHaveCount(15);
+    const geometry = await tiers.evaluate(port => {
+      const failures = [];
+      for (const group of port.querySelectorAll(".rec-item-tier-group")) {
+        const label = group.querySelector(".rec-item-tier-heading").getBoundingClientRect();
+        const icons = [...group.querySelectorAll(".item-line")].map(item => item.getBoundingClientRect());
+        if (icons.some(icon => icon.left < label.right || Math.abs(icon.top - icons[0].top) > 1)) failures.push("tier icons are not on one row beside label");
+      }
+      return { failures, height: port.clientHeight, content: port.scrollHeight, overflow: port.scrollWidth > port.clientWidth + 1 };
+    });
+    expect(geometry.failures).toEqual([]);
+    expect(geometry.height).toBe(geometry.content);
+    expect(geometry.height).toBeLessThan(380);
+    expect(geometry.overflow).toBe(false);
+
+    const item = tiers.locator(".item-line").first();
+    await tiers.focus();
+    await page.keyboard.press("Tab");
+    await expect(item).toBeFocused();
+    expect(await item.getAttribute("title")).toMatch(/.+ · Tier S · \d+/);
+    await expect(item).toHaveAttribute("aria-label", await item.getAttribute("title"));
+    expect(await item.evaluate(node => getComputedStyle(node).outlineStyle)).not.toBe("none");
+    await page.keyboard.press("Tab");
+    await expect(tiers.locator(".item-line").nth(1)).toBeFocused();
+    await page.waitForFunction(() => !document.getElementById("app-loading-screen"));
+    const accessibility = await new AxeBuilder({ page }).include("#rec-completed")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(accessibility.violations).toEqual([]);
+
+    // A narrower card wraps icons locally, never stretching the page.
+    await tiers.evaluate(port => { port.style.width = "160px"; });
+    const wrapped = await tiers.locator(".rec-item-tier-items").first().evaluate(row => ({
+      tops: [...row.children].map(item => item.getBoundingClientRect().top),
+      overflow: row.scrollWidth > row.clientWidth + 1,
+    }));
+    expect(new Set(wrapped.tops).size).toBeGreaterThan(1);
+    expect(wrapped.overflow).toBe(false);
+  });
+}

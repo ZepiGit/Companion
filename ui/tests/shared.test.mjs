@@ -400,6 +400,42 @@ test("panelHoldVisible: hold nur wenn die Taste gedrückt ist", () => {
   assert.equal(LolData.panelHoldVisible({ mode: "hold", key: "Tab" }, new Set(["Shift"])), false);
 });
 
+// ---- Eigene statische Jungle-Route (T3.5) ---------------------------------
+
+test("jungleRoute_v1: Default aus, nur exakt \"1\" ist an, eigener Key statt jungleTracker_v1", () => {
+  const { LolData, store } = makeLolData();
+  assert.equal(LolData.getJungleRouteEnabled(), false);
+  for (const broken of ["", "true", "on", "0", "2", " 1", "1 ", "yes"]) {
+    store.jungleRoute_v1 = broken;
+    assert.equal(LolData.getJungleRouteEnabled(), false, JSON.stringify(broken));
+  }
+  delete store.jungleRoute_v1;
+  store.jungleTracker_v1 = JSON.stringify({ enabled: true });
+  assert.equal(LolData.getJungleRouteEnabled(), false, "Gegnertracker-Opt-in schaltet die Route nicht ein");
+  LolData.setJungleRouteEnabled(true);
+  assert.equal(store.jungleRoute_v1, "1");
+  assert.equal(LolData.getJungleRouteEnabled(), true);
+  LolData.setJungleRouteEnabled(false);
+  assert.equal(store.jungleRoute_v1, "0");
+  assert.equal(LolData.getJungleRouteEnabled(), false);
+  assert.equal(store.jungleTracker_v1, JSON.stringify({ enabled: true }), "Trackerpräferenz unverändert");
+});
+
+test("OVERLAY_PANELS: genau ein jungle-route-Eintrag nach den W2-Panels, Hold-Default Tab", () => {
+  const { LolData } = makeLolData();
+  const ids = LolData.OVERLAY_PANELS.map((p) => p.id);
+  deepEqualStruct(ids, ["panel", "skills", "itemdiff", "wards", "timers", "inhibitors", "jungler", "jungle-route"]);
+  deepEqualStruct({ ...LolData.OVERLAY_PANELS.at(-1) }, { id: "jungle-route", nameKey: "jungleRoute.title" });
+  deepEqualStruct(LolData.holdConfigFor({}, "jungle-route"), { mode: "hold", key: "Tab" });
+  deepEqualStruct(LolData.holdConfigFor({ "jungle-route": { mode: "always", key: "X" } }, "jungle-route"), { mode: "always", key: "X" });
+  deepEqualStruct(LolData.distinctHoldKeys({ "jungle-route": { mode: "hold", key: "F9" } }, ids), ["Tab", "F9"]);
+  // T5.1: Inhibitor ist ein reiner Hold-Eintrag (kein verschiebbares DOM-Panel).
+  deepEqualStruct({ ...LolData.OVERLAY_PANELS.find((p) => p.id === "inhibitors") }, { id: "inhibitors", nameKey: "overlay.panel.inhibitors", movable: false });
+  deepEqualStruct(LolData.OVERLAY_PANELS.filter((p) => p.movable === false).map((p) => p.id), ["inhibitors"]);
+  deepEqualStruct(LolData.holdConfigFor({}, "inhibitors"), { mode: "hold", key: "Tab" });
+  deepEqualStruct(LolData.holdConfigFor({ inhibitors: { mode: "always", key: "X" } }, "inhibitors"), { mode: "always", key: "X" });
+});
+
 // ---- distinctHoldKeys (Teilmenge der global überwachten Tasten) ----------
 
 test("distinctHoldKeys sammelt nur Hold-Panel-Tasten, dedupliziert", () => {

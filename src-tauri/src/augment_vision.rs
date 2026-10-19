@@ -360,10 +360,10 @@ pub fn same_layout(a: &[Rect], b: &[Rect]) -> bool {
             .all(|(x, y)| x.center_x().abs_diff(y.center_x()) <= u64::from(x.width / 4))
 }
 
-/// Katalog-IDs trennen die Modi: Arena-Augments liegen unter 1000, Mayhem-
-/// Augments darüber. Alle 120 doppelten Namen im Katalog sind genau solche
-/// Paare (z. B. Goliath 41/1041); die Mitschnitte vom 2026-09-23 bestätigen es
-/// (Arena 52/171/41, Mayhem 1152/1181/1315).
+/// Historischer Filter für die September-Diagnose mit dem damaligen globalen
+/// CommunityDragon-Katalog. Er ist keine aktuelle Modusdefinition: Arena
+/// enthält inzwischen ebenfalls IDs ab 1000. Die Runtime verwendet deshalb
+/// ausschließlich `catalog_from_mode_metadata` mit explizitem Modus/Patch.
 pub fn augment_in_mode(id: i64, arena: bool) -> bool {
     if arena {
         (1..1000).contains(&id)
@@ -377,6 +377,22 @@ pub struct CatalogName {
     pub id: i64,
     pub key: String,
     pub name: String,
+}
+
+/// Dieser Katalog wurde bereits über explizite Modus-/Patchmetadaten gebunden.
+/// Keine ID-Grenze: aktuelle Arena-Augments können auch IDs ab 1000 tragen.
+pub fn catalog_from_mode_metadata(
+    entries: impl IntoIterator<Item = (i64, String)>,
+) -> Vec<CatalogName> {
+    entries
+        .into_iter()
+        .filter(|(id, name)| *id > 0 && !name.trim().is_empty())
+        .map(|(id, name)| CatalogName {
+            id,
+            key: text_key(&name),
+            name,
+        })
+        .collect()
 }
 
 pub fn catalog_for_mode(

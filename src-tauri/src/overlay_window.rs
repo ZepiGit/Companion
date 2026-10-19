@@ -10,7 +10,38 @@
 //! Hook) liegt weiterhin in `win_overlay`; dieses Modul steuert nur Anzeigen,
 //! Verstecken und Geometrie über die Tauri-Fenster-API.
 
+use crate::lock_ext::LockExt;
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
+
+static LAST_DECISION: Mutex<Option<(bool, &'static str)>> = Mutex::new(None);
+
+pub(crate) fn log_decision(visible: bool, reason: &'static str) {
+    let mut previous = LAST_DECISION.lock_recover();
+    if *previous == Some((visible, reason)) {
+        return;
+    }
+    *previous = Some((visible, reason));
+    drop(previous);
+    tracing::info!(visible, reason, "Overlay-Fensterentscheidung");
+}
+
+fn visibility_reason(state: &crate::state::AppState, foreground: bool) -> &'static str {
+    use std::sync::atomic::Ordering;
+    if !state.overlays_enabled() {
+        "master_off"
+    } else if state.overlay_interactive() {
+        "move_mode"
+    } else if state.overlay_preview.load(Ordering::Acquire) {
+        "preview"
+    } else if !state.in_game.load(Ordering::Acquire) {
+        "not_in_game"
+    } else if !foreground {
+        "not_foreground"
+    } else {
+        "in_game_foreground"
+    }
+}
 
 /// Grenzen (x, y, Breite, Höhe — physische px) des Monitors, auf dem LoL läuft;
 /// sonst des primären Monitors. Overlay und Ladebildschirm sollen auf dem
@@ -60,16 +91,20 @@ fn on_ui_thread(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static)
 
 pub fn show_overlay(app: &AppHandle) {
     on_ui_thread(app, |app| {
+        let state = app.state::<crate::state::AppState>();
+        let foreground = crate::win_overlay::league_game_is_foreground();
+        let visible = state.overlay_visible(foreground);
+        log_decision(visible, visibility_reason(&state, foreground));
+        if !visible {
+            return;
+        }
         if let Some(w) = app.get_webview_window("overlay") {
             // Position UND Größe auf die vollen Monitor-Grenzen (wie show_loadscreen).
             if let Some((x, y, width, height)) = target_monitor_bounds(&w) {
                 let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
                 let _ = w.set_size(tauri::PhysicalSize::new(width, height));
             }
-            let interactive = app
-                .state::<crate::state::AppState>()
-                .overlay_move_mode
-                .load(std::sync::atomic::Ordering::Acquire);
+            let interactive = state.overlay_interactive();
             let _ = w.set_focusable(interactive);
             let _ = w.show();
             let _ = w.set_ignore_cursor_events(!interactive);
@@ -80,13 +115,10 @@ pub fn show_overlay(app: &AppHandle) {
 pub fn hide_overlay(app: &AppHandle) {
     on_ui_thread(app, |app| {
         let state = app.state::<crate::state::AppState>();
-        if state
-            .overlay_move_mode
-            .load(std::sync::atomic::Ordering::Acquire)
-            || state
-                .overlay_preview
-                .load(std::sync::atomic::Ordering::Acquire)
-        {
+        let foreground = crate::win_overlay::league_game_is_foreground();
+        let visible = state.overlay_visible(foreground);
+        log_decision(visible, visibility_reason(&state, foreground));
+        if visible {
             return;
         }
         if let Some(w) = app.get_webview_window("overlay") {
@@ -100,6 +132,9 @@ pub fn hide_overlay(app: &AppHandle) {
 /// Topmost-Bands (reine Fensterordnung, kein Kontakt zum Spielprozess).
 pub(crate) fn assert_overlay_on_top(app: &AppHandle) {
     on_ui_thread(app, |app| {
+        if !app.state::<crate::state::AppState>().overlays_enabled() {
+            return;
+        }
         if let Some(w) = app.get_webview_window("overlay") {
             if w.is_visible().unwrap_or(false) {
                 let _ = w.set_always_on_top(false);
@@ -114,11 +149,32 @@ pub(crate) fn assert_overlay_on_top(app: &AppHandle) {
 /// nimmt WS_EX_NOACTIVATE gezielt zurück; danach härtet `on_ui_thread` nur noch
 /// TOOLWINDOW nach, damit das Fenster trotzdem nicht im Alt-Tab auftaucht.
 /// Beim Verlassen wird beides wiederhergestellt.
-pub(crate) fn set_overlay_interactive(app: &AppHandle, interactive: bool) {
-    on_ui_thread(app, move |app| {
+pub(crate) fn set_overlay_interactive(app: &AppHandle) {
+    on_ui_thread(app, |app| {
+        let interactive = app.state::<crate::state::AppState>().overlay_interactive();
         if let Some(w) = app.get_webview_window("overlay") {
             let _ = w.set_focusable(interactive);
             let _ = w.set_ignore_cursor_events(!interactive);
         }
     });
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::*;
+
+    #[test]
+    fn overlay_gate_reasons_distinguish_master_game_focus_and_preview() {
+        let state = crate::state::AppState::default();
+        assert_eq!(visibility_reason(&state, true), "not_in_game");
+        state
+            .in_game
+            .store(true, std::sync::atomic::Ordering::Release);
+        assert_eq!(visibility_reason(&state, false), "not_foreground");
+        assert_eq!(visibility_reason(&state, true), "in_game_foreground");
+        state.set_overlay_preview(true);
+        assert_eq!(visibility_reason(&state, false), "preview");
+        state.set_overlay_control(false);
+        assert_eq!(visibility_reason(&state, true), "master_off");
+    }
 }

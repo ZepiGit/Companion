@@ -59,6 +59,19 @@ test("every main tab activates and renders without runtime errors", async ({ pag
       await expect(overlay).not.toContainText("settings.title");
       await expect(overlay).not.toContainText("settings.overlay.");
       await expect(overlay).not.toContainText("settings.preflight.");
+      // Gemountete Karten: elf Featurekarten (W2: Wards, Heilrelikt; W3: eigene Route; T5.1: Inhibitor) plus die
+      // nichtschaltbare Fullscreen-Infokarte = 12 Gridkinder, 11 Customize; globale Controls genau einmal.
+      await expect(overlay.locator("#overlay-card-grid > .overlay-card")).toHaveCount(12);
+      await expect(overlay.locator("#overlay-card-grid .overlay-card-customize")).toHaveCount(11);
+      await expect(overlay.locator('#overlay-card-grid > .overlay-card[data-overlay-info="true"]')).toHaveCount(1);
+      await expect(overlay.locator("#overlay-card-grid .hold-row")).toHaveCount(8);
+      await expect(overlay.locator("#overlay-cards-host")).toHaveCount(1);
+      for (const id of ["overlay-globals", "overlay-master-toggle", "overlay-preflight", "ov-move", "ov-preview", "ov-alpha", "build-hotkey-previous", "build-hotkey-next"]) {
+        await expect(overlay.locator("#" + id), id).toHaveCount(1);
+      }
+      for (const id of ["overlay-module-toggles", "overlay-hold-rows"]) await expect(page.locator("#" + id)).toHaveCount(0);
+      await expect(overlay.locator(".settings-overlay-grid")).toHaveCount(1);
+      await expect(overlay).not.toContainText(/settings\.overlay\.cards\./);
     }
   }
 
@@ -89,6 +102,21 @@ test("Settings exposes only supported controls and an authoritative version", as
   await expect(page.locator("#subtab-app")).not.toContainText("Build 146+");
 });
 
+// Live-/Rec-Knöpfe öffnen direkt Einstellungen → Overlay (nicht General). Der Live-Knopf
+// sitzt im unsichtbaren Kompatibilitäts-Host, daher der programmatische Klick.
+for (const button of ["rec-act-overlay", "live-act-overlay"]) {
+  test(`${button} opens the Overlay settings subtab with the mounted cards`, async ({ page }) => {
+    await page.goto("/?preview=dashboard");
+    await page.locator('.tab[data-tab="live"]').click();
+    await page.evaluate(id => document.getElementById(id).click(), button);
+    await expect(page.locator("#tab-settings")).toHaveClass(/active/);
+    await expect(page.locator("#subtab-btn-overlay")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#subtab-overlay")).toBeVisible();
+    await expect(page.locator("#subtab-appear")).toBeHidden();
+    await expect(page.locator("#overlay-card-grid > .overlay-card")).toHaveCount(12);
+  });
+}
+
 test("Overlay opacity slider updates the colocated inline preview", async ({ page }) => {
   await page.goto("/?preview=dashboard");
   await page.locator('.tab[data-tab="settings"]').click();
@@ -96,12 +124,25 @@ test("Overlay opacity slider updates the colocated inline preview", async ({ pag
 
   const slider = page.locator("#ov-alpha");
   const preview = page.locator("#overlay-inline-preview");
+  // Die echte Build-Vorschau liegt in den (initial geschlossenen) Items-Details.
+  await expect(preview).toBeHidden();
+  await page.locator("#overlay-card-items-customize").click();
   await expect(preview).toBeVisible();
   await expect(preview.locator(".live-buy-target")).toHaveCount(1);
+  // Die Deckkraft ist bewusst global (#overlay-globals), die Vorschau gehört zur Items-Karte;
+  // beide stehen genau einmal im Kartenhost und werden nicht in dieselbe Karte verschoben.
   expect(await page.evaluate(() => {
-    const sliderCard = document.querySelector("#ov-alpha")?.closest(".card");
-    return sliderCard === document.querySelector("#overlay-inline-preview")?.closest(".card");
-  })).toBe(true);
+    const host = document.querySelector("#overlay-cards-host");
+    const slider = document.querySelector("#ov-alpha"), preview = document.querySelector("#overlay-inline-preview");
+    return {
+      sliderCount: document.querySelectorAll("#ov-alpha").length,
+      previewCount: document.querySelectorAll("#overlay-inline-preview").length,
+      sliderInGlobals: document.querySelector("#overlay-globals")?.contains(slider) === true,
+      previewInItems: document.querySelector("[data-overlay-card='items']")?.contains(preview) === true,
+      sliderInCard: slider.closest("[data-overlay-card]") !== null,
+      inHost: host.contains(slider) && host.contains(preview),
+    };
+  })).toEqual({ sliderCount: 1, previewCount: 1, sliderInGlobals: true, previewInItems: true, sliderInCard: false, inHost: true });
 
   const alpha = async () => page.evaluate(() => {
     const color = getComputedStyle(document.querySelector("#overlay-inline-preview")).backgroundColor;
@@ -136,6 +177,9 @@ test("Overlay hotkey diagram previews real build targets and cycles them", async
     updateOverlayDiagram(target, Math.max(0, LolData.netCost(target, [], context)), build);
   });
 
+  // Echte Build-Vorschau: Items-Details öffnen, bevor sichtbarer Inhalt geprüft wird.
+  await page.locator("#overlay-card-items-customize").click();
+  await expect(page.locator("#overlay-inline-preview")).toBeVisible();
   const chain = page.locator(".hk-chain .hk-chain-item");
   await expect(chain).toHaveCount(3);
   await expect(chain.locator("img")).toHaveCount(3);
@@ -451,6 +495,50 @@ async function emitAugmentStage(page, revision, stage, mode = "arena") {
   }, { revision, stage, mode });
 }
 
+// Dieselbe belegte Blitz-Formel wie augment-selection.js; die Literale sind in
+// ui/tests/augment-badge-layout.test.mjs gepinnt, hier rechnen die Tests mit
+// denselben Client-/DPR-Parametern.
+const augmentRound2 = value => Math.round(value * 100) / 100;
+const augmentClamp = (value, min, max) => Math.min(max, Math.max(min, value));
+function augmentMetrics(client, scale) {
+  const s = augmentClamp(0.5 * (client.width / 3840 + client.height / 2400), 0.4, 1.0);
+  const icon = augmentRound2(Math.trunc(50 * s) / scale);
+  const tierFont = icon;
+  const textHeight = augmentRound2(0.7 * tierFont);
+  const padding = augmentRound2(0.7 * textHeight);
+  const gap = augmentRound2(0.5 * textHeight);
+  const contextFont = augmentRound2(Math.max(textHeight / 2, 10));
+  const contextLine = augmentRound2(contextFont * 14 / 12);
+  const sourceFont = augmentRound2(Math.max(textHeight * 11 / 24, 10));
+  const sourceLine = augmentRound2(sourceFont * 12 / 11);
+  const minWidth = augmentRound2(icon + 2 * padding + 3);
+  const compactThreshold = augmentRound2(minWidth + gap + 65 * contextFont / 12);
+  return { icon, tierFont, textHeight, padding, gap, contextFont, contextLine,
+    sourceFont, sourceLine, minWidth, compactThreshold };
+}
+function augmentExpected(client, card, scale, viewport, capture) {
+  const metrics = augmentMetrics(client, scale);
+  const cardWidth = card.width * client.width / capture.width / scale;
+  const cardHeight = card.height * client.height / capture.height / scale;
+  const cardTop = (client.y + card.y * client.height / capture.height) / scale;
+  const cardCenter = (client.x + (card.x + card.width / 2) * client.width / capture.width) / scale;
+  const first = Math.max(8, cardCenter - cardWidth / 2 + 8);
+  const last = Math.min(viewport.width - 8, cardCenter + cardWidth / 2 - 8);
+  const maxWidth = augmentRound2(last - first);
+  const compact = maxWidth < metrics.compactThreshold;
+  const content = compact ? metrics.icon
+    : Math.max(metrics.icon, augmentRound2(metrics.contextLine + metrics.sourceLine));
+  const height = augmentRound2(content + 2 * metrics.padding + 2);
+  const descBottom = cardTop + 0.85 * cardHeight;
+  const clientBottom = (client.y + client.height) / scale;
+  const highestTop = Math.max(8, client.y / scale + 8);
+  const lowestTop = Math.min(viewport.height, clientBottom) - 8 - height;
+  const top = augmentRound2(Math.min(lowestTop, Math.max(highestTop, descBottom - 0.2 * height)));
+  return { metrics, maxWidth, height, top,
+    cardLeft: cardCenter - cardWidth / 2, cardRight: cardCenter + cardWidth / 2,
+    cardBottom: cardTop + cardHeight, clientBottom, descBottom };
+}
+
 for (const viewport of [
   { width: 1080, height: 720, dpr: 1.25 },
   { width: 1568, height: 1029, dpr: 1.5 },
@@ -475,7 +563,9 @@ for (const viewport of [
           };
           window.previewRuntime.emit("augment-selection", snapshot);
           return { snapshot, scale, labels: {
-            champion: I18N.t("overlay.augments.baseTierShort"), mode: I18N.t("overlay.augments.modeTierShort"),
+            champion: I18N.t("overlay.augments.badgeForChampion").replace("{champion}", snapshot.championName),
+            mode: I18N.t("overlay.augments.badgeGeneral"),
+            pickRate: I18N.t("overlay.augments.pickRate"),
           } };
         }, language);
         const layer = page.locator("#augment-badges");
@@ -486,6 +576,8 @@ for (const viewport of [
           return {
             box: node.getBoundingClientRect().toJSON(),
             text: node.textContent,
+            context: node.querySelector(".aug-badge-context")?.textContent,
+            source: node.querySelector(".aug-badge-source")?.textContent,
             fontSize: parseFloat(getComputedStyle(tier).fontSize),
             textFits: node.scrollWidth <= node.clientWidth + 1 && tier.scrollWidth <= tier.clientWidth + 1,
             pointerEvents: getComputedStyle(node).pointerEvents,
@@ -493,21 +585,32 @@ for (const viewport of [
         }));
         expect(boxes).toHaveLength(3);
         const client = input.snapshot.geometry.gameClientRectPx;
+        const capture = { width: input.snapshot.geometry.captureWidthPx, height: input.snapshot.geometry.captureHeightPx };
         for (const [index, badge] of boxes.entries()) {
           const choice = input.snapshot.choices[index].cardRectPx;
-          const cardTop = (client.y + choice.y * client.height / input.snapshot.geometry.captureHeightPx) / input.scale;
-          const cardCenter = (client.x + (choice.x + choice.width / 2) * client.width / input.snapshot.geometry.captureWidthPx) / input.scale;
+          const expected = augmentExpected(client, choice, input.scale, viewport, capture);
           expect(badge.box.width).toBeGreaterThan(0);
+          expect(badge.box.width).toBeLessThanOrEqual(expected.maxWidth + 0.5);
+          expect(badge.box.width).toBeGreaterThanOrEqual(expected.metrics.minWidth - 0.5);
           expect(badge.box.left).toBeGreaterThanOrEqual(client.x / input.scale);
           expect(badge.box.right).toBeLessThanOrEqual((client.x + client.width) / input.scale);
           expect(badge.box.top).toBeGreaterThanOrEqual(client.y / input.scale);
-          expect(badge.box.bottom).toBeLessThanOrEqual((client.y + client.height) / input.scale);
-          expect(badge.box.bottom).toBeLessThanOrEqual(cardTop);
-          expect(Math.abs(badge.box.left + badge.box.width / 2 - cardCenter)).toBeLessThanOrEqual(1);
+          expect(badge.box.bottom).toBeLessThanOrEqual(expected.clientBottom);
+          expect(badge.box.top).toBeCloseTo(expected.descBottom - 0.2 * expected.height, 1);
+          expect(badge.box.height).toBeCloseTo(expected.height, 1);
+          expect(badge.box.left).toBeGreaterThanOrEqual(expected.cardLeft + 7.9);
+          expect(badge.box.right).toBeLessThanOrEqual(expected.cardRight - 7.9);
+          expect(badge.box.bottom).toBeLessThanOrEqual(expected.cardBottom - 7.9);
+          expect(badge.box.bottom).toBeLessThanOrEqual(Math.min(viewport.height, expected.clientBottom) - 8 + 0.5);
+          expect(Math.abs(badge.box.left + badge.box.width / 2 - (expected.cardLeft + expected.cardRight) / 2)).toBeLessThanOrEqual(1);
           if (index) expect(boxes[index - 1].box.right).toBeLessThanOrEqual(badge.box.left);
           const scope = input.snapshot.choices[index].rating?.scope;
           expect(badge.text).toContain(input.labels[scope]);
-          expect(badge.fontSize).toBeGreaterThanOrEqual(12);
+          // T2.8-Vertrag: Arena-Championrating trägt Blitz-Scope in Zeile 1 und
+          // die Pickrate in Zeile 2; Modusrating bleibt ohne Pickrate.
+          expect(badge.context).toBe(scope === "champion" ? `Blitz · ${input.labels.champion}` : input.labels[scope]);
+          expect(badge.source).toBe(scope === "champion" ? `${input.labels.pickRate} 9.59%` : "Blitz");
+          expect(badge.fontSize).toBeCloseTo(expected.metrics.tierFont, 1);
           expect(badge.textFits).toBe(true);
           expect(badge.pointerEvents).toBe("none");
         }
@@ -517,7 +620,7 @@ for (const viewport of [
   });
 }
 
-test("augment tiers sit above three detected cards and stale evidence hides badges", async ({ page }) => {
+test("augment tiers sit inside three detected cards and stale evidence hides badges", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/overlay.html?preview=ingame-augment-choice");
   await expect(page.locator("#panel")).toBeVisible();
@@ -530,26 +633,52 @@ test("augment tiers sit above three detected cards and stale evidence hides badg
   await expect(tiers).toHaveText(["S", "B", "A"]);
   const { badges, scale } = await layer.evaluate(node => ({
     scale: window.devicePixelRatio || 1,
-    badges: [...node.querySelectorAll(".aug-badge")].map(badge => badge.getBoundingClientRect().toJSON()),
+    badges: [...node.querySelectorAll(".aug-badge")].map(badge => ({
+      box: badge.getBoundingClientRect().toJSON(),
+      maxWidth: badge.style.maxWidth,
+      tierFont: parseFloat(getComputedStyle(badge.querySelector(".tier-badge")).fontSize),
+    })),
   }));
   expect(await layer.evaluate(node => getComputedStyle(node).pointerEvents)).toBe("none");
   await expect(layer.locator("input,button,a")).toHaveCount(0);
   await expect(layer).not.toContainText("preview-fixture");
-  await expect(layer).not.toContainText(/\bWR\b|win\s*rate|%/i);
+  await expect(layer).not.toContainText(/\bWR\b|win\s*rate/i);
+  // Prozent nur als eingefärbter Pickratenwert der beiden Arena-Championratings.
+  await expect(layer.locator(".aug-badge-pick-rate-value")).toHaveText(["9.59%", "9.59%"]);
+  expect((await layer.textContent()).match(/%/g)).toHaveLength(2);
   await expect(page.locator("#mayhem")).toHaveCount(0);
+  // Gepinnte Literale (1920×1080, dpr 1): Karten y=180/h=530 → descBottom 630.5;
+  // top = 630.5 − 0.2*47.54 = 620.992 → 620.99; height 47.54;
+  // bottom = 668.53 ≤ Kartenunterkante 710; maxWidth = 307, Tier-Schrift 23 px.
+  // Fixture-Karten x=444/797/1154, Breite 323 → Mitten 605.5/958.5/1315.5
+  // (Abstände 353 und 357, nicht uniform 355).
+  const centers = [605.5, 958.5, 1315.5];
   snapshot.choices.forEach((choice, index) => {
     const card = choice.cardRectPx, client = snapshot.geometry.gameClientRectPx;
-    const expectedX = (client.x + (card.x + card.width / 2) * client.width / snapshot.geometry.captureWidthPx) / scale;
-    const expectedY = (client.y + card.y * client.height / snapshot.geometry.captureHeightPx) / scale;
-    const box = badges[index];
-    expect(Math.abs(box.x + box.width / 2 - expectedX)).toBeLessThanOrEqual(1);
-    expect(box.y + box.height).toBeLessThanOrEqual(expectedY);
-    expect(expectedY - (box.y + box.height)).toBeLessThanOrEqual(12);
+    const capture = { width: snapshot.geometry.captureWidthPx, height: snapshot.geometry.captureHeightPx };
+    const expected = augmentExpected(client, card, scale, { width: 1920, height: 1080 }, capture);
+    const box = badges[index].box;
+    expect(box.x + box.width / 2).toBeCloseTo(centers[index], 1);
+    expect(box.y).toBeCloseTo(620.99, 1);
+    expect(box.height).toBeCloseTo(47.54, 1);
+    expect(box.y + box.height).toBeCloseTo(668.53, 1);
+    expect(badges[index].maxWidth).toBe("307px");
+    expect(badges[index].tierFont).toBeCloseTo(23, 1);
+    expect(box.width).toBeLessThanOrEqual(307.5);
+    expect(box.width).toBeGreaterThanOrEqual(48.54 - 0.5);
+    expect(box.left).toBeGreaterThanOrEqual(expected.cardLeft + 7.9);
+    expect(box.right).toBeLessThanOrEqual(expected.cardRight - 7.9);
+    expect(box.bottom).toBeLessThanOrEqual(expected.cardBottom - 7.9);
+    expect(box.bottom).toBeLessThanOrEqual(Math.min(1080, expected.clientBottom) - 8 + 0.5);
+    if (index) expect(badges[index - 1].box.right).toBeLessThanOrEqual(box.left);
   });
+  await expect(layer.locator(".aug-badge-context")).toHaveText(["Blitz · For Ahri", "General", "Blitz · For Ahri"]);
+  await expect(layer.locator(".aug-badge-source")).toHaveText(["Pick Rate 9.59%", "Blitz", "Pick Rate 9.59%"]);
+  // T2.8: ein unbewerteter Slot erhält gar keine Platte (kein „–“-Badge).
   await emitAugmentStage(page, 51, "unknown");
-  await expect(tiers).toHaveText(["S", "B", "–"]);
+  await expect(tiers).toHaveText(["S", "B"]);
   await emitAugmentStage(page, 52, "reroll");
-  await expect(tiers).toHaveText(["–", "B", "A"]);
+  await expect(tiers).toHaveText(["B", "A"]);
   await emitAugmentStage(page, 53, "hidden");
   await expect(layer).toBeHidden();
   await emitAugmentStage(page, 54, "reopened");

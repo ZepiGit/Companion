@@ -5,6 +5,7 @@ import { defineConfig } from "vite";
 
 const port = Number(process.env.VITE_PORT || process.env.PORT || 5173);
 const previewRoot = fileURLToPath(new URL("./tools/preview/", import.meta.url));
+const e2e = process.env.LOLCOMPANION_E2E === "1";
 
 function previewOnlyRoutes() {
   const routes = new Map([
@@ -48,7 +49,9 @@ export default defineConfig({
   server: {
     host: process.env.VITE_HOST || "127.0.0.1",
     port,
-    watch: {
+    // Quelltextänderungen dürfen laufende UI-Tests nicht auf den Bootscreen zurücksetzen.
+    hmr: !e2e,
+    watch: e2e ? null : {
       usePolling: Boolean(process.env.VITE_USE_POLLING),
       interval: 100,
     },

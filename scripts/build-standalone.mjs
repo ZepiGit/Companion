@@ -24,11 +24,12 @@ const CLOSE = "</" + "script>";
 const escapeForInline = (code) => code.split("</" + "script").join("<\\/" + "script");
 const tag = (code) => OPEN + "\n" + escapeForInline(code) + "\n" + CLOSE;
 
-const CSS_FILES = ["tokens.css", "style.css", "themes.css", "variants.css", "settings.css", "profile.css", "terminal.css", "draft.css", "loading-view.css"];
+const CSS_FILES = ["tokens.css", "style.css", "themes.css", "variants.css", "settings.css", "profile.css", "terminal.css", "draft.css", "loading-view.css", "jungle-tracker.css", "overlay-cards.css", "item-diff.css", "jungle-route.css"];
 const JS_FILES = [
-  "chart.umd.js", "shared.js", "i18n.js", "theme.js", "dom.js", "probuilds.js",
+  "chart.umd.js", "shared.js", "i18n.js", "theme.js", "dom.js", "overlay-control.js", "overlay-cards.js", "augment-selection.js", "probuilds.js",
   "window-chrome.js", "tab-router.js", "live-matchup.js", "profile-view.js",
-  "main.js", "trends.js", "loading-view.js", "pet.js", "overlay.js", "loadscreen.js", "storage.js",
+  "main.js", "trends.js", "loading-view.js", "pet.js", "minimap-geometry.js", "minimap-timers.js", "item-diff.js", "ward-counter.js",
+  "inhibitor-timers.js", "aram-heal-timers.js", "jungle-route.js", "jungle-tracker.js", "overlay.js", "loadscreen.js", "storage.js",
 ];
 const HTML_FILES = ["index.html", "overlay.html", "loadscreen.html"];
 const TOOL_FILES = [
@@ -154,7 +155,11 @@ function build() {
       initCall,
       tagAssets(js["shared.js"]),
       tag(fallback),
-      ...entryScripts.map((f) => tagAssets(js[f])),
+      // Wie in ui/storage.js: Die Main-Karten werden synchron direkt nach overlay-cards.js
+      // gemountet, damit loading-view.js (bindet einmalig auf vorhandene IDs) sie findet.
+      ...entryScripts.flatMap((f) => f === "overlay-cards.js"
+        ? [tagAssets(js[f]), tag('window.OverlayCards.mount(document.getElementById("overlay-cards-host"));')]
+        : [tagAssets(js[f])]),
     ].join("\n");
 
   const inlineCss = (html) => {
@@ -181,14 +186,15 @@ function build() {
     .replace("<" + 'script src="chart.umd.js"></' + "script>", tag(js["chart.umd.js"]))
     .replace(
       "<" + 'script src="storage.js" data-entry="main"></' + "script>",
-      chain(["i18n.js", "theme.js", "dom.js", "loading-view.js", "probuilds.js", "window-chrome.js", "tab-router.js", "live-matchup.js", "profile-view.js", "main.js", "trends.js", "pet.js"])
+      chain(["i18n.js", "theme.js", "dom.js", "overlay-control.js", "overlay-cards.js", "augment-selection.js", "loading-view.js", "probuilds.js", "window-chrome.js", "tab-router.js", "live-matchup.js", "profile-view.js", "minimap-geometry.js", "minimap-timers.js", "jungle-tracker.js", "main.js", "trends.js", "pet.js"])
     );
   main = stamp(main, "main");
 
   // ---- overlay ----
   let overlay = inlineAssets(inlineCss(read("ui/overlay.html"))).replace(
     "<" + 'script src="storage.js" data-entry="overlay"></' + "script>",
-    chain(["theme.js", "i18n.js", "overlay.js"])
+    chain(["theme.js", "i18n.js", "dom.js", "overlay-control.js", "augment-selection.js", "minimap-geometry.js", "minimap-timers.js",
+      "item-diff.js", "ward-counter.js", "inhibitor-timers.js", "aram-heal-timers.js", "jungle-route.js", "jungle-tracker.js", "overlay.js"])
   );
   // Ingame liegt das Spiel hinter dem transparenten Fenster; standalone waere
   // sonst nichts zu sehen.
@@ -201,7 +207,7 @@ function build() {
   // ---- loadscreen ----
   let loadscreen = inlineAssets(read("ui/loadscreen.html")).replace(
     "<" + 'script src="storage.js" data-entry="loadscreen"></' + "script>",
-    chain(["i18n.js", "dom.js", "loadscreen.js"])
+    chain(["i18n.js", "dom.js", "overlay-control.js", "loadscreen.js"])
   );
   loadscreen = loadscreen.replace(
     "</head>",

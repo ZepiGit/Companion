@@ -422,6 +422,21 @@ impl Ocr {
 
     /// Erkannte Textzeilen eines BGRA-Ausschnitts; nach drei Sekunden Abbruch.
     pub fn lines(&self, bgra: &[u8], width: u32, height: u32) -> CaptureResult<Vec<String>> {
+        self.lines_cancellable(bgra, width, height, &|| false)
+    }
+
+    /// Der bestehende 5-ms-Wartepfad prüft den Opt-out mit; dafür ist weder
+    /// ein zweiter Capture-Thread noch ein blockierendes Join nötig.
+    pub fn lines_cancellable(
+        &self,
+        bgra: &[u8],
+        width: u32,
+        height: u32,
+        cancelled: &impl Fn() -> bool,
+    ) -> CaptureResult<Vec<String>> {
+        if cancelled() {
+            return Err("Lokale OCR abgebrochen".into());
+        }
         let limit = Self::max_dimension();
         if width == 0 || height == 0 || width > limit || height > limit {
             return Err("OCR-Ausschnitt außerhalb der OCR-Grenze".into());
@@ -436,30 +451,83 @@ impl Ocr {
             BitmapAlphaMode::Ignore,
         )
         .map_err(|e| fail("OCR-Bitmap", e))?;
-        let started = Instant::now();
         let operation = self
             .engine
             .RecognizeAsync(&bitmap)
             .map_err(|e| fail("OCR-Start", e))?;
-        while operation
-            .Status()
-            .map(|status| status.0 == 0)
-            .unwrap_or(false)
-        {
-            if started.elapsed() > Duration::from_secs(3) {
+        let waited = wait_for_ocr(
+            || {
+                operation
+                    .Status()
+                    .map(|status| status.0 == 0)
+                    .unwrap_or(false)
+            },
+            cancelled,
+            || {
                 let _ = operation.Cancel();
-                let _ = bitmap.Close();
-                return Err("Lokale OCR nach drei Sekunden abgebrochen".into());
-            }
-            std::thread::sleep(Duration::from_millis(5));
+            },
+        );
+        if let Err(error) = waited {
+            let _ = bitmap.Close();
+            return Err(error);
         }
         let result = operation.GetResults();
         let _ = bitmap.Close();
+        if cancelled() {
+            return Err("Lokale OCR abgebrochen".into());
+        }
         let result = result.map_err(|e| fail("OCR", e))?;
         let lines = result.Lines().map_err(|e| fail("OCR-Zeilen", e))?;
         Ok(lines
             .into_iter()
             .filter_map(|line| line.Text().ok().map(|text| text.to_string()))
             .collect())
+    }
+}
+
+fn wait_for_ocr(
+    pending: impl Fn() -> bool,
+    cancelled: &impl Fn() -> bool,
+    cancel: impl Fn(),
+) -> CaptureResult<()> {
+    let started = Instant::now();
+    loop {
+        if cancelled() {
+            cancel();
+            return Err("Lokale OCR abgebrochen".into());
+        }
+        if started.elapsed() > Duration::from_secs(3) {
+            cancel();
+            return Err("Lokale OCR nach drei Sekunden abgebrochen".into());
+        }
+        if !pending() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[cfg(test)]
+mod cancellation_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn off_during_ocr_cancels_pending_operation_before_returning_results() {
+        let polls = Cell::new(0);
+        let cancelled = Cell::new(false);
+        let started = Instant::now();
+        let result = wait_for_ocr(
+            || {
+                polls.set(polls.get() + 1);
+                true
+            },
+            &|| polls.get() >= 1,
+            || cancelled.set(true),
+        );
+        assert!(result.is_err());
+        assert!(cancelled.get());
+        assert_eq!(polls.get(), 1);
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }

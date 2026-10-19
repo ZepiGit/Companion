@@ -103,52 +103,6 @@
   background: var(--hover);
 }
 
-/* Vorschau und Schalter bilden eine Einheit; keine Styles am echten Overlay. */
-#tab-settings #overlay-module-toggles {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-4);
-}
-
-#tab-settings .settings-module-preview {
-  min-width: 0;
-}
-
-#tab-settings #overlay-module-toggles > .settings-module-preview + .settings-module-preview {
-  border-top: 1px solid var(--line);
-  padding-top: var(--s-4);
-}
-
-#tab-settings .settings-preview {
-  min-width: 0;
-  margin: var(--s-3) 0 0;
-}
-
-#tab-settings .settings-preview > svg {
-  display: block;
-  width: 100%;
-  max-width: 400px;
-  height: auto;
-  margin-inline: auto;
-}
-
-#tab-settings .settings-preview figcaption {
-  margin-top: var(--s-2);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-#tab-settings .settings-preview figcaption > span:first-child {
-  display: block;
-  color: var(--text);
-  font-weight: 600;
-}
-
-#tab-settings .settings-preview .ov-inline-preview {
-  margin-top: 0;
-}
-
 /* Champs-Customize im Edit-Modus: per-Sektion ✕ (gleiche Optik wie die
    Live-Tab-Remove-Buttons); außerhalb des Edit-Modus unsichtbar und aus der
    Tab-Reihenfolge (kein Phantom-Fokus). */

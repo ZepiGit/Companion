@@ -5,6 +5,9 @@
   <title>Overlay</title>
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="themes.css" />
+  <link rel="stylesheet" href="jungle-tracker.css" />
+  <link rel="stylesheet" href="item-diff.css" />
+  <link rel="stylesheet" href="jungle-route.css" />
   <style>
     /* AA-Kontrast im Overlay (Live-Suite-Gate): auf dem transluzenten Panel
        (komponiert ≈ #525257) liegen die Token-Farben unter 4.5:1. Nur in diesem
@@ -21,6 +24,7 @@
        auf den Panels. Diese Regel muss die author-display-Regeln unten schlagen
        (eigener Style-Scope — die [hidden]-Regel aus style.css gilt hier nicht). */
     [hidden] { display: none !important; }
+    html[data-overlay-enabled="false"] body { visibility: hidden; }
     /* Hold-to-Show: zweite Ausblend-Schicht ÜBER der hidden-Logik der Renderer.
        overlay.js togglet data-holdhidden je nach gedrückter Taste, ohne die
        Renderer anzufassen (die besitzen weiterhin allein das hidden-Attribut). */
@@ -39,7 +43,7 @@
        verankerte Default-Position, siehe PANEL_ANCHOR in overlay.js). */
     body { position: relative; width: 100vw; height: 100vh; }
     html[data-preview] body { background: #070a10; }
-    #panel, #skills, #itemdiff, #timers { position: absolute; }
+    #panel, #skills, #itemdiff, #wards, #timers { position: absolute; }
     #panel {
       min-width: calc(var(--s-6) * 10);
       white-space: normal;
@@ -74,7 +78,7 @@
        hold-Gating hinweg (höhere Spezifität als [hidden]/[data-holdhidden]
        plus !important). */
     body.moving #panel, body.moving #skills, body.moving #itemdiff,
-    body.moving #timers {
+    body.moving #wards, body.moving #timers, body.moving #jungle-route {
       display: inline-block !important;
       outline: 2px dashed color-mix(in srgb, var(--accent) 80%, transparent);
       cursor: move;
@@ -181,31 +185,27 @@
     .sk-next { margin-top: 5px; font-size: 10px; color: #8c8c8c; }
     .sk-next b { color: #ffffff; font-weight: 600; }
 
-    /* ── Item-Wert-Differenz (#itemdiff): Werte-Panel in Reinform ───────── */
-    .ivrow {
-      display: flex;
-      align-items: center;
-      gap: var(--s-2, 8px);
-      padding: 2px 0;
-      font-size: 11.5px;
-      font-weight: 500;
-    }
-    .ivrow .iv-val {
-      margin-left: auto;
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-    }
-    .ivrow.ally { color: #e6e6e6; }
-    .ivrow.enemy { color: #8c8c8c; }
-    /* Gegnerwert als einzige rote Fläche neben Dringlichkeit. */
-    .ivrow.enemy .iv-val { color: #FF4444; }
-    .ivrow.diff {
-      color: #ffffff;
-      font-weight: 600;
-      border-top: 1px solid #222222;
-      margin-top: 3px;
-      padding-top: 4px;
-    }
+    /* ── Item-Wert-Vergleich (#itemdiff) und Kontrollaugen (#wards) ───────
+       Beide Module zeichnen ihre eigene Terminal-Platte (.item-diff aus
+       item-diff.css, .ward-counter unten). Der Host bleibt nur Position,
+       Drag und Hold-Ziel — keine zweite Platte, kein zweiter Rahmen. */
+    #itemdiff, #wards { background: none; border: 0; padding: 0; min-width: 0; white-space: normal; }
+
+    /* Kontrollaugen-Zähler: Stilvertrag T2.3 Schritt 5, unverändert übernommen. */
+    .ward-counter { width:140px; box-sizing:border-box; padding:8px;
+      border:1px solid var(--line); border-radius:0; background:var(--bg2);
+      color:var(--text); font-family:var(--font-mono); }
+    .ward-counter__title { margin:0; font-size:14px; line-height:18px; font-weight:700; }
+    .ward-counter__hint { margin:4px 0 0; font-size:10px; line-height:14px; color:var(--muted); }
+    .ward-counter__list { padding:12px 0 4px; }
+    .ward-counter__row { display:flex; align-items:center; justify-content:center; margin-bottom:12px; }
+    .ward-counter__portrait { display:block; width:32px; height:32px; margin-right:8px; border-radius:0; }
+    .ward-counter__cell { position:relative; display:flex; align-items:center; justify-content:center;
+      width:32px; height:32px; border-radius:0; background:var(--card); color:var(--text); }
+    .ward-counter__icon { display:block; width:32px; height:32px; border-radius:0; }
+    .ward-counter__count { position:absolute; right:0; bottom:0; padding:0 4px;
+      background:var(--bg); color:var(--text); font-size:11px; line-height:14px; }
+    .ward-counter__cell.is-untrackable, .ward-counter__cell.is-unknown { color:var(--muted); }
 
     /* ── Zeitachse (#timers) ───────────────────────────────────────────────
        Ruhezustand ist ein 1-px-Strich mit Marken: unten "jetzt", nach oben die
@@ -259,34 +259,103 @@
 
     /* ── Augment-Tiers über den Auswahlkarten ────────────────────────────
        Eigene Ebene über dem ganzen Monitor, nie Tab-gated, nie greifbar.
-       overlay.js setzt left/top je Karte aus den gemessenen Kartenrahmen;
-       das Badge sitzt zentriert direkt über der Oberkante der Karte. */
+       augment-selection.js (`renderBadge`) setzt left/top/max-width und die
+       --aug-*-Maße; die Platte sitzt an der Unterkante des
+       Beschreibungsbereichs (Annahme A-3). */
     #augment-badges { position: absolute; inset: 0; pointer-events: none; }
     #augment-badges * { pointer-events: none; }
     .aug-badge {
       position: absolute;
-      transform: translate(-50%, calc(-100% - 8px));
+      transform: translateX(-50%);
+      box-sizing: border-box;
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 4px 7px;
-      background: rgba(2, 3, 5, 0.9);
-      border: 1px solid #2A2A2A;
-      font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
-      color: #e6e6e6;
+      /* width: max-content ist Pflicht: sonst würde die absolut positionierte
+         Box am rechten Rand auf „Viewport − left“ shrink-to-fit gedrückt und
+         der PR-Wert abgeschnitten (die Klemme arbeitet mit max-width). */
+      width: max-content;
+      gap: var(--aug-gap);
+      padding: var(--aug-pad);
+      background: color-mix(in srgb, var(--card) 96%, transparent);
+      border: 1px solid var(--line-strong);
+      border-left: 2px solid var(--aug-tone, var(--line-strong));
+      /* Blitz Legacy zeichnet Radius 10; Companion bleibt bewusst beim eckigen
+         Terminal-Design (dokumentierte Abweichung, D3). */
+      border-radius: 0;
+      font-family: var(--font-mono);
+      color: var(--text);
       white-space: nowrap;
+      overflow: hidden;
     }
-    .aug-badge-tier { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
-    .aug-badge .tier-badge { min-width: 22px; height: 20px; font-size: 12px; background: transparent; color: #fff; border: 1px solid #8c8c8c; border-radius: 0; box-shadow: none; }
-    .aug-badge .tier-badge.t-S { border-color: #ff4444; }
-    .aug-badge.unrated .aug-badge-tier { color: #8c8c8c; }
+    /* Keine Fallback-Werte und keine zweiten Größenkonstanten im Stylesheet:
+       renderBadge ist der einzige Produzent dieser Knoten und setzt alle acht
+       --aug-*-Variablen immer. */
+    .aug-badge .tier-badge { flex: 0 0 var(--aug-icon); min-width: var(--aug-icon); height: var(--aug-icon); padding: 0; display: grid; place-items: center; font-size: var(--aug-tier-font); font-weight: 800; line-height: 1; background: transparent; color: var(--text); border: 0; border-radius: 0; box-shadow: none; }
+    .aug-badge-copy { display: flex; flex-direction: column; justify-content: center; min-width: 0; overflow: hidden; }
+    .aug-badge-context { overflow: hidden; text-overflow: ellipsis; font-size: var(--aug-context-font); font-weight: 600; line-height: var(--aug-context-line); }
+    .aug-badge-source { font-size: var(--aug-source-font); line-height: var(--aug-source-line); color: var(--muted); }
+    .aug-badge[data-tier="S"] { --aug-tone: var(--tier-s); }
+    .aug-badge[data-tier="A"] { --aug-tone: var(--tier-a); }
+    .aug-badge[data-tier="B"] { --aug-tone: var(--tier-b); }
+    .aug-badge[data-tier="C"] { --aug-tone: var(--tier-c); }
+    .aug-badge[data-tier="D"] { --aug-tone: var(--tier-d); }
+    .aug-badge[data-mode="mayhem"][data-tier="S"] { --aug-tone: var(--tier-mS); }
+    .aug-badge[data-mode="mayhem"][data-tier="A"] { --aug-tone: var(--tier-mA); }
+    .aug-badge[data-mode="mayhem"][data-tier="B"] { --aug-tone: var(--tier-mB); }
+    .aug-badge[data-mode="mayhem"][data-tier="C"] { --aug-tone: var(--tier-mC); }
+    .aug-badge[data-mode="mayhem"][data-tier="D"] { --aug-tone: var(--tier-mD); }
+    .aug-badge--compact { justify-content: center; }
+    .aug-badge--compact .aug-badge-copy { display: none; }
+    #minimap-timers, .minimap-target-layer { position: absolute; inset: 0; pointer-events: none; }
+    .minimap-timer { position: absolute; transform: translate(-50%, -50%); background: #050607;
+      border: 1px solid #8c8c8c; color: #fff; font: 600 12px/1.4 Consolas, monospace; padding: 1px 4px; white-space: nowrap; pointer-events: none; }
+    .minimap-timer[data-source="manual"] { border-color: var(--state-warning, #d9bd7c); }
+    /* Beobachtete Inhibitor-/Heilreliktzahlen: eigene Fensterlayer, nur
+       Desktoptranslation des Spielclients; Stil kommt vollständig aus den
+       Modulen (inhibitor-timers.js, aram-heal-timers.js). Durchklickbar. */
+    #inhibitor-timers, #aram-heal-timers { position: absolute; pointer-events: none; overflow: visible; }
+    #inhibitor-timers *, #aram-heal-timers * { pointer-events: none; }
+    #minimap-tool { position: absolute; left: 18px; top: 18px; width: 340px; padding: 14px;
+      background: #07090b; border: 1px solid #8c8c8c; color: #fff; font: 13px/1.45 Consolas, monospace; z-index: 30; pointer-events: auto; }
+    #minimap-tool h3 { margin: 0 0 8px; font-size: 15px; }
+    #minimap-tool p { margin: 6px 0 12px; }
+    #minimap-tool label { display: block; margin-top: 8px; }
+    #minimap-tool input, #minimap-tool select, #minimap-tool button { box-sizing: border-box; font: inherit;
+      color: #fff; background: #14181b; border: 1px solid #727a80; padding: 5px; }
+    #minimap-tool input, #minimap-tool select { width: 100%; }
+    #minimap-tool button:focus-visible, #minimap-tool input:focus-visible, #minimap-tool select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    #minimap-tool button:disabled, #minimap-tool input:disabled { opacity: .5; }
+    .minimap-fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .minimap-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .minimap-calibration { position: absolute; border: 2px dashed #fff; box-sizing: border-box; background: rgba(0,0,0,.08);
+      z-index: 20; pointer-events: auto; touch-action: none; cursor: move; }
+    .minimap-resize { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; overflow: hidden; font-size: 0;
+      background: #fff; border: 1px solid #111; cursor: nwse-resize; touch-action: none; }
+    .minimap-target { position: absolute; transform: translate(-50%, -50%); font: 11px/1.3 Consolas, monospace;
+      background: #0b1115; color: #fff; border: 1px solid #8c8c8c; padding: 2px 4px; pointer-events: auto; }
+    .minimap-target-layer { z-index: 21; }
   </style>
 </head>
 <body>
   <div id="panel" hidden></div>
   <div id="skills" class="opanel" hidden></div>
   <div id="itemdiff" class="opanel" hidden></div>
+  <div id="wards" class="opanel" hidden></div>
   <div id="timers" hidden></div>
+  <div id="jungler" hidden></div>
+  <!-- Eigene statische Jungle-Route (T3.2-Renderer): verschiebbares Panel und
+       durchklickbarer Minimaplayer (z16 über der Heatmap, unter der Kalibrierung). -->
+  <div id="jungle-route" hidden></div>
+  <div id="jungle-route-minimap" hidden aria-hidden="true"></div>
+  <div id="minimap-timers" hidden aria-hidden="true"></div>
+  <div id="inhibitor-timers" aria-hidden="true" hidden></div>
+  <div id="aram-heal-timers" aria-hidden="true" hidden></div>
+  <div id="jungler-heatmap" class="ov-jungler-heatmap" hidden aria-hidden="true">
+    <canvas id="jungler-heatmap-canvas" class="ov-jungler-heatmap__canvas"></canvas>
+    <div id="jungler-heatmap-respawn" class="ov-jungler-heatmap__respawn" hidden><div id="jungler-heatmap-chip" class="ov-jungler-heatmap__respawn-chip"></div></div>
+    <div id="jungler-heatmap-tag" class="ov-jungler-heatmap__tag" hidden></div>
+  </div>
+  <section id="minimap-tool" hidden></section>
   <div id="augment-badges" hidden aria-hidden="true"></div>
   <script src="storage.js" data-entry="overlay"></script>
 </body>

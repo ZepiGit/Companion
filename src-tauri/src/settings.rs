@@ -18,6 +18,8 @@ pub struct OverlayPos {
     /// settings.json erhalten (sonst schlüge serde bei Altbeständen fehl).
     pub x_px: i32,
     pub y_px: i32,
+    /// Globaler nativer Overlay-Hauptschalter; fehlendes Feld bleibt an.
+    pub overlays_enabled: bool,
     /// Ladebildschirm-Overlay (Beschwörer-Stats) anzeigen
     pub loadscreen: bool,
     /// Dieselben Statistiken unabhängig vom Overlay im Live-Tab anzeigen.
@@ -35,6 +37,7 @@ impl Default for OverlayPos {
         Self {
             x_px: -1,
             y_px: 8,
+            overlays_enabled: true,
             loadscreen: true,
             loadscreen_live: false,
             loadscreen_live_only: false,
@@ -96,6 +99,21 @@ pub fn save(app: &AppHandle, pos: OverlayPos) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_settings_enable_master_and_disabled_master_survives_restart() {
+        let old: OverlayPos = serde_json::from_str(r#"{"loadscreen":false}"#).unwrap();
+        assert!(old.overlays_enabled);
+        assert!(!old.loadscreen);
+        let saved = OverlayPos {
+            overlays_enabled: false,
+            ..old
+        };
+        let loaded: OverlayPos =
+            serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+        assert!(!loaded.overlays_enabled);
+        assert!(!loaded.loadscreen);
+    }
 
     #[test]
     fn atomic_write_replaces_complete_file() {

@@ -1,0 +1,95 @@
+{
+  "jinxMayhem": {
+    "meta": {
+      "count": 1,
+      "query": "aram_mayhem_champion",
+      "game": "lol",
+      "generated_at": "2026-10-10T10:13:57.013598Z"
+    },
+    "data": [
+      {
+        "champion_id": "222",
+        "patch": "16.20",
+        "dt": "2026-10-09",
+        "data": {
+          "augments": {
+            "1038": {
+              "tier": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  "jinxArena": {
+    "meta": {
+      "count": 1,
+      "query": "arena_champion",
+      "game": "lol",
+      "generated_at": "2026-10-10T09:19:31.556668Z"
+    },
+    "data": [
+      {
+        "champion_id": "222",
+        "patch": "16.20",
+        "dt": "2026-10-09",
+        "data": {
+          "augments": {
+            "1325": {
+              "tier": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  "generalMayhem": {
+    "meta": {
+      "count": 370,
+      "query": "aram_mayhem_augments",
+      "game": "lol",
+      "generated_at": "2026-10-10T09:06:51.918079Z"
+    },
+    "data": [
+      {
+        "augment_id": "1038",
+        "patch": "16.20",
+        "dt": "2026-10-09",
+        "stats": {
+          "tier": 2
+        }
+      }
+    ]
+  },
+  "aatroxArenaPickRate": {
+    "meta": {
+      "count": 1,
+      "query": "arena_champion",
+      "game": "lol",
+      "generated_at": "2026-10-16T15:01:22.883850Z"
+    },
+    "data": [
+      {
+        "champion_id": "266",
+        "patch": "16.20",
+        "data": {
+          "augments": {
+            "310": { "tier": 1, "pick_rate": 0.09594457988939763 }
+          }
+        }
+      }
+    ]
+  },
+  "arenaMetadata": {
+    "1325": {
+      "id": 1325,
+      "displayName": "Glass Cannon"
+    }
+  },
+  "mayhemMetadata": {
+    "1038": {
+      "id": 1038,
+      "displayName": "From Beginning To End"
+    }
+  }
+}

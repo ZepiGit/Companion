@@ -11,6 +11,8 @@ mod game_config;
 mod game_context;
 mod game_watcher;
 mod hold_keys;
+mod jungle_route;
+mod jungle_tracker;
 mod lcu_client;
 mod live_client;
 mod loadscreen_manager;
@@ -21,10 +23,12 @@ mod match_history;
 mod mayhem;
 mod meta;
 mod mobalytics_direct;
+mod native_overlay_bridge;
 mod overlay_window;
 mod pick_advisor;
 mod profile_parser;
 mod recommendations;
+mod relic_tracker;
 mod riot_api;
 mod season_archive;
 mod settings;
@@ -39,8 +43,125 @@ use std::sync::Mutex;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, State, WindowEvent,
+    AppHandle, Emitter, Listener, Manager, State, WindowEvent,
 };
+
+/// Einziger Sink für Relic-Snapshots (Commands, Livehook, Worker). Aufrufer
+/// übergeben einen bereits geklonten Snapshot; hier wird nie ein Lock gehalten.
+pub(crate) fn publish_relic_snapshot(
+    app: &AppHandle,
+    snapshot: &relic_tracker::RelicTimersSnapshot,
+) {
+    let _ = app.emit(relic_tracker::EVENT, snapshot);
+}
+
+/// Lebenszyklus-Rücksetzungen, die Integratoren am Relic-Tracker auslösen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RelicReset {
+    /// Bestätigtes Spielende (terminale Gameflowphase) → waiting/off.
+    GameEnd,
+    /// Aktuelle, aber ungültige Live-Evidenz → unavailable mit Ursache.
+    Invalidate(&'static str),
+}
+
+/// Ein Reset ohne gebundene Sitzung, der nichts zu entwerten hat, ist
+/// überflüssig. Warum: Leerlaufpolls (kein Spiel, Uhr 0 im Ladebildschirm)
+/// liefern jede Sekunde dieselbe ungültige Evidenz; ohne diese Prüfung würde
+/// jeder Poll Revision und Generation hochzählen und ein inhaltsgleiches
+/// `relic-timers`-Event senden. Bereits `waiting|off` ohne Sitzung (z. B. nach
+/// bestätigtem Spielende) wird von späteren Transportfehlern nicht zu
+/// `unavailable` umgedeutet.
+fn relic_reset_settled(snapshot: &relic_tracker::RelicTimersSnapshot, reset: RelicReset) -> bool {
+    use relic_tracker::RelicStatus;
+    snapshot.session_key.is_none()
+        && (matches!(snapshot.status, RelicStatus::Off | RelicStatus::Waiting)
+            || matches!(reset, RelicReset::Invalidate(reason)
+                if snapshot.status == RelicStatus::Unavailable
+                    && snapshot.reason.as_deref() == Some(reason)))
+}
+
+/// Führt einen Lebenszyklus-Reset aus und publiziert ihn erst nach Freigabe
+/// des Trackerlocks (`on_game_end`/`invalidate` geben einen Klon zurück).
+pub(crate) fn reset_relic_tracker(app: &AppHandle, reset: RelicReset) {
+    let tracker = app.state::<relic_tracker::RelicTracker>();
+    if relic_reset_settled(&relic_tracker::get_snapshot(&tracker), reset) {
+        return;
+    }
+    let snapshot = match reset {
+        RelicReset::GameEnd => relic_tracker::on_game_end(&tracker),
+        RelicReset::Invalidate(reason) => relic_tracker::invalidate(&tracker, reason),
+    };
+    publish_relic_snapshot(app, &snapshot);
+}
+
+/// Nur ein terminales Gameflowereignis, das noch dem aktuellen
+/// `AppState.runtime.gameflow` entspricht, beendet die Relic-Sitzung. Warum:
+/// Die LCU-Quelle speichert vor dem Emit; ein verzögertes oder per Replay
+/// wiederholtes altes Terminalereignis nach einem neuen aktiven Gameflow darf
+/// die neue Sitzung nicht löschen.
+fn confirmed_terminal_gameflow(
+    payload: &serde_json::Value,
+    current: Option<&serde_json::Value>,
+) -> bool {
+    let phase = payload["phase"].as_str();
+    matches!(
+        phase,
+        Some("PreEndOfGame" | "EndOfGame" | "TerminatedInError")
+    ) && current.and_then(|current| current["phase"].as_str()) == phase
+}
+
+/// Jungle- und Relic-Konfiguration nach erfolgreicher SQLite-Initialisierung
+/// unabhängig laden: ein Junglefehler darf den Relicload nicht überspringen.
+/// Liefert nur einen tatsächlich geladenen Relic-Snapshot zum Publizieren.
+fn load_tracker_configs(
+    jungle: impl FnOnce() -> Result<(), String>,
+    relic: impl FnOnce() -> Result<relic_tracker::RelicTimersSnapshot, String>,
+) -> Option<relic_tracker::RelicTimersSnapshot> {
+    if let Err(error) = jungle() {
+        tracing::warn!("Jungle Tracker Einstellungen: {error}");
+    }
+    relic()
+        .map_err(|error| tracing::warn!("Relikt-Tracker Einstellungen: {error}"))
+        .ok()
+}
+
+#[tauri::command]
+fn get_relic_timers_snapshot(
+    tracker: State<relic_tracker::RelicTracker>,
+) -> relic_tracker::RelicTimersSnapshot {
+    relic_tracker::get_snapshot(&tracker)
+}
+
+/// Persistiert den Opt-in über T2.5 und publiziert nur einen erfolgreichen
+/// Snapshot; ein Speicherfehler lässt Runtime und UI-Opt-in unverändert.
+#[tauri::command]
+fn set_relic_tracker_enabled(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<relic_tracker::RelicTimersSnapshot, String> {
+    let snapshot = relic_tracker::set_enabled(&app, enabled)?;
+    publish_relic_snapshot(&app, &snapshot);
+    Ok(snapshot)
+}
+
+/// Statische eigene Jungle-Route (T3.1-Provider, T3.5-Verdrahtung). Nur
+/// Champion/Seite, keine Spiel- oder Trackerquelle: Der Request läuft aus Rust
+/// über den geteilten HTTP-Client, das Frontend ist einziger Aufrufer. Der
+/// Prozesscache überlebt Partien; die gewählte Route bleibt frontend-sessiongebunden.
+/// Tauri 2 verlangt für async Commands mit `State<'_>`-Parameter einen
+/// `Result`-Rückgabetyp (E0277). Der Provider ist aber unfehlbar (Fehler enden
+/// als `unavailable`), deshalb wird der verwaltete Cache über das eigene
+/// `AppHandle` gelesen und die Antwort unverändert ohne Fehlerkanal geliefert.
+#[tauri::command]
+async fn get_jungle_route(
+    app: AppHandle,
+    champion_key: String,
+    side: jungle_route::JungleRouteSide,
+) -> jungle_route::JungleRouteResponse {
+    app.state::<jungle_route::JungleRouteCache>()
+        .fetch_route(recommendations::http(), &champion_key, side)
+        .await
+}
 
 /// Drag-Modus: Overlay anzeigen und greifbar machen (Klicks fangen statt
 /// durchreichen), Click-through beim Beenden wiederherstellen. Die Position der
@@ -51,15 +172,13 @@ use tauri::{
 #[tauri::command]
 fn set_overlay_move_mode(app: AppHandle, enable: bool) {
     let state = app.state::<state::AppState>();
-    state
-        .overlay_move_mode
-        .store(enable, std::sync::atomic::Ordering::Release);
+    let enable = state.set_overlay_move(enable);
     if enable {
         overlay_window::show_overlay(&app);
-        overlay_window::set_overlay_interactive(&app, true);
+        overlay_window::set_overlay_interactive(&app);
         let _ = app.emit("move-mode", serde_json::json!({ "on": true }));
     } else {
-        overlay_window::set_overlay_interactive(&app, false);
+        overlay_window::set_overlay_interactive(&app);
         let _ = app.emit("move-mode", serde_json::json!({ "on": false }));
         if !state
             .overlay_preview
@@ -75,9 +194,7 @@ fn set_overlay_move_mode(app: AppHandle, enable: bool) {
 #[tauri::command]
 fn preview_overlay(app: AppHandle, show: bool) {
     let state = app.state::<state::AppState>();
-    state
-        .overlay_preview
-        .store(show, std::sync::atomic::Ordering::Release);
+    let show = state.set_overlay_preview(show);
     if show {
         overlay_window::show_overlay(&app);
     } else if !state
@@ -87,6 +204,86 @@ fn preview_overlay(app: AppHandle, show: bool) {
     {
         overlay_window::hide_overlay(&app);
     }
+}
+
+#[tauri::command]
+fn get_overlay_control(app_state: State<state::AppState>) -> state::OverlayControl {
+    app_state.overlay_snapshot()
+}
+
+/// Masteraus entwertet den Relic-Tracker erst nach erfolgreicher Persistenz,
+/// aber noch innerhalb des serialisierten Wechsels. Ein Speicherfehler lässt
+/// Runtime und Tracker unverändert; Masteran schreibt den Relic-Opt-in nie um.
+/// Der zurückgegebene Snapshot wird erst nach Freigabe des Settingslocks publiziert.
+fn persist_overlay_control(
+    app_state: &state::AppState,
+    relic: &relic_tracker::RelicTracker,
+    persisted: &mut settings::OverlayPos,
+    enabled: bool,
+    save: impl FnOnce(settings::OverlayPos) -> Result<(), String>,
+) -> Result<
+    (
+        state::OverlayControl,
+        Option<relic_tracker::RelicTimersSnapshot>,
+    ),
+    String,
+> {
+    let mut desired = *persisted;
+    desired.overlays_enabled = enabled;
+    save(desired)?;
+    *persisted = desired;
+    let control = app_state.set_overlay_control(enabled);
+    let relic = (!enabled).then(|| relic_tracker::invalidate(relic, "master_disabled"));
+    Ok((control, relic))
+}
+
+/// Erst vollständig speichern, dann die einzige Laufzeitquelle fortschreiben.
+/// Ein Schreibfehler lässt Fenster, Revision und Schalter unverändert.
+#[tauri::command]
+fn set_overlay_control(
+    app: AppHandle,
+    settings_state: State<settings::Settings>,
+    app_state: State<state::AppState>,
+    enabled: bool,
+) -> Result<state::OverlayControl, String> {
+    let mut guard = settings_state.0.lock_recover();
+    let (snapshot, relic) = persist_overlay_control(
+        &app_state,
+        &app.state::<relic_tracker::RelicTracker>(),
+        &mut guard,
+        enabled,
+        |desired| settings::save(&app, desired),
+    )?;
+    // Noch im serialisierten Wechsel entwerten: ein schnelles Aus/An darf
+    // nicht erst nach dem neuen Start die vorherige Sitzung beenden.
+    let selection = (!enabled)
+        .then(|| app.state::<augment_overlay::AugmentOverlay>().stop())
+        .flatten();
+    let jungle = (!enabled).then(|| jungle_tracker::stop(&app));
+    if !enabled {
+        app.state::<native_overlay_bridge::NativeOverlayBridge>()
+            .invalidate();
+    }
+    drop(guard);
+    if let Some(jungle) = jungle {
+        let _ = app.emit("jungle-tracker", jungle);
+    }
+    if let Some(relic) = relic {
+        publish_relic_snapshot(&app, &relic);
+    }
+    let _ = app.emit("overlay-control", snapshot);
+    if let Some(selection) = selection {
+        let _ = app.emit("augment-selection", selection);
+    }
+    if !enabled {
+        let _ = app.emit("move-mode", serde_json::json!({ "on": false }));
+        overlay_window::set_overlay_interactive(&app);
+        overlay_window::hide_overlay(&app);
+    } else if app_state.in_game.load(std::sync::atomic::Ordering::Acquire) {
+        overlay_window::show_overlay(&app);
+    }
+    sync_loading_settings(&app);
+    Ok(snapshot)
 }
 
 /// Ladebildschirm-Overlay an/aus (persistent).
@@ -220,7 +417,7 @@ fn check_game_config() -> Result<bool, String> {
     Ok(game_config::find_lol_config_path().is_ok())
 }
 
-/// Liest die aktuelle WindowMode Einstellung (0=Windowed, 1=Borderless, 2=Fullscreen)
+/// Liest die aktuelle WindowMode Einstellung (0=Fullscreen, 1=Windowed, 2=Borderless)
 #[tauri::command]
 fn get_game_window_mode() -> Result<u8, String> {
     let path = game_config::find_lol_config_path().map_err(|e| e.to_string())?;
@@ -228,7 +425,7 @@ fn get_game_window_mode() -> Result<u8, String> {
     Ok(config.window_mode)
 }
 
-/// Setzt LoL auf Borderless Windowed Mode (WindowMode=1)
+/// Setzt LoL auf Borderless Windowed Mode (WindowMode=2)
 /// Gibt Ok(true) zurück wenn geändert, Ok(false) wenn bereits Borderless
 #[tauri::command]
 async fn set_borderless_windowed() -> Result<bool, String> {
@@ -282,17 +479,83 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+const LOG_FILES: usize = 5;
+
+fn log_file_writer(
+    directory: &std::path::Path,
+) -> Result<tracing_appender::rolling::RollingFileAppender, tracing_appender::rolling::InitError> {
+    tracing_appender::rolling::RollingFileAppender::builder()
+        .rotation(tracing_appender::rolling::Rotation::DAILY)
+        .filename_prefix("companion")
+        .filename_suffix("log")
+        .max_log_files(LOG_FILES)
+        .build(directory)
+}
+
+fn log_filter() -> tracing_subscriber::EnvFilter {
+    tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        tracing_subscriber::EnvFilter::new("off,lol_companion=info,lol_companion::game_config=warn")
+    })
+}
+
+fn initialize_logging(app: &AppHandle) {
+    use tracing_subscriber::fmt::writer::{BoxMakeWriter, MakeWriterExt};
+
+    let directory = app.path().app_log_dir().ok();
+    let handle = app.clone();
+    // Defender/Datenträger dürfen die GUI-Initialisierung nicht aufhalten.
+    // Auch volle Logqueues verwerfen Zeilen statt einen Capture-Tick zu sperren.
+    let spawned = std::thread::Builder::new()
+        .name("diagnostics-init".into())
+        .spawn(move || {
+            let file = directory
+                .as_deref()
+                .and_then(|path| log_file_writer(path).ok());
+            let persistent = file.is_some();
+            let mut guards = Vec::new();
+            let writer = if let Some(file) = file {
+                let (writer, guard) = tracing_appender::non_blocking::NonBlockingBuilder::default()
+                    .buffered_lines_limit(2048)
+                    .lossy(true)
+                    .finish(file);
+                guards.push(guard);
+                if cfg!(debug_assertions) {
+                    let (stdout, guard) = tracing_appender::non_blocking(std::io::stdout());
+                    guards.push(guard);
+                    BoxMakeWriter::new(writer.and(stdout))
+                } else {
+                    BoxMakeWriter::new(writer)
+                }
+            } else {
+                let (stdout, guard) = tracing_appender::non_blocking(std::io::stdout());
+                guards.push(guard);
+                BoxMakeWriter::new(stdout)
+            };
+            if tracing_subscriber::fmt()
+                .with_env_filter(log_filter())
+                .with_ansi(false)
+                .with_writer(writer)
+                .try_init()
+                .is_ok()
+            {
+                let _ = handle.manage(Mutex::new(guards));
+                tracing::info!(persistent, "Companion-Diagnose gestartet");
+                if !persistent {
+                    tracing::warn!(
+                        reason = "log_directory_unavailable",
+                        "Diagnose verwendet stdout"
+                    );
+                }
+            }
+        });
+    if spawned.is_err() {
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(log_filter())
+            .try_init();
+    }
+}
+
 fn main() {
-    // Initialize tracing subscriber for structured logging
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
-
-    tracing::info!("Starting LoL Companion");
-
     tauri::Builder::default()
         .manage(settings::Settings(Mutex::new(Default::default())))
         .manage(storage::Storage::default())
@@ -301,8 +564,16 @@ fn main() {
         .manage(mayhem::MayhemTiers::default())
         .manage(augment_provider::AugmentTierCache::default())
         .manage(augment_overlay::AugmentOverlay::default())
+        .manage(jungle_tracker::JungleTracker::default())
+        .manage(jungle_route::JungleRouteCache::default())
+        .manage(relic_tracker::RelicTracker::default())
+        .manage(native_overlay_bridge::NativeOverlayBridge::default())
         .manage::<data_dragon::ChampMap>(Default::default())
         .invoke_handler(tauri::generate_handler![
+            get_overlay_control,
+            native_overlay_bridge::get_native_overlay_status,
+            native_overlay_bridge::publish_native_overlay_minimap,
+            set_overlay_control,
             set_overlay_move_mode,
             hold_keys::set_monitored_keys,
             preview_overlay,
@@ -320,6 +591,12 @@ fn main() {
             augment_provider::fetch_champion_augment_tiers,
             augment_overlay::get_augment_selection_snapshot,
             augment_overlay::set_augment_overlay_enabled,
+            jungle_tracker::get_jungle_tracker_snapshot,
+            jungle_tracker::set_jungle_tracker_config,
+            jungle_tracker::detect_jungle_tracker_calibration,
+            get_jungle_route,
+            get_relic_timers_snapshot,
+            set_relic_tracker_enabled,
             game_watcher::get_profile,
             game_watcher::get_match_detail,
             game_watcher::get_match_timeline,
@@ -357,6 +634,7 @@ fn main() {
             meta::fetch_champion_meta
         ])
         .setup(|app| {
+            initialize_logging(app.handle());
             let config_dir = app.path().app_config_dir()?;
 
             // Storage init ins Tokio-Blocking-Feld auslagern, da Antivirenprogramme
@@ -373,6 +651,32 @@ fn main() {
                             "state": format!("init_failed: {e}")
                         }),
                     );
+                } else if let Some(relic) = load_tracker_configs(
+                    || jungle_tracker::load_config(&app_handle),
+                    || relic_tracker::load_config(&app_handle),
+                ) {
+                    // Nur der tatsächlich geladene Opt-in-Stand; der Worker
+                    // startet erst im gültigen Livepfad, nie im Setup.
+                    publish_relic_snapshot(&app_handle, &relic);
+                }
+            });
+
+            // Bestätigtes Gameflowende beendet die Relic-Sitzung. Der Payload
+            // wird gegen den aktuellen Runtime-Stand geprüft (Lock nur kurz,
+            // Publish danach), damit verspätete Terminalereignisse nach einem
+            // neuen aktiven Gameflow keine neue Sitzung löschen.
+            let gameflow_app = app.handle().clone();
+            app.listen("gameflow", move |event| {
+                let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload()) else {
+                    return;
+                };
+                let confirmed = {
+                    let state = gameflow_app.state::<state::AppState>();
+                    let runtime = state.runtime.lock_recover();
+                    confirmed_terminal_gameflow(&payload, runtime.gameflow.as_ref())
+                };
+                if confirmed {
+                    reset_relic_tracker(&gameflow_app, RelicReset::GameEnd);
                 }
             });
 
@@ -382,6 +686,10 @@ fn main() {
                 settings::save(app.handle(), loaded).map_err(std::io::Error::other)?;
             }
             *app.state::<settings::Settings>().0.lock_recover() = loaded;
+            app.state::<state::AppState>()
+                .overlay_control
+                .lock_recover()
+                .enabled = loaded.overlays_enabled;
             app.state::<state::AppState>()
                 .loadscreen_on
                 .store(loaded.loadscreen, std::sync::atomic::Ordering::Relaxed);
@@ -422,6 +730,7 @@ fn main() {
             // Augment-Tiers über den Auswahlkarten: eigener Thread, der erst in
             // einer Arena-/Mayhem-Partie mit eingeschalteten Augments aufnimmt.
             augment_overlay::spawn_observer(app.handle().clone());
+            native_overlay_bridge::start(app.handle().clone());
 
             // Overlay-Fenster hart gegen Fokus-Diebstahl/Alt-Tab machen + auf
             // Vordergrundwechsel zum LoL-Spielfenster reagieren (ereignisbasiertes
@@ -479,6 +788,207 @@ fn main() {
 
 #[cfg(test)]
 mod window_tests {
+    #[test]
+    fn rotating_log_writer_initializes_temp_directory_and_bounds_retention() {
+        use std::io::Write;
+        let temp = tempfile::tempdir().unwrap();
+        let logs = temp.path().join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        for day in 1..=8 {
+            std::fs::write(logs.join(format!("companion.2000-01-{day:02}.log")), "old").unwrap();
+        }
+        let mut writer = super::log_file_writer(&logs).unwrap();
+        writer.write_all(b"safe diagnostic marker\n").unwrap();
+        writer.flush().unwrap();
+        let files: Vec<_> = std::fs::read_dir(&logs)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        assert!(files.len() <= super::LOG_FILES);
+        assert!(files.iter().any(|path| std::fs::read_to_string(path)
+            .unwrap()
+            .contains("safe diagnostic marker")));
+        let blocked = temp.path().join("not-a-directory");
+        std::fs::write(&blocked, "file").unwrap();
+        assert!(super::log_file_writer(&blocked).is_err());
+    }
+
+    #[test]
+    fn failed_master_persistence_keeps_runtime_revision_and_preview_unchanged() {
+        let state = crate::state::AppState::default();
+        let relic = crate::relic_tracker::RelicTracker::default();
+        let mut persisted = crate::settings::OverlayPos::default();
+        state.set_overlay_move(true);
+        state.set_overlay_preview(true);
+        let original = state.overlay_snapshot();
+        let result = super::persist_overlay_control(&state, &relic, &mut persisted, false, |_| {
+            Err("disk full".into())
+        });
+        assert_eq!(result, Err("disk full".into()));
+        assert_eq!(state.overlay_snapshot(), original);
+        assert!(persisted.overlays_enabled);
+        assert!(state.overlay_interactive());
+        assert!(state.overlay_visible(false));
+        assert_eq!(
+            super::persist_overlay_control(&state, &relic, &mut persisted, false, |_| Ok(()))
+                .unwrap()
+                .0
+                .revision,
+            1
+        );
+        assert!(!persisted.overlays_enabled);
+        assert!(!state.overlay_visible(true));
+    }
+
+    #[test]
+    fn w2_master_off_invalidates_relic_only_after_successful_persistence() {
+        use crate::relic_tracker::{generation, get_snapshot, RelicTracker};
+        let state = crate::state::AppState::default();
+        let relic = RelicTracker::default();
+        let mut persisted = crate::settings::OverlayPos::default();
+        let result = super::persist_overlay_control(&state, &relic, &mut persisted, false, |_| {
+            Err("disk full".into())
+        });
+        assert!(result.is_err());
+        assert_eq!(generation(&relic), 0);
+        assert_eq!(get_snapshot(&relic).revision, 0);
+
+        let (_, snapshot) =
+            super::persist_overlay_control(&state, &relic, &mut persisted, false, |_| Ok(()))
+                .unwrap();
+        let snapshot = snapshot.expect("Masteraus liefert einen Relic-Snapshot");
+        assert_eq!(snapshot.revision, 1);
+        assert!(snapshot.session_key.is_none());
+        assert_eq!(generation(&relic), 1);
+
+        // Masteran entwertet nicht und schreibt den Relic-Opt-in nicht um.
+        let (_, snapshot) =
+            super::persist_overlay_control(&state, &relic, &mut persisted, true, |_| Ok(()))
+                .unwrap();
+        assert!(snapshot.is_none());
+        assert_eq!(generation(&relic), 1);
+        assert_eq!(get_snapshot(&relic).revision, 1);
+    }
+
+    #[test]
+    fn w2_tracker_configs_load_independently() {
+        let relic_loaded = std::cell::Cell::new(false);
+        let loaded = super::load_tracker_configs(
+            || Err("jungle kaputt".into()),
+            || {
+                relic_loaded.set(true);
+                Ok(crate::relic_tracker::RelicTimersSnapshot::default())
+            },
+        );
+        assert!(
+            relic_loaded.get(),
+            "Junglefehler überspringt Relicload nicht"
+        );
+        assert!(loaded.is_some());
+
+        let jungle_loaded = std::cell::Cell::new(false);
+        let loaded = super::load_tracker_configs(
+            || {
+                jungle_loaded.set(true);
+                Ok(())
+            },
+            || Err("sqlite kaputt".into()),
+        );
+        assert!(jungle_loaded.get());
+        assert!(
+            loaded.is_none(),
+            "kein erfundener Relic-Snapshot bei Ladefehler"
+        );
+    }
+
+    #[test]
+    fn w2_terminal_gameflow_requires_current_phase() {
+        use serde_json::json;
+        for phase in ["PreEndOfGame", "EndOfGame", "TerminatedInError"] {
+            let payload = json!({ "phase": phase });
+            assert!(super::confirmed_terminal_gameflow(&payload, Some(&payload)));
+            // Verspätetes Terminalereignis nach neuem aktivem Gameflow.
+            assert!(!super::confirmed_terminal_gameflow(
+                &payload,
+                Some(&json!({ "phase": "ChampSelect" }))
+            ));
+            assert!(!super::confirmed_terminal_gameflow(&payload, None));
+        }
+        for phase in ["InProgress", "Lobby", "ChampSelect", "WaitingForStats", ""] {
+            let payload = json!({ "phase": phase });
+            assert!(!super::confirmed_terminal_gameflow(
+                &payload,
+                Some(&payload)
+            ));
+        }
+        let malformed = json!({ "phase": 3 });
+        assert!(!super::confirmed_terminal_gameflow(
+            &malformed,
+            Some(&malformed)
+        ));
+    }
+
+    #[test]
+    fn w2_relic_reset_classification_skips_only_settled_states() {
+        use super::{relic_reset_settled, RelicReset};
+        use crate::relic_tracker::{invalidate, on_game_end, RelicStatus, RelicTracker};
+        let mut snapshot = crate::relic_tracker::RelicTimersSnapshot::default();
+        // Default off: weder Spielende noch Entwertung ändern etwas.
+        assert!(relic_reset_settled(&snapshot, RelicReset::GameEnd));
+        assert!(relic_reset_settled(
+            &snapshot,
+            RelicReset::Invalidate("live_unavailable")
+        ));
+        snapshot.status = RelicStatus::Waiting;
+        assert!(relic_reset_settled(&snapshot, RelicReset::GameEnd));
+        assert!(relic_reset_settled(
+            &snapshot,
+            RelicReset::Invalidate("live_unavailable")
+        ));
+        snapshot.status = RelicStatus::NeedsCalibration;
+        snapshot.reason = Some("missing_geometry".into());
+        assert!(!relic_reset_settled(&snapshot, RelicReset::GameEnd));
+        assert!(!relic_reset_settled(
+            &snapshot,
+            RelicReset::Invalidate("live_unavailable")
+        ));
+        snapshot.status = RelicStatus::Unavailable;
+        snapshot.reason = Some("live_unavailable".into());
+        assert!(relic_reset_settled(
+            &snapshot,
+            RelicReset::Invalidate("live_unavailable")
+        ));
+        assert!(!relic_reset_settled(
+            &snapshot,
+            RelicReset::Invalidate("invalid_live_clock")
+        ));
+        assert!(!relic_reset_settled(&snapshot, RelicReset::GameEnd));
+        // Eine gebundene Sitzung wird immer zurückgesetzt.
+        for status in [
+            RelicStatus::Tracking,
+            RelicStatus::Waiting,
+            RelicStatus::Off,
+        ] {
+            snapshot.status = status;
+            snapshot.session_key = Some("live:1".into());
+            assert!(!relic_reset_settled(&snapshot, RelicReset::GameEnd));
+            assert!(!relic_reset_settled(
+                &snapshot,
+                RelicReset::Invalidate("live_unavailable")
+            ));
+        }
+        // Die echten T2.5-Resets erzeugen genau die als erledigt erkannten Zustände.
+        let tracker = RelicTracker::default();
+        assert!(relic_reset_settled(
+            &on_game_end(&tracker),
+            RelicReset::GameEnd
+        ));
+        assert!(relic_reset_settled(
+            &invalidate(&tracker, "invalid_live_clock"),
+            RelicReset::Invalidate("invalid_live_clock")
+        ));
+    }
+
     const CONFIG: &str = include_str!("../tauri.conf.json");
 
     /// Mindestgröße des Hauptfensters — muss mit `minWidth`/`minHeight` des

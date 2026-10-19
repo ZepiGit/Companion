@@ -1,3 +1,5 @@
+import { stat, utimes } from "node:fs/promises";
+import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./live-suite.fixture.js";
 
@@ -48,13 +50,23 @@ test("grass click and keyboard share the bite; unlock requires a new touch and s
 test("captured grass returns on invalid drop and commits once under window scaling", async ({ page }) => {
   await openPet(page, { meals: 5, width: 1568, height: 1029 });
   const id = await grass(page).getAttribute("data-food-id");
-  await drag(page, false);
-  await expect(grass(page)).toHaveAttribute("data-food-id", id);
-  expect((await state(page)).bond.mealsAccepted).toBe(5);
-  await drag(page, true);
-  await expect.poll(async () => (await state(page)).bond.mealsAccepted).toBe(6);
-  expect((await state(page)).bond.firstTouch).toBe(false);
-  expect((await state(page)).food).toHaveLength(0);
+  const pet = await page.evaluateHandle(() => window.LoLPet);
+  const source = join(process.cwd(), "ui", "pet.js"), original = await stat(source);
+  try {
+    // Nur den Zeitstempel ändern: ein beobachtender Dev-Server würde mitten im Drag neu laden.
+    await utimes(source, original.atime, new Date(Math.max(Date.now(), original.mtimeMs + 1000)));
+    await drag(page, false);
+    await expect(grass(page)).toHaveAttribute("data-food-id", id);
+    expect((await state(page)).bond.mealsAccepted).toBe(5);
+    await drag(page, true);
+    await expect.poll(async () => (await state(page)).bond.mealsAccepted).toBe(6);
+    expect((await state(page)).bond.firstTouch).toBe(false);
+    expect((await state(page)).food).toHaveLength(0);
+    expect(await page.evaluate((originalPet) => window.LoLPet === originalPet, pet)).toBe(true);
+  } finally {
+    await utimes(source, original.atime, original.mtime);
+    await pet.dispose();
+  }
 });
 
 test("Escape, modal and disable clean input; accessible target layers do not block app controls", async ({ page }) => {

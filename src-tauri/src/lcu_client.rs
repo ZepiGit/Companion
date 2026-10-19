@@ -156,17 +156,83 @@ pub(crate) fn observe_gameflow_session(
     session: &Value,
 ) -> Option<QueueModeState> {
     let own = state.own_puuid.lock_recover().clone();
+    let own = own.or_else(|| {
+        let loading = state.loading.lock_recover();
+        (loading.queue_generation == generation)
+            .then(|| loading.own_puuid.clone())
+            .flatten()
+    });
+    let own = own.or_else(|| {
+        let cache = state.loading_draft.lock_recover();
+        cache
+            .as_ref()
+            .filter(|draft| draft.queue_generation == generation)
+            .and_then(|draft| draft.own_puuid.clone())
+    });
     let context = queue_context_for_owner(session, generation, own.as_deref());
     if !update_queue_mode(state, context) {
         return None;
     }
-    let queue = state.queue_mode.lock_recover();
-    (queue.generation == generation).then(|| queue.clone())
+    let queue = state.queue_mode.lock_recover().clone();
+    if queue.generation != generation {
+        return None;
+    }
+    {
+        let mut cached = state.loading_draft.lock_recover();
+        if cached.is_none()
+            && queue.phase == "ChampSelect"
+            && (session["gameData"]["teamOne"].is_array()
+                || session["gameData"]["teamTwo"].is_array())
+        {
+            *cached = Some(crate::state::LoadingDraftIdentity {
+                queue_generation: generation,
+                game_id: queue.game_id,
+                own_puuid: own.clone(),
+                local_cell_id: None,
+                draft: Value::Null,
+                gameflow: Some(session.clone()),
+            });
+        }
+        if let Some(draft) = cached.as_mut().filter(|draft| {
+            draft.queue_generation == generation
+                && !matches!((draft.game_id, queue.game_id), (Some(a), Some(b)) if a != b)
+        }) {
+            draft.game_id = queue.game_id.or(draft.game_id);
+            if own.is_some() {
+                draft.own_puuid = own;
+            }
+            if session["gameData"]["teamOne"].is_array()
+                || session["gameData"]["teamTwo"].is_array()
+            {
+                draft.gameflow = Some(session.clone());
+            }
+        }
+    }
+    Some(queue)
+}
+
+pub(crate) fn replace_loading_gameflow(
+    state: &AppState,
+    expected_generation: u64,
+    session: &Value,
+) -> bool {
+    if state.queue_generation.load(Ordering::SeqCst) != expected_generation {
+        return false;
+    }
+    let own = state.own_puuid.lock_recover().clone();
+    let mut queue = state.queue_mode.lock_recover();
+    if queue.generation != expected_generation {
+        return false;
+    }
+    let generation = state.queue_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    *queue = queue_context_for_owner(session, generation, own.as_deref());
+    queue.phase = session["phase"].as_str().unwrap_or("").to_string();
+    true
 }
 
 fn observe_queue_phase(state: &AppState, phase: &str) {
     let mut queue = state.queue_mode.lock_recover();
-    if queue.phase == "ChampSelect" && matches!(phase, "GameStart" | "InProgress") {
+    if queue.phase == "ChampSelect" && matches!(phase, "GameStart" | "InProgress" | "Reconnect") {
         queue.draft_transition = true;
     }
     queue.phase = phase.to_string();
@@ -297,7 +363,8 @@ pub(crate) async fn lcu_lifecycle(app: AppHandle, champs: ChampMap) {
                 runtime.summoner = None;
                 runtime.champ_select = None;
             }
-            invalidate_queue_session(&state);
+            // Runtime-UI wird geleert, die belegte Partie/Queue bleibt jedoch
+            // über Transportausfälle für Loading und LiveSession::bind_lcu erhalten.
             *state.current_lcu.lock_recover() = None;
             *state.own_puuid.lock_recover() = None;
             clear_champ_select(&app);
@@ -428,6 +495,13 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
     // eingeloggten Spielers sofort ans Frontend melden (auch bei Reconnect).
     *state.current_lcu.lock_recover() = Some(lcu.clone());
     tauri::async_runtime::spawn(emit_summoner(app.clone(), lcu.clone()));
+    if matches!(
+        phase.as_str(),
+        Some("GameStart" | "InProgress" | "Reconnect")
+    ) {
+        let generation = state.queue_generation.load(Ordering::SeqCst);
+        tauri::async_runtime::spawn(fetch_queue_mode(app.clone(), lcu.clone(), generation));
+    }
 
     // WAMP-artiges Protokoll: Opcode 5 = SUBSCRIBE
     ws.send(Message::Text(
@@ -493,25 +567,33 @@ pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
     match phase {
         "ChampSelect" => {
             if previous != "ChampSelect" {
-                crate::loadscreen_manager::finish_loading(app);
                 state.game_started.store(false, Ordering::Release);
                 let generation = begin_queue_session(&state);
                 observe_queue_phase(&state, "ChampSelect");
+                crate::loadscreen_manager::observe_loading_phase(app, lcu, phase);
                 crate::win_overlay::reset_fullscreen_hint(app);
                 tauri::async_runtime::spawn(fetch_queue_mode(app.clone(), lcu.clone(), generation));
             } else {
                 observe_queue_phase(&state, phase);
             }
         }
-        "GameStart" | "InProgress" => {
+        "GameStart" | "InProgress" | "Reconnect" => {
             observe_queue_phase(&state, phase);
-            crate::loadscreen_manager::start_loading(app, lcu);
+            crate::loadscreen_manager::observe_loading_phase(app, lcu, phase);
         }
-        // Reconnect ist weiterhin dieselbe Partie, kein Queue-Reset.
-        "Reconnect" => observe_queue_phase(&state, phase),
         _ => {
-            invalidate_queue_session(&state);
-            crate::loadscreen_manager::finish_loading(app);
+            // Unbekannte/kurz leere Phasen liefern keinen Ladeendbeweis.
+            crate::loadscreen_manager::observe_loading_phase(app, lcu, phase);
+            let loading_bound = {
+                let loading = state.loading.lock_recover();
+                loading.active || loading.lifecycle == crate::state::LoadingLifecycle::Started
+            };
+            if matches!(phase, "PreEndOfGame" | "EndOfGame" | "TerminatedInError")
+                || (!loading_bound
+                    && !matches!(previous.as_str(), "GameStart" | "InProgress" | "Reconnect"))
+            {
+                invalidate_queue_session(&state);
+            }
             // Die Live-API kennt angebotene Augments nicht. Gewählte IDs stehen
             // nur kurz nach Spielende in einem der beiden EOG-Blöcke; später
             // ist der Endpunkt leer. Deshalb sofort beim Verlassen der Partie.
@@ -683,6 +765,7 @@ pub(crate) fn handle_lcu_event(
             if app_state.gameflow_phase.lock_recover().as_str() != "ChampSelect" {
                 return;
             }
+            crate::loadscreen_manager::arm_loading_draft(app, data);
             observe_draft_champion(&app_state, data);
             let queue = app_state.queue_mode.lock_recover().clone();
             let snapshot = {
@@ -727,6 +810,18 @@ pub(crate) async fn emit_summoner(app: AppHandle, lcu: Lcu) {
         .as_str()
         .filter(|p| !p.is_empty())
         .map(str::to_string);
+    let own = app.state::<AppState>().own_puuid.lock_recover().clone();
+    if let Some(own) = own {
+        let state = app.state::<AppState>();
+        let generation = state.queue_generation.load(Ordering::SeqCst);
+        let mut cache = state.loading_draft.lock_recover();
+        if let Some(draft) = cache
+            .as_mut()
+            .filter(|draft| draft.queue_generation == generation)
+        {
+            draft.own_puuid = Some(own);
+        }
+    }
     let name = s["gameName"]
         .as_str()
         .filter(|x| !x.is_empty())
@@ -819,6 +914,7 @@ pub(crate) async fn lcu_detail_fetch(lcu: &Lcu, path: &str) -> DetailFetch {
 /// Eine späte Antwort korrigiert auch den Replay-Snapshot, aber niemals eine
 /// neuere Generation; fehlende Felder bleiben unbekannt.
 pub(crate) async fn fetch_queue_mode(app: AppHandle, lcu: Lcu, generation: u64) {
+    let loading_ticket = crate::loadscreen_manager::request_ticket(&app);
     let state = app.state::<AppState>();
     let auth = lcu_auth(&lcu);
     let Ok(resp) = local_client()
@@ -834,6 +930,24 @@ pub(crate) async fn fetch_queue_mode(app: AppHandle, lcu: Lcu, generation: u64) 
     };
     if let Ok(resp) = resp.error_for_status() {
         if let Ok(v) = resp.json::<Value>().await {
+            let transport_current = state
+                .current_lcu
+                .lock_recover()
+                .as_ref()
+                .is_some_and(|current| current.port == lcu.port && current.token == lcu.token);
+            if !transport_current {
+                return;
+            }
+            if crate::loadscreen_manager::request_is_current(&app, loading_ticket)
+                && !crate::loadscreen_manager::observe_loading_session(
+                    &app,
+                    &lcu,
+                    loading_ticket,
+                    &v,
+                )
+            {
+                return;
+            }
             if let Some(context) = observe_gameflow_session(&state, generation, &v) {
                 if let Some(payload) = refresh_draft_context(&state, &context) {
                     let _ = app.emit("champ-select", payload);
@@ -1013,6 +1127,45 @@ mod tests {
         source["gameData"]["teamTwo"] = json!([]);
         source["phase"] = json!("ChampSelect");
         assert!(!queue_context_for_owner(&source, 7, Some("own-fixture")).own_roster_proven);
+    }
+
+    #[test]
+    fn loadscreen_gameflow_cache_preserves_raw_draft_identity() {
+        let state = AppState::default();
+        let generation = begin_queue_session(&state);
+        observe_queue_phase(&state, "ChampSelect");
+        *state.loading_draft.lock_recover() = Some(crate::state::LoadingDraftIdentity {
+            queue_generation: generation,
+            game_id: None,
+            own_puuid: Some("own".into()),
+            local_cell_id: Some(1),
+            draft: json!({"myTeam":[{"cellId":1,"puuid":"own","championId":103}]}),
+            gameflow: None,
+        });
+        let source = json!({"phase":"ChampSelect","gameData":{"gameId":99,"teamOne":[{"puuid":"own","championId":103}],"teamTwo":[]}});
+        observe_gameflow_session(&state, generation, &source).unwrap();
+        observe_queue_phase(&state, "GameStart");
+        let cached = state.loading_draft.lock_recover().clone().unwrap();
+        assert_eq!(cached.game_id, Some(99));
+        assert_eq!(cached.own_puuid.as_deref(), Some("own"));
+        assert_eq!(cached.draft["myTeam"][0]["championId"], 103);
+        assert!(cached.gameflow.is_some());
+    }
+
+    #[test]
+    fn loadscreen_confirmed_new_game_replaces_queue_once() {
+        let state = AppState::default();
+        let generation = begin_queue_session(&state);
+        observe_queue_phase(&state, "GameStart");
+        let first = json!({"phase":"GameStart","gameData":{"gameId":99,"mapId":11,"queue":{"id":420,"gameMode":"CLASSIC"}}});
+        observe_gameflow_session(&state, generation, &first).unwrap();
+        let next = json!({"phase":"InProgress","gameData":{"gameId":100,"mapId":11,"queue":{"id":420,"gameMode":"CLASSIC"}}});
+        assert!(replace_loading_gameflow(&state, generation, &next));
+        let queue = state.queue_mode.lock_recover().clone();
+        assert_eq!(queue.game_id, Some(100));
+        assert_eq!(queue.phase, "InProgress");
+        assert_eq!(queue.generation, generation + 1);
+        assert!(!replace_loading_gameflow(&state, generation, &first));
     }
 
     #[test]

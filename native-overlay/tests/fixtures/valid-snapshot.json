@@ -1,0 +1,116 @@
+{
+  "testOnly": true,
+  "protocol": 1,
+  "type": "snapshot",
+  "backendEpoch": "TEST-own-harness-epoch",
+  "sequence": 1,
+  "sentAtUnixMs": 1791630000000,
+  "overlayControl": { "enabled": true, "revision": 0 },
+  "augmentSelection": {
+    "schemaVersion": 1,
+    "generation": 1,
+    "revision": 2,
+    "matchSessionId": "TEST-own-harness-session",
+    "offerId": "TEST-own-harness-offer",
+    "offerRevision": 1,
+    "ratingRevision": 1,
+    "mode": "mayhem",
+    "queueId": 3270,
+    "modeVariant": null,
+    "championId": 266,
+    "championName": "TEST Champion",
+    "gamePatch": "16.20",
+    "phase": "pending_visible",
+    "dialogVisibility": "visible",
+    "observationSequence": 1,
+    "freshnessAgeMs": 0,
+    "visibilityAgeMs": 0,
+    "identityAgeMs": 0,
+    "evidenceTtlMs": 1200,
+    "gameForeground": true,
+    "gameMinimized": false,
+    "geometry": {
+      "captureWidthPx": 1280,
+      "captureHeightPx": 720,
+      "gameClientRectPx": { "x": 0, "y": 0, "width": 1280, "height": 720 },
+      "coordinateSpace": "capture_px",
+      "scaleMilli": 1000
+    },
+    "choices": [
+      {
+        "slot": 0,
+        "key": "1353",
+        "rawSourceKey": "1353",
+        "localizedName": "TEST Tank Engine",
+        "rarity": "silver",
+        "actionKind": "new",
+        "currentLevel": null,
+        "offeredLevel": null,
+        "cardRectPx": { "x": 265, "y": 200, "width": 210, "height": 340 },
+        "identityConfidence": 1,
+        "rating": {
+          "metadataSchema": 3,
+          "sourcePopulation": "champion-mode",
+          "sourceGeneratedAtUnixSeconds": 1791630000,
+          "retrievedAtUnixSeconds": 1791630000,
+          "sourceMaxAgeSeconds": 172800,
+          "status": "available",
+          "label": "S",
+          "scale": "S/A/B/C/D",
+          "provider": "blitz.gg",
+          "championId": 266,
+          "mode": "mayhem",
+          "sourcePatch": "16.20",
+          "scope": "champion",
+          "applicability": "base-only",
+          "modeVariant": null,
+          "sourceVariant": null,
+          "region": null,
+          "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=266",
+          "dataVersion": "TEST-only-schema3",
+          "evaluatedAtUnixSeconds": 1791630000,
+          "ttlSeconds": 3600
+        }
+      },
+      {
+        "slot": 1,
+        "key": "1336",
+        "rawSourceKey": "1336",
+        "localizedName": "TEST unknown card",
+        "rarity": "silver",
+        "actionKind": "new",
+        "currentLevel": null,
+        "offeredLevel": null,
+        "cardRectPx": { "x": 535, "y": 200, "width": 210, "height": 340 },
+        "identityConfidence": 1,
+        "rating": null
+      },
+      {
+        "slot": 2,
+        "key": "2140",
+        "rawSourceKey": "2140",
+        "localizedName": "TEST unknown card",
+        "rarity": "silver",
+        "actionKind": "new",
+        "currentLevel": null,
+        "offeredLevel": null,
+        "cardRectPx": { "x": 805, "y": 200, "width": 210, "height": 340 },
+        "identityConfidence": 1,
+        "rating": null
+      }
+    ],
+    "uncertaintyReason": null
+  },
+  "minimapFrame": {
+    "evidenceBinding": {
+      "gameId": 42,
+      "sessionKey": "TEST-live:2",
+      "observedAtUnixMs": 1791630000000,
+      "gameClientRectPx": { "x": 0, "y": 0, "width": 1280, "height": 720 }
+    },
+    "ttlMs": 1200,
+    "markers": [
+      { "xPx": 1160, "yPx": 620, "text": "1:23", "remainingSeconds": 83, "source": "manual", "kind": "jungle" }
+    ]
+  }
+}

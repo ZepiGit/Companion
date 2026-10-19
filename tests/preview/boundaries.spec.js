@@ -27,7 +27,10 @@ async function filesUnder(directory) {
 }
 
 test("shipped ui/ never references the preview runtime", async () => {
-  const files = await filesUnder(uiRoot);
+  // ui/tests/ enthaelt node:test-Dateien, die kein HTML-Entrypoint laedt; sie
+  // duerfen die Preview-Fixtures fuer Vertragstests importieren.
+  const testsRoot = join(uiRoot, "tests") + sep;
+  const files = (await filesUnder(uiRoot)).filter((file) => !file.startsWith(testsRoot));
   expect(files.length, "expected ui/ to contain files").toBeGreaterThan(0);
 
   const offenders = [];

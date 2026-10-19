@@ -76,7 +76,7 @@ All commands are run from the repo root (`C:\Users\miche\Desktop\Companion` on W
 # Run all JS unit tests
 npm test
 
-# Run the HMR smoke test (Vite dev server must be running)
+# Run the HMR smoke test (starts its own HMR-enabled server on a temporary UI copy)
 npm run test:hmr
 
 # Run the full Playwright Live Suite (chromium, workers=1)
@@ -119,10 +119,40 @@ When `scripts/test-preview.ps1` is run without arguments, it defaults to port 51
 
 ## Troubleshooting
 
-- **Port already in use**: The Vite dev server will fail to start if another process holds the port. Kill the existing process or choose a different port with `.\scripts\dev-preview.ps1 -Port <port>`.
+- **Port already in use**: The Vite dev server will fail to start if another process holds the port. Stop the existing process or choose an unused test port with `.\scripts\test-preview.ps1 -Port <port>`.
 - **Self-signed certificate warnings**: The preview server runs on HTTP (`http://127.0.0.1`), so HTTPS is not required locally.
 - **Tests hitting the wrong server**: Ensure `PLAYWRIGHT_BASE_URL` matches the running dev server. The `versions.spec.js` test explicitly asserts that the host is `127.0.0.1`/`localhost` and the port matches `VITE_PORT`/`PORT`.
-- **Server already running locally**: Playwright's `webServer` configuration (`reuseExistingServer: !CI`) will reuse an existing dev server when running locally. In CI, a fresh server is always started.
+- **Server already running locally**: Playwright always starts its own server (`reuseExistingServer: false`), both locally and in CI. Stop a dev server occupying the test port, or choose an unused port with `.\scripts\test-preview.ps1 -Port <port>`. Its server-only `LOLCOMPANION_E2E=1` flag disables Vite HMR and file watching, so source edits cannot reload a page between test actions. Normal `npm run dev` and the isolated `npm run test:hmr` server keep HMR and watching enabled.
+
+## Performance-Messung Jungle Tracker
+
+Alles läuft ohne laufendes League-Spiel und misst den jeweils aktuellen Repo-Code; die Werkzeuge liegen bewusst außerhalb des Repos. Vorher/Nachher mit derselben Methode vergleichen (Baselines unter `C:\Temp\perf-baseline-*.txt`).
+
+### Vision- und Schätzer-Microbench
+
+Crate `C:\Temp\perf-bench-live` bindet `jungle_vision.rs`, `jungle_estimator.rs`, `jungle_map.rs` und `augment_vision.rs` per `#[path]` aus dem Repo ein (keine eingefrorene Kopie). Referenzicons stehen in `C:\Temp\perf-audit-opus-bench\icons.txt` (19 lokale PNGs, Umgebungsvariable `ICONS` überschreibt). Aufruf (Git Bash):
+
+```bash
+cd C:/Temp/perf-bench-live && CARGO_TARGET_DIR='C:\Temp\perf-bench-live-target' cargo build --release \
+  && C:/Temp/perf-bench-live-target/release/jt-live-bench.exe
+```
+
+Ausgabe: `detect` Median/p95 für ROI 280/340/420 × Szenen (leer, 2 Ringe, 8 Ringe, 2 Ringe + 31 rote Punkte/Strukturen) gegen den produktiven `Detector`, `Estimator::update` über 10 800 Ticks und die Ergebnissignaturen (Champion, x/y/Confidence als Bits). Die Signaturen müssen vorher und nachher identisch sein; Median und p95 dürfen sich nicht verschlechtern.
+
+### Overlay-Frontend (Playwright gegen die Vite-Preview)
+
+Eigenen Vite-Port wählen (z. B. 5291) und die Probes aus `C:\Temp\perf-audit-opus-bench` ausführen:
+
+- `overlay-probe.cjs`: Zustände tracking/spotted/mia/waiting_game, je 10 s mit rAF-Zählern, Canvas-Aufrufen, RecalcStyle, Layout und TaskDuration.
+- `overlay-probe2.cjs`: realistischer 1-Hz-Snapshotstrom mit driftenden Zellen, DPR 1 und 1,5, zusätzlich hold-versteckt (rAF-getriebene Draws und `clearRect` pro 10 s).
+
+### Hauptfenster
+
+`main-probe.cjs` (`BASE=http://127.0.0.1:<port>`): Live-Tab aktiv gegen Einstellungstab aktiv gegen verborgenes Dokument; zählt Mutationen in `#jungle-live-body` und `#jungle-settings`, neu erzeugte `<img>` und Metriken pro 10 s. Bei aktivem Einstellungstab müssen die Mutationen in `#jungle-live-body` 0 sein.
+
+### Optional ingame (Custom Game)
+
+PowerShell-CPU-Zeitdelta von `lol-companion` und den `msedgewebview2`-Kindern über 60 s, Thread-Zeiten, `\GPU Engine(*)\Utilization Percentage` und PresentMon-Frametime p99; zusätzlich Event-Zähler für `waiting_game`/`loading_icons` (Live-TTL-Churn).
 
 ## CI Flow
 

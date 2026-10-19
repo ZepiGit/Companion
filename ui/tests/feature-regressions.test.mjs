@@ -14,6 +14,7 @@ const main = read("ui", "main.js");
 const window_chrome = read("ui", "window-chrome.js");
 const profile_view = read("ui", "profile-view.js");
 const storage = read("ui", "storage.js");
+const overlay_cards = read("ui", "overlay-cards.js");
 const backend_main = read("src-tauri", "src", "main.rs");
 const all_js = main + "\n" + window_chrome + "\n" + profile_view;
 const css = read("ui", "style.css");
@@ -185,7 +186,9 @@ test("Build-Hotkeys bleiben Companion-only und nutzen den read-only Tastenpoller
   const backend = read("src-tauri", "src", "hold_keys.rs");
   assert.match(main, /if \(!down \|\| !key \|\| !wasInGame \|\| !LolData\.items\) return/);
   assert.match(main, /LolData\.cycleBuildTarget\(/);
-  assert.match(main, /invoke\("set_monitored_keys"/);
+  // Die Hold∪Build-Vereinigung hat genau einen Besitzer: das Kartenmodul.
+  assert.match(overlay_cards, /ctx\.invoke\("set_monitored_keys"/);
+  assert.doesNotMatch(main, /set_monitored_keys/);
   assert.match(backend, /GetAsyncKeyState/);
   assert.doesNotMatch(backend, /KeyboardAndMouse::(?:SendInput|keybd_event)/);
 });
@@ -210,9 +213,48 @@ test("Overlay-Modul-Gating: Item-Progress hat einen Enable-Schalter (Bild 2)", (
   // #panel (Item Progress) wird im Overlay nur gerendert, wenn aktiviert.
   assert.match(overlay, /LolData\.getItemProgressEnabled\(\)/);
   assert.match(overlay, /if \(e\.key === "itemProgress_v1"\) render\(lastLive\)/);
-  // Settings-UI: Item-Progress-Schalter existiert innerhalb der Overlay-Module.
-  assert.match(html, /id="item-progress-toggle"/);
+  // Settings-UI: Der Schalter entsteht nicht mehr als statisches HTML, sondern
+  // als Karte des Registry-Moduls (gemounteter DOM-Vertrag: settings-previews.test.mjs).
+  assert.doesNotMatch(html, /id="item-progress-toggle"/);
+  assert.match(html, /<div id="overlay-cards-host"><\/div>/);
 });
+
+test("Main bindet die Overlay-Karten genau einmal und behält die Fachintegration", () => {
+  // Kein Legacy-Hostbinding, keine Aliase und keine zweite Bedienlogik in Main.
+  for (const legacy of [
+    /changeOverlayAction/, /paintOverlayControls/, /renderOverlayPreflight/, /readOverlayHold/, /ovBtnRowNode/, /overlayPanelIds/,
+    /overlay-module-toggles/, /overlay-hold-rows/, /syncAugmentCapture/, /overlayControlBusy/, /overlayActionBusy/,
+    /\$\("(?:ov-move|ov-preview|minimap-mode|ov-alpha|ls-toggle|ls-live-toggle|ls-live-only-toggle|mayhem-toggle|timers-toggle|skills-toggle|itemdiff-toggle|item-progress-toggle)"\)/,
+  ]) assert.doesNotMatch(main, legacy);
+  assert.equal((main.match(/window\.OverlayCards\.bind\(/g) || []).length, 1);
+  assert.doesNotMatch(main, /OverlayCards\.(?:changeAction|canChangeAction)\b/);
+  // Jungle nutzt ausschließlich das Bindinghandle; JungleTracker.bindSettings bleibt Binder.
+  assert.match(main, /openMinimap: \(\) => overlayCardsBinding\.changeAction\("move"\)/);
+  assert.match(main, /canOpenMinimap: \(\) => overlayCardsBinding\.canChangeAction\("move"\)/);
+  assert.doesNotMatch(main, /\$\("jungle-(?:enabled|heatmap|callouts|lost-after)"\)/);
+  // Bindungskontext nutzt die echte Variable overlayHintShown.
+  assert.match(main, /getFullscreenHint: \(\) => overlayHintShown/);
+  assert.doesNotMatch(main, /exclusiveFullscreenHint/);
+  // Hinweis- und Sprachpfade frischen die Karten über die Modul-API auf.
+  assert.equal((main.match(/window\.OverlayCards\.refresh\(\)/g) || []).length, 3);
+  assert.match(main, /function onI18nApply\(\) \{\s*window\.OverlayCards\.refresh\(\);/);
+  // Augment-Fachintegration: Listener zuerst, Sessionguard, Snapshot danach.
+  const augment = main.slice(main.indexOf('await listen("mayhem-tiers"'), main.indexOf('await listen("mayhem-tiers"') + 700);
+  assert.match(augment, /await listen\("augment-picks"[\s\S]*?!lastObservedGameId \|\| String\(event\.payload\?\.gameId\) !== String\(lastObservedGameId\)\) return;[\s\S]*?lastAugmentPicks = event\.payload;[\s\S]*?renderLiveMayhem\(lastLive\);[\s\S]*?refreshMayhemData\(\);/);
+  // Vorschau-Fußnote liest die per-Panel-Hold-Konfiguration direkt.
+  assert.match(main, /LolData\.holdConfigFor\(LolData\.readJSON\("overlayHold_v1", \{\}\), "panel"\)\.key/);
+  // next-skip und Modus-Radios bleiben unverändert in Main.
+  assert.match(main, /\$\("next-skip"\)\.addEventListener\("click"/);
+  assert.match(main, /^syncModeRadios\(\);$/m);
+  // Das Kartenmodul besitzt Commands und Gating; Main enthält sie nicht mehr.
+  for (const command of ["set_overlay_control", "set_overlay_move_mode", "preview_overlay", "set_loadscreen_enabled", "set_loadscreen_live_enabled", "set_loadscreen_live_only_enabled", "set_augment_overlay_enabled"]) {
+    assert.match(overlay_cards, new RegExp(command));
+    assert.doesNotMatch(main, new RegExp(command));
+  }
+  assert.match(read("ui", "overlay.js"), /LolData\.getItemProgressEnabled\(\)/);
+});
+
+
 
 
 

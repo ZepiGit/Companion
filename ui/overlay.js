@@ -7,15 +7,62 @@ const { listen } = window.__TAURI__.event;
 /** @type {import('@tauri-apps/api/core').invoke} */
 const { invoke } = window.__TAURI__.core;
 const panel = document.getElementById("panel");
+const overlaysAllowed = () => window.overlayControl?.isEnabled() === true;
+document.documentElement.dataset.overlayEnabled = String(overlaysAllowed());
 let nextItemCheck = 0; // Live-Tick prüft frühestens wieder nach dem Backoff.
+// Katalog-Callbacks können vor dem Ende dieser Datei feuern (Stub/Cache).
+// Bis dahin nichts zeichnen; der Abschluss unten holt den Stand nach.
+let overlayReady = false;
+// Evidenzzustand der neuen Fensterlayer (Inhibitor/Heilrelikt). Oben deklariert,
+// weil Live-/Relic-Callbacks vor dem Rest der Datei feuern können.
+const EVIDENCE_TTL_MS = 1200;
+let lastLiveAt = -Infinity;      // performance.now() beim letzten Live-Eingang
+let liveClockBackwards = false;  // Spieluhr derselben Session lief rückwärts
+let evidenceTimer = null;        // ein privater Ablauf-Scheduler für beide Ströme
+let relicSnapshot = null;        // zuletzt angenommener autoritativer Snapshot
+let relicAt = -Infinity;         // performance.now() bei Annahme einer NEUEN Revision
+let relicHighwater = -1;         // höchste angenommene Revision über alle Sessions
+let relicHydration = 0, relicUnlisten = null, relicDisposed = false;
+const minimapController = window.MinimapTimers.create();
+// Eigene statische Jungle-Route (jungle-route.js, T3.2; Verdrahtung T3.5).
+// Warum hier oben: genau eine Instanz samt Hosts existiert, bevor ein
+// replayfähiger Live-/Masterlistener feuern kann. Die Route ist eine öffentliche
+// EMPFEHLUNG mit Sollzeiten (Blitz junglePaths) — kein Campfortschritt, nie
+// „erledigt/aktuell“; es gibt dafür bewusst keine Spiel-/Nativequelle.
+const jungleRoute = window.JungleRoute.create({ fetchRoute: (args) => invoke("get_jungle_route", args) });
+const jungleRouteHost = document.getElementById("jungle-route");
+const jungleRouteLayer = document.getElementById("jungle-route-minimap");
+// Session/Off/Master/Reset auch unsichtbar verarbeiten: vor jedem hidden-Return
+// und synchron vor dem Rendern bei Master-/Opt-in-Änderung aufrufen.
+function observeJungleRoute() {
+  jungleRoute.observe(lastLive, { enabled: LolData.getJungleRouteEnabled(), masterEnabled: overlaysAllowed() });
+}
+let minimapView = null;
+let lastNativeMinimapFrame = null;
+function renderMinimapTimers() {
+  minimapView?.render();
+  renderObservedMinimapLayers();
+}
+// Jungler-Tracker (jungle-tracker.js): Panel + Heatmap + einziger Sprach-Konsument.
+let junglePanel = null;
+let jungleHeat = null;
+function renderJungle() { junglePanel?.render(); jungleHeat?.render(); }
 
 // Der einmalige Startabruf kann bei CDN-/CDragon-Ausfall ohne Itembeleg enden.
 // Im Spiel erst nach dem belegten Version-/Item-Cooldown erneut prüfen;
 // load() dedupliziert und verhindert Netzabrufe je Tick.
-LolData.load(() => render(lastLive));
+LolData.load(onCatalogReady);
+
+// Item-Katalog (neu) geladen: alle katalogabhängigen Panels neu zeichnen.
+function onCatalogReady() {
+  if (!overlayReady) return;
+  render(lastLive);
+  renderItemValue(lastLive);
+  renderWards(lastLive);
+}
 
 // Spielsprache vom Backend (LCU) — DB bei Wechsel neu laden.
-listen("locale", (e) => LolData.setLocale(e.payload.locale));
+listen("locale", (e) => LolData.setLocale(e.payload.locale, onCatalogReady));
 
 // Deckkraft aus den Einstellungen (Hauptfenster-Schieberegler).
 function applyOpacity() {
@@ -32,7 +79,10 @@ AppStorage.addEventListener("change", applyOpacity);
 // ---- Panel-Positionen (jedes Panel einzeln frei verschiebbar) -------------
 // Overlay ist ingame eine vollflächige Klick-durch-Fläche; die Panels liegen
 // absolut positioniert darin. Positionen (CSS-px) je Panel in SQLite.
-const PANEL_IDS = LolData.OVERLAY_PANELS.map((p) => p.id);
+// Nur echte DOM-Panels sind verschieb- und hold-attributierbar; reine
+// Hold-Einträge (movable:false, z. B. inhibitors) haben kein eigenes Element.
+const MOVABLE_PANELS = LolData.OVERLAY_PANELS.filter((p) => p.movable !== false);
+const PANEL_IDS = MOVABLE_PANELS.map((p) => p.id);
 const POS_KEY = "overlayPanelPos_v1";
 const PANEL_GAP = 4; // alter Stapel-Abstand (var(--s-1))
 // Move-Modus aktiv? Von den Pointer-Handlern und dem Hold-Gating gelesen,
@@ -58,8 +108,12 @@ function savePanelPos(pos) {
 const PANEL_ANCHOR = {
   timers: { fx: 40 / 1920, fy: 240 / 1080 },     // Zeitachse, linke Kante
   itemdiff: { fx: 62 / 1920, fy: 168 / 1080 },   // unter dem Scoreboard
+  // Eigener Companion-Defaultanker links unten neben dem Chat; keine
+  // übernommene Fremdpixelposition.
+  wards: { fx: 220 / 1920, fy: 684 / 1080 },
   skills: { fx: 640 / 1920, fy: 846 / 1080 },    // über der Fähigkeitenleiste
   panel: { fx: 1054 / 1920, fy: 766 / 1080 },    // über den Item-Slots
+  jungler: { fx: 0.37, fy: 0.2 },                // Gegner-Jungler, oben mittig
 };
 
 function applyPanelPositions() {
@@ -93,7 +147,7 @@ window.addEventListener("resize", applyPanelPositions);
 
 // Pointer-Drag je Panel (nur im Move-Modus aktiv). setPointerCapture hält den
 // Zeiger auch dann am Panel, wenn er kurz das Panel verlässt.
-for (const p of LolData.OVERLAY_PANELS) {
+for (const p of MOVABLE_PANELS) {
   const el = document.getElementById(p.id);
   let drag = null;
   el.addEventListener("pointerdown", (ev) => {
@@ -139,12 +193,22 @@ const downKeys = new Set();
 function applyHoldVisibility() {
   if (moving) return; // im Move-Modus ist das Gating egal (alles sichtbar)
   const cfg = LolData.readJSON("overlayHold_v1", {});
-  for (const p of LolData.OVERLAY_PANELS) {
+  for (const p of MOVABLE_PANELS) {
     const el = document.getElementById(p.id);
-    const show = LolData.panelHoldVisible(LolData.holdConfigFor(cfg, p.id), downKeys);
+    // #timers trägt zwei Zeilengruppen mit eigenem Hold (timers: Drache/Baron/
+    // Respawns, inhibitors: Inhibitorzeilen). Das Panel darf erscheinen, sobald
+    // einer der beiden Holds offen ist; welche Zeilen es zeigt, entscheidet
+    // timerRowsData() je Gruppe. Alle anderen Panels: eigener Hold wie bisher.
+    const show = p.id === "timers"
+      ? LolData.panelHoldVisible(LolData.holdConfigFor(cfg, "timers"), downKeys)
+        || LolData.panelHoldVisible(LolData.holdConfigFor(cfg, "inhibitors"), downKeys)
+      : LolData.panelHoldVisible(LolData.holdConfigFor(cfg, p.id), downKeys);
     if (show) el.removeAttribute("data-holdhidden");
     else el.setAttribute("data-holdhidden", "");
   }
+  renderTimers(lastLive); // Zeilengruppen folgen sofort ihrem Hold (Key-down/-up)
+  renderMinimapTimers();
+  junglePanel?.render(); // Hold-versteckt: Sekundentakt anhalten
 }
 listen("global-key", (e) => {
   const { key, down } = e.payload || {};
@@ -162,6 +226,7 @@ AppStorage.addEventListener("change", (e) => {
     downKeys.clear();
     applyHoldVisibility();
   }
+  renderMinimapTimers();
 });
 
 // Drag-Modus: das Hauptfenster togglt "move-mode". Anders als früher ziehen
@@ -169,10 +234,13 @@ AppStorage.addEventListener("change", (e) => {
 // einzeln (siehe Pointer-Handler oben). Leere Panels bekommen einen
 // benannten Platzhalter, damit sie greifbar sind.
 listen("move-mode", (e) => {
-  moving = !!e.payload.on;
+  moving = overlaysAllowed() && !!e.payload.on;
   document.body.classList.toggle("moving", moving);
   if (moving) {
-    for (const p of LolData.OVERLAY_PANELS) {
+    // Echte Route vor dem Platzhalter leeren; der Platzhalter gehört danach
+    // dem gemeinsamen Positioniersystem (T3.2-Renderer lässt ihn stehen).
+    renderJungleRoute();
+    for (const p of MOVABLE_PANELS) {
       const el = document.getElementById(p.id);
       if (!el.childElementCount) {
         el.dataset.placeholder = "1";
@@ -183,9 +251,11 @@ listen("move-mode", (e) => {
       }
     }
     applyPanelPositions();
+    renderJungle(); // Edit blendet die Heatmap sofort aus
+    renderMinimapTimers(); // keine beobachteten Zahlen im Move-Modus
   } else {
     // Platzhalter wieder entfernen, damit die Renderer sauber übernehmen …
-    for (const p of LolData.OVERLAY_PANELS) {
+    for (const p of MOVABLE_PANELS) {
       const el = document.getElementById(p.id);
       if (el.dataset.placeholder) {
         delete el.dataset.placeholder;
@@ -278,7 +348,7 @@ let lastRowShape = null;
 
 function render(p) {
   if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
-  if (!p || !p.inGame || !LolData.items) {
+  if (!overlaysAllowed() || !p || !p.inGame || !LolData.items) {
     panel.hidden = true;
     lastRowShape = null;
     return;
@@ -365,60 +435,39 @@ function render(p) {
 // Quelle: allgamedata-Events (Drache/Baron/Inhibitor) + allPlayers.respawnTimer.
 // Die Restzeit wird live gegen gameTime gerechnet (fixe Respawn-Dauern) — es
 // wird nichts geschätzt: ohne Event/ohne respawnTimer keine Zeile.
-const RESPAWN = { DragonKill: 300, BaronKill: 360, InhibKilled: 300 };
-function fmtClock(s) {
-  s = Math.max(0, Math.round(s));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
 // Nur Modi mit klarer 2-Team-/Objektiv-Semantik (Summoner's Rift + ARAM).
 // Arena (CHERRY, 4 Teams/Runden) und Sondermodi würden Death-Timer-Farben und
 // Objektiv-Logik verfälschen → Overlay dort aus.
-const TIMER_MODES = new Set(["CLASSIC", "ARAM"]);
+const TIMER_MODES = new Set(["CLASSIC", "ARAM", "KIWI"]);
 
 // Zeilen-Daten berechnen, OHNE das DOM anzufassen. `key` identifiziert eine
 // Zeile über mehrere Ticks hinweg (Objektiv bzw. toter Spieler), damit
 // renderTimers() unterscheiden kann: ändert sich nur die Restzeit (jede
 // Sekunde, per Definition eines Countdowns) oder die ganze Zusammensetzung
 // (neuer Tod, Respawn, Objektiv-Kill) — nur Letzteres braucht einen DOM-Neubau.
+// Die Zeitachse #timers ist ein gemeinsames Panel (Position/Drag = `timers`);
+// jede Zeilengruppe hängt nur an ihrem eigenen Schalter und Hold — Inhibitor-
+// zeilen brauchen weder timers_v1 noch den Timer-Hold, Timerzeilen weder
+// inhibitors_v1 noch den Inhibitor-Hold.
 function timerRowsData(p) {
-  const now = p.gameTime || 0;
-  const rows = [];
-
-  // Jeweils das jüngste Event seiner Art behalten (Inhib pro Position).
-  const latest = {};
-  for (const e of p.events || []) {
-    const key = e.name === "InhibKilled" ? `Inhib:${e.inhib}` : e.name;
-    if (!latest[key] || e.time > latest[key].time) latest[key] = e;
-  }
-  const objRow = (e, dur, ico, lbl, key) => {
-    const rem = e.time + dur - now;
-    if (rem > 0) rows.push({ key, cls: rem <= 30 ? "soon" : "", ico, lbl, val: fmtClock(rem), rem, kind: "obj" });
-  };
-  if (latest.DragonKill) {
-    // Elder respawnt in 6 min, Elementardrachen in 5 min.
-    const elder = latest.DragonKill.dragon === "Elder";
-    objRow(latest.DragonKill, elder ? 360 : RESPAWN.DragonKill, "🐉", elder ? "Elder" : "Drache", "obj:Dragon");
-  }
-  if (latest.BaronKill) objRow(latest.BaronKill, RESPAWN.BaronKill, "👑", "Baron", "obj:Baron");
-  for (const key in latest) {
-    if (!key.startsWith("Inhib:")) continue;
-    const e = latest[key];
-    const side = /T1/.test(e.inhib) ? "Blau" : "Rot";
-    const m = /([LCR])\d*$/.exec(e.inhib || "");
-    const lane = m ? { L: "Top", C: "Mid", R: "Bot" }[m[1]] : "";
-    objRow(e, RESPAWN.InhibKilled, "🚧", `Inhib ${side} ${lane}`.trim(), `obj:${key}`);
-  }
-
-  // Death-Timer: tote Spieler, nach Team gefärbt. Eigenes Team kommt direkt
-  // vom Backend (me_player) — kein fehleranfälliges Champion-Matching.
-  const myTeam = p.team || null;
-  const dead = (p.players || []).filter((x) => x.respawn > 0).sort((a, b) => b.respawn - a.respawn);
-  if (dead.length && rows.length) rows.push({ key: "sep", sep: true });
-  for (const x of dead) {
-    const cls = myTeam ? (x.team === myTeam ? "ally" : "enemy") : "";
-    rows.push({ key: `dead:${x.team}:${x.champion}`, cls, ico: "💀", lbl: x.champion || "?", val: fmtClock(x.respawn), rem: x.respawn, kind: "death" });
-  }
-  return rows;
+  const legacy = LolData.getTimersEnabled() && timersHoldVisible()
+    ? window.MinimapTimers.timerRowsData(p)
+    : [];
+  const objectives = legacy.filter((r) => !r.sep && r.kind !== "death");
+  const deaths = legacy.filter((r) => r.kind === "death");
+  // Inhibitor-Restzeit ausschließlich aus dem T2.4-Modell (Deadline + ceil
+  // dort); hier nur Darstellung. Map-/Session-/Frische-Gates wie der Layer.
+  const team = (t) => I18N.t(t === "ORDER" ? "minimap.blue" : "minimap.red");
+  const inhibitors = (LolData.getInhibitorsEnabled() && inhibitorsHoldVisible() ? inhibitorTimers(p) : []).map((timer) => ({
+    key: "inhib:" + timer.key, anchorKey: timer.anchorKey, source: "live",
+    cls: timer.remaining <= 30 ? "soon" : "", ico: "🚧",
+    lbl: `${I18N.t("minimap.inhibitor")} ${team(timer.team)} ${I18N.t("overlay.timer.lane." + timer.lane)}`,
+    val: timer.label, rem: timer.remaining, kind: "obj", markerKind: "inhibitor",
+    expiresAtGameTime: timer.expiresAtGameTime,
+  }));
+  const rows = [...objectives, ...inhibitors];
+  if (deaths.length && rows.length) rows.push({ key: "sep", sep: true });
+  return [...rows, ...deaths];
 }
 
 // ---- Objektiv-/Death-Timer als Zeitachse (Konzept 2d) ---------------------
@@ -483,7 +532,7 @@ function renderTimers(p) {
     lastTimerKeys = null;
     lastAxis = null;
   };
-  if (!p || !p.inGame || !LolData.getTimersEnabled() || !TIMER_MODES.has(p.gameMode)) return clear();
+  if (!overlaysAllowed() || !p || !p.inGame || (!LolData.getTimersEnabled() && !LolData.getInhibitorsEnabled()) || !TIMER_MODES.has(p.gameMode)) return clear();
 
   const rows = timerRowsData(p).filter((r) => !r.sep);
   if (!rows.length) return clear();
@@ -574,15 +623,15 @@ function renderTimers(p) {
 // im Hauptfenster persistierte volle Reihenfolge. Ohne gespeicherte Order keine
 // Anzeige — es wird nichts geraten.
 const SK_CAP = { Q: 5, W: 5, E: 5, R: 3 };
-// Signatur der zuletzt gezeigten Skill-Order — ändert sich nur beim Level-up
-// (alle paar Ticks), nicht bei jedem 1-Sekunden-"live"-Event.
+// Nur renderrelevante Daten: eine neue Empfehlung muss auch ohne Level-up
+// sofort sichtbar werden; Gold und andere Live-Werte bauen keine Skills neu.
 let lastSkillsSig = null;
 function renderSkills(p) {
   if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
   const box = document.getElementById("skills");
   const champId = p && p.inGame && LolData.champs ? LolData.champId(p.champion) : null;
   const so = champId != null ? LolData.getSkillOrder(champId, LolData.normalizeContext(p)) : null;
-  if (!p || !p.inGame || !LolData.getSkillsEnabled() || !p.abilities || !so || !so.order || !so.order.length) {
+  if (!overlaysAllowed() || !p || !p.inGame || !LolData.getSkillsEnabled() || !p.abilities || !so || !so.order || !so.order.length) {
     box.hidden = true;
     box.innerHTML = "";
     lastSkillsSig = null;
@@ -600,7 +649,7 @@ function renderSkills(p) {
     lastSkillsSig = null;
     return;
   }
-  const sig = `${champId}|${spent}|${a.Q || 0}|${a.W || 0}|${a.E || 0}|${a.R || 0}`;
+  const sig = JSON.stringify([champId, a.Q || 0, a.W || 0, a.E || 0, a.R || 0, so.order]);
   if (sig === lastSkillsSig) {
     box.hidden = false;
     return;
@@ -634,63 +683,40 @@ function renderSkills(p) {
   box.hidden = false;
 }
 
-// ---- Item-Wert-Differenz (read-only) --------------------------------------
-// Summe des getragenen Item-Golds je Team (aus allgamedata price-Feldern).
-// Nur in Modi mit klaren 2 Teams (Summoner's Rift + ARAM).
-function fmtGold(n) {
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
-}
-function ivRow(cls, lbl, val) {
-  const div = document.createElement("div");
-  div.className = "ivrow" + (cls ? " " + cls : "");
-  const l = document.createElement("span");
-  l.textContent = lbl;
-  const v = document.createElement("span");
-  v.className = "iv-val";
-  v.textContent = val;
-  div.append(l, v);
-  return div;
-}
-// Signatur der zuletzt gezeigten Gold-Summen — ändert sich nur, wenn
-// irgendwer im Spiel ein Item kauft/verkauft, nicht bei jedem Tick.
-let lastItemValueSig = null;
+// ---- Item-Wert-Vergleich (read-only, item-diff.js) ------------------------
+// Inventarwerte, Teamsummen, Kills und Paarzeilen rechnet und zeichnet das
+// Modul vollständig neu; kein Summencache davor, damit Slot-/Kill-/Sprach-
+// und Katalogwechsel bei gleicher Summe sichtbar werden.
+// Bisheriger Aufrufname bleibt; nur noch Adapter um ItemDiff.
 function renderItemValue(p) {
   if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
   const box = document.getElementById("itemdiff");
-  if (!p || !p.inGame || !LolData.getItemDiffEnabled() || !TIMER_MODES.has(p.gameMode) || !p.team) {
+  if (!overlaysAllowed() || !p || !p.inGame || !LolData.getItemDiffEnabled() || !TIMER_MODES.has(p.gameMode)) {
     box.hidden = true;
-    box.innerHTML = "";
-    lastItemValueSig = null;
+    box.replaceChildren();
     return;
   }
-  let ally = 0;
-  let enemy = 0;
-  for (const x of p.players || []) {
-    if (x.team === p.team) ally += x.itemGold || 0;
-    else enemy += x.itemGold || 0;
-  }
-  if (!ally && !enemy) {
+  const wasHidden = box.hidden;
+  window.ItemDiff.render(box, window.ItemDiff.compute(p, LolData.items));
+  if (wasHidden && !box.hidden) applyPanelPositions(); // feste Breite neu klemmen
+}
+
+// ---- Kontrollaugen (read-only, ward-counter.js) ---------------------------
+// Beobachtung läuft unabhängig von Darstellung weiter: wardState schreibt der
+// Live-Listener auf JEDEM Event fort (auch verborgen/aus/Move/Master aus).
+// Dieser Renderer liest den Zustand nur und ändert ihn nie.
+let wardState = null;
+function renderWards(p) {
+  if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
+  const box = document.getElementById("wards");
+  if (!overlaysAllowed() || !p || p.inGame !== true || !LolData.getWardsEnabled()) {
     box.hidden = true;
-    box.innerHTML = "";
-    lastItemValueSig = null;
+    box.replaceChildren();
     return;
   }
-  const sig = `${ally}|${enemy}`;
-  if (sig === lastItemValueSig) {
-    box.hidden = false;
-    return;
-  }
-  lastItemValueSig = sig;
-  const diff = ally - enemy;
-  box.innerHTML = "";
-  const title = document.createElement("div");
-  title.className = "op-title";
-  title.textContent = I18N.t("overlay.panel.itemdiff");
-  box.appendChild(title);
-  box.appendChild(ivRow("ally", "Team", `${fmtGold(ally)} ₲`));
-  box.appendChild(ivRow("enemy", I18N.t("banner.enemy"), `${fmtGold(enemy)} ₲`));
-  box.appendChild(ivRow(diff >= 0 ? "ally diff" : "enemy diff", "Δ", `${diff >= 0 ? "+" : "−"}${fmtGold(Math.abs(diff))} ₲`));
-  box.hidden = false;
+  const wasHidden = box.hidden;
+  window.WardCounter.render(box, wardState);
+  if (wasHidden && !box.hidden) applyPanelPositions();
 }
 
 // Alle vier Panels neu auswerten (Backend-Tick oder Rückkehr aus dem
@@ -700,11 +726,24 @@ function renderAllPanels(p) {
   render(p);
   renderSkills(p);
   renderItemValue(p);
+  renderWards(p);
   renderTimers(p);
+  renderMinimapTimers();
+  renderJungle();
 }
 
 listen("live", (e) => {
+  const previous = lastLive;
   lastLive = e.payload;
+  lastLiveAt = performance.now();
+  // Rückwärtslaufende Spieluhr derselben Session ist keine gültige Evidenz.
+  liveClockBackwards = !!(previous && lastLive && previous.sessionKey === lastLive.sessionKey
+    && Number.isFinite(previous.gameTime) && Number.isFinite(lastLive.gameTime) && lastLive.gameTime < previous.gameTime);
+  // Beobachtung läuft unabhängig von Darstellung weiter (vor jedem Gate).
+  wardState = window.WardCounter.update(wardState, lastLive);
+  minimapController.observe(lastLive);
+  observeJungleRoute(); // Session/Off/Reset auch verborgen verarbeiten
+  scheduleEvidenceExpiry();
   const needsEvidence = !LolData.items || ["partial", "unavailable", "stale"].includes(LolData.itemStatus?.state);
   const nextAttempt = Math.max(
     !LolData.version || LolData.versionStatus?.state === "stale" ? LolData._versionNextCheck || 0 : 0,
@@ -713,7 +752,7 @@ listen("live", (e) => {
   );
   if (lastLive?.inGame && needsEvidence && Date.now() >= Math.max(nextAttempt, nextItemCheck)) {
     nextItemCheck = Date.now() + LolData.REVALIDATE_BACKOFF_MS;
-    LolData.load(() => render(lastLive));
+    LolData.load(onCatalogReady);
   }
   // Fenster gerade nicht sichtbar (z. B. minimiert) → kein Render-Aufwand;
   // der nächste Tick nach dem Sichtbarwerden (oder visibilitychange unten)
@@ -726,13 +765,23 @@ listen("live", (e) => {
 // nächsten Backend-Tick (max. 1 s) zu warten.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) renderAllPanels(lastLive);
+  else renderJungleRoute(); // verborgen: Route sofort leeren, nicht erst nach dem Ursprungsrefresh
 });
 
 // Overlay-Schalter im Hauptfenster geändert → sofort spiegeln
 AppStorage.addEventListener("change", (e) => {
-  if (e.key === "timers_v1") renderTimers(lastLive);
-  if (e.key === "skills_v1") renderSkills(lastLive);
+  if (e.key === "timers_v1") { renderTimers(lastLive); renderMinimapTimers(); }
+  if (e.key === "inhibitors_v1") { renderTimers(lastLive); renderMinimapTimers(); }
+  if (e.key === "minimapCalibration_v1") renderMinimapTimers();
+  if (e.key === "skills_v1" || e.key === "skillOrder_v1") renderSkills(lastLive);
   if (e.key === "itemdiff_v1") renderItemValue(lastLive);
+  if (e.key === "wards_v1") renderWards(lastLive);
+  // Bestätigter Opt-in aus dem Hauptfenster: erst beobachten, dann zeichnen.
+  if (e.key === "jungleRoute_v1") { observeJungleRoute(); renderMinimapTimers(); }
+  // Backend-owned: nur Signal, den autoritativen Snapshot neu zu holen.
+  if (e.key === "relicTracker_v1") refreshRelicSnapshot();
+  // Sprachwechsel im Hauptfenster: data-i18n-Knoten und dynamische Texte.
+  if (e.key === "uiLang_v1") I18N.apply();
   if (e.key === "itemProgress_v1") render(lastLive);
 });
 
@@ -748,7 +797,7 @@ AppStorage.addEventListener("change", (e) => {
 // dieses Overlay-Fensters, geteilt durch dessen Skalierung. Frische, Generation
 // und Revision prüft AugmentSelection; ein veralteter Snapshot blendet aus.
 const augmentBadges = document.getElementById("augment-badges");
-const augmentSelection = window.AugmentSelection.create();
+const augmentSelection = window.AugmentSelection.create({ enabled: overlaysAllowed() });
 let overlayOrigin = null;
 let originSequence = 0;
 let lastBadgeSig = null;
@@ -768,34 +817,13 @@ async function refreshOverlayOrigin() {
     overlayOrigin = null;
   }
   renderAugmentBadges();
-}
-
-function augmentBadge(snapshot, choice) {
-  const { left, top } = window.AugmentSelection.cardAnchor(snapshot, choice, overlayOrigin);
-  const label = augmentSelection.rating(choice);
-  const rated = label !== "–";
-  const badge = document.createElement("div");
-  badge.className = rated ? "aug-badge" : "aug-badge unrated";
-  badge.dataset.slot = String(choice.slot);
-  badge.style.left = `${left}px`;
-  badge.style.top = `${top}px`;
-  // Herkunft/Region/Frische stehen im Live-Fenster, nicht auf durchklickbaren
-  // Karten. Basisbewertung bleibt sichtbar von situativer Empfehlung getrennt.
-  const row = document.createElement("span");
-  row.className = "aug-badge-tier";
-  row.appendChild(document.createTextNode(I18N.t(choice.rating?.scope === "mode" && rated
-    ? "overlay.augments.modeTierShort" : "overlay.augments.baseTierShort")));
-  const tier = document.createElement("span");
-  tier.className = rated ? `tier-badge t-${label}` : "tier-badge";
-  tier.textContent = label;
-  row.appendChild(tier);
-  badge.appendChild(row);
-  return badge;
+  renderMinimapTimers();
+  renderJungle();
 }
 
 function renderAugmentBadges() {
   const snapshot = augmentSelection.get();
-  if (document.hidden || moving || !overlayOrigin || !LolData.getMayhemEnabled() || !augmentSelection.isVisible() || !snapshot?.geometry) {
+  if (!overlaysAllowed() || document.hidden || moving || !overlayOrigin || !LolData.getMayhemEnabled() || !augmentSelection.isVisible() || !snapshot?.geometry) {
     if (!augmentBadges.hidden) augmentBadges.hidden = true;
     augmentBadges.replaceChildren();
     lastBadgeSig = null;
@@ -803,24 +831,43 @@ function renderAugmentBadges() {
   }
 
   // Das Backend meldet mit 4 Hz; derselbe Stand wird nicht neu gebaut.
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  // Modus, numerische Tier-ID und Pickrate gehören zur Signatur: PR-only-/
+  // TierID-only-/Modus-Änderungen müssen auch bei gleichem Label neu zeichnen.
   const sig = JSON.stringify([
     overlayOrigin,
+    viewport,
+    snapshot.mode,
+    snapshot.championName,
     snapshot.geometry.gameClientRectPx,
-    snapshot.choices.map((c) => [c.cardRectPx, augmentSelection.rating(c), c.rating?.scope]),
+    snapshot.choices.map((c) => [c.cardRectPx, augmentSelection.rating(c), c.rating?.scope, c.rating?.tierId ?? null, c.rating?.pickRate ?? null]),
   ]);
   if (sig !== lastBadgeSig) {
     lastBadgeSig = sig;
-    augmentBadges.replaceChildren(...snapshot.choices.map((choice) => augmentBadge(snapshot, choice)));
+    // Einzige Badgequelle ist das geprüfte Modul (augment-selection.js); ein
+    // unbewerteter Slot liefert null und erhält keine Platte.
+    const options = { origin: overlayOrigin, viewport, ratingLabel: (choice) => augmentSelection.rating(choice), t: (key) => I18N.t(key) };
+    augmentBadges.replaceChildren(...snapshot.choices.map((choice) => window.AugmentSelection.renderBadge(snapshot, choice, options)).filter(Boolean));
   }
   augmentBadges.dataset.session = snapshot.matchSessionId;
   augmentBadges.dataset.offer = `${snapshot.offerId}:${snapshot.offerRevision}`;
   augmentBadges.dataset.clientRect = JSON.stringify(snapshot.geometry.gameClientRectPx);
-  augmentBadges.hidden = false;
+  augmentBadges.hidden = augmentBadges.childElementCount === 0;
 }
 
+// Sprachwechsel: Texte neu zeichnen, nie Zustände zurücksetzen (Ward-Verlauf,
+// Relic-Snapshot, Kalibrier-Draft bleiben).
 function onI18nApply() {
   lastBadgeSig = null;
   renderAugmentBadges();
+  if (!overlayReady) return;
+  renderItemValue(lastLive);
+  renderWards(lastLive);
+  // Der Zeitachsen-Strukturcache darf keine alten Labels behalten.
+  lastTimerKeys = null;
+  lastAxis = null;
+  renderTimers(lastLive);
+  renderMinimapTimers();
 }
 
 augmentSelection.onChange(() => {
@@ -853,6 +900,24 @@ AppStorage.addEventListener("change", (e) => {
 });
 window.addEventListener("resize", refreshOverlayOrigin);
 document.addEventListener("visibilitychange", refreshOverlayOrigin);
+window.overlayControl?.onChange((snapshot) => {
+  const allowed = overlaysAllowed();
+  document.documentElement.dataset.overlayEnabled = String(allowed);
+  if (!allowed) {
+    moving = false;
+    document.body.classList.remove("moving");
+    downKeys.clear();
+    for (const p of MOVABLE_PANELS) {
+      const box = document.getElementById(p.id);
+      if (box.dataset.placeholder) { delete box.dataset.placeholder; box.replaceChildren(); }
+    }
+  }
+  augmentSelection.setEnabled(allowed, snapshot !== null);
+  observeJungleRoute(); // Master aus löscht Route/Generation sofort, an startet ohne Live-Tick
+  renderAllPanels(lastLive);
+  applyHoldVisibility();
+  renderAugmentBadges();
+});
 listen("move-mode", refreshOverlayOrigin);
 // Fenster-Geometrie/DPI ereignisgetrieben nachziehen (Tauri 2 Window-API):
 // ersetzt den Ursprungspoll pro Snapshot durch echte Move-/Scale-Events.
@@ -862,8 +927,270 @@ overlayWindow?.onScaleChanged?.(() => refreshOverlayOrigin());
 window.addEventListener("pagehide", () => { originSequence++; augmentSelection.dispose(); });
 refreshOverlayOrigin();
 
+// ---- Beobachtete Minimap-Layer: Inhibitoren (Live) und Heilrelikte (Capture) -
+// Neue Inhibitor-/Reliktzahlen bleiben im Fensterlayer; keine falsche
+// Native-Provenienz. Der Native-Frame unten enthält weiterhin nur die
+// Legacy-Objective-/manuellen Jungle-Marker.
+const inhibHost = document.getElementById("inhibitor-timers");
+const healHost = document.getElementById("aram-heal-timers");
+const RELIC_STATUSES = new Set(["off", "waiting", "needs_calibration", "tracking", "unavailable"]);
+const RELIC_STATES = new Set(["present", "absent", "unknown"]);
+const RELIC_KEYS = ["schemaVersion", "sessionKey", "revision", "status", "reason", "relics", "observedAtUnixMs"].sort().join();
+const RELIC_ROW_KEYS = ["id", "state", "pickupGameTime", "nextSpawnGameTime", "assumption"].sort().join();
+
+// Restlaufzeit (ms) einer Evidenz oder null. Frisch nur bei monotonem Alter
+// UND Unixalter jeweils 0..1200 ms; Zukunft/null/NaN ist ungültig. Es wird
+// nie lokal hochgezählt, ein späterer Timeout erneuert nichts.
+function evidenceRemainingMs(receivedAt, observedAtUnixMs) {
+  if (typeof observedAtUnixMs !== "number" || !Number.isFinite(observedAtUnixMs)) return null;
+  const monotonic = performance.now() - receivedAt, unix = Date.now() - observedAtUnixMs;
+  if (!(monotonic >= 0 && monotonic <= EVIDENCE_TTL_MS && unix >= 0 && unix <= EVIDENCE_TTL_MS)) return null;
+  return Math.min(EVIDENCE_TTL_MS - monotonic, EVIDENCE_TTL_MS - unix);
+}
+// Funktionsdeklarationen (gehoisted): renderTimers kann über frühe
+// Master-/Hold-Callbacks vor diesem Abschnitt laufen.
+function liveRemainingMs() { return lastLive ? evidenceRemainingMs(lastLiveAt, lastLive.observedAtUnixMs) : null; }
+function relicRemainingMs() { return relicSnapshot ? evidenceRemainingMs(relicAt, relicSnapshot.observedAtUnixMs) : null; }
+
+// Ein Scheduler für beide Ströme: frühesten Ablauf der noch frischen Evidenz
+// planen; danach nur den nächsten späteren, nie im 1-ms-Takt.
+function scheduleEvidenceExpiry() {
+  clearTimeout(evidenceTimer);
+  evidenceTimer = null;
+  if (relicDisposed) return;
+  const pending = [liveRemainingMs(), relicRemainingMs()].filter((ms) => ms !== null);
+  if (!pending.length) return;
+  evidenceTimer = setTimeout(() => {
+    evidenceTimer = null;
+    renderTimers(lastLive); // neue Inhibitor-Zeitachsenzeilen verschwinden mit
+    renderMinimapTimers();  // plant den nächsten späteren Ablauf selbst
+  }, Math.floor(Math.min(...pending)) + 1);
+}
+
+// mapNumber ist rohe fachliche Zulassung, der Geometriekey bleibt unverändert.
+// Kein Numbercoercion, kein String "12", kein mapId-Fallback.
+function liveMapAllowed(p, map) {
+  return typeof p?.mapNumber === "number" && p.mapNumber === map && p.mapId === p.mapNumber;
+}
+function healContextAllowed(p) {
+  return liveMapAllowed(p, 12) && ["ARAM", "KIWI"].includes(p.gameMode)
+    && [450, 720, 2400, 3270].includes(p.queueId) && p.mapTerrain === "Default";
+}
+function inhibContextAllowed(p) {
+  if (liveMapAllowed(p, 11)) {
+    return p.gameMode === "CLASSIC" && [400, 420, 430, 440, 490, 700].includes(p.queueId) && p.mapTerrain === "Default";
+  }
+  return healContextAllowed(p);
+}
+// Gemeinsame Live-Gates beider neuer Pfade (Zeitachse und Layer).
+function liveEvidenceAllowed(p) {
+  return !!p && p === lastLive && p.inGame === true && overlaysAllowed()
+    && typeof p.sessionKey === "string" && p.sessionKey !== ""
+    && Number.isSafeInteger(p.gameId) && p.gameId > 0
+    && typeof p.gameTime === "number" && Number.isFinite(p.gameTime) && p.gameTime >= 0
+    && p.hud?.gameForeground === true && !liveClockBackwards && liveRemainingMs() !== null;
+}
+// Einziger Aufruf des T2.4-Modells; Zeitachse und Layer teilen dasselbe Ergebnis.
+function inhibitorTimers(p) {
+  if (!liveEvidenceAllowed(p) || !inhibContextAllowed(p)) return [];
+  return window.InhibitorTimers.model(p, p.gameTime);
+}
+
+function validRelicSnapshot(s) {
+  if (!s || typeof s !== "object" || Array.isArray(s) || Object.keys(s).sort().join() !== RELIC_KEYS) return false;
+  const nullableNumber = (v) => v === null || (typeof v === "number" && Number.isFinite(v));
+  if (s.schemaVersion !== 1 || !Number.isSafeInteger(s.revision) || s.revision < 0 || !RELIC_STATUSES.has(s.status)) return false;
+  if (!(s.sessionKey === null || typeof s.sessionKey === "string") || !(s.reason === null || typeof s.reason === "string")) return false;
+  if (!nullableNumber(s.observedAtUnixMs) || !Array.isArray(s.relics) || s.relics.length !== 4) return false;
+  return s.relics.every((row, i) => row && typeof row === "object" && !Array.isArray(row)
+    && Object.keys(row).sort().join() === RELIC_ROW_KEYS && row.id === `heal:${i + 1}` && RELIC_STATES.has(row.state)
+    && nullableNumber(row.pickupGameTime) && nullableNumber(row.nextSpawnGameTime)
+    && (row.assumption === null || row.assumption === "wiki-beam-2.5s"));
+}
+// Eine Annahmefunktion für Event und Getter: nur eine größere Revision ersetzt
+// den Stand; Duplikat/ältere Antwort erneuert kein Eingangsalter.
+function acceptRelicSnapshot(s) {
+  if (relicDisposed || !validRelicSnapshot(s) || s.revision <= relicHighwater) return false;
+  relicHighwater = s.revision;
+  relicSnapshot = s;
+  relicAt = performance.now();
+  renderMinimapTimers();
+  return true;
+}
+// Listener zuerst, dann Getter. Auch Signal aus relicTracker_v1 (backend-owned).
+function refreshRelicSnapshot() {
+  if (relicDisposed || !relicUnlisten) return;
+  const hydration = ++relicHydration;
+  Promise.resolve().then(() => invoke("get_relic_timers_snapshot")).then((snapshot) => {
+    if (!relicDisposed && hydration === relicHydration) acceptRelicSnapshot(snapshot);
+  }).catch(() => {}); // Fehler: Unknown bleibt Unknown, kein Opt-in geraten.
+}
+(async () => {
+  try {
+    const unlisten = await listen("relic-timers", (e) => acceptRelicSnapshot(e.payload));
+    if (relicDisposed) { unlisten?.(); return; }
+    relicUnlisten = typeof unlisten === "function" ? unlisten : () => {};
+  } catch { return; }
+  refreshRelicSnapshot();
+})();
+
+function timersHoldVisible() {
+  return LolData.panelHoldVisible(LolData.holdConfigFor(LolData.readJSON("overlayHold_v1", {}), "timers"), downKeys);
+}
+
+function inhibitorsHoldVisible() {
+  return LolData.panelHoldVisible(LolData.holdConfigFor(LolData.readJSON("overlayHold_v1", {}), "inhibitors"), downKeys);
+}
+
+// DPI genau einmal; Host enthält nur Desktoptranslation. Geometrie/Features
+// liefern clientlokale CSS-Pixel, deshalb kein zweites Teilen und kein +12.
+function placeMinimapHost(host, p) {
+  const client = p.hud?.gameClientRectPx, o = overlayOrigin;
+  if (!client || ![client.x, client.y, client.width, client.height].every(Number.isFinite)) return false;
+  host.style.left = `${(client.x - o.x) / o.scale}px`;
+  host.style.top = `${(client.y - o.y) / o.scale}px`;
+  host.style.width = `${client.width / o.scale}px`;
+  host.style.height = `${client.height / o.scale}px`;
+  return true;
+}
+
+// Privater Erweiterungspunkt (W3 ergänzt hier weitere Layer).
+function renderObservedMinimapLayers() {
+  if (!overlayReady) return;
+  const p = lastLive, o = overlayOrigin;
+  const base = !moving && !document.hidden && !!o && Number.isFinite(o.x) && Number.isFinite(o.y)
+    && Number.isFinite(o.scale) && o.scale > 0 && liveEvidenceAllowed(p);
+  const geometry = () => window.MinimapGeometry.resolveGeometry(p, LolData.readJSON("minimapCalibration_v1", {}), { dpi: o.scale });
+  // Inhibitor folgt inhibitors_v1 und dem Hold `inhibitors` (T5.1), nicht timers_v1.
+  let inhibGeometry = null;
+  if (base && inhibitorsHoldVisible() && LolData.getInhibitorsEnabled() && inhibContextAllowed(p) && placeMinimapHost(inhibHost, p)) inhibGeometry = geometry();
+  if (inhibGeometry) window.InhibitorTimers.render(inhibHost, inhibitorTimers(p), inhibGeometry);
+  else window.InhibitorTimers.render(inhibHost, [], null);
+  // Heilrelikt folgt nur dem bestätigten Backendstatus (Opt-in), nicht
+  // timers_v1, nutzt aber denselben timers-Hold.
+  let healGeometry = null;
+  if (base && timersHoldVisible() && healContextAllowed(p) && relicRemainingMs() !== null && placeMinimapHost(healHost, p)) healGeometry = geometry();
+  if (healGeometry) window.AramHealTimers.render(healHost, window.AramHealTimers.model(relicSnapshot, p), healGeometry);
+  else window.AramHealTimers.render(healHost, [], null);
+  renderJungleRoute();
+  scheduleEvidenceExpiry();
+}
+
+// Eigene Route: Panel + Minimaplayer. Sichtbar nur mit bestätigtem Master und
+// Opt-in, sichtbarem Fenster, frischem W2-Livekontext auf numerisch konsistenter
+// Map11, Spiel im Vordergrund, ohne Move-Modus und mit erfülltem Route-Hold.
+// Die 1200-ms-Frische leert über scheduleEvidenceExpiry mit; der Controller
+// prüft zusätzlich Quellen- und Ankunftsalter. Kein eigener Timer/rAF, keine
+// Sollzeitfortschreibung und keine Routenmarker im Native-Frame (onFrame unten).
+function renderJungleRoute() {
+  if (!overlayReady) return;
+  const p = lastLive, o = overlayOrigin;
+  const visible = overlaysAllowed() && LolData.getJungleRouteEnabled() && !document.hidden && !moving
+    && liveEvidenceAllowed(p) && liveMapAllowed(p, 11)
+    && LolData.panelHoldVisible(LolData.holdConfigFor(LolData.readJSON("overlayHold_v1", {}), "jungle-route"), downKeys);
+  const originValid = !!o && Number.isFinite(o.x) && Number.isFinite(o.y) && Number.isFinite(o.scale) && o.scale > 0;
+  // Gate vor Geometrie: nur echte Zahl 11 mit mapId === mapNumber; der T1.2-
+  // Profilkey bleibt mapId. Geometrie bleibt clientlokal, Umrechnung in T3.2.
+  let geometry = null;
+  if (visible && originValid && typeof p.mapNumber === "number" && p.mapNumber === 11 && p.mapId === p.mapNumber) {
+    geometry = window.MinimapGeometry.resolveGeometry(p, LolData.readJSON("minimapCalibration_v1", {}), { dpi: o.scale });
+  }
+  const wasHidden = jungleRouteHost.hidden;
+  window.JungleRoute.render(jungleRouteHost, jungleRouteLayer, jungleRoute.get(), {
+    live: p, geometry, origin: originValid ? o : null, visible, moving, t: (key) => I18N.t(key),
+  });
+  if (wasHidden && !jungleRouteHost.hidden) applyPanelPositions(); // gemessene Höhe neu klemmen
+}
+
+minimapView = window.MinimapTimers.createView({
+  controller: minimapController,
+  layer: document.getElementById("minimap-timers"), tool: document.getElementById("minimap-tool"),
+  getLive: () => lastLive, getOrigin: () => overlayOrigin,
+  isMoving: () => moving,
+  isEnabled: () => overlaysAllowed() && LolData.getTimersEnabled(),
+  // Bewusste Kalibrierung im Move-Modus auch ohne Timer-/Capture-Opt-in.
+  isCalibrationEnabled: () => overlaysAllowed(),
+  holdVisible: timersHoldVisible,
+  finish: () => invoke("set_overlay_move_mode", { enable: false }).catch(error => log(String(error))),
+  onFrame: frame => {
+    // Nur die vom Backend ausgegebene Evidenz weiterreichen. Die Ausgabe-
+    // verbindung darf keinen Zeitstempel oder Spielkontext selbst erneuern.
+    const evidenceBinding = lastLive?.evidenceBinding;
+    if (!evidenceBinding) { lastNativeMinimapFrame = null; return; }
+    const payload = { evidenceBinding, markers: frame.markers.map(({ xPx, yPx, text, remainingSeconds, source, kind }) =>
+      ({ xPx, yPx, text, remainingSeconds, source, kind })) };
+    const signature = JSON.stringify(payload);
+    if (signature === lastNativeMinimapFrame) return;
+    lastNativeMinimapFrame = signature;
+    invoke("publish_native_overlay_minimap", { frame: payload }).catch(() => { lastNativeMinimapFrame = null; });
+  },
+});
+renderMinimapTimers();
+window.addEventListener("pagehide", () => {
+  // Eigene Ressourcen räumen; verspätete Listener/Getter bleiben stumm.
+  relicDisposed = true;
+  relicHydration++;
+  relicUnlisten?.();
+  relicUnlisten = null;
+  clearTimeout(evidenceTimer);
+  evidenceTimer = null;
+  minimapController.observe(null);
+  // Generation zuerst entwerten: späte get_jungle_route-Antworten bleiben stumm.
+  jungleRouteUnsubscribe();
+  jungleRoute.dispose();
+});
+
+// ---- Gegnerischer Jungler ---------------------------------------------------
+// Sichtbarkeit: Master-Schalter, Tracker-Opt-in, Hold-Gating des Panels und
+// Move-Modus (Edit blendet die Heatmap aus). Gesprochen wird NUR hier (einziger
+// Konsument) und nur bei reason "appeared"; das Hauptfenster spricht nie.
+if (window.JungleTracker && window.jungleTracker) {
+  const tracker = window.JungleTracker, controller = window.jungleTracker;
+  const speech = tracker.createSpeech({
+    synth: window.speechSynthesis,
+    Utterance: window.SpeechSynthesisUtterance,
+    getLang: () => I18N.getLang(),
+  });
+  junglePanel = tracker.createPanelView({
+    node: document.getElementById("jungler"),
+    controller, speech,
+    // Hold-versteckt zählt wie nicht erlaubt: kein Sekundentakt im Verborgenen.
+    isAllowed: () => overlaysAllowed() && !document.getElementById("jungler").hasAttribute("data-holdhidden"),
+    isMoving: () => moving,
+    iconUrl: (id) => LolData.champIconUrl?.(id) ?? null,
+  });
+  jungleHeat = tracker.createHeatmapView({
+    layer: document.getElementById("jungler-heatmap"),
+    canvas: document.getElementById("jungler-heatmap-canvas"),
+    respawn: document.getElementById("jungler-heatmap-respawn"),
+    chip: document.getElementById("jungler-heatmap-chip"),
+    tag: document.getElementById("jungler-heatmap-tag"),
+    controller,
+    getOrigin: () => overlayOrigin,
+    isMoving: () => moving,
+    isAllowed: overlaysAllowed,
+  });
+  // The controller can hydrate before overlay.js finishes loading.
+  speech.consider(controller.get(), { source: "snapshot" });
+  controller.onSnapshot((snapshot, source) => {
+    speech.consider(snapshot, { source, allowed: overlaysAllowed() });
+  });
+  controller.onChange(renderJungle);
+  speech.onState(renderJungle);
+  window.addEventListener("pagehide", () => { junglePanel.dispose(); jungleHeat.dispose(); });
+  renderJungle();
+}
+
 // Startzustand herstellen: Panels an ihre (gespeicherte oder Default-)Position
 // setzen und das Hold-Gating anwenden (Default: alle Panels Tab-gated, also bis
 // Tab gedrückt wird ausgeblendet).
 applyPanelPositions();
 applyHoldVisibility();
+// Ab hier sind alle Hosts/Zustände initialisiert; ein früher gefeuerter
+// Katalog-Callback wird nachgeholt.
+overlayReady = true;
+// Routenänderungen (Antwort, Reset, Timeout) zeichnen über den zentralen
+// Minimappfad; erst jetzt abonniert, weil alle Hosts/Zustände existieren.
+const jungleRouteUnsubscribe = jungleRoute.onChange(renderObservedMinimapLayers);
+if (LolData.items) onCatalogReady();
+renderMinimapTimers();

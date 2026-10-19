@@ -7,9 +7,9 @@
   "use strict";
 
   const ENTRYPOINTS = {
-    main: ["shared.js", "i18n.js", "theme.js", "dom.js", "augment-selection.js", "loading-view.js", "probuilds.js", "window-chrome.js", "tab-router.js", "live-matchup.js", "profile-view.js", "main.js", "trends.js", "onboarding.js", "pet.js"],
-    overlay: ["shared.js", "theme.js", "i18n.js", "augment-selection.js", "overlay.js"],
-    loadscreen: ["shared.js", "i18n.js", "dom.js", "loadscreen.js"],
+    main: ["shared.js", "i18n.js", "theme.js", "dom.js", "overlay-control.js", "overlay-cards.js", "augment-selection.js", "loading-view.js", "probuilds.js", "window-chrome.js", "tab-router.js", "live-matchup.js", "profile-view.js", "minimap-geometry.js", "minimap-timers.js", "jungle-tracker.js", "main.js", "trends.js", "onboarding.js", "pet.js"],
+    overlay: ["shared.js", "theme.js", "i18n.js", "dom.js", "overlay-control.js", "augment-selection.js", "minimap-geometry.js", "minimap-timers.js", "item-diff.js", "ward-counter.js", "inhibitor-timers.js", "aram-heal-timers.js", "jungle-route.js", "jungle-tracker.js", "overlay.js"],
+    loadscreen: ["shared.js", "i18n.js", "dom.js", "overlay-control.js", "loadscreen.js"],
   };
 
   const STORAGE_INIT_TIMEOUT_MS = 5000;
@@ -283,8 +283,17 @@
       document.body.appendChild(message);
     }
     
-    for (const source of ENTRYPOINTS[entrypoint] || []) await loadScript(source);
-    
+    for (const source of ENTRYPOINTS[entrypoint] || []) {
+      await loadScript(source);
+      // Die Loading-Kalibrierung (loading-view.js) bindet einmalig auf bereits
+      // existierende IDs und kehrt sonst still zurück. Darum entstehen alle
+      // Main-Karten samt Details synchron direkt nach overlay-cards.js, vor dem
+      // nächsten Skript – nicht erst bei DOMContentLoaded oder im Main-Bind.
+      if (entrypoint === "main" && source === "overlay-cards.js") {
+        window.OverlayCards.mount(document.getElementById("overlay-cards-host"));
+      }
+    }
+
     if (loader) {
       loader.classList.add("fade-out");
       setTimeout(() => loader.remove(), 600);

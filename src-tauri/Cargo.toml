@@ -14,15 +14,18 @@ tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
-tokio = { version = "1", features = ["time", "fs"] }
+tokio = { version = "1", features = ["time", "fs", "net", "io-util"] }
 tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
 native-tls = "0.2"
 reqwest = { version = "0.12", features = ["json", "gzip"] }
 base64 = "0.22"
+png = "0.18.1"
+sha2 = "0.10"
 futures-util = "0.3"
 anyhow = "1"
 thiserror = "2.0"
 tracing = "0.1"
+tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 # Beide bereits transitiv über Tauri/wry aufgelöst (siehe Cargo.lock) — hier nur
 # als direkte Abhängigkeit deklariert, um Fenstermanager-APIs zu nutzen
@@ -50,7 +53,10 @@ windows = { version = "0.61", features = [
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_System_Registry",
+    "Win32_System_Pipes",
     "Win32_System_Threading",
     "Win32_System_WinRT",
     "Win32_System_WinRT_Direct3D11",
@@ -58,6 +64,7 @@ windows = { version = "0.61", features = [
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

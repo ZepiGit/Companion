@@ -66,7 +66,7 @@ listen("overlay-hint", (e) => {
   if (e.payload?.kind === "exclusive_fullscreen") {
     overlayHintShown = true;
     applyOverlayHintBadge();
-    renderOverlayPreflight(); // Vollbild-Zeile der Preflight-Checkliste aktualisieren
+    window.OverlayCards.refresh(); // Vollbild-Zeile der Preflight-Checkliste aktualisieren
     log(I18N.t("overlay.hintTooltip"));
     
     // Neues Feature: Prominentes Modal anzeigen
@@ -83,7 +83,7 @@ listen("overlay-hint", (e) => {
 $("overlay-hint-badge").addEventListener("click", () => {
   overlayHintShown = false;
   applyOverlayHintBadge();
-  renderOverlayPreflight();
+  window.OverlayCards.refresh();
   
   // Wenn der Badge geklickt wird, zeigen wir das Modal nochmals an zur Klärung
   const modal = $("fullscreen-warning-modal");
@@ -1303,6 +1303,9 @@ function matchesSection(matches) {
   // .match-list = OpenDesign-Klassenname (Cluster H) neben der bestehenden
   // .profile-matches-Schicht — beide adressieren dieselbe Liste.
   const list = el("div", "profile-matches match-list");
+  list.tabIndex = 0;
+  list.setAttribute("role", "region");
+  list.setAttribute("aria-label", I18N.t("profile.matches"));
   for (const m of matches) list.appendChild(matchRow(m));
   sec.appendChild(list);
   wrap.appendChild(sec);
@@ -1614,7 +1617,7 @@ function updateMatchContext(payload) {
   const championId = Number(payload.championId) || LolData.champId(payload.champion) || null;
   const context = LolData.normalizeContext({ ...payload, championId });
   const previous = activeMatchContext;
-  activeMatchContext = { ...context, sessionKey: payload.sessionKey ?? null, gameId: payload.gameId ?? null, generation: payload.contextGeneration ?? null,
+  activeMatchContext = { ...context, gamePatch: payload.gamePatch ?? null, sessionKey: payload.sessionKey ?? null, gameId: payload.gameId ?? null, generation: payload.contextGeneration ?? null,
     region: recRegion(), tier: recTier(), assetVersion: LolData.itemVersion || LolData.version };
   if (previous && (previous.championId !== context.championId || previous.mode !== context.mode
     || previous.sessionKey !== activeMatchContext.sessionKey || previous.generation !== activeMatchContext.generation
@@ -3083,15 +3086,28 @@ function renderRecommendations(rec, champ) {
       const heading = el("div", "rec-item-tier-heading");
       heading.append(
         el("span", `tier-badge t-${tier}`, tier === "?" ? "–" : tier),
-        el("span", "rec-item-tier-label",
+        el("span", "rec-item-tier-label sr-only",
           replaceTokens(I18N.t("rec.itemTierGroup"), { tier: tier === "?" ? "–" : tier })),
         el("span", "rec-item-tier-count", String(rows.length))
       );
-      group.appendChild(heading);
+      const items = el("div", "rec-item-tier-items");
+      group.append(heading, items);
       for (const item of rows) {
         const row = el("div", "item-line");
-        row.append(itemIconRow([item.id], false));
-        group.appendChild(row);
+        const data = LolData.items?.[item.id];
+        const tierLabel = replaceTokens(I18N.t("rec.itemTierGroup"), { tier: tier === "?" ? "–" : tier });
+        row.title = `${data?.name || `Item ${item.id}`} · ${tierLabel}${data?.gold ? ` · ${data.gold} ${I18N.t("profile.gold")}` : ""}`;
+        const icon = itemIconRow([item.id], false);
+        const acquisition = icon.querySelector(".item-acquisition");
+        if (acquisition) {
+          row.title += ` · ${acquisition.textContent}`;
+          acquisition.classList.add("sr-only");
+        }
+        row.tabIndex = 0;
+        row.setAttribute("role", "group");
+        row.setAttribute("aria-label", row.title);
+        row.append(icon);
+        items.appendChild(row);
       }
       scroll.appendChild(group);
     }
@@ -3386,22 +3402,28 @@ function renderLiveBuildVariants(rec) {
   sec.hidden = false;
 }
 
-function renderLiveAugmentList(augments) {
+function renderLiveAugmentList(data, context) {
   const sec = $("live-augments");
   const list = $("live-augments-list");
   if (!sec || !list) return;
   list.innerHTML = "";
-  const rows = (augments || []).filter((a) => a && a.name).slice(0, 9);
+  const rows = (data.augments || []).filter((a) => a && a.name).slice(0, 9);
   if (!rows.length) {
     sec.hidden = true;
     return;
   }
+  const provenance = el("p", "settings-hint", "Blitz · ");
+  const scopeKey = data.sourcePopulation === "champion-mode" ? "overlay.augments.championTierShort" : "overlay.augments.modeTierShort";
+  const scopeLabel = el("span", null, I18N.t(scopeKey));
+  scopeLabel.dataset.i18n = scopeKey;
+  provenance.appendChild(scopeLabel);
+  list.appendChild(provenance);
   for (const a of rows) {
     const row = el("div", "live-augment");
     if (a.icon) row.appendChild(imgEl(a.icon, "", a.name));
     const txt = el("span");
     txt.appendChild(document.createTextNode(a.name));
-    if (a.tier) txt.appendChild(el("span", "live-augment-tier", String(a.tier)));
+    txt.appendChild(el("span", "live-augment-tier", window.AugmentSelection.tierLabel(a, data, context)));
     row.appendChild(txt);
     list.appendChild(row);
   }
@@ -3412,8 +3434,8 @@ let liveAugmentKey = "", liveAugmentRetryAt = 0;
 function renderLiveAugments(champ) {
   const sec = $("live-augments");
   const context = activeMatchContext;
-  const key = dataContextKey(context);
-  if (!context || !["ARENA", "MAYHEM"].includes(context.mode)) {
+  const key = JSON.stringify([dataContextKey(context), context?.gamePatch]);
+  if (!context || !["ARENA", "MAYHEM"].includes(context.mode) || !Number.isSafeInteger(context.championId) || context.championId <= 0) {
     liveAugmentSeq++; liveAugmentKey = ""; sec.hidden = true; return;
   }
   if (key === liveAugmentKey && Date.now() < liveAugmentRetryAt) return;
@@ -3422,22 +3444,22 @@ function renderLiveAugments(champ) {
   sec.hidden = true;
   const mode = context.mode.toLowerCase();
   const variant = context.modeVariant;
-  if (!variant) {
-    $("live-augments-list").replaceChildren(stateCard("nodata", "rec.sources", "rec.variantUnknown"));
-    sec.hidden = false;
-    return;
-  }
   invoke("fetch_champion_augment_tiers", { championId: context.championId, mode, modeVariant: variant })
     .then(data => {
-      if (seq !== liveAugmentSeq || key !== dataContextKey(activeMatchContext) || data?.championId !== context.championId || data.mode !== mode || data.modeVariant !== variant) return;
-      liveAugmentRetryAt = Date.now() + Math.min(3600, Number(data.ttlSeconds) || 300) * 1000;
-      renderLiveAugmentList(data.augments || []);
+      if (seq !== liveAugmentSeq || key !== JSON.stringify([dataContextKey(activeMatchContext), activeMatchContext?.gamePatch])) return;
+      if (!window.AugmentSelection.sourceMatches(data, context) || data.sourcePopulation !== "champion-mode" || !Array.isArray(data.augments)) {
+        $("live-augments-list").replaceChildren(stateCard("unavailable", "rec.sources", "rec.sectionUnavailable"));
+        sec.hidden = false;
+        return;
+      }
+      liveAugmentRetryAt = Math.min(data.retrievedAtUnixSeconds + data.ttlSeconds, data.sourceGeneratedAtUnixSeconds + data.sourceMaxAgeSeconds) * 1000;
+      renderLiveAugmentList(data, context);
       if (!data.augments?.length) {
         $("live-augments-list").replaceChildren(stateCard("nodata", "rec.sources", "rec.sectionUnavailable"));
         sec.hidden = false;
       }
     }).catch(() => {
-      if (seq !== liveAugmentSeq) return;
+      if (seq !== liveAugmentSeq || key !== JSON.stringify([dataContextKey(activeMatchContext), activeMatchContext?.gamePatch])) return;
       $("live-augments-list").replaceChildren(stateCard("error", "state.error", "rec.sectionUnavailable"));
       sec.hidden = false;
     });
@@ -4947,6 +4969,7 @@ function renderPickedAugments(picks) {
 }
 
 const liveSelection = window.AugmentSelection.create();
+window.addEventListener("pagehide", () => liveSelection.dispose(), { once: true });
 liveSelection.onChange(() => { if (typeof lastLive !== "undefined") renderLiveMayhem(lastLive); });
 liveSelection.connect(callback => listen("augment-selection", callback), () => invoke("get_augment_selection_snapshot"));
 
@@ -4970,14 +4993,16 @@ function renderLiveMayhem(p) {
   list.replaceChildren(el("p", "settings-hint", I18N.t(snapshot.phase === "pending_visible" ? "live.augments.offer" : "live.augments.hidden")));
   for (const choice of snapshot.choices) {
     const row = el("div", "maug-row");
-    row.append(el("span", "tier-badge", liveSelection.rating(choice)), el("span", "maug-name", choice.localizedName));
+    const label = liveSelection.rating(choice);
+    row.append(el("span", "tier-badge", label), el("span", "maug-name", choice.localizedName));
+    if (label !== "–") row.appendChild(el("span", "settings-hint", `Blitz · ${I18N.t(choice.rating.scope === "mode" ? "overlay.augments.modeTierShort" : "overlay.augments.championTierShort")}`));
     list.appendChild(row);
   }
   const details = el("details", "data-provenance");
   details.append(el("summary", "", I18N.t("rec.sources")), el("p", "settings-hint", I18N.t("overlay.augments.baseTier")));
-  const rating = snapshot.choices.find(choice => choice.rating)?.rating;
+  const rating = snapshot.choices.find(choice => liveSelection.rating(choice) !== "–")?.rating;
   if (rating) details.appendChild(el("p", "", [rating.provider,
-    I18N.t(rating.scope === "mode" ? "overlay.augments.modeTierShort" : "overlay.augments.baseTierShort"),
+    I18N.t(rating.scope === "mode" ? "overlay.augments.modeTierShort" : "overlay.augments.championTierShort"),
     rating.sourceVariant, rating.sourcePatch || I18N.t("rec.patchUnknown"), rating.region]
     .filter(Boolean).join(" · ")));
   list.appendChild(details);
@@ -6155,8 +6180,7 @@ function renderOverlayInlinePreview(targetOverride = null) {
   const fav = LolData.getFavoriteBuild(recChampId);
   let holdKey = "Tab";
   try {
-    const hold = readOverlayHold();
-    if (hold && typeof hold.key === "string" && hold.key) holdKey = hold.key;
+    holdKey = LolData.holdConfigFor(LolData.readJSON("overlayHold_v1", {}), "panel").key || holdKey;
   } catch { /* Default Tab */ }
   host.appendChild(el("p", "settings-hint ov-prev-note", `★ ${fav?.build?.name || item.name} · ${alpha}% · hold ${holdKey}`));
   host.style.backgroundColor = LolData.overlayBgColor(alpha);
@@ -6231,6 +6255,10 @@ listen("live", (e) => {
     // Laufendes ARAM/Arena-Spiel erkannt → automatisch Mode-Empfehlung laden
     // (statt Lane). Läuft genau einmal, sobald recPos noch nicht passt.
     updateMatchContext(p);
+    // Der vorhandene Live-Tick erneuert nur nach Ablauf der belegten Quelle.
+    // Dadurch bleibt der Championpfad auch ohne erfolgreiche Build-Empfehlung
+    // nutzbar; es entsteht weder ein Timer noch ein zusätzlicher Poller.
+    renderLiveAugments();
     if (Number(p.gameId) > 0) lastObservedGameId = Number(p.gameId);
     if (activeMatchContext.championId) LolData.setCurrentChamp({ id: activeMatchContext.championId, name: p.champion });
     $("live-champ").textContent = p.champion;
@@ -6296,19 +6324,65 @@ listen("global-key", (e) => {
   setManualTarget(target, "hotkey");
 });
 
-// ---- Overlay-Position --------------------------------------------------
-
-let previewOn = false;
-let moveOn = false;
-
-// Drag-Modus: Overlay greifbar machen und frei ziehen; das Backend
-// speichert die Fensterposition beim Beenden des Modus
-$("ov-move").addEventListener("click", async () => {
-  moveOn = !moveOn;
-  await invoke("set_overlay_move_mode", { enable: moveOn });
-  $("ov-move").textContent = moveOn ? "Position speichern" : "Overlay verschieben";
-  log(moveOn ? 'Overlay ziehen, dann "Position speichern" klicken.' : "Overlay-Position gespeichert.");
+// ---- Overlay-Karten (overlay-cards.js) -----------------------------------
+// Die Karten wurden synchron direkt nach overlay-cards.js gemountet (storage.js
+// bzw. Standalone-Chain). Master, Preflight, Move/Preview, Deckkraft, Hotkeys und
+// alle Modul-/Loadscreen-/Jungler-Schalter gehören dem Modul; Main liefert nur
+// den fachlichen Kontext.
+const overlayCardsBinding = window.OverlayCards.bind({
+  invoke, listen,
+  getInGame: () => wasInGame,
+  getFullscreenHint: () => overlayHintShown,
+  renderInlinePreview: () => renderOverlayInlinePreview(),
+  cycleSettingsPreview: direction => cycleSettingsPreview(direction),
+  log,
+  onControlStateChanged: () => {
+    window.jungleUi?.refresh();
+    renderLiveMayhem(lastLive);
+  },
 });
+
+// ---- Gegnerischer Jungler (jungle-tracker.js) ---------------------------------
+// Einstellungen + Live-Statuskarte. Der Zustand gehört dem Backend: dieser Code
+// zeigt nur Antworten von get_/set_jungle_tracker_config und rät nichts.
+// Gesprochen wird ausschließlich im Overlay-Fenster.
+// Sichtbarkeit: Statuskarte nur bei aktivem Live-Tab, Einstellungen nur bei aktivem
+// Einstellungstab (jeweils zusätzlich `!document.hidden`); tab-router.js holt den
+// Render beim Tabwechsel und beim Sichtbarwerden des Fensters über
+// `window.jungleUi.refresh()` nach.
+window.jungleUi = (() => {
+  const tracker = window.JungleTracker, controller = window.jungleTracker;
+  if (!tracker || !controller) return null;
+  const settings = tracker.bindSettings(document, {
+    controller,
+    isVisible: () => !document.hidden && $("tab-settings").classList.contains("active"),
+    getInGame: () => wasInGame,
+    getCalibrationContext: () => ({
+      layoutKey: window.MinimapGeometry?.layoutKey(lastLive),
+      clientRect: lastLive?.hud?.gameClientRectPx,
+      liveSessionKey: lastLive?.sessionKey ?? null,
+      gameId: lastLive?.gameId ?? null,
+    }),
+    openMinimap: () => overlayCardsBinding.changeAction("move"),
+    canOpenMinimap: () => overlayCardsBinding.canChangeAction("move"),
+    detect: () => invoke("detect_jungle_tracker_calibration"),
+    storage: {
+      read: () => LolData.readJSON(tracker.CALIBRATION_STORAGE_KEY, {}),
+      write: (value) => AppStorage.setItem(tracker.CALIBRATION_STORAGE_KEY, JSON.stringify(value)),
+      flush: () => AppStorage.flush(),
+    },
+    speechAvailable: () => typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance === "function",
+  });
+  const card = tracker.bindStatusCard(document, { controller, isVisible: liveTabVisible, iconUrl: (id) => LolData.champIconUrl?.(id) ?? null });
+  const refresh = () => { settings?.render(); card?.render(); };
+  // Die Einstellungen melden sich selbst per controller.onChange(render) an; nur die
+  // Statuskarte braucht hier einen eigenen Abonnenten.
+  controller.onChange(() => card?.render());
+  listen("live", refresh);
+  window.addEventListener("pagehide", () => { settings?.dispose(); card?.dispose(); }, { once: true });
+  refresh();
+  return { refresh };
+})();
 
 $("next-skip").addEventListener("click", () => {
   const liveName = wasInGame ? $("live-champ").textContent : null;
@@ -6336,106 +6410,9 @@ $("next-skip").addEventListener("click", () => {
   updateGoldTarget(lastGold);
 });
 
-// Overlay-Deckkraft: SQLite-State wird mit dem Overlay-Fenster geteilt,
-// das AppStorage-Event aktualisiert es live
+// Mayhem Tier Overlay: Schalter und Aufnahmefreigabe gehören der Overlay-Karte
+// (overlay-cards.js). Hier bleibt nur die Fachintegration: Tier-/Pick-Daten.
 {
-  const slider = $("ov-alpha");
-  slider.value = AppStorage.getItem("overlayOpacity_v1") || "55";
-  $("ov-alpha-val").textContent = slider.value;
-  slider.addEventListener("input", () => {
-    $("ov-alpha-val").textContent = slider.value;
-    AppStorage.setItem("overlayOpacity_v1", slider.value);
-    renderOverlayInlinePreview();
-  });
-}
-
-// Ladebildschirm-Overlay an/aus (persistiert im Backend)
-{
-  const cb = $("ls-toggle");
-  invoke("get_loadscreen_enabled")
-    .then((on) => (cb.checked = on))
-    .catch(() => (cb.checked = true));
-  cb.addEventListener("change", async () => {
-    const desired = cb.checked;
-    cb.disabled = true;
-    try {
-      await invoke("set_loadscreen_enabled", { enable: desired });
-      log(
-        desired
-          ? "Ladebildschirm-Stats aktiviert."
-          : "Ladebildschirm-Stats deaktiviert."
-      );
-    } catch (error) {
-      cb.checked = !desired;
-      cb.title = "Einstellung konnte nicht gespeichert werden.";
-      log(`Ladebildschirm-Einstellung konnte nicht gespeichert werden: ${error}`);
-    } finally {
-      cb.disabled = false;
-    }
-  });
-}
-
-// Beide Live-Schalter bilden eine Transaktion: solange gespeichert wird,
-// keine konkurrierende Änderung zulassen; bei Fehler beide Ansichten erhalten.
-{
-  const live = $("ls-live-toggle"), only = $("ls-live-only-toggle");
-  let enabled = false, exclusive = false, busy = true;
-  const paint = () => {
-    live.checked = enabled; live.disabled = busy;
-    only.checked = enabled && exclusive; only.disabled = busy || !enabled;
-  };
-  paint();
-  Promise.all([invoke("get_loadscreen_live_enabled"), invoke("get_loadscreen_live_only_enabled")])
-    .then(([on, justLive]) => { enabled = !!on; exclusive = enabled && !!justLive; })
-    .catch((error) => log(`Ladebildschirm-Einstellungen: ${error}`))
-    .finally(() => { busy = false; paint(); });
-  const change = async (parent) => {
-    if (busy) { paint(); return; }
-    const desired = parent ? live.checked : only.checked;
-    busy = true; paint();
-    try {
-      await invoke(parent ? "set_loadscreen_live_enabled" : "set_loadscreen_live_only_enabled", { enable: desired });
-      if (parent) { enabled = desired; if (!enabled) exclusive = false; }
-      else exclusive = desired;
-      live.removeAttribute("title"); only.removeAttribute("title");
-      if (parent) window.dispatchEvent(new CustomEvent("loading-view:enabled-changed", { detail: { enabled } }));
-    } catch (error) {
-      (parent ? live : only).title = I18N.t("settings.backup.failed");
-      log(`Ladebildschirm-Einstellung konnte nicht gespeichert werden: ${error}`);
-    } finally { busy = false; paint(); }
-  };
-  live.addEventListener("change", () => change(true));
-  only.addEventListener("change", () => change(false));
-}
-
-// Loading-Screen Feld-Schalter (Rang/Champ-WR/Form/KDA/Rolle, Default an).
-// Geteilt mit dem Loadscreen-Fenster via SQLite (AppStorage-Event).
-document.querySelectorAll(".ls-field").forEach((cb) => {
-  const key = `lsField_${cb.dataset.field}`;
-  cb.checked = AppStorage.getItem(key) !== "0";
-  cb.addEventListener("change", () => {
-    AppStorage.setItem(key, cb.checked ? "1" : "0");
-    log(`Ladebildschirm-Feld ${cb.dataset.field}: ${cb.checked ? "an" : "aus"}`);
-  });
-});
-
-// Mayhem Tier Overlay: Schalter (Default aus) + Augment-Tiers vorladen.
-// Schalter teilt sich SQLite-State mit dem Overlay (AppStorage-Event spiegelt).
-{
-  const cb = $("mayhem-toggle");
-  cb.checked = LolData.getMayhemEnabled();
-  // Der Schalter gibt auch die Kartenbeobachtung frei: ohne ihn nimmt das
-  // Backend in Arena/Mayhem nichts auf (augment_overlay.rs).
-  const syncAugmentCapture = () =>
-    invoke("set_augment_overlay_enabled", { enabled: LolData.getMayhemEnabled() })
-      .catch((err) => log(`${I18N.t("mayhem.status.error")}: ${err}`));
-  syncAugmentCapture();
-  cb.addEventListener("change", () => {
-    LolData.setMayhemEnabled(cb.checked);
-    syncAugmentCapture();
-    log(cb.checked ? "Mayhem Tier Overlay aktiviert." : "Mayhem Tier Overlay deaktiviert.");
-    renderLiveMayhem(lastLive);
-  });
   // Listener zuerst sicher registrieren, dann den Snapshot lesen. So kann das
   // schnelle Cache-Event beim Start nicht zwischen beiden Schritten verloren gehen.
   (async () => {
@@ -6453,306 +6430,7 @@ document.querySelectorAll(".ls-field").forEach((cb) => {
   })();
 }
 
-// Objektiv- & Death-Timer-Overlay an/aus (Default an)
-{
-  const cb = $("timers-toggle");
-  cb.checked = LolData.getTimersEnabled();
-  cb.addEventListener("change", () => {
-    LolData.setTimersEnabled(cb.checked);
-    log(cb.checked ? "Timer-Overlay an." : "Timer-Overlay aus.");
-  });
-}
-
-// Skill-Order-Overlay an/aus (Default an)
-{
-  const cb = $("skills-toggle");
-  cb.checked = LolData.getSkillsEnabled();
-  cb.addEventListener("change", () => {
-    LolData.setSkillsEnabled(cb.checked);
-    log(cb.checked ? "Skill-Order-Overlay an." : "Skill-Order-Overlay aus.");
-  });
-}
-
-// Item-Wert-Differenz-Overlay an/aus (Default an)
-{
-  const cb = $("itemdiff-toggle");
-  cb.checked = LolData.getItemDiffEnabled();
-  cb.addEventListener("change", () => {
-    LolData.setItemDiffEnabled(cb.checked);
-    log(cb.checked ? "Item-Differenz-Overlay an." : "Item-Differenz-Overlay aus.");
-  });
-}
-
-// Item-Progress-Overlay an/aus (Default an) — früher hatte #panel keinen Schalter.
-{
-  const cb = $("item-progress-toggle");
-  cb.checked = LolData.getItemProgressEnabled();
-  cb.addEventListener("change", () => {
-    LolData.setItemProgressEnabled(cb.checked);
-    log(cb.checked ? "Item-Fortschritt-Overlay an." : "Item-Fortschritt-Overlay aus.");
-  });
-}
-
-// Ein einziger read-only Poller versorgt Overlay-Hold und Itemziel-Hotkeys. Die
-// UI meldet stets die Vereinigungsmenge, damit keine Einstellung die andere
-// versehentlich aus dem Backend entfernt.
-const NAMED_KEY_OPTIONS = [
-  { value: "Tab", k: "key.tab" },
-  { value: "Shift", k: "key.shift" },
-  { value: "Ctrl", k: "key.ctrl" },
-  { value: "Alt", k: "key.alt" },
-  { value: "Space", k: "key.space" },
-  { value: "CapsLock", k: "key.capslock" },
-];
-const BUILD_HOTKEY_OPTIONS = [
-  { value: "", k: "settings.hotkeys.unassigned" },
-  ...NAMED_KEY_OPTIONS,
-  ...Array.from({ length: 12 }, (_, i) => ({ value: `F${i + 1}` })),
-  ...Array.from({ length: 26 }, (_, i) => ({ value: String.fromCharCode(65 + i) })),
-];
-const readOverlayHold = () => LolData.readJSON("overlayHold_v1", {});
-const overlayPanelIds = LolData.OVERLAY_PANELS.map((p) => p.id);
-function pushMonitoredKeys() {
-  const keys = LolData.distinctMonitoredKeys(
-    readOverlayHold(),
-    overlayPanelIds,
-    LolData.getBuildHotkeys()
-  );
-  return invoke("set_monitored_keys", { keys }).catch(() => {});
-}
-function appendKeyOptions(select, options) {
-  for (const opt of options) {
-    const o = document.createElement("option");
-    o.value = opt.value;
-    if (opt.k) {
-      o.dataset.i18n = opt.k;
-      o.textContent = I18N.t(opt.k);
-    } else {
-      o.textContent = opt.value;
-    }
-    select.appendChild(o);
-  }
-}
-
-// Hold-to-Show pro Overlay-Panel: Modus (immer / nur bei gedrückter Taste)
-// + Taste. Persistiert in overlayHold_v1 und meldet danach die gemeinsame
-// Tastenliste ans Backend. Default je Panel: Tab-gated.
-{
-  // value = Kontrakt-Taste (Backend/Overlay), k = i18n-Label; Buchstaben ohne k.
-  const HOLD_KEYS = [
-    ...NAMED_KEY_OPTIONS,
-    { value: "X" }, { value: "C" }, { value: "V" }, { value: "Y" },
-  ];
-  const wrap = $("overlay-hold-rows");
-
-  for (const p of LolData.OVERLAY_PANELS) {
-    const cfg = LolData.holdConfigFor(readOverlayHold(), p.id);
-    const row = document.createElement("div");
-    row.className = "hold-row";
-
-    const name = document.createElement("span");
-    name.className = "hold-name";
-    name.dataset.i18n = p.nameKey; // I18N.apply() übersetzt bei Sprachwechsel neu
-    name.textContent = I18N.t(p.nameKey);
-
-    const modeSel = document.createElement("select");
-    modeSel.className = "hold-mode";
-    for (const [val, key] of [["always", "overlay.hold.always"], ["hold", "overlay.hold.hold"]]) {
-      const o = document.createElement("option");
-      o.value = val;
-      o.dataset.i18n = key;
-      o.textContent = I18N.t(key);
-      modeSel.appendChild(o);
-    }
-    modeSel.value = cfg.mode;
-
-    const keySel = document.createElement("select");
-    keySel.className = "hold-key";
-    name.id = `hold-label-${p.id}`;
-    modeSel.setAttribute("aria-labelledby", name.id);
-    keySel.setAttribute("aria-labelledby", name.id);
-    appendKeyOptions(keySel, HOLD_KEYS);
-    keySel.value = cfg.key;
-    keySel.disabled = cfg.mode !== "hold"; // Taste nur im Hold-Modus relevant
-
-    const save = () => {
-      const all = readOverlayHold();
-      all[p.id] = { mode: modeSel.value, key: keySel.value };
-      AppStorage.setItem("overlayHold_v1", JSON.stringify(all));
-      keySel.disabled = modeSel.value !== "hold";
-      pushMonitoredKeys();
-      log(
-        modeSel.value === "hold"
-          ? `${I18N.t(p.nameKey)}: nur bei „${keySel.value}".`
-          : `${I18N.t(p.nameKey)}: immer sichtbar.`
-      );
-    };
-    modeSel.addEventListener("change", save);
-    keySel.addEventListener("change", save);
-
-    row.append(name, modeSel, keySel);
-    wrap.appendChild(row);
-  }
-
-}
-
-// Konfigurierbare Vor/Zurück-Tasten für das aktuelle Companion-Itemziel.
-// Beide Richtungen müssen verschieden sein; Standard ist bewusst unbelegt.
-{
-  const previous = $("build-hotkey-previous");
-  const next = $("build-hotkey-next");
-  const status = $("build-hotkeys-status");
-  appendKeyOptions(previous, BUILD_HOTKEY_OPTIONS);
-  appendKeyOptions(next, BUILD_HOTKEY_OPTIONS);
-
-  const supported = new Set(BUILD_HOTKEY_OPTIONS.map((o) => o.value));
-  const stored = LolData.getBuildHotkeys();
-  previous.value = supported.has(stored.previous) ? stored.previous : "";
-  next.value = supported.has(stored.next) ? stored.next : "";
-
-  const setStatus = (key) => {
-    status.dataset.i18n = key;
-    status.textContent = I18N.t(key);
-  };
-  const save = (changed) => {
-    let conflict = false;
-    if (previous.value && previous.value === next.value) {
-      conflict = true;
-      if (changed === previous) next.value = "";
-      else previous.value = "";
-    }
-    LolData.setBuildHotkeys({ previous: previous.value, next: next.value });
-    pushMonitoredKeys();
-    setStatus(conflict ? "settings.hotkeys.conflict" : "settings.hotkeys.saved");
-  };
-  previous.addEventListener("change", () => save(previous));
-  next.addEventListener("change", () => save(next));
-  $("hk-cycle-prev").addEventListener("click", () => cycleSettingsPreview(-1));
-  $("hk-cycle-next").addEventListener("click", () => cycleSettingsPreview(1));
-
-  // Beim Start Hold- und Hotkey-Konfiguration gemeinsam anmelden.
-  pushMonitoredKeys();
-  renderOverlayInlinePreview();
-}
-
-// Overlay-Item-Anzeige: Name oder nur Bild. Schreibt SQLite-State; das
-// AppStorage-Event aktualisiert das Overlay-Fenster live.
-{
-  const mode = LolData.getOverlayItemMode();
-  document
-    .querySelectorAll('input[name="ovitem"]')
-    .forEach((r) => (r.checked = r.value === mode));
-  document.querySelectorAll('input[name="ovitem"]').forEach((r) =>
-    r.addEventListener("change", () => {
-      LolData.setOverlayItemMode(r.value);
-      log(r.value === "icon" ? "Overlay zeigt nur Item-Bilder." : "Overlay zeigt Item-Namen.");
-    })
-  );
-}
-
-$("ov-preview").addEventListener("click", async () => {
-  // Im Spiel steuert der Watcher die Sichtbarkeit, Vorschau dann unnötig
-  if (wasInGame) {
-    log("Spiel läuft — Overlay ist bereits sichtbar.");
-    return;
-  }
-  previewOn = !previewOn;
-  await invoke("preview_overlay", { show: previewOn });
-  // i18n statt hartkodiertem Deutsch; data-i18n mitführen, damit ein
-  // Sprachwechsel den Zustand nicht auf „Show preview" zurücksetzt.
-  const key = previewOn ? "settings.previewHide" : "settings.preview";
-  $("ov-preview").setAttribute("data-i18n", key);
-  $("ov-preview").textContent = I18N.t(key);
-});
-
 syncModeRadios();
-
-// ── Overlay-Preflight (UX-Audit P2, abgespeckt): EIN Statusblock beantwortet
-// „wird mein Overlay im Spiel sichtbar sein?" aus vorhandenen Signalen —
-// aktive Module, Hold-to-Show-Konfiguration, zuletzt erkanntes exklusives
-// Vollbild. Primäraktion bleibt der bestehende Vorschau-Knopf (#ov-preview).
-// Zusätzlich speist derselbe Zustand die kleine Status-Pill im Live-Tab.
-function overlayModulesEnabledCount() {
-  return [
-    LolData.getItemProgressEnabled(),
-    LolData.getSkillsEnabled(),
-    LolData.getItemDiffEnabled(),
-    LolData.getTimersEnabled(),
-    LolData.getMayhemEnabled(),
-  ].filter(Boolean).length;
-}
-
-function preflightRow(kind, text, action = null) {
-  const row = el("div", "preflight-row");
-  row.appendChild(el("span", `state-chip state-chip--${kind}`, I18N.t(kind === "warn" ? "settings.preflight.check" : "settings.preflight.ok")));
-  row.appendChild(el("span", "preflight-text", text));
-  // Handoff §8 (Audit 47b): Warnzeilen tragen eine direkte Change-Aktion.
-  if (action) {
-    const btn = el("button", "mini preflight-action", I18N.t(action.labelKey));
-    btn.type = "button";
-    btn.addEventListener("click", action.onClick);
-    row.appendChild(btn);
-  }
-  return row;
-}
-
-let ovBtnRowNode = null; // Preflight adoptiert den Button-Block (Listener bleiben)
-function renderOverlayPreflight() {
-  const host = $("overlay-preflight");
-  const modules = overlayModulesEnabledCount();
-  const hold = readOverlayHold();
-  const holdCount = overlayPanelIds.filter(
-    (id) => LolData.holdConfigFor(hold, id).mode === "hold"
-  ).length;
-  if (host) {
-    host.textContent = "";
-    host.appendChild(preflightRow(
-      modules > 0 ? "ok" : "warn",
-      replaceTokens(I18N.t(modules > 0 ? "settings.preflight.modules" : "settings.preflight.modulesOff"), { n: modules })
-    ));
-    // Handoff §8 (Audit 47b): Hold-Zeile spiegelt den ECHTEN Zustand (warn,
-    // wenn Panels erst bei gehaltener Taste erscheinen) und bietet Change an.
-    host.appendChild(preflightRow(
-      holdCount > 0 ? "warn" : "ok",
-      holdCount > 0
-        ? replaceTokens(I18N.t("settings.preflight.hold"), { n: holdCount })
-        : I18N.t("settings.preflight.holdAlways"),
-      holdCount > 0
-        ? {
-            labelKey: "settings.preflight.change",
-            onClick: () => {
-              const rows = $("overlay-hold-rows");
-              if (!rows) return;
-              rows.closest(".card")?.scrollIntoView({ behavior: "smooth", block: "start" });
-              rows.querySelector("select, input, button")?.focus({ preventScroll: true });
-            },
-          }
-        : null
-    ));
-    host.appendChild(preflightRow(
-      overlayHintShown ? "warn" : "ok",
-      I18N.t(overlayHintShown ? "settings.preflight.fullscreenWarn" : "settings.preflight.fullscreenOk")
-    ));
-    // Handoff §8 (Audit 47c): Statuszeile „WILL SHOW IN GAME" in --ok.
-    const willShow = modules > 0 && !overlayHintShown;
-    host.appendChild(el(
-      "div",
-      "preflight-status" + (willShow ? "" : " off"),
-      I18N.t(willShow ? "settings.preflight.willShow" : "settings.preflight.willNot")
-    ));
-    // Handoff §8 (Audit 47d): Hide preview + Move overlay gehören in die
-    // Preflight-Box — denselben (einmal verdrahteten) Button-Block adoptieren.
-    if (!ovBtnRowNode) ovBtnRowNode = $("ov-btn-row");
-    if (ovBtnRowNode) host.appendChild(ovBtnRowNode);
-    renderOverlayInlinePreview();
-  }
-}
-
-// Ein Delegations-Listener statt fünf Einzel-Hooks: jede Änderung an den
-// Modul-Schaltern bzw. Hold-Zeilen frischt Checkliste + Pill auf.
-$("overlay-module-toggles")?.addEventListener("change", () => renderOverlayPreflight());
-$("overlay-hold-rows")?.addEventListener("change", () => renderOverlayPreflight());
-renderOverlayPreflight();
 
 // Champs-Customize: Knopf schaltet den Edit-Modus (per-Element-Hide-Buttons
 // auf den Sektionen + Restore-Raster). Gleiche recElem_*_v1-Keys wie vorher
@@ -6838,6 +6516,9 @@ refreshProfileForQuickPick(); // Profil best-effort für die Schnellauswahl lade
 // onI18nApply läuft nach jeder Übersetzung (auch bei Sprachwechsel) und
 // frischt dynamisch gesetzte Texte auf, die nicht über data-i18n laufen.
 function onI18nApply() {
+  window.OverlayCards.refresh();
+  // Configstatus nur neu übersetzen (gehoistete Funktion, var-State-Guard).
+  renderGameConfigStatus();
   // #champ ist dynamisch (Pick-Name) — bei Sprachwechsel korrekt wiederherstellen
   const cur = LolData.getCurrentChamp && LolData.getCurrentChamp();
   $("champ").textContent = cur ? cur.name : I18N.t("banner.noPick");
@@ -6940,7 +6621,7 @@ $("layout-reset").addEventListener("click", resetLayout);
     const activeCards = () => {
       const panel = tab.querySelector(".subtab-panel:not([hidden])");
       if (panel) return [...panel.querySelectorAll("section.card")];
-      return [...tab.querySelectorAll(".settings-col > section.card, .settings-wide-card")];
+      return [...tab.querySelectorAll("section.card")];
     };
     const applyFilter = () => {
       // Vorherige Filter zurücksetzen — Cards behalten ihre other-hidden-Zustände.
@@ -7290,51 +6971,116 @@ if (settingsImportBtn && settingsImportFile) {
   });
 }
 // ---- Overlay Settings: game config ----
+// Einziger Configwriter (D-64/L-13): nur diese drei Nutzerbuttons lösen
+// check/apply/restore aus; die Fullscreen-Infokarte (overlay-cards.js) proxied
+// ausschließlich echte Klicks hierher und spiegelt Text/disabled/aria-busy.
+// Status als {key, values, tone}; Sprachwechsel übersetzt nur neu und führt nie
+// einen Befehl erneut aus. gameConfigStatusState ist var (gehoistet undefined),
+// weil onI18nApply schon vor diesem Abschnitt laufen kann (TDZ-Schutz).
+var gameConfigStatusState;
+let gameConfigBusy = false;
+function renderGameConfigStatus() {
+  if (!gameConfigStatusState) return;
+  if (!configStatus) return;
+  const { key, values, tone } = gameConfigStatusState;
+  let text = key ? I18N.t(key) : "";
+  for (const [name, value] of Object.entries(values || {})) {
+    const resolved = value && typeof value === "object" ? I18N.t(value.key) : String(value);
+    text = text.split(`{${name}}`).join(resolved);
+  }
+  configStatus.textContent = text;
+  configStatus.style.color = tone === "success" ? "var(--state-success)" : tone === "danger" ? "var(--state-danger)" : "";
+  if (gameConfigBusy) configStatus.setAttribute("aria-busy", "true");
+  else configStatus.removeAttribute("aria-busy");
+}
+function setGameConfigStatus(key, values = {}, tone = null) {
+  gameConfigStatusState = { key, values, tone };
+  renderGameConfigStatus();
+}
+// Sperrt genau die drei bestehenden Buttons gemeinsam (keine parallelen Writes).
+function setGameConfigBusy(busy) {
+  gameConfigBusy = busy;
+  for (const button of [checkGameConfigBtn, applyBorderlessBtn, restoreConfigBtn]) {
+    if (!button) continue;
+    button.disabled = busy;
+    if (busy) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
+  }
+}
+// Riot WindowMode: nur exakt numerisch 0/1/2; null/String/anderes bleibt unbekannt.
+function gameWindowModeKey(mode) {
+  if (typeof mode !== "number") return "champ.unknown";
+  return ({ 0: "settings.windowMode.fullscreen", 1: "settings.windowMode.windowed", 2: "settings.windowMode.borderless" })[mode] || "champ.unknown";
+}
+const gameConfigFailed = (error) => ({ error: String(error) });
+if (configStatus) {
+  configStatus.setAttribute("role", "status");
+  configStatus.setAttribute("aria-live", "polite");
+  setGameConfigStatus(null);
+}
+
 if (checkGameConfigBtn && configStatus) {
   checkGameConfigBtn.addEventListener("click", async () => {
+    if (gameConfigBusy) return;
+    setGameConfigBusy(true);
+    setGameConfigStatus("fullscreen.busy");
     try {
       const canFind = await invoke("check_game_config");
-      if (canFind) {
+      if (canFind === true) {
         const mode = await invoke("get_game_window_mode");
-        const modeText = mode === 0 ? "Windowed" : mode === 1 ? "Borderless" : "Fullscreen";
-        configStatus.textContent = `✓ Config found. Current mode: ${modeText}`;
-        configStatus.style.color = "var(--success)";
+        setGameConfigStatus("fullscreen.configFound", { mode: { key: gameWindowModeKey(mode) } }, "success");
+      } else if (canFind === false) {
+        setGameConfigStatus("fullscreen.configMissing", {}, "danger");
       } else {
-        configStatus.textContent = "✗ LoL config not found";
-        configStatus.style.color = "var(--danger)";
+        setGameConfigStatus("fullscreen.failed", gameConfigFailed(canFind), "danger");
       }
     } catch (error) {
-      configStatus.textContent = `Error: ${error}`;
-      configStatus.style.color = "var(--danger)";
+      setGameConfigStatus("fullscreen.failed", gameConfigFailed(error), "danger");
+    } finally {
+      setGameConfigBusy(false);
+      renderGameConfigStatus();
     }
   });
 }
 
 if (applyBorderlessBtn) {
   applyBorderlessBtn.addEventListener("click", async () => {
+    if (gameConfigBusy) return;
+    setGameConfigBusy(true);
+    setGameConfigStatus("fullscreen.busy");
     try {
       const changed = await invoke("set_borderless_windowed");
-      if (changed) {
-        alert("✓ League converted to borderless windowed mode. Restart League for changes to take effect.");
-      } else {
-        alert("League is already in borderless windowed mode.");
-      }
+      if (changed === true) setGameConfigStatus("fullscreen.applied", {}, "success");
+      else if (changed === false) setGameConfigStatus("fullscreen.already", {}, "success");
+      else setGameConfigStatus("fullscreen.failed", gameConfigFailed(changed), "danger");
     } catch (error) {
-      alert(`Failed to apply borderless mode: ${error}`);
+      setGameConfigStatus("fullscreen.failed", gameConfigFailed(error), "danger");
+    } finally {
+      setGameConfigBusy(false);
+      renderGameConfigStatus();
     }
+    // Bestehender Hinweisdialog bleibt, mit demselben lokalisierten Inhalt wie der Status.
+    alert(configStatus ? configStatus.textContent : "");
   });
 }
 
 if (restoreConfigBtn) {
   restoreConfigBtn.addEventListener("click", async () => {
-    if (!confirm("Restore original League settings from backup?")) return;
-    
+    if (gameConfigBusy) return;
+    // Bestätigung nur aus dieser Nutzeraktion; Abbruch sendet nichts.
+    if (!confirm(I18N.t("fullscreen.restoreConfirm"))) return;
+    setGameConfigBusy(true);
+    setGameConfigStatus("fullscreen.busy");
     try {
       await invoke("restore_game_config");
-      alert("✓ Original settings restored. Restart League for changes to take effect.");
+      setGameConfigStatus("fullscreen.restored", {}, "success");
     } catch (error) {
-      alert(`Failed to restore config: ${error}`);
+      setGameConfigStatus("fullscreen.failed", gameConfigFailed(error), "danger");
+    } finally {
+      setGameConfigBusy(false);
+      renderGameConfigStatus();
     }
+    alert(configStatus ? configStatus.textContent : "");
   });
 }
 

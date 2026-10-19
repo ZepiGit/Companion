@@ -22,9 +22,28 @@
 //!   und `recommendations` — Verbindungspool-Singletons, kein
 //!   Anwendungszustand; ein Umzug macht sie nur schwerer erreichbar.
 
+use crate::lock_ext::LockExt;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
+
+/// Ein Snapshot bindet Freigabe und Revision zusammen; Leser können nie den
+/// neuen Schalter mit einer alten Revision sehen.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OverlayControl {
+    pub enabled: bool,
+    pub revision: u64,
+}
+
+impl Default for OverlayControl {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            revision: 0,
+        }
+    }
+}
 
 /// LCU-Credentials: Port und Auth-Token aus dem lockfile des League-Clients.
 /// Liegt hier statt in `game_watcher`, damit `state` von keinem anderen Modul
@@ -79,25 +98,105 @@ pub struct RuntimeSnapshot {
 /// den einzigen Commit-Pfad in `loadscreen_manager` (Lock kurz halten, klonen,
 /// drop, dann emittieren). Empfänger vergleichen Generation/Revision und
 /// ignorieren verspätete Payloads; keine Emission benötigt einen gehaltenen Lock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LoadingLifecycle {
+    #[default]
+    Idle,
+    Armed,
+    AwaitTarget,
+    Loading,
+    Reconnecting,
+    Started,
+    Ended,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LoadingPresentation {
+    #[default]
+    Hidden,
+    Visible,
+    LoadingSuppressed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LoadingReason {
+    Disabled,
+    LiveOnly,
+    AlreadyStarted,
+    UnsupportedLayout,
+    AwaitTarget,
+    NotForeground,
+    IdentityPending,
+    RosterPending,
+    Reconnecting,
+    SessionEnded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoadingStartCause {
+    GameStartEvent,
+    LateAttachEvent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoadingEndCause {
+    PhaseEnded,
+    NewGame,
+    UserOptOut,
+    ProcessExited,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadingRequestTicket {
+    pub generation: u64,
+    pub connection_revision: u64,
+    pub queue_generation: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct LoadingDraftIdentity {
+    pub queue_generation: u64,
+    pub game_id: Option<i64>,
+    pub own_puuid: Option<String>,
+    pub local_cell_id: Option<i64>,
+    pub draft: Value,
+    pub gameflow: Option<Value>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct LoadingState {
+    pub lifecycle: LoadingLifecycle,
+    pub presentation: LoadingPresentation,
+    pub reason: Option<LoadingReason>,
+    pub queue_generation: u64,
+    pub connection_revision: u64,
+    pub own_puuid: Option<String>,
+    pub roster_puuids: Vec<Option<String>>,
+    pub late_attach: bool,
+    pub start_cause: Option<LoadingStartCause>,
+    pub end_cause: Option<LoadingEndCause>,
+    pub target_pid: Option<u32>,
+    pub target_hwnd: Option<isize>,
+    pub target_foreground: bool,
+    pub missing_process_checks: u8,
+    pub pulse_epoch: u64,
     /// Sitzungszähler: jede neue Partie/Invalidierung zieht ihn hoch. Ein
     /// asynchrones Ergebnis mit altem Zähler stirbt an diesem Vergleich.
     pub generation: u64,
-    /// Monoton INNERHALB der Generation: Roster-Commit = 1, jede Stats-Welle
-    /// +1, Terminal (active:false) = letzter Stand. Replays (Live-Tab-Toggle,
-    /// Frontend-Replay) nehmen den jeweils nächsten Wert — auch bei
-    /// inhaltsgleichem Payload wiederholt sich die Revision nie.
+    /// Monoton INNERHALB der Generation: Aktivierung = 1, jede tatsächliche
+    /// Daten-/Diagnoseänderung +1. Ein unveränderter Replay erhöht sie nie.
     pub revision: u64,
-    /// Läuft die Sitzung noch? Terminal = false; nach false kehrt dieselbe
-    /// Generation nie wieder auf true zurück (nur neue Generation).
+    /// Kompatibilität für beide Renderer: wahr genau in AwaitTarget/Loading/
+    /// Reconnecting. Sichtbarkeit/Suppression entscheiden niemals die Datenlebensdauer.
     pub active: bool,
     /// LCU-gameId der zugehörigen Partie (0 = unbekannt, Endpunkt antwortete
     /// nicht mit einer Id).
     pub game_id: i64,
-    /// LCU-Credentials, an die diese Sitzung gebunden ist. Wechselt die
-    /// Verbindung (anderer Port/Token) mitten in GameStart, gehört die
-    /// laufende Session zu einem toten Client und wird neu gestartet.
+    /// Rebindbare Transport-Credentials, keine Partieidentität. Alte Antworten
+    /// werden durch connection_revision verworfen, nicht durch neue Partien.
     pub lcu_port: u16,
     pub lcu_token: String,
     /// Bereits gestartete Partie darf nach einem kurzen API-Ausfall nicht neu laden.
@@ -136,6 +235,9 @@ pub struct QueueModeState {
 /// überall dort erreichbar, wo ein `AppHandle` oder `State<'_, AppState>`
 /// vorliegt.
 pub struct AppState {
+    /// Einzige Laufzeitquelle des nativen Hauptschalters. Settings ist nur
+    /// Persistenz; Einzelmodulschalter bleiben unabhängig erhalten.
+    pub overlay_control: Mutex<OverlayControl>,
     /// Aktuelle LCU-Credentials, sobald die Verbindung steht — sonst `None`.
     /// Wird beim Connect gesetzt, beim Disconnect geleert. `None` heißt für
     /// alle Leser: Client nicht verbunden.
@@ -180,6 +282,14 @@ pub struct AppState {
     /// Autoritative Loading-Sitzung (Generation/Revision/Spieler/Partie-Identität).
     /// Locks nur kurz zum Klonen/Mutieren — NIE über ein await.
     pub loading: Mutex<LoadingState>,
+    /// RAW-Draft bleibt über UI-Clear und LCU-Reconnect derselben Queue erhalten.
+    pub loading_draft: Mutex<Option<LoadingDraftIdentity>>,
+    /// Nur die erste beobachtete Phase darf Cold-Late-Attach freigeben.
+    pub loadscreen_bootstrap_seen: AtomicBool,
+    pub loadscreen_late_attach_candidate: AtomicBool,
+    /// None bedeutet noch nicht gelesen, nicht nachgewiesen unkalibriert.
+    pub loading_calibration_enabled: Mutex<Option<bool>>,
+    pub loading_storage_listener_installed: AtomicBool,
 
     /// Spiegel der letzten Gameflow-Phase ("" = unbekannt). Rein informativ für
     /// den Loadscreen-Watchdog (Phasenwechsel ohne separates Event erkennen).
@@ -225,6 +335,7 @@ pub struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self {
+            overlay_control: Mutex::new(OverlayControl::default()),
             current_lcu: Mutex::new(None),
             runtime: Mutex::new(RuntimeSnapshot::default()),
             in_game: AtomicBool::new(false),
@@ -237,6 +348,11 @@ impl Default for AppState {
             loadscreen_live: AtomicBool::new(false),
             loadscreen_live_only: AtomicBool::new(false),
             loading: Mutex::new(LoadingState::default()),
+            loading_draft: Mutex::new(None),
+            loadscreen_bootstrap_seen: AtomicBool::new(false),
+            loadscreen_late_attach_candidate: AtomicBool::new(false),
+            loading_calibration_enabled: Mutex::new(None),
+            loading_storage_listener_installed: AtomicBool::new(false),
             gameflow_phase: Mutex::new(String::new()),
             champ_select_seq: AtomicU64::new(0),
             own_puuid: Mutex::new(None),
@@ -249,9 +365,85 @@ impl Default for AppState {
     }
 }
 
+impl AppState {
+    pub fn overlay_snapshot(&self) -> OverlayControl {
+        *self.overlay_control.lock_recover()
+    }
+
+    pub fn overlays_enabled(&self) -> bool {
+        self.overlay_snapshot().enabled
+    }
+
+    pub fn set_overlay_control(&self, enabled: bool) -> OverlayControl {
+        let mut control = self.overlay_control.lock_recover();
+        if control.enabled != enabled {
+            control.enabled = enabled;
+            control.revision += 1;
+        }
+        if !enabled {
+            self.overlay_move_mode.store(false, Ordering::Release);
+            self.overlay_preview.store(false, Ordering::Release);
+        }
+        *control
+    }
+
+    pub fn set_overlay_move(&self, enable: bool) -> bool {
+        let control = self.overlay_control.lock_recover();
+        let enabled = enable && control.enabled;
+        self.overlay_move_mode.store(enabled, Ordering::Release);
+        enabled
+    }
+
+    pub fn set_overlay_preview(&self, show: bool) -> bool {
+        let control = self.overlay_control.lock_recover();
+        let shown = show && control.enabled;
+        self.overlay_preview.store(shown, Ordering::Release);
+        shown
+    }
+
+    /// Erst im ausgeführten UI-Auftrag lesen: ein wartender Show-/Foreground-
+    /// Auftrag darf einen inzwischen abgeschalteten Master nicht überholen.
+    pub fn overlay_visible(&self, foreground: bool) -> bool {
+        self.overlays_enabled()
+            && (self.overlay_move_mode.load(Ordering::Acquire)
+                || self.overlay_preview.load(Ordering::Acquire)
+                || (self.in_game.load(Ordering::Acquire) && foreground))
+    }
+
+    pub fn overlay_interactive(&self) -> bool {
+        self.overlays_enabled() && self.overlay_move_mode.load(Ordering::Acquire)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn master_off_invalidates_queued_show_move_and_preview_without_changing_modules() {
+        let state = AppState::default();
+        state.in_game.store(true, Ordering::Release);
+        assert!(state.set_overlay_move(true));
+        assert!(state.set_overlay_preview(true));
+        assert!(state.overlay_visible(true));
+        assert_eq!(
+            state.set_overlay_control(false),
+            OverlayControl {
+                enabled: false,
+                revision: 1
+            }
+        );
+        assert!(!state.overlay_visible(true));
+        assert!(!state.overlay_interactive());
+        assert!(!state.set_overlay_move(true));
+        assert!(!state.set_overlay_preview(true));
+        assert!(state.loadscreen_on.load(Ordering::Acquire));
+        assert_eq!(state.set_overlay_control(false).revision, 1);
+        assert_eq!(state.set_overlay_control(true).revision, 2);
+        assert!(!state.overlay_interactive());
+        assert!(!state.overlay_visible(false));
+        assert!(state.overlay_visible(true));
+    }
 
     #[test]
     fn once_latch_fires_once_until_reset() {

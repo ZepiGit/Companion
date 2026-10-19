@@ -34,11 +34,11 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm run dev",
-    env: { ...process.env, VITE_PORT: String(port) },
+    env: { ...process.env, VITE_PORT: String(port), LOLCOMPANION_E2E: "1" },
     url: `${baseURL}/dev-preview.html`,
-    // Lokal einen laufenden Worker-Vite wiederverwenden; in CI niemals einen
-    // fremden Server adoptieren, sondern immer frisch starten.
-    reuseExistingServer: !process.env.CI,
+    // Ein bestehender Dev-Server könnte HMR aktiviert haben und Tests neu laden.
+    // Deshalb lokal wie in CI nur den eigenen, nicht beobachtenden Server nutzen.
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

@@ -1,0 +1,76 @@
+/* Jungler-Tracker: Overlay-Panel, Minimap-Heatmap, Live-Statuskarte, Einstellungen.
+   Nur Theme-Tokens; geladen im Hauptfenster und im Overlay. */
+
+/* ── Overlay: Panel #jungler (Optik wie die übrigen Overlay-Panels) ───────── */
+#jungler {
+  position: absolute;
+  display: inline-block;
+  min-width: 190px;
+  max-width: 320px;
+  padding: 7px 9px;
+  border: 1px solid #262626;
+  border-radius: 0;
+  background: var(--ov-plate, rgba(2, 3, 5, 0.82));
+  font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+  font-size: 12px;
+  color: #e6e6e6;
+  white-space: normal;
+}
+body.moving #jungler {
+  display: inline-block !important;
+  outline: 2px dashed color-mix(in srgb, var(--accent) 80%, transparent);
+  cursor: move;
+  min-width: 90px;
+  min-height: 22px;
+}
+.ov-jungler { border: 1px solid #2a2a2a; background: rgba(10, 11, 13, 0.9); padding: 8px 12px; }
+.ov-jungler__head { display: flex; align-items: center; gap: 8px; }
+.ov-jungler__icon { width: 28px; height: 28px; border: 1px solid #3a3a3a; border-radius: 2px; flex: none; }
+.ov-jungler__name { font-size: 16px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; overflow-wrap: anywhere; }
+.ov-jungler__chip { margin-left: auto; padding: 2px 8px; border: 1px solid #3a3a3a; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-variant-numeric: tabular-nums; color: #c8c8c8; white-space: nowrap; }
+.ov-jungler__detail { margin-top: 6px; font-size: 12px; color: #a9a9a9; }
+.ov-jungler__none { font-size: 12px; color: #a9a9a9; }
+.ov-jungler__note { margin-top: 6px; font-size: 11px; color: #a9a9a9; }
+.ov-jungler__note--error { color: var(--warn, #f5c451); }
+.ov-jungler--safe { border-color: var(--ok, #3fcf8e); background: linear-gradient(rgba(51, 224, 161, 0.14), rgba(10, 11, 13, 0.9)); }
+.ov-jungler--safe .ov-jungler__chip { color: var(--ok, #3fcf8e); border-color: var(--ok, #3fcf8e); }
+.ov-jungler--info { border-color: var(--accent, #6e7bff); background: linear-gradient(rgba(56, 189, 248, 0.12), rgba(10, 11, 13, 0.9)); }
+.ov-jungler--info .ov-jungler__chip { color: #9fd6ff; border-color: var(--accent, #6e7bff); }
+.ov-jungler--warning { border-color: var(--warn, #f5c451); background: linear-gradient(rgba(255, 184, 77, 0.16), rgba(10, 11, 13, 0.9)); }
+.ov-jungler--warning .ov-jungler__chip { color: var(--warn, #f5c451); border-color: var(--warn, #f5c451); }
+.ov-jungler--danger { position: relative; border-color: var(--danger, #ffb3b3); background: linear-gradient(rgba(255, 59, 71, 0.18), rgba(10, 11, 13, 0.9)); }
+/* Glow compositor-freundlich: der Schatten steht fest am Pseudo-Element (beginnt wie zuvor
+   an der Außenkante des 1-px-Rahmens), animiert wird nur die Deckkraft. Grundwert
+   opacity 0: ohne Animation (.no-anim, Reduced Motion) gibt es keinen Glow. */
+.ov-jungler--danger::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 14px rgba(255, 59, 71, 0.45); opacity: 0; animation: 1s ease-in-out infinite alternate jungle-pulse; }
+.ov-jungler--danger .ov-jungler__chip { color: var(--danger, #ffb3b3); border-color: var(--danger, #ffb3b3); }
+.ov-jungler--muted { color: #a9a9a9; }
+.gank-sighting { margin-top: 6px; padding-top: 5px; border-top: 1px solid #262626; font-size: 11px; color: var(--warn, #f5c451); }
+.gank-sighting__ago { color: #a9a9a9; }
+.gank-sighting--fresh { animation: 1.2s ease-in-out 2 jungle-sighting-pulse; }
+
+@keyframes jungle-pulse { from { opacity: 0; } to { opacity: 1; } }
+@keyframes jungle-sighting-pulse { 0%, 100% { background: transparent; } 50% { background: rgba(245, 196, 81, 0.18); } }
+
+/* ── Overlay: Heatmap auf der kalibrierten Minimap ────────────────────────── */
+.ov-jungler-heatmap { position: absolute; pointer-events: none; z-index: 15; }
+.ov-jungler-heatmap__canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.55; pointer-events: none; }
+.ov-jungler-heatmap__respawn { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.ov-jungler-heatmap__respawn-chip { padding: 5px 10px; border-radius: 2px; background: rgba(10, 11, 13, 0.55); font-family: var(--font-mono, Consolas, monospace); font-size: 11px; letter-spacing: 0.04em; color: var(--warn, #f5c451); }
+.ov-jungler-heatmap__tag { position: absolute; left: 2px; bottom: 2px; padding: 1px 4px; background: rgba(10, 11, 13, 0.6); font-family: var(--font-mono, Consolas, monospace); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; color: #d0d0d0; pointer-events: none; }
+body.moving .ov-jungler-heatmap { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-jungler--danger::after, .gank-sighting--fresh { animation: none; }
+}
+
+/* ── Hauptfenster: Live-Statuskarte + Einstellungen ───────────────────────── */
+.jungle-live-head { display: flex; align-items: center; gap: var(--s-2, 8px); flex-wrap: wrap; }
+.jungle-live-head h2 { margin: 0; }
+#jungle-live-body .ov-jungler { max-width: 420px; }
+.jungle-settings-block { display: grid; gap: var(--s-3, 12px); }
+.jungle-slider-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2, 8px); }
+.jungle-slider-row input[type="range"] { width: 100%; min-width: 0; }
+.jungle-proposal { display: grid; gap: var(--s-2, 8px); padding: var(--s-3, 12px); border: 1px solid var(--line, #25252f); border-left: 3px solid var(--state-warning, #f5c451); }
+.jungle-proposal .settings-actions { display: flex; flex-wrap: wrap; gap: var(--s-2, 8px); }
+.jungle-settings-block .settings-actions { display: flex; flex-wrap: wrap; gap: var(--s-2, 8px); }

@@ -111,11 +111,31 @@ pub enum RatingStatus {
     Unavailable,
     Stale,
 }
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+// `Eq` fehlt bewusst: `pick_rate` ist ein f64-Anteil.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Rating {
+    #[serde(default)]
+    pub metadata_schema: Option<u16>,
+    #[serde(default)]
+    pub source_population: Option<String>,
+    #[serde(default)]
+    pub source_generated_at_unix_seconds: Option<u64>,
+    #[serde(default)]
+    pub retrieved_at_unix_seconds: Option<u64>,
+    #[serde(default)]
+    pub source_max_age_seconds: Option<u64>,
     pub status: RatingStatus,
     pub label: Option<String>,
+    /// Numerische Blitz-Tier-ID 1..=5 derselben Quellrow; nie aus dem Label
+    /// rekonstruiert. Serialisiert als `tierId`, fehlend explizit `null`. Auch
+    /// ältere Ratings ohne dieses Feld bleiben deserialisierbar.
+    #[serde(default)]
+    pub tier_id: Option<u8>,
+    /// Anbieteranteil 0..=1, unverändert (keine Prozentumrechnung); nur
+    /// Arena-Championpopulation, sonst `null`.
+    #[serde(default)]
+    pub pick_rate: Option<f64>,
     pub scale: Option<String>,
     pub provider: Option<String>,
     pub champion_id: Option<i64>,
@@ -130,6 +150,34 @@ pub struct Rating {
     pub data_version: Option<String>,
     pub evaluated_at_unix_seconds: Option<u64>,
     pub ttl_seconds: Option<u64>,
+}
+
+/// Live Client liefert eine vollständige Version, die Statistikquelle einen
+/// Patch. Nur major.minor vergleichen; keine Saison- oder Jahresumrechnung.
+pub fn patch_series(patch: &str) -> Option<String> {
+    let mut parts = patch.split('.');
+    let major = parts.next()?;
+    let minor = parts.next()?;
+    if [major, minor].iter().any(|part| {
+        part.is_empty() || part.len() > 3 || !part.bytes().all(|byte| byte.is_ascii_digit())
+    }) || parts.any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return None;
+    }
+    Some(format!("{major}.{minor}"))
+}
+
+pub fn source_url(mode: Mode, champion_id: Option<i64>) -> String {
+    let model = if mode == Mode::Arena {
+        "arena"
+    } else {
+        "aram_mayhem"
+    };
+    let base = format!("https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/{model}");
+    match champion_id {
+        Some(id) => format!("{base}_champion?champion_id={id}"),
+        None => format!("{base}_augments"),
+    }
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -508,24 +556,99 @@ impl SelectionState {
         mut rating: Rating,
         now: u64,
     ) -> bool {
+        let population = rating.source_population.as_deref();
+        let base_population = rating.metadata_schema == Some(3)
+            && rating.provider.as_deref() == Some("blitz.gg")
+            && matches!(
+                (population, rating.scope.as_deref()),
+                (Some("champion-mode"), Some("champion")) | (Some("mode"), Some("mode"))
+            )
+            && rating.mode_variant.is_none()
+            && rating.source_variant.is_none()
+            && rating.applicability.as_deref() == Some("base-only")
+            && rating.scale.as_deref() == Some("S/A/B/C/D")
+            && rating
+                .data_version
+                .as_deref()
+                .is_some_and(|version| !version.is_empty())
+            && rating.source_url.as_deref()
+                == Some(source_url(ticket.mode, rating.champion_id).as_str())
+            && rating
+                .source_patch
+                .as_deref()
+                .and_then(patch_series)
+                .is_some()
+            && rating.retrieved_at_unix_seconds == rating.evaluated_at_unix_seconds
+            && rating
+                .source_generated_at_unix_seconds
+                .zip(rating.retrieved_at_unix_seconds)
+                .is_some_and(|(generated, retrieved)| generated <= retrieved)
+            && rating
+                .source_max_age_seconds
+                .is_some_and(|age| (1..=172800).contains(&age))
+            && rating
+                .ttl_seconds
+                .is_some_and(|ttl| (1..=3600).contains(&ttl))
+            && matches!(
+                (ticket.mode, ticket.queue_id),
+                (Mode::Arena, 1700 | 1710 | 1740) | (Mode::Mayhem, 2400 | 3270)
+            );
+        let context_allowed =
+            if population.is_some() || rating.provider.as_deref() == Some("blitz.gg") {
+                base_population
+            } else {
+                rating.mode_variant == ticket.mode_variant
+                    && rating.source_variant == ticket.mode_variant
+                    && (ticket.mode_variant.is_some()
+                        || (matches!(
+                            (ticket.mode, ticket.queue_id),
+                            (Mode::Arena, 1700 | 1710) | (Mode::Mayhem, 2400)
+                        ) && rating.scope.as_deref() == Some("mode")
+                            && rating.source_variant.is_none()))
+            };
         if self.rating_ticket(now).as_ref() != Some(ticket)
             || (rating.scope.as_deref() == Some("champion")
                 && rating.champion_id != Some(ticket.champion_id))
             || (rating.scope.as_deref() == Some("mode") && rating.champion_id.is_some())
-            || rating.mode_variant != ticket.mode_variant
-            || rating.source_variant != ticket.mode_variant
-            || (ticket.mode_variant.is_none()
-                && !(matches!(
-                    (ticket.mode, ticket.queue_id),
-                    (Mode::Arena, 1700 | 1710) | (Mode::Mayhem, 2400)
-                ) && rating.scope.as_deref() == Some("mode")
-                    && rating.source_variant.is_none()))
+            || !context_allowed
             || rating.mode != Some(ticket.mode)
             || (rating.source_patch.is_some()
                 && ticket.game_patch.is_some()
-                && rating.source_patch != ticket.game_patch)
+                && rating.source_patch.as_deref().and_then(patch_series)
+                    != ticket.game_patch.as_deref().and_then(patch_series))
         {
             return false;
+        }
+        // Optionale Statistikfelder werden normalisiert, nie ein Grund, ein
+        // sonst gültiges Tier abzulehnen. NaN/Infinity dürfen nicht im State
+        // bleiben (sonst wäre `NaN != NaN` bei jedem Refresh eine Änderung).
+        rating.tier_id = rating.tier_id.filter(|id| (1..=5).contains(id));
+        rating.pick_rate = rating.pick_rate.filter(|rate| {
+            rating.mode == Some(Mode::Arena)
+                && rating.scope.as_deref() == Some("champion")
+                && rating.source_population.as_deref() == Some("champion-mode")
+                && rating.provider.as_deref() == Some("blitz.gg")
+                && rate.is_finite()
+                && (0.0..=1.0).contains(rate)
+        });
+        if base_population && rating.status == RatingStatus::Available {
+            let unix = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            let fresh = rating
+                .retrieved_at_unix_seconds
+                .and_then(|at| unix.checked_sub(at))
+                .zip(rating.ttl_seconds)
+                .is_some_and(|(age, ttl)| age < ttl)
+                && rating
+                    .source_generated_at_unix_seconds
+                    .and_then(|at| unix.checked_sub(at))
+                    .zip(rating.source_max_age_seconds)
+                    .is_some_and(|(age, max)| age < max);
+            if !fresh {
+                rating.status = RatingStatus::Stale;
+            }
         }
         if rating.status == RatingStatus::Available
             && (rating.label.as_deref().is_none_or(str::is_empty)
@@ -564,6 +687,23 @@ impl SelectionState {
             return false;
         }
         choice.rating = Some(rating);
+        self.rating_revision += 1;
+        self.revision += 1;
+        true
+    }
+
+    /// Eine neue ausdrücklich unbewertete Quellenzeile entwertet auch einen
+    /// früheren allgemeinen Fallback. Der gleiche Ticketguard schützt Rerolls.
+    pub fn clear_rating(&mut self, ticket: &RatingTicket, slot: u8, now: u64) -> bool {
+        if self.rating_ticket(now).as_ref() != Some(ticket) {
+            return false;
+        }
+        let Some(choice) = self.choices.get_mut(slot as usize) else {
+            return false;
+        };
+        if choice.rating.take().is_none() {
+            return false;
+        }
         self.rating_revision += 1;
         self.revision += 1;
         true
@@ -637,8 +777,15 @@ mod tests {
     }
     fn rate() -> Rating {
         Rating {
+            metadata_schema: None,
+            source_population: None,
+            source_generated_at_unix_seconds: None,
+            retrieved_at_unix_seconds: None,
+            source_max_age_seconds: None,
             status: RatingStatus::Available,
             label: Some("S".into()),
+            tier_id: None,
+            pick_rate: None,
             scale: Some("S/A/B/C/D".into()),
             provider: Some("test-only".into()),
             champion_id: Some(84),
@@ -653,6 +800,31 @@ mod tests {
             data_version: Some("test".into()),
             evaluated_at_unix_seconds: Some(1000),
             ttl_seconds: Some(3600),
+        }
+    }
+    fn blitz_rate(mode: Mode, champion: bool) -> Rating {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let champion_id = champion.then_some(84);
+        Rating {
+            metadata_schema: Some(3),
+            source_population: Some(if champion { "champion-mode" } else { "mode" }.into()),
+            source_generated_at_unix_seconds: Some(now),
+            retrieved_at_unix_seconds: Some(now),
+            source_max_age_seconds: Some(172800),
+            tier_id: Some(1),
+            pick_rate: Some(0.09594457988939763),
+            provider: Some("blitz.gg".into()),
+            champion_id,
+            mode: Some(mode),
+            scope: Some(if champion { "champion" } else { "mode" }.into()),
+            mode_variant: None,
+            source_variant: None,
+            source_url: Some(source_url(mode, champion_id)),
+            evaluated_at_unix_seconds: Some(now),
+            ..rate()
         }
     }
     fn hidden(s: &SelectionState, seq: u64, now: u64) -> Observation {
@@ -967,6 +1139,251 @@ mod tests {
         assert!(!s.apply(visible(1, 5, 100)));
         assert_eq!(s.snapshot(100).phase, Phase::Idle);
     }
+    #[test]
+    fn legacy_ratings_default_statistics_and_serialize_explicit_nulls() {
+        let mut legacy = serde_json::to_value(rate()).unwrap();
+        let fields = legacy.as_object_mut().unwrap();
+        fields.remove("tierId");
+        fields.remove("pickRate");
+        let rating: Rating = serde_json::from_value(legacy).unwrap();
+        assert_eq!(rating.label.as_deref(), Some("S"));
+        assert!(rating.tier_id.is_none());
+        assert!(rating.pick_rate.is_none());
+        let json = serde_json::to_value(rating).unwrap();
+        assert_eq!(json.get("tierId"), Some(&serde_json::Value::Null));
+        assert_eq!(json.get("pickRate"), Some(&serde_json::Value::Null));
+        for field in ["tier_id", "pick_rate", "tier", "tierNumber", "pr"] {
+            assert!(json.get(field).is_none());
+        }
+    }
+
+    #[test]
+    fn statistics_changes_advance_rating_revision_without_refreshing_observation() {
+        let mut s = SelectionState::default();
+        let generation = s.begin_session(session(Mode::Arena)).unwrap();
+        assert!(s.apply(visible(generation, 1, 0)));
+        let ticket = s.rating_ticket(0).unwrap();
+        let mut rating = blitz_rate(Mode::Arena, true);
+        assert!(s.apply_rating(&ticket, 0, rating.clone(), 100));
+        let initial = s.snapshot(100);
+        let initial_json = serde_json::to_value(&initial).unwrap();
+        assert_eq!(initial_json["choices"][0]["rating"]["tierId"], 1);
+        assert_eq!(
+            initial_json["choices"][0]["rating"]["pickRate"].as_f64(),
+            Some(0.09594457988939763)
+        );
+        assert!(!s.apply_rating(&ticket, 0, rating.clone(), 101));
+        assert_eq!(s.snapshot(101).revision, initial.revision);
+
+        rating.pick_rate = Some(0.2);
+        assert!(s.apply_rating(&ticket, 0, rating.clone(), 1100));
+        let changed = s.snapshot(1100);
+        assert_eq!(changed.rating_revision, initial.rating_revision + 1);
+        assert_eq!(changed.revision, initial.revision + 1);
+        assert_eq!(changed.offer_id, initial.offer_id);
+        assert_eq!(changed.offer_revision, initial.offer_revision);
+        assert_eq!(changed.observation_sequence, initial.observation_sequence);
+        assert_eq!(changed.freshness_age_ms, Some(1100));
+        assert_eq!(changed.visibility_age_ms, Some(1100));
+        assert_eq!(changed.identity_age_ms, Some(1100));
+        assert_eq!(changed.geometry, initial.geometry);
+        assert!(!s.apply_rating(&ticket, 0, rating.clone(), 1101));
+
+        rating.tier_id = Some(2);
+        assert!(s.apply_rating(&ticket, 0, rating.clone(), 1102));
+        let changed_id = s.snapshot(1102);
+        assert_eq!(changed_id.rating_revision, changed.rating_revision + 1);
+        assert_eq!(changed_id.revision, changed.revision + 1);
+        assert!(!s.apply_rating(&ticket, 0, rating.clone(), 1103));
+        assert_eq!(s.snapshot(1103).revision, changed_id.revision);
+        assert!(s.watchdog(EVIDENCE_TTL_MS));
+        assert_eq!(s.snapshot(EVIDENCE_TTL_MS).phase, Phase::PendingHidden);
+        assert!(s.snapshot(EVIDENCE_TTL_MS).geometry.is_none());
+        rating.pick_rate = Some(0.3);
+        assert!(!s.apply_rating(&ticket, 0, rating, EVIDENCE_TTL_MS + 1));
+        assert_eq!(s.choices[0].rating.as_ref().unwrap().pick_rate, Some(0.2));
+    }
+
+    #[test]
+    fn invalid_statistics_are_normalized_before_commit_and_noop_comparison() {
+        for (pick_rate, expected) in [
+            (None, None),
+            (Some(f64::NAN), None),
+            (Some(f64::INFINITY), None),
+            (Some(f64::NEG_INFINITY), None),
+            (Some(-0.01), None),
+            (Some(1.01), None),
+            (Some(0.0), Some(0.0)),
+            (Some(1.0), Some(1.0)),
+        ] {
+            let mut s = SelectionState::default();
+            let generation = s.begin_session(session(Mode::Arena)).unwrap();
+            assert!(s.apply(visible(generation, 1, 0)));
+            let ticket = s.rating_ticket(0).unwrap();
+            let mut rating = blitz_rate(Mode::Arena, true);
+            rating.pick_rate = pick_rate;
+            rating.tier_id = Some(0);
+            assert!(s.apply_rating(&ticket, 0, rating.clone(), 1));
+            let committed = s.choices[0].rating.as_ref().unwrap();
+            assert_eq!(committed.status, RatingStatus::Available);
+            assert_eq!(committed.label.as_deref(), Some("S"));
+            assert_eq!(committed.tier_id, None);
+            assert_eq!(committed.pick_rate, expected);
+            let revision = s.rating_revision;
+            assert!(!s.apply_rating(&ticket, 0, rating.clone(), 2));
+            rating.tier_id = Some(6);
+            assert!(!s.apply_rating(&ticket, 0, rating.clone(), 3));
+            rating.tier_id = Some(u8::MAX);
+            assert!(!s.apply_rating(&ticket, 0, rating, 4));
+            assert_eq!(s.rating_revision, revision);
+            let json = serde_json::to_value(s.snapshot(4)).unwrap();
+            let committed = &json["choices"][0]["rating"];
+            assert_eq!(committed["tierId"], serde_json::Value::Null);
+            assert!(committed.get("pickRate").is_some());
+            assert_eq!(committed["pickRate"].as_f64(), expected);
+        }
+    }
+
+    #[test]
+    fn nonfinite_refresh_clears_previous_pick_rate_once_without_retaining_nan() {
+        let mut s = SelectionState::default();
+        let generation = s.begin_session(session(Mode::Arena)).unwrap();
+        assert!(s.apply(visible(generation, 1, 0)));
+        let ticket = s.rating_ticket(0).unwrap();
+        let mut rating = blitz_rate(Mode::Arena, true);
+        assert!(s.apply_rating(&ticket, 0, rating.clone(), 1));
+        let revision = s.rating_revision;
+        rating.pick_rate = Some(f64::NAN);
+        assert!(s.apply_rating(&ticket, 0, rating.clone(), 2));
+        assert_eq!(s.rating_revision, revision + 1);
+        assert!(s.choices[0].rating.as_ref().unwrap().pick_rate.is_none());
+        assert!(!s.apply_rating(&ticket, 0, rating.clone(), 3));
+        rating.pick_rate = Some(f64::INFINITY);
+        assert!(!s.apply_rating(&ticket, 0, rating.clone(), 4));
+        rating.pick_rate = Some(f64::NEG_INFINITY);
+        assert!(!s.apply_rating(&ticket, 0, rating, 5));
+        assert_eq!(s.rating_revision, revision + 1);
+        let json = serde_json::to_value(s.snapshot(5)).unwrap();
+        assert_eq!(
+            json["choices"][0]["rating"]["pickRate"],
+            serde_json::Value::Null
+        );
+        assert_eq!(json["choices"][0]["rating"]["tierId"], 1);
+    }
+
+    #[test]
+    fn valid_state_tier_ids_remain_optional_independent_source_values() {
+        let mut s = SelectionState::default();
+        let generation = s.begin_session(session(Mode::Arena)).unwrap();
+        assert!(s.apply(visible(generation, 1, 0)));
+        let ticket = s.rating_ticket(0).unwrap();
+        let mut rating = blitz_rate(Mode::Arena, true);
+        for tier_id in [Some(1), Some(2), Some(3), Some(4), Some(5), None] {
+            rating.tier_id = tier_id;
+            assert!(s.apply_rating(&ticket, 0, rating.clone(), 1));
+            let committed = s.choices[0].rating.as_ref().unwrap();
+            assert_eq!(committed.tier_id, tier_id);
+            assert_eq!(committed.label.as_deref(), Some("S"));
+            assert_eq!(committed.pick_rate, Some(0.09594457988939763));
+            assert!(!s.apply_rating(&ticket, 0, rating.clone(), 2));
+            let json = serde_json::to_value(s.snapshot(2)).unwrap();
+            let committed = &json["choices"][0]["rating"];
+            assert!(committed.get("tierId").is_some());
+            assert_eq!(committed["tierId"].as_u64(), tier_id.map(u64::from));
+        }
+    }
+
+    #[test]
+    fn state_pick_rate_requires_arena_champion_population_and_blitz_provider() {
+        for mode in [Mode::Arena, Mode::Mayhem] {
+            for champion in [false, true] {
+                let mut s = SelectionState::default();
+                let generation = s.begin_session(session(mode)).unwrap();
+                assert!(s.apply(visible(generation, 1, 0)));
+                let ticket = s.rating_ticket(0).unwrap();
+                let rating = blitz_rate(mode, champion);
+                let expected = (mode == Mode::Arena && champion).then_some(0.09594457988939763);
+                assert!(s.apply_rating(&ticket, 0, rating.clone(), 1));
+                let committed = s.choices[0].rating.as_ref().unwrap();
+                assert_eq!(committed.label.as_deref(), Some("S"));
+                assert_eq!(committed.tier_id, Some(1));
+                assert_eq!(committed.pick_rate, expected);
+                assert!(!s.apply_rating(&ticket, 0, rating, 2));
+                let json = serde_json::to_value(s.snapshot(2)).unwrap();
+                let committed = &json["choices"][0]["rating"];
+                assert!(committed.get("pickRate").is_some());
+                assert_eq!(committed["pickRate"].as_f64(), expected);
+            }
+        }
+        let mut s = SelectionState::default();
+        let generation = s.begin_session(session(Mode::Arena)).unwrap();
+        assert!(s.apply(visible(generation, 1, 0)));
+        let ticket = s.rating_ticket(0).unwrap();
+        for field in ["population", "provider"] {
+            let mut rating = blitz_rate(Mode::Arena, true);
+            if field == "population" {
+                rating.source_population = None;
+            } else {
+                rating.provider = Some("test-only".into());
+            }
+            assert!(!s.apply_rating(&ticket, 0, rating, 1));
+            assert!(s.choices[0].rating.is_none());
+        }
+        // Ein testlokales/älteres Arena-Rating bleibt gültig, wird aber nicht
+        // zu einer belegten Blitz-Champion-Pickrate aufgewertet.
+        let mut s = SelectionState::default();
+        let generation = s.begin_session(session(Mode::Arena)).unwrap();
+        assert!(s.apply(visible(generation, 1, 0)));
+        let ticket = s.rating_ticket(0).unwrap();
+        let rating = Rating {
+            mode: Some(Mode::Arena),
+            tier_id: Some(3),
+            pick_rate: Some(0.4),
+            ..rate()
+        };
+        assert!(s.apply_rating(&ticket, 0, rating, 1));
+        let committed = s.choices[0].rating.as_ref().unwrap();
+        assert_eq!(committed.tier_id, Some(3));
+        assert!(committed.pick_rate.is_none());
+    }
+
+    #[test]
+    fn statistics_updates_stay_bound_to_offer_revision_and_session_generation() {
+        let mut s = SelectionState::default();
+        let generation = s.begin_session(session(Mode::Arena)).unwrap();
+        assert!(s.apply(visible(generation, 1, 0)));
+        let old = s.rating_ticket(0).unwrap();
+        let mut rating = blitz_rate(Mode::Arena, true);
+        assert!(s.apply_rating(&old, 0, rating.clone(), 1));
+        let mut rerolled = visible(generation, 2, 10);
+        if let Evidence::Visible { choices, .. } = &mut rerolled.evidence {
+            choices[0].key = "rerolled".into();
+        }
+        assert!(s.apply(rerolled));
+        rating.pick_rate = Some(0.3);
+        rating.tier_id = Some(2);
+        assert!(!s.apply_rating(&old, 0, rating.clone(), 11));
+        assert!(s.choices[0].rating.is_none());
+        let current = s.rating_ticket(11).unwrap();
+        assert!(s.apply_rating(&current, 0, rating.clone(), 12));
+        let mut resolved = visible(generation, 3, 20);
+        resolved.evidence = Evidence::Resolved {
+            reason: "confirmed_pick".into(),
+        };
+        assert!(s.apply(resolved));
+        assert!(s.apply(visible(generation, 4, 21)));
+        assert!(!s.apply_rating(&current, 0, rating.clone(), 22));
+        let next_offer = s.rating_ticket(22).unwrap();
+        assert_ne!(next_offer.offer_id, current.offer_id);
+        assert!(s.apply_rating(&next_offer, 0, rating.clone(), 23));
+        let mut next_session = session(Mode::Arena);
+        next_session.id = "next".into();
+        let next_generation = s.begin_session(next_session).unwrap();
+        assert!(s.apply(visible(next_generation, 1, 30)));
+        assert!(!s.apply_rating(&next_offer, 0, rating, 31));
+        assert!(s.choices[0].rating.is_none());
+    }
+
     #[test]
     fn json_contract_is_camel_case() {
         let mut s = state();

@@ -10,11 +10,10 @@
 //!     Vordergrund kommt, wird das Overlay SOFORT wieder ans Topmost-Band
 //!     geholt (dieselbe Toggle-Technik wie der bestehende Poll-Fallback in
 //!     game_watcher::poll_live_client, nur ereignisgetrieben statt verzögert).
-//!   - Eine pragmatische Erkennung von "echtem exklusivem Vollbild" (Fullscreen
-//!     Optimizations aus): Deckt das Spielfenster seinen Monitor komplett ab
-//!     UND liegt das Overlay trotz Reassert NICHT über ihm in der Z-Reihenfolge,
-//!     kann DWM das Overlay nicht mehr komponieren — dann einmalig pro Runde
-//!     ein Hinweis-Event ans Hauptfenster (Empfehlung: Randlos/Fenstermodus).
+//!   - Ein Hinweis auf mögliche Vollbildkonflikte, erst nach dem Reassert:
+//!     Shell-Benachrichtigungszustand und Z-Reihenfolge können ein Problem
+//!     anzeigen, beweisen aber weder den Präsentationsmodus noch Unsichtbarkeit.
+//!     Bei monitorfüllendem Spiel folgt einmal pro Runde ein Hinweis.
 //!
 //! Bewusst NICHT enthalten (Sicherheits-Leitplanke): keine Prozess-Injection,
 //! keine DirectX/Vulkan-Hooks, kein Lesen/Schreiben im LoL-Prozess. Alles hier
@@ -43,8 +42,9 @@ use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowRect, IsIconic, SetWindowLongPtrW, EVENT_SYSTEM_FOREGROUND, GWL_EXSTYLE,
-    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WS_EX_TOOLWINDOW,
+    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, SetWindowLongPtrW, SetWindowPos,
+    EVENT_SYSTEM_FOREGROUND, GWL_EXSTYLE, HWND_TOPMOST, SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WS_EX_TOOLWINDOW,
 };
 
 /// Fensterklasse des LoL-Spiel-Renderfensters (siehe Modul-Doku).
@@ -73,6 +73,162 @@ impl From<RECT> for RectPx {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LoadingTarget {
+    pub hwnd: isize,
+    pub pid: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LoadingTargetProbe {
+    Present {
+        target: LoadingTarget,
+        bounds: Option<RectPx>,
+        foreground: bool,
+    },
+    Absent,
+    Unknown,
+}
+
+// Die Auswahl folgt nie einem zufälligen FindWindow-Treffer. Ein früheres
+// Ziel bleibt an seine PID gebunden; fremde Spielinstanzen übernehmen keine Daten.
+fn select_loading_target(
+    previous: Option<LoadingTarget>,
+    candidates: &[LoadingTarget],
+    foreground: isize,
+    uncertain: bool,
+) -> Result<LoadingTarget, LoadingTargetProbe> {
+    if let Some(previous) = previous {
+        if let Some(&target) = candidates.iter().find(|target| **target == previous) {
+            return Ok(target);
+        }
+        let mut same_pid = candidates
+            .iter()
+            .copied()
+            .filter(|target| target.pid == previous.pid);
+        if let Some(first) = same_pid.next() {
+            if same_pid.next().is_none() {
+                return Ok(first);
+            }
+            return candidates
+                .iter()
+                .copied()
+                .find(|target| target.pid == previous.pid && target.hwnd == foreground)
+                .ok_or(LoadingTargetProbe::Unknown);
+        }
+        return Err(if uncertain {
+            LoadingTargetProbe::Unknown
+        } else {
+            LoadingTargetProbe::Absent
+        });
+    }
+    if uncertain {
+        return Err(LoadingTargetProbe::Unknown);
+    }
+    if candidates.len() == 1 {
+        return Ok(candidates[0]);
+    }
+    candidates
+        .iter()
+        .copied()
+        .find(|target| target.hwnd == foreground)
+        .ok_or(LoadingTargetProbe::Unknown)
+}
+
+fn loading_topmost_flags() -> SET_WINDOW_POS_FLAGS {
+    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE
+}
+
+/// Ausschließlich das eigene HWND, ohne Show-Flag, Aktivierung oder Topmost-Toggle.
+pub(crate) fn reassert_loading_topmost(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("loadscreen") else {
+        return;
+    };
+    let Some(hwnd) = hwnd_of(&w) else {
+        return;
+    };
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            loading_topmost_flags(),
+        );
+    }
+}
+
+#[derive(Default)]
+struct LoadingWindows {
+    candidates: Vec<LoadingTarget>,
+    uncertain: bool,
+}
+
+unsafe extern "system" fn collect_loading_windows(
+    hwnd: HWND,
+    lparam: LPARAM,
+) -> windows::core::BOOL {
+    let out = &mut *(lparam.0 as *mut LoadingWindows);
+    if !IsWindow(Some(hwnd)).as_bool() {
+        out.uncertain = true;
+        return windows::core::BOOL(1);
+    }
+    let class = window_class_name(hwnd);
+    if class.is_empty() {
+        out.uncertain = true;
+        return windows::core::BOOL(1);
+    }
+    if is_league_game_window_class(&class) {
+        let mut pid = 0;
+        if GetWindowThreadProcessId(hwnd, Some(&mut pid)) == 0 || pid == 0 {
+            out.uncertain = true;
+        } else {
+            out.candidates.push(LoadingTarget {
+                hwnd: hwnd.0 as isize,
+                pid,
+            });
+        }
+    }
+    windows::core::BOOL(1)
+}
+
+pub(crate) fn probe_loading_target(previous: Option<LoadingTarget>) -> LoadingTargetProbe {
+    let mut windows = LoadingWindows::default();
+    let enumerated = unsafe {
+        EnumWindows(
+            Some(collect_loading_windows),
+            LPARAM(&mut windows as *mut _ as isize),
+        )
+    }
+    .is_ok();
+    if !enumerated {
+        return LoadingTargetProbe::Unknown;
+    }
+    let foreground = unsafe { GetForegroundWindow() }.0 as isize;
+    let target =
+        match select_loading_target(previous, &windows.candidates, foreground, windows.uncertain) {
+            Ok(target) => target,
+            Err(probe) => return probe,
+        };
+    let hwnd = HWND(target.hwnd as *mut _);
+    // Enumeration ist kein Lebensdauer-Lock: vor der Geometrie erneut validieren.
+    let mut pid = 0;
+    if !unsafe { IsWindow(Some(hwnd)).as_bool() }
+        || !is_league_game_window_class(&window_class_name(hwnd))
+        || unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) } == 0
+        || pid != target.pid
+    {
+        return LoadingTargetProbe::Unknown;
+    }
+    LoadingTargetProbe::Present {
+        target,
+        bounds: client_bounds(hwnd),
+        foreground: unsafe { GetForegroundWindow() }.0 as isize == target.hwnd,
+    }
+}
+
 /// Deckt `win` den kompletten Monitor `mon` ab (Fullscreen-Kandidat)?
 /// `tolerance_px` fängt Rundungs-/DPI-Off-by-One-Differenzen ab (in der
 /// Praxis 0–2 px bei Skalierung ungleich 100 %).
@@ -88,14 +244,9 @@ pub fn is_league_game_window_class(class_name: &str) -> bool {
     class_name.eq_ignore_ascii_case(LEAGUE_GAME_WINDOW_CLASS)
 }
 
-/// Exklusiv-Vollbild aus zwei unabhängigen Signalen ableiten. Die Z-Reihenfolge
-/// allein reicht NICHT: der Fenstermanager pflegt sie auch dann weiter, wenn
-/// DWM wegen exklusivem Vollbild gar nicht komponiert — das Overlay kann also
-/// "über" dem Spiel stehen und trotzdem unsichtbar sein. Primärsignal ist
-/// deshalb `SHQueryUserNotificationState == QUNS_RUNNING_D3D_FULL_SCREEN`
-/// (dokumentierte Shell-API genau für diesen Fall); der Z-Order-Check bleibt
-/// als Sekundärsignal für Konstellationen, in denen das Spiel das Overlay im
-/// Topmost-Band dauerhaft verdrängt.
+/// Möglichen Vollbildkonflikt aus zwei Indizien ableiten. Der Shell-Zustand
+/// gilt systemweit, die Z-Reihenfolge beschreibt keine tatsächliche Ausgabe.
+/// Deshalb ist das Ergebnis nur ein Hinweis, kein Nachweis exklusiven Vollbilds.
 pub fn exclusive_fullscreen_signal(
     quns_is_d3d_fullscreen: bool,
     overlay_reachable: Option<bool>,
@@ -251,12 +402,14 @@ fn on_league_foreground(app: &AppHandle, game_hwnd: HWND) {
     // und der Live-Poll (Async-Task) — nur die eingereihte Variante ist für
     // beide korrekt.
     let handle = app.clone();
+    let game_window_id = game_hwnd.0 as isize;
     let _ = app.run_on_main_thread(move || {
         let Some(w) = handle.get_webview_window("overlay") else {
             return;
         };
         let state = handle.state::<AppState>();
-        if !league_game_is_foreground()
+        if !state.overlays_enabled()
+            || !league_game_is_foreground()
             || state
                 .overlay_move_mode
                 .load(std::sync::atomic::Ordering::Acquire)
@@ -269,18 +422,25 @@ fn on_league_foreground(app: &AppHandle, game_hwnd: HWND) {
             && crate::game_watcher::in_game(state.inner())
             && !w.is_visible().unwrap_or(false)
         {
+            crate::overlay_window::log_decision(true, "foreground_hook");
             let _ = w.show();
         }
         let _ = w.set_always_on_top(false);
         let _ = w.set_always_on_top(true);
         reassert_hardening(&handle);
+        // Erst nach den Fenstermutationen prüfen: vor der Ausführung könnte
+        // der gerade behobene Z-Order-Zustand einen falschen Hinweis auslösen.
+        let game_hwnd = HWND(game_window_id as *mut _);
+        if unsafe { GetForegroundWindow() } == game_hwnd
+            && state
+                .game_started
+                .load(std::sync::atomic::Ordering::Acquire)
+            && crate::game_watcher::in_game(state.inner())
+            && w.is_visible().unwrap_or(false)
+        {
+            check_exclusive_fullscreen(&handle, &w, game_hwnd);
+        }
     });
-
-    // Reine Lese-Abfragen (GetWindowRect/EnumWindows/SHQueryUserNotificationState)
-    // brauchen den UI-Thread nicht und dürfen die Einreihung nicht abwarten.
-    if let Some(w) = app.get_webview_window("overlay") {
-        check_exclusive_fullscreen(app, &w, game_hwnd);
-    }
 
     crate::loadscreen_manager::sync_window(app);
 }
@@ -295,27 +455,38 @@ fn on_league_background(app: &AppHandle) {
         // auch außerhalb der Partie sichtbar. Laufzeitflags erst hier lesen,
         // damit ein älterer Hook-Auftrag den neuen Modus nicht überholt.
         let state = handle.state::<AppState>();
-        if !state
-            .overlay_move_mode
-            .load(std::sync::atomic::Ordering::Acquire)
-            && !state
-                .overlay_preview
+        if !state.overlays_enabled()
+            || (!state
+                .overlay_move_mode
                 .load(std::sync::atomic::Ordering::Acquire)
+                && !state
+                    .overlay_preview
+                    .load(std::sync::atomic::Ordering::Acquire))
         {
+            crate::overlay_window::log_decision(
+                false,
+                if state.overlays_enabled() {
+                    "not_foreground"
+                } else {
+                    "master_off"
+                },
+            );
             if let Some(w) = handle.get_webview_window("overlay") {
                 let _ = w.hide();
             }
         }
-        crate::loadscreen_manager::hide_loadscreen(&handle);
+        crate::loadscreen_manager::sync_window(&handle);
         reassert_hardening(&handle);
     });
 }
 
-/// Einmal pro Runde: Wenn das Spielfenster seinen Monitor komplett ausfüllt
-/// (Vollbild-Kandidat) UND das Overlay trotz Reassert nicht über ihm in der
-/// Z-Reihenfolge liegt, kann DWM nicht mehr komponieren (echtes exklusives
-/// Vollbild, FSO aus) — dann Hinweis ans Hauptfenster emittieren.
+/// Einmal pro Runde auf einen möglichen Konflikt hinweisen. Monitorgröße,
+/// Shell-Zustand und Z-Reihenfolge unterscheiden echtes exklusives Vollbild
+/// nicht zuverlässig von Fullscreen Optimizations oder anderen Überlagerungen.
 fn check_exclusive_fullscreen(app: &AppHandle, overlay_win: &WebviewWindow, game_hwnd: HWND) {
+    if !app.state::<AppState>().overlays_enabled() {
+        return;
+    }
     let Some(game_rect) = window_rect(game_hwnd) else {
         return;
     };
@@ -323,9 +494,9 @@ fn check_exclusive_fullscreen(app: &AppHandle, overlay_win: &WebviewWindow, game
         return;
     };
     if !rect_covers_monitor(game_rect, mon_rect, 2) {
-        return; // Randlos/Fenstermodus — Overlay funktioniert normal, nichts zu tun
+        return; // Kein monitorfüllendes Fenster; für diesen Hinweis kein Kandidat.
     }
-    // Primärsignal: läuft gerade eine exklusive D3D-Vollbild-Anwendung?
+    // Systemweiter Benachrichtigungszustand; nicht exklusiv an diese HWND gebunden.
     let quns_d3d = unsafe { SHQueryUserNotificationState() }
         .map(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
         .unwrap_or(false);
@@ -367,8 +538,18 @@ fn find_league_game_window() -> Option<HWND> {
 /// wird (der Caller nimmt dann den Primärmonitor als Fallback). Reine
 /// Fenstermanager-Abfrage (MonitorFromWindow/GetMonitorInfo), kein Prozesskontakt.
 /// Read-only-Fenstergeometrie: Clientbereich statt Monitorfläche im Fenstermodus.
-pub fn league_game_client_bounds() -> Option<RectPx> {
+pub fn league_game_pid() -> Option<u32> {
     let hwnd = find_league_game_window()?;
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    (pid != 0).then_some(pid)
+}
+
+pub fn league_game_client_bounds() -> Option<RectPx> {
+    client_bounds(find_league_game_window()?)
+}
+
+fn client_bounds(hwnd: HWND) -> Option<RectPx> {
     if unsafe { IsIconic(hwnd).as_bool() } {
         return None;
     }
@@ -475,6 +656,53 @@ mod tests {
             right,
             bottom,
         }
+    }
+
+    #[test]
+    fn loadscreen_target_probe_preserves_bound_pid() {
+        let old = LoadingTarget { hwnd: 11, pid: 7 };
+        let foreign = LoadingTarget { hwnd: 22, pid: 8 };
+        let replacement = LoadingTarget { hwnd: 33, pid: 7 };
+        assert_eq!(
+            select_loading_target(Some(old), &[foreign, old], 22, false),
+            Ok(old)
+        );
+        assert_eq!(
+            select_loading_target(Some(old), &[foreign, replacement], 22, false),
+            Ok(replacement)
+        );
+        assert_eq!(
+            select_loading_target(Some(old), &[foreign], 22, false),
+            Err(LoadingTargetProbe::Absent)
+        );
+        assert_eq!(
+            select_loading_target(Some(old), &[foreign], 22, true),
+            Err(LoadingTargetProbe::Unknown)
+        );
+        assert_eq!(
+            select_loading_target(None, &[], 0, false),
+            Err(LoadingTargetProbe::Unknown)
+        );
+        assert_eq!(
+            select_loading_target(None, &[old, foreign], 0, false),
+            Err(LoadingTargetProbe::Unknown)
+        );
+        assert_eq!(
+            select_loading_target(None, &[old, foreign], 22, false),
+            Ok(foreign)
+        );
+    }
+
+    #[test]
+    fn loadscreen_topmost_is_noactivate_geometry_noop() {
+        assert_eq!(
+            loading_topmost_flags(),
+            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE
+        );
+        assert_eq!(
+            loading_topmost_flags().0 & windows::Win32::UI::WindowsAndMessaging::SWP_SHOWWINDOW.0,
+            0
+        );
     }
 
     #[test]

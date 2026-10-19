@@ -217,6 +217,10 @@ async function loadReleasedDom({ cdnOffline = false, cdnDelayed = false } = {}) 
   for (const source of productionScripts) {
     try {
       vm.runInContext(readFileSync(join(uiRoot, source), "utf8"), context, { filename: source });
+      // Spiegelt storage.js: Karten werden synchron direkt nach ihrem Modul gemountet.
+      if (source === "overlay-cards.js") {
+        vm.runInContext('OverlayCards.mount(document.getElementById("overlay-cards-host"))', context);
+      }
     } catch (error) {
       // Runtime exceptions in a dynamically inserted classic script do not make
       // the script element fail to load. storage.js therefore continues with the

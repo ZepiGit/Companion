@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use thiserror::Error;
@@ -39,6 +39,9 @@ pub enum GameConfigError {
     #[error("Failed to parse WindowMode value: {0}")]
     ParseError(String),
 
+    #[error("WindowMode is missing from [General]")]
+    MissingWindowMode,
+
     #[error("Invalid WindowMode value: {0} (must be 0, 1, or 2)")]
     InvalidWindowMode(u8),
 
@@ -60,7 +63,7 @@ pub enum GameConfigError {
 /// Riot's game.cfg format:
 /// ```ini
 /// [General]
-/// WindowMode=0  ; 0=Windowed, 1=Borderless, 2=Fullscreen
+/// WindowMode=2  ; 0=Fullscreen, 1=Windowed, 2=Borderless
 /// Width=1920
 /// Height=1080
 /// ```
@@ -225,7 +228,16 @@ pub fn parse_game_config(path: &PathBuf) -> Result<GameConfig, GameConfigError> 
 
     let content = fs::read_to_string(path)?;
 
-    let mut window_mode = 2; // Default to fullscreen
+    let config = parse_config_contents(&content)?;
+
+    // Update cache
+    update_cache(path.clone(), config.clone());
+
+    Ok(config)
+}
+
+fn parse_config_contents(content: &str) -> Result<GameConfig, GameConfigError> {
+    let mut window_mode = None;
     let mut width = None;
     let mut height = None;
     let mut flip_minimap = None;
@@ -245,12 +257,13 @@ pub fn parse_game_config(path: &PathBuf) -> Result<GameConfig, GameConfigError> 
             let value = value.trim();
             match (section, key) {
                 ("[General]", "WindowMode") => {
-                    window_mode = value
+                    let parsed = value
                         .parse::<u8>()
                         .map_err(|_| GameConfigError::ParseError(value.to_string()))?;
-                    if window_mode > 2 {
-                        return Err(GameConfigError::InvalidWindowMode(window_mode));
+                    if parsed > 2 {
+                        return Err(GameConfigError::InvalidWindowMode(parsed));
                     }
+                    window_mode = Some(parsed);
                 }
                 ("[General]", "Width") => width = value.parse::<u32>().ok(),
                 ("[General]", "Height") => height = value.parse::<u32>().ok(),
@@ -281,7 +294,7 @@ pub fn parse_game_config(path: &PathBuf) -> Result<GameConfig, GameConfigError> 
     }
 
     let config = GameConfig {
-        window_mode,
+        window_mode: window_mode.ok_or(GameConfigError::MissingWindowMode)?,
         width,
         height,
         flip_minimap,
@@ -289,84 +302,70 @@ pub fn parse_game_config(path: &PathBuf) -> Result<GameConfig, GameConfigError> 
         global_scale_milli,
     };
 
-    // Update cache
-    update_cache(path.clone(), config.clone());
-
     Ok(config)
 }
 
-/// Set LoL to borderless windowed mode (WindowMode=1)
-///
-/// Backs up the original config before modifying.
-/// Returns Ok(true) if modification was made, Ok(false) if already borderless.
+/// Bestehender nutzerausgelöster Opt-in: Randlos ist WindowMode=2.
+/// Vor jeder Änderung wird die ursprüngliche Datei einmal gesichert.
 #[instrument]
 pub async fn set_borderless_windowed() -> Result<bool, GameConfigError> {
-    info!("Attempting to set borderless windowed mode");
     let config_path = find_lol_config_path()?;
+    set_borderless_at(&config_path).await
+}
 
-    // Check current mode
-    let current_config = parse_game_config(&config_path)?;
-
-    if current_config.window_mode == 1 {
-        info!("Already in borderless windowed mode, no change needed");
+/// Ein expliziter Pfad macht denselben produktiven Schreibpfad an temporären
+/// Dateien prüfbar. Der Änderungsentscheid liest die Datei statt des 5-s-Caches:
+/// ein gerade im Spiel geänderter Modus darf keinen falschen No-op auslösen.
+async fn set_borderless_at(config_path: &Path) -> Result<bool, GameConfigError> {
+    let content = tokio::fs::read_to_string(config_path).await?;
+    let current_mode = match parse_config_contents(&content) {
+        Ok(config) => Some(config.window_mode),
+        Err(GameConfigError::MissingWindowMode) => None,
+        Err(error) => return Err(error),
+    };
+    if current_mode == Some(2) {
         return Ok(false);
     }
 
-    info!(
-        current_mode = current_config.window_mode,
-        "Creating backup and modifying config"
-    );
-
-    // Backup original config
     let backup_path = config_path.with_extension("cfg.backup");
     if !backup_path.exists() {
-        info!("Creating backup at {:?}", backup_path);
-        tokio::fs::copy(&config_path, &backup_path)
+        tokio::fs::copy(config_path, &backup_path)
             .await
-            .map_err(|e| GameConfigError::BackupError(e.to_string()))?;
-    } else {
-        info!("Backup already exists, skipping");
+            .map_err(|error| GameConfigError::BackupError(error.to_string()))?;
     }
-
-    // Read and modify
-    let content = tokio::fs::read_to_string(&config_path).await?;
-
+    let mut general = false;
     let mut modified = false;
-    let new_content = content
+    let mut lines: Vec<String> = content
         .lines()
         .map(|line| {
-            if line.trim().starts_with("WindowMode=") {
+            let trimmed = line.trim();
+            if trimmed.starts_with('[') && trimmed.ends_with(']') {
+                general = trimmed == "[General]";
+            }
+            if general
+                && trimmed
+                    .split_once('=')
+                    .is_some_and(|(key, _)| key.trim() == "WindowMode")
+            {
                 modified = true;
-                "WindowMode=1".to_string()
+                "WindowMode=2".into()
             } else {
-                line.to_string()
+                line.to_owned()
             }
         })
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    // If WindowMode line wasn't found, add it
+        .collect();
     if !modified {
-        info!("WindowMode not found in config, adding [General] section");
-        let new_content = if content.contains("[General]") {
-            content.replace("[General]", "[General]\nWindowMode=1")
+        if let Some(index) = lines.iter().position(|line| line.trim() == "[General]") {
+            lines.insert(index + 1, "WindowMode=2".into());
         } else {
-            format!("[General]\nWindowMode=1\n\n{}", content)
-        };
-
-        tokio::fs::write(&config_path, new_content)
-            .await
-            .map_err(|e| GameConfigError::WriteError(e.to_string()))?;
-    } else {
-        tokio::fs::write(&config_path, new_content)
-            .await
-            .map_err(|e| GameConfigError::WriteError(e.to_string()))?;
+            lines.insert(0, "WindowMode=2".into());
+            lines.insert(0, "[General]".into());
+        }
     }
-
-    // Invalidate cache after modification
+    tokio::fs::write(config_path, lines.join("\n"))
+        .await
+        .map_err(|error| GameConfigError::WriteError(error.to_string()))?;
     invalidate_cache();
-
-    info!("Successfully set borderless windowed mode");
     Ok(true)
 }
 
@@ -456,7 +455,7 @@ Height=1080
         let temp_path = PathBuf::from("test_invalid_minimap.cfg");
         fs::write(
             &temp_path,
-            "[HUD]\nFlipMiniMap=2\nMinimapScale=0\nGlobalScale=nope\n",
+            "[General]\nWindowMode=2\n[HUD]\nFlipMiniMap=2\nMinimapScale=0\nGlobalScale=nope\n",
         )
         .unwrap();
         let config = parse_game_config(&temp_path).unwrap();
@@ -469,12 +468,12 @@ Height=1080
     #[test]
     fn test_parse_config_borderless() {
         let _cache_guard = lock_cache();
-        let test_config = "[General]\nWindowMode=1\n";
+        let test_config = "[General]\nWindowMode=2\n";
         let temp_path = PathBuf::from("test_borderless.cfg");
         fs::write(&temp_path, test_config).unwrap();
 
         let config = parse_game_config(&temp_path).unwrap();
-        assert_eq!(config.window_mode, 1);
+        assert_eq!(config.window_mode, 2);
 
         fs::remove_file(temp_path).ok();
     }
@@ -534,12 +533,12 @@ Height=1080
     #[test]
     fn test_parse_config_windowed() {
         let _cache_guard = lock_cache();
-        let test_config = "[General]\nWindowMode=0\n";
+        let test_config = "[General]\nWindowMode=1\n";
         let temp_path = PathBuf::from("test_windowed.cfg");
         fs::write(&temp_path, test_config).unwrap();
 
         let config = parse_game_config(&temp_path).unwrap();
-        assert_eq!(config.window_mode, 0);
+        assert_eq!(config.window_mode, 1);
 
         fs::remove_file(temp_path).ok();
     }
@@ -547,12 +546,12 @@ Height=1080
     #[test]
     fn test_parse_config_fullscreen() {
         let _cache_guard = lock_cache();
-        let test_config = "[General]\nWindowMode=2\n";
+        let test_config = "[General]\nWindowMode=0\n";
         let temp_path = PathBuf::from("test_fullscreen.cfg");
         fs::write(&temp_path, test_config).unwrap();
 
         let config = parse_game_config(&temp_path).unwrap();
-        assert_eq!(config.window_mode, 2);
+        assert_eq!(config.window_mode, 0);
 
         fs::remove_file(temp_path).ok();
     }
@@ -564,11 +563,10 @@ Height=1080
         let temp_path = PathBuf::from("test_empty.cfg");
         fs::write(&temp_path, test_config).unwrap();
 
-        let config = parse_game_config(&temp_path).unwrap();
-        // Should use defaults
-        assert_eq!(config.window_mode, 2); // Default fullscreen
-        assert_eq!(config.width, None);
-        assert_eq!(config.height, None);
+        assert!(matches!(
+            parse_game_config(&temp_path),
+            Err(GameConfigError::MissingWindowMode)
+        ));
 
         fs::remove_file(temp_path).ok();
     }
@@ -600,9 +598,10 @@ Width=2560
         let temp_path = PathBuf::from("test_case.cfg");
         fs::write(&temp_path, test_config).unwrap();
 
-        let config = parse_game_config(&temp_path).unwrap();
-        // Should use default since it's case-sensitive
-        assert_eq!(config.window_mode, 2);
+        assert!(matches!(
+            parse_game_config(&temp_path),
+            Err(GameConfigError::MissingWindowMode)
+        ));
 
         fs::remove_file(temp_path).ok();
     }
@@ -641,22 +640,78 @@ Width=2560
         assert_eq!(error.to_string(), "No backup file found to restore");
     }
 
-    #[tokio::test]
-    async fn test_set_borderless_creates_backup() {
-        let temp_dir = TempDir::new().unwrap();
-        let config_path = temp_dir.path().join("game.cfg");
-
-        let initial_config = "[General]\nWindowMode=2\nWidth=1920\nHeight=1080\n";
-        tokio::fs::write(&config_path, initial_config)
-            .await
+    #[test]
+    fn test_set_borderless_writes_two_and_preserves_original_backup_at_explicit_temp_path() {
+        let _cache_guard = lock_cache();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
             .unwrap();
+        for mode in [0, 1] {
+            let temp = TempDir::new().unwrap();
+            let path = temp.path().join("game.cfg");
+            let original=format!("[General]\nWindowMode = {mode} \nWidth=1920\nHeight=1080\n[HUD]\nWindowMode=0\nFlipMiniMap=1\n");
+            fs::write(&path, &original).unwrap();
+            assert!(runtime.block_on(set_borderless_at(&path)).unwrap());
+            let written = fs::read_to_string(&path).unwrap();
+            assert!(written.contains("[General]\nWindowMode=2\n"));
+            assert!(written.contains("[HUD]\nWindowMode=0\n"));
+            assert_eq!(parse_game_config(&path).unwrap().window_mode, 2);
+            let backup = path.with_extension("cfg.backup");
+            assert_eq!(fs::read_to_string(&backup).unwrap(), original);
+            // Der Parser hält jetzt 2 im Cache. Der echte Änderungsentscheid
+            // muss einen zwischenzeitlich im Spiel gewählten Modus trotzdem lesen.
+            fs::write(&path, &original).unwrap();
+            assert!(runtime.block_on(set_borderless_at(&path)).unwrap());
+            assert_eq!(fs::read_to_string(&backup).unwrap(), original);
+            assert!(!runtime.block_on(set_borderless_at(&path)).unwrap());
+        }
+    }
 
-        // Note: This test would need dependency injection to work properly
-        // For now it demonstrates the test structure
+    #[test]
+    fn test_set_borderless_keeps_existing_two_unchanged_without_backup() {
+        let _cache_guard = lock_cache();
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("game.cfg");
+        let original = "[General]\r\nWindowMode=2\r\nWidth=2560\r\n";
+        fs::write(&path, original).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        assert!(!runtime.block_on(set_borderless_at(&path)).unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        assert!(!path.with_extension("cfg.backup").exists());
+    }
 
-        // Verify backup would be created
-        let backup_path = config_path.with_extension("cfg.backup");
-        assert!(!backup_path.exists());
+    #[test]
+    fn test_missing_window_mode_is_unknown_until_explicit_temp_conversion() {
+        let _cache_guard = lock_cache();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        for original in [
+            "[General]\nWidth=1920\n[HUD]\nWindowMode=0\n",
+            "[HUD]\nWindowMode=0\n",
+        ] {
+            let temp = TempDir::new().unwrap();
+            let path = temp.path().join("game.cfg");
+            fs::write(&path, original).unwrap();
+            assert!(matches!(
+                parse_game_config(&path),
+                Err(GameConfigError::MissingWindowMode)
+            ));
+            assert!(runtime.block_on(set_borderless_at(&path)).unwrap());
+            assert_eq!(parse_game_config(&path).unwrap().window_mode, 2);
+            assert!(fs::read_to_string(&path)
+                .unwrap()
+                .contains("[HUD]\nWindowMode=0"));
+            assert_eq!(
+                fs::read_to_string(path.with_extension("cfg.backup")).unwrap(),
+                original
+            );
+        }
     }
 
     #[tokio::test]
@@ -698,10 +753,10 @@ Width=2560
         let temp_path = PathBuf::from("test_width_only.cfg");
         fs::write(&temp_path, test_config).unwrap();
 
-        let config = parse_game_config(&temp_path).unwrap();
-        assert_eq!(config.window_mode, 2); // Default
-        assert_eq!(config.width, Some(1920));
-        assert_eq!(config.height, None);
+        assert!(matches!(
+            parse_game_config(&temp_path),
+            Err(GameConfigError::MissingWindowMode)
+        ));
 
         fs::remove_file(temp_path).ok();
     }

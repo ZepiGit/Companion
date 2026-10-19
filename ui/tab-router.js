@@ -146,6 +146,9 @@ function switchTab(name, opts) {
   if (name === "recs" && typeof window.onChampsTabActivated === "function") {
     window.onChampsTabActivated();
   }
+  // Jungler-Statuskarte (Live) und -Einstellungen (Settings) rendern nur sichtbar;
+  // beim Aktivieren genau einmal den aktuellen Stand nachholen (main.js, window.jungleUi).
+  if (name === "live" || name === "settings") window.jungleUi?.refresh();
   // Profil-Tab: eigenes Profil frisch laden — ein Fremdprofil (aus der Suche)
   // bleibt beim Tab-Wechsel dagegen stehen.
   if (name === "profile" && profileView !== "foreign") loadOwnProfile();
@@ -258,6 +261,8 @@ document.addEventListener("keydown", (ev) => {
 // Fenster war minimiert/versteckt (z. B. während der Spieler nur das Overlay
 // sieht) und wird wieder sichtbar — aus demselben Grund nachholen.
 document.addEventListener("visibilitychange", () => {
+  // Jungler-Karte/-Einstellungen: die Renderer prüfen Tab und Sichtbarkeit selbst.
+  window.jungleUi?.refresh();
   if (liveTabVisible()) {
     renderLiveMayhem(lastLive);
     // Matchups + Draft-Timer ebenso nachholen: inaktive Ticks haben nichts

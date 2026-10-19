@@ -16,6 +16,7 @@
   let generation = -1;
   let revision = -1;
   let ended = false;
+  let hasRenderedGeneration = false;
   let resizeFrame = 0;
 
   function clear() {
@@ -103,10 +104,28 @@
   }
 
   function render() {
+    stage.dataset.loadingReason = snapshot?.reason || "";
+    if (window.overlayControl?.isEnabled() !== true) {
+      if (snapshot?.active) stage.dataset.loadingReason = "disabled";
+      return clear();
+    }
     if (!snapshot?.active) return clear();
+    if (["disabled", "liveOnly", "notForeground"].includes(snapshot.reason)
+      || (snapshot.presentation !== "visible" && snapshot.reason !== "unsupportedLayout")) return clear();
     const players = snapshot.players;
     const L = layout(players);
-    if (!L) return clear();
+    if (!L) {
+      const calibration = LolData.loadingCalibration();
+      const unsupportedGeometry = window.innerWidth <= 0 || window.innerHeight <= 0
+        || (!calibration.enabled && Math.abs(window.innerWidth - window.innerHeight * CARD.baseW / CARD.baseH) > 2);
+      stage.dataset.loadingReason = unsupportedGeometry ? "unsupportedLayout"
+        : players.length < 10 ? "rosterPending"
+        : players.filter((p) => p?.self === true).length === 0 ? "identityPending" : "unsupportedLayout";
+      return clear();
+    }
+    // Geometrie/Kalibrierung kann lokal früher korrigiert sein als der nächste
+    // Backend-Snapshot. Dieser Diagnosewert mutiert niemals die Session.
+    if (snapshot.reason === "unsupportedLayout") stage.dataset.loadingReason = "";
     const me = players.find((p) => p.self === true);
     const myRole = ROLE[String(me.mainRole || "").toUpperCase()];
     const opponents = myRole ? players.filter((p) => p.team !== me.team && ROLE[String(p.mainRole || "").toUpperCase()] === myRole) : [];
@@ -121,29 +140,35 @@
       trk.style.top = `${L.top + ([CARD.top1, CARD.top2][row] + 4) * L.scale}px`;
       trk.style.height = `${CARD.art * L.scale}px`;
       // Inkrementelle Stats-Updates dürfen nicht jedes Mal erneut einfliegen.
-      if (!stage.hidden) { trk.style.animation = "none"; trk.style.opacity = "1"; }
+      if (hasRenderedGeneration) { trk.style.animation = "none"; trk.style.opacity = "1"; }
       else trk.style.animationDelay = `${(row * 5 + p.slot) * 45}ms`;
       nodes.push(trk);
     }
     stage.replaceChildren(...nodes);
     stage.hidden = nodes.length === 0;
+    if (nodes.length) hasRenderedGeneration = true;
   }
 
   function receive(payload) {
     if (!payload || typeof payload.active !== "boolean" || !Number.isSafeInteger(payload.generation) || payload.generation < 0 || payload.generation < generation) return;
     if (!Number.isSafeInteger(payload.revision) || payload.revision < 1) return;
     if (payload.generation === generation && (ended || payload.revision <= revision)) return;
-    if (payload.generation > generation) { revision = -1; ended = false; }
+    if (payload.generation > generation) { revision = -1; ended = false; hasRenderedGeneration = false; }
     generation = payload.generation;
     revision = payload.revision;
     ended = ended || !payload.active;
-    snapshot = payload.active ? { ...payload, players: Array.isArray(payload.players) ? payload.players : [] } : null;
+    if (ended) hasRenderedGeneration = false;
+    snapshot = { ...payload, reason: payload.reason ?? null,
+      lifecycle: payload.lifecycle ?? (payload.active ? "loading" : "ended"),
+      presentation: payload.presentation ?? (payload.active ? "visible" : "hidden"),
+      players: payload.active && Array.isArray(payload.players) ? payload.players : [] };
     render();
   }
 
   AppStorage.addEventListener("change", (event) => {
     if (event.key?.startsWith("lsField_") || event.key === "uiLang_v1" || event.key === "loadingCalibration_v1") render();
   });
+  window.overlayControl?.onChange(render);
   window.addEventListener("resize", () => {
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(render);

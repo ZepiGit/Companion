@@ -21,9 +21,10 @@
     gap: 12px;
     align-items: start;
   }
-  .profile-sidebar { position: sticky; top: 8px; }
 }
 
+/* Eine höhere Sidebar muss mit der Seite laufen, damit die Mitspieler-Karte
+   auch unterhalb der Fensterhöhe vollständig erreichbar bleibt. */
 .profile-sidebar { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .profile-main { min-width: 0; }
 

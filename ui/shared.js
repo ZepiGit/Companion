@@ -948,7 +948,16 @@ const LolData = {
     { id: "panel", nameKey: "overlay.panel.items" },
     { id: "skills", nameKey: "overlay.panel.skills" },
     { id: "itemdiff", nameKey: "overlay.panel.itemdiff" },
+    { id: "wards", nameKey: "overlay.panel.wards" },
     { id: "timers", nameKey: "overlay.panel.timers" },
+    // Inhibitor-Zahlen liegen im Minimaplayer #inhibitor-timers und in der
+    // Zeitachse #timers, nicht in einem eigenen verschiebbaren Panel;
+    // movable:false = nur Hold-Registry (kein gleichnamiges DOM-Element).
+    { id: "inhibitors", nameKey: "overlay.panel.inhibitors", movable: false },
+
+    { id: "jungler", nameKey: "jungle.panel.title" },
+    // W3: eigene statische Route (Default-Hold Tab wie alle Panels).
+    { id: "jungle-route", nameKey: "jungleRoute.title" },
   ],
 
   // Panel-Position in den sichtbaren Bereich klemmen. Monitor/Auflösung kann
@@ -1022,6 +1031,15 @@ const LolData = {
   setTimersEnabled(on) {
     AppStorage.setItem("timers_v1", on ? "1" : "0");
   },
+  // Eigener Inhibitor-Timer-Schalter (T5.1, Default AN; "0" schaltet aus).
+  // Fehlende Werte leitet das Backend aus timers_v1 ab (Migration v11 und
+  // jeder Import); der Getter selbst liest timers_v1 bewusst nie.
+  getInhibitorsEnabled() {
+    return AppStorage.getItem("inhibitors_v1") !== "0";
+  },
+  setInhibitorsEnabled(on) {
+    AppStorage.setItem("inhibitors_v1", on ? "1" : "0");
+  },
   // Skill-Order-Overlay (Default AN).
   getSkillsEnabled() {
     return AppStorage.getItem("skills_v1") !== "0";
@@ -1035,6 +1053,22 @@ const LolData = {
   },
   setItemDiffEnabled(on) {
     AppStorage.setItem("itemdiff_v1", on ? "1" : "0");
+  },
+  // Kontrollaugen-Zähler (Default AUS; nur "1" schaltet ein). Neue
+  // Companion-Präferenz: fehlend oder kaputt bleibt aus.
+  getWardsEnabled() {
+    return AppStorage.getItem("wards_v1") === "1";
+  },
+  setWardsEnabled(on) {
+    AppStorage.setItem("wards_v1", on ? "1" : "0");
+  },
+  // Eigene statische Jungle-Route (Default AUS; nur "1" schaltet ein).
+  // Frontend-owned, bewusst getrennt von jungleTracker_v1 (Gegnertracker).
+  getJungleRouteEnabled() {
+    return AppStorage.getItem("jungleRoute_v1") === "1";
+  },
+  setJungleRouteEnabled(on) {
+    AppStorage.setItem("jungleRoute_v1", on ? "1" : "0");
   },
   // Live-Client meldet Mayhem als KIWI und Arena als CHERRY (Mitschnitte
   // 2026-09-23: Queue 2400 bzw. 1740). ARAM bleibt, weil der Client Mayhem

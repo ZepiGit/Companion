@@ -1,0 +1,168 @@
+/* Terminal settings cards; no styles leak into the in-game windows. */
+#overlay-cards-host { min-width: 0; }
+#overlay-cards-host .overlay-globals {
+  min-width: 0;
+  margin-bottom: var(--s-3);
+  font-family: var(--font-mono);
+}
+#overlay-cards-host #ov-btn-row { margin-block: var(--s-3); }
+#overlay-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+  align-items: start;
+}
+#overlay-card-grid > .overlay-card {
+  min-width: 0;
+  margin: 0;
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--bg);
+  box-shadow: none;
+  font-family: var(--font-mono);
+}
+#overlay-cards-host .settings-preview {
+  min-width: 0;
+  margin: 0 0 var(--s-3);
+  background: var(--bg);
+}
+#overlay-card-grid .settings-preview > svg {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  margin: 0;
+  background: var(--bg);
+  font-family: var(--font-mono);
+}
+#overlay-card-grid .overlay-card > h2 {
+  color: var(--text);
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
+}
+#overlay-card-grid .overlay-card-description,
+#overlay-card-grid .settings-preview figcaption {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#overlay-card-grid .overlay-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  align-items: center;
+}
+#overlay-card-grid .overlay-card-status {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#overlay-card-grid [data-state="disabled"] .overlay-card-status,
+#overlay-card-grid [data-state="unknown"] .overlay-card-status { color: var(--off); }
+#overlay-cards-host .overlay-card-details {
+  border-top: 1px solid var(--line);
+  margin-top: var(--s-3);
+  padding-top: var(--s-3);
+  min-width: 0;
+}
+#overlay-cards-host .overlay-card-details[hidden],
+#overlay-cards-host .overlay-card[hidden] { display: none !important; }
+#overlay-cards-host :is(button, select, input, summary, .switch-row) {
+  min-height: 24px;
+  min-width: 24px;
+  box-sizing: border-box;
+}
+#overlay-cards-host :is(button, select, summary, .switch-row) { cursor: pointer; }
+#overlay-cards-host .switch-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--text);
+  line-height: 1.5;
+}
+#overlay-cards-host .switch-row input[type="checkbox"][role="switch"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-block;
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  height: 24px;
+  margin: 0;
+  border: 1px solid var(--off);
+  border-radius: 0;
+  background: var(--bg);
+  opacity: 1;
+  transition: none;
+}
+#overlay-cards-host .switch-row input[type="checkbox"][role="switch"]::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  background: var(--off);
+  transform: none;
+  transition: none;
+}
+#overlay-cards-host .switch-row input[type="checkbox"][role="switch"]:checked {
+  border-color: var(--off);
+  background: var(--bg);
+}
+#overlay-cards-host .switch-row input[type="checkbox"][role="switch"]:checked::before {
+  background: var(--accent);
+  transform: translateX(16px);
+}
+#overlay-cards-host .switch-row input[type="checkbox"][role="switch"]:disabled,
+#overlay-cards-host :is(button, select, input):disabled {
+  opacity: 1;
+  color: var(--off);
+  cursor: not-allowed;
+}
+#overlay-cards-host :is(input, button, select, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#overlay-cards-host :is(select, input[type="range"]) { max-width: 100%; }
+#overlay-cards-host select { border-radius: 0; }
+#overlay-cards-host input[type="radio"] { width: 24px; height: 24px; }
+#overlay-cards-host .hotkey-grid,
+#overlay-card-grid .calibration-controls { grid-template-columns: minmax(0, 1fr); }
+#overlay-cards-host .hotkey-grid select,
+#overlay-card-grid .calibration-controls input { width: 100%; min-width: 24px; }
+#overlay-card-grid .mode-row { flex-wrap: wrap; }
+#overlay-card-grid .hold-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-2);
+  min-width: 0;
+}
+#overlay-card-grid .hold-name { grid-column: 1 / -1; overflow-wrap: anywhere; }
+#overlay-card-grid .hold-row select { width: 100%; min-width: 0; min-height: 24px; }
+#overlay-cards-host .hotkey-diagram { flex-wrap: wrap; }
+#overlay-cards-host .hotkey-diagram .hk-chain { overflow-wrap: anywhere; min-width: 0; }
+#overlay-card-grid .overlay-card-illustration .preview-line { fill: none; stroke: var(--line); stroke-width: 1; }
+#overlay-card-grid .overlay-card-illustration .preview-outline { fill: none; stroke: var(--off); stroke-width: 1; }
+#overlay-card-grid .overlay-card-illustration .preview-accent { fill: none; stroke: var(--accent); stroke-width: 1; }
+#overlay-card-grid .overlay-card-illustration .preview-muted-fill { fill: var(--muted); stroke: none; }
+#overlay-card-grid .overlay-card-illustration .preview-accent-fill { fill: var(--accent); stroke: none; }
+#overlay-card-grid .overlay-card-illustration text { font-size: 11px; fill: var(--text); stroke: none; }
+#overlay-card-grid .overlay-card-illustration .preview-muted-text { fill: var(--muted); }
+#overlay-card-grid .overlay-card-illustration .preview-accent-text { fill: var(--accent); }
+#overlay-card-grid .overlay-card-illustration .preview-tier-s { fill: var(--tier-s); }
+#overlay-card-grid .overlay-card-illustration .preview-tier-a { fill: var(--tier-a); }
+#overlay-card-grid .overlay-card-illustration .preview-tier-b { fill: var(--tier-b); }
+#overlay-card-grid .overlay-card-illustration .preview-tier-c { fill: var(--tier-c); }
+#overlay-card-grid .overlay-card-illustration .preview-tier-d { fill: var(--tier-d); }
+#overlay-card-grid .overlay-card-illustration .preview-tier-s-outline { fill: none; stroke: var(--tier-s); }
+#overlay-card-grid .overlay-card-illustration .preview-tier-a-outline { fill: none; stroke: var(--tier-a); }
+@media (max-width: 899px) {
+  #overlay-card-grid { grid-template-columns: minmax(0, 1fr); }
+}

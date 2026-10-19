@@ -168,3 +168,66 @@ for (const account of ["own", "foreign", "cached"]) for (const hasRanks of [fals
     if (account === "foreign") await expect(page.locator(".profile-back-btn")).toBeVisible();
   });
 }
+
+for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+  test(`profile history contains wheel and keyboard scrolling at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await profile(page);
+    const history = page.locator(".profile-matches");
+    await history.evaluate(list => {
+      const matches = displayedProfileData.matches;
+      list.replaceChildren(...Array.from({ length: 100 }, (_, index) =>
+        matchRow({ ...matches[index % matches.length], gameId: 9_000_000 + index })));
+      document.querySelector("main").scrollTop = 0;
+    });
+    await expect(history).toHaveAttribute("tabindex", "0");
+    await expect(history).toHaveAttribute("role", "region");
+    const state = () => page.evaluate(() => ({
+      page: document.querySelector("main").scrollTop,
+      history: document.querySelector(".profile-matches").scrollTop,
+    }));
+    const bounds = await history.evaluate(list => ({
+      height: list.clientHeight, content: list.scrollHeight,
+      pageHeight: document.querySelector("main").scrollHeight,
+      overscroll: getComputedStyle(list).overscrollBehaviorY,
+    }));
+    expect(bounds.height).toBeLessThanOrEqual(380);
+    expect(bounds.content).toBeGreaterThan(bounds.height * 10);
+    expect(bounds.pageHeight).toBeLessThan(3000);
+    expect(bounds.overscroll).toBe("contain");
+
+    await page.mouse.move(180, 360);
+    await page.mouse.wheel(0, 320);
+    await expect.poll(async () => (await state()).page).toBeGreaterThan(0);
+    expect((await state()).history).toBe(0);
+
+    await history.evaluate(list => list.scrollIntoView({ block: "start" }));
+    const box = await history.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, Math.min(viewport.height - 100, box.y + 80));
+    const before = await state();
+    await page.mouse.wheel(0, 320);
+    await expect.poll(async () => (await state()).history).toBeGreaterThan(before.history);
+    expect((await state()).page).toBe(before.page);
+
+    const lastTeammate = page.locator(".teammate-row").last();
+    await lastTeammate.scrollIntoViewIfNeeded();
+    const teammate = await lastTeammate.boundingBox();
+    expect(teammate.y).toBeGreaterThanOrEqual(44);
+    expect(teammate.y + teammate.height).toBeLessThanOrEqual(viewport.height);
+    expect((await state()).history).toBeLessThan(bounds.content - bounds.height - 100);
+
+    await history.focus();
+    await history.evaluate(list => { list.scrollTop = list.scrollHeight; });
+    const edge = await state();
+    const edgeBox = await history.boundingBox();
+    await page.mouse.move(edgeBox.x + edgeBox.width / 2, Math.min(viewport.height - 100, edgeBox.y + 80));
+    await page.mouse.wheel(0, 320);
+    // Wheel delivery is asynchronous even at an already-reached edge.
+    await page.waitForTimeout(150);
+    expect((await state()).page).toBe(edge.page);
+    await page.keyboard.press("Home");
+    await expect.poll(async () => (await state()).history).toBe(0);
+    await page.keyboard.press("PageDown");
+    await expect.poll(async () => (await state()).history).toBeGreaterThan(0);
+  });
+}

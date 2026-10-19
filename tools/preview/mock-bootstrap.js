@@ -10,6 +10,16 @@
   const listeners = new Map();
   const storage = new Map();
   const invokeCalls = [];
+  const commandFailures = new Map(), commandDelays = new Map();
+  const overlayControlKey = "__preview_overlay_control";
+  let overlayControl = { enabled: true, revision: 0 };
+  try { overlayControl = JSON.parse(localStorage.getItem(overlayControlKey)) || overlayControl; } catch {}
+  window.addEventListener("storage", event => {
+    if (event.key !== overlayControlKey || !event.newValue) return;
+    overlayControl = JSON.parse(event.newValue);
+    emit("overlay-control", overlayControl);
+  });
+  if (params.has("overlaySnapshotDelay")) commandDelays.set("get_overlay_control", Number(params.get("overlaySnapshotDelay")));
   // Playwright/background tabs may report hidden and production overlay code
   // intentionally skips rendering in that state. Preview scenarios are static
   // inspection targets, so keep their document visible without touching app code.
@@ -222,6 +232,8 @@
       skills: { mode: "always", key: "Tab" },
       itemdiff: { mode: "always", key: "Tab" },
       timers: { mode: "always", key: "Tab" },
+      inhibitors: { mode: "always", key: "Tab" },
+      jungler: { mode: "always", key: "Tab" },
       mayhem: { mode: "always", key: "Tab" },
     }));
   }
@@ -232,8 +244,95 @@
     for (const callback of [...callbacks]) callback({ event, payload, id: 0 });
   }
 
+  // ---- Gegnerischer Jungler (Mock-Backend) ---------------------------------
+  // Eigener, bewusst kleiner Backend-Ersatz: Config und Revision leben nur in
+  // dieser Seite, Snapshots werden frisch gebaut (Frische hängt an der Uhr).
+  // Nur das Szenario "ingame-jungler" ist eine laufende Partie; ?jungle=<variant>
+  // wählt den Zustand (tracking|early|spotted|mia|fading|dead|needs_calibration|
+  // unsupported|loading_icons|unavailable|waiting_game), ?jungleFrozen hält die
+  // Frames an (sie verfallen dann nach 3,5 s wie im echten Betrieb).
+  const jungleScenarioLive = scenarioName === "ingame-jungler";
+  const jungle = {
+    revision: 0,
+    variant: jungleScenarioLive ? (params.get("jungle") || "tracking") : "waiting_game",
+    config: { enabled: jungleScenarioLive, heatmapEnabled: true, calloutsEnabled: true, lostAfterSeconds: 15 },
+    sightingAtS: jungleScenarioLive ? Math.floor(Date.now() / 1000) - 3 : null,
+    sightingReason: "appeared",
+    sessionKey: "preview-jungle-1",
+    gameTime: 900,
+  };
+  function jungleBuild() {
+    jungle.revision += 1;
+    const snapshot = fixtureCatalog.jungleSnapshot({
+      variant: jungle.variant, config: jungle.config, revision: jungle.revision, gameTime: jungle.gameTime,
+      sightingAtS: jungle.sightingAtS, sightingReason: jungle.sightingReason, sessionKey: jungle.sessionKey,
+    });
+    storage.set("jungleTracker_v1", JSON.stringify(jungle.config));
+    return snapshot;
+  }
+  function jungleEmit() { const snapshot = jungleBuild(); emit("jungle-tracker", snapshot); return snapshot; }
+  function validJungleConfig(c) {
+    return c && typeof c === "object" && typeof c.enabled === "boolean" && typeof c.heatmapEnabled === "boolean"
+      && typeof c.calloutsEnabled === "boolean" && Number.isFinite(c.lostAfterSeconds)
+      && c.lostAfterSeconds >= 10 && c.lostAfterSeconds <= 300;
+  }
+  // Eigene Route (W3): Livekontext tickt im selben 1-s-Pfad weiter (stabile
+  // Session, gameTime+1, frische observedAtUnixMs beim Emit). ?liveFrozen hält
+  // ihn an: dann verfällt die Route nach 1200 ms wie im echten Betrieb.
+  const routeScenarioLive = scenarioName === "ingame-jungle-route" || scenarioName === "ingame-jungle-route-red";
+  const liveTick = { gameTime: 100 };
+  if ((jungleScenarioLive && !params.has("jungleFrozen")) || (routeScenarioLive && !params.has("liveFrozen"))) {
+    window.setInterval(() => {
+      if (routeScenarioLive) {
+        liveTick.gameTime += 1;
+        if (listeners.get("live")?.size) {
+          for (const [event, payload] of activeScenario()) if (event === "live") emit(event, scenarioPayload(event, payload));
+        }
+        return;
+      }
+      if (!listeners.get("jungle-tracker")?.size) return;
+      jungle.gameTime += 1;
+      jungleEmit();
+    }, 1000);
+  }
+
+  // ---- ARAM-Heilrelikt-Tracker (Mock-Backend, relic_tracker.rs) -------------
+  // Nur Config/Revision/Snapshot; keine Bildschirmbeobachtung. Status tracking
+  // entsteht ausschließlich über synthetische Fixtures oder previewRuntime.relic.set
+  // und behauptet nie eine echte WGC-Erkennung. Wie load_config: gespeicherter
+  // Opt-in (relicTracker_v1) ergibt waiting mit Revision 1, sonst Default off/0.
+  const RELIC_KEY = "relicTracker_v1";
+  const relic = { enabled: false, snapshot: fixtureCatalog.w2.relicDefault() };
+  try { relic.enabled = JSON.parse(storage.get(RELIC_KEY) || "null")?.enabled === true; } catch { relic.enabled = false; }
+  if (relic.enabled) relic.snapshot = relicReset(true);
+  // Sessionbindung und Relicbeobachtungen löschen, Revision erhöhen (reset_binding + advance).
+  function relicReset(enabled) {
+    const next = fixtureCatalog.w2.relicDefault();
+    next.revision = relic.snapshot.revision + 1;
+    next.status = enabled ? "waiting" : "off";
+    return next;
+  }
+  function relicEmit() {
+    const snapshot = structuredClone(relic.snapshot);
+    emit("relic-timers", snapshot);
+    return snapshot;
+  }
+
+  // Szenarioeinträge dürfen Funktionen sein: sie werden erst beim Emit mit
+  // frischer Wanduhr gebaut (W2-Frischevertrag). relic-timers-Einträge bekommen
+  // die nächste Mock-Revision und werden zum aktuellen Tracker-Snapshot.
+  function scenarioPayload(event, payload) {
+    if (event === "jungle-tracker") return jungleBuild();
+    if (event === "relic-timers") {
+      const next = typeof payload === "function" ? payload({ nowMs: Date.now(), revision: relic.snapshot.revision + 1 }) : payload;
+      relic.snapshot = structuredClone(next);
+      return next;
+    }
+    return typeof payload === "function" ? payload({ nowMs: Date.now(), gameTime: liveTick.gameTime }) : payload;
+  }
+
   function emitScenario() {
-    for (const [event, payload] of activeScenario()) emit(event, payload);
+    for (const [event, payload] of activeScenario()) emit(event, scenarioPayload(event, payload));
   }
 
   function scheduleScenario() {
@@ -267,7 +366,77 @@
     if (Object.prototype.hasOwnProperty.call(scenarioFailures, command)) {
       throw new Error(scenarioFailures[command]);
     }
+    if (commandFailures.has(command)) throw new Error(commandFailures.get(command));
+    const delay = () => new Promise(resolve => window.setTimeout(resolve, commandDelays.get(command) || 0));
     switch (command) {
+      case "publish_native_overlay_minimap": return null;
+      case "get_overlay_control": {
+        const snapshot = { ...overlayControl };
+        if (commandDelays.has(command)) await delay();
+        return snapshot;
+      }
+      case "set_overlay_control": {
+        if (commandDelays.has(command)) await delay();
+        if (overlayControl.enabled !== !!args.enabled) {
+          overlayControl = { enabled: !!args.enabled, revision: overlayControl.revision + 1 };
+          localStorage.setItem(overlayControlKey, JSON.stringify(overlayControl));
+          emit("overlay-control", overlayControl);
+          if (!overlayControl.enabled) emit("move-mode", { on: false });
+        }
+        return { ...overlayControl };
+      }
+      case "get_jungle_tracker_snapshot": return jungleBuild();
+      // Wie relic_tracker.rs: Getter ohne Args und nebenwirkungsfrei; Delay erst
+      // nach dem Lesen, damit Listener-zuerst/Getterrace provozierbar bleibt.
+      case "get_relic_timers_snapshot": {
+        const snapshot = structuredClone(relic.snapshot);
+        if (commandDelays.has(command)) await delay();
+        return snapshot;
+      }
+      // Wie jungle_route.rs: championKey ASCII-alphanumerisch 1..64 und side
+      // blue/red (Deserialisierung lehnt andere Seiten ab). Antwort ist eine
+      // unabhängige Kopie der Fixture; unbekannt → unavailable. Kein Netz.
+      case "get_jungle_route": {
+        // Tauri deserialisiert die Argumente in Deklarationsreihenfolge
+        // (champion_key: String, dann side): fehlend/null/Nicht-String wird
+        // abgewiesen, jeder String (auch ""/unbekannt) erreicht den Provider.
+        const key = args?.championKey;
+        if (typeof key !== "string") throw new Error(`invalid args \`championKey\` for command \`get_jungle_route\`: expected a string`);
+        const side = args?.side;
+        if (side !== "blue" && side !== "red") throw new Error(`invalid args \`side\` for command \`get_jungle_route\`: unknown variant \`${side}\``);
+        const known = /^[A-Za-z0-9]{1,64}$/.test(key) && Object.prototype.hasOwnProperty.call(fixtureCatalog.jungleRouteResponses, key)
+          ? fixtureCatalog.jungleRouteResponses[key][side] : null;
+        const response = known ? structuredClone(known) : { status: "unavailable", source: "blitz-junglePaths", fetchedAtUnixMs: null, steps: [] };
+        if (commandDelays.has(command)) await delay();
+        return response;
+      }
+      case "set_relic_tracker_enabled": {
+        if (typeof args?.enabled !== "boolean") throw new Error("Invalid relic tracker state");
+        if (commandDelays.has(command)) await delay();
+        // Erst speichern (Storage::set_owned spiegelt app-storage-changed),
+        // dann Runtime (apply_config: gleicher Opt-in ändert weder Revision
+        // noch Session); der erfolgreiche Snapshot wird wie main.rs publiziert.
+        const value = JSON.stringify({ enabled: args.enabled });
+        storage.set(RELIC_KEY, value);
+        emit("app-storage-changed", { key: RELIC_KEY, value, sourceId: "backend" });
+        if (relic.enabled !== args.enabled) {
+          relic.enabled = args.enabled;
+          relic.snapshot = relicReset(args.enabled);
+        }
+        return relicEmit();
+      }
+      case "set_jungle_tracker_config": {
+        if (!validJungleConfig(args?.config)) throw new Error("Invalid jungle tracker config");
+        // Wie das Backend: erst nach erfolgreicher Speicherung gilt die neue Config.
+        jungle.config = { ...args.config };
+        if (!jungleScenarioLive && jungle.config.enabled) jungle.variant = "waiting_game";
+        return jungleEmit();
+      }
+      case "detect_jungle_tracker_calibration": {
+        if (!jungle.config.enabled) throw new Error("Jungle tracker is disabled");
+        if (!jungleScenarioLive) throw new Error("No running game to detect the minimap in");
+        return structuredClone(fixtureCatalog.jungleProposal);
+      }
       case "storage_initialize": return Object.fromEntries(storage);
       case "storage_set": storage.set(String(args.key), String(args.value)); return null;
       case "storage_remove": storage.delete(String(args.key)); return null;
@@ -354,14 +523,19 @@
         loadscreenLiveOnly = !!args.enable;
         return null;
       case "set_loadscreen_enabled":
-      case "set_overlay_move_mode":
-      case "preview_overlay":
       case "set_monitored_keys":
       case "import_runes":
       case "import_spells":
       case "open_release": return null;
+      case "set_overlay_move_mode":
+      case "preview_overlay": {
+        if (!overlayControl.enabled && (args.enable || args.show)) throw new Error("Overlays are disabled");
+        if (command === "set_overlay_move_mode") emit("move-mode", { on: !!args.enable });
+        if (commandDelays.has(command)) await delay();
+        return null;
+      }
       case "check_game_config": return false;
-      case "get_game_window_mode": return 1;
+        case "get_game_window_mode": return 2;
       case "set_borderless_windowed": return false;
       case "restore_game_config": return null;
       case "riot_backfill": return { synced: 0, total: 0, stoppedAt: 0 };
@@ -495,17 +669,29 @@
       // Augment-Kartenbadges: Snapshot des Szenarios bzw. Leerlauf; der
       // Schalter-Spiegel hat im Browser keine Wirkung.
       case "get_augment_selection_snapshot": return activeScenario().find(([name]) => name === "augment-selection")?.[1]
-        ?? { schemaVersion: 1, generation: 0, revision: 0, phase: "idle", dialogVisibility: "unknown", choices: [], geometry: null };
+        ?? { schemaVersion: 1, generation: 0, revision: 0, matchSessionId: null, offerId: null,
+          offerRevision: 0, ratingRevision: 0, mode: null, queueId: null, modeVariant: null,
+          championId: null, championName: null, gamePatch: null, phase: "idle", dialogVisibility: "unknown",
+          observationSequence: 0, freshnessAgeMs: null, visibilityAgeMs: null, identityAgeMs: null,
+          evidenceTtlMs: 1200, gameForeground: false, gameMinimized: false, choices: [], geometry: null,
+          uncertaintyReason: null };
       case "set_augment_overlay_enabled": return null;
       case "fetch_champion_augment_tiers": return {
+        metadataSchema: 3, sourcePopulation: "champion-mode", sourceVariant: null, applicability: "base-only",
         source: "blitz.gg", mode: args?.mode || "arena", championId: args?.championId ?? 0,
-        scope: "champion-base-only", sourcePatch: null, status: "available", modeVariant: args?.modeVariant || "standard",
+        scope: "champion-base-only", sourcePatch: "16.20", status: "available", modeVariant: null,
+        sourceUrl: "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/" + (args?.mode === "arena" ? "arena" : "aram_mayhem") + "_champion?champion_id=" + args.championId,
+        sourceGeneratedAtUnixSeconds: Math.floor(Date.now() / 1000) - 300, retrievedAtUnixSeconds: Math.floor(Date.now() / 1000),
+        evaluatedAtUnixSeconds: Math.floor(Date.now() / 1000), ttlSeconds: 3600, sourceMaxAgeSeconds: 172800,
+        scale: ["S", "A", "B", "C", "D"], dataVersion: "preview-champion-augments-v3",
         // Dieselben drei Champion-Augments wie fetch_mayhem_augments: die
-        // Live-Card lädt beide Modi über diesen Command.
+        // Live-Card lädt beide Modi über diesen Command. tierId gehört zur
+        // selben Quellrow; Pickrate (Anteil 0..1) nur Arena-Championpopulation,
+        // Mayhem echtes null (augment_provider.rs envelope).
         augments: [
-          { name: "Preview Prismatic S", tier: "S", icon: "" },
-          { name: "Preview Gold A", tier: "A", icon: "" },
-          { name: "Preview Silver D", tier: "D", icon: "" },
+          { id: 2001, name: "Preview Prismatic S", tier: "S", tierId: 1, pickRate: args?.mode === "arena" ? fixtureCatalog.w2.ARENA_PICK_RATE : null, icon: "" },
+          { id: 2002, name: "Preview Gold A", tier: "A", tierId: 2, pickRate: null, icon: "" },
+          { id: 2003, name: "Preview Silver D", tier: "D", tierId: 5, pickRate: null, icon: "" },
         ],
       };
       case "fetch_champion_trends": return { status: "unavailable", reason: "preview-no-trend-series", mode: ["ARAM", "MAYHEM", "ARENA"].includes(args.position) ? args.position : "RIFT", position: args.position, patch: null, winRate: [], pickRate: [], banRate: [], gameLength: [] };
@@ -584,7 +770,22 @@
     emit,
     invoke,
     invokeCalls,
+    setCommandFailure(command, message) { if (message == null) commandFailures.delete(command); else commandFailures.set(command, message); },
+    setCommandDelay(command, milliseconds) { commandDelays.set(command, milliseconds); },
     scenarios: Object.keys(scenarios),
+    // Test-Hebel für den Heilrelikt-Mock: synthetischen Snapshot (z. B.
+    // __LOLCOMPANION_PREVIEW_FIXTURES__.w2.relicSnapshot()) übernehmen und sofort
+    // als relic-timers senden. Keine Validierung: Tests prüfen damit auch
+    // ungültige Snapshots. Kein Beleg für echte Bilderkennung.
+    relic: Object.freeze({
+      set(snapshot) { relic.snapshot = structuredClone(snapshot); return relicEmit(); },
+      state: () => ({ enabled: relic.enabled, snapshot: structuredClone(relic.snapshot) }),
+    }),
+    // Test-Hebel für den Jungler-Mock: Zustand setzen und sofort senden.
+    jungle: Object.freeze({
+      set(patch) { Object.assign(jungle, patch); return jungleEmit(); },
+      state: () => structuredClone(jungle),
+    }),
   });
 
   const showBadge = () => {

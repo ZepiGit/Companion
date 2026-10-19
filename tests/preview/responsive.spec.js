@@ -22,6 +22,7 @@ const MAIN_ROUTES = Object.freeze([
   { route: "/?preview=end-of-game", visible: "#tabs-nav" },
   { route: "/?preview=ingame-aram-mayhem", visible: "#tabs-nav" },
   { route: "/?preview=ingame-jinx", visible: "#tabs-nav" },
+  { route: "/?preview=ingame-jungler", visible: "#jungle-live-card" },
 ]);
 const AUXILIARY_ROUTES = Object.freeze([
   { route: "/loadscreen.html?preview=loadscreen", visible: "#stage", viewport: { width: 1920, height: 1080 } },
@@ -30,6 +31,7 @@ const AUXILIARY_ROUTES = Object.freeze([
   { route: "/overlay.html?preview=ingame-mid", visible: "#panel", viewport: { width: 1920, height: 1080 } },
   { route: "/overlay.html?preview=ingame-late", visible: "#panel", viewport: { width: 1920, height: 1080 } },
   { route: "/overlay.html?preview=ingame-gold-short", visible: "#panel", viewport: { width: 1920, height: 1080 } },
+  { route: "/overlay.html?preview=ingame-jungler", visible: "#jungler", viewport: { width: 1920, height: 1080 } },
   { route: "/overlay.html?preview=ingame-full-build", hidden: "#panel", viewport: { width: 1920, height: 1080 } },
   { route: "/overlay.html?preview=overlay-hidden", hidden: "#panel", viewport: { width: 1920, height: 1080 } },
 ]);

@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="terminal.css" />
   <link rel="stylesheet" href="draft.css" />
   <link rel="stylesheet" href="loading-view.css" />
+  <link rel="stylesheet" href="jungle-tracker.css" />
+  <link rel="stylesheet" href="overlay-cards.css" />
   <script>
   // Läuft vor dem ersten Paint (kein Flash): Fensterskalierung (WP2) startet
   // mit dem Standard „an". theme.js zieht nach dem Storage-Boot die gespeicherte
@@ -186,6 +188,13 @@
            togglet dazu body.loading-stats-active (CSS versteckt #live-draft,
            #live-rec, #live-empty). Ohne Tauri (Vite-Preview) bleibt sie hidden. -->
       <section class="card full-width" id="live-loading" hidden></section>
+      <section class="card full-width" id="jungle-live-card" aria-labelledby="jungle-live-title" hidden>
+        <div class="jungle-live-head">
+          <h2 id="jungle-live-title" data-i18n="jungle.live.title">Enemy jungler</h2>
+          <span id="jungle-live-chip" class="state-chip" role="status"></span>
+        </div>
+        <div id="jungle-live-body"></div>
+      </section>
       <!-- Draft-Board (P1-Slice 1): DIE Champ-Select-Fläche. Sichtbar nur in
            der Gameflow-Phase ChampSelect (syncDraftBoardVisibility in main.js),
            in Lesereihenfolge je eine Entscheidung: Pick-Advisor (vor dem Pick)
@@ -776,239 +785,7 @@
       </nav>
 
       <div class="subtab-panel active" id="subtab-overlay" role="tabpanel" aria-labelledby="subtab-btn-overlay">
-        <div class="settings-overlay-grid">
-          <div class="settings-col">
-            <section class="card">
-              <h2 data-i18n="settings.preflight">Preflight</h2>
-              <div id="overlay-preflight" class="overlay-preflight"></div>
-              <div class="btn-row" id="ov-btn-row">
-                <button id="ov-move" data-i18n="settings.move">Move overlay</button>
-                <button id="ov-preview" data-i18n="settings.preview">Show preview</button>
-              </div>
-            </section>
-
-            <section class="card">
-              <h2 data-i18n="settings.overlay.modules">Overlay modules</h2>
-              <p class="settings-hint" data-i18n="settings.overlay.modulesHint">Only enabled modules appear in the in-game overlay.</p>
-              <div class="toggle-grid" id="overlay-module-toggles">
-<div class="settings-module-preview">
-<label class="switch-row"><input type="checkbox" id="item-progress-toggle" role="switch" aria-describedby="item-progress-preview-caption" checked /> <span data-i18n="overlay.panel.items">Item progress</span></label>
-<div class="settings-grid settings-control-block">
-                <label for="ov-alpha"><span data-i18n="settings.opacity">Opacity</span> (<span id="ov-alpha-val">55</span>%)</label>
-                <input id="ov-alpha" type="range" min="10" max="100" step="5" />
-              </div>
-              <figure class="settings-preview" aria-labelledby="item-progress-preview-caption">
-<div id="overlay-inline-preview" class="ov-inline-preview"></div>
-<figcaption id="item-progress-preview-caption"><span data-i18n="settings.preview.illustrative">Illustrative preview</span> <span data-i18n="settings.preview.items">Item target, gold progress and components. Uses the current build when available.</span></figcaption>
-</figure>
-              <div class="mode-row">
-                <span class="mode-label" data-i18n="settings.itemDisplay">Item display:</span>
-                <label><input type="radio" name="ovitem" value="name" /> <span data-i18n="settings.itemName">Name</span></label>
-                <label><input type="radio" name="ovitem" value="icon" /> <span data-i18n="settings.itemIcon">Icon only</span></label>
-              </div>
-</div>
-          <div class="settings-module-preview">
-<label class="switch-row"><input type="checkbox" id="skills-toggle" role="switch" aria-describedby="skills-preview-caption" checked /> <span data-i18n="overlay.panel.skills">Skill order</span></label>
-<figure class="settings-preview" aria-labelledby="skills-preview-caption">
-<!-- Terminal-Vorschau: schwarzes Punkt-Grid, Hairline-Karte, quadratische
-     Skill-Zellen; aktiv (E) = heller Rahmen + rote Eck-Marker. Illustrativ. -->
-<svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="320" height="140" viewBox="0 0 320 140" font-family="JetBrains Mono, Consolas, monospace">
-  <defs>
-    <pattern id="term-dots-skills" width="14" height="14" patternUnits="userSpaceOnUse">
-      <circle cx="7" cy="7" r="1" fill="#141414"/>
-    </pattern>
-  </defs>
-  <rect width="320" height="140" fill="#000000"/>
-  <rect width="320" height="140" fill="url(#term-dots-skills)"/>
-  <g transform="translate(84,26)">
-    <rect width="152" height="88" fill="none" stroke="#222222"/>
-    <text x="12" y="20" fill="#FF4444" font-size="9" font-weight="500" letter-spacing="0.8" data-i18n="overlay.panel.skills">Skill order</text>
-    <g transform="translate(12,30)" font-weight="700" font-size="13" text-anchor="middle">
-      <rect x="0" y="0" width="26" height="26" fill="none" stroke="#222222"/>
-      <text x="13" y="18" fill="#8c8c8c">Q</text>
-      <rect x="31" y="0" width="26" height="26" fill="none" stroke="#222222"/>
-      <text x="44" y="18" fill="#8c8c8c">W</text>
-      <rect x="62" y="0" width="26" height="26" fill="none" stroke="#2A2A2A"/>
-      <path d="M62 0h7M62 0v7M88 26h-7M88 26v-7" stroke="#FF4444" stroke-width="1"/>
-      <text x="75" y="18" fill="#ffffff">E</text>
-      <rect x="93" y="0" width="26" height="26" fill="none" stroke="#222222"/>
-      <text x="106" y="18" fill="#8c8c8c">R</text>
-    </g>
-    <text x="12" y="76" fill="#8c8c8c" font-size="11" data-i18n="settings.preview.next">Next: E</text>
-  </g>
-</svg>
-<figcaption id="skills-preview-caption"><span data-i18n="settings.preview.illustrative">Illustrative preview</span> <span data-i18n="settings.preview.skills">Example: Q / W / E / R, with E highlighted as the next skill to level.</span></figcaption>
-</figure>
-</div>
-<div class="settings-module-preview">
-<label class="switch-row"><input type="checkbox" id="itemdiff-toggle" role="switch" aria-describedby="itemdiff-preview-caption" checked /> <span data-i18n="overlay.panel.itemdiff">Item difference</span></label>
-<figure class="settings-preview" aria-labelledby="itemdiff-preview-caption">
-<!-- Geometrie aus previews/itemdiff.svg; Beschriftungen für i18n inline. -->
-<svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="320" height="140" viewBox="0 0 320 140" font-family="JetBrains Mono, Consolas, monospace">
-  <defs>
-    <pattern id="term-dots-itemdiff" width="14" height="14" patternUnits="userSpaceOnUse">
-      <circle cx="7" cy="7" r="1" fill="#141414"/>
-    </pattern>
-  </defs>
-  <rect width="320" height="140" fill="#000000"/>
-  <rect width="320" height="140" fill="url(#term-dots-itemdiff)"/>
-  <g transform="translate(88,28)">
-    <rect width="144" height="84" fill="none" stroke="#222222"/>
-    <text x="12" y="20" fill="#FF4444" font-size="9" font-weight="500" letter-spacing="0.8" data-i18n="overlay.panel.itemdiff">Item difference</text>
-    <g font-size="11.5" font-weight="600">
-      <text x="12" y="40" fill="#ffffff" data-i18n="settings.preview.team">Team</text><text x="132" y="40" fill="#ffffff" text-anchor="end">12.4k ₲</text>
-      <text x="12" y="56" fill="#8c8c8c" data-i18n="banner.enemy">Enemies</text><text x="132" y="56" fill="#8c8c8c" text-anchor="end">10.1k ₲</text>
-      <line x1="12" y1="63" x2="132" y2="63" stroke="#222222"/>
-      <text x="12" y="78" fill="#FF4444" font-weight="700">Δ</text><text x="132" y="78" fill="#FF4444" font-weight="700" text-anchor="end">+2.3k ₲</text>
-    </g>
-  </g>
-</svg>
-<figcaption id="itemdiff-preview-caption"><span data-i18n="settings.preview.illustrative">Illustrative preview</span> <span data-i18n="settings.preview.itemdiff">Example item gold: your team 12.4k, opponents 10.1k, difference +2.3k.</span></figcaption>
-</figure>
-</div>
-<div class="settings-module-preview">
-<label class="switch-row"><input type="checkbox" id="timers-toggle" role="switch" aria-describedby="timers-preview-caption" checked /> <span data-i18n="overlay.panel.timers">Timers</span></label>
-<figure class="settings-preview" aria-labelledby="timers-preview-caption">
-<!-- Geometrie aus previews/timers.svg; Beschriftungen für i18n inline. -->
-<svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="320" height="140" viewBox="0 0 320 140" font-family="JetBrains Mono, Consolas, monospace">
-  <defs>
-    <pattern id="term-dots-timers" width="14" height="14" patternUnits="userSpaceOnUse">
-      <circle cx="7" cy="7" r="1" fill="#141414"/>
-    </pattern>
-  </defs>
-  <rect width="320" height="140" fill="#000000"/>
-  <rect width="320" height="140" fill="url(#term-dots-timers)"/>
-  <g transform="translate(74,14)">
-    <rect width="172" height="112" fill="none" stroke="#222222"/>
-    <text x="12" y="20" fill="#FF4444" font-size="9" font-weight="500" letter-spacing="0.8" data-i18n="overlay.panel.timers">Timers</text>
-    <g font-size="11.5" font-weight="600">
-      <text x="12" y="39" fill="#ffffff" data-i18n="settings.preview.dragon">Dragon</text><text x="160" y="39" fill="#ffffff" text-anchor="end">3:12</text>
-      <text x="12" y="56" fill="#ffffff" data-i18n="settings.preview.baron">Baron</text><text x="160" y="56" fill="#ffffff" text-anchor="end">5:40</text>
-      <text x="12" y="73" fill="#8c8c8c" data-i18n="settings.preview.inhibitor">Mid inhib</text><text x="160" y="73" fill="#8c8c8c" text-anchor="end">0:24</text>
-      <line x1="12" y1="81" x2="160" y2="81" stroke="#222222"/>
-      <text x="12" y="98" fill="#FF4444">Ahri</text><text x="160" y="98" fill="#FF4444" text-anchor="end">0:14</text>
-    </g>
-  </g>
-</svg>
-<figcaption id="timers-preview-caption"><span data-i18n="settings.preview.illustrative">Illustrative preview</span> <span data-i18n="settings.preview.timers">Example countdowns for dragon, Baron, a mid inhibitor and a respawning champion. Static sample values.</span></figcaption>
-</figure>
-</div>
-<div class="settings-module-preview">
-<label class="switch-row"><input type="checkbox" id="mayhem-toggle" role="switch" aria-describedby="mayhem-preview-caption" /> <span data-i18n="overlay.panel.mayhem">Augments</span></label>
-<figure class="settings-preview" aria-labelledby="mayhem-preview-caption">
-<!-- Nur die neue Karten-Zuordnung, keine separate Augmentliste. -->
-<svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="320" height="140" viewBox="0 0 320 140" font-family="JetBrains Mono, Consolas, monospace">
-  <rect width="320" height="140" fill="#000000"/>
-  <g fill="none" stroke="#222222"><rect x="22" y="36" width="80" height="92"/><rect x="120" y="36" width="80" height="92"/><rect x="218" y="36" width="80" height="92"/></g>
-  <g fill="#000000" stroke="#8c8c8c"><rect x="48" y="12" width="28" height="20"/><rect x="146" y="12" width="28" height="20"/><rect x="244" y="12" width="28" height="20"/></g>
-  <g fill="#ffffff" font-size="12" text-anchor="middle"><text x="62" y="27">S</text><text x="160" y="27">A</text><text x="258" y="27">–</text></g>
-  <g fill="#8c8c8c" font-size="10" text-anchor="middle"><text x="62" y="62" data-i18n="settings.preview.augment">Augment</text><text x="160" y="62" data-i18n="settings.preview.augment">Augment</text><text x="258" y="62" data-i18n="settings.preview.augment">Augment</text></g>
-</svg>
-<figcaption id="mayhem-preview-caption"><span data-i18n="settings.preview.illustrative">Illustrative preview</span> <span data-i18n="settings.preview.augments">Example augment list with S / S / A tiers. In Arena and Mayhem the tier also appears above each offered card. Illustrates the layout, not a current recommendation.</span></figcaption>
-</figure>
-</div>
-              </div>
-              <p class="settings-hint" id="mayhem-status">Tier data: –</p>
-            </section>
-          </div>
-
-          <div class="settings-col">
-
-
-            <section class="card">
-              <h2 data-i18n="settings.loadscreen">Loading screen</h2>
-              <div class="settings-module-preview">
-              <label class="switch-row settings-control-block">
-                <input type="checkbox" id="ls-toggle" role="switch" aria-describedby="ls-preview-caption" />
-                <span data-i18n="settings.loadscreenDesc">Show summoner stats on the loading screen (rank, win rate, mastery).</span>
-              </label>
-<figure class="settings-preview" aria-labelledby="ls-preview-caption">
-<!-- Terminal-Loadscreen-Vorschau: 5v5-Statkarten auf Punktraster; „self“
-     hervorgehoben (weiße Hairline + rote Eck-Marker). Illustrativ. -->
-<svg aria-hidden="true" focusable="false" viewBox="0 0 320 140" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono, Consolas, monospace">
-  <defs>
-    <pattern id="term-dots-loadscreen" width="14" height="14" patternUnits="userSpaceOnUse">
-      <circle cx="7" cy="7" r="1" fill="#141414"/>
-    </pattern>
-  </defs>
-  <rect width="320" height="140" fill="#000000"/>
-  <rect width="320" height="140" fill="url(#term-dots-loadscreen)"/>
-  <g text-anchor="middle" font-size="8.5">
-    <!-- Team 1: eigene Seite, Slot 1 hervorgehoben -->
-    <g transform="translate(34,18)"><rect width="28" height="104" fill="none" stroke="#2A2A2A"/><path d="M0 0h8M0 0v8M28 104h-8M28 104v-8" stroke="#FF4444" fill="none"/><text x="14" y="16" fill="#ffffff">YOU</text><circle cx="14" cy="30" r="7" fill="none" stroke="#8c8c8c"/><path d="M6 44h16M6 50h16" stroke="#8c8c8c"/><path d="M8 58h12M8 64h12M8 70h12M8 76h12" stroke="#3a3a3a"/></g>
-    <g transform="translate(78,18)"><rect width="28" height="104" fill="none" stroke="#222222"/><circle cx="14" cy="30" r="7" fill="none" stroke="#8c8c8c"/><path d="M6 44h16M6 50h16" stroke="#8c8c8c"/><path d="M8 58h12M8 64h12M8 70h12M8 76h12" stroke="#3a3a3a"/></g>
-    <g transform="translate(122,18)"><rect width="28" height="104" fill="none" stroke="#222222"/><circle cx="14" cy="30" r="7" fill="none" stroke="#8c8c8c"/><path d="M6 44h16M6 50h16" stroke="#8c8c8c"/><path d="M8 58h12M8 64h12M8 70h12M8 76h12" stroke="#3a3a3a"/></g>
-    <g transform="translate(166,18)"><rect width="28" height="104" fill="none" stroke="#222222"/><circle cx="14" cy="30" r="7" fill="none" stroke="#8c8c8c"/><path d="M6 44h16M6 50h16" stroke="#8c8c8c"/><path d="M8 58h12M8 64h12M8 70h12M8 76h12" stroke="#3a3a3a"/></g>
-    <g transform="translate(210,18)"><rect width="28" height="104" fill="none" stroke="#222222"/><circle cx="14" cy="30" r="7" fill="none" stroke="#8c8c8c"/><path d="M6 44h16M6 50h16" stroke="#8c8c8c"/><path d="M8 58h12M8 64h12M8 70h12M8 76h12" stroke="#3a3a3a"/></g>
-    <!-- Gegner-Seite -->
-    <g transform="translate(254,18)"><rect width="28" height="104" fill="none" stroke="#222222"/><circle cx="14" cy="30" r="7" fill="none" stroke="#8c8c8c"/><path d="M6 44h16M6 50h16" stroke="#8c8c8c"/><path d="M8 58h12M8 64h12M8 70h12M8 76h12" stroke="#3a3a3a"/></g>
-    <g transform="translate(298,18)"><rect width="20" height="104" fill="none" stroke="#222222"/><circle cx="10" cy="30" r="7" fill="none" stroke="#8c8c8c"/><path d="M3 44h14M3 50h14" stroke="#8c8c8c"/><path d="M5 58h10M5 64h10M5 70h10M5 76h10" stroke="#3a3a3a"/></g>
-    <!-- Ladebalken unten -->
-    <rect x="34" y="128" width="180" height="6" fill="none" stroke="#222222"/>
-    <rect x="34" y="128" width="74" height="6" fill="#FF4444"/>
-    <text x="284" y="134" fill="#8c8c8c" text-anchor="end">64%</text>
-  </g>
-</svg>
-<figcaption id="ls-preview-caption"><span data-i18n="settings.preview.illustrative">Illustrative preview</span> <span data-i18n="settings.preview.loading">Two teams of five: stat cards below champion portraits, with rank, win rate, form, KDA and role. Schematic layout.</span></figcaption>
-</figure>
-              </div>
-              <p class="settings-hint" data-i18n="settings.loadscreenHint">Rank, champion win rate, form and KDA over the League loadscreen.</p>
-              <div class="ls-fields">
-                <label class="switch-row sub"><input type="checkbox" class="ls-field" data-field="rank" role="switch" checked /> <span data-i18n="settings.ls.rank">Rank + LP</span></label>
-                <label class="switch-row sub"><input type="checkbox" class="ls-field" data-field="champwr" role="switch" checked /> <span data-i18n="settings.ls.champwr">Win rate on current champion</span></label>
-                <label class="switch-row sub"><input type="checkbox" class="ls-field" data-field="form" role="switch" checked /> <span data-i18n="settings.ls.form">Form (last 10 games)</span></label>
-                <label class="switch-row sub"><input type="checkbox" class="ls-field" data-field="kda" role="switch" checked /> <span data-i18n="settings.ls.kda">Average KDA</span></label>
-                <label class="switch-row sub"><input type="checkbox" class="ls-field" data-field="role" role="switch" checked /> <span data-i18n="settings.ls.role">Main role</span></label>
-              </div>
-              <label class="switch-row settings-control-block">
-                <input type="checkbox" id="ls-live-toggle" role="switch" aria-describedby="ls-live-desc" />
-                <span data-i18n="settings.loadscreenLiveDesc">Show summoner stats on the Live page during the loading screen.</span>
-              </label>
-              <p class="settings-hint" id="ls-live-desc" data-i18n="settings.loadscreenLiveHint">Enabled independently of the overlay window above — data is fetched when either view is on, and both views can show at the same time.</p>
-              <div class="ls-fields">
-                <label class="switch-row sub"><input type="checkbox" id="ls-live-only-toggle" role="switch" aria-describedby="ls-live-only-desc" disabled /> <span data-i18n="settings.loadscreenLiveOnlyDesc">Live page only — hide the overlay window during the loading screen.</span></label>
-              </div>
-              <p class="settings-hint" id="ls-live-only-desc" data-i18n="settings.loadscreenLiveOnlyHint">Only available while the live page switch above is on. Turning that switch off also turns this off.</p>
-              <details class="loading-calibration">
-                <summary data-i18n="calibration.title">Calibrate loading grid</summary>
-                <p class="settings-hint" data-i18n="calibration.hint">Enable a custom grid for non-16:9 game windows. Offsets are relative to the game window; changes apply immediately.</p>
-                <label class="switch-row"><input id="ls-calibration-on" type="checkbox" role="switch" /><span data-i18n="calibration.enable">Use calibrated grid</span></label>
-                <div class="calibration-controls">
-                  <label for="ls-calibration-scale" data-i18n="calibration.scale">Scale</label><input id="ls-calibration-scale" type="range" min="25" max="200" step="1" /><output for="ls-calibration-scale" id="ls-calibration-scale-value"></output>
-                  <label for="ls-calibration-x" data-i18n="calibration.x">Horizontal offset</label><input id="ls-calibration-x" type="range" min="-50" max="50" step="0.5" /><output for="ls-calibration-x" id="ls-calibration-x-value"></output>
-                  <label for="ls-calibration-y" data-i18n="calibration.y" >Vertical offset</label><input id="ls-calibration-y" type="range" min="-50" max="50" step="0.5" /><output for="ls-calibration-y" id="ls-calibration-y-value"></output>
-                </div>
-                <svg id="ls-calibration-preview" viewBox="0 0 320 180" aria-hidden="true"></svg>
-                <p class="settings-hint" data-i18n="calibration.preview">Schematic grid preview — no player statistics are simulated.</p>
-                <button type="button" id="ls-calibration-reset" class="mini" data-i18n="calibration.reset">Reset calibration</button>
-              </details>
-            </section>
-
-            <section class="card">
-              <h2 data-i18n="settings.hotkeys.heading">In-game item target hotkeys</h2>
-              <p class="settings-hint" id="build-hotkeys-hint" data-i18n="settings.hotkeys.hint">Choose optional keys to cycle the current companion item target while a game is running. No input is sent to League.</p>
-              <div class="hotkey-grid" aria-describedby="build-hotkeys-hint">
-                <label for="build-hotkey-previous" data-i18n="settings.hotkeys.previous">Previous item target</label>
-                <select id="build-hotkey-previous" class="lang-select"></select>
-                <label for="build-hotkey-next" data-i18n="settings.hotkeys.next">Next item target</label>
-                <select id="build-hotkey-next" class="lang-select"></select>
-              </div>
-              <p class="settings-status" id="build-hotkeys-status" role="status" aria-live="polite"></p>
-              <div class="hotkey-diagram">
-                <button type="button" id="hk-cycle-prev" class="hk-chip" data-i18n="settings.overlay.diagram.previous">← Previous</button>
-                <span class="hk-chain" data-i18n="settings.overlay.diagram.chain">Kraken Slayer → Infinity Edge → Lord Dominik's Regards</span>
-                <button type="button" id="hk-cycle-next" class="hk-chip" data-i18n="settings.overlay.diagram.next">Next →</button>
-              </div>
-              <p class="settings-hint hk-example" data-i18n="settings.overlay.diagram.example">842g until Infinity Edge</p>
-            </section>
-          </div>
-        </div>
-
-        <section class="card settings-wide-card">
-          <h2 data-i18n="overlay.hold.heading">Show only while a key is held</h2>
-          <p class="settings-hint" data-i18n="overlay.hold.desc">Per overlay panel: always visible, or only while a chosen key is held down (default: Tab).</p>
-          <div class="hold-rows" id="overlay-hold-rows"></div>
-        </section>
+        <div id="overlay-cards-host"></div>
       </div>
 
       <div class="subtab-panel" id="subtab-appear" role="tabpanel" aria-labelledby="subtab-btn-appear" hidden>

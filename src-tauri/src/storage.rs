@@ -8,11 +8,28 @@ use crate::lock_ext::LockExt;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
-use std::{collections::BTreeMap, path::Path, sync::Mutex};
+use std::{borrow::Cow, collections::BTreeMap, path::Path, sync::Mutex};
 use tauri::{AppHandle, Emitter, State};
 
 const MAX_KEY_BYTES: usize = 128;
 const MAX_VALUE_BYTES: usize = 5 * 1024 * 1024;
+
+// L-27/T5.1: fehlende Inhibitor-Einstellungen aus den Timer-Einstellungen
+// ableiten. Vorhandene Inhibitor-Werte gewinnen immer (DO NOTHING bzw.
+// IS NULL), fehlende Timer-Werte erzeugen nichts. Ist Inhalt der
+// ausgelieferten Migration v11 und wird in den Importpfaden wiederverwendet,
+// damit Legacy- und Vor-T5.1-Importe denselben Bestandsschutz bekommen —
+// deshalb nie ändern; neue Semantik braucht eine neue Konstante + Migration.
+const INHIBITOR_SETTINGS_FROM_TIMERS_SQL: &str = r#"
+    INSERT INTO app_state (key, value)
+    SELECT 'inhibitors_v1', value FROM app_state WHERE key = 'timers_v1'
+    ON CONFLICT(key) DO NOTHING;
+    UPDATE app_state
+    SET value = json_set(value, '$.inhibitors', json(json_extract(value, '$.timers')))
+    WHERE key = 'overlayHold_v1' AND json_valid(value)
+      AND json_type(value, '$.timers') = 'object'
+      AND json_type(value, '$.inhibitors') IS NULL;
+"#;
 
 // Vorwaerts-Migrationen bleiben nach Auslieferung unveraendert. Neue
 // Schema-Aenderungen werden am Ende ergaenzt und ueber user_version aktiviert.
@@ -201,6 +218,9 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE matches ADD COLUMN runes_json TEXT;
     ALTER TABLE match_participants ADD COLUMN runes_json TEXT;
 "#,
+    // v11 — L-27/T5.1: eigener Inhibitor-Schalter; bestehende Profile behalten
+    // timers_v1 und overlayHold_v1.timers auch für Inhibitoren.
+    INHIBITOR_SETTINGS_FROM_TIMERS_SQL,
 ];
 
 #[derive(Default)]
@@ -298,6 +318,7 @@ impl Storage {
                     .map_err(|e| e.to_string())?;
             }
         }
+        derive_inhibitor_settings(&transaction)?;
         transaction
             .execute(
                 "INSERT INTO storage_meta (key, value) VALUES ('legacy_local_storage_v1', '1')",
@@ -306,6 +327,24 @@ impl Storage {
             .map_err(|e| e.to_string())?;
         transaction.commit().map_err(|e| e.to_string())?;
         snapshot(connection)
+    }
+
+    /// Schreibt einen backend-eigenen Schlüssel und spiegelt ihn wie
+    /// `storage_set` über `app-storage-changed` in alle `AppStorage`-Fenster.
+    /// `Err` nur, wenn nicht gespeichert wurde: Nach dem Commit ist der Wert
+    /// autoritativ, ein fehlgeschlagenes Spiegel-Event wird nur protokolliert.
+    pub(crate) fn set_owned(&self, app: &AppHandle, key: &str, value: &str) -> Result<(), String> {
+        let change = StorageChange {
+            key: key.to_string(),
+            value: Some(value.to_string()),
+            source_id: "backend".to_string(),
+        };
+        self.set_and_notify(key, value, || {
+            if let Err(error) = app.emit("app-storage-changed", change) {
+                tracing::warn!("app-storage-changed für {key} nicht gesendet: {error}");
+            }
+            Ok(())
+        })
     }
 
     #[cfg(test)]
@@ -513,6 +552,20 @@ impl Storage {
                 .execute("DELETE FROM app_state", [])
                 .map_err(|e| e.to_string())?;
         }
+        // L-27/T5.1: Beim Merge den gespeicherten Inhibitor-Hold VOR dem Upsert
+        // lesen; der Upsert ersetzt overlayHold_v1 sonst als ganzen String.
+        let existing_hold: Option<String> = if replace {
+            None
+        } else {
+            transaction
+                .query_row(
+                    "SELECT value FROM app_state WHERE key = 'overlayHold_v1'",
+                    [],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| e.to_string())?
+        };
         {
             let mut insert = transaction
                 .prepare(
@@ -521,8 +574,14 @@ impl Storage {
                 )
                 .map_err(|e| e.to_string())?;
             for (key, value) in entries {
+                let value = if key == "overlayHold_v1" {
+                    carry_inhibitor_hold(existing_hold.as_deref(), value)
+                } else {
+                    Cow::Borrowed(value.as_str())
+                };
+                validate_entry(key, &value)?;
                 insert
-                    .execute(params![key, value])
+                    .execute(params![key, value.as_ref()])
                     .map_err(|e| e.to_string())?;
             }
         }
@@ -543,6 +602,7 @@ impl Storage {
                     .map_err(|e| e.to_string())?;
             }
         }
+        derive_inhibitor_settings(&transaction)?;
         transaction.commit().map_err(|e| e.to_string())?;
         Ok(entries.len())
     }
@@ -602,6 +662,35 @@ fn validate_key(key: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Ableitung fehlender Inhibitor-Einstellungen innerhalb der laufenden
+/// Importtransaktion (Transaction derefs auf Connection): nach dem
+/// Einspielen, vor Commit/Snapshot, damit kein Fenster einen Zwischenstand sieht.
+fn derive_inhibitor_settings(connection: &Connection) -> Result<(), String> {
+    connection
+        .execute_batch(INHIBITOR_SETTINGS_FROM_TIMERS_SQL)
+        .map_err(|e| e.to_string())
+}
+
+/// Merge-Import: Ein importiertes overlayHold_v1 ohne "inhibitors" (Vor-T5.1-
+/// Export) übernimmt den bereits gespeicherten Inhibitor-Hold, statt ihn per
+/// Upsert zu verlieren. Ein mitimportierter Inhibitor-Hold gewinnt; ist eine
+/// Seite kein JSON-Objekt, bleibt der importierte Wert unverändert.
+fn carry_inhibitor_hold<'a>(existing: Option<&str>, imported: &'a str) -> Cow<'a, str> {
+    let Some(kept) = existing
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+        .and_then(|mut value| value.as_object_mut()?.remove("inhibitors"))
+    else {
+        return Cow::Borrowed(imported);
+    };
+    match serde_json::from_str::<Value>(imported) {
+        Ok(Value::Object(mut map)) if !map.contains_key("inhibitors") => {
+            map.insert("inhibitors".to_string(), kept);
+            Cow::Owned(Value::Object(map).to_string())
+        }
+        _ => Cow::Borrowed(imported),
+    }
 }
 
 fn validate_entry(key: &str, value: &str) -> Result<(), String> {
@@ -1131,5 +1220,287 @@ mod tests {
         let after = storage.values().unwrap();
         assert_eq!(after.get("riotApiKey_v1"), Some(&"RGAPI-local".to_string()));
         assert_eq!(after.get("uiTheme_v1"), Some(&"oled".to_string()));
+    }
+
+    // --- L-27/T5.1: Inhibitor-Einstellungen aus den Timer-Einstellungen ---
+
+    /// Datenbank auf dem Stand vor v11 (alle Migrationen außer der letzten),
+    /// mit den übergebenen Zeilen; danach läuft nur v11 darüber.
+    fn values_after_v11(rows: &[(&str, &str)]) -> BTreeMap<String, String> {
+        let mut connection = Connection::open_in_memory().unwrap();
+        for (index, migration) in MIGRATIONS.iter().take(10).enumerate() {
+            connection.execute_batch(migration).unwrap();
+            connection
+                .execute_batch(&format!("PRAGMA user_version = {};", index + 1))
+                .unwrap();
+        }
+        for (key, value) in rows {
+            connection
+                .execute(
+                    "INSERT INTO app_state (key, value) VALUES (?1, ?2)",
+                    params![key, value],
+                )
+                .unwrap();
+        }
+        run_migrations(&mut connection).unwrap();
+        snapshot(&connection).unwrap()
+    }
+
+    fn json_value(values: &BTreeMap<String, String>, key: &str) -> Value {
+        serde_json::from_str(values.get(key).unwrap_or_else(|| panic!("{key} fehlt"))).unwrap()
+    }
+
+    #[test]
+    fn v11_derives_inhibitor_switch_from_timer_switch() {
+        let off = values_after_v11(&[("timers_v1", "0")]);
+        assert_eq!(off.get("inhibitors_v1"), Some(&"0".to_string()));
+        let on = values_after_v11(&[("timers_v1", "1")]);
+        assert_eq!(on.get("inhibitors_v1"), Some(&"1".to_string()));
+    }
+
+    #[test]
+    fn v11_never_overwrites_existing_inhibitor_switch() {
+        let values = values_after_v11(&[("timers_v1", "0"), ("inhibitors_v1", "1")]);
+        assert_eq!(values.get("inhibitors_v1"), Some(&"1".to_string()));
+    }
+
+    #[test]
+    fn v11_copies_timer_hold_as_json_object() {
+        let values = values_after_v11(&[(
+            "overlayHold_v1",
+            r#"{"panel":{"mode":"hold","key":"Tab"},"timers":{"mode":"always","key":"X"}}"#,
+        )]);
+        let hold = json_value(&values, "overlayHold_v1");
+        assert_eq!(
+            hold["inhibitors"],
+            serde_json::json!({"mode": "always", "key": "X"})
+        );
+        assert_eq!(
+            hold["timers"],
+            serde_json::json!({"mode": "always", "key": "X"})
+        );
+        assert_eq!(
+            hold["panel"],
+            serde_json::json!({"mode": "hold", "key": "Tab"})
+        );
+    }
+
+    #[test]
+    fn v11_keeps_existing_inhibitor_hold() {
+        let values = values_after_v11(&[(
+            "overlayHold_v1",
+            r#"{"timers":{"mode":"always","key":"X"},"inhibitors":{"mode":"hold","key":"Y"}}"#,
+        )]);
+        assert_eq!(
+            json_value(&values, "overlayHold_v1")["inhibitors"],
+            serde_json::json!({"mode": "hold", "key": "Y"})
+        );
+    }
+
+    #[test]
+    fn v11_leaves_invalid_or_timerless_hold_byte_identical() {
+        for raw in ["not json {", r#"{"panel":{"mode":"always","key":"Tab"}}"#] {
+            let values = values_after_v11(&[("overlayHold_v1", raw)]);
+            assert_eq!(values.get("overlayHold_v1").map(String::as_str), Some(raw));
+            assert!(!values.contains_key("inhibitors_v1"));
+        }
+    }
+
+    #[test]
+    fn v11_creates_nothing_on_a_fresh_profile() {
+        assert!(values_after_v11(&[]).is_empty());
+    }
+
+    #[test]
+    fn legacy_import_derives_inhibitor_settings() {
+        let storage = memory_storage();
+        let legacy = BTreeMap::from([
+            ("timers_v1".to_string(), "0".to_string()),
+            (
+                "overlayHold_v1".to_string(),
+                r#"{"timers":{"mode":"hold","key":"X"}}"#.to_string(),
+            ),
+        ]);
+        let values = storage.import_legacy(&legacy, true).unwrap();
+        assert_eq!(values.get("inhibitors_v1"), Some(&"0".to_string()));
+        assert_eq!(
+            json_value(&values, "overlayHold_v1")["inhibitors"],
+            serde_json::json!({"mode": "hold", "key": "X"})
+        );
+
+        let other = memory_storage();
+        let legacy = BTreeMap::from([(
+            "overlayHold_v1".to_string(),
+            r#"{"timers":{"mode":"always","key":"Tab"}}"#.to_string(),
+        )]);
+        let values = other.import_legacy(&legacy, true).unwrap();
+        assert_eq!(
+            json_value(&values, "overlayHold_v1")["inhibitors"],
+            serde_json::json!({"mode": "always", "key": "Tab"})
+        );
+        assert!(!values.contains_key("inhibitors_v1"));
+    }
+
+    #[test]
+    fn legacy_import_keeps_existing_inhibitor_settings() {
+        let storage = memory_storage();
+        storage.set("inhibitors_v1", "1").unwrap();
+        storage
+            .set(
+                "overlayHold_v1",
+                r#"{"timers":{"mode":"always","key":"Tab"},"inhibitors":{"mode":"hold","key":"X"}}"#,
+            )
+            .unwrap();
+        let legacy = BTreeMap::from([
+            ("timers_v1".to_string(), "0".to_string()),
+            (
+                "overlayHold_v1".to_string(),
+                r#"{"timers":{"mode":"hold","key":"Z"}}"#.to_string(),
+            ),
+        ]);
+        let values = storage.import_legacy(&legacy, true).unwrap();
+        assert_eq!(values.get("inhibitors_v1"), Some(&"1".to_string()));
+        // Der bestehende Hold gewinnt (DO NOTHING) und trägt weiter sein eigenes Feld.
+        assert_eq!(
+            json_value(&values, "overlayHold_v1")["inhibitors"],
+            serde_json::json!({"mode": "hold", "key": "X"})
+        );
+    }
+
+    #[test]
+    fn legacy_import_without_successful_read_derives_nothing() {
+        let storage = memory_storage();
+        let legacy = BTreeMap::from([("timers_v1".to_string(), "0".to_string())]);
+        let values = storage.import_legacy(&legacy, false).unwrap();
+        assert!(values.is_empty());
+    }
+
+    fn pre_t51_payload() -> BTreeMap<String, String> {
+        BTreeMap::from([
+            ("timers_v1".to_string(), "0".to_string()),
+            (
+                "overlayHold_v1".to_string(),
+                r#"{"timers":{"mode":"always","key":"Tab"}}"#.to_string(),
+            ),
+        ])
+    }
+
+    fn storage_with_own_inhibitor_settings() -> Storage {
+        let storage = memory_storage();
+        storage.set("inhibitors_v1", "1").unwrap();
+        storage
+            .set(
+                "overlayHold_v1",
+                r#"{"timers":{"mode":"hold","key":"Tab"},"inhibitors":{"mode":"hold","key":"X"}}"#,
+            )
+            .unwrap();
+        storage
+    }
+
+    #[test]
+    fn replace_import_derives_inhibitor_settings_from_imported_timers() {
+        let storage = memory_storage();
+        assert_eq!(storage.import_entries(&pre_t51_payload(), true).unwrap(), 2);
+        let values = storage.values().unwrap();
+        assert_eq!(values.get("inhibitors_v1"), Some(&"0".to_string()));
+        assert_eq!(
+            json_value(&values, "overlayHold_v1")["inhibitors"],
+            serde_json::json!({"mode": "always", "key": "Tab"})
+        );
+    }
+
+    #[test]
+    fn merge_import_keeps_stored_inhibitor_hold_and_switch() {
+        let storage = storage_with_own_inhibitor_settings();
+        assert_eq!(
+            storage.import_entries(&pre_t51_payload(), false).unwrap(),
+            2
+        );
+        let values = storage.values().unwrap();
+        assert_eq!(values.get("inhibitors_v1"), Some(&"1".to_string()));
+        let hold = json_value(&values, "overlayHold_v1");
+        assert_eq!(
+            hold["timers"],
+            serde_json::json!({"mode": "always", "key": "Tab"})
+        );
+        assert_eq!(
+            hold["inhibitors"],
+            serde_json::json!({"mode": "hold", "key": "X"})
+        );
+
+        // Bringt der Payload selbst Inhibitor-Werte mit, gewinnen die importierten.
+        let own = BTreeMap::from([
+            ("inhibitors_v1".to_string(), "0".to_string()),
+            (
+                "overlayHold_v1".to_string(),
+                r#"{"timers":{"mode":"always","key":"Tab"},"inhibitors":{"mode":"always","key":"Tab"}}"#
+                    .to_string(),
+            ),
+        ]);
+        assert_eq!(storage.import_entries(&own, false).unwrap(), 2);
+        let values = storage.values().unwrap();
+        assert_eq!(values.get("inhibitors_v1"), Some(&"0".to_string()));
+        assert_eq!(
+            json_value(&values, "overlayHold_v1")["inhibitors"],
+            serde_json::json!({"mode": "always", "key": "Tab"})
+        );
+    }
+
+    #[test]
+    fn replace_import_is_wholesale_for_the_inhibitor_hold() {
+        let storage = storage_with_own_inhibitor_settings();
+        assert_eq!(storage.import_entries(&pre_t51_payload(), true).unwrap(), 2);
+        let values = storage.values().unwrap();
+        assert_eq!(values.get("inhibitors_v1"), Some(&"0".to_string()));
+        assert_eq!(
+            json_value(&values, "overlayHold_v1")["inhibitors"],
+            serde_json::json!({"mode": "always", "key": "Tab"})
+        );
+    }
+
+    #[test]
+    fn merge_import_writes_non_json_hold_unchanged() {
+        // Importierter Wert ist kein JSON: bleibt wie importiert.
+        let storage = storage_with_own_inhibitor_settings();
+        let garbage = BTreeMap::from([("overlayHold_v1".to_string(), "garbage".to_string())]);
+        storage.import_entries(&garbage, false).unwrap();
+        assert_eq!(
+            storage.values().unwrap().get("overlayHold_v1"),
+            Some(&"garbage".to_string())
+        );
+
+        // Gespeicherter Wert ist kein JSON: importierter Wert bleibt unverändert.
+        let storage = memory_storage();
+        storage.set("overlayHold_v1", "garbage").unwrap();
+        let imported = r#"{"timers":{"mode":"always","key":"Tab"}}"#;
+        let payload = BTreeMap::from([("overlayHold_v1".to_string(), imported.to_string())]);
+        storage.import_entries(&payload, false).unwrap();
+        let values = storage.values().unwrap();
+        let hold = json_value(&values, "overlayHold_v1");
+        assert_eq!(
+            hold["timers"],
+            serde_json::json!({"mode": "always", "key": "Tab"})
+        );
+        // Kein gespeicherter Inhibitor-Hold zum Übernehmen: Ableitung aus dem Timer-Hold.
+        assert_eq!(hold["inhibitors"], hold["timers"]);
+    }
+
+    #[test]
+    fn empty_imports_on_an_empty_profile_write_no_inhibitor_keys() {
+        let legacy_target = memory_storage();
+        let values = legacy_target.import_legacy(&BTreeMap::new(), true).unwrap();
+        assert!(!values.contains_key("inhibitors_v1"));
+        assert!(!values.contains_key("overlayHold_v1"));
+
+        let replace_target = memory_storage();
+        assert_eq!(
+            replace_target
+                .import_entries(&BTreeMap::new(), true)
+                .unwrap(),
+            0
+        );
+        let values = replace_target.values().unwrap();
+        assert!(!values.contains_key("inhibitors_v1"));
+        assert!(!values.contains_key("overlayHold_v1"));
     }
 }

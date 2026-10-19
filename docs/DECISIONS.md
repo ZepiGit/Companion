@@ -1,7 +1,9 @@
 # LoL Companion — Architektur- und Produktentscheidungen
 
-Stand: 2026-09-24. D-56 bis D-59 dokumentieren den noch nicht final abgenommenen
-Arbeitsstand für lokalen Build 16; maßgeblicher Gate-Status im CHANGELOG.
+Stand: 2026-10-17. D-56 bis D-59 dokumentieren den damaligen, noch nicht final
+abgenommenen Arbeitsstand für lokalen Build 16; maßgeblicher Gate-Status im
+CHANGELOG. D-66–D-68 und D-70 dokumentieren den aktuellen Overlay-Auftragsumfang,
+keine neue native/live Abnahme; D-69 bleibt ausschließlich proposed im Ult-Plan.
 Kompakte ADR-Sammlung, konsolidiert aus `docs/REFACTOR-ENTSCHEIDUNGEN.md`,
 `docs/UEBERGABE-REFACTORING.md`, `docs/FULLSCREEN_OVERLAY_SOLUTION.md`,
 `docs/DIRECTX_OVERLAY_IMPLEMENTATION.md`, `docs/TECHNICAL_DEBT_AUDIT.md`, `AUDIT.md`, `REVIEW.md`,
@@ -456,6 +458,120 @@ Item-Tier-Pool spendet keine Build-Reihen, `champion-item-tiers` ≠
 dem ältesten verwendeten Spender-Abschnitt (`fetchedAt` = Minimum, `stale`
 wird danach neu berechnet), damit `auto_cached` geliehene Abschnitte nicht
 über die Spender-TTL hinaus frisch hält.
+
+**D-62 Gemeinsame Overlay-Freigabe, getrennte Datenansichten (2026-10-10)** —
+Der Hauptschalter betrifft alle nativen Overlayfenster einschließlich Augment-
+Aufnahme und Ladebildschirm; Einzelmodulpräferenzen bleiben erhalten. Der
+Live-Tab ist eine getrennte Ausgabe und bleibt bei eigener Freigabe nutzbar.
+`settings.json` persistiert den Schalter, `AppState` hält den autoritativen
+Laufzeitsnapshot `{enabled, revision}`. Events, Getter und Setter verwenden
+denselben Revisionsvertrag. Native Fenster prüfen die Freigabe erst im
+ausgeführten UI-Auftrag; Aus beendet Vorschau/Verschieben. Augment-Startversuche
+sind eindeutig, Aufnahme-/OCR-Arbeit ist abbrechbar. Ein Tier-Refresh bindet sich
+an die aktive Generation und verlängert niemals die Auswahl-Sichtbarkeit.
+Grund: zuverlässig gemeinsam abschalten und Abruffehler während derselben
+Partie beheben, ohne einen zweiten Detektor oder neue Spieldatenquellen.
+Belege und Validierungsgrenzen: `docs/research/overlays/`.
+
+**D-63 Augment-Quellen und Kartenidentität (2026-10-10)** —
+Die vertiefte Provideranalyse belegt öffentliche Blitz-JSON-Antworten mit
+Champion-/Moduspopulation, Patch und Erzeugungszeit. Auswahl-Badges und Live-Liste
+verwenden diesen Vertrag (Schema 3), unabhängig vom bestehenden HTML-Hub.
+Die unbekannte Spieler-Variante sperrt keine ausdrücklich allgemeine
+Champion-/Modusbewertung und wird nicht als `standard` erfunden. Championwerte
+haben Vorrang; fehlende Zeilen erlauben einen beschrifteten Modusrückfall,
+explizit unbewertete oder widersprüchliche Zeilen nicht. Metadaten bestimmen
+Moduszugehörigkeit; die alte ID-Grenze 1000 ist durch echte Arena-Einträge widerlegt.
+Der im Custom belegte Reroll mit ähnlicher Bildsignatur erfordert eine exakte
+OCR-Nachprüfung nach einer Sekunde. Nulltreffer/Fehler warten mindestens 500 ms
+ab Abschluss, bevor sie wiederholt werden. Kein Fuzzy-Match und kein zusätzlicher
+Prozesszugriff. Belege: `docs/research/overlays/augment-implementation-validation.md`.
+
+**D-64 Vollbildhinweis und Fenstermodus (2026-10-10)** —
+Der Video-Menütest bestätigt Borderless als `WindowMode=2` und Fullscreen als `0`;
+die bisherige Zuordnung und der Randlos-Opt-in waren falsch. Fehlende Angaben
+werden als Fehler behandelt. Die mögliche Konfliktanzeige wird erst nach dem
+ausgeführten Topmost-Reassert geprüft, gebunden an dasselbe aktive Spielfenster.
+Shell-Benachrichtigungszustand und Z-Reihenfolge beweisen weder exklusiven Scanout
+noch tatsächliche Unsichtbarkeit. Companion bleibt ein externes Fenster;
+Blitzs native Renderer-Anbindung wird nicht übernommen. Der vorhandene Datei-Opt-in
+wurde im Audit ausschließlich gegen temporäre Testdateien geprüft; am echten
+Spiel erfolgten Änderungen des Anzeigemodus nur über die Video-Einstellungen.
+
+**D-65 Native Fullscreen-Ausgabe nach ausdrücklicher Freigabe (2026-10-10)** —
+Michel hat Game Bar als Lösungsweg verworfen und anschließend ausdrücklich
+Injections und Änderungen für die Fullscreen-Unterstützung erlaubt. Damit wird
+die bisherige No-Injection-Grenze auftragsbezogen für einen nativen Renderer
+geöffnet. Die Datenquellen bleiben unverändert: bestehende öffentliche Stats,
+Riot-Live-Daten und sichtbare Kartenaufnahme. Der Renderer empfängt ausschließlich
+begrenzte Darstellungssnapshots; er liest keine verborgenen Spielzustände.
+Ein eigener DirectX-11-Testprozess muss Hook, Resize, Zustandserhaltung und
+Vollbildausgabe belegen, bevor ein autorisierter Custom-Test erfolgt. Eine
+Blockierung durch Vanguard oder Signaturprüfungen wird nicht umgangen.
+Der Game-Bar-Versuch wurde aus dem Produktcode entfernt; die eigens registrierte
+App und der für diesen Versuch installierte Host wurden wieder entfernt.
+
+**D-66 Overlay-Werte und sichtbare Beobachtungsgrenzen (2026-10-17, accepted)** —
+Kontext: Live-Items/-Events und sichtbare Aufnahmen belegen unterschiedliche
+Sachverhalte (L-03/04/05/06, korrigierend L-11/L-14). Entscheidung: Inventarwert
+ist DD-Itemwert×count, kein tatsächliches Teamgold; unbekannte Items/Inventare
+bleiben unvollständig ohne Delta. Wards zählen beobachtete 2055-Nettorückgänge
+seit Baseline, keine nachgewiesenen Platzierungen (Verkäufe/Pollinglücken bleiben).
+Inhibitoren verwenden normalisierte Riot-Eventzeiten und 300 s auf Map11/12;
+parsebares InhibRespawned beendet nur denselben Team/Lane-Timer. Relikte starten
+nur nach sichtbarem present→absent mit pickup+90+2.5 und expliziter
+`wiki-beam-2.5s`-Annahme; keine Erstspawn-/manuellen Healstarts. Neue Mapwege
+verlangen numerisches mapNumber und identisches mapId, passende Kalibrierung,
+Anker und frische Session-/Geometrie-/Fokusevidenz. Grund/Folgen: D-04 bleibt
+maßgeblich; unbekannt wird nicht zu 0 oder einer geratenen Deadline. Kein GEP-,
+Memory-, CS- oder HP-Ersatz. Echte WGC-Klassifikation, Map12-Ankerpixel,
+2.5-s-Annahme, InhibRespawned-Auslieferung und Anbieter-Pixelparität sind live
+unbestätigt; synthetische Tests schließen diese Grenzen nicht.
+
+**D-67 Arena-PR bleibt nullable Quellenstatistik (2026-10-17, accepted)** —
+Kontext: Arena-Championquellen enthalten Pickrate und numerische Tier-ID
+(L-09/L-14, T2.7/8); Stringtier und Quellenpopulation bleiben eigenständig.
+Entscheidung: nur endlicher Anteil 0…1 aus Arena-Championpopulation bleibt
+backendseitig ungerundet, UI zeigt Anteil×100 mit zwei Dezimalstellen. Numeric
+`tierId:1…5|null` kommt aus derselben Row, niemals aus dem Label rückgerechnet;
+nur PR-Zahl farbig, null neutral. Mayhem/general/ungültig ergeben PR-null;
+ein gültiges Tier bleibt dann bewertet. Unbewertete Angebote erhalten kein
+Badge. Grund/Folgen: keine erfundene Winrate, Rang-/Situationsbewertung oder
+universelle PR. Provenienz-, Patch-, Scope- und TTL-Gates gelten unverändert;
+keine native Rendererweiterung und kein neuer Datenzugriff.
+
+**D-68 Statische Jungle-Route getrennt vom Gegnertracker (2026-10-17, accepted)** —
+Kontext: L-07/T3.1/2/5 liefern öffentliche Empfehlungen, keine Spielobjekte.
+Entscheidung: Backend-GET `https://utils.iesdev.com/static/json/lol/junglePaths`
+über bestehenden Client, Cache 30 min nach monotoner Uhr; Fetchzeit bleibt die
+erfolgreiche Quellenzeit. Fehler nutzt letzten erfolgreichen Root, unbekanntes
+Champion/Side-Paar unavailable mit leeren Schritten, ungültige Side Rejection.
+Tauri 2.11 verwendet AppHandle statt async-Referenz-State gemäß D-22; der
+Frontendvertrag bleibt gleich. Ausgabe nur Opt-in/Master + Map11/mapId-Konsistenz,
+genau ein eigener isMe mit gültigen Keys/rohem Smite, ORDER→blue/CHAOS→red und
+frischen Livebelegen. `expectedTime` sind Sollzeiten; der Uhrvergleich beobachtet
+keinen Campabschluss. Grund/Folgen: kein Fortschritts-/Ahead-/Behind-/Stolenbeleg,
+kein OP.GG-/GEP-/Spielobjektfallback und kein Routeevent. Der bestehende Gegner-
+tracker bleibt separat. Echte Ausgabe im Spiel ist weiterhin live offen.
+
+D-69 bleibt ausschließlich **proposed** im
+[Ult-Planungsdokument](research/overlays/2026-10-16/ult-memory-read-plan.md), gemäß
+L-15 nur Planung/Risikoanalyse, kein angenommener Produkt-ADR. Keine Ultkarte,
+kein Memory-Read-/Implementierungs-/Testauftrag; auch WGC-Alternativen sind
+nicht automatisch umgesetzt. D-01/D-65 werden dadurch nicht geöffnet.
+
+**D-70 Overlay-Auftrag: Fenster und Borderlesshinweis (2026-10-17, accepted)** —
+Kontext: Michels aktuelle Umfangsentscheidung L-13, präzisiert durch L-19.
+Entscheidung: externes Fensteroverlay plus ehrliche Fullscreen-Infokarte im
+Terminal-Grid, ohne Schalter/Modul-/Holdzustand. Bestehende Check-/Borderless-/
+Restore-Opt-ins ausschließlich nach Nutzerklick über einen gemeinsamen Writer;
+kein Autoapply bei Mount, Refresh, Preflight oder Sprachwechsel. Grund/Folgen:
+keine neue native Renderer-/League-Fullscreen-Unterstützung. D-64 und D-65 bleiben
+unveränderte Historie (eigener DX11-Harness und verweigerter League-Zugriff),
+kein neuer Auftragstest. Automatische Proxynachweise sind keine echten game.cfg-
+oder Win32-Belege. Neue Release-/read-only-CDP-Smokes und tatsächliche HWND-/
+Loadscreen-Timingnachweise stehen aus; WebView2-UserData isoliert nicht Tauri-
+Settings/SQLite, APPDATA-Overrides ersetzen diese Isolation nicht.
 
 ## D. Offene Punkte
 
