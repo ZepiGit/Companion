@@ -1,9 +1,9 @@
-// Eine Timerquelle für Zeitachse und Minimap. Manuelle Starts gehören nur
-// dieser Sitzung und nur Jungle-Camps; CS und Nebel des Krieges liefern keine
-// Startzeit. Inhibitoren (inhibitor-timers.js) und Heilrelikte
-// (aram-heal-timers.js) zeichnet overlay.js in eigenen Fensterlayern; hier
-// bleiben nur Dragon/Baron/Tod sowie die Punktkalibrierung ihrer Ziele.
-// Geometrie und Kalibrierschlüssel kommen ausschließlich aus minimap-geometry.js.
+// Single timer source for the timeline and the minimap. Manual starts apply to
+// jungle camps only (CS and fog of war give no start time) and last for this
+// session. Inhibitors (inhibitor-timers.js) and heal relics (aram-heal-timers.js)
+// are drawn by overlay.js in their own layers; this file keeps dragon, baron,
+// death and the calibration points of their targets. Geometry comes only from
+// minimap-geometry.js.
 (() => {
   const TTL = 1200;
   const finite = x => typeof x === "number" && Number.isFinite(x);
@@ -59,9 +59,9 @@
     return rows;
   }
 
-  // Original-Riot-Locators, öffentlich über CommunityDragon 16.20:
+  // Riot's locators, published via CommunityDragon 16.20:
   // /game/data/maps/shipping/map11/map11.bin.json, MapLocatorArray {a250382e}.
-  // Die Default-MapSkin nennt eine Minimapfläche von 14850 x 14850 Welteinheiten.
+  // The default map skin spans 14850 x 14850 world units.
   const srLocators = [
     ["OrderBlueBuff1", "blueBuff", "blue", 3821.488525, 7901.054199],
     ["OrderWolves1", "wolves", "blue", 3780.627930, 6443.983887],
@@ -79,8 +79,8 @@
     ["BaronEelCamp", "riverCamp", null, 4400, 9600],
   ];
   const worldPoint = (x, z) => ({ x: x / 14850, y: 1 - z / 14850 });
-  // mapNumber ist rohe fachliche Zulassung, der Geometriekey bleibt unverändert:
-  // neue Inhibitor-/Reliktziele nur bei numerischem mapNumber === mapId.
+  // mapNumber is the raw map approval; the geometry key does not depend on it.
+  // New inhibitor and relic targets need a numeric mapNumber equal to mapId.
   const mapNumberMatches = (p, map) => typeof p?.mapNumber === "number" && p.mapNumber === map && p.mapId === p.mapNumber;
   function targets(p) {
     if (p?.mapId === 11 && ["CLASSIC", "SWIFTPLAY"].includes(p.gameMode)) return [
@@ -91,8 +91,8 @@
       ...srLocators.map(([name, label, side, x, z]) => ({ id: `jungle:${name}`, kind: "jungle", manual: true,
         labelKey: `minimap.${label}`, side, point: worldPoint(x, z) })),
     ];
-    // Map12-Ziele dienen nur der Punktkalibrierung; kein Ziel ist manuell
-    // startbar (Heilrelikte kommen ausschließlich aus beobachteter Aufnahme).
+    // Map 12 targets exist only for point calibration. None can be started
+    // manually; heal relics come only from observed capture.
     if (p?.mapId === 12 && ["ARAM", "KIWI"].includes(p.gameMode) && mapNumberMatches(p, 12)) return [
       ...["1", "2"].map(team => ({ id: `inhib:T${team}:C`, kind: "inhibitor", labelKey: "minimap.inhibitor",
         side: team === "1" ? "blue" : "red", lane: "C", point: null })),
@@ -101,9 +101,9 @@
     return [];
   }
 
-  // Bestehende Objective-/Manualpfade brauchen eine bestätigte Referenz
-  // (Nutzerkalibrierung oder vermessenes Profil). Die Map11-Formel aus
-  // minimap-geometry.js schaltet hier bewusst nichts frei.
+  // Objective and manual paths need a confirmed reference (user calibration or
+  // a measured profile). The map 11 formula in minimap-geometry.js deliberately
+  // unlocks nothing here.
   function legacyReference(live, calibrations) {
     const geometry = window.MinimapGeometry.resolveGeometry(live, calibrations, { dpi: 1 });
     return geometry && (geometry.source === "user" || geometry.source === "measured")
@@ -136,8 +136,8 @@
       const ref = legacyReference(live, calibrations), client = live.hud?.gameClientRectPx;
       if (!ref || !client) return empty;
       const available = targets(live);
-      // Swiftplay hat andere Objektivregeln. Bis ein eigener Quellenvertrag
-      // vorliegt, bleibt die Automatik dort aus; manuelle Starts bleiben klar.
+      // Swiftplay has different objective rules. Automatic timers stay off there
+      // until it has its own source contract; manual starts stay clearly distinct.
       const automatic = timerRowsData(live, true).filter(x => x.kind === "obj");
       const entries = automatic.map(row => ({ id: row.anchorKey, kind: row.markerKind, source: "live", rem: row.rem,
         expiresAtGameTime: row.expiresAtGameTime }));
@@ -160,9 +160,9 @@
     }
     return { observe, start, frame, clearManual: () => manual.clear() };
   }
-  // isEnabled gated Zahlen/Marker und die Nativeweitergabe; isCalibrationEnabled
-  // nur Werkzeug/Rahmen/Ankerknöpfe. So bleibt bewusste Kalibrierung im
-  // Move-Modus ohne Timer-/Capture-Opt-in möglich, ohne Zahlen zu aktivieren.
+  // isEnabled gates the numbers, markers and native forwarding; isCalibrationEnabled
+  // gates only the tool, frame and anchor buttons. Calibration stays possible in
+  // move mode without the timer or capture opt-in, and no numbers switch on.
   function createView({ controller, layer, tool, getLive, getOrigin, isMoving, isEnabled, isCalibrationEnabled = isEnabled, holdVisible, finish, onFrame }) {
     const { layoutKey, validReference } = window.MinimapGeometry;
     const STORAGE_KEY = "minimapCalibration_v1", DURATION_KEY = "minimapDuration_v1";
@@ -175,7 +175,7 @@
     const heading = named("h3", "minimap.title");
     const help = named("p", "minimap.help");
     const status = el("p", "minimap-status"); status.setAttribute("role", "status");
-    // data-i18n lässt I18N.apply() den aktuellen Status bei Sprachwechsel nachziehen.
+    // data-i18n lets I18N.apply() refresh the status text on a language change.
     const setStatus = key => { status.dataset.i18n = key; status.textContent = text(key); };
     const select = el("select"); select.id = "minimap-target";
     const choiceLabel = named("label", "minimap.target"); choiceLabel.htmlFor = select.id;
@@ -232,7 +232,7 @@
       const p = getLive(), client = p?.hud?.gameClientRectPx, valid = validReference(draft, p);
       const css = valid && client ? clientToCss(client.x + valid.rect.x, client.y + valid.rect.y) : null;
       const show = isMoving() && isCalibrationEnabled() && css;
-      // Start und Dauer existieren nur für manuell startbare Ziele (Jungle-Camps).
+      // Start and duration exist only for targets that can be started manually.
       const manual = targets(p).some(x => x.id === select.value && x.manual);
       start.disabled = start.hidden = !manual;
       duration.disabled = duration.hidden = durationLabel.hidden = !manual;
@@ -285,8 +285,8 @@
         draftKey = key; locating = false;
         const ref = legacyReference(p, read());
         const client = p?.hud?.gameClientRectPx;
-        // Dieser ungespeicherte Rahmen ist nur ein verschiebbares Werkzeug.
-        // Ohne Bestätigung wird daraus niemals eine Minimaplage abgeleitet.
+        // This unsaved frame is only a movable tool. Without confirmation it
+        // never becomes a minimap position.
         draft = ref ? { rect: { ...ref.rect }, anchors: { ...ref.anchors } } : client && key
           ? { rect: { x: Math.max(0, client.width - 400), y: Math.max(0, client.height - 400), width: 380, height: 380 }, anchors: {} } : null;
         select.replaceChildren();
@@ -294,8 +294,8 @@
         if (options.some(x => x.manual)) select.value = options.find(x => x.manual).id;
         updateFields(); setStatus(ref ? "minimap.ready" : key ? "minimap.needCalibration" : "minimap.needGame");
       }
-      // Sprachwechsel: vorhandene Optionstexte nachziehen, ohne Eingabeknoten,
-      // Auswahl, Draft oder Fokus zu ersetzen.
+      // On a language change, refresh the option texts without replacing input
+      // nodes, the selection, the draft or focus.
       for (const option of select.options) {
         const target = options.find(x => x.id === option.value);
         if (target && option.textContent !== label(target)) option.textContent = label(target);

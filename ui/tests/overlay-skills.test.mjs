@@ -22,7 +22,7 @@ test('a changed recommendation redraws at identical skill points and storage eve
   win.__TAURI__ = { event: { listen: (name, fn) => { handlers.set(name, fn); return Promise.resolve(() => {}); } }, core: { invoke: async () => null } };
   try {
     win.eval(readFileSync(new URL('../dom.js', import.meta.url), 'utf8'));
-    // Echte Overlay-Abhängigkeiten in Bootreihenfolge (ui/storage.js ENTRYPOINTS.overlay).
+    // Real overlay dependencies, loaded in boot order (ui/storage.js ENTRYPOINTS.overlay).
     for (const name of ['minimap-geometry.js', 'minimap-timers.js', 'item-diff.js', 'ward-counter.js', 'inhibitor-timers.js', 'aram-heal-timers.js', 'jungle-route.js']) {
       win.eval(readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
     }

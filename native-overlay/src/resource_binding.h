@@ -6,8 +6,8 @@ struct ResourceTicket {
     std::uint64_t serial{}, cookie{};
     explicit operator bool() const { return serial && cookie; }
 };
-// begin/observe/invalidate laufen unter dem kurzen request_mutex. Worker darf
-// die monotonen Epochwerte lesen; ein altes Reset löscht keine neuere Bindung.
+// begin, observe, and invalidate run under the short request_mutex. The worker
+// may read the monotonic epoch values; a stale reset does not clear a newer binding.
 class ResourceBinding {
 public:
     ResourceTicket begin(std::uint64_t cookie) {

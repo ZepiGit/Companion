@@ -1,19 +1,18 @@
-// Statische eigene Jungle-Route (T3.2): nur der eigene Map-11-Spieler mit Smite sieht nach
-// bewusstem Opt-in eine EMPFOHLENE Campfolge mit Nummern und Sollzeiten.
+// Static jungle route for the player. Only the local map 11 player who has Smite sees a recommended camp
+// sequence with numbers and target times, and only after an explicit opt-in.
 //
-// Herkunft und Grenzen (Warum):
-//  - Die Route ist eine statische öffentliche Empfehlung (Blitz junglePaths, vom Backend per
-//    get_jungle_route geliefert). Es gibt bewusst KEINE nativen Fortschrittsdaten: Das Modul
-//    behauptet nie, ein Camp sei erreicht oder erledigt, rechnet keine Restzeit und färbt
-//    nichts nach vergangener Sollzeit um (Nichts-erfinden-Regel, DECISIONS D-04).
-//  - Der bestehende Gegner-Jungle-Tracker (ui/jungle-tracker.js) wird weder gelesen noch
-//    verändert; die Campzuordnung hier ist unabhängig von dessen Campindizes.
-//  - Dieses Modul registriert und startet sich nicht selbst: kein Tauri-, Storage- oder
-//    Timerzugriff beim Laden. Controller bekommt den Provider injiziert; T3.5 verdrahtet ihn.
+// Origin and limits:
+//  - The route is a static public recommendation (Blitz junglePaths, delivered by the backend through
+//    get_jungle_route). The module has no native progress data. It never claims a camp is reached or cleared,
+//    computes no remaining time, and never recolors a step once its target time has passed. Companion does not
+//    invent state it cannot observe.
+//  - The enemy jungle tracker (ui/jungle-tracker.js) is neither read nor changed. The camp mapping here is
+//    independent of that tracker's camp indices.
+//  - This module does not register or start itself. Loading it touches no Tauri, storage or timer APIs. The
+//    controller receives the provider by injection.
 //
-// Zeichenverhältnisse: 13*S (Radius), 16*S (Schrift), 3.5*S (Linie) und 5*S (Ring) stammen aus
-// den öffentlichen Blitz-Zeichenverhältnissen (spec-jungle-route.md:208-216). Die Minima 7/10
-// px sind eine Companion-Lesbarkeitsklemme, keine Fremdspielkonstante.
+// Drawing ratios: 13*S (radius), 16*S (font), 3.5*S (line) and 5*S (ring) come from the public Blitz drawing
+// ratios. The 7 and 10 px minimums are a readability floor of Companion's own, not a constant from another product.
 (() => {
   "use strict";
 
@@ -38,9 +37,9 @@
     return value;
   }
 
-  // Original-Riot-Locators (CommunityDragon 16.20, map11.bin.json), identisch zu
-  // ui/minimap-timers.js:67-86. Schlüssel = Blitz-campId; id OHNE "jungle:"-Präfix, der
-  // Profilanker heißt `jungle:${id}`. Es gibt bewusst keine campId 6/12 (nicht belegt).
+  // Original Riot camp locators (CommunityDragon 16.20, map11.bin.json), identical to
+  // ui/minimap-timers.js:67-86. Keys are Blitz campIds. The id has no "jungle:" prefix; the profile anchor is
+  // `jungle:${id}`. campIds 6 and 12 are deliberately absent because they are not used.
   const CAMP_ROWS = [
     [1, "OrderBlueBuff1", 3821.488525, 7901.054199, "minimap.blueBuff"],
     [2, "OrderWolves1", 3780.627930, 6443.983887, "minimap.wolves"],
@@ -62,11 +61,11 @@
   })();
 
   const isCampId = id => typeof id === "number" && Number.isInteger(id) && hasOwn(CAMP_LOCATORS, String(id));
-  // Date-darstellbar: sonst wirft toISOString() einen RangeError.
+  // Must be representable as a Date, otherwise toISOString() throws a RangeError.
   const validFetchedAt = t => typeof t === "number" && Number.isSafeInteger(t) && t >= 0 && t <= MAX_DATE_MS;
 
-  // Vollständige Schrittprüfung; ein ungültiger Eintrag verwirft die ganze Route (keine
-  // umnummerierte Teilroute). Gibt eine unabhängige Kopie zurück.
+  // Full step validation. One invalid entry discards the whole route, because a renumbered partial route would
+  // mislead. Returns an independent copy.
   function copySteps(steps) {
     if (!Array.isArray(steps) || steps.length === 0) return null;
     const out = [];
@@ -78,13 +77,13 @@
   }
   const lastExpected = steps => Math.max(...steps.map(s => s.expectedTime));
 
-  // Fachliche Zulassung des Livesnapshots (ohne Gates/Frische). needObserved: der Controller
-  // braucht die Quellenzeit für sein Eingangsledger, der Renderer hat keine eigene Zeitquelle.
+  // Domain admission of a live snapshot, without the gates or freshness. needObserved: the controller needs the
+  // source time for its intake ledger. The renderer has no time source of its own.
   function admitLive(live, needObserved) {
     if (!isObject(live) || live.inGame !== true) return null;
     if (typeof live.sessionKey !== "string" || live.sessionKey === "") return null;
     if (!finite(live.gameTime) || live.gameTime < 0) return null;
-    // Nur eine echte, zu mapId konsistente Zahl 11; weder mapId noch mode ersetzen mapNumber.
+    // Only a real number 11 that matches mapId. Neither mapId nor mode may stand in for mapNumber.
     if (typeof live.mapNumber !== "number" || live.mapNumber !== 11 || live.mapId !== live.mapNumber) return null;
     if (live.events !== undefined && live.events !== null) {
       if (!Array.isArray(live.events)) return null;
@@ -96,11 +95,11 @@
     if (count !== 1) return null;
     if (typeof me.key !== "string" || me.key === "") return null;
     if (typeof me.championKey !== "string" || !/^[A-Za-z0-9]{1,64}$/.test(me.championKey)) return null;
-    // Unbekanntes Team ist KEIN Red; nur exakt ORDER/CHAOS.
+    // An unknown team is NOT red. Only exactly ORDER or CHAOS is accepted.
     const side = me.team === "ORDER" ? "blue" : me.team === "CHAOS" ? "red" : null;
     if (side === null) return null;
-    // Smite ist der Nachweis (Position JUNGLE ist keine Pflicht): roher Live-Client-Spellkey,
-    // case-sensitive, nur der eigene Spieler, kein Anzeigename/ID-Fallback.
+    // Smite is the evidence. Position JUNGLE is not required. The raw live-client spell key is matched
+    // case-sensitively, only for the local player, with no display-name or ID fallback.
     if (!Array.isArray(me.spells) || me.spells.length !== 2
       || !me.spells.some(s => typeof s === "string" && s.includes("SummonerSmite"))) return null;
     if (needObserved && !finite(live.observedAtUnixMs)) return null;
@@ -116,7 +115,7 @@
       fetchedAtUnixMs: null, gameTime: null, steps: [] };
   }
 
-  // Antwort des Backends (T3.1) streng prüfen; alles Unklare ist "unavailable" ohne Ersatzroute.
+  // Check the backend response strictly. Anything unclear becomes "unavailable" with no substitute route.
   function validateResponse(r) {
     const unavailable = fetchedAt => ({ status: "unavailable", fetchedAt, steps: [] });
     if (!isObject(r) || r.source !== SOURCE) return unavailable(null);
@@ -125,7 +124,7 @@
       const steps = time === null ? null : copySteps(r.steps);
       return steps ? { status: "ready", fetchedAt: time, steps } : unavailable(null);
     }
-    // Ausdrücklich unavailable: deren gültige Quellenzeit darf erhalten bleiben.
+    // An explicit unavailable keeps its valid source time.
     return r.status === "unavailable" ? unavailable(time) : unavailable(null);
   }
 
@@ -137,13 +136,13 @@
     const nowMono = typeof opts.nowMonoMs === "function" ? opts.nowMonoMs : () => performance.now();
 
     let disposed = false;
-    let gen = 0;               // Generationstoken: entwertet ausstehende Promise-Ergebnisse
-    let mode = "disabled";     // ohne Auswahl: "disabled" | "waiting_game"
-    let sel = null;            // aktuelle Auswahl (Tuple + Status + Route)
+    let gen = 0;               // generation token: invalidates pending promise results
+    let mode = "disabled";     // without a selection: "disabled" | "waiting_game"
+    let sel = null;            // current selection (tuple, status, route)
     let gatesOn = false;
-    // Privates Eingangsledger [Tuple, observedAtUnixMs, arrivalMonoMs, gameTime]. Es wird
-    // NICHT durch Gate-/Routenresets gelöscht: Off->On mit demselben Livewert darf alte
-    // Evidenz nicht frisch machen. Quellenzeit wird nie selbst geschrieben.
+    // Private intake ledger [tuple, observedAtUnixMs, arrivalMonoMs, gameTime]. Gate or route resets do NOT clear
+    // it: switching off and on again with the same live value must not make old evidence look fresh.
+    // The source time is never written by this module.
     let ledger = null;
     const listeners = new Set();
 
@@ -155,11 +154,11 @@
       return sourceAge >= 0 && sourceAge <= TTL_MS && monoAge >= 0 && monoAge <= TTL_MS;
     }
 
-    // true = Uhr-Rückgang innerhalb desselben Tuples.
+    // Returns true when the clock went backwards within the same tuple.
     function recordLedger(admit) {
       const prev = ledger;
       const same = prev !== null && prev.tupleKey === admit.tupleKey;
-      if (same && prev.observedAt === admit.observedAt) return false; // Replay erneuert nichts
+      if (same && prev.observedAt === admit.observedAt) return false; // a replay refreshes nothing
       ledger = { tupleKey: admit.tupleKey, observedAt: admit.observedAt, arrivalMono: nowMono(), gameTime: admit.gameTime };
       return same && admit.gameTime < prev.gameTime;
     }
@@ -167,7 +166,7 @@
     function snapshot() {
       if (disposed) return emptySnapshot("disabled");
       if (!sel) return emptySnapshot(mode);
-      // Frischegate allein verändert keine Sessionidentität: nur die Ausgabe wird leer.
+      // The freshness gate alone does not change session identity; only the output is emptied.
       if (!ledgerFresh(sel.tupleKey)) return emptySnapshot("waiting_game");
       return {
         status: sel.status, sessionKey: sel.sessionKey, playerKey: sel.playerKey, championKey: sel.championKey,
@@ -188,7 +187,7 @@
     function drop(nextMode) { gen += 1; sel = null; mode = nextMode; }
 
     function applyTimeout() {
-      // Höchster Sollwert, nicht blind das letzte Arrayelement; Gleichheit ist noch sichtbar.
+      // Use the highest expected time, not blindly the last array element. Equality is still visible.
       if (sel.gameTime > lastExpected(sel.steps) + TIMEOUT_GRACE_S) { sel.status = "timed_out"; sel.steps = []; }
     }
 
@@ -207,8 +206,8 @@
       if (disposed || token !== gen || !sel || sel.status !== "loading") return;
       const before = signature();
       if (!gatesOn || !ledgerFresh(sel.tupleKey)) {
-        // Livefrische zwischenzeitlich abgelaufen: Antwort verwerfen und Inflight beenden,
-        // damit der nächste frische observe neu anfordern darf.
+        // Live freshness expired while the request was in flight. Discard the response and end the in-flight
+        // state, so the next fresh observe may request again.
         drop("waiting_game");
       } else {
         const v = validateResponse(response);
@@ -267,17 +266,15 @@
     return { observe, get: snapshot, onChange, reset, dispose };
   }
 
-  // ───────────────────────── Renderer ─────────────────────────
-
-  // Letzter gerenderter Inhalt je Host: identischer Inhalt wird nicht neu aufgebaut, damit die
-  // 1-s-Ringanimation bei den 1-s-Livetakten nicht ständig neu startet.
+  // Last rendered content per host. Identical content is not rebuilt, so the 1 s ring animation
+  // does not restart on every 1 s live tick.
   const rendered = new WeakMap();
 
   const clearNode = node => { while (node.firstChild) node.removeChild(node.firstChild); };
 
   function deny(panel, layer, ctx) {
-    // Im Move-Modus gehört der neutrale Titelplatzhalter dem gemeinsamen Positioniersystem
-    // (ui/overlay.js:183-216): nur eigene Routenliste entfernen, Platzhalter/hidden nicht anfassen.
+    // In move mode the neutral title placeholder belongs to the shared positioning system
+    // (ui/overlay.js:183-216). Remove only this module's route list, and leave the placeholder and hidden alone.
     const keep = panel && panel.dataset && panel.dataset.placeholder === "1" && isObject(ctx) && ctx.moving;
     if (panel) {
       if (keep) {
@@ -301,8 +298,8 @@
     return finite(p.x) && finite(p.y) && finite(p.width) && finite(p.height) && p.width > 0 && p.height > 0;
   }
 
-  // Campankerpunkte in Overlay-CSS-Pixeln oder null (dann bleibt der Layer leer). Flip steckt
-  // schon im Geometrierect; u/v werden NIE gespiegelt. DPI wird genau einmal angewendet.
+  // Camp anchor points in overlay CSS pixels, or null (the layer then stays empty). The flip is already in the
+  // geometry rect, and u/v are NEVER mirrored. DPI is applied exactly once.
   function computePoints(steps, geometry, live, origin) {
     if (!validGeometry(geometry)) return null;
     const client = isObject(live.hud) ? live.hud.gameClientRectPx : null;
@@ -315,7 +312,7 @@
       const key = `jungle:${loc.id}`;
       let u, v;
       if (anchors && hasOwn(anchors, key)) {
-        // Nutzerprofilanker haben Vorrang; ein vorhandener, aber ungültiger Anker leert den Layer.
+        // A user profile anchor takes precedence. A present but invalid anchor empties the layer.
         const a = anchors[key];
         if (!isObject(a) || !finite(a.x) || !finite(a.y) || a.x < 0 || a.x > 1 || a.y < 0 || a.y > 1) return null;
         u = a.x; v = a.y;
@@ -339,7 +336,7 @@
   }
 
   function buildMarkers(layer, steps, points, scaleBase) {
-    // S wie in der Blitz-Zeichnung; 13*S/16*S/3.5*S bleiben, nur die Minima sind Companion-Klemmen.
+    // S as in the Blitz drawing. 13*S, 16*S and 3.5*S stay. Only the minimums are Companion clamps.
     const S = 0.0031 * scaleBase;
     const radii = steps.map((_, i) => Math.max(7, 13 * S * (i === 0 ? 1 : 0.9)));
     const shapes = [];
@@ -350,12 +347,12 @@
     }
     points.forEach((p, i) => shapes.push({ tag: "circle", attrs: { class: "jungle-route__dot", "data-step": i + 1,
       cx: p.x, cy: p.y, r: radii[i], fill: i === 0 ? ORANGE : WHITE } }));
-    // Ring nur am ersten Marker (r -> r+5*S per CSS-Animation, kein JS-rAF). Das Attribut r
-    // ist der ruhige Endzustand für .no-anim / prefers-reduced-motion.
+    // The ring exists only on the first marker (r grows to r+5*S through a CSS animation, not JS rAF). The r
+    // attribute is the resting end state for .no-anim and prefers-reduced-motion.
     shapes.push({ tag: "circle", attrs: { class: "jungle-route__ring", cx: points[0].x, cy: points[0].y,
       r: radii[0] + 5 * S, fill: "none", stroke: ORANGE, "stroke-width": 2,
       style: `--jr-r0:${radii[0]}px;--jr-r1:${radii[0] + 5 * S}px` } });
-    // svgEl verlangt eine viewBox; der Layer liegt aber 1:1 in Overlay-CSS-Pixeln, also entfernen.
+    // svgEl requires a viewBox, but the layer sits 1:1 in overlay CSS pixels, so the attribute is removed.
     const svg = svgEl("0 0 1 1", shapes, "jungle-route__svg");
     svg.removeAttribute("viewBox");
     const doc = layer.ownerDocument;
@@ -369,7 +366,7 @@
       text.setAttribute("text-anchor", "middle");
       text.setAttribute("dominant-baseline", "central");
       text.setAttribute("fill", "#fff");
-      // Schwarzer Schatten als Kontur hinter der Füllung, damit die Ziffer auf jeder Karte lesbar bleibt.
+      // Black outline behind the fill, so the digit stays readable on any background.
       text.setAttribute("stroke", "#000");
       text.setAttribute("stroke-width", Math.max(2, font * 0.22));
       text.setAttribute("stroke-linejoin", "round");
@@ -381,9 +378,9 @@
     layer.appendChild(svg);
   }
 
-  // render(panel, layer, snapshot, {live, geometry, origin, visible, moving, t}). Der Aufrufer
-  // übergibt direkt controller.get(); dessen Quellen-/monotones Frischegate ist maßgeblich.
-  // Kein observe/fetch, keine eigene Zeitquelle, kein Loading-/Fehlerpanel im Spiel.
+  // render(panel, layer, snapshot, {live, geometry, origin, visible, moving, t}). The caller passes controller.get()
+  // directly, and its source-time and monotonic freshness gate is authoritative. No observe or fetch, no time
+  // source of its own, and no loading or error panel in the game.
   function render(panel, layer, snap, ctx) {
     const c = isObject(ctx) ? ctx : {};
     const live = c.live;

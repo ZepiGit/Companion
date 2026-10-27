@@ -1,6 +1,6 @@
-//! Reine Bildanalyse der Augment-Auswahl (Arena und Mayhem). Kein Spielzugriff:
-//! bekommt fertige BGRA-Pixel und liefert Kartenrahmen, Namensbänder und
-//! Katalogtreffer. Runtime-Overlay und Diagnose-Probe nutzen denselben Code.
+//! Pure image analysis of the augment selection (Arena and Mayhem). No game
+//! access: it takes finished BGRA pixels and returns card frames, name bands and
+//! catalog matches. The runtime overlay and the diagnostic probe share this code.
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -18,8 +18,8 @@ impl Rect {
     }
 }
 
-/// Bereich, in dem die drei Karten liegen, relativ zum Capture-Rahmen. Nur dieser
-/// Ausschnitt wird pro Tick von der GPU kopiert und analysiert.
+/// Region holding the three cards, relative to the capture frame. Only this crop
+/// is copied from the GPU and analyzed on each tick.
 pub fn analysis_crop(frame: Rect, client: Rect) -> Option<Rect> {
     if client.width < 100 || client.height < 100 || client.width > 16384 || client.height > 16384 {
         return None;
@@ -47,9 +47,8 @@ pub fn packed_bgra(bytes: &[u8], width: usize, height: usize, stride: usize) -> 
     Some(out)
 }
 
-/// Wie `packed_bgra`, aber in einen vom Aufrufer gehaltenen Puffer: der
-/// Capture-Tick läuft mit 4 Hz — ohne Wiederverwendung würde jede Runde ein
-/// neuer Allokationszyklus fällig (Audit P1-1).
+/// Same as `packed_bgra`, but writes into a buffer owned by the caller. The
+/// capture tick runs at 4 Hz, so reusing the buffer avoids an allocation per tick.
 pub fn packed_bgra_into(
     out: &mut Vec<u8>,
     bytes: &[u8],
@@ -125,11 +124,11 @@ pub fn crop_bgra(
     Some(out)
 }
 
-// Kandidatengeometrie, noch keine Augment-Klassifikation. Nur zusammenhängende
-// Rahmen werden gemessen; Kartennamen und verdeckende Dialoge prüft der Caller.
+// Candidate geometry only, no augment classification yet. Only connected frames
+// are measured. The caller checks card names and overlapping dialogs.
 
-/// Wiederverwendbare Scan-Puffer: Maske (Bool je Pixel) und Flood-Fill-Stack
-/// bleiben über Ticks allokiert statt je 250 ms neu (Audit P1-2).
+/// Reusable scan buffers: the mask (one bool per pixel) and the flood-fill stack
+/// stay allocated across ticks instead of being rebuilt every 250 ms.
 pub struct CardScanner {
     mask: Vec<bool>,
     candidates: Vec<Rect>,
@@ -169,9 +168,9 @@ impl CardScanner {
         {
             return vec![];
         }
-        // Maske vollständig neu befüllen — die Flood-Fills des letzten Ticks
-        // haben besuchte Einträge zurückgesetzt, die Schleife überschreibt
-        // alle wieder; resize erhält die Allokation über Ticks.
+        // Refill the whole mask. The previous tick's flood fills reset visited
+        // entries, and this loop overwrites every entry again. resize keeps the
+        // allocation across ticks.
         self.mask.clear();
         self.mask.resize(total, false);
         for y in 0..height {
@@ -274,8 +273,8 @@ pub fn card_frames(
     CardScanner::new().frames(bytes, width, height, stride, client_height)
 }
 
-/// Namensband einer Karte: Arena- und Mayhem-Karten setzen den Titel zwischen
-/// 38 % und 62 % der Kartenhöhe (gemessen an beiden Mitschnitten 2026-09-23).
+/// Name band of a card. Arena and Mayhem cards place the title between 38% and
+/// 62% of the card height (measured on two recordings from 2026-09-23).
 pub fn title_rect(card: Rect) -> Rect {
     Rect {
         x: card.x + (card.width / 20) as i32,
@@ -285,7 +284,7 @@ pub fn title_rect(card: Rect) -> Rect {
     }
 }
 
-/// Kleine Titel werden stärker vergrößert, damit die lokale OCR sie liest.
+/// Small titles are scaled up more so local OCR can read them.
 pub fn title_scale(title: Rect) -> usize {
     if title.height < 100 {
         3
@@ -297,8 +296,8 @@ pub fn title_scale(title: Rect) -> usize {
 const SIGNATURE_COLUMNS: usize = 16;
 const SIGNATURE_ROWS: usize = 4;
 
-/// Grobe Helligkeitsspur des Namensbands. Ändert sie sich, zeigt die Karte etwas
-/// anderes (Reroll, neue Auswahl); nur dann läuft die teure OCR erneut.
+/// Coarse brightness profile of the name band. When it changes, the card shows
+/// something new (a reroll or a new selection), and only then does the costly OCR run again.
 pub fn title_signature(bytes: &[u8], width: usize, height: usize, card: Rect) -> Option<Vec<u8>> {
     let title = title_rect(card);
     if title.x < 0
@@ -351,8 +350,8 @@ pub fn signature_changed(a: &[u8], b: &[u8]) -> bool {
     total / a.len() as u32 > 10
 }
 
-/// Zeigt die neue Messung dieselben drei Kartenplätze? Hover vergrößert eine
-/// Karte um ihre Mitte; ein neuer Dialog verschiebt die Mitten deutlich.
+/// Do the new measurements show the same three card slots? Hovering enlarges a
+/// card around its center, while a new dialog shifts the centers clearly.
 pub fn same_layout(a: &[Rect], b: &[Rect]) -> bool {
     a.len() == b.len()
         && a.iter()
@@ -360,10 +359,10 @@ pub fn same_layout(a: &[Rect], b: &[Rect]) -> bool {
             .all(|(x, y)| x.center_x().abs_diff(y.center_x()) <= u64::from(x.width / 4))
 }
 
-/// Historischer Filter für die September-Diagnose mit dem damaligen globalen
-/// CommunityDragon-Katalog. Er ist keine aktuelle Modusdefinition: Arena
-/// enthält inzwischen ebenfalls IDs ab 1000. Die Runtime verwendet deshalb
-/// ausschließlich `catalog_from_mode_metadata` mit explizitem Modus/Patch.
+/// Historical filter from the September diagnostic, which used the global
+/// CommunityDragon catalog at the time. It is not a current mode definition:
+/// Arena now also uses IDs from 1000 on. The runtime therefore uses only
+/// `catalog_from_mode_metadata` with an explicit mode and patch.
 pub fn augment_in_mode(id: i64, arena: bool) -> bool {
     if arena {
         (1..1000).contains(&id)
@@ -379,8 +378,8 @@ pub struct CatalogName {
     pub name: String,
 }
 
-/// Dieser Katalog wurde bereits über explizite Modus-/Patchmetadaten gebunden.
-/// Keine ID-Grenze: aktuelle Arena-Augments können auch IDs ab 1000 tragen.
+/// This catalog is already bound to explicit mode and patch metadata. There is no
+/// ID cutoff, because current Arena augments can also have IDs from 1000 on.
 pub fn catalog_from_mode_metadata(
     entries: impl IntoIterator<Item = (i64, String)>,
 ) -> Vec<CatalogName> {
@@ -410,9 +409,9 @@ pub fn catalog_for_mode(
         .collect()
 }
 
-/// Exakter Namensabgleich einer OCR-Ausgabe. Lange Namen können umbrechen,
-/// deshalb zählen auch zwei benachbarte Zeilen zusammen. Kein Fuzzy-Match:
-/// ein Treffer muss genau eine Katalog-ID ergeben, sonst bleibt die Karte offen.
+/// Exact name match against OCR output. Long names can wrap, so two adjacent
+/// lines are also joined. There is no fuzzy matching: a match must resolve to
+/// exactly one catalog ID, otherwise the card stays open.
 pub fn match_card<'a>(lines: &[String], names: &'a [CatalogName]) -> Option<&'a CatalogName> {
     let keys: Vec<String> = lines.iter().map(|line| text_key(line)).collect();
     let mut candidates: Vec<String> = keys.clone();
@@ -432,8 +431,8 @@ pub fn match_card<'a>(lines: &[String], names: &'a [CatalogName]) -> Option<&'a 
     found
 }
 
-/// Schlüssel für Tierlisten: Provider schreiben Apostrophe und Satzzeichen
-/// uneinheitlich ("It's Critical" / "Its Critical").
+/// Key for tier lists. Providers write apostrophes and punctuation
+/// inconsistently ("It's Critical" / "Its Critical").
 pub fn tier_key(name: &str) -> String {
     name.chars()
         .filter(|c| c.is_alphanumeric())
@@ -527,10 +526,9 @@ mod tests {
 
     #[test]
     fn card_scanner_reuse_matches_fresh_scanner() {
-        // Wiederverwendung darf nicht an Masken-/Stack-Resten hängen: die
-        // Flood-Fills setzen Einträge zurück, der nächste Tick muss die Maske
-        // vollständig neu befüllen (Audit P1-2). Derselbe Scanner liefert
-        // deshalb nach einem Treffer-Tick dasselbe wie ein frischer.
+        // Reuse must not depend on leftover mask or stack state. The flood fills
+        // reset entries, and the next tick refills the whole mask. So a reused
+        // scanner returns the same result as a fresh one after a tick with cards.
         let (w, h) = (800, 450);
         let mut pixels = vec![0u8; w * h * 4];
         for left in [180, 325, 470] {

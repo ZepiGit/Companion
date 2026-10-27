@@ -1,5 +1,5 @@
-//! Reine Map12-Geometrie und lokale BGRA-Erkennung. Keine Aufnahme, Dateien,
-//! Prozessdaten oder Netzwerkzugriffe; Arbeitsbereiche und Ringmittel nur im RAM.
+//! Pure Map12 geometry and local BGRA detection. No capture, file, process data,
+//! or network access. Working areas and ring centers stay in memory.
 use crate::augment_vision::Rect;
 use serde_json::Value;
 use std::f64::consts::PI;
@@ -46,8 +46,8 @@ fn positive_integer(value: &Value) -> Option<f64> {
 struct LayoutNumber(f64);
 impl std::fmt::Display for LayoutNumber {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // JS Array.join verwendet ab 1e21 Exponenten samt Pluszeichen;
-        // normale physische HUDwerte bleiben dezimal, Ganzzahlen ohne .0.
+        // JS Array.join switches to exponent notation with a plus sign from 1e21 on.
+        // Normal physical HUD values stay decimal, and integers print without .0.
         if self.0 < 1e21 {
             write!(formatter, "{}", self.0)
         } else {
@@ -77,7 +77,7 @@ fn valid_rect(rect: FloatRect) -> bool {
 }
 
 pub fn resolve_geometry(live: &Value, calibrations: Option<&Value>) -> Option<RelicGeometry> {
-    // Kein mapId-Fallback: auch die reine Auflösung verlangt rohe numerische Map12-Evidenz.
+    // No mapId fallback. Even pure resolution requires raw numeric Map12 evidence.
     if finite(&live["mapNumber"])? != 12.0 || finite(&live["mapId"])? != 12.0 {
         return None;
     }
@@ -90,7 +90,7 @@ pub fn resolve_geometry(live: &Value, calibrations: Option<&Value>) -> Option<Re
     if width < 640.0 || height < 480.0 {
         return None;
     }
-    // Physische Capturekoordinaten müssen später ohne sättigende Casts darstellbar sein.
+    // Physical capture coordinates must stay representable later without saturating casts.
     if width > f64::from(u32::MAX) || height > f64::from(u32::MAX) {
         return None;
     }
@@ -98,7 +98,7 @@ pub fn resolve_geometry(live: &Value, calibrations: Option<&Value>) -> Option<Re
     let minimap = positive_integer(&hud["minimapScaleMilli"])?;
     let global = positive_integer(&hud["globalScaleMilli"])?;
     let flip = hud["flipMinimap"].as_bool()?;
-    // Display der numerischen Ganzzahlen vermeidet .0; kein neuer Key und keine DPI.
+    // Integer display avoids .0. No new key and no DPI scaling.
     let layout_key = format!(
         "12:{terrain}:{width}:{height}:{}:{}:{}",
         LayoutNumber(minimap),
@@ -109,7 +109,7 @@ pub fn resolve_geometry(live: &Value, calibrations: Option<&Value>) -> Option<Re
         .and_then(Value::as_object)
         .and_then(|values| values.get(&layout_key))
     {
-        // Ein eigener, aber ungültiger Eintrag sperrt ausdrücklich den Messfallback.
+        // A dedicated but invalid entry explicitly blocks the measured fallback.
         let rect = FloatRect {
             x: finite(&value["rect"]["x"])?,
             y: finite(&value["rect"]["y"])?,
@@ -142,9 +142,9 @@ pub fn resolve_geometry(live: &Value, calibrations: Option<&Value>) -> Option<Re
     if layout_key != "12:Default:2560:1440:1470:550:0" {
         return None;
     }
-    // Companion-Bestandsmessung aus b25-game.png/b25-reroll-proof.png,
-    // ui/minimap-timers.js:125-133 und T1.2 MAP12_MEASURED_PROFILE. Keine neue
-    // Bildverifikation, Weltkoordinaten oder blue/red/front/back-Zuordnung.
+    // Measured profile from the existing b25 captures (ui/minimap-timers.js:125-133,
+    // MAP12_MEASURED_PROFILE). No new image verification, world coordinates, or
+    // blue/red/front/back mapping here.
     Some(RelicGeometry {
         layout_key,
         source: GeometrySource::Measured,
@@ -199,8 +199,8 @@ pub fn capture_bounds(geometry: &RelicGeometry) -> Option<Rect> {
     })
 }
 
-// Vorläufige synthetische Startwerte, nicht live validiert. Insbesondere FOW,
-// VFX und Colorblind-Varianten besitzen hier keinen empirischen Genauigkeitsbeleg.
+// Preliminary synthetic start values, not validated live. FOW, VFX, and
+// colorblind variants have no empirical accuracy evidence here.
 const ROI_RADIUS_FRACTION: f64 = 0.025;
 const ROI_RADIUS_MIN_PX: f64 = 7.0;
 const ROI_RADIUS_MAX_PX: f64 = 30.0;
@@ -245,7 +245,7 @@ struct Region {
 impl Region {
     fn new(center: Point, radius: f64, width: usize, height: usize) -> Option<Self> {
         let outer = radius * 1.75;
-        // Vollständiger Kreis samt Ring, niemals still an Cropkanten abschneiden.
+        // Keep the full circle with its ring. Never clip it silently at crop edges.
         if center.x - outer < 0.0
             || center.y - outer < 0.0
             || center.x + outer > width as f64
@@ -353,7 +353,7 @@ impl Region {
             }
         }
         if self.reference.as_ref().is_some_and(|reference| {
-            // Nur Rundungsrauschen der Mittelwerte tolerieren, keine zusätzliche Farbabweichung.
+            // Tolerate only rounding noise in the averages, not an extra color shift.
             (0..8).any(|sector| {
                 (0..3).any(|channel| {
                     (ring[sector][channel] - reference[sector][channel]).abs()

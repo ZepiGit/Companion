@@ -6,7 +6,7 @@
 
 ## Ergebnis
 
-- **`AUDIT.md` (Repo-Root)** ist das vollständige Protokoll: 52 Punkte + S1 + P53, je mit Beobachtung, Status, Datei:Zeile, Messwerten, Reparaturliste nach Schwere, Phase-2-Abschluss mit Abnahme.
+- **`docs/archive/audits/AUDIT.md`** (früher Repo-Root) ist das vollständige Protokoll: 52 Punkte + S1 + P53, je mit Beobachtung, Status, Datei:Zeile, Messwerten, Reparaturliste nach Schwere, Phase-2-Abschluss mit Abnahme.
 - Phase-1-Stand: 25 OK · 21 TEILWEISE · 4 FALSCH · 2 FEHLT → Nachbessern.
 - **Phase-2-Endstand: 50/52 OK**, 2 TEILWEISE als begründete D1-Ausnahme (P4 Tiers-/Mayhem-Rail-Einträge, P26 Champions-Subtab-Struktur — Produktentscheidung nötig, ob Tiers/Trends/Mayhem-Hub in Champs›Overview aufgehen).
 
@@ -14,7 +14,7 @@
 
 | Commit | Gruppe | Kern |
 |---|---|---|
-| `5e8f5a5`+`ec8f033` | Audit | AUDIT.md (Phase 1) + P43-Provider-Liste |
+| `5e8f5a5`+`ec8f033` | Audit | docs/archive/audits/AUDIT.md (Phase 1) + P43-Provider-Liste |
 | `8b6482b` | Shell | Rail-Label 7.5px (`--rail-label-fs`), inaktiv `--muted`, Banner „· Mid vs Yasuo"-Muted-Text (`#champ-vs`) |
 | `8727f05` | Live | Kaskaden-Fix Runes/Skill (`.rune-page.blitz`-Ebene), klickbare Runen-Seiten-Tabs (`runePageTab`), Baum-Farbton-Ringe (`--tree-*`, Prototyp-Tints), Pfad-Leiste je Spalte, `--ability-*` auf Handoff-Hex, Matchup-Gap 14/Tag „Mid · Emerald+", Itemname 17px, Komponenten-Kopf `COMPONENTS · … g held`, Runen-Hinweistext statt Karten-Hiding (i18n ×4) |
 | `cb86d40` | Modi | A1: Mode-Chip treibt Scope in beide Richtungen (auch ohne Champion, Rift-Rückweg lädt neu), Augments nur Arena, Tier-Badges modusabhängig (`--tier-s..d` ↔ `--tier-m*`), Map-Label chip-getrieben außerhalb des Spiels |
@@ -56,4 +56,4 @@ ggf. CI-retries erwägen.
 ## Reproduzieren / Revert
 
 - Branch: `agent/fable-audit-redesign-2026` (gepusht). Verify: `npm test && npm run test:hmr && VITE_PORT=<frei> npx playwright test`.
-- Revert gruppenweise pro Commit möglich (jede Gruppe in sich geschlossen); AUDIT.md dokumentiert je Punkt Datei:Zeile.
+- Revert gruppenweise pro Commit möglich (jede Gruppe in sich geschlossen); docs/archive/audits/AUDIT.md dokumentiert je Punkt Datei:Zeile.

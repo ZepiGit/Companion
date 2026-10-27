@@ -1,6 +1,5 @@
-//! Gewählte Augments aus den beiden End-of-Game-Formen, die die Mitschnitte
-//! vom 2026-09-23 belegt haben. Nur gelesene Felder; der Roh-Body (Tokens,
-//! Chat-Passwörter) verlässt diese Funktion nicht.
+//! Augment picks from the two end-of-game layouts. Reads known fields only;
+//! the raw body (tokens, chat passwords) stays inside the parser.
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -60,9 +59,9 @@ fn player_name(player: &Value) -> String {
         .to_string()
 }
 
-/// Mayhem: `/lol-end-of-game/v1/eog-stats-block`, Slots `PLAYER_AUGMENT_1..6`.
-/// Arena: `/lol-end-of-game/v1/gameclient-eog-stats-block`, `augmentPlatformIds`.
-/// Leere Slots (`0`) fallen weg. Kein Treffer → `None`, nichts wird erfunden.
+/// Mayhem reads `PLAYER_AUGMENT_1..6` from `/lol-end-of-game/v1/eog-stats-block`.
+/// Arena reads `augmentPlatformIds` from `/lol-end-of-game/v1/gameclient-eog-stats-block`.
+/// Zero slots are dropped. Returns `None` when nothing matches; no IDs are invented.
 pub fn picks_from_eog(body: &Value) -> Option<AugmentPicks> {
     if let Some(players) = body
         .get("statsBlock")
@@ -144,8 +143,7 @@ pub fn picks_from_eog(body: &Value) -> Option<AugmentPicks> {
     })
 }
 
-/// Namen aus dem englischen Katalog; fehlende IDs bleiben `null`, statt einen
-/// Namen zu raten.
+/// Names come from the English catalog. Unknown IDs stay `null` rather than guessed.
 pub async fn with_catalog_names(mut picks: Value) -> Value {
     if let Some(catalog) = crate::augment_catalog::entries(None).await {
         attach_names(&mut picks, &crate::augment_catalog::names_by_id(&catalog));

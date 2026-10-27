@@ -1,7 +1,6 @@
-// T2.6: ARAM-Heal-Frontend. Echte Quellen werden zwingend per readFileSync geladen
-// (kein Leerstring-Fallback): fehlt eine Datei, scheitert der Test laut.
-// Revision-/Frische-/Sessiongates und Wanduhr-TTL sind T2.9-Integrationstests und
-// werden hier bewusst nicht scheinbar nachgestellt.
+// ARAM heal frontend. Real sources are read with readFileSync, with no empty-string
+// fallback: a missing file fails the test loudly. Revision, freshness and session gates
+// and the wall-clock TTL are integration tests and are deliberately not simulated here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -13,7 +12,7 @@ const healSource = read('aram-heal-timers.js');
 const geometrySource = read('minimap-geometry.js');
 const domSource = read('dom.js');
 
-// Cross-Realm-Werte vor deepEqual in Plain-Objekte der Test-Realm überführen.
+// Convert cross-realm values to plain test-realm objects before deepEqual.
 const plain = x => JSON.parse(JSON.stringify(x));
 const near = (actual, expected, label = '') => {
   assert.ok(Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-9, `${label} ${actual} != ${expected}`);
@@ -23,7 +22,7 @@ function deepFreeze(v) {
   return v;
 }
 
-// Modell: nur `window`, ausdrücklich ohne DOM/Date/performance/Tauri/I18N/AppStorage.
+// Model: only `window`, explicitly without DOM, Date, performance, Tauri, I18N or AppStorage.
 function loadModel() {
   const context = vm.createContext({ window: {} });
   vm.runInContext(healSource, context);
@@ -43,7 +42,6 @@ const snap = (relics, extra = {}) => ({
 const liveAt = (gameTime, extra = {}) => ({ inGame: true, mapNumber: 12, mapId: 12, sessionKey: 'A', gameTime, ...extra });
 const one = (pickup, gameTime) => M.model(snap([row('heal:1', pickup)]), liveAt(gameTime));
 
-// ---------------------------------------------------------------- 1
 test('1 surface: frozen classic script, loads without DOM/Date/performance/Tauri/I18N, model keeps inputs untouched', () => {
   assert.ok(Object.isFrozen(M));
   assert.deepEqual(Object.keys(M).sort(), ['model', 'render']);
@@ -56,22 +54,21 @@ test('1 surface: frozen classic script, loads without DOM/Date/performance/Tauri
   const out = M.model(s, l);
   assert.equal(out.length, 1);
   assert.equal(JSON.stringify([s, l]), before);
-  // Default-Unknown (T2.5), present ohne Zeiten, absent ohne beobachteten Pickup: leer.
+  // Default unknown. Present without times, and absent without an observed pickup: empty.
   assert.deepEqual(plain(M.model(snap(IDS.map(unknownRow), { status: 'off', sessionKey: null }), liveAt(150))), []);
   assert.deepEqual(plain(M.model(snap(IDS.map(unknownRow)), liveAt(150))), []);
   const present = IDS.map(id => ({ id, state: 'present', pickupGameTime: null, nextSpawnGameTime: null, assumption: null }));
   assert.deepEqual(plain(M.model(snap(present), liveAt(150))), []);
   const noPickup = IDS.map(id => ({ id, state: 'absent', pickupGameTime: null, nextSpawnGameTime: null, assumption: null }));
   assert.deepEqual(plain(M.model(snap(noPickup), liveAt(150))), []);
-  // Kein Erstspawn bei Spielzeit 105 / 150 und keine Defaults.
+  // No first spawn at game time 105 or 150, and no defaults.
   for (const t of [105, 150]) assert.deepEqual(plain(M.model(snap(noPickup), liveAt(t))), []);
   assert.deepEqual(plain(M.model(snap([]), liveAt(105))), []);
 });
 
-// ---------------------------------------------------------------- 2
 test('2 label and colour boundaries after a single ceil (pickup 110, deadline 202.5)', () => {
   const cases = [
-    // [Uhr, Rest, seconds, Label, Farbe]
+    // [clock, remaining, seconds, label, color]
     [110, 92.5, 93, '1:33', '#E2E4E9'],
     [142.5, 60, 60, '1:00', '#E2E4E9'],
     [143.4, 59.1, 60, '1:00', '#E2E4E9'],
@@ -90,7 +87,7 @@ test('2 label and colour boundaries after a single ceil (pickup 110, deadline 20
     assert.equal(out[0].color, color, `color @${clock}`);
   }
   for (const clock of [202.5, 203, 500]) assert.deepEqual(plain(one(110, clock)), [], `expired @${clock}`);
-  // Weitere Formatfälle: zweistellige Restsekunden, keine Minutennull, nie "0"/"0:00".
+  // More format cases: two-digit remaining seconds, no leading minute zero, never "0" or "0:00".
   assert.equal(plain(one(110, 110 + 92.5 - 61))[0].label, '1:01');
   assert.equal(plain(one(0, 0))[0].label, '1:33');
   for (let t = 110; t < 202.5; t += 0.25) {
@@ -100,7 +97,7 @@ test('2 label and colour boundaries after a single ceil (pickup 110, deadline 20
     assert.doesNotMatch(out[0].label, /^0:/);
     if (out[0].seconds < 60) assert.doesNotMatch(out[0].label, /:/);
   }
-  // Vollständiger Eintrag: Pflichtfelder, keine Behauptung source:'live'.
+  // Complete entry: required fields, and no claim of source 'live'.
   const full = plain(one(110, 110))[0];
   assert.deepEqual(Object.keys(full).sort(), ['assumption', 'color', 'id', 'label', 'nextSpawnGameTime', 'pickupGameTime',
     'remaining', 'seconds', 'sessionKey']);
@@ -110,29 +107,27 @@ test('2 label and colour boundaries after a single ceil (pickup 110, deadline 20
   assert.equal(full.nextSpawnGameTime, 202.5);
 });
 
-// ---------------------------------------------------------------- 3
 test('3 four independent rows in stable order, duplicates drop only their id, present ends immediately', () => {
   const rows = [row('heal:4', 140), row('heal:3', 130), row('heal:2', 120), row('heal:1', 110)];
   assert.deepEqual(plain(M.model(snap(rows), liveAt(150))).map(t => t.id), IDS);
   assert.deepEqual(plain(M.model(snap(rows.slice().reverse()), liveAt(150))).map(t => t.id), IDS);
   const dup = [row('heal:1', 110), row('heal:2', 120), row('heal:2', 125), row('heal:3', 130), row('heal:4', 140)];
   assert.deepEqual(plain(M.model(snap(dup), liveAt(150))).map(t => t.id), ['heal:1', 'heal:3', 'heal:4']);
-  // Dasselbe Duplikat in umgekehrter Reihenfolge verhält sich identisch.
+  // The same duplicate in reverse order behaves identically.
   assert.deepEqual(plain(M.model(snap(dup.slice().reverse()), liveAt(150))).map(t => t.id), ['heal:1', 'heal:3', 'heal:4']);
-  // Unbekannte IDs (auch OP.GG-/GEP-Namen) werden ignoriert, nie übersetzt.
+  // Unknown IDs (including OP.GG or GEP names) are ignored and never translated.
   const foreign = [row('heal:1', 110), { ...row('heal:5', 110) }, { ...row('blue:front', 110) }, { ...row('heal:0', 110) }, null, 7];
   assert.deepEqual(plain(M.model(snap(foreign), liveAt(150))).map(t => t.id), ['heal:1']);
-  // present/unknown mit versehentlich mitgelieferter Deadline erzeugt keine Zahl.
+  // present or unknown with an accidentally supplied deadline produces no number.
   for (const state of ['present', 'unknown']) {
     assert.deepEqual(plain(M.model(snap([row('heal:1', 110, { state })]), liveAt(150))), [], state);
   }
-  // Rückkehr present beendet sofort (kein Weiterzählen der alten 92.5 s).
+  // Returning to present ends the countdown at once; the old 92.5 s is not counted on.
   assert.equal(M.model(snap([row('heal:1', 110)]), liveAt(120)).length, 1);
   assert.deepEqual(plain(M.model(snap([{ id: 'heal:1', state: 'present', pickupGameTime: null, nextSpawnGameTime: null, assumption: null }]),
     liveAt(120.1))), []);
 });
 
-// ---------------------------------------------------------------- 4
 test('4 rejection matrix: snapshot/live gates empty everything, per-row gates drop only that id', () => {
   const good = [row('heal:1', 110), row('heal:2', 120)];
   const L = liveAt(150);
@@ -166,10 +161,10 @@ test('4 rejection matrix: snapshot/live gates empty everything, per-row gates dr
   };
   for (const [name, l] of Object.entries(liveBad)) assert.deepEqual(plain(M.model(snap(good), l)), [], name);
   assert.deepEqual(plain(M.model(snap(good), null)), []);
-  // Zeitnull ist erlaubt (>= 0), liefert aber nur Zeilen mit pickup 0.
+  // Game time zero is allowed (>= 0) but yields only rows with pickup 0.
   assert.deepEqual(plain(M.model(snap([row('heal:1', 0)]), liveAt(0))).map(t => t.id), ['heal:1']);
 
-  // Zeilenebene: nur diese ID fällt weg, die andere bleibt.
+  // Row level: only this ID is dropped, the other stays.
   const rowBad = {
     'future pickup': row('heal:1', 151), 'negative pickup': row('heal:1', -1, { nextSpawnGameTime: 91.5 }),
     'null pickup': row('heal:1', 110, { pickupGameTime: null }), 'string pickup': row('heal:1', 110, { pickupGameTime: '110' }),
@@ -191,37 +186,36 @@ test('4 rejection matrix: snapshot/live gates empty everything, per-row gates dr
     const out = plain(M.model(snap([bad, row('heal:2', 120)]), L)).map(t => t.id);
     assert.deepEqual(out, ['heal:2'], name);
   }
-  // Toleranz 1e-9 konkret: darunter akzeptiert, darüber verworfen; nichts wird repariert.
+  // Tolerance 1e-9 exactly: values within it are accepted, values beyond it are rejected. Nothing is repaired.
   const within = M.model(snap([row('heal:1', 110, { nextSpawnGameTime: 202.5 + 5e-10 })]), L);
   assert.equal(within.length, 1);
   assert.equal(within[0].nextSpawnGameTime, 202.5 + 5e-10);
   assert.deepEqual(plain(M.model(snap([row('heal:1', 110, { nextSpawnGameTime: 202.5 + 1.5e-9 })]), L)), []);
   assert.deepEqual(plain(M.model(snap([row('heal:1', 110, { nextSpawnGameTime: 202.5 - 1.5e-9 })]), L)), []);
-  // Pickup genau Spielzeit ist erlaubt (0 <= pickup <= gameTime).
+  // A pickup equal to game time is allowed (0 <= pickup <= gameTime).
   assert.equal(M.model(snap([row('heal:1', 150)]), liveAt(150)).length, 1);
 });
 
-// ---------------------------------------------------------------- 5
 test('5 interruptions: the module keeps no session, deadline or wall clock copy', () => {
   const s = snap([row('heal:1', 110)]);
   const first = plain(M.model(s, liveAt(150)));
   assert.equal(first.length, 1);
-  // Dazwischenliegende Aufrufe mit anderen Quellen verändern spätere Ergebnisse nicht.
+  // Calls in between with other sources do not change later results.
   assert.deepEqual(plain(M.model(snap(IDS.map(unknownRow)), liveAt(150))), []);
   assert.deepEqual(plain(M.model(snap([row('heal:1', 110)], { status: 'off' }), liveAt(150))), []);
   assert.deepEqual(plain(M.model(snap([row('heal:1', 110)], { status: 'unavailable' }), liveAt(150))), []);
   assert.deepEqual(plain(M.model(snap([row('heal:1', 110)], { sessionKey: 'B' }), liveAt(150))), []);
   assert.deepEqual(plain(M.model(s, liveAt(150, { sessionKey: 'B' }))), []);
   assert.deepEqual(plain(M.model(s, liveAt(150, { inGame: false }))), []);
-  // Session B mit eigenem Snapshot übernimmt nichts aus Session A.
+  // Session B with its own snapshot takes nothing from session A.
   assert.deepEqual(plain(M.model(snap([unknownRow('heal:1')], { sessionKey: 'B' }), liveAt(150, { sessionKey: 'B' }))), []);
-  // Spieluhrgleich -> Ergebnisgleich (Spielpause hält den Countdown an), keine Wanduhr.
+  // Equal game time gives an equal result (a game pause holds the countdown), with no wall clock.
   assert.deepEqual(plain(M.model(s, liveAt(150))), first);
   assert.deepEqual(plain(M.model(s, liveAt(150))), plain(M.model(s, liveAt(150))));
   assert.equal(plain(M.model(s, liveAt(150)))[0].label, first[0].label);
-  // Neue Spielzeit derselben Session berechnet den Rest neu.
+  // A new game time in the same session recomputes the remainder.
   near(plain(M.model(s, liveAt(160)))[0].remaining, 42.5);
-  // Quelltext: keine Wanduhr, Zeitgeber, Listener, Tauri, Storage oder I18N (Kommentare ausgenommen).
+  // Source text: no wall clock, timers, listeners, Tauri, storage or I18N (comments excluded).
   const code = healSource.split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
   for (const forbidden of ['Date', 'performance', 'setInterval', 'setTimeout', 'requestAnimationFrame', 'addEventListener', 'invoke(',
     '__TAURI__', 'AppStorage', 'I18N', 'localStorage', 'sessionStorage', 'innerHTML', 'projectAnchor280', 'projectWorld',
@@ -230,7 +224,7 @@ test('5 interruptions: the module keeps no session, deadline or wall clock copy'
   }
 });
 
-// ---------------------------------------------------------------- DOM helpers
+// DOM helpers
 function env() {
   const dom = new JSDOM('<!doctype html><body></body>', { runScripts: 'outside-only', url: 'https://tauri.localhost/' });
   const w = dom.window;
@@ -262,7 +256,6 @@ function shadows(node) {
   });
 }
 
-// ---------------------------------------------------------------- 6
 test('6 measured Map12 profile, no user profile: DPI1 and DPI2 centre positions, font and outline', () => {
   const { host, H, G } = env();
   const timers = timersAt(150);
@@ -283,7 +276,7 @@ test('6 measured Map12 profile, no user profile: DPI1 and DPI2 centre positions,
     assert.equal(sh.length, 4);
     assert.deepEqual(sh.map(s => [s.x, s.y]), [[-1, -1], [1, -1], [-1, 1], [1, 1]]);
   });
-  // Spans sind in stabiler ID-Reihenfolge im Host.
+  // Spans stay in stable ID order inside the host.
   assert.deepEqual(spans(host).map(n => n.dataset.relicId), IDS);
 
   const expected2 = [[1153, 652], [1169.5, 633.75], [1194, 609.5], [1213, 593.5]];
@@ -297,12 +290,11 @@ test('6 measured Map12 profile, no user profile: DPI1 and DPI2 centre positions,
     near(pxNum(n.style.fontSize), 9.5, `${id} font dpi2`);
     assert.deepEqual(shadows(n).map(s => [s.x, s.y]), [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]);
   });
-  // Nichtquadratisch (381 x 383): x und y skalieren getrennt, kein +12.
+  // Non-square (381 x 383): x and y scale separately, no +12.
   assert.equal(g1.physical.width, 381);
   assert.equal(g1.physical.height, 383);
 });
 
-// ---------------------------------------------------------------- 7
 test('7 user profile wins; same key with negative client origin is identical; missing anchor draws nothing; flip without profile clears', () => {
   const { host, H, G } = env();
   const cal = { [MEASURED_KEY]: { rect: { x: 100, y: 100, width: 200, height: 200 }, anchors: { 'heal:1': { x: 0.25, y: 0.75 } } } };
@@ -311,14 +303,14 @@ test('7 user profile wins; same key with negative client origin is identical; mi
   const g1 = G.resolveGeometry(l, cal, { dpi: 1 });
   assert.equal(g1.source, 'user');
   H.render(host, timers, g1);
-  assert.deepEqual(spans(host).map(n => n.dataset.relicId), ['heal:1']); // heal:2..4 fehlen im Nutzerprofil
+  assert.deepEqual(spans(host).map(n => n.dataset.relicId), ['heal:1']); // heal:2..4 are absent from the user profile
   let n = byId(host, 'heal:1');
   near(pxNum(n.style.left), 150);
   near(pxNum(n.style.top), 250);
   near(pxNum(n.style.fontSize), 10);
   assert.equal(n.style.transform, 'translate(-50%, -50%)');
   assert.equal(host.hidden, false);
-  // Das exakte Messprofil wird nicht hineingemischt: nirgends ein Messprofilpunkt.
+  // The exact measured profile is not mixed in: there is no measured profile point anywhere.
   assert.equal(byId(host, 'heal:2'), undefined);
 
   H.render(host, timers, G.resolveGeometry(l, cal, { dpi: 2 }));
@@ -328,7 +320,7 @@ test('7 user profile wins; same key with negative client origin is identical; mi
   near(pxNum(n.style.fontSize), 5);
   assert.deepEqual(shadows(n).map(s => [s.x, s.y]), [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]);
 
-  // Negativer Clientdesktopursprung: derselbe Key, dieselben clientlokalen Werte.
+  // Negative client desktop origin: same key, same client-local values.
   const shifted = liveHud({}, { gameClientRectPx: { x: -1920, y: -200, width: 2560, height: 1440 } });
   assert.equal(G.layoutKey(shifted), MEASURED_KEY);
   H.render(host, timers, G.resolveGeometry(shifted, cal, { dpi: 1 }));
@@ -336,28 +328,27 @@ test('7 user profile wins; same key with negative client origin is identical; mi
   near(pxNum(n.style.left), 150);
   near(pxNum(n.style.top), 250);
 
-  // Anderer Key (Flip) ohne Profil: Geometrie null -> Host leer und versteckt, kein Spiegeln.
+  // Another key (flip) without a profile: geometry is null, so the host is empty and hidden, with no mirroring.
   const flipped = liveHud({}, { flipMinimap: true });
   const gFlip = G.resolveGeometry(flipped, {}, { dpi: 1 });
   assert.equal(gFlip, null);
   H.render(host, timers, gFlip);
   assert.equal(spans(host).length, 0);
   assert.equal(host.hidden, true);
-  // Kein Mirror x -> 1-x: mit Nutzerprofil für den Flip-Key bleibt der Anker ungespiegelt.
+  // No mirror x -> 1-x: with a user profile for the flip key the anchor stays unmirrored.
   const flipKey = G.layoutKey(flipped);
   const calFlip = { [flipKey]: { rect: { x: 100, y: 100, width: 200, height: 200 }, anchors: { 'heal:1': { x: 0.25, y: 0.75 } } } };
   H.render(host, timers, G.resolveGeometry(flipped, calFlip, { dpi: 1 }));
   near(pxNum(byId(host, 'heal:1').style.left), 150);
 });
 
-// ---------------------------------------------------------------- 8
 test('8 style: 14px at physical 280, colours, exactly four black shadows, no decoration, capture provenance', () => {
   const { host, H, G } = env();
   const cal = { [MEASURED_KEY]: { rect: { x: 10, y: 10, width: 280, height: 280 },
     anchors: { 'heal:1': { x: 0.5, y: 0.5 }, 'heal:2': { x: 0.2, y: 0.2 } } } };
   const g = G.resolveGeometry(liveHud(), cal, { dpi: 1 });
   assert.equal(g.physical.width, 280);
-  // heal:2: pickup 80 -> Deadline 172.5 -> Rest 29 bei Uhr 143.5 (gold); heal:1: Rest 59 (normal).
+  // heal:2: pickup 80 -> deadline 172.5 -> remaining 29 at clock 143.5 (gold); heal:1: remaining 59 (normal).
   const t2 = plain(M.model(snap([row('heal:1', 110), row('heal:2', 80)]), liveAt(143.5)));
   assert.equal(t2.length, 2);
   assert.deepEqual(t2.map(t => [t.id, t.seconds, t.color]), [['heal:1', 59, '#E2E4E9'], ['heal:2', 29, '#F0BD69']]);
@@ -390,21 +381,20 @@ test('8 style: 14px at physical 280, colours, exactly four black shadows, no dec
   assert.equal(b.textContent, '29');
   assert.equal(a.style.color, hexToRgb('#E2E4E9'));
   assert.equal(b.style.color, hexToRgb('#F0BD69'));
-  // Grenze 30 normal.
+  // Boundary 30 is normal.
   const t30 = plain(M.model(snap([row('heal:1', 80)]), liveAt(142.5)));
   assert.equal(t30[0].seconds, 30);
   H.render(host, t30, g);
   assert.equal(byId(host, 'heal:1').style.color, hexToRgb('#E2E4E9'));
-  // Keine OP.GG-/Blitzfont-Behauptung, keine OP.GG-Blau/Rot-Farben im Quelltext.
+  // No OP.GG or Blitz font claim, and no OP.GG blue or red colors in the source.
   for (const forbidden of [/#(?:0b|1e|3b|4a)[0-9a-f]{4}\b/i, /\bred\b/i, /\bblue\b/i, /extrahiert/i]) {
     assert.doesNotMatch(healSource.split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n'), forbidden);
   }
-  // Der Herkunftskommentar ist im Quelltext umbrochen; Zeilenumbruch samt `//` wird normalisiert.
+  // The origin comment in the source is wrapped; the line break and its `//` are normalized.
   const flatSource = healSource.replace(/\s*\n\s*\/\/\s*/g, ' ');
   assert.match(flatSource, /Blitz-Legacy-Zahlstil nach spec-aram-heal\.md §7\/9: ceil, Sekunden unter 60, vier diagonale physische 1px-Schatten\. Schriftfamilie Companion-Fallback; die sichtbare Datenquelle und Anker stammen nicht aus Blitz-Speicher\./);
 });
 
-// ---------------------------------------------------------------- 9
 test('9 render: idempotent, clears on any loss, ignores a missing host, rejects corrupt rows, uses textContent', () => {
   const { w, host, H, G } = env();
   const g = G.resolveGeometry(liveHud(), {}, { dpi: 1 });
@@ -415,16 +405,16 @@ test('9 render: idempotent, clears on any loss, ignores a missing host, rejects 
   for (const id of IDS) assert.equal(spans(host).filter(n => n.dataset.relicId === id).length, 1, id);
   const firstNode = byId(host, 'heal:1');
   H.render(host, timers, g);
-  assert.equal(byId(host, 'heal:1'), firstNode); // keyed Abgleich, keine Neuerzeugung
+  assert.equal(byId(host, 'heal:1'), firstNode); // keyed reconciliation: the same node is kept
 
-  // Label-/Farbwechsel aktualisieren denselben Span.
-  // Uhr 173.5: heal:1 (Deadline 202.5) hat Rest 29 -> "29" in Gold.
+  // A label or color change updates the same span.
+  // Clock 173.5: heal:1 (deadline 202.5) has remaining 29 -> "29" in gold.
   H.render(host, timersAt(173.5), g);
   assert.equal(byId(host, 'heal:1'), firstNode);
   assert.equal(firstNode.textContent, '29');
   assert.equal(firstNode.style.color, hexToRgb('#F0BD69'));
 
-  // Fremde Hostgeschwister bleiben unangetastet.
+  // Sibling nodes in the host are left untouched.
   const foreign = w.document.createElement('i');
   foreign.className = 'other';
   host.appendChild(foreign);
@@ -432,11 +422,11 @@ test('9 render: idempotent, clears on any loss, ignores a missing host, rejects 
   assert.equal(foreign.parentNode, host);
   assert.equal(spans(host).length, 4);
 
-  // Entfernen einzelner Zeilen entfernt nur deren Span.
+  // Removing single rows removes only their span.
   H.render(host, timers.filter(t => t.id !== 'heal:2'), g);
   assert.deepEqual(spans(host).map(n => n.dataset.relicId), ['heal:1', 'heal:3', 'heal:4']);
 
-  // Verlust von Modell/Geometrie/Quelle/DPI/Anker leert alte Spans und versteckt den Host.
+  // Losing the model, geometry, source, DPI or anchors clears old spans and hides the host.
   const base = g;
   const clone = x => JSON.parse(JSON.stringify(x));
   const losses = {
@@ -456,7 +446,7 @@ test('9 render: idempotent, clears on any loss, ignores a missing host, rejects 
     assert.equal(host.hidden, true, name);
     assert.equal(foreign.parentNode, host, `${name} foreign`);
   }
-  // Ungültiger Anker: nur diese ID entfällt (kein Formel-/Messfallback).
+  // Invalid anchor: only this ID drops (no formula or measured fallback).
   const badAnchor = clone(base);
   badAnchor.anchors['heal:2'] = { x: 2, y: 0.5 };
   badAnchor.anchors['heal:3'] = { x: NaN, y: 0.5 };
@@ -465,7 +455,7 @@ test('9 render: idempotent, clears on any loss, ignores a missing host, rejects 
   assert.deepEqual(spans(host).map(n => n.dataset.relicId), ['heal:1']);
   assert.equal(host.hidden, false);
 
-  // Beschädigte Fremdzeilen werden nicht gezeichnet; Label per textContent.
+  // Corrupt sibling rows are not drawn; label goes in via textContent.
   const ok = timersAt(150)[0];
   const corrupt = [
     { ...ok, id: 'heal:9' }, { ...ok, id: 'blue:front' }, { ...ok, remaining: NaN }, { ...ok, remaining: 0 }, { ...ok, remaining: -1 },
@@ -479,15 +469,15 @@ test('9 render: idempotent, clears on any loss, ignores a missing host, rejects 
     assert.equal(host.hidden, true);
   }
   assert.equal(host.querySelector('img'), null);
-  // Doppelte Modellzeile derselben ID: widersprüchlich, nichts gezeichnet.
+  // Duplicate model row for the same ID: contradictory, nothing is drawn.
   H.render(host, [ok, ok], g);
   assert.equal(spans(host).length, 0);
   H.render(host, [ok], g);
   assert.equal(spans(host).length, 1);
-  assert.equal(spans(host)[0].textContent, '53'); // pickup 110, Uhr 150 -> Rest 52.5 -> ceil 53
+  assert.equal(spans(host)[0].textContent, '53'); // pickup 110, clock 150 -> remaining 52.5 -> ceil 53
   assert.equal(spans(host)[0].children.length, 0);
 
-  // Fehlender Host: kein Wurf, keine Seiteneffekte.
+  // Missing host: no throw, no side effects.
   for (const bad of [null, undefined, 0, '', {}, 'host']) assert.doesNotThrow(() => H.render(bad, timers, g));
   assert.equal(spans(host).length, 1);
 });

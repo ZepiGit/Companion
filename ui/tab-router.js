@@ -1,17 +1,12 @@
-// ---- Tab-Navigation + Spielmodus-Umschalter ------------------------------
-
-// Live-Tab-Karten (Mayhem, Live-Käufe) werden von jedem Backend-Tick
-// angefasst, sind aber nutzlos, solange weder das Fenster sichtbar noch der
-// Live-Tab aktiv ist — genau dann überspringen die Renderer ihre Arbeit
-// (siehe listen("live", …) unten).
+// Live-tab cards (Mayhem, live purchases) are touched on every backend tick,
+// but they are only useful while the window is visible and the live tab is
+// active. The renderers skip their work otherwise.
 function liveTabVisible() {
   return !document.hidden && $("tab-live").classList.contains("active");
 }
 
-// Spielmodi. Seit D1 sind alle Rail-Tabs data-mode="both" (Handoff §1:
-// Live · Champs · Builds · Profile · Settings); der Modus steuert nur noch
-// Inhalte (Champions › Overview: Tier-Liste vs. Mayhem-Hub) statt
-// Tab-Sichtbarkeit.
+// Game modes. Every rail tab is data-mode="both", so the mode only changes
+// content (champions overview: tier list or Mayhem hub), not tab visibility.
 const KNOWN_MODES = ["rift", "aram", "mayhem", "arena"];
 
 function normalizeMode(mode) {
@@ -23,7 +18,7 @@ function currentMode() {
   return normalizeMode(document.body.dataset.mode);
 }
 
-// Alle momentan sichtbaren .tab-Buttons (Modus-filter, Reihenfolge wie im DOM).
+// Visible .tab buttons for the current mode, in DOM order.
 function visibleTabs() {
   const mode = currentMode();
   return Array.from(document.querySelectorAll(".tab")).filter((t) => {
@@ -38,10 +33,9 @@ function syncModeButtons(mode) {
     b.classList.toggle("active", active);
     b.setAttribute("aria-pressed", active ? "true" : "false");
   });
-  // Zweistufiger Selektor (Build 201): die Untergruppe ist genau dann
-  // sichtbar, wenn der aktuelle Modus ein Alt-Modus ist — kein eigener
-  // Auf/Zu-Zustand; Rift schließt. Null-sicher: Overlay/Loadscreen laden
-  // tab-router nicht, aber defensiv bleiben.
+  // The alt-mode group is visible only when the current mode is an alt mode.
+  // It has no open/close state of its own, so rift hides it. The null checks
+  // are defensive: overlay and loadscreen do not load this file.
   const altActive = mode === "aram" || mode === "mayhem" || mode === "arena";
   const altOptions = $("mode-alt-options");
   if (altOptions) altOptions.hidden = !altActive;
@@ -58,12 +52,11 @@ function setMode(mode) {
   AppStorage.setItem("mode_v1", mode);
   document.body.dataset.mode = mode;
   syncModeButtons(mode);
-  // Drawer-Overlay gehört zum vorherigen Modus-Kontext (Augment-Liste des
-  // Hubs) — beim Moduswechsel schließen statt über der neuen Rangliste
-  // stehen zu bleiben (P3-Review Build 22).
+  // The deep-dive drawer shows the previous mode's augment list, so close it
+  // on a mode switch instead of leaving it over the new ranking.
   if (typeof closeDeepDive === "function") closeDeepDive();
-  // Aktiver Tab im neuen Modus nicht sichtbar? → auf Live zurückfallen
-  // (gehört beiden Modis an, ist nie versteckt).
+  // If the active tab is hidden in the new mode, fall back to live. Live is
+  // shown in every mode.
   const active = document.querySelector(".tab.active");
   if (active && !visibleTabs().includes(active)) {
     switchTab("live");
@@ -77,30 +70,26 @@ document.querySelectorAll(".mode-btn[data-mode]").forEach((b) => {
     setMode(b.dataset.mode);
   });
 });
-// Obergruppe „ARAM & Arena": wählt ARAM (Default der Gruppe); Enter/Space
-// liefert der native Button. Sichtbarkeit der Gruppe steuert syncModeButtons.
+// The "ARAM & Arena" parent group selects ARAM, its default. Enter and Space
+// come from the native button. syncModeButtons controls the group's visibility.
 $("mode-alt-toggle")?.addEventListener("click", () => setMode("aram"));
 
-// ---- Session-Tab-Pin (Draft-Redesign) --------------------------------------
-// Champ Select gehört Live: die Phase darf den Live-Tab automatisch setzen,
-// aber eine manuelle Rail-Navigation des Nutzers gewinnt für die Session
-// (Referenz Gameflow §02: „manual rail click pins the tab for this session").
-// Auto-Wechsel (opts.auto) respektiert den Pin; Nutzer-Wechsel setzen ihn.
+// Champ select belongs to the live tab. The game phase may switch to the live
+// tab automatically, but a manual rail click pins the tab for the session.
+// Automatic switches (opts.auto) respect the pin; manual switches set it.
 let manualTabPin = null;
 function clearTabPin() { manualTabPin = null; }
 window.clearTabPin = clearTabPin;
 
 function switchTab(name, opts) {
   const auto = opts && opts.auto === true;
-  // Auto-Wechsel darf einen gesetzten Pin nicht überschreiben (außer auf
-  // denselben Tab — dann ist der Wechsel ohnehin kein Opfer des Pins).
+  // An automatic switch must not override the pin, except to the pinned tab.
   if (auto && manualTabPin && manualTabPin !== name) return;
   if (!auto) manualTabPin = name;
-  // Der Deep-Dive-Drawer gehört der Champions-Ansicht; ein Tab-Wechsel
-  // lässt ihn sonst als fixed Fläche über der neuen Ansicht stehen
-  // (P3-Review Build 22). Bewusst VOR der Panel-Umschaltung: die Fokus-
-  // Rückgabe darf nicht in das gerade verlassene Panel springen.
-  // Boot-Zeitpunkt: Drawer ist hidden → No-op.
+  // The deep-dive drawer belongs to the champions view. Without this call it
+  // would stay as a fixed overlay on the new view. It runs before the panel
+  // switch so that focus does not return into the panel being left. At boot
+  // the drawer is hidden, so this is a no-op.
   if (typeof closeDeepDive === "function") closeDeepDive();
   document.querySelectorAll(".tab").forEach((t) => {
     const isActive = t.dataset.tab === name;
@@ -128,29 +117,28 @@ function switchTab(name, opts) {
     }
   }
 
-  // Live-Tab war evtl. inaktiv und bekam deshalb keine Backend-Ticks gerendert
-  // — beim Zurückwechseln sofort den aktuellen Stand nachholen statt bis zum
-  // nächsten Tick (max. 1 s) zu warten.
+  // The live tab may have been inactive and skipped backend ticks. Catch up on
+  // the current state now instead of waiting up to 1 s for the next tick.
   if (name === "live") {
     renderLiveMayhem(lastLive);
-    // Matchup-Karte nachholen (Signatur-Gate rendert bei unveränderten Daten
-    // ohnehin als No-op durch); global in main.js definiert.
+    // The signature gate makes this a no-op when the data is unchanged.
+    // renderLiveMatchups is defined globally in main.js.
     renderLiveMatchups();
-    // Draft-Timer sofort auf aktuellen Stand: inaktive Ticks haben nichts
-    // gezeichnet, und ohne Partie-Event kann der nächste Tick weit weg sein.
+    // Inactive ticks drew nothing, and without a match event the next tick can
+    // be far off, so update the draft timer now.
     draftTimerTick();
     window.LoadingView?.sync();
   }
-  // Champions-Tab: Overview-Default/-Refresh entscheidet der Subtab-Router
-  // in trends.js (Overview lädt Tier-Liste bzw. Mayhem-Hub lazy).
+  // The subtab router in trends.js decides the champions overview default and
+  // refresh. The overview loads the tier list or the Mayhem hub lazily.
   if (name === "recs" && typeof window.onChampsTabActivated === "function") {
     window.onChampsTabActivated();
   }
-  // Jungler-Statuskarte (Live) und -Einstellungen (Settings) rendern nur sichtbar;
-  // beim Aktivieren genau einmal den aktuellen Stand nachholen (main.js, window.jungleUi).
+  // The jungler status card (live) and settings render only while visible.
+  // Refresh them once on activation (window.jungleUi in main.js).
   if (name === "live" || name === "settings") window.jungleUi?.refresh();
-  // Profil-Tab: eigenes Profil frisch laden — ein Fremdprofil (aus der Suche)
-  // bleibt beim Tab-Wechsel dagegen stehen.
+  // Profile tab: reload your own profile. A foreign profile (from search) stays
+  // as it is when switching tabs.
   if (name === "profile" && profileView !== "foreign") loadOwnProfile();
 }
 
@@ -158,12 +146,12 @@ document.querySelectorAll(".tab").forEach((t) =>
   t.addEventListener("click", () => switchTab(t.dataset.tab))
 );
 
-// Sprung aus dem leeren Live-Tab (Referenz Refined: Recovery-Strip): Katalog
-// bzw. lokale Builds öffnen — normale Nutzernavigation, setzt den Session-Pin.
+// Jump from the empty live tab to the catalog or local builds. This is normal
+// navigation, so it sets the session pin.
 $("live-browse-champions")?.addEventListener("click", () => switchTab("recs"));
 $("live-open-builds")?.addEventListener("click", () => switchTab("builds"));
 
-// Keyboard navigation for tabs (operates on visible tabs only — mode-scoped)
+// Arrow keys and Home/End move between the visible tabs of the current mode.
 const tabsNav = document.querySelector('#tabs-nav [role="tablist"]');
 if (tabsNav) {
   tabsNav.addEventListener("keydown", (ev) => {
@@ -173,8 +161,8 @@ if (tabsNav) {
     if (currentIndex < 0) return;
 
     let nextIndex = -1;
-    // Rail ist vertikal (Redesign 2026): Auf/Ab sind die primären Pfeile,
-    // Links/Rechts bleiben als Gewohnheits-Fallback erhalten.
+    // The rail is vertical, so Up/Down are the primary keys. Left/Right stay as
+    // a fallback.
     if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
       nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
     } else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
@@ -193,10 +181,10 @@ if (tabsNav) {
   });
 }
 
-// Globale Tastaturkürzel: Ziffern 1..N schalten die sichtbaren Tabs um,
-// Escape schließt Modals. Sichtbare Tabs werden live je Modus berechnet.
+// Global shortcuts: digits 1..N switch to the visible tabs, and Escape closes
+// modals. The visible tabs are computed on each key press.
 document.addEventListener("keydown", (ev) => {
-  // Nicht auslösen, während in Eingabefelder getippt wird.
+  // Ignore keys typed into form fields.
   if (ev.target.matches('input, textarea, select')) return;
 
   const tabs = visibleTabs();
@@ -211,8 +199,8 @@ document.addEventListener("keydown", (ev) => {
     }
   }
 
-  // Escape schließt offene Overlays in fester Priorität: Customize-Drawer →
-  // Deep-Dive-Drawer → Vollbild-Warnmodal.
+  // Escape closes open overlays in this order: customize drawer, deep-dive
+  // drawer, fullscreen warning modal.
   if (ev.key === "Escape") {
     const drawer = $("customize-drawer");
     if (drawer && !drawer.hidden) {
@@ -226,8 +214,8 @@ document.addEventListener("keydown", (ev) => {
       }
       const custBtn = $("customize-btn");
       if (custBtn) {
-        // Knopf-Zustand synchron halten (Pendant zu syncCustomizeBtn in
-        // setupDashboard — dieser Pfad läuft, wenn der Fokus außerhalb liegt).
+        // Keep the button state in sync, as syncCustomizeBtn in setupDashboard
+        // does. This path runs when focus is outside the drawer.
         custBtn.setAttribute("aria-pressed", "false");
         custBtn.dataset.i18n = "customize.button";
         custBtn.textContent = I18N.t("customize.button");
@@ -249,29 +237,29 @@ document.addEventListener("keydown", (ev) => {
   }
 });
 
-// Modus beim Start wiederherstellen (voreingestellt Rift). Muss VOR dem ersten
-// Tab-Aktivieren stehen, damit die modus-gesteuerte CSS-Sichtbarkeit greift,
-// bevor der Nutzer ein Kürzel drückt.
+// Restore the saved mode at startup (default: rift). This must run before the
+// first tab activation so that the mode-driven CSS visibility applies before any
+// shortcut is pressed.
 {
   const mode = normalizeMode(AppStorage.getItem("mode_v1") || "rift");
   document.body.dataset.mode = mode;
   syncModeButtons(mode);
 }
 
-// Fenster war minimiert/versteckt (z. B. während der Spieler nur das Overlay
-// sieht) und wird wieder sichtbar — aus demselben Grund nachholen.
+// The window was minimized or hidden (for example while the player only sees
+// the overlay) and is visible again. Catch up on what was skipped.
 document.addEventListener("visibilitychange", () => {
-  // Jungler-Karte/-Einstellungen: die Renderer prüfen Tab und Sichtbarkeit selbst.
+  // The jungler renderers check the tab and visibility themselves.
   window.jungleUi?.refresh();
   if (liveTabVisible()) {
     renderLiveMayhem(lastLive);
-    // Matchups + Draft-Timer ebenso nachholen: inaktive Ticks haben nichts
-    // gerendert bzw. nichts gezeichnet (Review Gesamtsicht).
+    // Matchups and the draft timer need the same catch-up: inactive ticks drew
+    // nothing.
     renderLiveMatchups();
     draftTimerTick();
-    // Während document.hidden empfangene Loading-Snapshots wurden nicht
-    // gerendert, und das Backend liefert für denselben Stand keine neue
-    // Revision — ohne dieses Nachholen bliebe die Ansicht leer/veraltet.
+    // Loading snapshots received while the document was hidden were not
+    // rendered, and the backend sends no new revision for the same state.
+    // Without this catch-up the view would stay empty or stale.
     window.LoadingView?.sync();
   }
 });

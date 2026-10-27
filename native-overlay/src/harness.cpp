@@ -144,8 +144,8 @@ DWORD WINAPI fixture_server(void* parameter) {
     CloseHandle(event); CloseHandle(pipe); return 0;
 }
 }
-// Nur die eigene Test-EXE stellt diesen Callback bereit. Die Produkt-DLL ruft
-// ihn ausschließlich nach verifizierter Harness-Identität auf; nie in League.
+// Only our own test EXE provides this callback. The product DLL calls it only
+// after the harness identity has been verified; never in League.
 extern "C" __declspec(dllexport) void WINAPI CaptureNativeHarnessFrame(IDXGISwapChain* swapchain, UINT badges, UINT markers, std::uint64_t frames) {
     static std::uint64_t captured_generation{};
     const auto generation = harness_device_generation.load();
@@ -215,8 +215,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     }
     resize_pending = false;
     if (!hidden) { ShowWindow(hwnd,SW_SHOW); UpdateWindow(hwnd); if (fullscreen_requested) SetForegroundWindow(hwnd); }
-    // DXGI darf ohne sichtbares/fokussiertes Fenster ablehnen. Erst nach einem
-    // Present und eigener Vordergrundbestätigung versuchen; keine Fokushacks.
+    // DXGI may refuse fullscreen without a visible, focused window. Try only after a
+    // Present and our own foreground confirmation. No focus hacks.
     std::uint64_t fullscreen_attempts{}, last_fullscreen_attempt{};
     HRESULT fullscreen_result = DXGI_ERROR_NOT_CURRENTLY_AVAILABLE;
     bool ever_fullscreen{};
@@ -315,11 +315,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     evidence["desktopBefore"] = desktop_mode_json(desktop_before);
     evidence["desktopAfter"] = desktop_mode_json(shutdown.result.after);
     evidence["desktopRestoreAttempted"] = shutdown.result.attempted;
-    // ChangeDisplaySettingsEx liefert DISP_CHANGE_*, keinen COM-HRESULT.
+    // ChangeDisplaySettingsEx returns DISP_CHANGE_* values, not a COM HRESULT.
     evidence["desktopRestoreHRESULT"] = shutdown.result.api_result ? Json(*shutdown.result.api_result) : Json(nullptr);
     evidence["desktopModeRestored"] = shutdown.result.restored;
     std::ofstream(module_path().parent_path() / "harness-state.json") << evidence.dump(2);
-    // Der injizierte PoC bleibt bis Prozessende geladen; kein unsicheres Hot-Unload.
+    // The injected PoC stays loaded until the process exits. No unsafe hot-unload.
     return runtime_error ? runtime_error : !state_preserved ? 8 : fullscreen_requested && !ever_fullscreen ? 9
         : native_stopped && (native_stop_result || native_second_stop_result) ? 11 : desktop_before && !shutdown.result.restored ? 14 : 0;
 }

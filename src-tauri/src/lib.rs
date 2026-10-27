@@ -1,5 +1,5 @@
-//! Augment-Verträge, Parser und Bildanalyse; ohne Spielzugriff separat testbar.
-//! `augment_capture` ist die einzige Stelle mit Fensteraufnahme (read-only).
+//! Augment contracts, parsers, and image analysis. Kept apart so they can be tested without game access.
+//! `augment_capture` is the only module that captures windows (read-only).
 #[cfg(windows)]
 pub mod augment_capture;
 pub mod augment_selection;

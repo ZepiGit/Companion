@@ -1,24 +1,24 @@
-//! Geteilter HTTP-Zugang zu den lokalen Riot-APIs.
+//! Shared HTTP access to the local Riot APIs.
 //!
-//! Bewusst NICHT Teil von `lcu_client`: derselbe Client bedient auch die
-//! Live-Client-Data-API auf Port 2999 (`live_client`) sowie den Ladebildschirm
-//! (`loadscreen_manager`). Läge er beim LCU-Transport, müssten beide Module
-//! `lcu_client` importieren — das über `handle_phase` seinerseits den
-//! Ladebildschirm ruft. Genau dieser Zyklus wird hier vermieden; das Modul hat
-//! selbst keine `crate::`-Abhängigkeit.
+//! Kept out of `lcu_client` on purpose. The same client also serves the Live
+//! Client Data API on port 2999 (`live_client`) and the loading screen
+//! (`loadscreen_manager`). Placing it in the LCU transport would make both
+//! modules import `lcu_client`, and `handle_phase` calls the loading screen,
+//! which closes a cycle. Keeping it separate avoids that cycle, and the module
+//! itself has no `crate::` dependency.
 
-/// LCU und Live Client API nutzen self-signed-Zertifikate von Riot.
-/// Verbindungen gehen ausschließlich an 127.0.0.1. (Produktiv-TODO:
-/// Riots Root-Zertifikat pinnen statt blind akzeptieren.)
 use std::time::Duration;
 
+/// Client for the LCU and Live Client APIs. Riot serves them with self-signed
+/// certificates, and requests only go to 127.0.0.1.
 pub(crate) fn local_client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
+            // TODO: Pin Riot's root certificate instead of accepting invalid certificates.
             .danger_accept_invalid_certs(true)
-            // Loopback: Kompression bringt nichts und die LCU-/Live-Client-
-            // Antworten bleiben exakt wie bisher (kein Accept-Encoding).
+            // Compression gains nothing on loopback. Omitting Accept-Encoding keeps
+            // the LCU and Live Client responses as they were.
             .no_gzip()
             .timeout(Duration::from_secs(2))
             .build()
@@ -26,11 +26,12 @@ pub(crate) fn local_client() -> &'static reqwest::Client {
     })
 }
 
-/// Minimales Percent-Encoding (RFC 3986) für LCU-Query-Parameter. gameName und
-/// tagLine dürfen Leerzeichen und Sonderzeichen enthalten — ungefiltert in die
-/// URL geschoben ergäbe das kaputte Requests. Unreservierte Zeichen bleiben, der
-/// Rest wird byteweise %XX-kodiert (UTF-8-Mehrbyte-Zeichen also je Byte). Rein
-/// und testbar; kein '+' für Leerzeichen (immer %20, überall eindeutig).
+/// Minimal percent-encoding (RFC 3986) for LCU query parameters. gameName and
+/// tagLine may contain spaces and special characters. Passing them unfiltered into
+/// the URL would produce malformed requests. Unreserved characters stay as they are.
+/// Everything else is %XX-encoded byte by byte, so a multi-byte UTF-8 character
+/// becomes one %XX per byte. The function is pure and testable. It emits no '+' for
+/// spaces: a space is always %20, which is unambiguous everywhere.
 pub(crate) fn url_encode(s: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(s.len());
@@ -55,12 +56,12 @@ mod tests {
 
     #[test]
     fn url_encode_keeps_unreserved_and_percent_encodes_rest() {
-        // Unreservierte Zeichen (RFC 3986) bleiben unverändert.
+        // Unreserved characters (RFC 3986) stay unchanged.
         assert_eq!(url_encode("Alpha-Bravo_1.0~"), "Alpha-Bravo_1.0~");
-        // Leerzeichen wird %20 (nie '+'), '#' wird %23.
+        // A space becomes %20 (never '+'), '#' becomes %23.
         assert_eq!(url_encode("a b"), "a%20b");
         assert_eq!(url_encode("Faker#KR1"), "Faker%23KR1");
-        // UTF-8-Mehrbyte-Zeichen werden byteweise kodiert (ä = 0xC3 0xA4).
+        // Multi-byte UTF-8 characters are encoded byte by byte (U+00E4 = 0xC3 0xA4).
         assert_eq!(url_encode("ä"), "%C3%A4");
     }
 }

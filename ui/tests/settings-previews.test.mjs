@@ -10,16 +10,14 @@ const storageSource = read("storage.js");
 const scripts = Object.fromEntries(["dom.js", "shared.js", "i18n.js", "overlay-cards.js", "loading-view.js"].map(name => [name, read(name)]));
 const prefix = "settings.overlay.cards.";
 const languages = ["en", "de", "es", "ko"];
-// Elf Karten: toggleId je Karten-ID (mayhem bleibt der Opt-in für Karten-Erkennung);
-// W2 ergänzt Kontrollaugen und das backend-owned Heilrelikt-Opt-in, W3 die eigene
-// statische Route, T5.1 die eigene Inhibitor-Karte. Die Fullscreen-Infokarte (T3.4) ist
-// keine Definition und steht immer als zwölftes Gridkind am Schluss.
+// One toggle id per card. The mayhem toggle stays the opt-in for augment detection.
+// The fullscreen info card is not a definition; it always comes last in the grid.
 const cards = [
   ["items", "item-progress-toggle"], ["skills", "skills-toggle"], ["itemdiff", "itemdiff-toggle"], ["timers", "timers-toggle"], ["inhibitors", "inhibitors-toggle"],
   ["augments", "mayhem-toggle"], ["loadscreen", "ls-toggle"], ["jungler", "jungle-enabled"],
   ["wards", "wards-toggle"], ["aram-heal", "relic-enabled"], ["jungle-route", "jungle-route-toggle"],
 ];
-// W3-Texte (T3.5): Route und Fullscreen-Infokarte, je en/de/es/ko (fr = Baguette).
+// Route and fullscreen info texts, each in en/de/es/ko (fr is the Baguette transform).
 const w3Keys = ["jungleRoute.title", "jungleRoute.description", "jungleRoute.static", "jungleRoute.expected", "jungleRoute.source",
   "jungleRoute.fetched", "jungleRoute.geometryMissing", "fullscreen.description", "fullscreen.limit", "fullscreen.preview",
   "fullscreen.restart", "fullscreen.configFound", "fullscreen.configMissing", "fullscreen.busy", "fullscreen.applied",
@@ -28,7 +26,7 @@ const cardKeys = ["customize", "enabled", "disabled", "busy", "unknown", "failed
   "timersDescription", "inhibitorsDescription", "inhibitorsIllustration", "augmentsDescription", "loadscreenDescription", "junglerDescription", "junglerIllustration",
   "wardsDescription", "wardsIllustration", "relicDescription", "relicIllustration"];
 
-// Echte Skripte in der Bootreihenfolge; AppStorage ist ein reiner Teststub.
+// Real scripts in boot order; AppStorage is a plain test stub.
 function boot({ lang = "en", mount = true, withLoadingView = false, mountBeforeLoadingView = true } = {}) {
   const dom = new JSDOM(html, { runScripts: "outside-only" });
   const w = dom.window, values = new Map([["uiLang_v1", lang]]), events = new w.EventTarget();
@@ -66,7 +64,7 @@ test("the overlay subtab contains exactly one card host and no static legacy ove
   for (const selector of [".settings-overlay-grid", ".settings-col", ".settings-module-preview", "#overlay-module-toggles", "#overlay-hold-rows", "#overlay-inline-preview", "#overlay-master-toggle", "#ov-alpha", ".hold-row"]) {
     assert.equal(doc.querySelector(selector), null, selector);
   }
-  // Allgemeine Spielkonfiguration bleibt manuell in der App-Karte; nichts wird automatisch angewandt.
+  // The general game config stays a manual action in the app card; nothing is applied automatically.
   for (const id of ["check-game-config", "apply-borderless", "restore-config"]) assert.ok(doc.getElementById(id), id);
 });
 
@@ -87,14 +85,14 @@ test("mounting creates the global section before ten direct sibling cards plus t
     assert.equal(grid.querySelectorAll(".overlay-card .overlay-card").length, 0);
     const ids = [...h.doc.querySelectorAll("[id]")].map(node => node.id);
     assert.equal(new Set(ids).size, ids.length, "all ids are unique");
-    // Master, Preflight, Move/Preview, Deckkraft und Build-Hotkeys genau einmal, vor dem Grid.
+    // Master, preflight, move/preview, opacity and build hotkeys each appear once, before the grid.
     const globals = h.doc.getElementById("overlay-globals");
     for (const id of ["overlay-master-toggle", "overlay-preflight", "ov-move", "ov-preview", "ov-alpha", "build-hotkey-previous", "build-hotkey-next"]) {
       assert.equal(h.doc.querySelectorAll(`#${id}`).length, 1, id);
       assert.equal(globals.contains(h.doc.getElementById(id)), true, `${id} is global`);
     }
     assert.equal(h.doc.querySelector("#overlay-card-items-details #build-hotkey-previous"), null);
-    // Registry-getrieben: ein Holdpaar je Overlay-Panel, Ward genau einmal, Heal ohne eigenes.
+    // Driven by the registry: one hold pair per overlay panel, ward exactly once, heal has none.
     assert.deepEqual([...h.doc.querySelectorAll(".hold-row")].map(row => row.dataset.panel), ["panel", "skills", "itemdiff", "timers", "inhibitors", "jungler", "wards", "jungle-route"]);
     assert.equal(h.doc.querySelectorAll('#overlay-card-jungle-route-details .hold-row .hold-mode').length, 1);
     assert.equal(h.doc.querySelectorAll('#overlay-card-jungle-route-details .hold-row .hold-key').length, 1);
@@ -125,14 +123,14 @@ test("every switch has one label, description and illustrative caption and a fig
       assert.ok(figure.querySelector("svg"), "preview is graphical");
       assert.equal(figure.querySelectorAll("input, button, a, select, [tabindex]").length, 0);
       assert.ok(described.some(ref => h.doc.getElementById(ref).classList.contains("overlay-card-description")));
-      // Illustration steht vor der Titel-/Aktionszeile.
+      // The illustration comes before the title and action row.
       assert.equal(root.firstElementChild, figure);
     }
   } finally { h.close(); }
 });
 
-// Die Illustration darf nicht wieder die entfernte vertikale Auswahlliste
-// zeigen: genau drei Performance-Badges gehören nebeneinander zu drei Karten.
+// The illustration must not show the removed vertical choice list again:
+// exactly three performance badges sit side by side, one per card.
 test("augment opt-in illustrates three separate horizontal card badges", () => {
   const h = boot();
   try {
@@ -147,21 +145,37 @@ test("augment opt-in illustrates three separate horizontal card badges", () => {
   } finally { h.close(); }
 });
 
+test("the shared preview grammar keys exist in en/de/es/ko", () => {
+  const probe = boot({ mount: false });
+  try {
+    const keys = ["settings.preview.sampleTag", "settings.preview.jungleRoute",
+      ...["location", "alsoHere", "progress", "next", "difference", "tier", "estimate", "decreases", "relic", "start", "ownWindow", "game", "enemy", "mayHide"]
+        .map(name => `settings.preview.legend.${name}`),
+      ...["items", "skills", "itemdiff", "timers", "inhibitors", "augments", "loadscreen", "jungler", "wards", "aramHeal", "jungleRoute", "fullscreen"]
+        .map(name => `settings.preview.anchor.${name}`)];
+    for (const key of keys) for (const lang of languages) assert.ok(probe.i18n.DICT[key]?.[lang]?.trim(), `${key}:${lang}`);
+    // The legend column is x 14..80 at font size 10, which fits 11 Latin characters.
+    for (const key of Object.keys(probe.i18n.DICT).filter(name => name.startsWith("settings.preview.legend."))) {
+      for (const lang of ["en", "de", "es"]) assert.ok([...probe.i18n.DICT[key][lang]].length <= 11, `${key}:${lang}`);
+    }
+  } finally { probe.close(); }
+});
+
 test("all card keys exist in en/de/es/ko and no language shows raw keys after I18N.apply and refresh", () => {
   const probe = boot();
   try {
     for (const key of cardKeys) for (const lang of languages) assert.ok(probe.i18n.DICT[prefix + key]?.[lang]?.trim(), `${prefix}${key}:${lang}`);
     assert.deepEqual(Object.keys(probe.i18n.DICT).filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)).sort(), [...cardKeys].sort());
     for (const key of w3Keys) for (const lang of languages) assert.ok(probe.i18n.DICT[key]?.[lang]?.trim(), `${key}:${lang}`);
-    // Auch dynamische Fehler-/Status-/Tooltiptexte prüfen, die der initiale
-    // Kartenmount nicht alle gleichzeitig zeigt; EN-Fallback zählt nicht.
+    // Also check dynamic error, status and tooltip texts, which the initial mount
+    // does not show all at once. The English fallback does not count.
     const featurePrefixes = ["settings.overlay.", "settings.windowMode.", "overlay.itemdiff.", "overlay.wards.", "overlay.inhibitors.",
       "overlay.panel.", "overlay.timer.lane.", "relic.", "jungleRoute.", "fullscreen."];
     const featureKeys = Object.keys(probe.i18n.DICT).filter(key => featurePrefixes.some(start => key.startsWith(start)));
     featureKeys.push("overlay.augments.pickRate", "minimap.help");
     for (const key of featureKeys) for (const lang of languages) assert.ok(probe.i18n.DICT[key]?.[lang]?.trim(), `${key}:${lang}`);
     assert.deepEqual(Object.keys(probe.i18n.DICT).filter(key => key.startsWith("jungleRoute.") || key.startsWith("fullscreen.")).sort(), [...w3Keys].sort());
-    // Platzhalter bleiben in jeder Sprache erhalten; fr ist die Baguette-Ableitung der EN-Basis.
+    // Placeholders must survive in every language; fr is the Baguette transform of the English base.
     for (const [key, token] of [["jungleRoute.fetched", "{time}"], ["fullscreen.configFound", "{mode}"], ["fullscreen.failed", "{error}"]]) {
       for (const lang of languages) assert.ok(probe.i18n.DICT[key][lang].includes(token), `${key}:${lang}`);
     }
@@ -184,7 +198,7 @@ test("all card keys exist in en/de/es/ko and no language shows raw keys after I1
       for (const node of h.doc.querySelectorAll("#overlay-cards-host :is(p, h2, h3, label, button, summary, figcaption)")) {
         assert.doesNotMatch(node.textContent.trim(), /^[a-z]+(?:\.[A-Za-z]+)+$/, `raw key text in ${lang}`);
       }
-      // Sprachwechsel aktualisiert Zustandstexte ohne Remount und ohne Disclosure zurückzusetzen.
+      // A language change updates state texts without remounting or collapsing the disclosure.
       const customize = h.doc.getElementById("overlay-card-items-customize");
       customize.click();
       const details = h.doc.getElementById("overlay-card-items-details");
@@ -199,7 +213,7 @@ test("all card keys exist in en/de/es/ko and no language shows raw keys after I1
   }
 });
 
-// Echtes storage.js im vm-Kontext: Ladereihenfolge und Mount-Position stammen aus dem Produktivcode.
+// Real storage.js in a vm context: load order and mount position come from production code.
 async function bootStorage(entry) {
   const events = [];
   let sandbox;
@@ -236,7 +250,7 @@ test("storage.js mounts the cards synchronously between loading overlay-cards.js
   assert.ok(main.indexOf("mount:host") < main.indexOf("load:loading-view.js"));
   assert.equal(main.filter(item => item.startsWith("mount")).length, 1);
   for (const other of ["overlay", "loadscreen"]) assert.equal((await bootStorage(other)).some(item => item.startsWith("mount")), false, `${other} has no card mount`);
-  // W2: Geometrie vor Timern in Main; Overlay lädt die Featuremodule exakt vor jungle-tracker/overlay.
+  // Geometry loads before the timers in main; the overlay loads its feature modules right before jungle-tracker and overlay.
   assert.ok(main.indexOf("load:minimap-geometry.js") >= 0 && main.indexOf("load:minimap-geometry.js") < main.indexOf("load:minimap-timers.js"));
   for (const renderer of ["item-diff.js", "ward-counter.js", "inhibitor-timers.js", "aram-heal-timers.js"]) assert.equal(main.includes(`load:${renderer}`), false, renderer);
   const overlay = (await bootStorage("overlay")).filter(item => item.startsWith("load:")).map(item => item.slice(5));

@@ -1,3 +1,5 @@
+> Archived 2026-10-19. Paths and commands in this document describe an older repository layout.
+
 > Historisches Audit vom 2026-08-05. Die referenzierten `.agents/TASKS.md`-Zeilen existieren nicht mehr; der aktuelle Stand (WCAG-AA-Kontraste in allen Themes seit Build 203/206) steht in `docs/DECISIONS.md` D-43.
 
 # LoLCompanion Accessibility Audit Report

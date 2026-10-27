@@ -1,36 +1,36 @@
-//! Draft Intelligence: Team-Traits + Lane-Matchups aus statischen Data-Dragon-
-//! Daten (Tags + info-Werte). Rein heuristisch, deterministisch und ohne jeden
-//! Live-/Statistik-Provider — deshalb im Response mit `"heuristic": true`
-//! gekennzeichnet. Read-only, Vanguard-safe: nur bereits geladene champion.json.
+//! Draft intelligence: team traits and lane matchups, computed from static Data
+//! Dragon data (tags and info values). It is purely heuristic and deterministic,
+//! with no live or statistics provider, so responses are marked
+//! `"heuristic": true`. Read-only and Vanguard-safe: it only uses the already
+//! loaded champion.json.
 //!
-//! Es werden NIE Werte erfunden: Champions, die Data Dragon (noch) nicht kennt,
-//! tragen zu KEINEM Trait bei und zählen ausschließlich in `unknown` mit.
+//! Values are never invented. Champions that Data Dragon does not know yet add to
+//! no trait and are counted only in `unknown`.
 //!
-//! ─── Trait-Ableitung je Champion (deterministisch aus tags + info) ───────────
-//!   frontline : tags ⊇ "Tank"      ODER info_defense >= 7
-//!   engage    : tags ⊇ "Tank"      ODER (tags ⊇ "Fighter" UND info_defense >= 6)
+//! Traits per champion, derived from tags and info:
+//!   frontline : tags ⊇ "Tank"      OR info_defense >= 7
+//!   engage    : tags ⊇ "Tank"      OR (tags ⊇ "Fighter" AND info_defense >= 6)
 //!   peel      : tags ⊇ "Support"
-//!   burst     : tags ⊇ "Assassin"  ODER (tags ⊇ "Mage" UND info_magic >= 8)
-//!   scaling   : tags ⊇ "Marksman"  ODER info_magic >= 9
-//! Ein Champion kann mehrere Traits gleichzeitig erfüllen; jeder erfüllte Trait
-//! zählt in der Team-Summe genau +1.
+//!   burst     : tags ⊇ "Assassin"  OR (tags ⊇ "Mage" AND info_magic >= 8)
+//!   scaling   : tags ⊇ "Marksman"  OR info_magic >= 9
+//! A champion can satisfy several traits at once. Each satisfied trait adds
+//! exactly +1 to the team sum.
 //!
-//! ─── Schadensart je Champion (für Comp-Warnungen) ──────────────────────────
-//!   physical : Marksman/Assassin/Fighter ohne Mage, oder info_attack ≥ info_magic+2
-//!   magic    : Mage ohne Marksman/Assassin, oder info_magic ≥ info_attack+2
-//!   hybrid   : beide Schadensarten gleichzeitig (Kayle, Corki, …)
-//! Comp-Warnungen (nur bei genug bekannten Picks, nie erfunden):
-//!   comp.noAp / comp.noAd  bei ≥3 bekannten Allies und 0 Magic bzw. 0 Physical
-//!   comp.noFrontline       bei ≥4 bekannten Allies und 0 Frontline
-
+//! Damage type per champion, used for comp warnings:
+//!   physical : Marksman, Assassin or Fighter without Mage, or info_attack >= info_magic+2
+//!   magic    : Mage without Marksman or Assassin, or info_magic >= info_attack+2
+//!   hybrid   : both damage types at once (Kayle, Corki, ...)
+//! Comp warnings, only with enough known picks and never invented:
+//!   comp.noAp / comp.noAd  with at least 3 known allies and 0 magic or 0 physical
+//!   comp.noFrontline       with at least 4 known allies and 0 frontline
 //!
-//! ─── Phasen-Profil je Champion (für die Lane-Matchups) ───────────────────────
-//!   early-leaning : tags ⊇ "Assassin" ODER "Fighter"
-//!   late-leaning  : tags ⊇ "Marksman" ODER (tags ⊇ "Mage" UND info_magic >= 8)
-//!   sonst         : neutral
-//! Early hat Vorrang: erfüllt ein Champion beide Bedingungen, gilt er als early.
-//! `early`/`late` eines Matchups ∈ {-1,0,1} = Vorteil MEINES Champions in der
-//! jeweiligen Phase gegen diesen Gegner (mein Lean minus gegnerischer Lean).
+//! Phase profile per champion, used for lane matchups:
+//!   early-leaning : tags ⊇ "Assassin" OR "Fighter"
+//!   late-leaning  : tags ⊇ "Marksman" OR (tags ⊇ "Mage" AND info_magic >= 8)
+//!   otherwise     : neutral
+//! Early takes precedence: a champion that meets both conditions counts as early.
+//! `early` and `late` of a matchup are in {-1, 0, 1}. They are the advantage of
+//! my champion in that phase against this opponent: my lean minus the opponent's lean.
 
 use crate::data_dragon::{ChampInfo, ChampMap};
 use crate::lock_ext::RwLockExt;
@@ -38,7 +38,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use tauri::State;
 
-/// Trait-Beiträge eines einzelnen Champions (je true = trägt +1 zur Team-Summe).
+/// Trait contributions of one champion. Each `true` adds +1 to the team sum.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Traits {
     engage: bool,
@@ -52,8 +52,7 @@ fn has(tags: &[String], tag: &str) -> bool {
     tags.iter().any(|t| t == tag)
 }
 
-/// Traits eines Champions aus tags + info ableiten. Siehe Modul-Doc für die
-/// Tabelle. Rein und testbar.
+/// Derives a champion's traits from tags and info. See the module doc for the rules.
 fn derive_traits(c: &ChampInfo) -> Traits {
     let tank = has(&c.tags, "Tank");
     Traits {
@@ -65,8 +64,8 @@ fn derive_traits(c: &ChampInfo) -> Traits {
     }
 }
 
-/// Primäre Schadensart. Genau eine Variante — Hybrid nur wenn beide
-/// Schadenswege klar vorhanden sind. Unbekannte Champs rufen das nie auf.
+/// Primary damage type. Exactly one variant. Hybrid only when both damage paths
+/// are clearly present. Unknown champions never reach this.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Damage {
     Physical,
@@ -74,9 +73,9 @@ enum Damage {
     Hybrid,
 }
 
-/// Schadensart aus Tags + info. Mage ohne Auto-Attack-Klasse → Magic;
-/// Marksman/Assassin/Fighter ohne Mage → Physical; beides → Hybrid.
-/// info-Werte entscheiden nur den Graubereich (Differenz ≥ 2).
+/// Damage type from tags and info. Mage without a physical class gives Magic.
+/// Marksman, Assassin or Fighter without Mage gives Physical. Both give Hybrid.
+/// The info values decide only the grey zone, where the difference is at least 2.
 fn derive_damage(c: &ChampInfo) -> Damage {
     let mage = has(&c.tags, "Mage");
     let physical_class =
@@ -99,7 +98,7 @@ fn derive_damage(c: &ChampInfo) -> Damage {
     }
 }
 
-/// Spielphasen-Neigung eines Champions. Genau eine Variante — Early hat Vorrang.
+/// Game-phase lean of a champion. Exactly one variant. Early takes precedence.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Phase {
     Early,
@@ -107,7 +106,7 @@ enum Phase {
     Neutral,
 }
 
-/// Phasen-Profil aus tags + info ableiten. Siehe Modul-Doc. Rein und testbar.
+/// Derives a champion's phase profile from tags and info. See the module doc.
 fn derive_phase(c: &ChampInfo) -> Phase {
     let early = has(&c.tags, "Assassin") || has(&c.tags, "Fighter");
     if early {
@@ -130,16 +129,16 @@ impl Phase {
     }
 }
 
-/// Matchup-Vorteil meines Champions gegen den Gegner, je Phase in {-1,0,1}
-/// (mein Lean minus gegnerischer Lean). Rein und testbar.
+/// Matchup advantage of my champion against the opponent, per phase, in {-1, 0, 1}.
+/// It is my lean minus the opponent's lean.
 fn matchup_advantage(mine: Phase, enemy: Phase) -> (i8, i8) {
     let early = mine.leans_early() as i8 - enemy.leans_early() as i8;
     let late = mine.leans_late() as i8 - enemy.leans_late() as i8;
     (early, late)
 }
 
-/// Verdikt aus dem Phasen-Vorteil: Summe > 0 ⇒ FAVORED, < 0 ⇒ UNFAVORED,
-/// sonst EVEN. Rein und testbar.
+/// Verdict from the phase advantages. Sum > 0 gives FAVORED, sum < 0 gives
+/// UNFAVORED, and anything else gives EVEN.
 fn verdict(early: i8, late: i8) -> &'static str {
     match (early + late).cmp(&0) {
         std::cmp::Ordering::Greater => "FAVORED",
@@ -148,8 +147,8 @@ fn verdict(early: i8, late: i8) -> &'static str {
     }
 }
 
-/// Aggregierte Trait-Zählung einer Mannschaft. `known`/`unknown` = in Data Dragon
-/// gefundene / nicht gefundene Champions; Unbekannte tragen zu keinem Trait bei.
+/// Aggregated trait counts for one team. `known` and `unknown` count champions
+/// found and not found in Data Dragon. Unknown champions add to no trait.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
 struct TeamTraits {
     engage: u32,
@@ -164,8 +163,7 @@ struct TeamTraits {
     unknown: u32,
 }
 
-/// Trait-Summe über eine Mannschaft bilden. Unbekannte IDs (nicht in `map`)
-/// erhöhen nur `unknown`. Rein und testbar.
+/// Sums the traits over one team. IDs missing from `map` only increase `unknown`.
 fn aggregate_team(ids: &[i64], map: &HashMap<i64, ChampInfo>) -> TeamTraits {
     let mut t = TeamTraits::default();
     for &id in ids {
@@ -200,9 +198,9 @@ struct Matchup {
     late: i8,
 }
 
-/// Lane-Matchups meines Champions gegen jeden BEKANNTEN Gegner. Unbekannte Gegner
-/// werden komplett übersprungen (nie mit Platzhaltern gefüllt). Ist mein Champion
-/// unbekannt/0, bleibt die Liste leer. Rein und testbar.
+/// Lane matchups of my champion against each KNOWN opponent. Unknown opponents are
+/// skipped entirely and never filled with placeholders. If my champion is unknown
+/// or 0, the list stays empty.
 fn build_matchups(
     my_champion_id: i64,
     enemy_ids: &[i64],
@@ -237,8 +235,8 @@ pub struct DraftIntel {
     warnings: Vec<&'static str>,
 }
 
-/// Comp-Warnungen nur aus bekannten Allies. Schwellen verhindern
-/// Fehlalarme in der frühen Ban-Phase (1–2 Picks).
+/// Comp warnings use known allies only. The thresholds prevent false alarms
+/// during the early ban phase, when only one or two picks are known.
 fn compose_warnings(ally: &TeamTraits) -> Vec<&'static str> {
     let mut out = Vec::new();
     if ally.known >= 3 {
@@ -255,8 +253,8 @@ fn compose_warnings(ally: &TeamTraits) -> Vec<&'static str> {
     out
 }
 
-/// Draft-Intel für den aktuellen Champ-Select berechnen. Rein aus den bereits
-/// geladenen Data-Dragon-Daten — deterministisch, `heuristic: true`.
+/// Computes draft intel for the current champ select from the already loaded Data
+/// Dragon data. Deterministic, always `heuristic: true`.
 fn compute(
     my_champion_id: i64,
     ally_ids: &[i64],
@@ -274,8 +272,8 @@ fn compute(
     }
 }
 
-/// Tauri-Command: Team-Traits + Lane-Matchups aus den geladenen Champion-Daten.
-/// Read-only; keine Live-Abfrage. Antwortform siehe DraftIntel.
+/// Tauri command: team traits and lane matchups from the loaded champion data.
+/// Read-only, with no live query. See `DraftIntel` for the response shape.
 #[tauri::command]
 pub fn get_draft_intel(
     my_champion_id: i64,
@@ -287,10 +285,10 @@ pub fn get_draft_intel(
     compute(my_champion_id, &ally_ids, &enemy_ids, &map)
 }
 
-/// Heuristischer Matchup-Score eines Kandidaten gegen die bekannten Gegner:
-/// Mittel von (early+late)/2 über alle in Data Dragon bekannten Gegner,
-/// im Bereich [-1, 1]. `None`, wenn Kandidat oder alle Gegner unbekannt sind
-/// (nichts erfinden). Pub(crate) für den Pick-Advisor (pick_advisor.rs).
+/// Heuristic matchup score of a candidate against the known opponents: the mean of
+/// (early + late) / 2 over all opponents that Data Dragon knows, in [-1, 1].
+/// Returns `None` if the candidate or every opponent is unknown. Used by the pick
+/// advisor in pick_advisor.rs.
 pub(crate) fn advisor_matchup_score(
     my_champion_id: i64,
     enemy_ids: &[i64],
@@ -322,11 +320,8 @@ mod tests {
         }
     }
 
-    // ─── Trait-Ableitung ─────────────────────────────────────────────────────
-
     #[test]
     fn traits_tank_is_frontline_and_engage() {
-        // Leona: Tank/Support → frontline + engage + peel.
         let t = derive_traits(&champ("Leona", &["Tank", "Support"], 4, 6, 5));
         assert!(t.frontline);
         assert!(t.engage);
@@ -337,28 +332,28 @@ mod tests {
 
     #[test]
     fn traits_fighter_engage_needs_defense() {
-        // Fighter mit defense 6 engaget, mit 5 nicht.
+        // A Fighter engages at defense 6 but not at 5.
         let engaging = derive_traits(&champ("Sett", &["Fighter", "Tank"], 8, 7, 4));
-        assert!(engaging.engage); // Tank ⇒ engage ohnehin
+        assert!(engaging.engage); // Tank engages regardless
         let bruiser = derive_traits(&champ("Riven", &["Fighter", "Assassin"], 8, 5, 1));
-        assert!(!bruiser.engage); // Fighter, aber defense < 6 und kein Tank
-        assert!(bruiser.burst); // Assassin ⇒ burst
+        assert!(!bruiser.engage); // Fighter, but defense < 6 and not a Tank
+        assert!(bruiser.burst); // Assassin gives burst
     }
 
     #[test]
     fn traits_high_defense_frontline_without_tag() {
-        // defense >= 7 macht frontline, auch ohne Tank-Tag.
+        // defense >= 7 gives frontline even without the Tank tag.
         let t = derive_traits(&champ("Ornn", &["Fighter"], 5, 9, 3));
         assert!(t.frontline);
     }
 
     #[test]
     fn traits_mage_burst_and_scaling() {
-        // Mage mit magic 8 → burst; magic 9 → zusätzlich scaling.
+        // Mage with magic 8 gives burst. Magic 9 also gives scaling.
         let veigar = derive_traits(&champ("Veigar", &["Mage"], 2, 2, 10));
         assert!(veigar.burst);
         assert!(veigar.scaling);
-        // Mage mit magic 7 → weder burst noch scaling.
+        // Mage with magic 7 gives neither burst nor scaling.
         let low = derive_traits(&champ("LowMage", &["Mage"], 2, 3, 7));
         assert!(!low.burst);
         assert!(!low.scaling);
@@ -372,8 +367,6 @@ mod tests {
         assert!(!t.engage);
     }
 
-    // ─── Team-Aggregation ────────────────────────────────────────────────────
-
     fn sample_map() -> HashMap<i64, ChampInfo> {
         let mut m = HashMap::new();
         m.insert(1i64, champ("Leona", &["Tank", "Support"], 4, 6, 5)); // frontline, engage, peel
@@ -385,7 +378,6 @@ mod tests {
     #[test]
     fn aggregate_counts_traits_and_unknowns() {
         let map = sample_map();
-        // 1,2,3 bekannt + 999 unbekannt.
         let t = aggregate_team(&[1, 2, 3, 999], &map);
         assert_eq!(t.known, 3);
         assert_eq!(t.unknown, 1);
@@ -406,8 +398,6 @@ mod tests {
         assert_eq!(t.frontline, 0);
     }
 
-    // ─── Matchups + Verdikt ──────────────────────────────────────────────────
-
     #[test]
     fn phase_profiles() {
         assert_eq!(
@@ -426,12 +416,12 @@ mod tests {
             derive_phase(&champ("Veigar", &["Mage"], 2, 2, 9)),
             Phase::Late
         );
-        // Mage mit magic < 8 ist nicht late-leaning.
+        // A Mage with magic below 8 is not late-leaning.
         assert_eq!(
             derive_phase(&champ("Lulu", &["Mage", "Support"], 4, 5, 7)),
             Phase::Neutral
         );
-        // Assassin hat Vorrang, auch wenn zusätzlich Marksman.
+        // Assassin takes precedence, even with Marksman as well.
         assert_eq!(
             derive_phase(&champ("Mixed", &["Assassin", "Marksman"], 7, 3, 2)),
             Phase::Early
@@ -440,23 +430,23 @@ mod tests {
 
     #[test]
     fn matchup_early_vs_late() {
-        // Early gegen Late: early +1, late -1 ⇒ FAVORED.
+        // Early vs Late: early +1, late -1. The sum is 0, so the verdict is EVEN.
         let (e, l) = matchup_advantage(Phase::Early, Phase::Late);
         assert_eq!((e, l), (1, -1));
-        assert_eq!(verdict(e, l), "EVEN"); // Summe 0 → EVEN
+        assert_eq!(verdict(e, l), "EVEN");
     }
 
     #[test]
     fn matchup_verdicts() {
-        // Early vs Neutral: early +1, late 0 ⇒ FAVORED.
+        // Early vs Neutral: early +1, late 0, so FAVORED.
         let (e, l) = matchup_advantage(Phase::Early, Phase::Neutral);
         assert_eq!((e, l), (1, 0));
         assert_eq!(verdict(e, l), "FAVORED");
-        // Neutral vs Late: early 0, late -1 ⇒ UNFAVORED.
+        // Neutral vs Late: early 0, late -1, so UNFAVORED.
         let (e, l) = matchup_advantage(Phase::Neutral, Phase::Late);
         assert_eq!((e, l), (0, -1));
         assert_eq!(verdict(e, l), "UNFAVORED");
-        // Gleiche Phase ⇒ 0/0 ⇒ EVEN.
+        // Same phase gives 0/0, so EVEN.
         let (e, l) = matchup_advantage(Phase::Early, Phase::Early);
         assert_eq!((e, l), (0, 0));
         assert_eq!(verdict(e, l), "EVEN");
@@ -465,7 +455,7 @@ mod tests {
     #[test]
     fn build_matchups_skips_unknown_enemies() {
         let map = sample_map();
-        // Ich = Zed (Assassin, early). Gegner: Jinx (late, bekannt), 999 (unbekannt).
+        // Me: Zed (Assassin, early). Opponents: Jinx (late, known) and 999 (unknown).
         let m = build_matchups(3, &[2, 999], &map);
         assert_eq!(m.len(), 1);
         assert_eq!(m[0].champion_id, 2);
@@ -485,7 +475,7 @@ mod tests {
     #[test]
     fn compute_full_shape() {
         let map = sample_map();
-        // Ich = Zed, Ally = [Zed, Leona, Jinx], Enemy = [Jinx, unknown].
+        // Me: Zed. Allies: [Zed, Leona, Jinx]. Enemies: [Jinx, unknown].
         let intel = compute(3, &[3, 1, 2], &[2, 999], &map);
         assert!(intel.heuristic);
         assert_eq!(intel.ally.known, 3);
@@ -495,9 +485,9 @@ mod tests {
         assert_eq!(intel.enemy.known, 1);
         assert_eq!(intel.enemy.unknown, 1);
         assert_eq!(intel.matchups.len(), 1);
-        assert_eq!(intel.ally.physical, 2); // Jinx + Zed
-        assert_eq!(intel.ally.hybrid, 1); // Leona (Support, info-Graubereich)
-        assert!(intel.warnings.is_empty()); // Hybrid zählt als Magic-Zugang
+        assert_eq!(intel.ally.physical, 2); // Jinx and Zed
+        assert_eq!(intel.ally.hybrid, 1); // Leona (Support, in the info grey zone)
+        assert!(intel.warnings.is_empty()); // Hybrid counts as having magic access
     }
 
     #[test]
@@ -532,7 +522,7 @@ mod tests {
     #[test]
     fn warnings_skip_early_draft() {
         let map = sample_map();
-        // Nur 2 bekannte Allies → keine Comp-Warnung.
+        // Only 2 known allies, so no comp warning.
         let intel = compute(2, &[2, 3], &[], &map);
         assert!(intel.warnings.is_empty());
     }

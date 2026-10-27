@@ -1,35 +1,35 @@
-//! Reine Bildanalyse der sichtbaren Minimap für den Jungle-Tracker. Kein Spiel-,
-//! Prozess- oder Netzwerkzugriff: bekommt fertige BGRA-Pixel des kalibrierten
-//! Minimap-Ausschnitts und öffentliche Icon-PNGs und liefert Sichtungen.
+//! Pure image analysis of the visible minimap for the Jungle Tracker. No game,
+//! process, or network access: it receives ready BGRA pixels of the calibrated
+//! minimap crop and public icon PNGs, and returns sightings.
 //!
-//! Portierung der Standardpipeline des Vorbilds (`cv_tracker/{detector,extractor,
-//! scorer,utils}`, statisch aus CPython-3.11-Bytecode gelesen, nichts ausgeführt):
+//! Port of the reference pipeline (`cv_tracker/{detector,extractor,scorer,utils}`,
+//! read statically from CPython 3.11 bytecode, nothing executed):
 //!
-//! 1. 8-Bit-HSV-Rotmaske (H 0..12 und 165..179, S/V >= 150), 3x3 Dilatation und
-//!    Closing.
-//! 2. Ringsuche (`ring_filter = "annulus"`): Korrelation einer dünnen Kreisringmaske
-//!    bei den Skalen 0.9/1.0/1.1, 5x5-Maximumsuche, Plateau-Mittelpunkte, höchstens
-//!    64 Kandidaten, Prüfung von Sektorabdeckung (16 Sektoren) und freiem Außenring.
-//! 3. Innengesicht (25 % Rand) jedes Kandidaten gegen alle Gegner-Vorlagen:
-//!    `TM_CCOEFF_NORMED` auf BGR und HSV-Histogramm (`HISTCMP_CORREL`), kombiniert
-//!    0.7 / 0.3, je Champion die beste Variante.
-//! 4. Globale gierige Zuordnung (größter Wert zuerst, einmal je Kandidat und
-//!    Champion), Schwelle 0.35.
+//! 1. 8-bit HSV red mask (H 0..12 and 165..179, S/V >= 150), 3x3 dilation and
+//!    closing.
+//! 2. Ring search (`ring_filter = "annulus"`): correlation of a thin circular ring
+//!    mask at scales 0.9/1.0/1.1, 5x5 maximum search, plateau centers, at most
+//!    64 candidates, sector coverage (16 sectors) and a free outer ring.
+//! 3. Inner face (25% margin) of each candidate against every enemy template:
+//!    `TM_CCOEFF_NORMED` on BGR and HSV histogram (`HISTCMP_CORREL`), combined
+//!    0.7 / 0.3, best variant per champion.
+//! 4. Global greedy assignment (largest value first, once per candidate and
+//!    champion), threshold 0.35.
 //!
-//! Die OpenCV-Funktionen sind nachgebaut (HSV-Tabellen, 8U-Festkomma-`resize`,
-//! Histogramm, Korrelation). Resize und Graustufen wurden gegen OpenCV 4.13
-//! bytegenau geprüft; Gleitkomma-Korrelation ist durch numerische Orakel gepinnt,
-//! nicht als bitgleiche Implementierung jedes OpenCV-Ausführungspfads zugesichert.
+//! The OpenCV functions are reimplemented (HSV tables, 8U fixed-point `resize`,
+//! histogram, correlation). Resize and grayscale were checked byte for byte
+//! against OpenCV 4.13. Floating-point correlation is pinned by numeric oracles,
+//! not claimed to be bit-identical to every OpenCV execution path.
 //!
-//! Die 2-Sekunden-Haltezeit des Vorbilds (`state_decay_timeout`) liegt beim Aufrufer:
-//! [`Detector::detect`] meldet nur, was im übergebenen Bild gesehen wurde.
+//! The reference's 2-second hold (`state_decay_timeout`) belongs to the caller:
+//! [`Detector::detect`] reports only what is seen in the given image.
 use std::io::Cursor;
 use std::sync::LazyLock;
 
-/// Zulässige Kantenlänge der Referenzicons (Pixel).
+/// Allowed edge length of reference icons (pixels).
 pub const MIN_ICON_SIZE: usize = 8;
 pub const MAX_ICON_SIZE: usize = 128;
-/// Obergrenze je Seite des Minimap-Ausschnitts.
+/// Upper bound per side of the minimap crop.
 pub const MAX_FRAME_DIM: usize = 2048;
 const MAX_PNG_DIM: u32 = 4096;
 
@@ -47,25 +47,25 @@ const RING_MAX_CANDIDATES: usize = 64;
 const RING_SCALES: [f64; 3] = [0.9, 1.0, 1.1];
 const SECTOR_IN_FRAME_FRAC: f64 = 0.5;
 const PLATEAU_TOL: f32 = 0.001;
-/// Breite einer Kachel Antwortspalten, für die die Rotpixelzahl einmal über die
-/// Summed-Area-Table bestimmt wird (`Detector::fill_responses`).
+/// Width of a tile of response columns whose red-pixel count is computed once
+/// via the summed-area table (`Detector::fill_responses`).
 const RESPONSE_TILE: usize = 32;
-/// Antwortzellen, deren Rotpixel-Obergrenze darunter liegt, werden auf `0.0` gesetzt.
+/// Response cells whose red-pixel upper bound falls below this are set to `0.0`.
 ///
-/// Gleichwertigkeit zur vollen Faltung: Die Antwort einer Zelle ist
-/// `Ringrotpixel * kernel_value` und damit höchstens `Rechteckrotpixel *
-/// kernel_value` (f32-Umwandlung und -Multiplikation sind monoton). Liegt das
-/// unter `SKIP_BOUND` (~0,448), liegt die echte Antwort ebenfalls darunter, und
-/// keine Entscheidung liest sie: Kandidaten brauchen `best >= 0,45`
-/// (`RING_MIN_COVERAGE`), `max_filter5` verändert den Vergleich
-/// `best >= dilated` nur durch Zellen oberhalb eines gültigen Kandidaten (>= 0,45),
-/// das Plateau zählt nur Zellen `>= peak - PLATEAU_TOL` (>= 0,449) und `order`
-/// nur Skalen mit Antwort `>= 0,45`. Eine gekappte Zelle ändert daher weder
-/// Kandidaten, Plateau-Mittelpunkte noch Skalenreihenfolge.
+/// Equivalence to the full convolution: a cell's response is
+/// `ring_red_pixels * kernel_value`, so at most `rect_red_pixels *
+/// kernel_value` (the f32 conversion and multiplication are monotonic). If that
+/// is below `SKIP_BOUND` (~0.448), the true response is below it too, and no
+/// decision reads it. Candidates need `best >= 0.45` (`RING_MIN_COVERAGE`).
+/// `max_filter5` changes the `best >= dilated` comparison only through cells
+/// above a valid candidate (>= 0.45). The plateau counts only cells
+/// `>= peak - PLATEAU_TOL` (>= 0.449), and `order` only scales with a response
+/// `>= 0.45`. A capped cell therefore changes neither candidates, plateau
+/// centers, nor scale order.
 const SKIP_BOUND: f32 = (RING_MIN_COVERAGE - 0.002) as f32;
-// Die Schranke gilt in derselben f32-Arithmetik wie `floor = peak - PLATEAU_TOL`
-// (`peak >= RING_MIN_COVERAGE as f32`); spätere Schwellenänderungen dürfen den
-// Beweis oben nicht still brechen.
+// The bound holds in the same f32 arithmetic as `floor = peak - PLATEAU_TOL`
+// (`peak >= RING_MIN_COVERAGE as f32`). Later threshold changes must not
+// silently break the proof above.
 const _: () = assert!(SKIP_BOUND < RING_MIN_COVERAGE as f32 - PLATEAU_TOL);
 const MIN_CLASSIFICATION_CONFIDENCE: f64 = 0.35;
 const HIST_WEIGHT: f64 = 0.3;
@@ -73,20 +73,16 @@ const FACE_CROP_PADDING: usize = 4; // int(N * 0.25) == N / 4
 const HIST_H_BINS: usize = 30;
 const HIST_S_BINS: usize = 32;
 
-/// Treffer einer Detektion: Position als Bruchteil des analysierten Ausschnitts.
+/// One detection. Position is a fraction of the analyzed crop.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sighting {
     pub champion: String,
     pub x: f64,
     pub y: f64,
-    /// Kombinierte Bildähnlichkeit (0.7 TM + 0.3 Histogramm), keine Wahrscheinlichkeit.
+    /// Combined image similarity (0.7 TM + 0.3 histogram). Not a probability.
     pub confidence: f64,
     pub timestamp: f64,
 }
-
-// ---------------------------------------------------------------------------
-// Farbraum, Skalierung, Histogramm, Korrelation
-// ---------------------------------------------------------------------------
 
 struct HsvTables {
     s: [i32; 256],
@@ -105,7 +101,7 @@ static HSV_TABLES: LazyLock<HsvTables> = LazyLock::new(|| {
     t
 });
 
-/// OpenCV `COLOR_BGR2HSV` für 8-Bit-Bilder (H 0..179, S/V 0..255), Festkomma wie dort.
+/// OpenCV `COLOR_BGR2HSV` for 8-bit images (H 0..179, S/V 0..255), same fixed-point arithmetic.
 fn bgr_to_hsv(b: u8, g: u8, r: u8) -> (i32, i32, i32) {
     let t = &*HSV_TABLES;
     let (b, g, r) = (i32::from(b), i32::from(g), i32::from(r));
@@ -127,24 +123,24 @@ fn is_red(b: u8, g: u8, r: u8) -> bool {
     s >= 150 && v >= 150 && ((0..=12).contains(&h) || (165..=179).contains(&h))
 }
 
-/// [`is_red`] mit exaktem Vorfilter vor der HSV-Umrechnung: `V >= 150` und
-/// H in 0..=12 oder 165..=179 setzen `V == R` voraus (Grün als Maximum ergibt
-/// H >= 30, Blau als Maximum H >= 90), also `r >= 150 && r >= g && r >= b`.
-/// Ergebnis identisch zu [`is_red`] für alle 2^24 BGR-Werte (Test
+/// [`is_red`] with an exact pre-filter before the HSV conversion. `V >= 150`
+/// and H in 0..=12 or 165..=179 require `V == R` (green as maximum gives
+/// H >= 30, blue as maximum gives H >= 90), so `r >= 150 && r >= g && r >= b`.
+/// The result equals [`is_red`] for all 2^24 BGR values (test
 /// `red_prefilter_equals_is_red_for_all_bgr_values`).
 #[inline]
 fn is_red_prefiltered(b: u8, g: u8, r: u8) -> bool {
     r >= 150 && r >= g && r >= b && is_red(b, g, r)
 }
 
-/// OpenCV `INTER_LINEAR` für 8-Bit-BGR. Die vertikalen Teilprodukte werden
-/// getrennt abgeschnitten; eine gemeinsame 22-Bit-Rundung verändert HSV-Bins.
+/// OpenCV `INTER_LINEAR` for 8-bit BGR. The vertical partial products are
+/// truncated separately. A shared 22-bit rounding would change the HSV bins.
 fn resize_linear(src: &[u8], sw: usize, sh: usize, n: usize) -> Vec<u8> {
     if sw == n && sh == n {
         return src.to_vec();
     }
     let mut out = vec![0u8; n * n * 3];
-    // OpenCV schaltet bei exakt zweifacher Verkleinerung auf INTER_AREA um.
+    // OpenCV switches to INTER_AREA at exactly a 2x downscale.
     if sw == 2 * n && sh == 2 * n {
         for y in 0..n {
             for x in 0..n {
@@ -182,7 +178,7 @@ fn resize_linear(src: &[u8], sw: usize, sh: usize, n: usize) -> Vec<u8> {
     }
     let xw = weights(n, sw, true);
     let yw = weights(n, sh, false);
-    // Horizontal: Zeilen x n x 3 als i32
+    // Horizontal pass: rows x n x 3 as i32
     let mut hbuf = vec![0i32; sh * n * 3];
     for y in 0..sh {
         let row = &src[y * sw * 3..(y + 1) * sw * 3];
@@ -205,7 +201,7 @@ fn resize_linear(src: &[u8], sw: usize, sh: usize, n: usize) -> Vec<u8> {
 
 type FaceHist = [f32; HIST_H_BINS * HIST_S_BINS];
 
-/// 30x32-H/S-Histogramm des Gesichts, L2-normiert (`compute_face_hist`).
+/// 30x32 H/S histogram of the face, L2-normalized (`compute_face_hist`).
 fn fill_face_hist(face_bgr: &[u8], hist: &mut FaceHist) {
     hist.fill(0.0);
     for px in face_bgr.as_chunks::<3>().0 {
@@ -229,7 +225,7 @@ fn fill_face_hist(face_bgr: &[u8], hist: &mut FaceHist) {
     }
 }
 
-/// `cv2.compareHist(a, b, HISTCMP_CORREL)`.
+/// Equivalent of `cv2.compareHist(a, b, HISTCMP_CORREL)`.
 fn hist_correl(a: &[f32], b: &[f32]) -> f64 {
     let n = a.len() as f64;
     let (mut s1, mut s2, mut s11, mut s22, mut s12) = (0f64, 0f64, 0f64, 0f64, 0f64);
@@ -251,8 +247,8 @@ fn hist_correl(a: &[f32], b: &[f32]) -> f64 {
     }
 }
 
-/// `cv2.matchTemplate(live, tpl, TM_CCOEFF_NORMED)` für gleich große BGR-Bilder
-/// (ein einziger Treffer). Kanäle werden gemeinsam normiert, nicht einzeln.
+/// Equivalent of `cv2.matchTemplate(live, tpl, TM_CCOEFF_NORMED)` for equal-size
+/// BGR images (one match only). Channels are normalized together, not separately.
 fn tm_ccoeff_normed(live: &[u8], tpl: &[u8]) -> f32 {
     let area = live.len() / 3;
     let (mut sa, mut sb) = ([0i64; 3], [0i64; 3]);
@@ -275,7 +271,7 @@ fn tm_ccoeff_normed(live: &[u8], tpl: &[u8]) -> f32 {
         vb += n * sbb[c] - sb[c] * sb[c];
     }
     let nf = n as f64;
-    // Vorlage ohne Streuung: OpenCV setzt das Ergebnis auf 1.
+    // Template without variance: OpenCV sets the result to 1.
     if (vb as f64) / (nf * nf) < f64::EPSILON {
         return 1.0;
     }
@@ -295,10 +291,6 @@ fn tm_ccoeff_normed(live: &[u8], tpl: &[u8]) -> f32 {
     r as f32
 }
 
-// ---------------------------------------------------------------------------
-// Vorlagen
-// ---------------------------------------------------------------------------
-
 struct Decoded {
     w: usize,
     h: usize,
@@ -306,13 +298,13 @@ struct Decoded {
     alpha: Option<Vec<f32>>,
 }
 
-/// Ob `bytes` ein für Templates verwendbares PNG ist (gleicher Decoder).
+/// Whether `bytes` is a PNG usable as a template (same decoder).
 pub fn png_is_valid(bytes: &[u8]) -> bool {
     decode_png(bytes).is_ok()
 }
 
-/// PNG nach 8-Bit-BGR (wie `IMREAD_COLOR`; 16 Bit: oberes Byte) und bei RGBA/GA
-/// Alpha 0..1 (`IMREAD_UNCHANGED` expandiert Graustufen mit Alpha nach BGRA).
+/// PNG to 8-bit BGR (as `IMREAD_COLOR`; 16-bit uses the high byte). RGBA/GA gives
+/// alpha 0..1 (as `IMREAD_UNCHANGED`, which expands grayscale with alpha to BGRA).
 fn decode_png(bytes: &[u8]) -> Result<Decoded, String> {
     let mut decoder = png::Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND);
@@ -386,7 +378,7 @@ fn decode_png(bytes: &[u8]) -> Result<Decoded, String> {
 
 #[derive(Clone, Debug)]
 struct Variant {
-    /// Innengesicht, BGR, `(n - 2p)^2 * 3` Bytes.
+    /// Inner face, BGR, `(n - 2p)^2 * 3` bytes.
     face: Vec<u8>,
     hist: FaceHist,
 }
@@ -394,7 +386,7 @@ struct Variant {
 fn build_variant(bytes: &[u8], n: usize) -> Result<Variant, String> {
     let mut d = decode_png(bytes)?;
     if let Some(alpha) = &d.alpha {
-        // Auf Schwarz mischen, vor dem Skalieren: uint8(float32(c) * a + 0.5).
+        // Blend onto black before scaling: uint8(float32(c) * a + 0.5).
         for (px, &a) in d.bgr.as_chunks_mut::<3>().0.iter_mut().zip(alpha) {
             for c in px {
                 *c = (f32::from(*c) * a + 0.5) as u8;
@@ -412,8 +404,8 @@ fn build_variant(bytes: &[u8], n: usize) -> Result<Variant, String> {
     Ok(Variant { face, hist })
 }
 
-/// Referenzbild(er) eines Champions. Alle Varianten (Quadrat, HUD-Kreis,
-/// Transformationen) gehören zu **einer** Zeile der Zuordnung.
+/// Reference image(s) of one champion. All variants (square, HUD circle,
+/// transforms) belong to **one** assignment row.
 #[derive(Clone, Debug)]
 pub struct Template {
     name: String,
@@ -422,8 +414,8 @@ pub struct Template {
 }
 
 impl Template {
-    /// Hauptbild (z. B. Data-Dragon-Quadrat) auf `icon_size` skalieren und das
-    /// Innengesicht samt Histogramm vorbereiten.
+    /// Scales the main image (for example the Data Dragon square) to `icon_size`
+    /// and prepares the inner face with its histogram.
     pub fn from_png(name: String, bytes: &[u8], icon_size: usize) -> Result<Template, String> {
         if name.trim().is_empty() {
             return Err("Champion-Name fehlt".into());
@@ -441,8 +433,8 @@ impl Template {
         })
     }
 
-    /// Weitere Erscheinung desselben Champions (HUD-Kreis, Kayn-Form). Die beste
-    /// Variante gewinnt je Kandidat; eine eigene Zeile entsteht nicht.
+    /// Another appearance of the same champion (HUD circle, Kayn form). The best
+    /// variant wins per candidate. It does not create a separate row.
     pub fn add_variant_png(&mut self, bytes: &[u8]) -> Result<(), String> {
         let variant =
             build_variant(bytes, self.icon_size).map_err(|e| format!("{}: {e}", self.name))?;
@@ -463,12 +455,8 @@ impl Template {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Ringgeometrie
-// ---------------------------------------------------------------------------
-
-/// Python `round(x, 2)` für die endlichen, kleinen Ringgeometrie-Werte: die
-/// exakte binäre Mantisse skalieren, statt vorher `x * 100.0` zu runden.
+/// Python `round(x, 2)` for the finite, small ring-geometry values. It scales
+/// the exact binary mantissa instead of rounding `x * 100.0` first.
 fn round2(x: f64) -> f64 {
     let bits = x.abs().to_bits();
     let exponent = ((bits >> 52) & 0x7ff) as i32;
@@ -488,14 +476,14 @@ fn round2(x: f64) -> f64 {
     ((whole + u128::from(round_up)) as f64 / 100.0).copysign(x)
 }
 
-/// Kerne und Zählungen für einen Ringradius (`_annulus_geometry`).
+/// Kernels and counts for one ring radius (`_annulus_geometry`).
 struct ScaleGeom {
-    /// Zusammenhängende Ringabschnitte je Kernzeile: (Zeile, x_start, x_ende).
+    /// Contiguous ring runs per kernel row: (row, x_start, x_end).
     runs: Vec<(u16, u16, u16)>,
     kernel_value: f32,
-    /// Umschließendes Rechteck aller `runs` im Kernraster
-    /// (`[y_min, y_max, x_min, x_max]`, inklusive): jedes Ringfenster einer
-    /// Antwortzelle liegt darin.
+    /// Bounding box of all `runs` on the kernel grid
+    /// (`[y_min, y_max, x_min, x_max]`, inclusive). Every ring window of a
+    /// response cell lies inside it.
     bounds: [usize; 4],
     ring_px: Vec<(i16, i16, u8)>,
     halo_px: Vec<(i16, i16, u8)>,
@@ -526,7 +514,7 @@ fn build_scale_geom(radius: f64, half_width: f64, reach: i64, conv_reach: i64) -
             if halo {
                 halo_px.push((x as i16, y as i16, sector));
             }
-            // Kern ist auf +-conv_reach zugeschnitten
+            // Kernel is clipped to ±conv_reach
             let in_kernel = x.abs() <= conv_reach && y.abs() <= conv_reach;
             match (ring && in_kernel, run_start) {
                 (true, None) => run_start = Some(x),
@@ -569,7 +557,7 @@ fn build_scale_geom(radius: f64, half_width: f64, reach: i64, conv_reach: i64) -
     }
 }
 
-/// Rotpixelzählung per Summed-Area-Table über die Maske (Bildkoordinaten).
+/// Red-pixel count via a summed-area table over the mask (image coordinates).
 struct MaskSat<'a> {
     table: &'a [u32],
     w: usize,
@@ -578,9 +566,9 @@ struct MaskSat<'a> {
 }
 
 impl MaskSat<'_> {
-    /// Rotpixel im Rechteck `rows` x `cols` (Start inklusive, Ende exklusive) des um
-    /// `pad` aufgefüllten Rasters. Aufgefüllte Pixel sind nie rot, das Rechteck wird
-    /// daher auf das Bild geklemmt.
+    /// Red pixels in the rectangle `rows` x `cols` (start inclusive, end exclusive)
+    /// of the grid padded by `pad`. Padded pixels are never red, so the rectangle
+    /// is clamped to the image.
     fn count(&self, rows: (usize, usize), cols: (usize, usize)) -> u32 {
         let clip = |(lo, hi): (usize, usize), len: usize| {
             (
@@ -599,12 +587,8 @@ impl MaskSat<'_> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Detektor
-// ---------------------------------------------------------------------------
-
-/// Erkennt gegnerische Champion-Ringe im Minimap-Ausschnitt fester Größe und ordnet
-/// sie den übergebenen Vorlagen zu. Puffer werden über Aufrufe wiederverwendet.
+/// Detects enemy champion rings in a fixed-size minimap crop and matches them to
+/// the given templates. Buffers are reused across calls.
 pub struct Detector {
     width: usize,
     height: usize,
@@ -617,13 +601,12 @@ pub struct Detector {
     half_window: usize,
     resp_w: usize,
     resp_h: usize,
-    // Arbeitsspeicher
     mask: Vec<u8>,
     mask_tmp: Vec<u8>,
     prefix: Vec<u32>,
-    /// Summed-Area-Table der Maske nach der Morphologie, `(height + 1) x (width + 1)`
-    /// in Bildkoordinaten. Zeile 0 und Spalte 0 bleiben 0 (nie beschrieben), alles
-    /// übrige wird je Frame vollständig neu gesetzt.
+    /// Summed-area table of the mask after morphology, `(height + 1) x (width + 1)`
+    /// in image coordinates. Row 0 and column 0 stay 0 (never written). Everything
+    /// else is fully rewritten each frame.
     sat: Vec<u32>,
     row_sum: Vec<u32>,
     responses: Vec<Vec<f32>>,
@@ -635,14 +618,14 @@ pub struct Detector {
     face_hists: Vec<FaceHist>,
     boxes: Vec<(usize, usize)>,
     matrix: Vec<f32>,
-    /// Nur Tests: BOUND-SKIP abschaltbar, um TILE-SKIP allein bitgenau zu prüfen.
+    /// Tests only: BOUND-SKIP can be disabled to check TILE-SKIP alone bit for bit.
     #[cfg(test)]
     bound_skip: bool,
 }
 
 impl Detector {
-    /// `width`/`height`: Größe des Ausschnitts, den [`Detector::detect`] erhält.
-    /// Alle Vorlagen müssen dieselbe Icon-Größe und eindeutige Namen haben.
+    /// `width`/`height`: size of the crop that [`Detector::detect`] receives.
+    /// All templates must share one icon size and have unique names.
     pub fn new(width: usize, height: usize, templates: Vec<Template>) -> Result<Detector, String> {
         if width == 0 || height == 0 || width > MAX_FRAME_DIM || height > MAX_FRAME_DIM {
             return Err(format!("Ausschnitt {width}x{height} nicht zulässig"));
@@ -712,8 +695,8 @@ impl Detector {
         self.n
     }
 
-    /// Analysiert ein BGRA-Bild (`width * height * 4` Bytes, lückenlos). Bei falscher
-    /// Länge oder ohne Treffer kommt eine leere Liste.
+    /// Analyzes a BGRA image (`width * height * 4` bytes, no gaps). A wrong length
+    /// or no match returns an empty list.
     pub fn detect(&mut self, bgra: &[u8], timestamp: f64) -> Vec<Sighting> {
         let (w, h) = (self.width, self.height);
         if bgra.len() != w * h * 4 {
@@ -729,11 +712,9 @@ impl Detector {
         self.score_and_assign(bgra, &centers, timestamp)
     }
 
-    // -- Stufe 1: Maske ----------------------------------------------------
-
-    /// Baut die Rotmaske samt Closing auf. Liefert `false`, wenn die Rohmaske
-    /// vollständig leer ist: dann bleibt `mask` durchgehend 0 (die Morphologie einer
-    /// leeren Maske ist leer), und Ringsuche sowie Identifikation entfallen.
+    /// Builds the red mask with closing. Returns `false` when the raw mask is
+    /// completely empty. Then `mask` stays 0 throughout (morphology of an empty
+    /// mask is empty), and the ring search and identification are skipped.
     fn build_mask(&mut self, bgra: &[u8]) -> bool {
         let mut any_red = false;
         for (m, px) in self.mask.iter_mut().zip(bgra.as_chunks::<4>().0) {
@@ -744,7 +725,7 @@ impl Detector {
         if !any_red {
             return false;
         }
-        // dilate; dilate; erode (Closing) mit 3x3, Rand ignoriert wie OpenCV
+        // dilate; dilate; erode (closing) with 3x3, border ignored as in OpenCV
         morph3(
             &mut self.mask,
             &mut self.mask_tmp,
@@ -769,13 +750,11 @@ impl Detector {
         true
     }
 
-    // -- Stufe 1: Ringsuche --------------------------------------------------
-
     fn annulus_centers(&mut self) -> Vec<(i32, i32)> {
         let (w, h, pad) = (self.width, self.height, self.pad);
         let (rw, rh) = (self.resp_w, self.resp_h);
         let pw = w + 2 * pad;
-        // Zeilenpräfixsummen der Maske auf der aufgefüllten Breite
+        // Row prefix sums of the mask at the padded width
         for y in 0..h {
             let base = y * (pw + 1);
             self.prefix[base] = 0;
@@ -784,7 +763,7 @@ impl Detector {
                 self.prefix[base + xp + 1] = self.prefix[base + xp] + u32::from(red);
             }
         }
-        // Summed-Area-Table der fertigen Maske (Bildkoordinaten) für die Kachelprüfung
+        // Summed-area table of the finished mask (image coordinates) for the tile check
         let sw = w + 1;
         for y in 0..h {
             let mut run = 0u32;
@@ -810,13 +789,13 @@ impl Detector {
                 for j0 in (0..rw).step_by(RESPONSE_TILE) {
                     let j1 = (j0 + RESPONSE_TILE).min(rw);
                     let cells = &mut out[i * rw + j0..i * rw + j1];
-                    // Rechteck, das die Ringfenster aller Zellen der Kachel einschließt
-                    // (Zeilen i+ky_min ..= i+ky_max, Spalten j0+kx_min ..= j1-1+kx_max,
-                    // gepaddetes Raster; der Kern reicht nur bis 2*conv_reach, nicht pad).
+                    // Rectangle that contains the ring windows of all cells in the tile
+                    // (rows i+ky_min ..= i+ky_max, columns j0+kx_min ..= j1-1+kx_max,
+                    // padded grid; the kernel reaches only 2*conv_reach, not pad).
                     let count = sat.count((i + ky_min, i + ky_max + 1), (j0 + kx_min, j1 + kx_max));
-                    // Ohne Rotpixel ist die Faltung exakt 0 (TILE-SKIP); liegt auch die
-                    // Obergrenze unter SKIP_BOUND, entscheidet keine Stufe über die Zelle
-                    // (BOUND-SKIP, Beweis an `SKIP_BOUND`).
+                    // Without red pixels the convolution is exactly 0 (TILE-SKIP). If the
+                    // upper bound is also below SKIP_BOUND, no stage decides the cell
+                    // (BOUND-SKIP, proof at `SKIP_BOUND`).
                     if count == 0 || (bound_skip && count as f32 * geom.kernel_value < SKIP_BOUND) {
                         cells.fill(0.0);
                         continue;
@@ -931,7 +910,8 @@ impl Detector {
             .collect()
     }
 
-    /// Abdeckung und freier Außenring um (cx, cy), nur Pixel im Bild (`_validate_ring`).
+    /// Coverage and free outer ring around (cx, cy), using only pixels inside the
+    /// image (`_validate_ring`).
     fn validate_ring(&self, cx: i32, cy: i32, geom: &ScaleGeom) -> bool {
         let (w, h) = (self.width as i32, self.height as i32);
         let at = |dx: i16, dy: i16| -> Option<bool> {
@@ -979,8 +959,6 @@ impl Detector {
         }
         f64::from(edge) >= RING_MIN_CLOSURE * f64::from(usable)
     }
-
-    // -- Stufe 2: Identität --------------------------------------------------
 
     fn score_and_assign(
         &mut self,
@@ -1040,7 +1018,7 @@ impl Detector {
                 }
             }
         }
-        // Global gierig: größter Wert (erster in Zeilenordnung), Zeile und Spalte sperren.
+        // Global greedy: take the largest value (first in row order), then lock its row and column.
         let mut assigned: Vec<Option<(usize, f64)>> = vec![None; nd];
         loop {
             let mut at = 0usize;
@@ -1079,7 +1057,7 @@ impl Detector {
     }
 }
 
-/// Linke obere Ecke der n x n-Box um (cx, cy), nach innen verschoben (`clamp_box`).
+/// Top-left corner of the n x n box around (cx, cy), shifted inward (`clamp_box`).
 fn clamp_box(cx: i64, cy: i64, n: usize, w: usize, h: usize) -> (usize, usize) {
     let (half, n, w, h) = ((n / 2) as i64, n as i64, w as i64, h as i64);
     let mut x1 = (cx - half).max(0);
@@ -1093,7 +1071,7 @@ fn clamp_box(cx: i64, cy: i64, n: usize, w: usize, h: usize) -> (usize, usize) {
     (x1 as usize, y1 as usize)
 }
 
-/// 3x3-Dilatation (`grow`) oder -Erosion der 0/255-Maske; Pixel außerhalb zählen nicht.
+/// 3x3 dilation (`grow`) or erosion of the 0/255 mask. Pixels outside do not count.
 fn morph3(mask: &mut [u8], tmp: &mut [u8], w: usize, h: usize, grow: bool) {
     let pick = |a: u8, b: u8| if grow { a.max(b) } else { a.min(b) };
     for y in 0..h {
@@ -1123,7 +1101,7 @@ fn morph3(mask: &mut [u8], tmp: &mut [u8], w: usize, h: usize, grow: bool) {
     }
 }
 
-/// 5x5-Maximumfilter (`cv2.dilate` mit 5x5-Einsen), Rand ignoriert.
+/// 5x5 maximum filter (`cv2.dilate` with a 5x5 ones kernel). Border ignored.
 fn max_filter5(src: &[f32], dst: &mut [f32], tmp: &mut [f32], w: usize, h: usize) {
     for y in 0..h {
         for x in 0..w {
@@ -1409,8 +1387,6 @@ mod tests {
         assert_eq!(combined, 0.06620723337127071);
     }
 
-    // -- M0/M2: Differential-Orakel für Maske und Ringsuche -----------------------
-
     #[test]
     fn red_prefilter_equals_is_red_for_all_bgr_values() {
         for v in 0u32..(1 << 24) {
@@ -1423,8 +1399,8 @@ mod tests {
         }
     }
 
-    /// Eingefrorener Vorher-Algorithmus von `Detector::build_mask` (ohne Vorfilter
-    /// und ohne Leerexit); schreibt in `det.mask`.
+    /// Frozen pre-change algorithm of `Detector::build_mask` (no pre-filter and no
+    /// early exit). Writes into `det.mask`.
     fn reference_build_mask(det: &mut Detector, bgra: &[u8]) {
         for (m, px) in det.mask.iter_mut().zip(bgra.as_chunks::<4>().0) {
             *m = if is_red(px[0], px[1], px[2]) { 255 } else { 0 };
@@ -1435,9 +1411,9 @@ mod tests {
         morph3(&mut det.mask, &mut det.mask_tmp, w, h, false);
     }
 
-    /// Eingefrorener Vorher-Algorithmus von `Detector::annulus_centers` (volle
-    /// Faltung je Antwortzelle). Arbeitet auf eigenen Puffern und liefert neben den
-    /// Zentren die Antwortraster aller Skalen.
+    /// Frozen pre-change algorithm of `Detector::annulus_centers` (full convolution
+    /// per response cell). Works on its own buffers and returns the centers along
+    /// with the response grids of all scales.
     fn reference_annulus_centers(det: &Detector) -> (Vec<(i32, i32)>, Vec<Vec<f32>>) {
         let (w, h, pad) = (det.width, det.height, det.pad);
         let (rw, rh) = (det.resp_w, det.resp_h);
@@ -1561,7 +1537,7 @@ mod tests {
 
     type ReferenceRun = (Vec<Sighting>, Vec<(i32, i32)>, Vec<Vec<f32>>);
 
-    /// Vorher-`detect` mit dem eingefrorenen Maskenaufbau und der eingefrorenen Ringsuche.
+    /// Pre-change `detect` with the frozen mask build and the frozen ring search.
     fn reference_detect(det: &mut Detector, bgra: &[u8], timestamp: f64) -> ReferenceRun {
         reference_build_mask(det, bgra);
         let (centers, responses) = reference_annulus_centers(det);
@@ -1582,7 +1558,7 @@ mod tests {
         }
     }
 
-    /// Terrainrauschen ohne Rot (R < 150).
+    /// Terrain noise without red (R < 150).
     fn noise_frame(w: usize, h: usize, rng: &mut Lcg) -> Vec<u8> {
         let mut out = vec![0u8; w * h * 4];
         for px in out.as_chunks_mut::<4>().0 {
@@ -1592,10 +1568,10 @@ mod tests {
         out
     }
 
-    /// Roter Ring (BGR 20/20/230, Breite ~1,6 px) mit Portrait als Innenfläche.
+    /// Red ring (BGR 20/20/230, width about 1.6 px) with a portrait as the inner area.
     fn paste_ring(out: &mut [u8], w: usize, h: usize, (cx, cy): (i64, i64), r: f64, face: &[u8]) {
-        // Innenfläche = das auf Icongröße skalierte Portrait, so wie es die Vorlage
-        // einmal skaliert; die Icongröße folgt aus dem Ringradius (r = n / 2 - 1).
+        // Inner area = the portrait scaled to icon size, once, as the template is.
+        // The icon size follows from the ring radius (r = n / 2 - 1).
         let n = ((r + 1.0) * 2.0).round() as usize;
         let icon = resize_linear(face, 14, 14, n);
         let ri = (r - 1.6).max(1.0);
@@ -1632,7 +1608,7 @@ mod tests {
         }
     }
 
-    /// Zufällige BGR-Pixel; `red_one_in` Pixel davon werden rot.
+    /// Random BGR pixels. Every `red_one_in`-th pixel is made red.
     fn random_mask_frame(w: usize, h: usize, rng: &mut Lcg, red_one_in: u32) -> Vec<u8> {
         let mut out = vec![0u8; w * h * 4];
         for px in out.as_chunks_mut::<4>().0 {
@@ -1654,7 +1630,7 @@ mod tests {
         png_bytes(14, 14, png::ColorType::Rgb, png::BitDepth::Eight, &rgb)
     }
 
-    /// Fünf Vorlagen aus den eingebetteten Test-Portraits (A, B und Ableitungen).
+    /// Five templates from the embedded test portraits (A, B, and derived variants).
     fn portrait_faces() -> Vec<Vec<u8>> {
         let a = PORTRAIT_A_FACE.to_vec();
         let b = PORTRAIT_B_FACE.to_vec();
@@ -1678,9 +1654,9 @@ mod tests {
             .collect()
     }
 
-    /// Vergleicht Vorher- und Nachher-Pipeline auf einem Frame: Maske, Zentren,
-    /// `detect()`-Ergebnis (inkl. Confidence-Bits) und Antwortraster; liefert die Zahl der
-    /// gefundenen Ringzentren.
+    /// Compares the pre-change and post-change pipelines on one frame: mask,
+    /// centers, `detect()` result (including confidence bits), and response grids.
+    /// Returns the number of ring centers found.
     fn assert_equivalent(
         label: &str,
         old: &mut Detector,
@@ -1697,21 +1673,22 @@ mod tests {
             assert_eq!(n.y.to_bits(), o.y.to_bits(), "{label}");
         }
         if old.mask.iter().all(|&m| m == 0) {
-            // Leerexit: keine Zentren, alte Maske leer, neue Maske ebenfalls leer.
+            // Empty exit: no centers, old mask empty, new mask also empty.
             assert!(old_centers.is_empty(), "{label}");
             assert!(new.mask.iter().all(|&m| m == 0), "{label}");
             assert!(new_sightings.is_empty(), "{label}");
-            // Der produktive Leerexit bleibt; die Ringsuche selbst läuft hier nur im Test und
-            // muss auch nach einem belegten Frame die Antwortraster vollständig überschreiben.
+            // The production early exit stays. The ring search runs here only in the test,
+            // and it must fully overwrite the response grids even after an occupied frame.
             assert_tile_only_raster(label, new, &old_centers, &old_responses);
             return 0;
         }
         assert_eq!(new.mask, old.mask, "{label}: mask");
-        // `detect()` liefert nur Treffer; die Zentren selbst über die Ringsuche prüfen.
+        // `detect()` returns only matches. Check the centers themselves via the ring search.
         let new_centers = new.annulus_centers();
         assert_eq!(new_centers, old_centers, "{label}: centers");
-        // Antwortzellen: bitgleich, außer wo die alte Antwort unter SKIP_BOUND lag und
-        // auf 0.0 gekappt wurde (TILE-SKIP ist immer bitgleich, da die Faltung dort 0 ist).
+        // Response cells are bit-identical, except where the old response was below
+        // SKIP_BOUND and was capped to 0.0. TILE-SKIP is always bit-identical,
+        // because the convolution is 0 there.
         for (s, (o, n)) in old_responses.iter().zip(&new.responses).enumerate() {
             assert_eq!(o.len(), n.len());
             for (k, (&ov, &nv)) in o.iter().zip(n).enumerate() {
@@ -1728,8 +1705,8 @@ mod tests {
         old_centers.len()
     }
 
-    /// TILE-SKIP allein (ohne BOUND-SKIP): Zentren und vollständige Antwortraster aller
-    /// Skalen bitgleich zur eingefrorenen Referenz.
+    /// TILE-SKIP alone (without BOUND-SKIP): centers and full response grids of all
+    /// scales are bit-identical to the frozen reference.
     fn assert_tile_only_raster(
         label: &str,
         new: &mut Detector,
@@ -1756,11 +1733,11 @@ mod tests {
             let mut old = Detector::new(w, h, portrait_templates(n, &faces)).unwrap();
             let mut new = Detector::new(w, h, portrait_templates(n, &faces)).unwrap();
 
-            // (a) Rauschen ohne Rot
+            // (a) noise without red
             let empty = noise_frame(w, h, &mut rng);
             assert_equivalent("noise", &mut old, &mut new, &empty);
 
-            // (b) zwei und acht Ringe mit Portraits
+            // (b) two and eight rings with portraits
             let mut two = noise_frame(w, h, &mut rng);
             let two_centers = [(w / 3, h / 3), (2 * w / 3, h / 2)];
             for (k, &(cx, cy)) in two_centers.iter().enumerate() {
@@ -1777,7 +1754,7 @@ mod tests {
             let found = assert_equivalent("eight rings", &mut old, &mut new, &eight);
             assert!(found >= 5, "eight rings: {found} ring centers");
 
-            // Ringe am Bildrand (teilweise außerhalb)
+            // Rings at the image edge (partly outside)
             let mut edge = noise_frame(w, h, &mut rng);
             for (k, &(cx, cy)) in [
                 (3i64, 3i64),
@@ -1792,7 +1769,7 @@ mod tests {
             let found = assert_equivalent("edge rings", &mut old, &mut new, &edge);
             assert!(found >= 1, "edge rings: {found} ring centers");
 
-            // (c) Ringe plus 25-31 rote Punkte/Blöcke
+            // (c) rings plus 25-31 red dots or blocks
             let mut busy = two.clone();
             paste_red_blocks(&mut busy, w, h, &mut rng);
             let found = assert_equivalent("rings + red blocks", &mut old, &mut new, &busy);
@@ -1801,7 +1778,7 @@ mod tests {
             paste_red_blocks(&mut busy8, w, h, &mut rng);
             assert_equivalent("eight rings + red blocks", &mut old, &mut new, &busy8);
 
-            // Wiederverwendete Puffer: nach einem Leerframe wieder ein belegter Frame
+            // Reused buffers: after an empty frame, an occupied frame again
             assert_equivalent("noise again", &mut old, &mut new, &empty);
             let found = assert_equivalent("rings again", &mut old, &mut new, &two);
             assert!(found >= 2, "rings again: {found} ring centers");

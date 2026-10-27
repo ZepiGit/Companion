@@ -5,7 +5,7 @@
 
 namespace companion::native_overlay {
 using Microsoft::WRL::ComPtr;
-// FL11_0: alle OM-Slots und Konflikte mit dem temporären Backbuffer prüfen.
+// FL11_0: check all OM slots and conflicts with the temporary backbuffer.
 class GraphicsState {
 public:
     GraphicsState(ID3D11DeviceContext* context, ID3D11Texture2D* backbuffer) : context_(context) {
@@ -36,8 +36,8 @@ public:
         context_->HSGetShader(&hull_,hc_,&hn_); context_->DSGetShader(&domain_,dc_,&dn_); context_->CSGetShader(&compute_,cc_,&cn_);
         active_ = true;
         context_->SetPredication(nullptr,FALSE);
-        // ImGui 1.91.9b released seine GS-Klasseninstanzen nicht. Eigenen
-        // Zustand vollständig halten und seinem Backup nur null überlassen.
+        // ImGui 1.91.9b does not release its GS class instances. Keep our own state
+        // complete and hand its backup only null.
         context_->GSSetShader(nullptr,nullptr,0);
         context_->OMSetRenderTargets(1,&view,nullptr);
     }

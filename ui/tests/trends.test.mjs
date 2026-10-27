@@ -121,7 +121,7 @@ function makeHarness({ hash = "", invokeImpl = null } = {}) {
   elements.get("champion-trends-panel").hidden = true;
   elements.get("champion-overview-panel").hidden = true;
 
-  // aria-controls wie im echten Markup: der Shortcut scrollt zu genau diesem Anker.
+  // aria-controls as in the real markup: the shortcut scrolls to exactly this anchor.
   const anchors = { runes: "sec-runes", build: "champion-build-panel", matchups: "sec-matchups", trends: "champion-trends-panel" };
   const tabs = ["overview", "runes", "build", "matchups", "trends"].map((view) => {
     const tab = new FakeElement("button", `champion-view-${view}`);
@@ -404,9 +404,8 @@ test("Build/Runes/Matchups sind Scroll-Shortcuts der durchgehenden Seite (kein V
   const clickView = (view) => harness.tabs.find((tab) => tab.dataset.championView === view).click();
   const scrolls = (id) => harness.elements.get(id).scrollIntoViewCalls || 0;
 
-  // Continuous Scroll (Build 201-Reparatur): jeder Klick scrollt NUR zum
-  // Anker; das Build-Panel bleibt sichtbar und rec-content wird nicht
-  // mehr über ein dataset-Attribut gefiltert.
+  // Continuous scroll: each click scrolls ONLY to its anchor. The build panel stays visible,
+  // and rec-content is no longer filtered through a dataset attribute.
   clickView("build");
   assert.equal(scrolls("champion-build-panel"), 1);
   clickView("runes");
@@ -418,15 +417,14 @@ test("Build/Runes/Matchups sind Scroll-Shortcuts der durchgehenden Seite (kein V
   assert.equal(harness.elements.get("champion-trends-panel").hidden, true);
   assert.equal("champView" in harness.elements.get("rec-content").dataset, false);
 
-  // Trends bleibt die einzige exklusive Ansicht: nur das Build-Panel wird
-  // getauscht, kein weiterer Scroll auf die Anker.
+  // Trends stays the only exclusive view: only the build panel is swapped, with no further scroll to anchors.
   clickView("trends");
   assert.equal(harness.elements.get("champion-build-panel").hidden, true);
   assert.equal(harness.elements.get("champion-trends-panel").hidden, false);
   assert.equal("champView" in harness.elements.get("rec-content").dataset, false);
   assert.equal(scrolls("champion-build-panel"), 1);
 
-  // Zurück zu Build stellt die Continuous-Seite wieder her.
+  // Going back to build restores the continuous page.
   clickView("build");
   assert.equal(harness.elements.get("champion-build-panel").hidden, false);
   assert.equal(harness.elements.get("champion-trends-panel").hidden, true);

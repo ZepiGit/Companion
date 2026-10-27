@@ -1,8 +1,8 @@
-// Unit-Tests für die reinen Funktionen aus ui/live-matchup.js (Live-Matchup).
-// live-matchup.js ist ein Browser-Global-Skript (kein Modul, siehe storage.js):
-// es deklariert `const LiveMatchup = (() => { … })()` auf Top-Level. Die hier
-// getesteten Funktionen (resolve, key) sind rein (kein DOM/LolData) und werden
-// über den globalen `LiveMatchup`-Bezeichner per vm geladen.
+// Unit tests for the pure functions in ui/live-matchup.js.
+// live-matchup.js is a browser global script (not a module, see storage.js). It declares
+// `const LiveMatchup = (() => { … })()` at top level. The functions under test (resolve, key)
+// are pure (no DOM, no LolData), and they are loaded through the global `LiveMatchup`
+// binding via vm.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,19 +16,16 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(join(__dirname, "..", "live-matchup.js"), "utf8");
 
 function loadMatchup() {
-  // LiveMatchup ist eine Top-Level-`const` → landet im lexikalischen
-  // Environment, nicht auf globalThis. Explizit exponieren, damit der Test
-  // Zugriff erhält (gleiches Muster wie compare.test.mjs zuvor).
+  // LiveMatchup is a top-level const, so it lands in the lexical environment, not on
+  // globalThis. Expose it explicitly so the test can reach it (same pattern as compare.test.mjs).
   const sandbox = { console };
   vm.createContext(sandbox);
   vm.runInContext(SRC + "\nglobalThis.__LiveMatchup = LiveMatchup;", sandbox);
   return sandbox.__LiveMatchup;
 }
 
-// name → id Auflöser aus einem Namen→Id-Map (simuliert LolData.champId).
+// Name-to-id resolver over a name→id map (stands in for LolData.champId).
 const resolveById = (map) => (name) => (Object.prototype.hasOwnProperty.call(map, name) ? map[name] : null);
-
-// ---- resolve --------------------------------------------------------------
 
 test("resolve: kein laufendes Spiel → null", () => {
   const { resolve } = loadMatchup();
@@ -141,8 +138,6 @@ test("resolve: unbekannte gegnerische Champions werden übersprungen", () => {
   const m = resolve(live, resolveById({ Jinx: 222, Ahri: 103 }));
   deepEqualStruct(m.opponents.map((o) => o.id), [103]);
 });
-
-// ---- key ------------------------------------------------------------------
 
 test("key: null → null", () => {
   const { key } = loadMatchup();

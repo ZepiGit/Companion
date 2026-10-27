@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../augment-selection.js', import.meta.url), 'utf8');
 const controlSource = readFileSync(new URL('../overlay-control.js', import.meta.url), 'utf8');
 const domSource = readFileSync(new URL('../dom.js', import.meta.url), 'utf8');
-// Echte Overlay-Abhängigkeiten in Bootreihenfolge (ui/storage.js ENTRYPOINTS.overlay).
+// Real overlay dependencies in boot order (ui/storage.js ENTRYPOINTS.overlay).
 const overlayDeps = ['minimap-geometry.js', 'minimap-timers.js', 'item-diff.js', 'ward-counter.js', 'inhibitor-timers.js', 'aram-heal-timers.js', 'jungle-route.js']
   .map(name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
 function loadOverlay(win, overlay) { win.eval(domSource); for (const dep of overlayDeps) win.eval(dep); win.eval(overlay); }
@@ -24,7 +24,7 @@ function snap(extra = {}) {
     ttlSeconds: 3600, dataVersion: 'fixture', modeVariant: null, sourceVariant: null, sourcePatch: '16.20',
     sourceUrl: 'https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84',
     applicability: 'base-only', status: 'available', label: 'S', provider: 'blitz.gg', scale: 'S/A/B/C/D', championId: 84, mode: 'mayhem', scope: 'champion',
-    // Testlokale Darstellungswerte (T2.7-Felder), keine behaupteten Anbieterantworten.
+    // Test-local display values, not claimed provider answers.
     tierId: 1, pickRate: null };
   return { schemaVersion: 1, generation: 1, revision: 1, matchSessionId: 'm', offerId: 'offer1', offerRevision: 1, ratingRevision: 0, championId: 84, mode: 'mayhem', modeVariant: 'standard', phase: 'pending_visible', dialogVisibility: 'visible', gameForeground: true, gameMinimized: false, evidenceTtlMs: 1200, freshnessAgeMs: 0, visibilityAgeMs: 0, identityAgeMs: 0, geometry: { coordinateSpace: 'capture_px', captureWidthPx: 1920, captureHeightPx: 1080, gameClientRectPx: { x: -1920, y: 0, width: 1920, height: 1080 } }, choices: [0, 1, 2].map(slot => ({ slot, key: `id${slot}`, localizedName: `Card ${slot}`, identityConfidence: 1, cardRectPx: { x: 200 + slot * 300, y: 100, width: 200, height: 400 }, rating: { ...rating } })), ...extra };
 }
@@ -155,8 +155,8 @@ test('capture coordinates convert to client then monitor CSS pixels independentl
   assert.equal(cardAnchor(s, s.choices[0], { x: 0, y: 0, scale: 0 }), null);
 });
 
-// Test-lokaler Caller wie ihn T2.9 in overlay.js verdrahtet: echtes Overlay-HTML/CSS,
-// echtes dom.js und augment-selection.js, aber kein overlay.js (dort bleibt der alte Pfad).
+// Test-local caller that mirrors the overlay.js wiring: real overlay HTML/CSS and real
+// dom.js and augment-selection.js, but not overlay.js itself (the old path stays there).
 function badgeHarness(translations = {}) {
   const html = readFileSync(new URL('../overlay.html', import.meta.url), 'utf8');
   const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true });
@@ -200,7 +200,7 @@ test('renderBadge draws two slot-correct clickthrough badges and nothing for an 
     assert.equal(layer.querySelector('input,button,a'), null);
     assert.equal(layer.textContent.includes('winRate'), false);
     assert.equal(layer.textContent.includes('Card 0'), false, 'the game already displays the augment name');
-    // jsdom löst var() nicht auf; die vom Renderer gesetzten Maße sind der Vertrag.
+    // jsdom does not resolve var(); the sizes the renderer sets are the contract.
     assert.equal(layer.children[0].style.getPropertyValue('--aug-tier-font'), '23px');
     assert.equal(layer.children[0].style.getPropertyValue('--aug-icon'), '23px');
     assert.equal(layer.querySelectorAll('.aug-badge-pick-rate').length, 0, 'Mayhem has no pick rate');
@@ -234,15 +234,15 @@ test('renderBadge returns null without DOM when the consumer label is unusable',
       assert.equal(win.AugmentSelection.renderBadge(s, { ...choice, rating }, { ...opts, ratingLabel: () => 'S' }), null);
     }
     assert.equal(created.length, 0, 'no element is created before the label is validated');
-    // Echter Consumer: alte Choice nach Reroll darf kein Badge mehr legitimieren.
+    // Real consumer: an old choice after a reroll must no longer justify a badge.
     const next = snap({ revision: 2, offerRevision: 2 });
     next.choices[0].key = 'replacement'; next.choices[0].rating = null;
     client.accept(next);
     assert.equal(win.AugmentSelection.renderBadge(client.get(), choice, { ...opts, ratingLabel: value => client.rating(value) }), null);
-    // Layout null (Karte ohne Rechteck) ergibt ebenfalls null und keinen Ersatz.
+    // A null layout (card without a rectangle) also gives null, with no fallback.
     const noRect = client.get().choices[1];
     assert.equal(win.AugmentSelection.renderBadge({ ...client.get(), geometry: null }, noRect, { ...opts, ratingLabel: () => 'S' }), null);
-    // Ein unbekanntes rohes rating.label darf nie als Ersatz dienen.
+    // An unknown raw rating.label must never serve as a fallback.
     assert.equal(win.AugmentSelection.renderBadge(client.get(), { ...noRect, rating: { ...noRect.rating, label: 'S' } }, { ...opts, ratingLabel: () => '–' }), null);
   } finally { win.close(); }
 });
@@ -266,7 +266,7 @@ test('Arena champion rating shows Blitz scope on line one and the exact two-deci
       render(client.get());
       assert.equal(layer.querySelector(PR).textContent, text);
     }
-    // Modusweite Ratings tragen nie eine Championpickrate, selbst mit eingesetztem Testwert.
+    // Mode-wide ratings never carry a champion pick rate, even with the test value set.
     const general = arenaSnap({}, { revision: revision++ });
     Object.assign(general.choices[0].rating, { scope: 'mode', championId: null, sourcePopulation: 'mode', sourceUrl: 'https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/arena_augments' });
     client.accept(general); render(client.get());
@@ -290,15 +290,16 @@ test('missing, invalid and out-of-range pick rates keep a valid tier plate witho
       assert.equal(layer.textContent.includes('%'), false, '0% or unknown placeholders are not invented');
       assert.equal(layer.children[0].dataset.tier, 'S');
     }
-    // Mayhem bleibt auch mit eingesetztem Testwert ohne PR.
-    // (Neue Generation: der Consumer lässt in derselben Generation keinen Moduswechsel zu.)
+    // Mayhem stays without a PR, even with the test value set.
+    // (New generation: the consumer does not allow a mode switch within one generation.)
     const mayhem = snap({ generation: 2, revision: 1, matchSessionId: 'mayhem-session', geometry: arenaSnap().geometry });
     mayhem.choices.forEach(c => { c.rating.pickRate = 0.09594457988939763; });
     client.accept(mayhem); render(client.get());
     assert.equal(layer.children.length, 3);
     assert.equal(layer.querySelector('.aug-badge-pick-rate'), null);
     assert.equal(layer.textContent.includes('%'), false);
-    // Arena-Snapshot mit Mayhem-Rating (oder umgekehrt) fällt schon im Consumer aus; PR nie ohne Arena-Rating.
+    // An Arena snapshot with a Mayhem rating (or the reverse) is already dropped by the consumer.
+    // A PR never appears without an Arena rating.
     const crossed = arenaSnap({}, { generation: 3, revision: 1, matchSessionId: 'arena-session' });
     crossed.choices[0].rating.mode = 'mayhem';
     client.accept(crossed); render(client.get());
@@ -320,7 +321,7 @@ test('only the pick-rate value is coloured and only by the numeric Blitz tier id
     for (const tierId of [1, 2]) assert.equal(colorOf({ tierId }), rgb('#24E8CC'));
     assert.equal(colorOf({ tierId: 3 }), rgb('#BCC1C5'));
     for (const tierId of [4, 5]) assert.equal(colorOf({ tierId }), rgb('#FC5C5C'));
-    // Widersprüchliche Testwerte beweisen die Bindung: Buchstabe S + 4 -> rot, S + null -> neutral, D + 1 -> türkis.
+    // Conflicting test values prove the binding: letter S + 4 is red, S + null is neutral, D + 1 is teal.
     assert.equal(colorOf({ tierId: 4 }, 'S'), rgb('#FC5C5C'));
     assert.equal(colorOf({ tierId: null }, 'S'), 'var(--fg, var(--text))');
     assert.equal(colorOf({ tierId: 1 }, 'D'), rgb('#24E8CC'));
@@ -329,7 +330,7 @@ test('only the pick-rate value is coloured and only by the numeric Blitz tier id
       assert.equal(colorOf(tierId === undefined ? {} : { tierId }), 'var(--fg, var(--text))', String(tierId));
     }
     for (const letter of ['S', 'A', 'B', 'C', 'D']) assert.equal(colorOf({ tierId: 4 }, letter), rgb('#FC5C5C'), 'the letter never changes the colour');
-    // Nur der Wert ist gefärbt: Tier, Plattenwurzel, Kontext, Zeile und Label bleiben unberührt.
+    // Only the value is coloured. Tier, plate root, context, row and label stay untouched.
     colorOf({ tierId: 4 });
     const badge = layer.children[0];
     assert.equal(badge.getAttribute('style').includes('color'), false);
@@ -345,8 +346,8 @@ test('only the pick-rate value is coloured and only by the numeric Blitz tier id
 test('compact plates are tier-only through the existing CSS and never grow a third line', () => {
   const { win, client, layer, render } = badgeHarness();
   const s = arenaSnap();
-  // 100 CSS-px Karte → maxWidth 84: eindeutig zwischen Mindestbreite 48.54
-  // und compactThreshold 110.76, also nicht an der Grenze (120 wäre schon compact).
+  // A 100 CSS px card gives maxWidth 84: clearly between the minimum width 48.54
+  // and compactThreshold 110.76, so not at the boundary (120 would already be compact).
   s.choices.forEach(c => { c.cardRectPx.width = 100; });
   client.accept(s);
   try {

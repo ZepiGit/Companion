@@ -1,25 +1,26 @@
-// Reine DOM-/Format-Helfer — keine App-State-Abhängigkeit, nur `document`.
-// Klassisches Skript (gemeinsamer Scope, kein Build-Step): vor main.js geladen,
-// damit die Funktionen als Globals bereitstehen. Geteilt von allen Renderern.
+// DOM and format helpers. They depend only on `document`, not on app state.
+// Classic script loaded before main.js, so the functions are globals. Shared
+// by all renderers.
 
 const $ = (id) => document.getElementById(id);
-// Globale Logging-Funktion für alle App-Fenster (main, overlay, loadscreen).
-// Schreibt in das Log-Element (#log), falls vorhanden; sonst Console-Fallback.
 function providerDiagnosticText(value) {
-  // Nur bekannte Anbieternamen neutralisieren, nie Status, Fehlerursache oder
-  // Retry-Hinweise verschlucken. Originaldiagnosen bleiben in der Konsole.
+  // Replace only known provider names. Status, error cause and retry hints
+  // stay visible. The original diagnostics stay in the console.
   const text = String(value);
   const label = typeof I18N !== "undefined" ? I18N.t("builds.origin.meta") : "Statistics";
   return text.replace(/\b(?:op\.?gg|u\.gg|blitz(?:\.gg)?|mobalytics(?:\.gg)?|lolalytics(?:\.com)?|deeplol(?:\.gg)?|probuildstats(?:\.com)?|parse\.bot)\b/gi, label);
 }
 
-// Originalfehler bleiben unverändert verfügbar, aber nicht als gemischtsprachige Hauptmeldung.
+// The original error stays available, but not as the main message, which may
+// mix languages.
 function providerDiagnostic(error) {
   const details = el("details", "data-provenance");
   details.append(el("summary", "", I18N.t("state.diagnostics")), el("pre", "provider-diagnostic", String(error)));
   return details;
 }
 
+// Log to the #log element if it exists, otherwise to the console. Used by all
+// app windows (main, overlay, loadscreen).
 window.log = function log(line) {
   const logEl = document.getElementById("log");
   if (logEl) {
@@ -43,11 +44,10 @@ function el(tag, cls, text) {
   return d;
 }
 
-// Remote Bilder koennen beim App-Start kurz vor dem CDN-Metadaten-Request
-// eintreffen. Pro Bildelement gibt es deshalb genau EINEN Cache-brechenden Retry; ein
-// dauerhafter Fehler entfernt `src` und blendet das Bild aus. `src=""` ist
-// ausdruecklich verboten: Chromium interpretiert es als aktuelle Dokument-URL
-// und zeigte dadurch Broken-Image-Glyphen bzw. lud die ganze Seite erneut.
+// Remote images can fail at app start, before the CDN metadata request is
+// ready. Each image gets one cache-busting retry, then src is removed and the
+// image is hidden. Never set src="": Chromium resolves it to the document URL
+// and reloads the page.
 const IMG_RETRY_DELAY_MS = 700;
 
 function imageRetryUrl(source) {
@@ -71,10 +71,9 @@ function setImgSrc(image, url, fallbackUrl) {
     image.hidden = true;
     return image;
   }
-  // Gleiche Quelle und bereits geladen: kein erneutes src-Setzen — der
-  // Browser würde sonst (Re-)Decode und onloads je Render-Tick neu fahren.
-  // Fehlgeschlagene Bilder bleiben hidden und probieren den nächsten Tick
-  // wieder den vollen Pfad (Retry-Logik unten unangetastet).
+  // Same source and already loaded: skip. Setting src again would make the
+  // browser decode the image on every render tick. Failed images stay hidden
+  // and take the full path again on the next tick.
   if (!image.hidden && image.complete && image.getAttribute("src") === sources[0]) return image;
 
   let sourceIndex = 0;
@@ -123,9 +122,9 @@ function imgEl(url, cls, title, fallbackUrl) {
   return setImgSrc(i, url, fallbackUrl);
 }
 
-// Inline-SVG-Icon ohne innerHTML: baut ein <svg> mit beliebigen Formen
-// (circle/path/…) über createElementNS. Farbe/Strichstärke kommen aus dem CSS
-// (currentColor) — dekorativ, daher aria-hidden. `shapes` = [{ tag, attrs }].
+// Inline SVG icon built with createElementNS, not innerHTML. Color and stroke
+// come from CSS (currentColor). The icon is decorative, so it is aria-hidden.
+// shapes is an array of { tag, attrs }.
 function svgEl(viewBox, shapes, cls, size) {
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg");
@@ -161,11 +160,13 @@ function timeAgo(ts) {
   const h = Math.floor(min / 60);
   const days = Math.floor(h / 24);
 
-  // I18N ist optional: dom.js läuft auch in Fenstern ohne i18n.js (Loadscreen)
-  // und ggf. vor i18n.js — Zugriff daher defensiv, Fallback "en".
+  // I18N is optional. dom.js also runs in windows without i18n.js (loadscreen),
+  // and possibly before i18n.js loads, so access it defensively and fall back
+  // to English.
   const hasI18n = typeof I18N !== "undefined";
   let lang = hasI18n ? I18N.getLang() : "en";
-  const fr = lang === "fr"; // Easter Egg: Intl kennt kein Baguette → EN + baguettify
+  // Easter egg: Intl has no baguette, so format in English and baguettify.
+  const fr = lang === "fr";
   if (fr) lang = "en";
   let rtf;
   try {
@@ -174,7 +175,6 @@ function timeAgo(ts) {
     rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
   }
 
-  // Gröbste passende Einheit (Sekunden < Minuten < Stunden < Tage) wie bisher
   let out;
   if (sec < 60) out = rtf.format(-sec, "second");
   else if (min < 60) out = rtf.format(-min, "minute");
@@ -184,7 +184,8 @@ function timeAgo(ts) {
   return fr && hasI18n ? I18N.baguettify(out) : out;
 }
 
-// Level-Matrix Q–R × 1–18 (Empfehlungen + ProBuild-Details)
+// Level grid for Q, W, E and R across levels 1-18. Used by recommendations
+// and ProBuild details.
 function skillMatrix(order) {
   const matrix = el("div", "skill-matrix");
   for (const key of ["Q", "W", "E", "R"]) {
@@ -201,9 +202,9 @@ function skillMatrix(order) {
   return matrix;
 }
 
-// Skill-Order auf volle 18 Level bringen: R liegt auf 6/11/16, die Basis-
-// Skills kommen aus der Provider-Reihenfolge; fehlende Slots werden aus der
-// Max-Priorität aufgefüllt. Manche Provider liefern nur ~16 Level.
+// Pad the skill order to 18 levels. R is fixed at levels 6, 11 and 16. The
+// basic skills come from the provider order, and missing slots are filled
+// from the max priority. Some providers return only about 16 levels.
 function fullSkillOrder(order, priority) {
   order = (order || []).filter(Boolean);
   const hasFullR = order.filter((k) => k === "R").length >= 3;
@@ -228,22 +229,21 @@ function fullSkillOrder(order, priority) {
   return out;
 }
 
-// ── State-Card ─────────────────────────────────────────────────────────────
-// EIN Zustands-Block für Lade-/Leer-/Fehler-/Nicht-verfügbar-Zustände statt
-// stiller [hidden]-Flächen (CSS: .state-card in style.css).
+// One block for loading, empty, error and unavailable states, instead of
+// silently hidden areas. Styled by .state-card in style.css.
 //   kind:     "loading" | "nodata" | "unavailable" | "needs-context" | "error"
-//   titleKey: i18n-Key des Status-Labels (meist "state.<kind>")
-//   bodyKey:  i18n-Key der Ein-Satz-Erklärung (optional, feature-spezifisch)
-//   action:   optional { labelKey, onClick } → .mini-Button als Ausweg
-// data-i18n auf Label/Body/Button → Sprachwechsel übersetzt live nach; der
-// Initialtext kommt aus I18N.t() (Fallback: der Key selbst, falls i18n noch
-// nicht geladen ist — praktisch nie, stateCard läuft erst zur Laufzeit).
+//   titleKey: i18n key of the status label (usually "state.<kind>")
+//   bodyKey:  optional i18n key of a one-sentence explanation
+//   action:   optional { labelKey, onClick }, shown as a .mini button
+// data-i18n on the label, body and button lets a language switch update them.
+// The initial text comes from I18N.t(). If i18n is not loaded yet, the key
+// itself is shown.
 function stateCard(kind, titleKey, bodyKey, action) {
   const card = el("div", `state-card state-card--${kind}`);
   card.setAttribute("role", kind === "error" ? "alert" : "status");
-  // typeof-Guard statt window.I18N: `const I18N` (classic script) landet als
-  // Binding im globalen Scope, aber NICHT als window-Property. Der Loadscreen
-  // lädt kein i18n.js — dort fällt t() auf den Key zurück.
+  // Use a typeof guard, not window.I18N. A top-level const in a classic script
+  // is a global binding, not a window property. The loadscreen does not load
+  // i18n.js, so t() falls back to the key there.
   const t = (k) => (typeof I18N !== "undefined" && typeof I18N.t === "function" ? I18N.t(k) : k);
   const label = el("span", "state-card-label", t(titleKey));
   label.dataset.i18n = titleKey;

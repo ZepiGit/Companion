@@ -1,5 +1,5 @@
-//! Separater Opt-in-Beobachter für sichtbare Map12-Relikte. T2.9 verdrahtet
-//! ausschließlich die öffentliche API; dieses Modul startet sich nicht selbst.
+//! Separate opt-in observer for visible Map 12 relics. It uses only the public
+//! API and does not start itself.
 use crate::lock_ext::LockExt;
 use crate::state::{AppState, OverlayControl};
 use crate::storage::Storage;
@@ -130,8 +130,9 @@ fn apply_observation(
         }
         Observation::Absent => {
             if timer.state == RelicState::Present {
-                // Nur beobachtete Iconflanke; 2,5 s bis Beam aus LoL-Wiki,
-                // nicht im Bild gemessen. assumption bleibt im Snapshot sichtbar.
+                // Only the observed icon edge counts. The 2.5 s until the beam
+                // comes from the LoL wiki and is not measured in the image. The
+                // assumption stays visible in the snapshot.
                 timer.pickup_game_time = evidence.first_game_time;
                 timer.next_spawn_game_time =
                     evidence.first_game_time.map(|pickup| pickup + 2.5 + 90.0);
@@ -264,7 +265,7 @@ impl Inner {
         if !self.accepts(ticket) {
             return None;
         }
-        // SQLite-/Lockwartezeit gehört zum Antwortalter, nicht zu einer neuen Uhrprobe.
+        // SQLite and lock wait time count toward the response age, not as a new clock sample.
         if now.saturating_duration_since(received) > Duration::from_millis(LIVE_TTL_MS) {
             return self.fail(ticket, RelicStatus::Unavailable, "stale_live");
         }
@@ -319,7 +320,7 @@ impl Inner {
             None
         }
     }
-    // Empfangs- und Commitzeit bleiben bewusst getrennte Argumente (F1/F2-Frischevertrag).
+    // Receive and commit times stay separate arguments on purpose, to keep the freshness contract.
     #[allow(clippy::too_many_arguments)]
     fn frame(
         &mut self,
@@ -335,8 +336,8 @@ impl Inner {
         if !self.accepts(ticket) || !binding_owned(self, live, master) || !fresh {
             return None;
         }
-        // Erst Besitz prüfen: ein verspäteter Worker darf keine neuere Generation löschen.
-        // Danach beide Alter zur Commitzeit prüfen, bevor Hysterese/Deadlines mutieren.
+        // Check ownership first, so a late worker cannot delete a newer generation.
+        // Then check both ages at commit time, before hysteresis and deadlines change state.
         let current = self.live.as_ref()?;
         if let Some(reason) = stale_reason(current, now) {
             return self.fail(ticket, RelicStatus::Unavailable, reason);
@@ -344,8 +345,8 @@ impl Inner {
         if frame_stale(received, now) {
             return self.fail(ticket, RelicStatus::Unavailable, "stale_frame");
         }
-        // Eine während der Analyse erneuerte Liveantwort ist autoritativ; niemals
-        // Wallclock addieren oder die ältere Worker-Kopie als präzisere Uhr ausgeben.
+        // A live response renewed during analysis is authoritative. Never add
+        // wall-clock time, and never report the older worker copy as the more precise clock.
         let game_time = current.game_time;
         for (index, observation) in observations.into_iter().enumerate() {
             apply_observation(
@@ -366,7 +367,7 @@ impl Inner {
 
 pub(crate) struct RelicTracker {
     inner: Mutex<Inner>,
-    // Persistenz vor Runtime, ohne Trackerlock über SQLite/Storageevent.
+    // Persist before updating the runtime. The tracker lock is not held across SQLite or the storage event.
     config_write: Mutex<()>,
     spawned: AtomicBool,
 }
@@ -475,8 +476,8 @@ fn client_rect(value: &Value) -> Option<Rect> {
     })
 }
 fn admission(raw: &Value, context: &Value, master: OverlayControl) -> Option<Admission> {
-    // mapNumber bleibt echte numerische Raw-Evidenz; weder null/String noch
-    // aufgelöste 11/12-Widersprüche dürfen Aufnahme oder Timer freigeben.
+    // mapNumber must stay real numeric raw evidence. Neither null, a string, nor
+    // a resolved 11/12 mismatch may admit a capture or release a timer.
     let map_number = number(&context["mapNumber"])?;
     if !master.enabled
         || map_number != 12.0
@@ -520,7 +521,7 @@ pub(crate) fn on_live(
     }
     let master = app.state::<AppState>().overlay_snapshot();
     let prepared = admission(raw, context, master);
-    // Auch bei ungültiger Evidenz keine Geometrie/Capture vorbereiten.
+    // Do not prepare geometry or capture even when the evidence is invalid.
     let result = match prepared {
         None => Err((RelicStatus::Unavailable, "unsupported_context")),
         Some(prepared) => match read_value(&app.state::<Storage>(), CALIBRATION_KEY) {
@@ -593,7 +594,7 @@ fn current(app: &AppHandle, ticket: u64, live: &Live) -> bool {
 }
 fn publish_checked(app: &AppHandle, publish: Publish, ticket: u64, snapshot: &RelicTimersSnapshot) {
     let tracker = app.state::<RelicTracker>();
-    // Nur kurzer Readlock; Sink und eventuelle AppStorage-Arbeit liegen danach.
+    // Only a short read lock. The sink and any AppStorage work run afterwards.
     let valid = {
         let inner = tracker.inner.lock_recover();
         inner.generation == ticket && inner.snapshot.revision == snapshot.revision
@@ -662,7 +663,7 @@ struct View {
     detector: relic_vision::Detector,
     pixels: Vec<u8>,
     last_frame: Instant,
-    // Feldreihenfolge: Capture wird vor RoUninitialize freigegeben.
+    // Field order matters: the capture is dropped before RoUninitialize runs.
     _winrt: lol_companion::augment_capture::WinRt,
 }
 #[cfg(windows)]
@@ -750,8 +751,8 @@ fn observe_loop(app: AppHandle, publish: Publish) {
                 if !current(&app, ticket, &live) || !capture::is_foreground(window) {
                     return Err("not_foreground");
                 }
-                // latest(true) ist nur lokaler neuer Frame-Empfang. Das Primitive
-                // liefert keinen Hardwaretimestamp und garantiert keine Sensorzeit.
+                // latest(true) only receives a new frame locally. The primitive
+                // provides no hardware timestamp and guarantees no sensor time.
                 if !view
                     .capture
                     .latest(view.roi, &mut view.pixels)
@@ -822,14 +823,14 @@ fn observe_loop(app: AppHandle, publish: Publish) {
                 view_generation = None;
                 publish_checked(&app, publish, generation, &snapshot);
             }
-            // Ein paralleler Disable-/Sessionwechsel darf die Aufnahme auch dann
-            // nicht bis zum nächsten Tick halten, wenn latest gerade false war.
+            // A concurrent disable or session change must release the capture, even when
+            // latest just returned false.
             if !current(&app, ticket, &live) {
                 let last_frame = view.as_ref().map(|view| view.last_frame);
                 view = None;
                 view_generation = None;
-                // Auch Frischeverlust nach dem Commit/Publishcheck löscht den Zustand;
-                // die alte Worker-Kopie allein darf eine erneuerte Bindung nicht löschen.
+                // Stale data found after the commit and publish check also clears the state.
+                // The old worker copy alone must not delete a renewed binding.
                 let control = app.state::<AppState>().overlay_snapshot();
                 let update = {
                     let tracker = app.state::<RelicTracker>();
@@ -857,7 +858,7 @@ fn observe_loop(app: AppHandle, publish: Publish) {
                 }
             }
             if let Err(reason) = result {
-                // Erst Aufnahme/Detektor/WinRT freigeben, dann Zustand veröffentlichen.
+                // Release the capture, detector and WinRT first, then publish the state.
                 view = None;
                 view_generation = None;
                 fail_worker(&app, publish, ticket, reason);
@@ -1347,7 +1348,7 @@ mod tests {
         let worker = inner.live.clone().unwrap();
         let context = context();
         let refreshed = received + Duration::from_millis(200);
-        // Während der Bildanalyse trifft eine frische Liveantwort derselben Bindung ein.
+        // A fresh live response for the same binding arrives during image analysis.
         assert!(inner
             .admit(
                 ticket,
@@ -1432,7 +1433,7 @@ mod tests {
         let prepared = admission(&raw(100.0), &context, master()).unwrap();
         let geometry = relic_vision::resolve_geometry(&context, None).unwrap();
         let ticket = inner.generation;
-        // Getrennte Zeitpunkte simulieren SQLite-/Lockwartezeit ohne Schlafen.
+        // Separate timestamps simulate SQLite and lock wait time without sleeping.
         inner
             .admit(
                 ticket,

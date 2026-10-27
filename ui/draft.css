@@ -1,16 +1,7 @@
-/* ═══════════════════════════════════════════════════════════════════════════
-   Draft-Board (Redesign 2026 · Referenz „Companion - Refined" Gameflow-Tab)
-   EINE Champ-Select-Fläche im Live-Tab (#live-draft):
-     · dominante PICK-Karte (Schlüsselsignal: roter Ecken-Marker),
-     · Gegnerteam als neutrales Quadrat-Grid (Terminal: quadratisch, radius 0),
-     · COMP-Karte mit Trait-Warnungen/Prognose,
-     · Lane-Matchup, Bans, Timer, Spells — Blocks ohne Daten bleiben aus.
-   Nur Terminal-Tokens (--card/--line/--text/--muted/--off/--accent/--ok/
-   --danger) — KEINE Rohfarben, KEINE neuen Konventionen; alle Klassen
-   draft-*- prefixed. Radius-Disziplin folgt dem Terminal-Theme (0).
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-/* ── Board-Grundstruktur ─────────────────────────────────────────────────── */
+/* Draft board: the single champ-select surface in the live tab (#live-draft).
+   Uses only terminal tokens (--card, --line, --text, --muted, --off, --accent,
+   --ok, --danger), no raw colors. Classes use the draft- prefix. Radius is 0,
+   as the terminal theme requires. Blocks without data stay hidden. */
 
 .draft-grid {
   display: grid;
@@ -20,8 +11,7 @@
 }
 .draft-grid > .draft-block { margin: 0; }
 
-/* PICK-Karte: dominante Schlüsselkarte — volle Breite, Key-Signal am
-   oberen Rand (rot), wie die Referenz „border-top:1px solid #9c3a3a". */
+/* Pick card: the dominant key card, full width, with a red top edge. */
 #draft-pick-card {
   grid-column: 1 / -1;
   display: flex;
@@ -32,8 +22,8 @@
   padding-top: var(--s-4, 16px);
 }
 
-/* Quadrat-Champion-Kachel: neutral (Outline, kein Radius), mit Hervorhebungs-
-   Zuständen für locked (weiß/voller Kontrast) und hovered (gedimmt). */
+/* Square champion tile: neutral outline, no radius. Locked tiles get full
+   contrast, hovered tiles are dimmed. */
 .draft-champ-square {
   position: relative;
   display: grid;
@@ -71,9 +61,8 @@
   border-color: var(--line-soft);
   background: transparent;
 }
-/* Key-Signal: roter Ecken-Marker auf der dominanten Pick-Kachel — gleiche
-   Technik wie die Live-NextBuy-Karte (vier linearen Gradienten), damit das
-   Auge sofort weiß: DIES ist die Entscheidung. */
+/* Red corner markers on the dominant pick tile, built like the live NextBuy
+   card (four linear gradients), so the decision stands out at a glance. */
 .draft-champ-square.key::before {
   content: "";
   position: absolute;
@@ -87,7 +76,7 @@
   pointer-events: none;
 }
 
-/* Zustands-Chip auf der Kachel: locked/hovering/banning. */
+/* State chip on the tile: locked, hovering or banning. */
 .draft-square-state {
   position: absolute;
   left: 0; right: 0; bottom: 0;
@@ -106,7 +95,7 @@
 .draft-square-state.locked { color: var(--ok); }
 .draft-square-state.locking { color: var(--accent); }
 
-/* Pick-Karten-Inhalt links: Empfehlungs-Kacheln (main + Alternativen). */
+/* Left side of the pick card: recommendation tiles (main pick and alternatives). */
 .draft-pick-main {
   display: flex;
   flex-direction: column;
@@ -130,7 +119,7 @@
   color: var(--muted);
 }
 
-/* Pick-Karten-Inhalt rechts: Winrate-Statistik des Picks. */
+/* Right side of the pick card: the win-rate stats of the pick. */
 .draft-pick-wr {
   display: flex;
   flex-direction: column;
@@ -158,8 +147,6 @@
   color: var(--muted);
   white-space: nowrap;
 }
-
-/* ── Gegnerteam-Karte: neutrales Quadrat-Grid ────────────────────────────── */
 
 #draft-their-team { display: flex; flex-direction: column; gap: var(--s-2, 8px); }
 .draft-team-grid {
@@ -206,8 +193,8 @@
 .draft-team-cell-name.unknown .draft-team-champ-name,
 .draft-team-cell-name .draft-team-champ-name.unknown { color: var(--off); font-weight: 400; }
 
-/* Spielername (Summoner) unter dem Champion — nur als Titel (Tooltip), damit
-   das Grid kompakt bleibt. */
+/* Summoner name below the champion. It is only a title (tooltip), which keeps
+   the grid compact. */
 .draft-team-summoner {
   font-size: 9px;
   color: var(--off);
@@ -218,22 +205,20 @@
   text-align: center;
 }
 
-/* Eigene Team-Kachel: kleiner als die Gegner-Karte (nicht dominant), aber
-   gleiche Square-Sprache. isLocal hebt den eigenen Slot farblich ab. */
+/* Own team tiles are smaller than the enemy tiles, but use the same square
+   style. The isLocal flag highlights the own slot. */
 #draft-my-team .draft-team-grid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
 #draft-my-team .draft-champ-square { width: 100%; aspect-ratio: 1 / 1; height: auto; }
 .draft-team-cell.is-local .draft-champ-square { border-color: var(--line-strong); }
 .draft-team-cell.is-local .draft-team-champ-name { color: var(--text); }
 
-/* Lane-Kürzel im Team-Grid (TOP/JG/MID/BOT/SUP als role-tag) */
+/* Lane abbreviation in the team grid (TOP, JG, MID, BOT, SUP as role tags). */
 .draft-lane-role {
   font-size: 9px;
   color: var(--off);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-
-/* ── COMP-Karte: Trait-Warnungen, Prognose, Trait-Vergleich ──────────────── */
 
 #draft-comp-card {
   grid-column: 1 / -1;
@@ -242,8 +227,7 @@
   gap: var(--s-2, 8px);
 }
 
-/* ── Bans: kleine Quadrat-Reihe, gedimmt (Bans sind Kontext, kein Fokus) ── */
-
+/* Bans are context, not focus, so they are small and dimmed. */
 #draft-bans { display: flex; flex-direction: column; gap: 6px; }
 .draft-bans-row { display: flex; align-items: center; gap: var(--s-2, 8px); flex-wrap: wrap; }
 .draft-bans-label {
@@ -255,8 +239,6 @@
   min-width: 4em;
 }
 .draft-bans-row .draft-champ-square { width: 32px; height: 32px; filter: grayscale(1) brightness(0.55); }
-
-/* ── Timer: Phase + Countdown, monospaced ────────────────────────────────── */
 
 #draft-timer {
   display: flex;
@@ -279,8 +261,6 @@
 }
 .draft-timer-clock.low { color: var(--accent); }
 
-/* ── Spells: Zwei-Icon-Reihe auf der Pick-Karte ──────────────────────────── */
-
 #draft-spells { display: flex; align-items: center; gap: var(--s-2, 8px); }
 .draft-spell-icon {
   width: 28px;
@@ -291,8 +271,6 @@
   object-fit: contain;
 }
 .draft-spells-hint { font-size: 10px; color: var(--off); }
-
-/* ── Kartentitel-Zeile: "> " Prompt mit rotem Key-Signal ─────────────────── */
 
 .draft-card-head {
   display: flex;
@@ -308,8 +286,8 @@
   user-select: none;
 }
 
-/* Wartend-Zustand: aktive Session ohne Daten (draft-empty) — ehrlich,
-   keine Placeholders. Gleiche Hairline-Sprache wie die Karten. */
+/* Waiting state: an active session with no data yet. It shows an honest
+   message, not placeholders. Same hairline style as the cards. */
 #draft-waiting {
   grid-column: 1 / -1;
   display: flex;
@@ -322,8 +300,8 @@
 }
 #draft-waiting .draft-card-head-prompt { color: var(--off); }
 
-/* Schmale Layouts: PICK-Karte stapelt (Winrate-Statistik unter die Kacheln),
-   Gegner-Grid schrumpft mit (auto-fill hält die Quadrate quadratisch). */
+/* Narrow layouts: the pick card stacks, with the win-rate stats below the
+   tiles. The enemy grid shrinks, and auto-fill keeps the squares square. */
 @media (max-width: 900px) {
   .draft-grid { grid-template-columns: minmax(0, 1fr); }
   #draft-pick-card { flex-direction: column; align-items: stretch; }
@@ -331,7 +309,7 @@
   .draft-pick-main { flex: 1 1 100%; }
 }
 
-/* Reduced motion: keine Animationen auf dem Board (nur Zustandswechsel). */
+/* Reduced motion: no board animations, only state changes. */
 @media (prefers-reduced-motion: reduce) {
   #live-draft *, #live-draft *::before, #live-draft *::after {
     transition-duration: 0.01ms !important;

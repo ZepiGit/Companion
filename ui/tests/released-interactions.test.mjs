@@ -217,7 +217,7 @@ async function loadReleasedDom({ cdnOffline = false, cdnDelayed = false } = {}) 
   for (const source of productionScripts) {
     try {
       vm.runInContext(readFileSync(join(uiRoot, source), "utf8"), context, { filename: source });
-      // Spiegelt storage.js: Karten werden synchron direkt nach ihrem Modul gemountet.
+      // Mirrors storage.js: cards are mounted synchronously right after their module.
       if (source === "overlay-cards.js") {
         vm.runInContext('OverlayCards.mount(document.getElementById("overlay-cards-host"))', context);
       }
@@ -274,8 +274,7 @@ test("released DOM: rail profile entry opens the profile tab after the productio
   await app.emit("summoner", ownProfile);
   await app.settle();
 
-  // Redesign 2026: der Account lebt als Beschwörer-Icon im Rail-Profil-
-  // Eintrag; der Name hängt als Tooltip am Button.
+  // The account lives as a summoner icon in the rail profile entry; the name is a button tooltip.
   const railBtn = app.document.querySelector('.tab[data-tab="profile"]');
   assert.equal(app.document.getElementById("profile-chip-icon").hidden, false, "summoner event must reveal the rail avatar");
   assert.match(
@@ -441,8 +440,7 @@ test("released DOM: Customize keeps every card editable, removable, addable, and
     assert.equal(card.hidden, false, id + " must stay visible while Customize is open");
     assert.ok(card.querySelector(".card-remove-btn"), id + " must expose its individual hide control");
   }
-  // Redesign 2026: die Empfehlung ist ein Board; es bleibt im Edit-Modus
-  // sichtbar, auch wenn einzelne Karten darin gerade keine Daten haben.
+  // The recommendation is a board and stays visible in edit mode, even when individual cards have no data.
   assert.equal(app.document.getElementById("live-rec").hidden, false, "the Live board must stay visible while Customize is open");
 
   const card = app.document.getElementById("live-card");

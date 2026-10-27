@@ -88,7 +88,7 @@ std::unique_ptr<Prepared> prepare(Core& value, const Request& request) {
         io.Fonts->AddFontFromMemoryTTF(value.font_bytes.data(),static_cast<int>(value.font_bytes.size()),13.f,&font_config);
         result->tier_font = io.Fonts->AddFontFromMemoryTTF(value.font_bytes.data(),static_cast<int>(value.font_bytes.size()),24.f,&font_config);
     } else io.Fonts->AddFontDefault();
-    // Shader-/Font-Upload liegt im Worker, niemals im Present-Hook.
+    // Shader and font upload runs in the worker, never in the Present hook.
     if (!ImGui_ImplDX11_Init(request.device.Get(),request.context.Get())) return {};
     if (!ImGui_ImplDX11_CreateDeviceObjects()) {
         const auto font_error = CompanionImGuiFontUploadResult();
@@ -165,8 +165,8 @@ ImU32 color(const std::string& tier) {
 void draw_frame(Prepared& renderer, const Frame& frame, UINT width, UINT height, bool harness) {
     ImGui::SetCurrentContext(renderer.imgui); auto& io = ImGui::GetIO();
     io.DisplaySize = {static_cast<float>(width),static_cast<float>(height)}; io.DeltaTime = 1.f / 60.f;
-    // Der gepinnte DX11-NewFrame-Helfer würde bei fehlendem Sampler erneut
-    // Shader/Fonts erzeugen. Diese Initialisierung gehört nur in den Worker.
+    // The pinned DX11 NewFrame helper would recreate shaders and fonts if the
+    // sampler is missing. This initialization belongs only in the worker.
     ImGui::NewFrame(); auto* draw = ImGui::GetForegroundDrawList();
     if (harness) draw->AddText(renderer.tier_font,22.f,{24.f,24.f},IM_COL32(232,201,111,255),"TEST HARNESS | NATIVE FULLSCREEN ADAPTER");
     for (const auto& badge : frame.badges) {
@@ -184,8 +184,8 @@ void draw_frame(Prepared& renderer, const Frame& frame, UINT width, UINT height,
     ImGui::Render(); ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 }
 bool physical_client(HWND window, POINT& origin, RECT& client) {
-    // Nur unsere Lesekoordinaten umstellen; Host-DPI-Kontext vor DirectX
-    // wiederherstellen. Keine Fenstergröße oder Spielkonfiguration ändern.
+    // Switch only our own read coordinates, then restore the host DPI context before
+    // DirectX. Do not change the window size or the game configuration.
     const auto previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const bool okay = ClientToScreen(window,&origin) && GetClientRect(window,&client);
     if (previous) SetThreadDpiAwarenessContext(previous);
@@ -233,7 +233,7 @@ HRESULT STDMETHODCALLTYPE native_present(IDXGISwapChain* chain, UINT sync, UINT 
             } else ++value->skipped;
         }
     } catch (...) { value->issue = ERROR_FUNCTION_FAILED; }
-    // Alle zusätzlichen Backbuffer-/RTV-/State-Referenzen sind hier freigegeben.
+    // All extra backbuffer, RTV, and state references are released here.
     ResourceTicket presented_binding;
     if (value && outer && !value->stopping) {
         DXGI_SWAP_CHAIN_DESC observed{}; std::uint64_t identity{}; UINT size = sizeof(identity);
@@ -261,7 +261,7 @@ HRESULT STDMETHODCALLTYPE native_resize(IDXGISwapChain* chain, UINT count, UINT 
     if (!value || value->stopping) return original_resize(chain,count,width,height,format,flags);
     RenderGate::Resize resize(value->gate); ++value->resize_count;
     if (resize.reentrant_draw()) { value->disabled = true; value->issue = ERROR_INVALID_STATE; }
-    // Kein eigener Lock über dem Hostaufruf, sein HRESULT bleibt unverändert.
+    // No lock of ours wraps the host call, so its HRESULT passes through unchanged.
     return original_resize(chain,count,width,height,format,flags);
 }
 LRESULT CALLBACK probe_proc(HWND window, UINT message, WPARAM w, LPARAM l) { return DefWindowProcW(window,message,w,l); }
@@ -324,7 +324,7 @@ extern "C" __declspec(dllexport) DWORD WINAPI StopNativeOverlay(void*) {
     value->stop_result = disabled == MH_OK || disabled == MH_ERROR_NOT_INITIALIZED ? ERROR_SUCCESS : ERROR_FUNCTION_FAILED;
     value->stop_complete = true;
     for (auto handle : {value->worker,value->reader,value->fonts_ready,value->work,value->stop}) if (handle) CloseHandle(handle);
-    // DLL, Core und Trampoline bleiben absichtlich resident. Kein Hot-Unload.
+    // The DLL, core, and trampoline stay resident on purpose. No hot-unload.
     return value->stop_result.load();
 }
 extern "C" __declspec(dllexport) std::uint64_t WINAPI OverlayFrameCount() { const auto* value = core.load(); return value ? value->drawn.load() : 0; }

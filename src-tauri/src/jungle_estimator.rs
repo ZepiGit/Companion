@@ -1,11 +1,12 @@
 //! Deterministic enemy-jungler probability estimator on the 61-node Rift graph.
 //!
-//! Direct port of the bytecode-derived `ref_port.py` reconstruction of Scoutr's
-//! `coach_core.jungler_estimate`. This is static-source parity, not a claim that
-//! the original executable was run. Parameters, graph order and arithmetic
-//! order are intentional: in particular transition uses `moving * (w / total)`.
-//! Movement uses monotonic time; sightings use Unix time only for deduplication
-//! and heading. Death, respawn and inferred base trips preserve `unseen_s`.
+//! A direct port of `ref_port.py`, a reconstruction of Scoutr's
+//! `coach_core.jungler_estimate` derived from its bytecode. The parity is with the
+//! static source. The original executable was never run. Parameters, graph order
+//! and arithmetic order are intentional. In particular, transition uses
+//! `moving * (w / total)`. Movement uses monotonic time. Sightings use Unix time
+//! only for deduplication and heading. Death, respawn and inferred base trips
+//! preserve `unseen_s`.
 
 use crate::jungle_map::{
     graph, nearest_index, Side, BARON_PIT, DRAGON_PIT, LOCATIONS, LOCATION_COUNT,
@@ -42,7 +43,7 @@ const SCUTTLE_END_S: f64 = 840.0;
 const STAT_TRUST_MIN_GAME_TIME_S: f64 = 100.0;
 const CS_BURST_WINDOW_S: f64 = 6.0;
 const CS_BURST_MIN: i64 = 1;
-// max(camp_cs_values) is five (raptors), so max(6, max_camp + 1) = 6.
+// max(camp_cs_values) is 5 (raptors), so max(6, max_camp + 1) = 6.
 const LANE_WAVE_MIN_DELTA: i64 = 6;
 const LANE_WAVE_MIN_SPAN_S: f64 = 4.0;
 const CS_CAMP_WEIGHT: f64 = 2.5;
@@ -55,7 +56,7 @@ const RECALL_SCALES: [f64; 3] = [0.8, 1.0, 1.2];
 const RECALL_MIX_CAP: f64 = 0.2;
 const CELL_FLOOR: f64 = 0.02;
 const RENDER_FLOOR_GAME_TIME_S: f64 = 75.0;
-// Source's suppress_sighted_s = 2.5 is declared but never read by the kernel.
+// The source declares suppress_sighted_s = 2.5, but the kernel never reads it.
 
 type Mass = [f64; LOCATION_COUNT];
 type Reachable = Option<[bool; LOCATION_COUNT]>;
@@ -130,9 +131,9 @@ pub struct PendingSighting {
     pub timestamp: f64,
 }
 
-/// Single-match state. Vectors retain their allocation across resets; evidence
-/// is kept only within its two-/six-second source windows. Posterior, kernels,
-/// transition scratch and reachability use fixed-size arrays, without RNG.
+/// State for a single match. Vectors keep their allocation across resets. Evidence
+/// is kept only within its two- and six-second source windows. The posterior,
+/// kernels, transition scratch and reachability use fixed-size arrays. There is no RNG.
 pub struct Estimator {
     p: Mass,
     epoch: Option<u64>,
@@ -211,8 +212,8 @@ impl Estimator {
         self.cs_events.clear();
     }
 
-    /// Clears once, retaining the most recent champion/game/wall-clock context.
-    /// The next update re-seeds, even if the game epoch has not changed.
+    /// Clears the state once and keeps the latest champion, game and wall-clock
+    /// context. The next update re-seeds, even when the game epoch is unchanged.
     pub fn clear(&mut self) -> Option<ProbabilityFrame> {
         let emitted = self.emitted;
         self.reset(self.last_now);
@@ -236,10 +237,9 @@ impl Estimator {
             facts,
             sighting,
         } = input;
-        // Defensive Abweichung vom Original: nicht-endliche Spielzeit gilt als
-        // unbekannt, unbrauchbare Sichtungen werden verworfen, statt den
-        // Posterior dauerhaft mit NaN zu vergiften. Endliche Eingaben bleiben
-        // bitgenau wie in Scoutr.
+        // A deliberate deviation from the original. A non-finite game time counts as
+        // unknown, and unusable sightings are dropped. Otherwise NaN would poison the
+        // posterior for good. Finite inputs stay bit-identical to Scoutr.
         let game_time = game_time.filter(|time| time.is_finite());
         let sighting = sighting.filter(|s| {
             s.timestamp.is_finite()
@@ -290,7 +290,7 @@ impl Estimator {
         let motive = self.motive(facts, gt);
         self.p = transition(&self.p, dt, &motive);
         self.gate(now, facts);
-        // Gate may release the anchor; never compute this mask before gating.
+        // The gate may release the anchor, so this mask must be computed after gating.
         let reach = self.reachable(now, facts);
         let pending = if sensor { self.pending } else { None };
         if let Some(pending) = pending {
@@ -481,7 +481,7 @@ impl Estimator {
         }
         if let Some(cs) = facts.cs {
             if let Some(base) = self.cs_base {
-                // Python-Ganzzahlen laufen nicht über; hier sättigen statt panicken.
+                // Python integers do not overflow. Saturate here instead of panicking.
                 let delta = cs.saturating_sub(base);
                 self.cs_base = Some(cs);
                 if delta > 0 && !seen {
@@ -542,7 +542,7 @@ impl Estimator {
                 self.p[i] *= weight;
             }
         }
-        // Leave this unnormalized: item/recall mixing precedes finalization.
+        // Left unnormalized. Item and recall mixing run before finalization.
     }
 
     fn base_trip(&mut self, facts: &JunglerFacts, now: f64) {
@@ -744,7 +744,7 @@ impl Estimator {
             for &i in ids {
                 display[i] = 0.0;
             }
-            // Display uses MAX, not summed base probability; posterior is untouched.
+            // The display uses the MAX of the base probabilities, not their sum. The posterior is unchanged.
             display[g.fountain[side.index()]] = peak;
         }
         let mut cells = Vec::with_capacity(LOCATION_COUNT);
@@ -976,7 +976,7 @@ mod tests {
 
     #[test]
     fn heading_collapse_matches_reconstructed_trace_and_rejects_duplicate_capture() {
-        // Selected posterior values from parity trace s04, not target execution.
+        // Selected posterior values from parity trace s04. This is not target execution.
         let facts = JunglerFacts {
             cs: Some(0),
             level: Some(1),

@@ -1,5 +1,5 @@
-//! Modusidentität ist Zulassung, keine Empfehlung. Technische Rohwerte bleiben
-//! für Diagnose erhalten; fremde/unbekannte Queues werden niemals Rift.
+//! A mode identity is an admission, not a recommendation. Raw values are kept
+//! for diagnostics. Foreign or unknown queues never map to Rift.
 use serde_json::{json, Value};
 
 pub(crate) fn mode(queue: Option<i64>, raw: &str) -> &'static str {
@@ -22,8 +22,8 @@ pub(crate) fn mode(queue: Option<i64>, raw: &str) -> &'static str {
         _ => return "UNKNOWN",
     };
     if !queued.is_empty() {
-        // LCU meldet Mayhem in manchen Lobbys noch ARAM; die bekannte Queue
-        // ist stärker. Widersprüchliche Arena-/Rift-Evidenz bleibt ungültig.
+        // In some lobbies the LCU still reports Mayhem as ARAM. The known queue
+        // wins. Conflicting Arena or Rift evidence stays invalid.
         if named.is_empty() || named == queued || (queued == "MAYHEM" && named == "ARAM") {
             return queued;
         }

@@ -1,8 +1,8 @@
-// Pixel-Begleiter — nur Hauptfenster, lokale Beziehung und freiwillige Interaktion.
-// Misst die echte DOM-Belegung (Text, Icons, Controls, Chrome, Popover), baut
-// ein 4-px-Raster, findet Wege per A* und lässt den Krabbler nie über Inhalt
-// laufen. Read-only gegenüber League: keine Spieldaten, keine Automation.
-// Debug: ?pet=debug (Belegungskarte, Pfad, HUD) · ?pet=off · ?pethour=2
+// Pixel pet for the main window only. Local relationship, voluntary interaction.
+// Measures the real DOM occupancy (text, icons, controls, chrome, popovers), builds
+// a 4 px grid, finds paths with A*, and never lets the crawler walk over content.
+// Read-only toward League: no game data, no automation.
+// Debug: ?pet=debug (occupancy map, path, HUD) · ?pet=off · ?pethour=2
 (function () {
   "use strict";
   if (window.LoLPet) return;
@@ -14,7 +14,7 @@
   const BOND_SCHEMA = 1;
   const DEF = { on: true, freq: "normal", bubbles: true, e1: true, e4: true, e5: true, e6: true, horizon: true, reduce: "auto" };
   const freshBond = () => ({ schemaVersion: BOND_SCHEMA, mealsAccepted: 0, firstTouch: false, milestones: { firstMeal: false, firstTouch: false, invitation: false } });
-  // Der Loader liefert AppStorage auch im degradierten Betrieb; kein zweiter Browser-Speicher.
+  // The loader provides AppStorage even when degraded, so no second browser store is used.
   const memory = new Map();
   const store = window.AppStorage || { isDegraded: true, getItem: (key) => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value), flush: async () => {} };
   let S = (() => { try { return { ...DEF, ...JSON.parse(store.getItem(KEY) || "{}") }; } catch { return { ...DEF }; } })();
@@ -39,9 +39,8 @@
   const cleanup = [];
   const listenOn = (target, type, fn, options) => { target.addEventListener(type, fn, options); cleanup.push(() => target.removeEventListener(type, fn, options)); };
 
-  // ─── i18n: die pet.*-Keys liegen in ui/i18n.js ({en,de,es,ko}). `const I18N`
-  //     ist kein window.I18N — deshalb die typeof-Prüfung (CLAUDE.md-Konvention).
-  //     Gedankenblasen (THOUGHTS) bleiben DE/EN; andere Sprachen fallen auf EN. ──
+  // The pet.* keys live in ui/i18n.js. `const I18N` is not window.I18N, hence the typeof check.
+  // Thought bubbles (THOUGHTS) stay DE/EN; other languages fall back to EN.
   const t = (k) => (typeof I18N !== "undefined" ? I18N.t(k) : k);
   const lang = () => (typeof I18N !== "undefined" ? I18N.getLang() : "en");
 
@@ -63,7 +62,7 @@
     { ctx: "poop", de: "ups", en: "oops", g: "…" }, { ctx: "poop", de: "hihi, ein Geschenk", en: "hehe, a gift", g: "~" }, { ctx: "poop", de: "das war ich nicht", en: "wasn't me", g: "·" },
   ];
 
-  // ─── Sprite-Kompositor 24 × 14, Anker Fußpunkt Mitte, Blick nach links ──
+  // Sprite compositor: 24 × 14 px, anchored at the feet center, facing left.
   const PW = 24, PH = 14;
   const COL = { "#": "#0b0b0b", o: "#ececec", "+": "#c3c3c3", "-": "#8c8c8c", w: "#ffffff", e: "#0b0b0b", ":": "#3c3c3c", ";": "#6f6f6f" };
   const SHELL = [[6, 4, "############"], [5, 5, "#oooooooooooo#"], [4, 6, "#oooooooooooooo#"], [3, 7, "#ooooooo+++++++++#"], [3, 8, "#oo+++++++++++++++#"], [3, 9, "#-----------------#"], [4, 10, "##################"]];
@@ -109,18 +108,17 @@
     return (FRAMES[key] = [...map.entries()].map(([k, c]) => `${k % PW}px ${Math.floor(k / PW)}px 0 0 ${COL[c]}`).join(","));
   }
 
-  // Häufchen (10 × 7) — landet nur auf dem gegnerischen Champion (Name oder Icon), sehr dezent animiert.
+  // Droppings sprite, 10 × 7. It lands only on the enemy champion (name or icon) and animates very subtly.
   const POOP = ["    ##    ", "   #oo#   ", "  #o+oo#  ", " #oooooo# ", "#oo+ooooo#", "#ooooo+oo#", " ######## "];
   const POOP_COL = { "#": "#2a1a0e", o: "#7a4a22", "+": "#a8703a" };
   const poopShadow = () => { const out = []; POOP.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== " ") out.push(`${x}px ${y}px 0 0 ${POOP_COL[row[x]]}`); }); return out.join(","); };
 
-  // ─── DOM-Layer ──────────────────────────────────────────────────────────
   const L = {};
   function mount() {
     const st = document.createElement("style"); st.textContent = "@keyframes pet-glow{0%,100%{opacity:.3}50%{opacity:1}}@keyframes pet-stink{0%{transform:translateY(0);opacity:0}25%{opacity:.55}100%{transform:translateY(-6px);opacity:0}}"; document.head.appendChild(st);
     const sky = document.createElement("div"); sky.id = "pet-sky"; sky.setAttribute("aria-hidden", "true"); sky.style.cssText = "position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;"; document.body.insertBefore(sky, document.body.firstChild);
-    // Die Kulisse liegt über dem Body-Raster, aber unter #main: #main wird positioniert (ohne z-index), damit
-    // sein gesamter Inhalt — auch Text außerhalb von Karten — in DOM-Reihenfolge über der Kulisse malt.
+    // The backdrop sits above the body grid but below #main. #main gets position: relative
+    // (no z-index), so all of its content, including text outside cards, paints above the backdrop in DOM order.
     const mainEl = document.getElementById("main"); if (mainEl && getComputedStyle(mainEl).position === "static") mainEl.style.position = "relative";
     const horizon = document.createElement("canvas"); horizon.style.cssText = "position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block;"; sky.appendChild(horizon);
     const tint = document.createElement("div"); tint.style.cssText = "position:absolute;inset:0;"; sky.appendChild(tint);
@@ -169,7 +167,7 @@
     Object.assign(L, { sky, tint, horizon, layer, niche, plant, fly, pet, px, bubble, poop, hearts, status });
   }
 
-  // ─── Belegung aus dem DOM ───────────────────────────────────────────────
+  // Occupancy, read from the DOM.
   const CELL = 4, HARD_M = 2, SOFT_M = 6, QUIET_M = 12;
   const CTRL = "button,input,select,textarea,a,summary,[role=tab],[role=button],[role=radio],[role=option],[role=menuitem],label.switch-row,.qp-tile,.dd-btn";
   const MEDIA = "img,svg,canvas,video,progress";
@@ -207,15 +205,15 @@
         if (n.nodeType === 3) {
           if (!/\S/.test(n.nodeValue)) continue;
           range.selectNodeContents(n);
-          // jsdom (Node-Tests laden die Produktionskette) kennt Range.getClientRects nicht.
+          // jsdom (used by the Node tests) has no Range.getClientRects.
           const rects = typeof range.getClientRects === "function" ? range.getClientRects() : [];
           for (const rr of rects) { const tr = inter(cv(rr), childClip); if (tr) hard.push(tr); }
         }
         else if (n.nodeType === 1) walk(n, childClip);
       }
     };
-    // Ohne Layout (Fenster minimiert, jsdom) gibt es nichts zu messen — der
-    // DOM-Walk wäre nur teuer; G.valid bleibt unten ohnehin false.
+    // Without layout (minimized window, jsdom) there is nothing to measure. The DOM walk
+    // would only cost time, and G.valid stays false below anyway.
     if (W > 0 && H > 0) for (const n of document.body.children) walk(n, view);
     const settingsTab = document.querySelector('.nav-rail .tab[data-tab="settings"]'); const stR = settingsTab ? cv(settingsTab.getBoundingClientRect()) : { x: 8, y: H - 70, w: 56, h: 55 };
     const niche = { x: Math.round(railR.x + (railR.w - 24) / 2), y: Math.round(stR.y - 16 - 16), w: 24, h: 16 };
@@ -228,7 +226,7 @@
     G.valid = W > 0 && H > 0 && M.walkList.length > 0;
     return G;
   }
-  // Gegnerischer Champion in der Kontextleiste: Name („… vs Caitlyn“) oder, ohne Lane-Text, das letzte Gegner-Icon der VS-Chips.
+  // Enemy champion in the context bar: the name ("... vs Caitlyn"), or without lane text, the last enemy icon in the VS chips.
   function poopTarget(cv) {
     const vs = document.getElementById("champ-vs");
     if (vs && !vs.hidden && vs.offsetParent) { for (const n of vs.childNodes) { if (n.nodeType !== 3) continue; const m = /\bvs\s+/i.exec(n.nodeValue); if (!m) continue; const rg = document.createRange(); rg.setStart(n, m.index + m[0].length); rg.setEnd(n, n.nodeValue.length); const r = rg.getBoundingClientRect(); if (r.width > 4) { const c = cv(r); return { x: c.x + c.w / 2, y: c.y, w: c.w, kind: "name" }; } } }
@@ -282,7 +280,6 @@
   const pathPoints = (cells) => { const pts = cells.map((i) => M.anchor(i)), out = [pts[0]]; let a = 0; while (a < pts.length - 1) { let b = Math.min(pts.length - 1, a + 40); while (b > a + 1 && !lineFree(pts[a], pts[b])) b--; out.push(pts[b]); a = b; } return out; };
   const nearestWalkable = (x, y, r) => { let best = -1, bd = Infinity; for (let dy = -r; dy <= r; dy += CELL) for (let dx = -r; dx <= r; dx += CELL) { const i = M.cellOf(x + dx, y + dy); if (i >= 0 && M.walk[i]) { const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } } } return best; };
 
-  // ─── Zustand, Tageszeit, Stimmung ───────────────────────────────────────
   const s = { x: 0, y: 0, face: "L", layer: "fg", phase: "off", plan: [], cur: null, t: 0, last: 0, raf: 0, offTimer: 0, op: 0, hop: 0, flipT: 0, sprite: "idle0", inTarget: 45, inElapsed: 0, lastHide: -99, lastThought: -99, lastReact: -99, lastPoop: -60, lastAct: "", budget: { vis: 0, behind: 0, off: 0 }, simTime: 0, hideCard: null, hideSide: null, sessionStart: Date.now() };
   let cursor = null, fly = null, curPath = null, bubbleTimer = 0, paused = false;
   const log = []; const logMsg = (m) => { log.unshift(new Date().toLocaleTimeString("de-DE", { hour12: false }) + " " + m); if (log.length > 6) log.pop(); if (DEBUG) console.debug("[pet]", m); };
@@ -296,7 +293,6 @@
   const animOff = () => document.documentElement.classList.contains("no-anim");
   const mode = () => (!S.on || matchActive ? "off" : animOff() ? "static-quiet" : reducedMotion() ? "static" : "normal");
 
-  // ─── Beziehung, Futter und Eingabebesitz ────────────────────────────────
   const R = { food: [], nextFood: 1, spawn: 0, spawnAt: 60, input: null, action: null, active: 0,
     lastMeal: -Infinity, lastTouch: -Infinity, lastInvite: 0, approachArmed: true, suppressUntil: 0,
     timer: 0, lastClock: 0, hearts: [], message: "", hiddenAt: 0, reunion: false, focused: false, initialFood: false, arriving: false };
@@ -347,7 +343,7 @@
       store.setItem(BOND_KEY, serialized);
       try { await store.flush(); }
       catch (error) {
-        // flush umfasst alle Keys; AppStorage rollt nur den fehlgeschlagenen Key zurück.
+        // flush covers all keys. AppStorage rolls back only the key that failed.
         if (store.getItem(BOND_KEY) !== serialized) throw error;
       }
       BOND = next;
@@ -569,7 +565,7 @@
       listenOn(button, "pointerup", (e) => {
         const input = R.input; if (!input || input.pointerId !== e.pointerId) return;
         Object.assign(input, coords(e)); const dragging = input.kind === "dragging";
-        // Vor Freigabe abschließen: lostpointercapture ist danach kein Abbruch mehr.
+        // Finish before releasing. After that, lostpointercapture no longer counts as a cancel.
         input.pointerId = null; R.suppressUntil = performance.now() + 350;
         if (dragging) {
           if (containsPoint(targetBox(s.x, s.y - 7), input.x, input.y)) offerFood();
@@ -596,7 +592,6 @@
     listenOn(window, "pagehide", destroy);
   }
 
-  // ─── Planer ─────────────────────────────────────────────────────────────
   function planNext() {
     if (!M) return;
     if (s.phase === "off") { planEnter(); return; }
@@ -607,7 +602,7 @@
     const w = [["roam", 5], ["lookout", dp === "dawn" ? 5 : 3], ["hide", M.hides.length ? (hideDue ? 8 : 0.5) : 0], ["groom", dp === "dusk" ? 2 : 1], ["rest", tired() ? 4 : 1], ["think", 2]];
     if (S.e5 && R.food.some((food) => food.pos && !food.reserved)) w.push(["plant", 1]); if (S.e4 && G.nicheOk) w.push(["niche", tired() ? 3 : 1]); if (fly) w.push(["firefly", 3]);
     if (G.poopTarget && !poop.at && s.simTime - s.lastPoop > 120) w.push(["poop", 1.2]);
-    // Kurze Gesten bleiben im bereits geprüften freien Fußabdruck; Präsenzbudget unverändert.
+    // Short gestures stay inside the already checked free footprint. The presence budget is unchanged.
     if (s.layer === "fg") w.push(["greet", 1], ["inspectSpot", 1]);
     const f = w.filter(([k, v]) => v > 0 && k !== s.lastAct); const tot = f.reduce((a, [, v]) => a + v, 0); let r = Math.random() * tot, act = f[0][0]; for (const [k, v] of f) { r -= v; if (r <= 0) { act = k; break; } }
     s.lastAct = act; planActivity(act);
@@ -685,7 +680,6 @@
   }
   function failClosed(why) { cancelInteraction(); clearTimeout(s.offTimer); s.offTimer = 0; s.plan = [{ t: "off", d: 2.5 }]; s.cur = null; s.phase = "off"; s.op = 0; s.layer = "fg"; s.hideCard = null; hideBubble(); curPath = null; drawOverlay(); paint(0); logMsg("Fail-closed: " + why); }
 
-  // ─── Schleife ───────────────────────────────────────────────────────────
   function tick(now) {
     s.raf = 0;
     if (destroyed || paused || mode() !== "normal") return;
@@ -748,7 +742,6 @@
     renderInteraction();
   }
 
-  // ─── Gedanken & Blase ───────────────────────────────────────────────────
   const quiet = () => M.count(s.x - 12 - QUIET_M, s.y - 14 - QUIET_M, 24 + 2 * QUIET_M, 14 + 2 * QUIET_M) === 0;
   function poseFirst() { const pose = pick(["happy", "wave", "curious", "clean", "shy"]); s.plan.unshift({ t: "pose", pose, d: pose === "clean" ? 1.2 : 0.9 }); }
   function think(ctx) {
@@ -776,9 +769,9 @@
   }
   function hideBubble() { L.bubble.style.display = "none"; clearTimeout(bubbleTimer); }
 
-  // ─── Rift-Horizont: Pixel-Skyline (3 Parallax-Silhouetten) + sparsames Sternfeld,
-  //     2 CSS-px je Pixel, nur auf freien Flächen (Karten + harte Inhalte werden ausgestanzt),
-  //     Fenster leuchten nur abends/nachts. Deterministisch (seeded), damit Neuzeichnen ruhig bleibt. ─
+  // Rift horizon: a pixel skyline of three parallax silhouettes plus a sparse starfield.
+  // One pixel is 2 CSS px. It is drawn only on free areas (cards and hard content are cut out).
+  // Windows light up only at dusk and night. The generator is seeded, so redraws stay stable.
   const HZ = 2;
   function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t2 = Math.imul(a ^ (a >>> 15), 1 | a); t2 = (t2 + Math.imul(t2 ^ (t2 >>> 7), 61 | t2)) ^ t2; return ((t2 ^ (t2 >>> 14)) >>> 0) / 4294967296; }; }
   function drawHorizon() {
@@ -788,22 +781,21 @@
     ctx.clearRect(0, 0, cw, ch); const dp = daypart(), night = dp === "night" || dp === "dusk";
     const acc = (getComputedStyle(document.documentElement).getPropertyValue("--accent") || "#ff4444").trim() || "#ff4444";
     const top = Math.floor(G.mainR.y / HZ), x0 = Math.floor(G.mainR.x / HZ);
-    // Sternfeld: nach unten dichter, tags dünner; Akzentpixel nur nachts
+    // Starfield: denser toward the bottom, sparser by day. Accent pixels only at night.
     const rs = mulberry(9137), n = Math.floor(((cw - x0) * (ch - top)) / (dp === "day" ? 1400 : dp === "night" ? 520 : 900));
     for (let i = 0; i < n; i++) { const x = x0 + Math.floor(rs() * (cw - x0)), y = top + Math.floor(rs() * (ch - top)); if (rs() > 0.25 + 0.75 * ((y - top) / (ch - top))) continue; const v = rs(); ctx.globalAlpha = v < 0.05 ? (night ? 0.5 : 0) : 1; ctx.fillStyle = v < 0.05 ? acc : v < 0.32 ? "#3a3a3a" : "#1e1e1e"; if (ctx.globalAlpha) ctx.fillRect(x, y, 1, 1); }
     ctx.globalAlpha = 1;
-    // Drei Silhouetten am unteren Fensterrand: je dunkler, je weiter hinten
+    // Three silhouettes along the bottom edge: darker means farther back.
     [{ base: 6, col: "#0e0e0e", step: 11, min: 6, max: 34, win: false, seed: 400 }, { base: 3, col: "#151515", step: 8, min: 5, max: 24, win: false, seed: 477 }, { base: 0, col: "#1f1f1f", step: 6, min: 4, max: 16, win: true, seed: 554 }].forEach((Ly) => {
       const r = mulberry(Ly.seed), baseY = ch - Ly.base;
       for (let x = x0; x < cw; x += Ly.step) { const h = Ly.min + Math.floor(r() * (Ly.max - Ly.min)), w = Ly.step - 1; ctx.fillStyle = Ly.col; ctx.fillRect(x, baseY - h, w, ch - (baseY - h)); if (r() < 0.22) ctx.fillRect(x + Math.floor(w / 2), baseY - h - 4, 1, 4);
         if (Ly.win && h > 6 && r() < 0.5) { const lit = night; ctx.fillStyle = lit ? acc : "#2a2a2a"; ctx.globalAlpha = lit ? 0.55 : 1; ctx.fillRect(x + 1, baseY - h + 2, 1, 1); if (r() < 0.4) ctx.fillRect(x + w - 2, baseY - h + 5, 1, 1); ctx.globalAlpha = 1; } }
     });
-    // Ausstanzen: Karten komplett, harte Inhalte + 2 px — die Kulisse berührt nie Inhalt
+    // Cut out cards in full and hard content plus 2 px, so the backdrop never touches content.
     const cut = (rc, m) => ctx.clearRect(Math.floor((rc.x - m) / HZ), Math.floor((rc.y - m) / HZ), Math.ceil((rc.w + 2 * m) / HZ) + 1, Math.ceil((rc.h + 2 * m) / HZ) + 1);
     G.cards.forEach((c) => cut(c, 0)); G.hard.forEach((h) => cut(h, 2));
   }
 
-  // ─── Umgebung E1 · E4 · E5 · E6 ─────────────────────────────────────────
   function updateAmbient() {
     const dp = daypart(), sky = L.tint, m = mode(); sky.innerHTML = ""; drawHorizon();
     if (G) L.sky.style.clipPath = `inset(${Math.round(G.mainR.y)}px 0 0 ${Math.round(G.mainR.x)}px)`;
@@ -822,20 +814,19 @@
   function stepFly(dt) { const f = fly; if (!f.tgt) { const a = M.anchor(pick(M.quietList.length ? M.quietList : M.walkList)); f.tgt = { x: a.x, y: a.y - 20 }; }
     const dx = f.tgt.x - f.x, dy = f.tgt.y - f.y, d = Math.hypot(dx, dy); if (d < 2) { f.tgt = null; return; } const v = 14 * dt; f.x += (dx / d) * v; f.y += (dy / d) * v + Math.sin(s.simTime * 3) * 0.3; L.fly.style.transform = `translate(${f.x.toFixed(1)}px, ${f.y.toFixed(1)}px)`; }
 
-  // ─── Häufchen: sitzt „oben drauf“ auf dem Gegnernamen/-icon, 25–45 s, dann verblasst es. ─
+  // Droppings sit on top of the enemy name or icon for 25–45 s, then fade out.
   const poop = { at: null, timer: 0 };
   function placePoop() { const tg = G && G.poopTarget; if (!tg || mode() !== "normal") return; poop.at = tg; positionPoop(); const el = L.poop; el.style.display = "block"; el.style.opacity = "1"; clearTimeout(poop.timer); poop.timer = setTimeout(removePoop, rnd(25, 45) * 1000); logMsg("Häufchen auf Gegner-" + (tg.kind === "name" ? "Name" : "Icon")); }
   function positionPoop() { const tg = poop.at; if (!tg) return; L.poop.style.transform = `translate(${Math.round(tg.x - 5)}px, ${Math.round(tg.y - 5)}px)`; }
   function removePoop() { const el = L.poop; clearTimeout(poop.timer); if (!poop.at) return; el.style.opacity = "0"; poop.timer = setTimeout(() => { el.style.display = "none"; poop.at = null; }, 1500); }
   function syncPoop() { if (!poop.at) return; const tg = G.poopTarget; if (!tg || tg.kind !== poop.at.kind || mode() !== "normal") { clearTimeout(poop.timer); L.poop.style.display = "none"; poop.at = null; return; } poop.at = tg; positionPoop(); }
 
-  // ─── Aufbau, Neuvermessung, Unterbrechungen ─────────────────────────────
   function rebuild(why, opts = {}) {
-    // Verdeckte Fenster brauchen keine Kollisionskarte. Beim Sichtbarwerden
-    // wird vor dem nächsten Animationsframe vollständig neu vermessen.
+    // Hidden windows need no collision map. When one becomes visible again, it is fully
+    // re-measured before the next animation frame.
     if (paused) return;
-    // Aus (match aktiv oder Begleiter aus): keine Vermessung; Reaktivierung
-    // misst über apply→start() vollständig neu (kollisionssicher).
+    // Off (match active or pet disabled): no measuring. Reactivation re-measures fully
+    // through apply, then start().
     if (mode() === "off") return;
     const wasBg = s.layer === "bg", prevCard = s.hideCard; measure();
     if (R.arriving) {
@@ -857,7 +848,7 @@
     syncPoop(); updateAmbient(); drawOverlay(); if (DEBUG) hud();
   }
   let measureTimer = 0, settleTimer = 0; const schedule = (why, opts) => { clearTimeout(measureTimer); if (paused) return; measureTimer = setTimeout(() => { if (G) rebuild(why, opts); }, 120); };
-  // Layout noch leer (Loader, Fenster minimiert, versteckte Shell): kurz warten, dann neu messen.
+  // Layout still empty (loader, minimized window, hidden shell): wait briefly, then measure again.
   let retries = 0, retryTimer = 0; const retryLater = () => { clearTimeout(retryTimer); if (retries++ > 40) return; retryTimer = setTimeout(() => start(), 250 * Math.min(4, retries)); };
   function start() {
     if (destroyed) return;
@@ -956,7 +947,6 @@
     delete window.LoLPet;
   }
 
-  // ─── Einstellungen › Appearance › Begleiter ─────────────────────────────
   function buildSettingsCard() {
     const host = document.getElementById("subtab-appear"); if (!host || document.getElementById("pet-settings-card")) return;
     const card = document.createElement("section"); card.className = "card"; card.id = "pet-settings-card";
@@ -994,7 +984,7 @@
       R.arriving = false; s.phase = "static";
       if (stay) s.sprite = "rest0";
       else applyStatic();
-      // Laufende Partikel bleiben sichtbar, aber bewegen sich nicht mehr.
+      // Running hearts stay visible but stop moving.
       R.hearts.forEach((heart) => { heart.quiet = true; });
       startQuietClock();
     }
@@ -1010,7 +1000,6 @@
     if (!paused) updateAmbient();
   }
 
-  // ─── Start ──────────────────────────────────────────────────────────────
   function setMatchActive(value) {
     const next = Boolean(value); if (matchActive === next) return;
     matchActive = next; apply();

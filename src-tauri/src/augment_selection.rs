@@ -1,5 +1,5 @@
-//! Reiner Auswahlzustand. Nur der Sitzungs-Adapter darf eine neue Generation
-//! beginnen; Bild- und Providerantworten dürfen niemals selbst die Partie wechseln.
+//! Pure selection state. Only the session adapter may start a new generation;
+//! image and provider responses must never change the match themselves.
 use serde::{Deserialize, Serialize};
 
 pub const EVIDENCE_TTL_MS: u64 = 1_200;
@@ -15,7 +15,7 @@ impl Mode {
     pub fn from_queue(queue: i64, game_mode: &str) -> Option<Self> {
         match (queue, game_mode) {
             (2400 | 3270, "KIWI" | "ARAM") => Some(Self::Mayhem),
-            // Die Queue belegt Arena, aber keine optionale Spieler-Variante.
+            // This queue is Arena, which has no optional player variant.
             (1700 | 1710 | 1740, "CHERRY") => Some(Self::Arena),
             _ => None,
         }
@@ -111,7 +111,7 @@ pub enum RatingStatus {
     Unavailable,
     Stale,
 }
-// `Eq` fehlt bewusst: `pick_rate` ist ein f64-Anteil.
+// `Eq` is left out on purpose: `pick_rate` is an f64 fraction.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Rating {
@@ -127,13 +127,13 @@ pub struct Rating {
     pub source_max_age_seconds: Option<u64>,
     pub status: RatingStatus,
     pub label: Option<String>,
-    /// Numerische Blitz-Tier-ID 1..=5 derselben Quellrow; nie aus dem Label
-    /// rekonstruiert. Serialisiert als `tierId`, fehlend explizit `null`. Auch
-    /// ältere Ratings ohne dieses Feld bleiben deserialisierbar.
+    /// Blitz tier ID 1..=5 from the same source row. Never rebuilt from the label.
+    /// Serialized as `tierId`, with `null` when missing. Older ratings without
+    /// this field still deserialize.
     #[serde(default)]
     pub tier_id: Option<u8>,
-    /// Anbieteranteil 0..=1, unverändert (keine Prozentumrechnung); nur
-    /// Arena-Championpopulation, sonst `null`.
+    /// Provider share 0..=1, unchanged (no percent conversion). Set only for
+    /// the Arena champion population, otherwise `null`.
     #[serde(default)]
     pub pick_rate: Option<f64>,
     pub scale: Option<String>,
@@ -152,8 +152,8 @@ pub struct Rating {
     pub ttl_seconds: Option<u64>,
 }
 
-/// Live Client liefert eine vollständige Version, die Statistikquelle einen
-/// Patch. Nur major.minor vergleichen; keine Saison- oder Jahresumrechnung.
+/// The Live Client reports a full version, the stats source a patch. Compare
+/// only major.minor; no season or year conversion.
 pub fn patch_series(patch: &str) -> Option<String> {
     let mut parts = patch.split('.');
     let major = parts.next()?;
@@ -185,7 +185,7 @@ pub struct Geometry {
     pub capture_width_px: u32,
     pub capture_height_px: u32,
     pub game_client_rect_px: Rect,
-    /// Kartenrechtecke beziehen sich ausschließlich auf diesen Capture-Raum.
+    /// Map rectangles are relative to this capture space only.
     pub coordinate_space: String,
     pub scale_milli: u32,
 }
@@ -235,14 +235,14 @@ pub enum Evidence {
         choices: Vec<Choice>,
         geometry: Geometry,
     },
-    /// Dies verlangt frische Bestätigung derselben offenen Gelegenheit UND
-    /// unveränderter Optionen, nicht nur ein Bild des Einklappbuttons.
+    /// This needs fresh confirmation of the same open offer and unchanged
+    /// options, not only an image of the collapse button.
     Hidden {
         offer_id: String,
         unchanged_options: bool,
     },
-    /// Verdeckte Karten/Alt-Tab sind keine gewählte Option. Die letzte
-    /// Auswahl bleibt erhalten, aber ohne sichtbare/frische Kartenbehauptung.
+    /// Obscured cards or Alt-Tab are not a chosen option. The last choice is
+    /// kept, but without a visible or fresh card claim.
     Obscured {
         reason: String,
     },
@@ -436,7 +436,7 @@ impl SelectionState {
                     self.offer_counter += 1;
                     self.offer_id = Some(format!("{}:{}", self.generation, self.offer_counter));
                 }
-                // Bewertungen kommen nur über einen geprüften Provider-Ticket-Pfad.
+                // Ratings only arrive through a verified provider ticket path.
                 for c in &mut choices {
                     c.rating = if !new_offer && !c.key.is_empty() && c.identity_confidence >= 0.99 {
                         self.choices
@@ -619,9 +619,9 @@ impl SelectionState {
         {
             return false;
         }
-        // Optionale Statistikfelder werden normalisiert, nie ein Grund, ein
-        // sonst gültiges Tier abzulehnen. NaN/Infinity dürfen nicht im State
-        // bleiben (sonst wäre `NaN != NaN` bei jedem Refresh eine Änderung).
+        // Optional stat fields are normalized, never a reason to reject an
+        // otherwise valid tier. NaN and Infinity must not stay in state, or
+        // `NaN != NaN` would count as a change on every refresh.
         rating.tier_id = rating.tier_id.filter(|id| (1..=5).contains(id));
         rating.pick_rate = rating.pick_rate.filter(|rate| {
             rating.mode == Some(Mode::Arena)
@@ -692,8 +692,8 @@ impl SelectionState {
         true
     }
 
-    /// Eine neue ausdrücklich unbewertete Quellenzeile entwertet auch einen
-    /// früheren allgemeinen Fallback. Der gleiche Ticketguard schützt Rerolls.
+    /// A new explicitly unrated source row also invalidates an earlier general
+    /// fallback. The same ticket guard protects rerolls.
     pub fn clear_rating(&mut self, ticket: &RatingTicket, slot: u8, now: u64) -> bool {
         if self.rating_ticket(now).as_ref() != Some(ticket) {
             return false;
@@ -1329,8 +1329,8 @@ mod tests {
             assert!(!s.apply_rating(&ticket, 0, rating, 1));
             assert!(s.choices[0].rating.is_none());
         }
-        // Ein testlokales/älteres Arena-Rating bleibt gültig, wird aber nicht
-        // zu einer belegten Blitz-Champion-Pickrate aufgewertet.
+        // A test-local or older Arena rating stays valid but is not upgraded to
+        // a filled Blitz champion pick rate.
         let mut s = SelectionState::default();
         let generation = s.begin_session(session(Mode::Arena)).unwrap();
         assert!(s.apply(visible(generation, 1, 0)));

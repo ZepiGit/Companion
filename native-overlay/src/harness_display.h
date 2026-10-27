@@ -33,8 +33,8 @@ struct DesktopRestoreResult {
     std::optional<LONG> api_result;
     bool attempted{}, restored{};
 };
-// Nur der eigene Harness verwendet diese Änderung. Kein Registry-Update und
-// kein anderer Monitor: Name und vollständiger Modus stammen vom Startzustand.
+// Only our own harness uses this change, with no registry update and no other
+// monitor: the device name and the full mode come from the starting state.
 template<class Query, class Apply>
 DesktopRestoreResult restore_desktop_mode(const std::optional<DesktopMode>& original, Query query, Apply apply) {
     DesktopRestoreResult result;

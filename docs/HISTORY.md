@@ -107,7 +107,7 @@ im Profil rückgängig. 2026-08-28: 48 Planungsdokumente in `.planning` ingestie
 ### 29.–31.08.: Redesign 2026
 2026-08-29 in neun Steps: Rarity-Tokens, 72-px-Icon-Rail mit Kontextleiste, gleichbreites Live-Grid,
 Einzelkarten mit Komponenten-Gold, geteilte Matchups-Karte, Modi Rift/ARAM/Mayhem/Arena,
-Builds-Drag/Quick-Pick/Active-Build, Settings mit Datenquelle nur in Empfehlungen. `AUDIT.md`
+Builds-Drag/Quick-Pick/Active-Build, Settings mit Datenquelle nur in Empfehlungen. `docs/archive/audits/AUDIT.md`
 prüft 52 Spec-Punkte mit Laufzeitmessung; Phase-2-Reparaturen und Entscheidung D1 (Tiers/Mayhem in
 Champions › Overview) bringen 52/52 OK plus proportionale Fenster-Skalierung; Merge 2026-08-30
 (lokaler Build 200). 2026-08-31: Fidelity-Polish (Build 201), Continuous-Scroll-Champions,

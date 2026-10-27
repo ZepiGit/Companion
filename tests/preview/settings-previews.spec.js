@@ -6,11 +6,9 @@ const toggles = [
   ["itemdiff", "itemdiff_v1"], ["timers", "timers_v1"], ["inhibitors", "inhibitors_v1"], ["mayhem", "mayhemTier_v1"], ["wards", "wards_v1"],
   ["jungle-route", "jungleRoute_v1"],
 ];
-// Sieben Bestandskarten, die zwei W2-Karten (T2.9), die eigene Route (T3.5) und die
-// eigene Inhibitor-Karte (T5.1). Dazu kommt als zwölftes Gridkind die nichtschaltbare
-// Fullscreen-Infokarte (T3.4).
+// Overlay cards that have a disclosure button. The fullscreen info card has none.
 const cardIds = ["items", "skills", "itemdiff", "timers", "inhibitors", "augments", "loadscreen", "jungler", "wards", "aram-heal", "jungle-route"];
-const GRID_CHILDREN = 12; // Unabhängiger finaler Sollcount, nicht aus DOM/Registry abgeleitet.
+const GRID_CHILDREN = 12; // Expected count, set independently of the DOM and the registry.
 
 async function openOverlaySettings(page, url = "/?preview=dashboard&pet=off") {
   await page.goto(url);
@@ -31,7 +29,7 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
   test(`Settings graphics fit and retain toggle behavior at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openOverlaySettings(page);
-    // Globale Section steht einmal vor dem Grid; das Grid hat zwei berechnete Spalten.
+    // The global section comes once before the grid, which has two computed columns.
     const layout = await page.evaluate(() => {
       const host = document.querySelector("#overlay-cards-host"), grid = document.querySelector("#overlay-card-grid");
       return {
@@ -47,8 +45,8 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
     expect(layout.cards).toBe(true);
     expect(layout.globals).toBe(1);
     expect(layout.overflow).toBe(false);
-    // Elf Kartendefinitionen mit h2/Aktionszeile; die Fullscreen-Infokarte (T3.4,
-    // h3 + eigene Aktionsleiste) wird unten gesondert auf Sichtbarkeit/Breite geprüft.
+    // Eleven card definitions with an h2 and an action row. The fullscreen info card
+    // (h3, own action bar) is checked separately below for visibility and width.
     const figures = page.locator('#overlay-card-grid .overlay-card:not([data-overlay-info="true"]) > .settings-preview');
     await expect(figures).toHaveCount(cardIds.length);
     const infoFigure = page.locator('#overlay-card-fullscreen > .settings-preview');
@@ -62,7 +60,7 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
       const box = await figure.boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
-      // Illustration steht oberhalb von Titel und Aktionszeile derselben Karte.
+      // The illustration sits above the title and the action row of its card.
       const order = await figure.evaluate(node => {
         const root = node.parentElement;
         return node.getBoundingClientRect().bottom <= root.querySelector("h2").getBoundingClientRect().top + 1
@@ -90,7 +88,7 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
     await expect(loading).toBeChecked({ checked: !enabled });
     await loading.press("Space");
     await expect(loading).toBeChecked({ checked: enabled });
-    // Jungler: nur der bestehende Controller schreibt; Zustand kommt bestätigt zurück.
+    // Jungler: only the existing controller writes; the state comes back confirmed.
     const jungler = page.locator("#jungle-enabled");
     await jungler.scrollIntoViewIfNeeded();
     await expect(jungler).toBeEnabled();
@@ -102,7 +100,7 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
     await jungler.press("Space");
     await expect(jungler).toBeChecked({ checked: jungleOriginal });
     await expect.poll(() => page.evaluate(() => window.jungleTracker.get()?.config.enabled)).toBe(jungleOriginal);
-    // Heilrelikt: backend-owned Opt-in nur per Command; Bestätigung aus dem Snapshot.
+    // Heal relic: the backend owns the opt-in, set only through a command; confirmation comes from the snapshot.
     const relic = page.locator("#relic-enabled");
     await relic.scrollIntoViewIfNeeded();
     await expect(relic).toBeEnabled();
@@ -115,7 +113,7 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
     await relic.press("Space");
     await expect(relic).not.toBeChecked();
     await expect.poll(() => page.evaluate(() => AppStorage.getItem("relicTracker_v1"))).toBe('{"enabled":false}');
-    // Timer-Minimapaktion liegt in den zunächst versteckten Details derselben Karte, unter Figure und Aktionen.
+    // The timer minimap action sits in the card's details, which start hidden, below the figure and the actions.
     const minimap = page.locator("#minimap-mode");
     await expect(minimap).toBeHidden();
     await openDetails(page, "timers");
@@ -132,19 +130,19 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
     for (const id of cardIds) if (id !== "timers") await openDetails(page, id);
     const a11yOpen = await new AxeBuilder({ page }).include("#subtab-overlay").analyze();
     expect(a11yOpen.violations).toEqual([]);
-    // Fokus sichtbar (2px accent) und kleine Ziele mindestens 24px.
+    // Focus is visible (2px accent) and small targets are at least 24px.
     const targets = await page.evaluate(() => [...document.querySelectorAll("#overlay-cards-host :is(button, select, input[type=checkbox], input[type=radio], input[type=range], summary)")]
       .filter(node => node.getClientRects().length)
       .map(node => ({ id: node.id || node.className, w: node.getBoundingClientRect().width, h: node.getBoundingClientRect().height }))
       .filter(node => node.w < 24 || node.h < 24));
     expect(targets).toEqual([]);
-    // Echte Tastaturmodalität: vorheriges Control fokussieren, dann Tab auf den
-    // Disclosure-Button; nur so greift :focus-visible (style.css nach Mausklicks).
+    // Keyboard modality: focus the previous control, then Tab to the disclosure button.
+    // Only then does :focus-visible apply (style.css, after mouse clicks).
     await page.locator("#item-progress-toggle").focus();
     await page.keyboard.press("Tab");
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("overlay-card-items-customize");
-    // Fensterskalierung (CSS zoom am <html>) rastet Outline-Breiten auf ganze
-    // Gerätepixel: erwartet sind exakt 2 CSS-px, gerastet wie der Browser.
+    // Window scaling (CSS zoom on <html>) snaps outline widths to whole device pixels.
+    // The expected width is 2 CSS px, snapped the same way the browser does it.
     const focus = await page.evaluate(() => {
       const style = getComputedStyle(document.activeElement);
       const zoom = Number(getComputedStyle(document.documentElement).zoom) || 1;
@@ -154,17 +152,16 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
     });
     expect(focus.style).toBe("solid");
     expect(focus.width).toBeCloseTo(focus.expected, 4);
-    // Für den Screenshot alle Disclosures deterministisch schließen (keine Trial-Konfiguration im Bild).
+    // Close all disclosures before the screenshot so the image is deterministic.
     for (const id of cardIds) {
       const button = disclosure(page, id);
       if ((await button.getAttribute("aria-expanded")) === "true") await button.click();
       await expect(button).toHaveAttribute("aria-expanded", "false");
     }
     await page.addStyleTag({ content: "#pet-sky, #pet-layer, #dev-preview-badge { display:none !important; } #overlay-inline-preview img { visibility:hidden; }"
-      // Das Grid ist mehrere Viewports hoch und scrollt im inneren #main (overflow:auto,
-      // CSS-Zoom). Abschnittsweises Scrollen dort lieferte ungerasterte schwarze Kacheln
-      // und stempelte die Titelleiste ins Bild. Für die Aufnahme scrollt das Dokument;
-      // Spaltenbreiten bleiben unverändert.
+      // The grid is several viewports tall and scrolls inside #main (overflow:auto, CSS zoom).
+      // Scrolling it section by section produced unsnapped black tiles and stamped the titlebar
+      // into the image. For the capture the document scrolls instead; column widths stay unchanged.
       + " html, body, .app-shell, .app-content, #main { height:auto !important; max-height:none !important; overflow:visible !important; }"
       + " .window-titlebar { position:static !important; }" });
     await expect(page.locator("#overlay-cards-host")).toHaveScreenshot(`settings-graphics-${viewport.width}.png`, { animations: "disabled" });
@@ -188,15 +185,14 @@ test("Every overlay disclosure is closed initially, keyboard operable and closes
     await expect(button).toHaveAttribute("aria-expanded", "false");
     await expect(button).toHaveAttribute("aria-controls", `overlay-card-${id}-details`);
     await expect(details).toBeHidden();
-    // Verborgene Controls sind per Tab nicht erreichbar.
     expect(await details.evaluate(node => [...node.querySelectorAll("button, input, select, summary")].every(control => control.getClientRects().length === 0))).toBe(true);
     await button.scrollIntoViewIfNeeded();
     await button.focus();
     await button.press("Enter");
     await expect(button).toHaveAttribute("aria-expanded", "true");
     await expect(details).toBeVisible();
-    // Escape kommt aus einem Detailcontrol; die Augment-Details enthalten nur einen Statustext,
-    // dort wird dieselbe Taste am Detailcontainer ausgelöst.
+    // Escape comes from a detail control. Augment details hold only status text, so there
+    // the key is dispatched on the detail container instead.
     const inner = details.locator("button:enabled, input:enabled, select:enabled").first();
     if (await inner.count()) {
       await inner.focus();
@@ -274,11 +270,11 @@ test("Settings App log keeps untranslated diagnostics closed behind a localized 
 test("Settings offers a keyboard-operable hold control for every overlay panel and a separate augment detection opt-in", async ({ page }) => {
   await openOverlaySettings(page);
   const panelIds = await page.evaluate(() => LolData.OVERLAY_PANELS.map(panel => panel.id));
-  // Exakt die acht Holdpanels als Menge; die Registry-Reihenfolge (shared.js) ist hier nicht Vertrag.
+  // Exactly these eight hold panels as a set. The registry order in shared.js is not part of this contract.
   expect([...panelIds].sort()).toEqual(["inhibitors", "itemdiff", "jungle-route", "jungler", "panel", "skills", "timers", "wards"]);
   expect(panelIds).toHaveLength(8);
-  // Ein verteilter Hold-Satz je Registry-Panel (inkl. Ward), je in den Details der
-  // zugehörigen Karte; keiner für Mayhem/Loadscreen und keiner für Heilrelikte.
+  // One hold row per registry panel (wards included), each in its card's details.
+  // None for Mayhem or the loading screen, and none for heal relics.
   await expect(page.locator("#overlay-card-grid .hold-row")).toHaveCount(8);
   await expect(page.locator("#hold-label-mayhem")).toHaveCount(0);
   await expect(page.locator('[data-overlay-card="augments"] .hold-row, [data-overlay-card="loadscreen"] .hold-row, [data-overlay-card="aram-heal"] .hold-row')).toHaveCount(0);
@@ -341,7 +337,7 @@ test("Settings preview captions and card texts follow every existing language, c
     await checkLanguage();
     for (const id of cardIds) await openDetails(page, id);
     await checkLanguage();
-    // Sprachwechsel mountet nicht neu und setzt die Disclosures nicht zurück.
+    // A language change does not remount and does not reset the disclosures.
     for (const id of cardIds) await expect(disclosure(page, id)).toHaveAttribute("aria-expanded", "true");
     for (const id of cardIds) await disclosure(page, id).click();
   }
@@ -351,7 +347,7 @@ test("Settings search finds hidden detail text, clears again and keeps working a
   await openOverlaySettings(page);
   const search = page.locator("#settings-search"), cards = page.locator("#overlay-card-grid > .overlay-card");
   const visibleIds = () => page.evaluate(() => [...document.querySelectorAll("#overlay-card-grid > .overlay-card")].filter(n => !n.hidden).map(n => n.dataset.overlayCard));
-  // Text steht nur im geschlossenen Detail der Loadscreen-Karte.
+  // The text exists only in the closed details of the loading-screen card.
   const needle = await page.evaluate(() => I18N.t("calibration.hint").slice(0, 24).toLowerCase());
   await expect(page.locator("#overlay-card-loadscreen-details")).toBeHidden();
   await search.fill(needle);
@@ -359,13 +355,13 @@ test("Settings search finds hidden detail text, clears again and keeps working a
   await expect(page.locator("#overlay-card-loadscreen-details")).toBeHidden();
   await disclosure(page, "loadscreen").click();
   await expect(page.locator("#overlay-card-loadscreen-details")).toBeVisible();
-  // Ein Refresh (Sprach-/Hinweispfad) darf Suchtreffer nicht willkürlich ändern.
+  // A refresh (language or hint path) must not change the search results.
   await page.evaluate(() => window.OverlayCards.refresh());
   expect(await visibleIds()).toEqual(["loadscreen"]);
   await page.locator("#settings-search-clear").click();
   await expect(cards).toHaveCount(GRID_CHILDREN);
   await expect.poll(visibleIds).toHaveLength(GRID_CHILDREN);
-  // Sprachwechsel mit aktiver Suche bleibt funktionsfähig.
+  // A language change keeps working while a search is active.
   await search.fill("zzzz-no-match");
   await expect.poll(visibleIds).toEqual([]);
   await page.evaluate(() => I18N.setLang("de"));
@@ -394,7 +390,7 @@ test("Heal card: consent outside details, status text, calibration proxy uses th
   await expect(page.locator("#ov-move")).toHaveText("Save position", { timeout: 1000 });
   await page.locator("#ov-move").click();
   await expect(page.locator("#ov-move")).toHaveText("Move overlay");
-  // Setterfehler: Zustand bleibt der zuletzt bestätigte, Fehler sichtbar.
+  // On a setter failure the state stays at the last confirmed value and the error is shown.
   await page.evaluate(() => previewRuntime.setCommandFailure("set_relic_tracker_enabled", "disk full"));
   const toggle = page.locator("#relic-enabled");
   await toggle.scrollIntoViewIfNeeded();

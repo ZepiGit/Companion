@@ -17,7 +17,7 @@ Ziel: Claude-Design-Projekt **"LoLCompanion Design System"**
 - `_ds_bundle.js` wird vom Build **nicht** neu erzeugt: der leere Bundle-Body
   liegt korrekt im Projekt und ändert sich nie.
 
-## ⚠️ Im Zielprojekt liegt Arbeit, die NICHT aus diesem Repo stammt
+## Im Zielprojekt liegt Arbeit, die NICHT aus diesem Repo stammt
 
 Ein Full-Sync nach Standardregel („alles löschen, was der Build nicht
 produziert") würde diese Pfade vernichten. **Niemals in `deletes` aufnehmen:**
@@ -94,7 +94,7 @@ Das DS stand auf dem Stand vom **2026-07-16** und war über einen Monat alt:
   erzeugt Kaskadenkonflikte, die es in der App nicht gibt.
   Merke: neue Stylesheets in `copies` **und** `APP_STYLESHEETS` eintragen.
 
-## ⚠️ Vor jedem Build prüfen: baust du aus dem richtigen Stand?
+## Vor jedem Build prüfen: baust du aus dem richtigen Stand?
 
 Am 2026-08-25 wurde das DS aus `origin/main` gebaut, während der lokale `main`
 vier ungepushte Commits mit der Release-195-CSS hatte (`style.css` +368 B,

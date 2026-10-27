@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-// Pflichtquellen direkt lesen: fehlt eine Datei, schlägt der Test laut fehl.
+// Read the required sources directly: a missing file fails the test loudly.
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const geometrySource = read('minimap-geometry.js');
 const source = read('minimap-timers.js');
@@ -140,11 +140,11 @@ test('Minimap dragon changes to Elder only with complete unambiguous soul histor
   const terrain = { ...p, mapTerrain: 'unverified-terrain' };
   c.observe(terrain);
   assert.equal(c.frame({ ...opts, calibrations: { [s.geometry.layoutKey(terrain)]: calibrations[key] } }).markers.length, 0);
-  assert.equal(s.api.timerRowsData(p)[0].rem, 100); // Bestehende Zeitachse bleibt kompatibel.
+  assert.equal(s.api.timerRowsData(p)[0].rem, 100); // The existing timeline stays compatible.
 });
 
-// Echte View in JSDOM: Kalibrierwerkzeug folgt isCalibrationEnabled, Zahlen und
-// Native-Frame weiter nur isEnabled. Heilziele bieten keine Startaktion.
+// Real view in JSDOM. The calibration tool follows isCalibrationEnabled, while the numbers
+// and the native frame still follow only isEnabled. Heal targets offer no start action.
 function view({ timersOn = false, moving = true, p = live() } = {}) {
   const dom = new JSDOM('<!doctype html><body><div id="layer"></div><section id="tool"></section></body>', { runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window, frames = [], values = new Map();

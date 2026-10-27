@@ -1,8 +1,8 @@
-//! Versionierte SQLite-Persistenz fuer Frontend-Zustand.
+//! Versioned SQLite persistence for frontend state.
 //!
-//! Die UI arbeitet nach dem Start mit einem synchronen In-Memory-Abbild. Diese
-//! Commands sind die dauerhafte Single Source of Truth und verteilen Aenderungen
-//! per Tauri-Event an Hauptfenster, Overlay und Loadscreen.
+//! After startup the UI works from a synchronous in-memory copy. These commands are
+//! the durable source of truth. They distribute changes to the main window, the
+//! overlay, and the loading screen through Tauri events.
 
 use crate::lock_ext::LockExt;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -14,12 +14,11 @@ use tauri::{AppHandle, Emitter, State};
 const MAX_KEY_BYTES: usize = 128;
 const MAX_VALUE_BYTES: usize = 5 * 1024 * 1024;
 
-// L-27/T5.1: fehlende Inhibitor-Einstellungen aus den Timer-Einstellungen
-// ableiten. Vorhandene Inhibitor-Werte gewinnen immer (DO NOTHING bzw.
-// IS NULL), fehlende Timer-Werte erzeugen nichts. Ist Inhalt der
-// ausgelieferten Migration v11 und wird in den Importpfaden wiederverwendet,
-// damit Legacy- und Vor-T5.1-Importe denselben Bestandsschutz bekommen —
-// deshalb nie ändern; neue Semantik braucht eine neue Konstante + Migration.
+// Derives missing inhibitor settings from the timer settings. Existing inhibitor
+// values always win (DO NOTHING or IS NULL). Missing timer values create nothing.
+// This is the content of the shipped migration v11 and is reused by the import
+// paths, so legacy and pre-v11 imports get the same protection. Never change it.
+// New semantics need a new constant and a new migration.
 const INHIBITOR_SETTINGS_FROM_TIMERS_SQL: &str = r#"
     INSERT INTO app_state (key, value)
     SELECT 'inhibitors_v1', value FROM app_state WHERE key = 'timers_v1'
@@ -31,8 +30,8 @@ const INHIBITOR_SETTINGS_FROM_TIMERS_SQL: &str = r#"
       AND json_type(value, '$.inhibitors') IS NULL;
 "#;
 
-// Vorwaerts-Migrationen bleiben nach Auslieferung unveraendert. Neue
-// Schema-Aenderungen werden am Ende ergaenzt und ueber user_version aktiviert.
+// Forward-only migrations. Shipped entries stay unchanged. New schema changes are
+// appended at the end and activated through user_version.
 const MIGRATIONS: &[&str] = &[
     r#"
     CREATE TABLE app_state (
@@ -45,13 +44,12 @@ const MIGRATIONS: &[&str] = &[
         value TEXT NOT NULL
     ) WITHOUT ROWID;
 "#,
-    // v2 — lokale Match-Historie (siehe match_history.rs). Die LCU gibt nur ein
-    // gleitendes Fenster der letzten ~20 Partien heraus; hier überlebt sie das.
+    // v2: local match history (see match_history.rs). The LCU only exposes a sliding
+    // window of the last ~20 games. This table keeps them.
     //
-    // Primärschlüssel ist jeweils (game_id, puuid), nicht game_id allein: bei
-    // zwei Accounts auf demselben Rechner würde ein gemeinsames Duo-Spiel sonst
-    // die Zeile des anderen Accounts überschreiben und aus dessen Historie
-    // fallen. Für einen einzelnen Account verhält es sich identisch.
+    // The primary key is (game_id, puuid), not game_id alone. With two accounts on the
+    // same machine, a shared duo game would otherwise overwrite the other account's row
+    // and drop it from that account's history. A single account behaves the same.
     r#"
     CREATE TABLE matches (
         game_id                INTEGER NOT NULL,
@@ -122,35 +120,31 @@ const MIGRATIONS: &[&str] = &[
 
     CREATE INDEX idx_participants_game ON match_participants (game_id);
 "#,
-    // v3 — CS der Teilnehmer. In v2 fehlten die Minion-Spalten, dadurch trug
-    // die Offline-Detailansicht für alle zehn Spieler „0 CS" vor (der Renderer
-    // fällt auf 0 zurück, wenn das Feld fehlt) — eine erfundene Zahl. Zeilen
-    // aus v2 bleiben NULL und werden als „–" dargestellt, statt eine 0 zu
-    // behaupten; neu synchronisierte Partien tragen den echten Wert.
+    // v3: participant CS. v2 had no minion columns, so the offline detail view showed
+    // "0 CS" for all ten players. The renderer falls back to 0 when the field is
+    // missing, which invented a number. Rows from v2 stay NULL and render as "–"
+    // instead of claiming a 0. Newly synced games carry the real value.
     r#"
     ALTER TABLE match_participants ADD COLUMN minions_killed INTEGER;
     ALTER TABLE match_participants ADD COLUMN neutral_minions_killed INTEGER;
 "#,
-    // v4 — Schaden an Champions. total_damage_dealt (v2) zählt auch Minions und
-    // Monster mit; ein farmender Jungler erscheint damit als Schadens-Carry, und
-    // die Zahl weicht vom Post-Game-Screen des Clients ab. Die Balken lesen
-    // jetzt total_damage_to_champions, was der Client selbst anzeigt.
+    // v4: damage to champions. total_damage_dealt (v2) also counts minions and monsters,
+    // so a farming jungler looked like a damage carry, and the number differed from the
+    // client's post-game screen. The bars now read total_damage_to_champions, which is
+    // what the client shows.
     //
-    // Die alten Spalten bleiben stehen: sie sind gefüllt, kosten nichts und ein
-    // DROP COLUMN würde nur Daten vernichten. Zeilen aus v2/v3 haben in der
-    // neuen Spalte NULL und zeigen deshalb keinen Balken, statt kommentarlos
-    // eine anders definierte Zahl darzustellen — der nächste Sync trägt sie
-    // nach (siehe needs_damage_backfill in match_history.rs).
+    // The old columns stay. They are filled and cost nothing, and a DROP COLUMN would
+    // only destroy data. Rows from v2 and v3 have NULL in the new column and show no
+    // bar, rather than a differently defined number. The next sync fills them in (see
+    // needs_damage_backfill in match_history.rs).
     r#"
     ALTER TABLE matches            ADD COLUMN total_damage_to_champions INTEGER;
     ALTER TABLE match_participants ADD COLUMN total_damage_to_champions INTEGER;
 "#,
-    // v5 — bereits erfolgreich abgerufene Item-/Skill-Timelines. Die
-    // Match-Liste kann offline aus v2+ gelesen werden; ohne diesen Cache war
-    // ihr aufklappbares Detail trotzdem an eine laufende LCU gebunden. Es wird
-    // ausschließlich der reduzierte Frontend-Vertrag gespeichert, nie die
-    // vollständige LCU-Antwort. 200 Einträge entsprechen der maximalen lokal
-    // synchronisierten Historie und begrenzen den Plattenverbrauch.
+    // v5: item and skill timelines that were already fetched. The match list can be read
+    // offline from v2 on, but its expandable detail still needed a running LCU. Only the
+    // reduced frontend contract is stored, never the full LCU response. The 200-entry cap
+    // matches the largest locally synced history and bounds disk use.
     r#"
     CREATE TABLE match_timelines (
         game_id   INTEGER PRIMARY KEY NOT NULL,
@@ -160,13 +154,12 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX idx_match_timelines_cached_at
         ON match_timelines (cached_at DESC);
 "#,
-    // v6 — Rang-Snapshot-Historie (siehe match_history.rs). Das Frontend zeigt
-    // eine LP-Sparkline pro Queue; die LCU liefert nur den aktuellen Rang, also
-    // schreibt das Backend bei jeder Aenderung einen Snapshot hierher. Ein
-    // Eintrag pro (puuid, queue) und Zeitpunkt — der Index deckt genau die
-    // Leseabfrage ab (Historie einer Queue aufsteigend nach Zeit). `queue` ist
-    // bewusst TEXT (z. B. "RANKED_SOLO_5x5"), nicht die numerische queue_id,
-    // weil der Rang-Endpunkt die Warteschlange als Named-Konstante liefert.
+    // v6: rank snapshot history (see match_history.rs). The frontend shows an LP sparkline
+    // per queue. The LCU only returns the current rank, so the backend writes a snapshot
+    // here on every change. One row per (puuid, queue) and timestamp. The index covers
+    // exactly the read query, which is a queue's history in ascending time order. `queue`
+    // is TEXT on purpose (for example "RANKED_SOLO_5x5"), not the numeric queue_id, because
+    // the rank endpoint returns the queue as a named constant.
     r#"
     CREATE TABLE rank_history (
         id          INTEGER PRIMARY KEY,
@@ -183,11 +176,11 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX idx_rank_history_puuid_queue_captured
         ON rank_history (puuid, queue, captured_at);
 "#,
-    // v7 — Riot-Match-V5-Timelines (Phase 2, riot_api.rs). Getrennt von der
-    // LCU-Timeline (v5): Anderes Rohformat, anderer Frontend-Vertrag — hier
-    // liegen die Gold-Kurven/Kill-Events der Riot-Web-API, dort Item-/Skill-
-    // Steps der LCU. Wie v5 der LCU-Caches: nur der reduzierte Frontend-
-    // Vertrag, 200 Einträge Deckel gegen Plattenwuchs.
+    // v7: Riot Match-V5 timelines (riot_api.rs). Kept apart from the LCU timeline cache
+    // (v5), which has a different raw format and a different frontend contract. This table
+    // holds the gold curves and kill events from the Riot web API. The v5 table holds the
+    // LCU item and skill steps. Like the LCU cache, it stores only the reduced frontend
+    // contract, capped at 200 entries to limit disk growth.
     r#"
     CREATE TABLE match_timelines_v5 (
         game_id   INTEGER PRIMARY KEY NOT NULL,
@@ -197,20 +190,19 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX idx_match_timelines_v5_cached_at
         ON match_timelines_v5 (cached_at DESC);
 "#,
-    // v8 — zuletzt vom lokalen LCU-Matchdetail beobachtetes Beschwoerer-Icon
-    // je Teilnehmer. Fehlt das Feld in einer Quelle, bleibt es NULL.
-    // Bestehende Historie wird nicht erfunden, sondern beim naechsten
-    // lokalen Detail-Sync schrittweise angereichert.
+    // v8: summoner icon last seen per participant in the local LCU match detail. If a source
+    // lacks the field, it stays NULL. Existing history is not backfilled with made-up values.
+    // It fills in gradually during later local detail syncs.
     r#"
     ALTER TABLE match_participants ADD COLUMN profile_icon_id INTEGER;
 "#,
-    // v9 — Arena-Duos und Ergebnis bleiben getrennt von den 5v5-Team-IDs.
-    // Alte Zeilen bleiben unbekannt; keine abgeleiteten Teams erfinden.
+    // v9: Arena duos and placement stay separate from the 5v5 team IDs. Old rows stay
+    // unknown. Teams are not derived.
     r#"
     ALTER TABLE match_participants ADD COLUMN subteam_id INTEGER;
     ALTER TABLE match_participants ADD COLUMN placement INTEGER;
 "#,
-    // v10 — belegte Runen und eigene Arena-Identität offline erhalten.
+    // v10: keep the taken runes and the own Arena identity available offline.
     r#"
     ALTER TABLE matches ADD COLUMN participant_id INTEGER;
     ALTER TABLE matches ADD COLUMN subteam_id INTEGER;
@@ -218,16 +210,16 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE matches ADD COLUMN runes_json TEXT;
     ALTER TABLE match_participants ADD COLUMN runes_json TEXT;
 "#,
-    // v11 — L-27/T5.1: eigener Inhibitor-Schalter; bestehende Profile behalten
-    // timers_v1 und overlayHold_v1.timers auch für Inhibitoren.
+    // v11: separate inhibitor toggle. Existing profiles keep timers_v1 and
+    // overlayHold_v1.timers for inhibitors as well.
     INHIBITOR_SETTINGS_FROM_TIMERS_SQL,
 ];
 
 #[derive(Default)]
 pub struct Storage {
     connection: Mutex<Option<Connection>>,
-    /// Permanenter Init-Fehler (Rechte, Disk, Schema zu neu). `None`, solange
-    /// der Blocking-Task noch läuft oder erfolgreich war.
+    /// Permanent init error (permissions, disk, or a schema that is too new). `None`
+    /// while the blocking task is still running or has succeeded.
     init_error: Mutex<Option<String>>,
 }
 
@@ -254,14 +246,12 @@ impl Storage {
         result
     }
 
-    /// Die offene Verbindung für einen Leser/Schreiber außerhalb dieses Moduls
-    /// zugänglich machen (`match_history`). Bewusst als Closure-Zugriff statt
-    /// als Getter: so verlässt der `MutexGuard` nie dieses Modul und kann nicht
-    /// versehentlich über ein `await` gehalten werden.
+    /// Gives code outside this module (`match_history`) access to the open connection.
+    /// It is a closure rather than a getter on purpose. The `MutexGuard` then never
+    /// leaves this module, and it cannot be held across an `await` by mistake.
     ///
-    /// `Err`, solange `initialize` nicht durch ist — die Initialisierung läuft
-    /// beim Start in einem Blocking-Task, ein früher Aufruf ist also möglich
-    /// und muss sauber scheitern statt zu blockieren.
+    /// Returns `Err` until `initialize` has finished. Initialization runs in a blocking
+    /// task at startup, so an early call is possible. It must fail cleanly instead of blocking.
     pub fn with_connection<T>(
         &self,
         f: impl FnOnce(&Connection) -> Result<T, String>,
@@ -329,10 +319,10 @@ impl Storage {
         snapshot(connection)
     }
 
-    /// Schreibt einen backend-eigenen Schlüssel und spiegelt ihn wie
-    /// `storage_set` über `app-storage-changed` in alle `AppStorage`-Fenster.
-    /// `Err` nur, wenn nicht gespeichert wurde: Nach dem Commit ist der Wert
-    /// autoritativ, ein fehlgeschlagenes Spiegel-Event wird nur protokolliert.
+    /// Writes a key owned by the backend and mirrors it to every `AppStorage` window
+    /// through `app-storage-changed`, the same way `storage_set` does. Returns `Err`
+    /// only if the write failed. After the commit the value is authoritative. A failed
+    /// mirror event is only logged.
     pub(crate) fn set_owned(&self, app: &AppHandle, key: &str, value: &str) -> Result<(), String> {
         let change = StorageChange {
             key: key.to_string(),
@@ -368,9 +358,8 @@ impl Storage {
                 params![key, value],
             )
             .map_err(|e| e.to_string())?;
-        // Das Event wird noch unter demselben Lock gesendet. So entspricht die
-        // Event-Reihenfolge auch bei Writes aus mehreren Fenstern exakt der
-        // SQLite-Commit-Reihenfolge.
+        // The event is sent while the same lock is still held. That keeps the event order
+        // identical to the SQLite commit order, even for writes from several windows.
         notify()
     }
 
@@ -422,11 +411,10 @@ impl Storage {
         self.init_error.lock_recover().clone()
     }
 
-    /// Einen bereits validierten, auf den Frontend-Vertrag reduzierten
-    /// Match-Timeline-Snapshot speichern. Der Cache ist bewusst klein und
-    /// enthält höchstens die letzten 200 interaktiv geöffneten Spiele. `cached_at`
-    /// ist ein monotoner Sequenzwert statt Wall-Clock: so bleibt die echte
-    /// Zugriffsreihenfolge auch bei mehreren Klicks derselben Sekunde eindeutig.
+    /// Stores an already validated match timeline snapshot, reduced to the frontend
+    /// contract. The cache is kept small and holds at most the last 200 games opened in
+    /// the UI. `cached_at` is a monotonic sequence value, not wall-clock time. Access
+    /// order stays unambiguous even for several clicks within the same second.
     pub(crate) fn cache_match_timeline(
         &self,
         game_id: i64,
@@ -459,8 +447,7 @@ impl Storage {
         })
     }
 
-    /// Den zuletzt erfolgreich gespeicherten Timeline-Snapshot laden. Ein
-    /// unlesbarer Cache-Eintrag wird wie ein Miss behandelt.
+    /// Loads the most recently saved timeline snapshot. An unreadable cache entry counts as a miss.
     pub(crate) fn cached_match_timeline(&self, game_id: i64) -> Result<Option<Value>, String> {
         self.with_connection(|connection| {
             let timeline: Option<String> = connection
@@ -475,9 +462,8 @@ impl Storage {
         })
     }
 
-    /// V5-Timeline (Riot-Web-API) cachen — gleiche Disziplin wie die LCU-
-    /// Timeline: nur der reduzierte Frontend-Vertrag, 200 Einträge Deckel.
-    /// Pub für riot_api.
+    /// Caches a V5 timeline (Riot web API). Same rules as the LCU timeline cache: only the
+    /// reduced frontend contract, capped at 200 entries. Public for riot_api.
     pub fn cache_v5_timeline(&self, game_id: i64, timeline: &Value) -> Result<(), String> {
         let timeline = serde_json::to_string(timeline).map_err(|e| e.to_string())?;
         self.with_connection(|connection| {
@@ -506,14 +492,12 @@ impl Storage {
         })
     }
 
-    /// Settings-Import (Phase 5): validierte Paare in EINER Transaktion
-    /// schreiben. `replace` leert die Tabelle vorher — sonst werden nur die
-    /// importierten Keys überschrieben. Geheimnisse (SECRET_STORAGE_KEYS)
-    /// überleben auch `replace`: Der Export ist bewusst redigiert, ein
-    /// Zurückspielen des eigenen Backups darf den lokal hinterlegten
-    /// Riot-Key nicht still auslöschen. Gibt die Anzahl geschriebener Zeilen
-    /// zurück. Kein Event: das Frontend lädt nach dem Import neu, damit alle
-    /// Fenster geschlossen aus SQLite booten statt Zeile für Zeile zu mirroren.
+    /// Writes settings-import pairs in ONE transaction. With `replace`, the table is
+    /// emptied first. Otherwise only the imported keys are overwritten. Secrets
+    /// (SECRET_STORAGE_KEYS) survive `replace` too. The export is redacted on purpose,
+    /// so restoring a backup must not silently delete the locally stored Riot key.
+    /// Returns the number of rows written. There is no event. After an import the
+    /// frontend reloads, so every window boots from SQLite instead of mirroring row by row.
     pub(crate) fn import_entries(
         &self,
         entries: &BTreeMap<String, String>,
@@ -524,10 +508,9 @@ impl Storage {
             .as_mut()
             .ok_or("SQLite-Speicher ist nicht initialisiert")?;
         let transaction = connection.transaction().map_err(|e| e.to_string())?;
-        // Lokale Geheimnisse VOR dem DELETE im SELBEN with_connection lesen —
-        // ein roher DELETE FROM app_state würde sonst den Riot-Key entfernen,
-        // den der (redigierte) Export gar nicht enthalten kann. Ist lokal kein
-        // Key gesetzt, bleibt der Import unverändert Herr des Inhalts.
+        // Read the local secrets BEFORE the DELETE, inside the SAME with_connection. A raw
+        // DELETE FROM app_state would otherwise remove the Riot key, which the redacted
+        // export never contains. If no key is set locally, the import stays in full control.
         let secrets: Vec<(String, String)> = if replace {
             let mut kept = Vec::new();
             for key in SECRET_STORAGE_KEYS {
@@ -552,8 +535,8 @@ impl Storage {
                 .execute("DELETE FROM app_state", [])
                 .map_err(|e| e.to_string())?;
         }
-        // L-27/T5.1: Beim Merge den gespeicherten Inhibitor-Hold VOR dem Upsert
-        // lesen; der Upsert ersetzt overlayHold_v1 sonst als ganzen String.
+        // On merge, read the stored inhibitor hold BEFORE the upsert. The upsert replaces
+        // overlayHold_v1 as a whole string.
         let existing_hold: Option<String> = if replace {
             None
         } else {
@@ -585,10 +568,9 @@ impl Storage {
                     .map_err(|e| e.to_string())?;
             }
         }
-        // Geheimnisse NACH den Import-Inserts in derselben Transaktion
-        // zurückschreiben: Commit-Atomicität bleibt erhalten (fehlerhaftes
-        // Import => Rollback inkl. DELETE), und der lokale Key gewinnt auch
-        // dann, wenn ein Import-Payload ihn dennoch mitbringt.
+        // Write the secrets back AFTER the import inserts, in the same transaction. This
+        // keeps the commit atomic: a bad import rolls back, DELETE included. The local key
+        // also wins when an import payload carries its own copy.
         if !secrets.is_empty() {
             let mut restore = transaction
                 .prepare(
@@ -607,7 +589,7 @@ impl Storage {
         Ok(entries.len())
     }
 
-    /// Gecachte V5-Timeline lesen; unlesbarer Eintrag = Miss.
+    /// Reads the cached V5 timeline; an unreadable entry counts as a cache miss.
     pub fn cached_v5_timeline(&self, game_id: i64) -> Result<Option<Value>, String> {
         self.with_connection(|connection| {
             let timeline: Option<String> = connection
@@ -645,9 +627,9 @@ fn run_migrations(connection: &mut Connection) -> Result<(), String> {
     Ok(())
 }
 
-/// Frisch migrierte In-Memory-DB für Tests anderer Module (`match_history`).
-/// Läuft dieselben MIGRATIONS wie der Produktivpfad, damit die Tests gegen das
-/// echte Schema prüfen und nicht gegen eine handgepflegte Kopie davon.
+/// Freshly migrated in-memory DB for tests in other modules (`match_history`). It runs
+/// the same MIGRATIONS as production, so the tests check the real schema and not a
+/// hand-maintained copy of it.
 #[cfg(test)]
 pub(crate) fn test_connection() -> Connection {
     let mut connection = Connection::open_in_memory().expect("In-Memory-DB");
@@ -664,19 +646,18 @@ fn validate_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Ableitung fehlender Inhibitor-Einstellungen innerhalb der laufenden
-/// Importtransaktion (Transaction derefs auf Connection): nach dem
-/// Einspielen, vor Commit/Snapshot, damit kein Fenster einen Zwischenstand sieht.
+/// Derives missing inhibitor settings inside the running import transaction. The
+/// transaction derefs to Connection. It runs after the import and before commit or
+/// snapshot, so no window sees an intermediate state.
 fn derive_inhibitor_settings(connection: &Connection) -> Result<(), String> {
     connection
         .execute_batch(INHIBITOR_SETTINGS_FROM_TIMERS_SQL)
         .map_err(|e| e.to_string())
 }
 
-/// Merge-Import: Ein importiertes overlayHold_v1 ohne "inhibitors" (Vor-T5.1-
-/// Export) übernimmt den bereits gespeicherten Inhibitor-Hold, statt ihn per
-/// Upsert zu verlieren. Ein mitimportierter Inhibitor-Hold gewinnt; ist eine
-/// Seite kein JSON-Objekt, bleibt der importierte Wert unverändert.
+/// Merge import: an imported overlayHold_v1 without "inhibitors" (a pre-v11 export)
+/// keeps the stored inhibitor hold instead of losing it in the upsert. An imported
+/// inhibitor hold wins. If a side is not a JSON object, the imported value stays unchanged.
 fn carry_inhibitor_hold<'a>(existing: Option<&str>, imported: &'a str) -> Cow<'a, str> {
     let Some(kept) = existing
         .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
@@ -720,10 +701,10 @@ fn snapshot(connection: &Connection) -> Result<BTreeMap<String, String>, String>
     Ok(values)
 }
 
-/// Export-Snapshot ohne Geheimnisse: derselbe Pfad, den export_settings geht.
-/// Eigene Funktion statt Inline-Filter im Command, damit der Redaktions-
-/// Contract am echten Pfad getestet werden kann — nicht an einer Kopie der
-/// Filterlogik, die still auseinanderlaufen würde.
+/// Export snapshot without secrets, using the same path as export_settings. It is a
+/// separate function rather than an inline filter in the command. That lets the
+/// redaction contract be tested on the real path, not on a copy of the filter logic
+/// that could drift apart.
 fn redacted_snapshot(connection: &Connection) -> Result<BTreeMap<String, String>, String> {
     let mut keys = snapshot(connection)?;
     for key in SECRET_STORAGE_KEYS {
@@ -738,9 +719,9 @@ pub async fn storage_initialize(
     legacy_entries: BTreeMap<String, String>,
     legacy_read_succeeded: bool,
 ) -> Result<BTreeMap<String, String>, String> {
-    // Wait for Storage initialization (moved to background thread in main.rs)
-    // Some antivirus software can block SQLite file creation for several seconds,
-    // so we wait up to 60 seconds (1200 * 50ms).
+    // Wait for storage initialization, which runs on a background thread from main.rs.
+    // Some antivirus software can block SQLite file creation for several seconds, so
+    // wait up to 60 seconds (1200 * 50 ms).
     for i in 0..1200 {
         if state.is_initialized() {
             break;
@@ -795,25 +776,23 @@ pub fn storage_remove(
     })
 }
 
-/// Aktuelles Austauschformat des Settings-Exports. Unbekannte Versionen
-/// werden beim Import abgelehnt statt still fehlinterpretiert.
+/// Current format version of the settings export. Unknown versions are rejected on
+/// import rather than misread silently.
 const EXPORT_VERSION: i64 = 1;
 
-/// Keys, die NIEMALS in einen Settings-Export dürfen. Der Export ist eine
-/// teilbare Backup-Datei (ui/main.js lädt sie als lolcompanion-settings-*.json
-/// herunter) — die persönlichen API-Keys (Riot, Parse.bot) bleiben
-/// ausschließlich in der lokalen SQLite und werden auch von
-/// import_entries(mode=replace) bewusst geschützt (siehe dort).
-// Auch ein Key aus einer älteren Installation darf nach dem Provider-Cutover
-// niemals in ein teilbares Backup gelangen; kein aktiver Parse.bot-Code bleibt.
+/// Keys that must NEVER go into a settings export. The export is a shareable backup
+/// file, which ui/main.js downloads as lolcompanion-settings-*.json. The personal API
+/// keys (Riot, Parse.bot) stay only in the local SQLite. import_entries(mode=replace)
+/// also protects them on purpose (see there).
+// Even a key left over from an older install must never reach a shareable backup after
+// the provider cutover. No active Parse.bot code remains.
 const SECRET_STORAGE_KEYS: [&str; 2] = ["riotApiKey_v1", "parsebotApiKey_v1"];
 
-/// Tauri-Command: alle Settings (die `app_state`-Tabelle) als JSON-Text
-/// exportieren — mit Ausnahme der Geheimnisse (SECRET_STORAGE_KEYS): Der
-/// Export ist ein teilbares Backup, der Riot-Key liegt bewusst nur lokal.
-/// `app_state` IST der Backing-Store jedes AppStorage-Keys — es gibt keine
-/// zweite Settings-Silo. Match-/Rang-Tabellen bleiben bewusst außen vor:
-/// das sind Daten, keine Einstellungen.
+/// Tauri command: exports all settings (the `app_state` table) as JSON text, except
+/// the secrets (SECRET_STORAGE_KEYS). The export is a shareable backup, and the Riot
+/// key stays local on purpose. `app_state` is the backing store for every AppStorage
+/// key, so there is no second settings store. Match and rank tables are left out on
+/// purpose. They hold data, not settings.
 #[tauri::command]
 pub fn export_settings(state: State<Storage>) -> Result<String, String> {
     let keys = state.with_connection(redacted_snapshot)?;
@@ -828,8 +807,8 @@ pub fn export_settings(state: State<Storage>) -> Result<String, String> {
     serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())
 }
 
-/// Reiner Parser des Export-Formats: prüft Version und Key-Objekt und gibt
-/// die validierten Paare zurück. Kein I/O — separat testbar.
+/// Pure parser for the export format. It checks the version and the keys object, then
+/// returns the validated pairs. No I/O, so it can be tested on its own.
 fn parse_settings_export(json_str: &str) -> Result<BTreeMap<String, String>, String> {
     let parsed: Value =
         serde_json::from_str(json_str).map_err(|e| format!("Import: kein gültiges JSON ({e})"))?;
@@ -844,9 +823,9 @@ fn parse_settings_export(json_str: &str) -> Result<BTreeMap<String, String>, Str
         .ok_or_else(|| "Import: 'keys' fehlt oder ist kein Objekt".to_string())?;
     let mut out = BTreeMap::new();
     for (key, value) in keys {
-        // Nur Strings: AppStorage speichert ausschließlich Strings (JSON-Werte
-        // liegen bereits serialisiert vor). Andere Typen sind kein Wertverlust,
-        // sondern ein Formatfehler — melden statt still konvertieren.
+        // Strings only. AppStorage stores strings exclusively, and JSON values are already
+        // serialized. Other types are a format error, not a lossless conversion, so report
+        // them instead of converting silently.
         let value = value
             .as_str()
             .ok_or_else(|| format!("Import: Wert für '{key}' ist kein String"))?;
@@ -856,10 +835,9 @@ fn parse_settings_export(json_str: &str) -> Result<BTreeMap<String, String>, Str
     Ok(out)
 }
 
-/// Tauri-Command: Settings aus einem Export-JSON zurückspielen.
-/// `mode`: "merge" (nur importierte Keys überschreiben) | "replace"
-/// (Tabelle leeren, dann importieren) — beides in EINER Transaktion.
-/// Laufende Fenster bleiben unverändert; der nächste App-Start liest die neuen Werte.
+/// Tauri command: restores settings from export JSON. `mode` is "merge" (overwrite only
+/// the imported keys) or "replace" (empty the table, then import). Both run in ONE
+/// transaction. Open windows are not changed. The next app start reads the new values.
 #[tauri::command]
 pub fn import_settings(
     state: State<Storage>,
@@ -902,9 +880,9 @@ mod tests {
     #[test]
     fn initializes_schema_and_round_trips_values() {
         let storage = memory_storage();
-        // Gegen MIGRATIONS.len() prüfen, nicht gegen eine feste Zahl: sonst
-        // bricht der Test bei jeder neuen Migration, obwohl er die Migration
-        // gar nicht prüft (hier interessiert nur, dass alle durchgelaufen sind).
+        // Check against MIGRATIONS.len(), not a fixed number. Otherwise the test breaks
+        // with every new migration even though it does not check the migration itself.
+        // Here it only matters that all of them ran.
         assert_eq!(storage.schema_version().unwrap(), MIGRATIONS.len() as i64);
 
         storage.set("uiTheme_v1", "oled").unwrap();
@@ -1056,10 +1034,9 @@ mod tests {
 
     #[test]
     fn reopening_current_schema_file_is_accepted() {
-        // Eine zuvor angelegte Datei wird beim erneuten Öffnen akzeptiert und
-        // bleibt auf der aktuell unterstuetzten Version (bei neueren Migrations
-        // wird sie nachgezogen). Der Sollwert wird aus MIGRATIONS abgeleitet,
-        // damit der Test beim Anhaengen einer neuen Migration nicht kippt.
+        // A file created earlier is accepted when it is reopened and stays on the currently
+        // supported version. Newer migrations bring it up to date. The expected value comes
+        // from MIGRATIONS, so the test does not break when a new migration is appended.
         let path = std::env::temp_dir().join("lolcompanion-schema-reopen.sqlite3");
         let _ = std::fs::remove_file(&path);
         {
@@ -1082,8 +1059,6 @@ mod tests {
         let err = run_migrations(&mut connection).unwrap_err();
         assert!(err.contains("neuer als die unterstuetzte Version"), "{err}");
     }
-
-    // ---- Settings-Export/Import (Phase 5) --------------------------------
 
     #[test]
     fn settings_export_parses_back_into_the_same_pairs() {
@@ -1113,7 +1088,7 @@ mod tests {
         let mut incoming = BTreeMap::new();
         incoming.insert("uiTheme_v1".to_string(), "minimal".to_string());
 
-        // merge: bestehender Fremd-Key überlebt, importierter wird überschrieben.
+        // merge: an existing key that was not imported survives, and the imported one is overwritten.
         assert_eq!(storage.import_entries(&incoming, false).unwrap(), 1);
         let after_merge = storage.values().unwrap();
         assert_eq!(after_merge.get("uiTheme_v1"), Some(&"minimal".to_string()));
@@ -1122,7 +1097,7 @@ mod tests {
             Some(&"blitz".to_string())
         );
 
-        // replace: alles außer den importierten Keys verschwindet.
+        // replace: everything except the imported keys disappears.
         assert_eq!(storage.import_entries(&incoming, true).unwrap(), 1);
         let after_replace = storage.values().unwrap();
         assert_eq!(
@@ -1134,28 +1109,26 @@ mod tests {
 
     #[test]
     fn settings_import_rejects_bad_payloads() {
-        // Kein JSON
+        // Not JSON
         assert!(parse_settings_export("nope").is_err());
-        // Falsche Version — nie still fehlinterpretieren.
+        // Wrong version: never misread it silently.
         let wrong_version = serde_json::json!({ "version": 99, "keys": {} }).to_string();
         let err = parse_settings_export(&wrong_version).unwrap_err();
         assert!(err.contains("unbekannte Exportversion"), "{err}");
-        // keys fehlt
+        // keys is missing
         let no_keys = serde_json::json!({ "version": EXPORT_VERSION }).to_string();
         assert!(parse_settings_export(&no_keys).is_err());
-        // Nicht-String-Wert ist ein Formatfehler, keine stille Konvertierung.
+        // A non-string value is a format error, not a silent conversion.
         let bad_value =
             serde_json::json!({ "version": EXPORT_VERSION, "keys": { "a": 5 } }).to_string();
         let err = parse_settings_export(&bad_value).unwrap_err();
         assert!(err.contains("kein String"), "{err}");
-        // Übergroße Werte fallen durch dieselbe Validierung wie storage_set.
+        // Oversized values fail the same validation as storage_set.
         let huge = "x".repeat(MAX_VALUE_BYTES + 1);
         let too_big =
             serde_json::json!({ "version": EXPORT_VERSION, "keys": { "a": huge } }).to_string();
         assert!(parse_settings_export(&too_big).is_err());
     }
-
-    // ---- Riot-Key-Redaktion (Wave 2) --------------------------------------
 
     #[test]
     fn settings_export_redacts_the_riot_key() {
@@ -1164,15 +1137,14 @@ mod tests {
         storage.set("parsebotApiKey_v1", "pmx_x").unwrap();
         storage.set("uiTheme_v1", "oled").unwrap();
 
-        // Der Export-Pfad (redacted_snapshot) darf keinen Key enthalten —
-        // persönliche API-Keys gehören nie in die teilbare Backup-Datei.
+        // The export path (redacted_snapshot) must not contain any key. Personal API keys
+        // never belong in the shareable backup file.
         let keys = storage.with_connection(redacted_snapshot).unwrap();
         assert!(!keys.contains_key("riotApiKey_v1"));
         assert!(!keys.contains_key("parsebotApiKey_v1"));
         assert_eq!(keys.get("uiTheme_v1"), Some(&"oled".to_string()));
 
-        // Unredigiert bleiben die Keys in SQLite: der Export löscht nichts, er
-        // verschweigt nur.
+        // The keys stay unredacted in SQLite. The export deletes nothing. It only omits them.
         let values = storage.values().unwrap();
         assert_eq!(values.get("riotApiKey_v1"), Some(&"RGAPI-x".to_string()));
         assert_eq!(values.get("parsebotApiKey_v1"), Some(&"pmx_x".to_string()));
@@ -1185,8 +1157,8 @@ mod tests {
         storage.set("parsebotApiKey_v1", "pmx_local").unwrap();
         storage.set("uiLang_v1", "de").unwrap();
 
-        // Redigierter Export enthält die Keys nicht; replace würde sie ohne
-        // Schutz still auslöschen.
+        // A redacted export does not contain the keys. Without protection, replace would
+        // silently erase them.
         let mut incoming = BTreeMap::new();
         incoming.insert("uiLang_v1".to_string(), "en".to_string());
         assert_eq!(storage.import_entries(&incoming, true).unwrap(), 1);
@@ -1211,8 +1183,8 @@ mod tests {
         let storage = memory_storage();
         storage.set("riotApiKey_v1", "RGAPI-local").unwrap();
 
-        // merge überschreibt nur die importierten Keys — der Riot-Key liegt
-        // nicht im Payload und bleibt unangetastet.
+        // merge overwrites only the imported keys. The Riot key is not in the payload and
+        // stays untouched.
         let mut incoming = BTreeMap::new();
         incoming.insert("uiTheme_v1".to_string(), "oled".to_string());
         assert_eq!(storage.import_entries(&incoming, false).unwrap(), 1);
@@ -1222,10 +1194,8 @@ mod tests {
         assert_eq!(after.get("uiTheme_v1"), Some(&"oled".to_string()));
     }
 
-    // --- L-27/T5.1: Inhibitor-Einstellungen aus den Timer-Einstellungen ---
-
-    /// Datenbank auf dem Stand vor v11 (alle Migrationen außer der letzten),
-    /// mit den übergebenen Zeilen; danach läuft nur v11 darüber.
+    /// Database at the state before v11 (all migrations except the last one), seeded
+    /// with the given rows. Only v11 runs on top of it afterwards.
     fn values_after_v11(rows: &[(&str, &str)]) -> BTreeMap<String, String> {
         let mut connection = Connection::open_in_memory().unwrap();
         for (index, migration) in MIGRATIONS.iter().take(10).enumerate() {
@@ -1360,7 +1330,7 @@ mod tests {
         ]);
         let values = storage.import_legacy(&legacy, true).unwrap();
         assert_eq!(values.get("inhibitors_v1"), Some(&"1".to_string()));
-        // Der bestehende Hold gewinnt (DO NOTHING) und trägt weiter sein eigenes Feld.
+        // The existing hold wins (DO NOTHING) and keeps its own field.
         assert_eq!(
             json_value(&values, "overlayHold_v1")["inhibitors"],
             serde_json::json!({"mode": "hold", "key": "X"})
@@ -1428,7 +1398,7 @@ mod tests {
             serde_json::json!({"mode": "hold", "key": "X"})
         );
 
-        // Bringt der Payload selbst Inhibitor-Werte mit, gewinnen die importierten.
+        // If the payload carries its own inhibitor values, the imported values win.
         let own = BTreeMap::from([
             ("inhibitors_v1".to_string(), "0".to_string()),
             (
@@ -1460,7 +1430,7 @@ mod tests {
 
     #[test]
     fn merge_import_writes_non_json_hold_unchanged() {
-        // Importierter Wert ist kein JSON: bleibt wie importiert.
+        // The imported value is not JSON, so it stays as imported.
         let storage = storage_with_own_inhibitor_settings();
         let garbage = BTreeMap::from([("overlayHold_v1".to_string(), "garbage".to_string())]);
         storage.import_entries(&garbage, false).unwrap();
@@ -1469,7 +1439,7 @@ mod tests {
             Some(&"garbage".to_string())
         );
 
-        // Gespeicherter Wert ist kein JSON: importierter Wert bleibt unverändert.
+        // The stored value is not JSON, so the imported value stays unchanged.
         let storage = memory_storage();
         storage.set("overlayHold_v1", "garbage").unwrap();
         let imported = r#"{"timers":{"mode":"always","key":"Tab"}}"#;
@@ -1481,7 +1451,7 @@ mod tests {
             hold["timers"],
             serde_json::json!({"mode": "always", "key": "Tab"})
         );
-        // Kein gespeicherter Inhibitor-Hold zum Übernehmen: Ableitung aus dem Timer-Hold.
+        // No stored inhibitor hold to carry over, so it is derived from the timer hold.
         assert_eq!(hold["inhibitors"], hold["timers"]);
     }
 

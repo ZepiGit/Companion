@@ -17,12 +17,12 @@ test("main preview boots without Tauri and exposes navigation", async ({ page })
   await expect(page.locator("#dev-preview-badge")).toContainText("DEV PREVIEW");
   await expect(page.locator("#tabs-nav")).toBeVisible();
   await expect(page.locator("#badge-lcu")).not.toHaveClass(/on/);
-  // Ohne Rolle/whitelisted-Phase zeigt die Zeile das Map-Label des gewählten
-  // Modus (Handoff §2 Mode-Matrix) — nie ein rohes "None".
+  // Without a role or whitelisted phase, the line shows the map label of the
+  // selected mode, never a raw "None".
   await expect(page.locator("#phase")).toHaveText("Summoner's Rift");
   await expectStableScreenshot(page, "dashboard-disconnected.png");
 
-  // Refined-Leerzustand: ohne Partie führen die beiden Knöpfe zu Champs/Builds.
+  // Without a match, the two empty-state buttons lead to Champs and Builds.
   await expect(page.locator("#live-empty")).toBeVisible();
   await page.locator("#live-browse-champions").click();
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);
@@ -38,8 +38,8 @@ test("unknown preview scenarios use the disconnected fixture", async ({ page }) 
   await expect(page.locator("#phase")).toHaveText("Summoner's Rift");
 });
 
-// Rail nach D1 (Handoff §1): fünf Einträge in jedem Modus — Tier-Liste und
-// Mayhem-Hub leben jetzt im Champions › Overview-Subtab (modusabhängig).
+// Five entries in every mode. The tier list and the Mayhem hub live in the
+// Champions > Overview subtab, which depends on the mode.
 const MAIN_TABS = ["live", "recs", "builds", "profile", "settings"];
 
 test("every main tab activates and renders without runtime errors", async ({ page }) => {
@@ -59,8 +59,8 @@ test("every main tab activates and renders without runtime errors", async ({ pag
       await expect(overlay).not.toContainText("settings.title");
       await expect(overlay).not.toContainText("settings.overlay.");
       await expect(overlay).not.toContainText("settings.preflight.");
-      // Gemountete Karten: elf Featurekarten (W2: Wards, Heilrelikt; W3: eigene Route; T5.1: Inhibitor) plus die
-      // nichtschaltbare Fullscreen-Infokarte = 12 Gridkinder, 11 Customize; globale Controls genau einmal.
+      // Eleven feature cards plus the non-toggleable fullscreen info card make
+      // 12 grid children, 11 of them customizable. Global controls appear once.
       await expect(overlay.locator("#overlay-card-grid > .overlay-card")).toHaveCount(12);
       await expect(overlay.locator("#overlay-card-grid .overlay-card-customize")).toHaveCount(11);
       await expect(overlay.locator('#overlay-card-grid > .overlay-card[data-overlay-info="true"]')).toHaveCount(1);
@@ -75,14 +75,14 @@ test("every main tab activates and renders without runtime errors", async ({ pag
     }
   }
 
-  // Referenz-Layout: die Tier-Liste steht permanent in der linken Spalte;
-  // der Modus wählt ihren Inhalt (Mayhem → Augment-Hub, Rift → Tier-Liste).
+  // The tier list stays in the left column. The mode decides what it shows:
+  // the augment hub for Mayhem, the tier list for Rift.
   await page.locator('.tab[data-tab="recs"]').click();
   await expect(page.locator("#champion-overview-panel")).toBeVisible();
   await expect(page.locator("#ov-tiers-host")).toBeVisible();
   await expect(page.locator("#ov-mayhem-host")).toBeHidden();
-  // Zweistufiger Selektor (Build 201): Mayhem liegt in der hidden
-  // Untergruppe — erst die Obergruppe öffnen, sonst Actionability-Fehler.
+  // Mayhem sits in a hidden subgroup, so open the parent group first or the
+  // actionability check fails.
   await page.locator("#mode-alt-toggle").click();
   await page.locator('.mode-btn[data-mode="mayhem"]').click();
   await expect(page.locator("#ov-mayhem-host")).toBeVisible();
@@ -102,8 +102,8 @@ test("Settings exposes only supported controls and an authoritative version", as
   await expect(page.locator("#subtab-app")).not.toContainText("Build 146+");
 });
 
-// Live-/Rec-Knöpfe öffnen direkt Einstellungen → Overlay (nicht General). Der Live-Knopf
-// sitzt im unsichtbaren Kompatibilitäts-Host, daher der programmatische Klick.
+// The live and rec buttons open Settings > Overlay directly, not General. The live
+// button sits in a hidden compatibility host, so it is clicked programmatically.
 for (const button of ["rec-act-overlay", "live-act-overlay"]) {
   test(`${button} opens the Overlay settings subtab with the mounted cards`, async ({ page }) => {
     await page.goto("/?preview=dashboard");
@@ -124,13 +124,13 @@ test("Overlay opacity slider updates the colocated inline preview", async ({ pag
 
   const slider = page.locator("#ov-alpha");
   const preview = page.locator("#overlay-inline-preview");
-  // Die echte Build-Vorschau liegt in den (initial geschlossenen) Items-Details.
+  // The real build preview lives in the items details, which start collapsed.
   await expect(preview).toBeHidden();
   await page.locator("#overlay-card-items-customize").click();
   await expect(preview).toBeVisible();
   await expect(preview.locator(".live-buy-target")).toHaveCount(1);
-  // Die Deckkraft ist bewusst global (#overlay-globals), die Vorschau gehört zur Items-Karte;
-  // beide stehen genau einmal im Kartenhost und werden nicht in dieselbe Karte verschoben.
+  // Opacity is global (#overlay-globals), while the preview belongs to the items card.
+  // Both appear once in the card host and are never moved into the same card.
   expect(await page.evaluate(() => {
     const host = document.querySelector("#overlay-cards-host");
     const slider = document.querySelector("#ov-alpha"), preview = document.querySelector("#overlay-inline-preview");
@@ -177,7 +177,6 @@ test("Overlay hotkey diagram previews real build targets and cycles them", async
     updateOverlayDiagram(target, Math.max(0, LolData.netCost(target, [], context)), build);
   });
 
-  // Echte Build-Vorschau: Items-Details öffnen, bevor sichtbarer Inhalt geprüft wird.
   await page.locator("#overlay-card-items-customize").click();
   await expect(page.locator("#overlay-inline-preview")).toBeVisible();
   const chain = page.locator(".hk-chain .hk-chain-item");
@@ -195,8 +194,8 @@ test("Overlay hotkey diagram previews real build targets and cycles them", async
 });
 
 for (const viewport of [
-  // Fenster-Vorgabe 2026-08-22: feste Untergrenze 1080×720 (3:2), native
-  // OP.GG-Referenz 1568×1029 — siehe responsive.spec.js für die Begründung.
+  // Fixed minimum 1080×720 (3:2), and the native OP.GG reference 1568×1029.
+  // See responsive.spec.js for the rationale.
   { name: "minimum", width: 1080, height: 720 },
   { name: "native", width: 1568, height: 1029 },
 ]) {
@@ -216,9 +215,9 @@ for (const viewport of [
       };
     });
     expect(layout.document[0]).toBeLessThanOrEqual(layout.document[1]);
-    // internalScroll ist kein Invariant mehr: mit weniger Nav-Tabs (Bild 4) passt
-    // die Zeile bei nativer Breite ohne inneres Scrollen; entscheidend ist, dass
-    // der Body nie horizontal überläuft und die Navigationsleiste enthalten ist.
+    // Internal nav scrolling is no longer an invariant: with fewer tabs the row
+    // fits at native width. What matters is that the body never overflows
+    // horizontally and the nav stays inside its container.
     expect(layout.contained).toBe(true);
     expect(layout.customizeRight).toBeLessThanOrEqual(viewport.width);
     await expect(page.locator("#customize-btn")).toBeVisible();
@@ -273,34 +272,34 @@ test("champion-select fixtures render Ahri and Jinx recommendations", async ({ p
     await expect(page.locator("#live-rec-meta")).toContainText(champion);
     await expect(page.locator("#live-items .item-group")).not.toHaveCount(0);
     await expect(page.locator("#live-runes .rune-page")).not.toHaveCount(0);
-    // Draft-Board: Lane-Verdikt (draft_intel) und Level-Plan (Skill-Order +
-    // Intel) kommen asynchron nach — erst mit ihnen ist der Screenshot stabil
-    // (CI-Runner sind langsam genug, dass sie sonst NACH dem Bild landen).
+    // The lane verdict (draft_intel) and the level plan (skill order and intel)
+    // load asynchronously. The screenshot is only stable once both are in, since
+    // CI runners are slow enough that they would otherwise land after the image.
     await expect(page.locator("#draft-lane .verdict-chip")).not.toHaveCount(0);
     await expect(page.locator(".draft-plan-cell")).toHaveCount(18);
     if (scenario === "champ-select-ahri") await expectStableScreenshot(page, "champ-select-ahri.png");
   }
 });
 
-// Terminal-Redesign 2026-09-08: „Terminal" ist das feste Design (Markup-
-// Attribute, kein Schalter); nur die Fensterskalierung (data-autoscale →
-// CSS zoom am <html>) bleibt eine Einstellung mit Standard „an".
+// Terminal is the fixed design, set through markup attributes rather than a
+// switch. Only window scaling (data-autoscale, applied as CSS zoom on <html>)
+// stays a setting, and it defaults to on.
 test("Terminal is the fixed design and autoscale toggles from Settings", async ({ page }) => {
   await page.goto("/?preview=dashboard");
   const html = page.locator("html");
   await expect(html).toHaveAttribute("data-theme", "terminal");
   await expect(html).toHaveAttribute("data-tight", "1");
   await expect(html).toHaveAttribute("data-autoscale", "1");
-  // 1280×720 (Playwright-Default): 0.4·(1280/1080) + 0.6·(720/720) = 1.07.
+  // 1280×720 (Playwright default): 0.4·(1280/1080) + 0.6·(720/720) = 1.07.
   const zoom = () => page.evaluate(() => document.documentElement.style.zoom);
   expect(await zoom()).toBe("1.07");
-  // terminal.css greift: Karten sind transparent, Standard-Buttons Outline.
+  // terminal.css applies: cards are transparent and default buttons use an outline.
   expect(await page.evaluate(() => getComputedStyle(document.querySelector("#live-rec, .card")).backgroundColor))
     .toBe("rgba(0, 0, 0, 0)");
 
   await page.locator('.tab[data-tab="settings"]').click();
   await page.locator("#subtab-btn-appear").click();
-  // Kein Paletten-, Varianten- oder Tight-Schalter mehr.
+  // The palette, variant, and tight switches are gone.
   await expect(page.locator("#tight-toggle, .theme-tile, #variant-select, #theme-select")).toHaveCount(0);
   const scale = page.locator("#autoscale-toggle");
   await expect(scale).toBeChecked();
@@ -314,11 +313,11 @@ test("Terminal is the fixed design and autoscale toggles from Settings", async (
   await expect(html).toHaveAttribute("data-autoscale", "1");
   expect(await zoom()).toBe("1.07");
 
-  // Prototyp-Override bleibt für Preview/Debug: ?scale=0.
+  // The ?scale=0 override stays available for preview and debugging.
   await page.goto("/?preview=dashboard&scale=0");
   await expect(html).toHaveAttribute("data-autoscale", "0");
   expect(await zoom()).toBe("");
-  // Overlay und Loadscreen skalieren nie (kein Skript, kein Attribut, kein zoom).
+  // Overlay and loadscreen never scale: no script, no attribute, no zoom.
   for (const route of ["/overlay.html?preview=overlay-visible", "/loadscreen.html?preview=loadscreen"]) {
     await page.goto(route);
     expect(await page.evaluate(() => [document.documentElement.dataset.autoscale ?? null, document.documentElement.style.zoom]))
@@ -326,16 +325,16 @@ test("Terminal is the fixed design and autoscale toggles from Settings", async (
   }
 });
 
-// Design-Handoff 2026-09-04 (WP3): der Ambient-Begleiter läuft nur im
-// Hauptfenster, hängt seine Einstellungen selbst in Settings › Appearance und
-// speichert ausschließlich petSettings_v1. Default an; ?pet=off schaltet ab.
+// The ambient companion runs only in the main window. It mounts its own
+// settings in Settings > Appearance and stores everything in petSettings_v1.
+// It is on by default, and ?pet=off turns it off.
 test("companion crawler mounts, exposes its settings card, and switches off persistently", async ({ page }) => {
   await page.goto("/?preview=dashboard");
   await expect(page.locator("#pet-layer")).toHaveCount(1);
   await expect(page.locator("#pet-sky")).toHaveCount(1);
   await expect(page.locator("#pet-layer")).toHaveAttribute("aria-hidden", "true");
   await expect.poll(() => page.evaluate(() => window.LoLPet?.state().mode)).toBe("normal");
-  // Belegung wird real gemessen: harte Rechtecke und begehbare Zellen existieren.
+  // Occupancy is measured for real: hard rectangles and walkable cells must exist.
   const state = await page.evaluate(() => window.LoLPet.state());
   expect(state.hard).toBeGreaterThan(0);
   expect(state.walkable).toBeGreaterThan(0);
@@ -354,15 +353,15 @@ test("companion crawler mounts, exposes its settings card, and switches off pers
   await page.locator("#pet-on").check();
   await expect.poll(() => page.evaluate(() => window.LoLPet.state().mode)).toBe("normal");
 
-  // Overlay/Loadscreen: kein Begleiter (nicht in deren Skriptkette).
+  // Overlay and loadscreen have no companion, since their script chain does not include it.
   await page.goto("/overlay.html?preview=overlay-visible");
   await expect(page.locator("#pet-layer")).toHaveCount(0);
   await page.goto("/?preview=dashboard&pet=off");
   await expect.poll(() => page.evaluate(() => window.LoLPet?.state().mode)).toBe("off");
 });
 
-// Handoff-Referenz 01 (screenshots/01-live-ingame-jinx.jpg): Live-Tab im
-// laufenden Rift-Spiel, Terminal × Tight, 1080×720.
+// In-game Rift match, live tab, Terminal tight look at 1080×720.
+// Reference: screenshots/01-live-ingame-jinx.jpg.
 test("in-game Jinx fixture renders the live tab in the tight Terminal look", async ({ page }) => {
   await page.setViewportSize({ width: 1080, height: 720 });
   await page.goto("/?preview=ingame-jinx");
@@ -377,23 +376,23 @@ test("in-game Jinx fixture renders the live tab in the tight Terminal look", asy
 test("champ-select surfaces the enemy bot duo before the game starts", async ({ page }) => {
   await page.goto("/?preview=champ-select-jinx");
   await expect(page.locator("#champ")).toHaveText("Jinx");
-  // R1: theirTeam[].assignedPosition erreicht die UI — das gegnerische Bot-Duo
-  // steht schon im Draft fest, nicht erst im laufenden Spiel.
+  // theirTeam[].assignedPosition reaches the UI. The enemy bot duo is already
+  // set in the draft, not only once the game starts.
   await expect(page.locator("#log")).toContainText("Gegner-Botlane: Caitlyn + Lulu");
 });
 
 test("degraded backend keeps the UI usable and surfaces the failure", async ({ page }) => {
   await page.goto("/?preview=degraded-backend");
 
-  // Champ Select kommt normal an; nur die Empfehlungs-Backends fallen aus.
+  // Champ select loads normally. Only the recommendation backends fail.
   await expect(page.locator("#champ")).toHaveText("Ahri");
 
-  // Der Live-Bereich darf keine veraltete/partielle Empfehlung zeigen.
+  // The live area must not show a stale or partial recommendation.
   await expect(page.locator("#live-rec")).toBeHidden();
   await expect(page.locator("#rec-content")).toBeHidden();
 
-  // Browse ist unabhängig vom Live-Pick. Erst eine ausdrückliche Auswahl
-  // fordert die Empfehlungen dieses Tabs an und darf dessen Fehler anzeigen.
+  // Browse is independent of the live pick. Only an explicit selection requests
+  // this tab's recommendations, and it may surface their errors.
   await page.locator('.tab[data-tab="recs"]').click();
   await page.locator("#rec-champ").fill("Ahri");
   await page.locator("#rec-champ").press("Tab");
@@ -429,23 +428,22 @@ test("degraded backend keeps the UI usable and surfaces the failure", async ({ p
   expect(await recEmpty.innerText()).not.toContain(raw);
   await expect(page.locator("#rec-content")).toBeHidden();
 
-  // Fehlgeschlagene Empfehlungen duerfen die Navigation nicht mitreissen:
-  // die linke Spalte zeigt den Tier-Fehlerzustand, Mayhem-Hub bleibt erreichbar.
+  // Failed recommendations must not take the navigation down with them. The left
+  // column shows the tier error state, and the Mayhem hub stays reachable.
   await expect(page.locator("#champion-overview-panel")).toBeVisible();
   await expect(page.locator("#tier-list-container .state-card")).toBeVisible();
-  // Zweistufiger Selektor (Build 201): Untergruppe erst öffnen.
   await page.locator("#mode-alt-toggle").click();
   await page.locator('.mode-btn[data-mode="mayhem"]').click();
   await expect(page.locator("#ov-mayhem-host")).toBeVisible();
 
-  // Ein simulierter Backend-Ausfall ist ein erwarteter Fehler: er darf weder
-  // console.error noch eine uncaught exception erzeugen.
+  // A simulated backend outage is an expected error. It must not produce a
+  // console.error or an uncaught exception.
 });
 
 test("loadscreen fixture renders both teams", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/loadscreen.html?preview=loadscreen");
-  // Terminal-Spur: je Client-Karte eine Datenspur, das eigene Team oben.
+  // Terminal track: one data track per client card, with our own team on top.
   await expect(page.locator("#stage")).toBeVisible();
   await expect(page.locator(".trk")).toHaveCount(10);
   await expect(page.locator('.trk[data-team="1"]')).toHaveCount(5);
@@ -462,7 +460,7 @@ test("overlay fixtures render visible, gold-short, full-build, and hidden states
 
   await page.goto("/overlay.html?preview=ingame-gold-short");
   await expect(page.locator("#panel .orow").first()).toContainText("Liandry");
-  // Handoff §9: Delta-Format "−201 g" (Geldbeutel-Logik, Kleinbuchstaben-g).
+  // Gold delta uses the wallet format "−201 g", with a lowercase g.
   await expect(page.locator("#panel .gold").first()).toHaveText(/−[\d\s.,]+\sg/);
 
   await page.goto("/overlay.html?preview=ingame-full-build");
@@ -495,9 +493,9 @@ async function emitAugmentStage(page, revision, stage, mode = "arena") {
   }, { revision, stage, mode });
 }
 
-// Dieselbe belegte Blitz-Formel wie augment-selection.js; die Literale sind in
-// ui/tests/augment-badge-layout.test.mjs gepinnt, hier rechnen die Tests mit
-// denselben Client-/DPR-Parametern.
+// Same Blitz badge formula as augment-selection.js. The literals are pinned in
+// ui/tests/augment-badge-layout.test.mjs; here the tests compute with the same
+// client and DPR parameters.
 const augmentRound2 = value => Math.round(value * 100) / 100;
 const augmentClamp = (value, min, max) => Math.min(max, Math.max(min, value));
 function augmentMetrics(client, scale) {
@@ -554,8 +552,8 @@ for (const viewport of [
           await document.fonts.ready;
           const snapshot = window.__LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(50);
           const scale = window.devicePixelRatio;
-          // Capture bleibt 1920×1080. Der tatsächlich verfügbare Spielclient
-          // wird in physischen Pixeln gemeldet, unabhängig vom CSS-Viewport.
+          // The capture stays 1920×1080. The actual game client size is reported
+          // in physical pixels, independent of the CSS viewport.
           snapshot.geometry.gameClientRectPx = {
             x: 0, y: 0,
             width: Math.round(window.innerWidth * scale),
@@ -606,8 +604,8 @@ for (const viewport of [
           if (index) expect(boxes[index - 1].box.right).toBeLessThanOrEqual(badge.box.left);
           const scope = input.snapshot.choices[index].rating?.scope;
           expect(badge.text).toContain(input.labels[scope]);
-          // T2.8-Vertrag: Arena-Championrating trägt Blitz-Scope in Zeile 1 und
-          // die Pickrate in Zeile 2; Modusrating bleibt ohne Pickrate.
+          // The Arena champion rating shows the Blitz scope on line 1 and the pick
+          // rate on line 2. The mode rating has no pick rate.
           expect(badge.context).toBe(scope === "champion" ? `Blitz · ${input.labels.champion}` : input.labels[scope]);
           expect(badge.source).toBe(scope === "champion" ? `${input.labels.pickRate} 9.59%` : "Blitz");
           expect(badge.fontSize).toBeCloseTo(expected.metrics.tierFont, 1);
@@ -627,8 +625,8 @@ test("augment tiers sit inside three detected cards and stale evidence hides bad
   const layer = page.locator("#augment-badges");
   const tiers = layer.locator(".tier-badge");
   const snapshot = await emitAugmentStage(page, 50, "visible");
-  // Der native Client-Ursprung wird asynchron gelesen; erst der sichtbare
-  // Stand darf vermessen werden, niemals der vorherige DOM-Inhalt im Emit.
+  // The native client origin is read asynchronously. Only the visible state may
+  // be measured, never the DOM content left over from the previous emit.
   await expect(layer).toBeVisible();
   await expect(tiers).toHaveText(["S", "B", "A"]);
   const { badges, scale } = await layer.evaluate(node => ({
@@ -643,15 +641,15 @@ test("augment tiers sit inside three detected cards and stale evidence hides bad
   await expect(layer.locator("input,button,a")).toHaveCount(0);
   await expect(layer).not.toContainText("preview-fixture");
   await expect(layer).not.toContainText(/\bWR\b|win\s*rate/i);
-  // Prozent nur als eingefärbter Pickratenwert der beiden Arena-Championratings.
+  // Percentages appear only as the colored pick-rate value of the two Arena champion ratings.
   await expect(layer.locator(".aug-badge-pick-rate-value")).toHaveText(["9.59%", "9.59%"]);
   expect((await layer.textContent()).match(/%/g)).toHaveLength(2);
   await expect(page.locator("#mayhem")).toHaveCount(0);
-  // Gepinnte Literale (1920×1080, dpr 1): Karten y=180/h=530 → descBottom 630.5;
-  // top = 630.5 − 0.2*47.54 = 620.992 → 620.99; height 47.54;
-  // bottom = 668.53 ≤ Kartenunterkante 710; maxWidth = 307, Tier-Schrift 23 px.
-  // Fixture-Karten x=444/797/1154, Breite 323 → Mitten 605.5/958.5/1315.5
-  // (Abstände 353 und 357, nicht uniform 355).
+  // Pinned values at 1920×1080, dpr 1. Cards: y=180, h=530, so descBottom is 630.5.
+  // top = 630.5 − 0.2*47.54 = 620.992, rounded to 620.99. Height 47.54.
+  // bottom = 668.53, which is at most the card bottom at 710. maxWidth is 307, and
+  // the tier font is 23 px. Fixture card x positions are 444/797/1154 with width 323,
+  // so centers are 605.5/958.5/1315.5. The gaps are 353 and 357, not a uniform 355.
   const centers = [605.5, 958.5, 1315.5];
   snapshot.choices.forEach((choice, index) => {
     const card = choice.cardRectPx, client = snapshot.geometry.gameClientRectPx;
@@ -674,7 +672,7 @@ test("augment tiers sit inside three detected cards and stale evidence hides bad
   });
   await expect(layer.locator(".aug-badge-context")).toHaveText(["Blitz · For Ahri", "General", "Blitz · For Ahri"]);
   await expect(layer.locator(".aug-badge-source")).toHaveText(["Pick Rate 9.59%", "Blitz", "Pick Rate 9.59%"]);
-  // T2.8: ein unbewerteter Slot erhält gar keine Platte (kein „–“-Badge).
+  // An unrated slot gets no badge plate at all, not even a dash badge.
   await emitAugmentStage(page, 51, "unknown");
   await expect(tiers).toHaveText(["S", "B"]);
   await emitAugmentStage(page, 52, "reroll");
@@ -684,7 +682,7 @@ test("augment tiers sit inside three detected cards and stale evidence hides bad
   await emitAugmentStage(page, 54, "reopened");
   await expect(layer).toBeVisible();
   await expect(tiers).toHaveText(["C", "B", "A"]);
-  // Sichtbarkeit endet ohne neue Evidenz. Das ist ausdrücklich kein Pick.
+  // Visibility ends when no new evidence arrives. This is explicitly not a pick.
   await expect(layer).toBeHidden({ timeout: 3000 });
 });
 
@@ -698,8 +696,8 @@ test("live augment offers require a positive matching current game identity", as
     if (gameId == null) delete live.gameId;
     else live.gameId = gameId;
     window.previewRuntime.emit("live", live);
-    // Immer frische Evidenz: die Ablehnung muss an der Partieidentität liegen,
-    // nicht an zufällig abgelaufener TTL oder ungleichen Champion-/Modusdaten.
+    // Evidence is always fresh, so the rejection has to come from match identity,
+    // not from an accidentally expired TTL or mismatched champion or mode data.
     window.previewRuntime.emit("augment-selection", window.__LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(revision));
   }, { gameId, revision });
   await sendLiveIdentity(null, 50);
@@ -785,8 +783,8 @@ test("continuous live connection cannot carry game A EOG into unidentified game 
   await page.evaluate(() => {
     const fixture = window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios["ingame-aram-mayhem"].find(([name]) => name === "live")[1];
     window.previewRuntime.emit("live", { ...fixture, gameId: 101, sessionKey: "s1", contextGeneration: 1, gameTime: 600 });
-    // 2999 bleibt erreichbar: kein inGame:false zwischen zwei beobachteten
-    // lokalen Sitzungen. Die neue Partie hat noch keine belegte Riot-Spiel-ID.
+    // Game 2999 stays reachable: no inGame:false between the two observed local
+    // sessions. The new match does not have a Riot game ID yet.
     window.previewRuntime.emit("live", { ...fixture, gameId: null, sessionKey: "s2", contextGeneration: 2, gameTime: 5 });
   });
   await expect(card).toBeHidden();
@@ -809,8 +807,8 @@ test("EOG never substitutes a non-local player for the local Mayhem picks", asyn
 });
 
 test("every control-panel scenario boots its requested stable state", async ({ page }) => {
-  // 20 Szenarien in einer Schleife: das 30-s-Default-Budget reicht auf dem
-  // GitHub-Runner nicht (Lauf 33571859169 brach bei end-of-game ab).
+  // Twenty scenarios run in one loop. The default 30 s budget is too short on the
+  // GitHub runner.
   test.setTimeout(180_000);
   await page.goto("/dev-preview.html");
   const links = await page.locator('a[href*="preview="]').evaluateAll((anchors) => anchors.map((anchor) => ({
@@ -831,14 +829,12 @@ test("every control-panel scenario boots its requested stable state", async ({ p
       const shouldBeHidden = link.scenario === "ingame-full-build" || link.scenario === "overlay-hidden";
       await expect(page.locator("#panel"))[shouldBeHidden ? "toBeHidden" : "toBeVisible"]();
     } else if (link.scenario === "onboarding") {
-      // Phase 5: Erststart — das Overlay steht über der App.
       await expect(page.locator("#onboarding-overlay")).toBeVisible();
     } else if (link.scenario === "champ-select-prepick") {
-      // Phase 4: VOR dem eigenen Pick — kein Champion, dafür der Pick-Advisor.
       await expect(page.locator("#sec-pick-advisor")).toBeVisible();
     } else if (link.scenario.startsWith("champ-select") || link.scenario === "degraded-backend") {
-      // Analoge Lane-Auflösung wie das Fixture (middle→Mid, bottom→ADC):
-      // die zweite Banner-Zeile zeigt die Rolle, nicht den rohen Phase-Text.
+      // Lane resolution matches the fixture (middle becomes Mid, bottom becomes ADC).
+      // The second banner line shows the role, not the raw phase text.
       const expectedRole = link.scenario === "champ-select-jinx"
         ? "ADC"
         : link.scenario === "champ-select-nautilus"
@@ -849,28 +845,25 @@ test("every control-panel scenario boots its requested stable state", async ({ p
     } else if (link.scenario === "end-of-game") {
       await expect(page.locator("#phase")).toHaveText("Ending");
     } else if (link.scenario === "draft-active") {
-      // Live-Draft: das Board ist die Champ-Select-Fläche und zeigt beide Teams.
       await expect(page.locator("#live-draft")).toBeVisible();
       await expect(page.locator("#draft-my-team")).toBeVisible();
       await expect(page.locator("#draft-their-team")).toBeVisible();
       await expect(page.locator("#draft-my-team-grid .draft-team-cell")).toHaveCount(5);
       await expect(page.locator("#draft-timer")).toBeVisible();
     } else if (link.scenario === "draft-empty") {
-      // Noch nichts gepickt/gebannt: ehrlicher Wartezustand statt leerer Raster.
+      // Nothing picked or banned yet: an honest waiting state instead of an empty grid.
       await expect(page.locator("#live-draft")).toBeVisible();
       await expect(page.locator("#draft-waiting")).toBeVisible();
       await expect(page.locator("#draft-my-team")).toBeHidden();
     } else if (link.scenario === "draft-ended") {
       await expect(page.locator("#live-draft")).toBeHidden();
     } else if (link.scenario === "loading-live") {
-      // Ladephase im Live-Tab: beide Teams als lesbare Liste, Einzelkarten weg.
       await expect(page.locator("#live-loading")).toBeVisible();
       await expect(page.locator("#live-loading .lv-row")).toHaveCount(10);
     } else if (link.scenario === "loading-roster" || link.scenario === "loading-ended") {
-      // Ohne Live-Schalter bzw. nach Sitzungsende bleibt der Live-Tab normal.
+      // Without the live switch, or after the session ends, the live tab stays normal.
       await expect(page.locator("#live-loading")).toBeHidden();
     } else if (link.scenario === "saved-profile") {
-      // Kein Client: das zuletzt gespeicherte Profil und die Favoriten stehen.
       await page.locator('.tab[data-tab="profile"]').click();
       await expect(page.locator("#profile-body .profile-name")).toHaveText("Zeptarus");
       await expect(page.locator("#profile-body .profile-favorite-entry")).not.toHaveCount(0);
@@ -879,17 +872,13 @@ test("every control-panel scenario boots its requested stable state", async ({ p
       await expect(page.locator("#tier-list-container .tier-table-row")).toHaveCount(20);
       await expect(page.locator("#tier-list-container .tier-list-toggle")).toBeVisible();
     } else if (link.scenario === "ingame-jinx") {
-      // Laufendes Rift-Spiel (Handoff-Referenz 01): Map-Label + Spielzeit.
       await expect(page.locator("#phase")).toContainText("Summoner's Rift");
     } else if (link.scenario === "ingame-aram-mayhem") {
-      // Laufendes ARAM-Spiel: Map-Label + Spielzeit. Lokal traf die frühere
-      // „Summoner's Rift"-Erwartung nur den Zustand VOR dem live-Event;
-      // auf dem Runner landet das Event zuerst (Lauf 33571859169, Retry).
+      // The live event can arrive before this check runs, so the state is not fixed in time.
       await expect(page.locator("#phase")).toContainText("Howling Abyss");
     } else {
-      // MainMenu/Lobby/None sind keine sichtbaren Phase-Strings mehr — ohne
-      // Rolle/whitelisted-Phase zeigt die Zeile das Map-Label des Modus
-      // (Handoff §2 Mode-Matrix), nie ein rohes "None".
+      // MainMenu, Lobby and None are no longer shown as phase strings. Without a
+      // role or whitelisted phase, the line shows the mode's map label, never a raw "None".
       await expect(page.locator("#phase")).toHaveText("Summoner's Rift");
     }
   }

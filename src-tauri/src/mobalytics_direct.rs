@@ -1,51 +1,51 @@
-//! Keyless Mobalytics-Adapter über die öffentliche Widget-GraphQL-Schnittstelle.
+//! Keyless Mobalytics adapter over the public widget GraphQL API.
 //!
-//! Endpunkt (einziger lebiger Host, live verifiziert 2026-09-08):
+//! Endpoint (the only live host, verified 2026-09-08):
 //!   POST https://extwidget.mobalytics.gg/lol-gql
-//! Die Alternativ-Hosts `widget.mobalytics.gg` und `mobalytics.gg/api` sind tot
-//! (Cloudflare-403 in jeder Header-Kombination) und werden bewusst NICHT als
-//! Fallback geführt — ein toter Host ist kein Fallback.
+//! The alternative hosts `widget.mobalytics.gg` and `mobalytics.gg/api` are dead
+//! (Cloudflare 403 for every header combination). They are deliberately not used
+//! as a fallback: a dead host is not a fallback.
 //!
-//! Auth: keine. Header nur `Content-Type`/`Accept: application/json`.
-//! Geteilter Client über `recommendations::http()` (12 s Timeout, Desktop-UA).
+//! Auth: none. Headers are only `Content-Type` and `Accept: application/json`.
+//! Shared client via `recommendations::http()` (12 s timeout, desktop UA).
 //!
-//! Live verifizierte Verträge (jede Zeile unten wurde per POST gegen den
-//! echten Endpunkt geprüft, kein Transfer aus alten Handoff-Sektionen):
-//! * `champion(filters:{slug,role,rank,region,gameMode})` — Enums UNQUOTED im
-//!   Query-Text (`role:MID`, `rank:EmeraldPlus`); `Rolename ∈ TOP,JUNGLE,MID,
-//!   ADC,SUPPORT`; `LolChampionRankFilter ∈ All,Iron,Bronze,Silver,Gold,
+//! Contracts verified live. Each line below was checked with a POST against the
+//! real endpoint, not carried over from old handoff sections:
+//! * `champion(filters:{slug,role,rank,region,gameMode})`. Enums are UNQUOTED in
+//!   the query text (`role:MID`, `rank:EmeraldPlus`). `Rolename ∈ TOP,JUNGLE,MID,
+//!   ADC,SUPPORT`. `LolChampionRankFilter ∈ All,Iron,Bronze,Silver,Gold,
 //!   Platinum,PlatinumPlus,EmeraldPlus,DiamondPlus,MasterPlus,GrandMaster,
-//!   Challenger` (kein GoldPlus/GrandMasterPlus — beides 422); `Region` nimmt
+//!   Challenger` (no GoldPlus or GrandMasterPlus; both return 422). `Region` accepts
 //!   EUW/NA/KR/EUNE/BR/JP/LAN/LAS/OCE/TR/RU/SG/VN (WORLD/GLOBAL → 422).
-//! * `build` liefert: `spells` (2 Spell-IDs, ARAM z. B. [4,32], ARENA null),
-//!   `skillOrder` (18 × 1..4, 1=Q..4=R), `skillMaxOrder`, `items` Buckets
-//!   `Starter/Early/Core/FullBuild/Situational/FirstCore` mit nativen
-//!   Riot-Item-IDs (kein Boots-Bucket → Boots werden über die Allowlist
-//!   `BOOTS_IDS` aus allen Buckets gefiltert), `perks {IDs style subStyle}`
-//!   (9 Zahlen = 4+2+3), `stats {wins matchCount}`, `patch` (ARENA hinkt
-//!   hinterher: 16.9 vs. 16.17 — wird unverändert durchgereicht), für ARENA
-//!   zusätzlich `augmentOptions {augments {id wins pickRate matches}}`.
-//! * `stats {tier}` am Champion liefert den echten Tier-Buchstaben (S/A/B/C/D).
-//! * Unbekannter Slug → 200 + `errors[BAD_REQUEST]` + `champion:null` → Err.
-//! * `championsList(filters:{rank,region,elo})` — Tier je Rolle aus
-//!   `roleData[].champion.stats.tier`, Zahlen aus `currentStats`
-//!   (`winRate/pickRate/banRate/totalMatchCount`), `id` = native Riot-ID.
-//!   Ein Rollen-Filter im Query → 422; Rollen werden Klient-seitig gefiltert.
-//!   `elo` überstimmt `rank` (elo:ALL + rank ändert nichts) — daher nutzt der
-//!   SR-Tier-Pfad rank-only (exakte Population statt LOW/HIGH-Bucket).
-//!   `elo:ARAM` liefert BOGUS-Daten (spiegelt die SR-Zahlen wider, live
-//!   belegt: Ziggs „ARAM" 51.18 % == SR 51.18 %, während der echte ARAM-Build
-//!   50.38 % zeigt) → ARAM-Tierlisten bleiben explizit unsupported.
+//! * `build` returns `spells` (2 spell IDs, for example [4,32] in ARAM, null in
+//!   ARENA), `skillOrder` (18 × 1..4, 1=Q..4=R), `skillMaxOrder`, and `items`
+//!   buckets `Starter/Early/Core/FullBuild/Situational/FirstCore` with native Riot
+//!   item IDs. There is no boots bucket, so boots are filtered out of all buckets
+//!   through the allowlist `BOOTS_IDS`. It also returns `perks {IDs style subStyle}`
+//!   (9 numbers = 4+2+3), `stats {wins matchCount}`, and `patch`. ARENA lags
+//!   behind (16.9 vs. 16.17) and is passed through unchanged. ARENA also has
+//!   `augmentOptions {augments {id wins pickRate matches}}`.
+//! * `stats {tier}` on a champion returns the real tier letter (S/A/B/C/D).
+//! * Unknown slug → 200 + `errors[BAD_REQUEST]` + `champion:null` → Err.
+//! * `championsList(filters:{rank,region,elo})`: tier per role from
+//!   `roleData[].champion.stats.tier`, numbers from `currentStats`
+//!   (`winRate/pickRate/banRate/totalMatchCount`), `id` = native Riot ID.
+//!   A role filter in the query returns 422, so roles are filtered client-side.
+//!   `elo` overrides `rank` (elo:ALL with a rank changes nothing). That is why the
+//!   SR tier path uses rank only (exact population, not the LOW/HIGH bucket).
+//!   `elo:ARAM` returns bogus data that mirrors the SR numbers. Live check: Ziggs
+//!   "ARAM" 51.18 % == SR 51.18 %, while the real ARAM build shows 50.38 %. So ARAM
+//!   tier lists stay explicitly unsupported.
 //! * `arenaChampionsList {items {id tier stats {winRate pickRate banRate
-//!   totalMatches firstPlaceRate avgPlacement}}}` — Feld heißt `items` (nicht
-//!   `champions`), Zähler heißt `totalMatches` (nicht `totalMatchCount`,
-//!   das → 422). Kein elo-Filter (422), eigener Rank-Filter-Enum.
-//! * `gameMode MAYHEM` existiert nicht (422) → Mayhem bailed vor dem Request.
+//!   totalMatches firstPlaceRate avgPlacement}}}`. The field is `items` (not
+//!   `champions`). The counter is `totalMatches` (not `totalMatchCount`, which
+//!   returns 422). There is no elo filter (422), and Arena has its own rank filter enum.
+//! * `gameMode MAYHEM` does not exist (422). Mayhem fails before the request is sent.
 //!
-//! Fehler-Disziplin: gemeinsamer Transport mit maximal einem Retry auf
-//! transiente Fehler (5xx/Timeout/Connect), Retry-After-Cooldown und 12-s-Timeout.
-//! 4xx/429 werden nicht unmittelbar wiederholt. GQL-`errors[]`
-//! mit null-Daten → Err, keine Erfundung.
+//! Error handling: the shared transport retries at most once, and only on
+//! transient errors (5xx, timeout, connect). It also honors a Retry-After cooldown
+//! and a 12 s timeout. 4xx and 429 are not retried right away. GQL `errors[]` with
+//! null data → Err. Nothing is invented.
 
 use anyhow::{anyhow, bail, Context as _};
 use serde_json::{json, Value};
@@ -57,31 +57,28 @@ use crate::recommendations::{http, provider_request};
 
 const GQL_ENDPOINT: &str = "https://extwidget.mobalytics.gg/lol-gql";
 
-/// Stiefel-Item-IDs (inkl. Tier-1), abgeleitet aus der aktuellen Data-Dragon-
-/// item.json (16.17.1, Tags enthalten „Boots"), ohne Arena-Namespace (223xxx),
-/// ohne Ordnungs-/Demo-Items (1111, 550001). Mobalytics liefert keinen eigenen
-/// Boots-Bucket — Stiefel werden damit aus Starter/Early/Core/Situational
-/// erkannt (1001 „Boots" steckt z. B. im Early-Bucket, 3020 im Core).
+/// Boots item IDs (including tier 1), taken from the current Data Dragon item.json
+/// (16.17.1, tags include "Boots"). Excludes the Arena namespace (223xxx) and
+/// ordinal or demo items (1111, 550001). Mobalytics has no boots bucket of its own,
+/// so boots are detected in Starter, Early, Core, and Situational (for example
+/// 1001 "Boots" sits in Early, 3020 in Core).
 const BOOTS_IDS: &[i64] = &[
     1001, 2422, 3005, 3006, 3008, 3009, 3010, 3013, 3020, 3047, 3111, 3117, 3158, 3168, 3170, 3171,
     3173, 3174, 3175, 3176,
 ];
 
-/// Region-Werte, die der Widget-Endpunkt live akzeptiert (WORLD/GLOBAL → 422;
-/// GLOBAL wird im Filter weggelassen = globale Aggregation).
+/// Region values the widget endpoint accepts live (WORLD/GLOBAL → 422). GLOBAL is
+/// left out of the filter, which means the global aggregate.
 const REGIONS: &[&str] = &[
     "EUW", "NA", "KR", "EUNE", "BR", "JP", "LAN", "LAS", "OCE", "TR", "RU", "SG", "VN",
 ];
 
-// ---- Reine Mappings ----------------------------------------------------------
-
-/// Kanonischer App-Rang (gold..challenger, „+"-Buckets bedeuten Rang und
-/// höher, Default emerald) → `LolChampionRankFilter`. Mobalytics hat exakte
-/// und „Plus"-Buckets, aber KEIN GoldPlus (422) — „gold" (eigentlich gold+)
-/// fällt auf den einzigen Obermenge-Bucket „All" zurück, Grandmaster+ auf das
-/// exakte „GrandMaster" (Terminal-Bucket). Der tatsächlich verwendete Wert
-/// wird als `tier_actual` in den Metadaten durchgereicht — nichts wird
-/// still als angefragt umetikettiert.
+/// Canonical app rank (gold..challenger; "+" buckets mean that rank and higher,
+/// default emerald) → `LolChampionRankFilter`. Mobalytics has exact and "Plus"
+/// buckets but no GoldPlus (422). "gold" (really gold+) falls back to the only
+/// superset bucket, "All". Grandmaster+ maps to the exact "GrandMaster" (terminal
+/// bucket). The value actually used is passed through as `tier_actual` in the
+/// metadata. Nothing is silently relabeled as requested.
 fn moba_rank(tier: &str) -> &'static str {
     match tier.trim().to_ascii_lowercase().as_str() {
         "all" => "All",
@@ -96,20 +93,20 @@ fn moba_rank(tier: &str) -> &'static str {
     }
 }
 
-/// Kanonische App-Region → Widget-`Region`-Enum. GLOBAL (und Unbekanntes)
-/// wird im Filter weggelassen; `region_actual` dokumentiert das.
+/// Canonical app region → widget `Region` enum. GLOBAL (and anything unknown) is
+/// left out of the filter. `region_actual` records that.
 fn moba_region(region: &str) -> Option<&'static str> {
     let upper = region.trim().to_ascii_uppercase();
     REGIONS.iter().copied().find(|r| *r == upper)
 }
 
-/// Auch kleine Werte sind Prozente: 0,5 % muss 0,005 ergeben, nicht 0,5.
+/// Small values are percentages too: 0.5 % must become 0.005, not 0.5.
 fn ratio(x: f64) -> f64 {
     x / 100.0
 }
 
-/// 1/2/3/4 → Q/W/E/R (gleiche Semantik wie die etablierten Adapter; 0 und
-/// Unbekanntes entfallen, statt Phantom-Slots zu erfinden).
+/// 1/2/3/4 → Q/W/E/R (same meaning as the established adapters). 0 and unknown
+/// values are dropped rather than inventing phantom slots.
 fn skill_letter(n: i64) -> Option<&'static str> {
     match n {
         1 => Some("Q"),
@@ -120,10 +117,9 @@ fn skill_letter(n: i64) -> Option<&'static str> {
     }
 }
 
-/// Skill-Priorität aus der 18er-Reihenfolge: Reihenfolge der Buchstaben,
-/// wie sie ihren fünften Skill-Punkt erreichen (etablierte Regel des
-/// parsebot-Normalisierers; für den SR-Fixture ergibt das [Q,W,E], was zum
-/// mitgelieferten skillMaxOrder [1,2,3] passt).
+/// Skill priority from the 18-entry order: the order in which the letters reach
+/// their fifth skill point (established rule of the parsebot normalizer). For the
+/// SR fixture this yields [Q,W,E], which matches the bundled skillMaxOrder [1,2,3].
 fn skill_priority(order: &[&'static str]) -> Vec<&'static str> {
     let mut counts = HashMap::new();
     let mut maxed = Vec::new();
@@ -146,7 +142,7 @@ fn skill_priority(order: &[&'static str]) -> Vec<&'static str> {
     maxed
 }
 
-/// Tier-Buchstabe → Sortierrang (S < A < B < C < D), unbekannt ans Ende.
+/// Tier letter → sort rank (S < A < B < C < D). Unknown tiers sort last.
 fn tier_rank(tier: &Value) -> u8 {
     match tier.as_str().unwrap_or("") {
         "S" => 0,
@@ -158,8 +154,8 @@ fn tier_rank(tier: &Value) -> u8 {
     }
 }
 
-/// Slug absichern: nur [A-Za-z0-9] ist im Widget gültig (Slugs wie „ahri",
-/// „morgana"); alles andere lehnt ab, bevor ein Request gebaut wird.
+/// Validates the slug. Only [A-Za-z0-9] is valid in the widget (slugs such as
+/// "ahri" or "morgana"). Anything else is rejected before a request is built.
 fn gql_slug(slug: &str) -> anyhow::Result<String> {
     let slug = slug.trim();
     anyhow::ensure!(
@@ -169,8 +165,8 @@ fn gql_slug(slug: &str) -> anyhow::Result<String> {
     Ok(slug.to_ascii_lowercase())
 }
 
-/// Item-ID-Liste aus einem GQL-Feld (`null`-Buckets, Nicht-Zahlen und die
-/// Arena-Platzhalter-ID 0 entfallen).
+/// Item ID list from a GQL field. `null` buckets, non-numbers, and the Arena
+/// placeholder ID 0 are dropped.
 fn ids_of(v: &Value) -> Vec<i64> {
     v.as_array()
         .map(|a| {
@@ -197,9 +193,8 @@ async fn post_gql(payload: &str) -> anyhow::Result<Value> {
     .context("Mobalytics: schema: JSON response")
 }
 
-/// GQL-Envelope prüfen: nicht-leere `errors[]` ist ein harter Fehler (das
-/// Widget antwortet auf unbekannte Slugs mit 200 + BAD_REQUEST + null-Daten).
-/// Rückgabe: das `data`-Objekt.
+/// Checks the GQL envelope. A non-empty `errors[]` is a hard error. The widget
+/// answers unknown slugs with 200 + BAD_REQUEST + null data. Returns the `data` object.
 fn gql_data(v: &Value) -> anyhow::Result<&Value> {
     if let Some(errors) = v["errors"].as_array() {
         if let Some(first) = errors.first() {
@@ -216,13 +211,10 @@ fn gql_data(v: &Value) -> anyhow::Result<&Value> {
     Ok(&v["data"])
 }
 
-// ---- Normalisierer (rein, fixture-testbar) -----------------------------------
-
-/// Kontext-Metadaten, die der Auto-Resolver für Herkunfts- und
-/// Kompatibilitätsentscheidungen braucht: der TATSÄCHLICH abgefragte Rang
-/// (nicht der angefragte), die tatsächlich gefilterte Region, der Modus und
-/// die echte Populationsgröße. Nichts davon wird aus der Anfrage gespiegelt,
-/// wenn der Adapter faktisch etwas anderes abgefragt hat.
+/// Context metadata the auto resolver needs for provenance and compatibility
+/// decisions: the rank actually queried (not the requested one), the region
+/// actually filtered, the mode, and the real population size. None of it is
+/// mirrored from the request when the adapter actually queried something else.
 fn context_metadata(queue: &str, tier_actual: &str, region_actual: &str, population: u64) -> Value {
     json!({
         "tier_actual": tier_actual,
@@ -234,9 +226,8 @@ fn context_metadata(queue: &str, tier_actual: &str, region_actual: &str, populat
     })
 }
 
-/// Eine Runenseite aus `perks`: 9 Zahlen = 4 primäre + 2 sekundäre + 3
-/// Shards. Ungültige Perks (ARENA liefert `[0]`/style 0) → keine Seite,
-/// statt eine Phantom-Seite zu bauen.
+/// A rune page from `perks`: 9 numbers = 4 primary + 2 secondary + 3 shards.
+/// Invalid perks (ARENA returns `[0]` or style 0) yield no page, not a phantom page.
 fn rune_pages(perks: &Value) -> Vec<Value> {
     let ids = ids_of(&perks["IDs"]);
     if ids.len() < 9 {
@@ -252,9 +243,9 @@ fn rune_pages(perks: &Value) -> Vec<Value> {
     })]
 }
 
-/// Build-Antwort in das gemeinsame Rec-Schema normalisieren. `position` ist
-/// die bereits aufgelöste kanonische Rolle (SR) bzw. der Modus (ARAM/ARENA);
-/// AUTO wird VORHER über die Tier-Populationen aufgelöst. Rein und testbar.
+/// Normalizes a build response into the shared rec schema. `position` is the
+/// already resolved canonical role (SR), or the mode (ARAM/ARENA). AUTO is
+/// resolved beforehand from the tier populations. Pure and testable.
 pub(crate) fn normalize_build(
     data: &Value,
     position: &str,
@@ -267,7 +258,7 @@ pub(crate) fn normalize_build(
         return Err(anyhow!("keine Build-Daten für diese Rolle/Modus"));
     }
 
-    // Runen 4+2+3 (perks.IDs), Spells als 2er-Set, Skill-Order 18 → Buchstaben.
+    // Runes 4+2+3 (perks.IDs), spells as a set of 2, skill order 18 → letters.
     let pages = rune_pages(&build["perks"]);
     let spells = ids_of(&build["spells"]);
     let order: Vec<&str> = ids_of(&build["skillOrder"])
@@ -286,9 +277,9 @@ pub(crate) fn normalize_build(
     };
 
     // Buckets: Starter → starter; Core → core; FullBuild + Situational → late
-    // (minus Core/FirstCore/Boots, dedupiert). Der Early-Bucket ist nach dem
-    // etablierten Schema-Beschluss bewusst verworfen (kein „early"-Feld im
-    // gemeinsamen Schema) — nur Boots werden daraus geerntet.
+    // (minus Core/FirstCore/Boots, deduplicated). The Early bucket is dropped on
+    // purpose, per the established schema decision (the shared schema has no
+    // "early" field). Only its boots are harvested.
     let bucket = |name: &str| -> Vec<i64> {
         build["items"]
             .as_array()
@@ -306,8 +297,8 @@ pub(crate) fn normalize_build(
     let situational = bucket("Situational");
     let first_core = bucket("FirstCore");
 
-    // Boots über die Allowlist aus ALLEN Buckets (Reihenfolge des Auftretens,
-    // dedupiert) — Mobalytics hat keinen eigenen Boots-Bucket.
+    // Boots come from the allowlist across ALL buckets (order of appearance,
+    // deduplicated). Mobalytics has no boots bucket of its own.
     let mut boots: Vec<i64> = Vec::new();
     for id in starter
         .iter()
@@ -336,8 +327,8 @@ pub(crate) fn normalize_build(
         }
     }
 
-    // Winrate nur aus echten wins/matchCount; wins=0 (ARENA liefert 0)
-    // bedeutet „nicht geliefert", nicht 0 % — nichts erfinden.
+    // Win rate comes only from real wins/matchCount. wins=0 (ARENA returns 0)
+    // means "not provided", not 0 %. Nothing is invented.
     let wins = build["stats"]["wins"].as_f64().unwrap_or(0.0);
     let match_count = build["stats"]["matchCount"].as_i64().unwrap_or(0);
     let win_rate = if match_count > 0
@@ -372,9 +363,9 @@ pub(crate) fn normalize_build(
         "metadata": context_metadata(queue, tier_actual, region_actual, match_count.max(0) as u64),
     });
 
-    // ARENA: Augments sind echte Zusatzdaten (id/wins/pickRate/matches) und
-    // flachen dedupiert nach pickRate absteigend in einen Extra-Schlüssel —
-    // das gemeinsame Schema wird nicht verformt, die Daten gehen nicht verloren.
+    // ARENA: augments are real extra data (id/wins/pickRate/matches). They are
+    // flattened, deduplicated, and sorted by pickRate descending into an extra key.
+    // The shared schema is not reshaped, and no data is lost.
     if let Some(options) = build["augmentOptions"].as_array() {
         let mut augments: Vec<Value> = Vec::new();
         for option in options {
@@ -409,7 +400,7 @@ pub(crate) fn normalize_build(
     Ok(out)
 }
 
-/// SR-Tier-Einzelzeile aus einer roleData-Row.
+/// One SR tier row from a roleData row.
 fn sr_tier_entry(champion_id: i64, role: &str, role_data: &Value) -> Option<Value> {
     let tier = role_data["champion"]["stats"]["tier"].as_str()?;
     let stats = &role_data["currentStats"];
@@ -426,13 +417,13 @@ fn sr_tier_entry(champion_id: i64, role: &str, role_data: &Value) -> Option<Valu
     }))
 }
 
-/// SR-Bulk-Tierliste normalisieren: Tier je Rolle aus
-/// `roleData[].champion.stats.tier` (das Top-Level-`tier` existiert im Schema
-/// nicht — 422), Zahlen aus `currentStats`, `games = totalMatchCount`.
-/// Rollenfilter Klient-seitig; ohne Rolle je Champion nur die meistgespielte
-/// Rolle (größte Population), damit kein Champion fünfach erscheint —
-/// identische Semantik zum dpm-Normalisierer. Rang = Position nach
-/// (Tier-Buchstabe, Winrate). Rein und testbar.
+/// Normalizes the SR bulk tier list. Tier per role comes from
+/// `roleData[].champion.stats.tier`. The top-level `tier` does not exist in the
+/// schema (422). Numbers come from `currentStats`, and `games = totalMatchCount`.
+/// The role filter is client-side. Without a role, each champion keeps only its
+/// most played role (largest population), so no champion appears five times. The
+/// semantics match the dpm normalizer. Rank = position by (tier letter, win rate).
+/// Pure and testable.
 pub(crate) fn normalize_sr_tier(
     data: &Value,
     role: Option<&str>,
@@ -475,7 +466,7 @@ pub(crate) fn normalize_sr_tier(
         }
         if role.is_none() || wanted.is_none() {
             if let Some((row, games)) = best {
-                // Primär-Rolle des Champions (meiste Spiele) — eine Zeile.
+                // Primary role of the champion (most games). One row.
                 let role_name = row["role"].as_str().unwrap_or("");
                 if let Some(canonical) = moba_role(role_name) {
                     if let Some(mut entry) = sr_tier_entry(id, canonical, row) {
@@ -488,8 +479,8 @@ pub(crate) fn normalize_sr_tier(
         }
     }
     anyhow::ensure!(!entries.is_empty(), "keine Tier-Daten für diesen Filter");
-    // Datenintegrität: Wenn die IDs gar nicht zur Champion-Map passen, ist das
-    // kein „leerer Filter", sondern ein kaputtes Antwortformat.
+    // Data integrity: if the IDs do not match the champion map at all, that is a
+    // broken response format, not an "empty filter".
     if !champions.is_empty() {
         let known = entries
             .iter()
@@ -509,8 +500,8 @@ pub(crate) fn normalize_sr_tier(
     }))
 }
 
-/// Arena-Tierliste: Feld `items`, Zähler `totalMatches`, echte
-/// `firstPlaceRate`/`avgPlacement` als Zusatzdaten je Eintrag. Rein und testbar.
+/// Arena tier list: field `items`, counter `totalMatches`. The real
+/// `firstPlaceRate` and `avgPlacement` are kept as extra data per entry. Pure and testable.
 pub(crate) fn normalize_arena_tier(
     data: &Value,
     region_actual: &str,
@@ -564,8 +555,8 @@ pub(crate) fn normalize_arena_tier(
     }))
 }
 
-/// Tier-Rang vergeben: Sortierung nach (Tier-Buchstabe S..D, Winrate desc,
-/// Spiele desc), `rank` = Position + 1. Rein.
+/// Assigns the tier rank. Sorted by (tier letter S..D, win rate descending,
+/// games descending). `rank` = position + 1. Pure.
 fn sort_and_rank(entries: &mut [Value]) {
     entries.sort_by(|a, b| {
         tier_rank(&a["tier"])
@@ -589,8 +580,8 @@ fn sort_and_rank(entries: &mut [Value]) {
     }
 }
 
-/// Primär-Rolle eines Champions aus der Tier-Antwort (meiste Spiele) —
-/// Grundlage der AUTO-Auflösung für Builds. Rein.
+/// A champion's primary role from the tier response (most games). It is the basis
+/// of AUTO resolution for builds. Pure.
 fn primary_role(champion: &Value) -> Option<&str> {
     let rows = champion["roleData"].as_array()?;
     let mut best: Option<(&Value, i64)> = None;
@@ -605,15 +596,13 @@ fn primary_role(champion: &Value) -> Option<&str> {
     moba_role(role)
 }
 
-// ---- Query-Bau ---------------------------------------------------------------
-
 const BUILD_FIELDS: &str = "build { spells skillOrder skillMaxOrder items { type items } \
      perks { IDs style subStyle } stats { wins matchCount } patch }";
 
-/// Build-Query (inline-Enums, live verifizierte Form). `role` fehlt für
-/// ARAM/ARENA (Rolle weglassen = Auto-Primär, beides liefert echte Daten);
-/// `rank`/`region` nur wo sie nachweislich greifen (ARAM rank ist ein
-/// SR-Spiegel, ARENA hat einen eigenen Filter-Enum — dort weggelassen).
+/// Build query (inline enums, live-verified form). `role` is omitted for ARAM and
+/// ARENA. Leaving the role out means auto-primary, and both return real data.
+/// `rank` and `region` are only used where they are proven to apply. ARAM rank
+/// mirrors SR, and ARENA has its own filter enum, so both are left out there.
 fn build_query(
     slug: &str,
     role: Option<&str>,
@@ -637,15 +626,15 @@ fn build_query(
     )
 }
 
-/// SR-Tier-Query: rank+region-only (kein `elo` — das überstimmt rank und
-/// degradiert auf LOW/HIGH-Buckets; rank-only liefert die exakte Population).
-/// Tier je Rolle aus roleData, Rollenfilter passiert Klient-seitig (Query-
-/// Filter → 422).
+/// SR tier query: rank and region only. No `elo`, because it overrides rank and
+/// degrades to LOW/HIGH buckets. Rank only returns the exact population. Tier per
+/// role comes from roleData. The role filter runs client-side (a query filter
+/// returns 422).
 const ARENA_TIER_QUERY: &str = "query { lol { arenaChampionsList { items { id tier \
      stats { winRate pickRate banRate totalMatches firstPlaceRate avgPlacement } } } } }";
 
-/// SR-Tier-Query mit konkreten Enum-Werten bauen (Werte kommen ausschließlich
-/// aus den Allowlist-Mappings).
+/// Builds the SR tier query with concrete enum values. The values come only from
+/// the allowlist mappings.
 fn sr_tier_query(rank: &str, region: Option<&str>) -> String {
     let mut filters = format!("rank: {rank}");
     if let Some(region) = region {
@@ -654,12 +643,10 @@ fn sr_tier_query(rank: &str, region: Option<&str>) -> String {
     format!("query {{ lol {{ championsList(filters: {{ {filters} }}) {{ champions {{ id roleData {{ role champion {{ stats {{ tier }} }} currentStats {{ winRate pickRate banRate totalMatchCount }} }} }} }} }} }}")
 }
 
-// ---- Einstiegspunkte (von recommendations.rs aufgerufen) ----------------------
-
-/// Empfehlungs-Build von Mobalytics. `position` ist die kanonische Rolle
-/// (TOP/JUNGLE/MID/ADC/SUPPORT), AUTO (Auflösung über die meistgespielte
-/// Rolle) oder der Modus (ARAM/ARENA). Mayhem und Unbekanntes → Err, bevor
-/// irgendein Request geht — keine stillen Ersatzdaten.
+/// Mobalytics recommendation build. `position` is the canonical role
+/// (TOP/JUNGLE/MID/ADC/SUPPORT), AUTO (resolved through the most played role), or
+/// the mode (ARAM/ARENA). Mayhem and unknown values return Err before any request
+/// is sent. No silent substitute data.
 pub(crate) async fn build(
     slug: &str,
     champion_id: i64,
@@ -680,9 +667,9 @@ pub(crate) async fn build(
         "ARENA" | "CHERRY" => (None, "ARENA", "ARENA", None, "all"),
         "MAYHEM" => bail!("unsupported: Mobalytics MAYHEM"),
         "AUTO" => {
-            // Primär-Rolle aus der Tier-Population desselben Rang-Filters
-            // auflösen (eine zusätzliche Anfrage, danach rollen-genau —
-            // dieselbe Disziplin wie beim dpm-AUTO-Pfad).
+            // Resolve the primary role from the tier population of the same rank
+            // filter. This costs one extra request. After that, lookups are exact per
+            // role, as in the dpm AUTO path.
             let rank = moba_rank(tier);
             let list = post_gql(&sr_tier_query(rank, region_filter))
                 .await
@@ -753,13 +740,12 @@ pub(crate) async fn build(
     )
 }
 
-/// Tier-Liste von Mobalytics. SR über die rank-scoped Bulk-Liste (exakte
-/// Population + echte Zahlen + Tier je Rolle), ARENA über die dedizierte
-/// Arena-Liste. ARAM ist bewusst unsupported: `elo:ARAM` liefert live
-/// nachweislich die SR-Zahlen wider (Ziggs „ARAM" 51.18 % == SR 51.18 %,
-/// echter ARAM-Build 50.38 %) — solche Daten würden als ARAM-Meta
-/// missgelabelt, also wird der Modus expliziert abgelehnt. Mayhem existiert
-/// im Widget nicht (422).
+/// Mobalytics tier list. SR uses the rank-scoped bulk list (exact population,
+/// real numbers, tier per role). ARENA uses the dedicated Arena list. ARAM is
+/// deliberately unsupported: `elo:ARAM` mirrors the SR numbers live (Ziggs "ARAM"
+/// 51.18 % == SR 51.18 %, real ARAM build 50.38 %). That data would be mislabeled
+/// as ARAM meta, so the mode is rejected explicitly. Mayhem does not exist in the
+/// widget (422).
 pub(crate) async fn tier_list(
     queue: &str,
     role: Option<&str>,

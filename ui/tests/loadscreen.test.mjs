@@ -1,8 +1,8 @@
-// Ladebildschirm-Spur (ui/loadscreen.js): Sichtbarkeits- und Geometrie-
-// Vertrag. Das Skript ist eine IIFE ohne Exporte; beobachtbar sind das
-// hidden-Attribut der #stage, die gerenderten .trk-Spuren und ihre
-// Positionen. Der Tauri-Event-Kanal wird gestubbt, damit das Skript sein
-// loading-screen-Event genau wie in Produktion über `listen` empfängt.
+// Loading-screen tracks (ui/loadscreen.js): visibility and geometry contract.
+// The script is an IIFE without exports, so the test reads the #stage hidden
+// attribute, the rendered .trk tracks and their positions. The Tauri event
+// channel is stubbed so the script receives its loading-screen event through
+// `listen`, as in production.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -56,7 +56,7 @@ function boot({ width, height, storage = new Map(), listenReady = Promise.resolv
     core: { invoke: (command) => { calls.push(command); return replay ? replay((payload) => receive({ payload })) : Promise.resolve(null); } },
   };
   const ctx = dom.getInternalVMContext();
-  // dom.js (el/$) und shared.js (LolData.loadingCalibration) wie im Fenster.
+  // Load dom.js (el/$) and shared.js (LolData.loadingCalibration) as the window does.
   vm.runInContext(DOM, ctx, { filename: "dom.js" });
   vm.runInContext(SHARED, ctx, { filename: "shared.js" });
   vm.runInContext(SRC, ctx, { filename: "loadscreen.js" });
@@ -78,11 +78,11 @@ test("16:9-Fenster rendert zehn Spuren, eigenes Team oben, Lane-Gegner markiert"
   assert.equal(app.stage.hidden, false);
   const tracks = [...app.stage.querySelectorAll(".trk")];
   assert.equal(tracks.length, 10);
-  // Eigenes Team (1) steht in der oberen Reihe, Gegner unten.
+  // Own team (1) is in the top row, opponents at the bottom.
   const top = (trk) => parseFloat(trk.style.top);
   assert.ok(tracks.filter((t) => t.dataset.team === "1").every((t) => top(t) < top(tracks.find((o) => o.dataset.team === "2"))));
   assert.equal(app.stage.querySelectorAll(".trk.lane").length, 1, "genau ein Lane-Gegner (gleiche Hauptrolle)");
-  // Skalierung folgt der Fensterhöhe: 1080/1440.
+  // Scale follows the window height: 1080/1440.
   assert.equal(app.window.document.documentElement.style.getPropertyValue("--s"), String(1080 / 1440));
 });
 
@@ -97,17 +97,17 @@ test("abweichendes Format zeigt ohne Kalibrierung nichts (fail closed), mit Kali
   app.storageChange("loadingCalibration_v1");
   assert.equal(app.stage.hidden, false);
   const first = app.stage.querySelector('.trk[data-team="1"][data-slot="0"]');
-  // Basisraster 2560×1440 auf 2560×1080: Skalierung 0.75, horizontal um (2560-1920)/2 zentriert.
+  // Base grid 2560×1440 on 2560×1080: scale 0.75, centred horizontally by (2560-1920)/2.
   const scale = 0.75;
   assert.equal(parseFloat(first.style.left), (2560 - 2560 * scale) / 2 + 316 * scale + scale);
 
-  // Versatz verschiebt alle Spuren gleich; Werte außerhalb der Grenzen werden gekappt.
+  // The offset moves all tracks equally; values outside the limits are clamped.
   storage.set("loadingCalibration_v1", JSON.stringify({ enabled: true, scale: 999, x: 10, y: -500 }));
   app.storageChange("loadingCalibration_v1");
   const clamped = app.stage.querySelector('.trk[data-team="1"][data-slot="0"]');
-  const maxScale = 0.75 * 2; // scale wird auf 200 % gekappt
+  const maxScale = 0.75 * 2; // scale is clamped at 200 %
   assert.equal(parseFloat(clamped.style.left), (2560 - 2560 * maxScale) / 2 + 2560 * 0.1 + 316 * maxScale + maxScale);
-  // y wird auf -50 % gekappt, nicht auf -500 %.
+  // y is clamped at -50 %, not -500 %.
   assert.equal(parseFloat(clamped.style.top), (1080 - 1440 * maxScale) / 2 - 1080 * 0.5 + (91 + 4) * maxScale);
 });
 
@@ -252,16 +252,16 @@ test("veraltete oder beendete Sessions reaktivieren die Spur nie", async () => {
   await new Promise((r) => setTimeout(r, 0));
   app.emit({ active: true, generation: 2, revision: 3, players: roster() });
   assert.equal(app.stage.hidden, false);
-  // Ältere Revision derselben Generation und ältere Generation: ignoriert.
+  // An older revision of the same generation and an older generation are ignored.
   app.emit({ active: false, generation: 2, revision: 2 });
   app.emit({ active: false, generation: 1, revision: 9 });
   assert.equal(app.stage.hidden, false);
-  // Ende der Session räumt; ein späteres aktives Paket derselben Generation bleibt tot.
+  // Ending the session clears the track; a later active packet of the same generation stays dead.
   app.emit({ active: false, generation: 2, revision: 4 });
   assert.equal(app.stage.hidden, true);
   app.emit({ active: true, generation: 2, revision: 5, players: roster() });
   assert.equal(app.stage.hidden, true);
-  // Erst die nächste Generation zeigt wieder.
+  // Only the next generation shows again.
   app.emit({ active: true, generation: 3, revision: 1, players: roster() });
   assert.equal(app.stage.hidden, false);
 });

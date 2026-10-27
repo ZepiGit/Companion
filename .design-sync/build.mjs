@@ -1,25 +1,24 @@
 /**
- * Design-Sync-Build für LoLCompanion — Tokens-only Design System.
+ * Design-sync build for LoLCompanion: a tokens-only design system.
  *
- * Warum ein eigenes Skript statt package-build.mjs: LoLCompanion ist eine
- * Vanilla-HTML/CSS/JS-Tauri-App ohne React, ohne dist/, ohne .d.ts-Exporte.
- * Der Standard-Konverter setzt ein React-Paket voraus. Die design-sync-SKILL
- * erlaubt für genau diesen Fall ("a repo genuinely outside the converter's
- * envelope") das Erzeugen des Layouts mit den Mitteln des Repos — die Gates
- * bleiben, aber es gibt hier keine Komponenten-Previews zu graden, weil es
- * keine Komponenten gibt.
+ * LoLCompanion is a vanilla HTML/CSS/JS Tauri app with no React, no dist/, and
+ * no .d.ts exports. The design-sync skill's standard converter assumes a React
+ * package, so this script builds the layout with the repo's own files. The
+ * skill allows that for a repo "genuinely outside the converter's envelope".
+ * The gates still run. There are no component previews to grade, because the
+ * system has no components.
  *
- * Ausgabe-Layout (der Vertrag, den die claude.ai/design-App liest):
- *   styles.css          Entry — nur dessen @import-Hülle erreicht Entwürfe
- *   tokens/tokens.css   alle Design-Tokens (aus ui/tokens.css)
- *   tokens/themes.css   festes Terminal-Theme (aus ui/themes.css)
- *   _ds_bundle.css      Komponenten-Stylesheet (Kopie von ui/style.css)
- *   grid-overlay.css    Ausrichtungshilfe (DS-only, nicht aus ui/)
- *   README.md           Conventions-Header für den Design-Agenten
- *   _ds_needs_recompile Sentinel, der den Self-Check der App auslöst
+ * Output layout (the contract the claude.ai/design app reads):
+ *   styles.css           Entry. Only its @import list reaches designs.
+ *   tokens/tokens.css    All design tokens (from ui/tokens.css).
+ *   tokens/themes.css    Fixed terminal theme (from ui/themes.css).
+ *   _ds_bundle.css       Component stylesheet (copy of ui/style.css).
+ *   grid-overlay.css     Alignment helper (design system only, not from ui/).
+ *   README.md            Conventions header for the design agent.
+ *   _ds_needs_recompile  Sentinel that triggers the app's self-check.
  *
- * _ds_bundle.js wird NICHT neu erzeugt: es ist ein leerer Bundle-Body
- * (components: []) und im Projekt bereits korrekt vorhanden.
+ * _ds_bundle.js is not regenerated. It is an empty bundle body
+ * (components: []) and is already correct in the project.
  */
 import { mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -29,16 +28,16 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..');
 const out = join(repo, 'ds-bundle');
 
-// Sicherheitsnetz analog [OUT_UNSAFE]: nur ein Verzeichnis namens ds-bundle
-// darf gelöscht werden, niemals das Repo-Root oder etwas darüber.
+// Guard for [OUT_UNSAFE]: only a directory named ds-bundle may be deleted,
+// never the repo root or anything above it.
 if (existsSync(out)) {
   if (!out.endsWith('ds-bundle')) throw new Error(`refusing to rm ${out}`);
   rmSync(out, { recursive: true });
 }
 mkdirSync(join(out, 'tokens'), { recursive: true });
 
-// Das Markup bestimmt Dateien UND Reihenfolge. Zwei zusätzliche handgepflegte
-// Listen waren bereits auseinander gelaufen (Terminal, Draft und Loading fehlten).
+// The markup decides which files are copied and in what order. A hand-kept
+// list drifts from the markup, so none is kept.
 const indexHtml = readFileSync(join(repo, 'ui/index.html'), 'utf8');
 const appCss = [...indexHtml.matchAll(/href="([^"]+\.css)"/g)].map(m => m[1]);
 const bundleCss = file => file === 'style.css' ? '_ds_bundle.css'
@@ -55,12 +54,11 @@ for (const [src, dst] of copies) {
   console.log(`  copy  ${src} → ${dst}`);
 }
 
-// Entry-Stylesheet. Die Reihenfolge spiegelt die <link>-Folge in
-// ui/index.html EINS ZU EINS — sie ist bedeutungstragend (themes.css
-// überschreibt absichtlich Feintuning, profile.css kommt zuletzt). Ein
-// Umsortieren erzeugt Kaskadenkonflikte, die in der App nicht existieren.
-// Entwürfe erhalten NUR diese @import-Hülle — was hier nicht verlinkt ist,
-// existiert für ein gerendertes Design nicht.
+// Entry stylesheet. The import order must match the <link> order in
+// ui/index.html exactly. The order matters: themes.css overrides tuning on
+// purpose, and profile.css comes last. Reordering creates cascade conflicts
+// the app does not have. Designs receive only this @import list, so anything
+// not linked here does not exist for a rendered design.
 writeFileSync(join(out, 'styles.css'),
   `/* LoLCompanion design system — entry stylesheet.
    Import order mirrors the <link> order in ui/index.html exactly, so the
@@ -71,37 +69,36 @@ ${APP_STYLESHEETS.map(f => `@import url("${f}");`).join('\n')}
 `);
 console.log(`  write styles.css (${APP_STYLESHEETS.length} App-Stylesheets + Grid)`);
 
-// Conventions-Header → README. Der Design-Agent bekommt diese Datei in den
-// Systemprompt; sie ist seine einzige Anleitung zu diesem Design-System.
+// conventions.md is copied to README.md. The design agent gets this file in
+// its system prompt, and it is the agent's only guide to this design system.
 const conventions = join(here, 'conventions.md');
 if (!existsSync(conventions)) throw new Error('[NO_CONVENTIONS] .design-sync/conventions.md fehlt');
 copyFileSync(conventions, join(out, 'README.md'));
 console.log('  write README.md (aus .design-sync/conventions.md)');
 
-// Sentinel: fenced die Manifest-/Kopiermaschinerie der App während des
-// Uploads und löst beim nächsten Öffnen den Self-Check aus.
+// Sentinel. It fences off the app's manifest and copy machinery during upload
+// and triggers the self-check on the next open.
 writeFileSync(join(out, '_ds_needs_recompile'), JSON.stringify({ by: 'design-sync-cli' }));
 console.log('  write _ds_needs_recompile');
 
-// ── Validierung (die Gates, die hier greifen) ──────────────────────────────
 const errs = [];
 const entry = readFileSync(join(out, 'styles.css'), 'utf8');
 
-// [CSS_IMPORT_MISSING]: jede @import-Referenz muss auf Platte existieren.
+// [CSS_IMPORT_MISSING]: every @import reference must exist on disk.
 for (const m of entry.matchAll(/@import url\("([^"]+)"\)/g)) {
   if (!existsSync(join(out, m[1]))) errs.push(`[CSS_IMPORT_MISSING] styles.css → ${m[1]}`);
 }
-// [CSS_BUNDLE_UNREACHABLE]: Komponenten-CSS muss aus styles.css erreichbar sein.
+// [CSS_BUNDLE_UNREACHABLE]: component CSS must be reachable from styles.css.
 if (!entry.includes('_ds_bundle.css')) errs.push('[CSS_BUNDLE_UNREACHABLE] styles.css importiert _ds_bundle.css nicht');
 
 console.log(`  coverage: ${appCss.length}/${appCss.length} App-Stylesheets aus dem Markup übernommen`);
 
 const tokens = readFileSync(join(out, 'tokens/tokens.css'), 'utf8');
-// CSP-Regression: die App darf keine Remote-Fonts laden (tauri-config.spec).
+// Guards the CSP: the app may not load remote fonts (tauri-config.spec).
 if (/fonts\.googleapis|fonts\.gstatic/.test(tokens)) errs.push('[FONT_REMOTE] tokens.css lädt Remote-Fonts — CSP verbietet das');
-// WCAG-Regression: der alte --off-Wert lag unter AA.
+// Guards WCAG: the old --off value was below AA.
 if (/--off:\s*#6c6c7c/.test(tokens)) errs.push('[A11Y] --off steht auf dem alten Wert #6c6c7c (3.88:1, unter AA)');
-// @kind-Marker müssen überlebt haben.
+// The @kind markers must still be present.
 const kinds = (tokens.match(/@kind/g) || []).length;
 if (kinds === 0) errs.push('[KIND_MISSING] keine @kind-Marker in tokens.css');
 

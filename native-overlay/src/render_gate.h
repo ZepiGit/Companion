@@ -4,8 +4,8 @@
 #include <mutex>
 
 namespace companion::native_overlay {
-// Present wartet niemals auf unseren Lock. Resize sperrt neue Draws zuerst,
-// wartet nur auf den laufenden Draw und gibt den Lock vor DXGI wieder frei.
+// Present never waits on our lock. Resize blocks new draws first, waits only
+// for the draw in progress, and releases the lock before DXGI runs.
 class RenderGate {
 public:
     class Update {
@@ -36,8 +36,7 @@ public:
         explicit Resize(RenderGate& gate) : gate_(gate) {
             gate_.resizes_.fetch_add(1,std::memory_order_acq_rel);
             if (draw_depth_) { reentrant_ = true; return; }
-            // Nur diese Synchronisation wartet; der Originalaufruf gehört
-            // ausdrücklich nicht unter diesen Lock.
+            // Only this synchronization waits. The original call must not run under this lock.
             const std::lock_guard guard(gate_.mutex_);
         }
         ~Resize() { gate_.resizes_.fetch_sub(1,std::memory_order_acq_rel); }

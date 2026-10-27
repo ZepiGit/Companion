@@ -13,8 +13,8 @@ use crate::game_watcher::live_poll_backoff;
 use crate::overlay_window::{assert_overlay_on_top, hide_overlay, show_overlay};
 use std::time::Duration;
 
-/// Pollt die Live Client Data API (existiert nur während laufender Partie).
-/// Unabhängig vom LCU — deckt auch "Client gecrasht, Spiel läuft" ab.
+/// Polls the Live Client Data API, which exists only while a game is running.
+/// It is independent of the LCU, so it also covers a crashed client while the game runs.
 pub(crate) async fn poll_live_client(app: AppHandle) {
     let state = app.state::<AppState>();
     let http = local_client();
@@ -29,8 +29,8 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
         let request_lcu = state.current_lcu.lock_recover().clone();
         let native_evidence_control = state.overlay_snapshot();
         let jungle_ticket = crate::jungle_tracker::poll_ticket(&app);
-        // Relic-Generation VOR dem Request binden: eine verspätete Antwort darf
-        // weder eine neuere Sitzung rekonfigurieren noch nach Off/On zurücksetzen.
+        // Bind the relic generation BEFORE the request. A late response must not
+        // reconfigure a newer session or reset after an off/on toggle.
         let relic_request = RelicRequest {
             loading_generation: request_generation,
             queue_generation: request_queue_generation,
@@ -62,8 +62,8 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                 }
                 idle_streak = 0;
                 let game_time = v["gameData"]["gameTime"].as_f64().unwrap_or(0.0);
-                // Identität und unveränderte RAW-Events auch bei Uhr 0 prüfen;
-                // die Uhr steuert nur weiterhin den bisherigen Live-Inhalt.
+                // Identity and unchanged RAW events are checked even when the clock is 0.
+                // The clock still controls only the existing live content.
                 let active = &v["activePlayer"];
                 let players = v["allPlayers"].as_array();
                 let me_player = active_player(&v);
@@ -132,7 +132,7 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     );
                 }
                 if game_time <= 0.0 || !game_time.is_finite() {
-                    // Fehlende/nichtfinite/nichtpositive Uhr: keine Reliktaufnahme.
+                    // A missing, non-finite, or non-positive clock means no relic capture.
                     relic_failure(&app, relic_request, LiveFailure::InvalidClock);
                     crate::jungle_tracker::on_game_end(&app);
                     app.state::<crate::native_overlay_bridge::NativeOverlayBridge>()
@@ -150,20 +150,18 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                         show_overlay(&app);
                     }
                 }
-                // Reassert + Vollbild-Check (Overlay/Ladebildschirm ans Topmost-
-                // Band). Nur wenn kein LoL-Spielfenster gefunden wird, der
-                // bisherige einfache Overlay-Toggle als Fallback.
+                // Reassert the overlay in the topmost band and check fullscreen. Only when
+                // no League game window is found does the older simple overlay toggle run as a fallback.
                 if !crate::win_overlay::reassert_and_check(&app) {
                     assert_overlay_on_top(&app);
                 }
                 let game_mode = context["gameMode"].as_str().unwrap_or("").to_string();
                 let mode = context["mode"].as_str().unwrap_or("UNKNOWN").to_string();
                 let gold = v["activePlayer"]["currentGold"].as_f64().unwrap_or(0.0);
-                // Champion + Items stehen nicht in activePlayer, sondern in
-                // allPlayers. Aktiven Spieler robust finden: neuere Clients
-                // liefern riotId/riotIdGameName statt (oft leerem) summonerName.
-                // Zuerst die EINDEUTIGE riotId ("Name#TAG") matchen — der
-                // tag-lose Name könnte sonst zwei gleichnamige Spieler verwechseln.
+                // Champion and items are not in activePlayer. They are in allPlayers. Find the
+                // active player reliably: newer clients provide riotId or riotIdGameName instead
+                // of the often empty summonerName. Match the UNIQUE riotId ("Name#TAG") first,
+                // because a tagless name could confuse two players with the same name.
                 let champ = me_player
                     .and_then(|p| p["championName"].as_str())
                     .unwrap_or("?");
@@ -171,9 +169,9 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     .and_then(|p| p["items"].as_array())
                     .map(|arr| arr.iter().filter_map(|i| i["itemID"].as_i64()).collect())
                     .unwrap_or_default();
-                // Inventar mit Stückzahl (count) — nötig, um Käufe von
-                // stapelbaren Verbrauchsgütern (Tränke) zu erkennen. Die flache
-                // items-Liste oben bleibt für bestehende Nutzer unverändert.
+                // Inventory with counts. This is needed to detect purchases of stackable
+                // consumables such as potions. The flat items list above stays unchanged for
+                // existing users.
                 let inventory: Vec<Value> = me_player
                     .and_then(|p| p["items"].as_array())
                     .map(|arr| {
@@ -191,15 +189,15 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     crate::jungle_tracker::on_game_end(&app);
                     continue;
                 }
-                // Team des aktiven Spielers (ORDER/CHAOS) — direkt vom bekannten
-                // me_player, damit das Overlay Death-Timer eindeutig als
-                // Team/Gegner einfärbt (kein fehleranfälliges Champion-Matching).
+                // The active player's team (ORDER or CHAOS), taken directly from the known
+                // me_player. The overlay uses it to color death timers as team or enemy, with no
+                // fragile champion matching.
                 let my_team = me_player.and_then(|p| p["team"].as_str()).unwrap_or("");
-                // Eigene Lane (TOP/JUNGLE/MIDDLE/BOTTOM/UTILITY) direkt aus der
-                // Live-Client-API — anders als der LCU-Champ-Select verrät sie auch
-                // die GEGNERISCHE Zuordnung (pro Spieler unten in `players`), sobald
-                // die Partie wirklich läuft. Grundlage für die automatische
-                // Lane-Gegner-Erkennung im Compare-Tab. Leer in ARAM/Arena/Custom.
+                // The player's own lane (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY), taken straight
+                // from the Live Client API. Unlike champ select in the LCU, it also reveals the
+                // ENEMY assignments (per player in `players` below) once the game is running.
+                // This feeds the automatic lane-opponent detection in the compare tab. It is
+                // empty in ARAM, Arena, and custom games.
                 let my_position = if mode == "RIFT" {
                     me_player
                         .and_then(|p| p["position"].as_str())
@@ -208,7 +206,7 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     None
                 };
                 context["role"] = json!(my_position);
-                // Der bestehende Detektor prüft weiterhin die strikte Augment-Queue.
+                // The existing detector still checks the strict augment queue.
                 crate::augment_overlay::on_live(
                     &app,
                     &game_mode,
@@ -218,11 +216,10 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                         .unwrap_or(""),
                     &context,
                 );
-                // Alle Spieler (read-only Scoreboard-Äquivalent): Champion, Team,
-                // Position, Level, Respawn-Restzeit und Item-Gold (Summe der
-                // getragenen Items, direkt aus den price-Feldern). Speist
-                // Death-Timer, Item-Wert-Differenz und die Compare-Tab-Erkennung.
-                // respawn>0 ⇒ tot.
+                // All players, read-only, as a scoreboard equivalent: champion, team,
+                // position, level, respawn time left, and item gold (the sum of carried items,
+                // taken directly from the price fields). This feeds the death timers, the item
+                // value difference, and the compare-tab detection. respawn > 0 means dead.
                 let players: Vec<Value> = players
                     .map(|ps| {
                         ps.iter()
@@ -234,16 +231,16 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                             .collect()
                     })
                     .unwrap_or_default();
-                // Objektiv-/Inhibitor-Events (für die Respawn-Timer). Nur Namen mit
-                // fixer Respawn-Dauer; das Overlay rechnet die Restzeit live gegen
-                // gameTime. Herald respawnt nicht → nicht weitergereicht.
+                // Objective and inhibitor events for the respawn timers. Only names with a fixed
+                // respawn duration are passed on. The overlay computes the time left live
+                // against gameTime. Herald does not respawn, so it is not passed on.
                 let events = minimap_events(&v, game_time);
                 let observed_at_unix_ms = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .ok()
                     .and_then(|time| u64::try_from(time.as_millis()).ok());
-                // Eigene Skill-Level (Q/W/E/R) + Champion-Level für die
-                // Skill-Order-Empfehlung (welcher Skill als Nächstes hochzuleveln).
+                // The player's own ability levels (Q, W, E, R) and champion level, for the
+                // skill order recommendation (which ability to level next).
                 let ab = &active["abilities"];
                 let abilities = json!({
                     "Q": ab["Q"]["abilityLevel"].as_i64().unwrap_or(0),
@@ -307,13 +304,13 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     crate::jungle_tracker::on_game_end(&app);
                     continue;
                 }
-                // Transportfehler ist kein bestätigtes Spielende: nur unavailable.
+                // A transport error does not confirm the game ended. It is only unavailable.
                 relic_failure(&app, relic_request, LiveFailure::Unavailable);
-                // Kein Spiel (oder Endpunkt weg) — Fehlversuch zählen, damit
+                // No game, or the endpoint is gone. Invalidate the native overlay bridge.
                 app.state::<crate::native_overlay_bridge::NativeOverlayBridge>()
                     .invalidate();
-                // live_poll_backoff die Pause verlängert statt ewig im
-                // Sekundentakt gegen den toten Port zu feuern.
+                // Count the failed attempt. live_poll_backoff lengthens the pause instead of
+                // firing at the dead port every second forever.
                 idle_streak = idle_streak.saturating_add(1);
                 session.observe_boundary(false);
                 crate::jungle_tracker::on_game_end(&app);
@@ -322,8 +319,8 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     state
                         .in_game
                         .store(false, std::sync::atomic::Ordering::Relaxed);
-                    // Einzelne API-Ausfälle reaktivieren niemals den Ladebildschirm.
-                    // Nur die nächste echte ChampSelect-/gameId-Sitzung setzt zurück.
+                    // A single API failure never reactivates the loading screen. Only the next real
+                    // ChampSelect or gameId session resets it.
                     hide_overlay(&app);
                     crate::augment_overlay::on_game_end(&app);
                     let _ = app.emit("live", json!({ "inGame": false }));
@@ -336,10 +333,10 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
 
 const LIVE_CLIENT_URL: &str = "https://127.0.0.1:2999/liveclientdata/allgamedata";
 
-/// Inhib-Präfixe nach OP.GG 3.1.4 (LoL-Bundle 5006–5020); Zeitquelle bleibt
-/// Riot EventTime. Case-sensitiver Präfixvertrag `Inhib_T{Order|Chaos}_L{0,1,2}_P1_`
-/// mit nichtleerem Suffix (keine Hash-Allowlist, damit auch die ARAM-Aliasse
-/// `…_L1_P1_2432143522`/`…_L1_P1_196971597` als mid laufen). L2=top, L1=mid, L0=bot.
+/// Inhibitor prefixes per OP.GG 3.1.4 (LoL bundle 5006–5020). The time source stays the
+/// Riot EventTime. The prefix contract is case-sensitive: `Inhib_T{Order|Chaos}_L{0,1,2}_P1_`
+/// followed by a non-empty suffix. There is no hash allowlist, so the ARAM aliases
+/// `…_L1_P1_2432143522` and `…_L1_P1_196971597` also map to mid. L2=top, L1=mid, L0=bot.
 fn parse_inhib_prefix(raw: &str) -> Option<(&'static str, &'static str)> {
     let (team, rest) = if let Some(rest) = raw.strip_prefix("Inhib_TOrder_") {
         ("ORDER", rest)
@@ -358,9 +355,9 @@ fn parse_inhib_prefix(raw: &str) -> Option<(&'static str, &'static str)> {
     (!suffix.is_empty()).then_some((team, lane))
 }
 
-/// Exakte Sprache von `^Barracks_T([12])_([LCR])\d+$` (ASCII-Ziffern). Die
-/// L/C/R-Semantik (links=top, Mitte=mid, rechts=bot) stammt aus dem Bestand
-/// `ui/minimap-timers.js`, nicht aus der numerischen Inhib-Lane-Abbildung.
+/// Exact grammar of `^Barracks_T([12])_([LCR])\d+$` (ASCII digits). The L/C/R meaning
+/// (left=top, middle=mid, right=bot) comes from `ui/minimap-timers.js`, not from the numeric
+/// inhibitor lane mapping.
 fn parse_barracks(raw: &str) -> Option<(&'static str, &'static str)> {
     let rest = raw.strip_prefix("Barracks_T")?;
     let mut chars = rest.chars();
@@ -381,14 +378,14 @@ fn parse_barracks(raw: &str) -> Option<(&'static str, &'static str)> {
     (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some((team, lane))
 }
 
-/// Team des Gebäudes (nicht des Killers) und Lane aus der Rohkennung; die
-/// beiden Grammatiken bleiben getrennt, unbekannt ergibt `None`.
+/// Building team (not the killer's) and lane from the raw identifier. The two grammars stay
+/// separate. An unknown identifier returns `None`.
 fn parse_inhib_target(raw: &str) -> Option<(&'static str, &'static str)> {
     parse_inhib_prefix(raw).or_else(|| parse_barracks(raw))
 }
 
-/// Nur beobachtete Startzeiten weiterreichen; fehlende Zeiten sind niemals
-/// Spielbeginn. Camp- oder Reliktverbrauch wird aus diesen Daten nicht geraten.
+/// Passes on only observed start times. A missing time is never treated as game start.
+/// Camp or relic use is not inferred from this data.
 fn minimap_events(data: &Value, game_time: f64) -> Vec<Value> {
     let killer_team = |name: &str| -> Option<&str> {
         if name.is_empty() {
@@ -424,9 +421,9 @@ fn minimap_events(data: &Value, game_time: f64) -> Vec<Value> {
             let time = event["EventTime"]
                 .as_f64()
                 .filter(|time| time.is_finite() && *time >= 0.0 && *time <= game_time)?;
-            // Ziel nur aus dem eigenen Eventfeld; Dragon/Baron haben keines.
-            // InhibRespawned ohne parsebares Ziel wird verworfen (kein Raten
-            // über Killerteam, Eventname oder zuletzt zerstörten Inhibitor).
+            // The target comes only from the event's own field. Dragon and Baron have none.
+            // An InhibRespawned without a parsable target is dropped. It is never guessed from
+            // the killer's team, the event name, or the last destroyed inhibitor.
             let inhib = match name {
                 "InhibKilled" => event["InhibKilled"].as_str().unwrap_or(""),
                 "InhibRespawned" => event["InhibRespawned"].as_str().unwrap_or(""),
@@ -470,8 +467,8 @@ fn minimap_history_complete(data: &Value, game_time: f64) -> bool {
         })
 }
 
-/// Read-only HUD-Metadaten und echte Clientgeometrie. Der bestehende Parser
-/// cached game.cfg fünf Sekunden; ein fehlender Wert bleibt ausdrücklich null.
+/// Read-only HUD metadata and the real client geometry. The existing parser caches
+/// game.cfg for five seconds. A missing value stays null on purpose.
 fn minimap_hud() -> Option<Value> {
     let bounds = crate::win_overlay::league_game_client_bounds()?;
     let path = crate::game_config::find_lol_config_path().ok()?;
@@ -490,7 +487,7 @@ fn live_reply_is_current(state: &AppState, loading_generation: u64, queue_genera
         && state.queue_generation.load(Ordering::SeqCst) == queue_generation
 }
 
-/// Vor dem HTTP-Request gebundene Tokens für den Relic-Hook.
+/// Tokens captured before the HTTP request, for the relic hook.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct RelicRequest {
     loading_generation: u64,
@@ -498,20 +495,19 @@ struct RelicRequest {
     ticket: u64,
 }
 
-/// Aktuelle, aber ungültige Live-Evidenz. Kein Fall davon ist ein bestätigtes
-/// Spielende; das kommt ausschließlich aus dem Gameflow.
+/// Current but invalid live evidence. None of these cases confirms the game ended. Only
+/// the gameflow does that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LiveFailure {
-    /// HTTP-/Transport-/JSON-Fehler.
+    /// HTTP, transport, or JSON error.
     Unavailable,
-    /// Positive Spieluhr fehlt, ist nichtfinit oder nichtpositiv.
+    /// The game clock is missing, not finite, or not positive.
     InvalidClock,
 }
 
-/// Nur eine Antwort mit weiterhin aktuellem Loading-/Queuetoken UND
-/// unveränderter Relic-Generation darf den Tracker zurücksetzen. Warum: eine
-/// verspätete Antwort würde sonst eine neuere Sitzung oder ein schnelles
-/// Off/On löschen; veraltete Antworten werden nur verworfen.
+/// Only a reply that still matches the current loading and queue tokens AND an unchanged
+/// relic generation may reset the tracker. Otherwise a late reply could wipe out a newer
+/// session or a quick off/on toggle. Stale replies are discarded.
 fn relic_failure_reset(
     state: &AppState,
     request: RelicRequest,
@@ -536,9 +532,9 @@ fn relic_failure(app: &AppHandle, request: RelicRequest, failure: LiveFailure) {
     }
 }
 
-/// mapNumber ist rohe fachliche Zulassung, der Geometriekey bleibt unverändert.
-/// Ausschließlich `gameData.mapNumber` als Zahl; kein Fallback auf mapId/LCU,
-/// damit fehlende/null/String-Werte keine Map12-Aufnahme freischalten.
+/// mapNumber is the raw gameplay admission. The geometry key stays unchanged. Only
+/// `gameData.mapNumber` as a number counts. There is no fallback to mapId or the LCU, so a
+/// missing, null, or string value cannot unlock a Map12 capture.
 fn bind_raw_map(context: &mut Value, raw: &Value) {
     context["mapNumber"] = json!(live_map_number(raw));
     context["mapTerrain"] = json!(raw["gameData"]["mapTerrain"]
@@ -546,9 +542,9 @@ fn bind_raw_map(context: &mut Value, raw: &Value) {
         .filter(|terrain| terrain.len() <= 64));
 }
 
-/// Der Worker startet nur, wenn T2.5 diese Antwort selbst als Bindung
-/// übernommen hat (Master, rohe Map12 = mapId, ARAM/KIWI, Queue, Terrain,
-/// Session, positive Uhr, Geometrie). Kein zweites, abweichendes Gate hier.
+/// The worker starts only when relic_tracker has accepted this reply as a binding (master,
+/// raw Map12 = mapId, ARAM or KIWI, queue, terrain, session, positive clock, geometry).
+/// There is no second, different gate here.
 fn relic_worker_bound(
     snapshot: &crate::relic_tracker::RelicTimersSnapshot,
     context: &Value,
@@ -566,7 +562,7 @@ fn observe_relics(app: &AppHandle, raw: &Arc<Value>, context: &Value, ticket: u6
     if app.state::<AppState>().overlay_snapshot().enabled
         && relic_worker_bound(&crate::relic_tracker::get_snapshot(&tracker), context)
     {
-        // Singletonguard und erneute Kontext-/Ressourcenprüfung besitzt T2.5.
+        // relic_tracker owns the singleton guard and the repeated context and resource checks.
         crate::relic_tracker::spawn_observer(app.clone(), crate::publish_relic_snapshot);
     }
 }
@@ -576,8 +572,8 @@ fn live_context(data: &Value, queue: &QueueModeState, loading: &LoadingState) ->
     live_context_bound(data, queue, loading, None)
 }
 
-/// Native Live-Daten enthalten meist keine ID. Nur die zuvor geprüfte LCU-
-/// Bindung darf deren echte ID ergänzen; direkte API-Felder behalten Vorrang.
+/// Native live data usually has no ID. Only the LCU binding checked earlier may supply the
+/// real ID. Direct API fields keep priority.
 fn live_context_bound(
     data: &Value,
     queue: &QueueModeState,
@@ -671,9 +667,9 @@ pub(crate) fn champion_id(player: &Value, champs: &HashMap<i64, ChampInfo>) -> O
     (matches.next().is_none() && id > 0).then_some(id)
 }
 
-/// Lokaler Sitzungszähler ist keine Riot-gameId. Er trennt auch zwei Partien
-/// ohne LCU/ID bei zurückgesetzter Spieluhr, ohne kurze HTTP-Ausfälle als neue
-/// Partie zu erfinden. LCU-Generationen entwerten den alten Kontext zusätzlich.
+/// The local session counter is not a Riot gameId. It also separates two games without an
+/// LCU or ID when the game clock resets, without treating short HTTP failures as a new game.
+/// LCU generations also invalidate the old context.
 #[derive(Default)]
 struct LiveSession {
     epoch: u64,
@@ -761,8 +757,8 @@ impl LiveSession {
         {
             return None;
         }
-        // Gleicher Champion + Modus sind keine Partiekennung. Eine neue LCU-ID
-        // darf alte, noch laufende Live-Bytes ohne beobachtete Grenze nicht binden.
+        // The same champion and mode do not identify a game. A new LCU ID must not bind old,
+        // still-running live bytes without an observed boundary.
         if self
             .last_bound_generation
             .is_some_and(|generation| generation != queue.generation)
@@ -789,13 +785,13 @@ impl LiveSession {
     }
 }
 
-/// Reine Umwandlung eines `allPlayers[]`-Eintrags in die kompakte Scoreboard-
-/// Form fürs Frontend. Eigene Funktion (statt Inline-Closure), damit sie ohne
-/// laufenden Live-Client-Server getestet werden kann.
+/// Pure conversion of an `allPlayers[]` entry into the compact scoreboard shape the frontend
+/// uses. It is a named function rather than an inline closure, so it can be tested without a
+/// running Live Client server.
 ///
-/// `is_me` kommt vom bereits aufgelösten `active_player`; hier wird keine
-/// zweite Identitätssuche gemacht. `index` ist der globale Eingangsindex
-/// (nur Fallback des Spielerkeys, stabil solange die Reihenfolge stabil ist).
+/// `is_me` comes from the already resolved `active_player`. No second identity lookup happens
+/// here. `index` is the global input index. It is only the fallback for the player key and is
+/// stable as long as the order is stable.
 fn player_summary(p: &Value, mode: &str, index: usize, is_me: bool) -> Value {
     let team = p["team"].as_str().unwrap_or("");
     let key = ["riotId", "riotIdGameName", "summonerName"]
@@ -838,20 +834,18 @@ fn player_summary(p: &Value, mode: &str, index: usize, is_me: bool) -> Value {
     })
 }
 
-/// Vollständiger Inventar-Snapshot `{id,count,slot}` je Spieler. `None` heißt
-/// „Quelle fehlt/ungültig" (unbekannt), `Some(vec![])` nachweislich leer — so
-/// erzeugt ein fehlendes Inventar keinen künstlichen Ward-/Itemrückgang.
-/// Ein ungültiger Eintrag oder doppelter Slot macht das ganze Inventar
-/// unbekannt, statt es durch Wegfiltern scheinbar vollständig zu halten.
-/// Itemid 0 ist ein leerer Slot und wird nicht übernommen.
+/// Full inventory snapshot `{id,count,slot}` per player. `None` means the source is missing or
+/// invalid (unknown). `Some(vec![])` means verified empty. A missing inventory therefore never
+/// produces an artificial ward or item drop. An invalid entry or a duplicate slot makes the whole
+/// inventory unknown, rather than filtering it into something that looks complete. Item ID 0 is
+/// an empty slot and is not kept.
 fn player_items(p: &Value) -> Option<Vec<Value>> {
     let entries = p["items"].as_array()?;
     let mut used = [false; 7];
     let mut out = Vec::with_capacity(entries.len());
     for entry in entries {
         let id = entry["itemID"].as_i64()?;
-        // ID 0 ist ein leerer Slot: weder Vollständigkeit (count/slot) noch
-        // Slotbelegung wird dafür geprüft, er geht nie ins Inventar ein.
+        // ID 0 is an empty slot. Its count and slot are not checked, and it never enters the inventory.
         if id == 0 {
             continue;
         }
@@ -871,7 +865,7 @@ fn player_items(p: &Value) -> Option<Vec<Value>> {
     Some(out)
 }
 
-/// `gameData.mapNumber` des Live Clients; unabhängig vom LCU-`mapId`.
+/// `gameData.mapNumber` from the Live Client. It is independent of the LCU `mapId`.
 fn live_map_number(data: &Value) -> Option<i64> {
     data["gameData"]["mapNumber"].as_i64()
 }
@@ -973,7 +967,7 @@ mod tests {
             ])
         );
         assert_eq!(out["items"], json!([]));
-        // Altfelder unverändert.
+        // Legacy fields are unchanged.
         assert_eq!(out["champion"], "Jinx");
         assert_eq!(out["itemGold"], 0);
     }
@@ -1003,13 +997,13 @@ mod tests {
             "S"
         );
         assert_eq!(key(json!({"riotId":7,"summonerName":"S"}), 0), "S");
-        // Fallback nutzt den globalen Eingangsindex, nicht den Teamindex.
+        // The fallback uses the global input index, not the team index.
         assert_eq!(
             key(json!({"riotId":"","summonerName":"","team":"CHAOS"}), 7),
             "CHAOS:7"
         );
         assert_eq!(key(json!({}), 3), ":3");
-        // Keine Normalisierung.
+        // No normalization.
         assert_eq!(key(json!({"riotId":" Mixed#Case "}), 0), " Mixed#Case ");
     }
 
@@ -1082,7 +1076,7 @@ mod tests {
                 json!({"id":3340,"count":0,"slot":5}),
             ]
         );
-        // Kein price im neuen Inventar, Altfeld bleibt unberührt.
+        // No price in the new inventory. The legacy field stays untouched.
         let out = player_summary(
             &json!({"items":[{"itemID":2003,"count":2,"slot":0,"price":50}]}),
             "RIFT",
@@ -1119,19 +1113,19 @@ mod tests {
 
     #[test]
     fn player_items_id_zero_is_an_empty_slot_before_any_other_check() {
-        // Nur leere Slots (auch unvollständig) → bekannt leeres Inventar, nicht null.
+        // Only empty slots (even incomplete ones) mean a known empty inventory, not null.
         assert_eq!(player_items(&json!({"items":[{"itemID":0}]})), Some(vec![]));
         assert_eq!(
             player_items(&json!({"items":[{"itemID":0,"count":0,"slot":0},{"itemID":0,"slot":0}]})),
             Some(vec![])
         );
-        // Ein leerer Slot belegt seinen Slot nicht und blockiert kein echtes Item.
+        // An empty slot does not occupy its slot, and it does not block a real item.
         let items = player_items(&json!({"items":[
             {"itemID":0,"count":1,"slot":2},
             {"itemID":3006,"count":1,"slot":2}
         ]}));
         assert_eq!(items, Some(vec![json!({"id":3006,"count":1,"slot":2})]));
-        // Ein fehlendes itemID bleibt ein ungültiger Eintrag (nicht als leer geraten).
+        // A missing itemID stays an invalid entry. It is not guessed to be empty.
         assert_eq!(player_items(&json!({"items":[{"count":1,"slot":0}]})), None);
         assert!(
             player_summary(&json!({"items":[{"itemID":0}]}), "RIFT", 0, false)["items"]
@@ -1157,21 +1151,21 @@ mod tests {
                 })
                 .collect()
         };
-        // Eindeutig; gleicher Champion auf anderem Spieler wählt nichts aus.
+        // Unique match. The same champion on another player selects nothing.
         let unique = json!({"activePlayer":{"riotId":"B#EUW"},"allPlayers":[
             {"riotId":"A#EUW","championName":"Jinx"},
             {"riotId":"B#EUW","championName":"Jinx"},
             {"riotId":"C#EUW","championName":"Jinx"}]});
         assert_eq!(export(&unique), vec![false, true, false]);
-        // Doppelte Namen → mehrdeutig → keiner.
+        // Duplicate names are ambiguous, so none match.
         let ambiguous = json!({"activePlayer":{"riotIdGameName":"Same"},"allPlayers":[
             {"riotIdGameName":"Same","team":"ORDER"},{"riotIdGameName":"Same","team":"CHAOS"}]});
         assert_eq!(export(&ambiguous), vec![false, false]);
-        // Widersprüchliche volle Riot-ID → kein Treffer.
+        // A conflicting full Riot ID gives no match.
         let conflict = json!({"activePlayer":{"riotId":"X#1","summonerName":"X"},"allPlayers":[
             {"riotId":"X#2","summonerName":"X"}]});
         assert_eq!(export(&conflict), vec![false]);
-        // Tagloser Name: eindeutig.
+        // A tagless name is unique.
         let tagless = json!({"activePlayer":{"summonerName":"Solo"},"allPlayers":[
             {"summonerName":"Other"},{"summonerName":"Solo"}]});
         assert_eq!(export(&tagless), vec![false, true]);
@@ -1186,10 +1180,10 @@ mod tests {
             ("Inhib_TChaos_L2_P1_2351107073", ("CHAOS", "top")),
             ("Inhib_TChaos_L1_P1_1931666598", ("CHAOS", "mid")),
             ("Inhib_TChaos_L0_P1_2116220407", ("CHAOS", "bot")),
-            // Freie nichtleere Suffixe: Prefixvertrag, keine Hashliste.
+            // Any non-empty suffix is accepted under the prefix contract. There is no hash list.
             ("Inhib_TOrder_L2_P1_x", ("ORDER", "top")),
             ("Inhib_TChaos_L0_P1_abc_9", ("CHAOS", "bot")),
-            // ARAM-Aliasse laufen über denselben Parser als mid.
+            // The ARAM aliases go through the same parser and map to mid.
             ("Inhib_TChaos_L1_P1_2432143522", ("CHAOS", "mid")),
             ("Inhib_TOrder_L1_P1_196971597", ("ORDER", "mid")),
         ];
@@ -1288,7 +1282,7 @@ mod tests {
             (out[0]["inhibTeam"].clone(), out[0]["inhibLane"].clone()),
             (json!("CHAOS"), json!("top"))
         );
-        // inhibTeam ist das Gebäudeteam, nicht das Killerteam.
+        // inhibTeam is the building's team, not the killer's team.
         assert_eq!(out[0]["killerTeam"], "ORDER");
         assert_eq!(
             (out[1]["inhibTeam"].clone(), out[1]["inhibLane"].clone()),
@@ -1299,7 +1293,7 @@ mod tests {
             (out[2]["inhibTeam"].clone(), out[2]["inhibLane"].clone()),
             (json!("ORDER"), json!("mid"))
         );
-        // Unparsebare Kill-Ziele bleiben rückwärtskompatibel mit null/null.
+        // Unparsable kill targets stay backward compatible with null/null.
         assert_eq!(out[3]["inhib"], "Mystery_Building");
         assert!(out[3]["inhibTeam"].is_null() && out[3]["inhibLane"].is_null());
         assert_eq!(out[4]["inhib"], "");
@@ -1323,8 +1317,8 @@ mod tests {
         ]}});
         let out = minimap_events(&data, 500.0);
         let ids: Vec<_> = out.iter().map(|e| e["id"].as_u64().unwrap()).collect();
-        // Nur Kill 1 plus Respawns 2, 3, 4: kein Fallback auf Killerteam,
-        // zuletzt zerstörten Inhibitor oder das InhibKilled-Feld; Zeitgrenzen gelten.
+        // Only kill 1 plus respawns 2, 3, and 4. There is no fallback to the killer's team, the
+        // last destroyed inhibitor, or the InhibKilled field. The time bounds apply.
         assert_eq!(ids, vec![1, 2, 3, 4]);
         assert_eq!(out[1]["name"], "InhibRespawned");
         assert_eq!(out[1]["inhib"], "Inhib_TChaos_L2_P1_2351107073");
@@ -1392,7 +1386,7 @@ mod tests {
             .remove("mapNumber");
         assert_eq!(live_map_number(&data), None);
         assert_eq!(live_map_number(&json!({})), None);
-        // Nur mapId (kein mapNumber): kein Fallback, auch nicht auf Ganzzahl-mapId.
+        // Only mapId, no mapNumber: no fallback, not even to an integer mapId.
         assert_eq!(live_map_number(&json!({"gameData":{"mapId":12}})), None);
         assert_eq!(
             live_map_number(&json!({"gameData":{"mapId":11,"mapName":"Map11"}})),
@@ -1400,8 +1394,8 @@ mod tests {
         );
     }
 
-    // Schema des am 23.09.2026 gelesenen allgamedata.gameData; nur synthetische
-    // Testwerte, bewusst KEINE queueId/gameId/Version in der Live-Antwort.
+    // Schema of allgamedata.gameData as read on 2026-09-23. Synthetic test values only.
+    // The live reply deliberately has NO queueId, gameId, or version.
     fn native_live_shape(time: f64) -> Value {
         json!({"gameData":{"gameMode":"KIWI","gameTime":time,"mapName":"Map12",
             "mapNumber":12,"mapTerrain":"Default"},
@@ -1819,14 +1813,14 @@ mod tests {
         assert_eq!(context["mapId"], 12);
         assert_eq!(context["mapTerrain"], "Default");
 
-        // 11↔12: rohe Map11 bleibt 11, auch wenn die LCU-Queue Map12 meldet.
+        // 11 and 12: raw Map11 stays 11, even when the LCU queue reports Map12.
         raw["gameData"]["mapNumber"] = json!(11);
         let context = w2_context(&raw);
         assert_eq!(context["mapNumber"], 11);
         assert_ne!(context["mapNumber"], 12);
 
-        // Fehlend/null/String/Float: mapId darf aus der Queue kommen,
-        // mapNumber bleibt null und schaltet damit keine Map12-Aufnahme frei.
+        // Missing, null, string, or float: mapId may come from the queue, but mapNumber stays
+        // null and so unlocks no Map12 capture.
         for value in [Value::Null, json!("12"), json!(12.5)] {
             raw["gameData"]["mapNumber"] = value;
             let context = w2_context(&raw);
@@ -1886,12 +1880,12 @@ mod tests {
             relic_failure_reset(&state, request, 5, LiveFailure::InvalidClock),
             Some(crate::RelicReset::Invalidate("invalid_live_clock"))
         );
-        // Schnelles Off/On oder neue Bindung während des Requests: nur verwerfen.
+        // A quick off/on or a new binding during the request: discard only.
         assert_eq!(
             relic_failure_reset(&state, request, 6, LiveFailure::Unavailable),
             None
         );
-        // Veraltetes Queue- bzw. Loadingtoken: ebenfalls kein Reset.
+        // A stale queue or loading token also gives no reset.
         state.queue_generation.store(1, Ordering::SeqCst);
         assert_eq!(
             relic_failure_reset(&state, request, 5, LiveFailure::Unavailable),

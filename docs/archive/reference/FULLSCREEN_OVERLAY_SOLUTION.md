@@ -4,6 +4,8 @@ status: partially-rejected
 superseded_by: src-tauri/src/win_overlay.rs, docs/INGAME_OVERLAYS.md
 ---
 
+> Archived 2026-10-19. Paths and commands in this document describe an older repository layout.
+
 > **Method 1 (DirectX/Vulkan overlay injection) is REJECTED**, per
 > `docs/research/architecture/REJECTED_IDEAS.md` and `AGENTS.md` ("Strikt
 > read-only gegenüber dem Spiel"). This document's own risk notes already agree:

@@ -1,31 +1,31 @@
-//! Robustere Overlay-Sichtbarkeit über dem LoL-Spielfenster — ausschließlich
-//! über legitime Windows-Fenstermanager-/DWM-Mechanismen:
+//! Overlay visibility above the LoL game window. It uses only
+//! legitimate Windows window manager and DWM mechanisms:
 //!
-//!   - Fenster-Flags (WS_EX_NOACTIVATE/TOOLWINDOW), damit das Overlay nie Fokus
-//!     stiehlt und nicht im Alt-Tab auftaucht. `tao` überschreibt den Ex-Style
-//!     bei jeder Fensteränderung komplett — deshalb wird die Härtung nach jeder
-//!     Mutation auf dem UI-Thread nachgezogen (`reassert_hardening`).
-//!   - `SetWinEventHook(EVENT_SYSTEM_FOREGROUND, …)` statt reinem Zeit-Polling:
-//!     sobald das LoL-Spielfenster (Klasse "RiotWindowClass") in den
-//!     Vordergrund kommt, wird das Overlay SOFORT wieder ans Topmost-Band
-//!     geholt (dieselbe Toggle-Technik wie der bestehende Poll-Fallback in
-//!     game_watcher::poll_live_client, nur ereignisgetrieben statt verzögert).
-//!   - Ein Hinweis auf mögliche Vollbildkonflikte, erst nach dem Reassert:
-//!     Shell-Benachrichtigungszustand und Z-Reihenfolge können ein Problem
-//!     anzeigen, beweisen aber weder den Präsentationsmodus noch Unsichtbarkeit.
-//!     Bei monitorfüllendem Spiel folgt einmal pro Runde ein Hinweis.
+//!   - Window flags (WS_EX_NOACTIVATE/TOOLWINDOW) keep the overlay from taking
+//!     focus or showing up in Alt-Tab. `tao` rewrites the whole ex-style on every
+//!     window change, so the hardening is reapplied on the UI thread after each
+//!     mutation (`reassert_hardening`).
+//!   - `SetWinEventHook(EVENT_SYSTEM_FOREGROUND, …)` instead of plain timer polling.
+//!     As soon as the LoL game window (class "RiotWindowClass") comes to the
+//!     foreground, the overlay is moved back to the topmost band right away. This
+//!     is the same toggle technique as the existing poll fallback in
+//!     game_watcher::poll_live_client, but event-driven instead of delayed.
+//!   - A hint about a possible fullscreen conflict, shown only after the reassert.
+//!     The shell notification state and the z-order can indicate a problem, but
+//!     they prove neither the presentation mode nor invisibility. For a
+//!     monitor-filling game, one hint is shown per round.
 //!
-//! Bewusst NICHT enthalten (Sicherheits-Leitplanke): keine Prozess-Injection,
-//! keine DirectX/Vulkan-Hooks, kein Lesen/Schreiben im LoL-Prozess. Alles hier
-//! sind reine Fenstermanager-Abfragen (GetClassName/GetWindowRect/EnumWindows/
-//! GetWindowLongPtrW) — exakt das, was jede Screenshot-, Streaming- oder
-//! Fenstermanagement-Software ebenfalls tut. Kein einziger Handle wird auf den
-//! LoL-Prozess selbst geöffnet (kein OpenProcess, kein ReadProcessMemory).
+//! Deliberately NOT included (safety guardrail): no process injection, no
+//! DirectX or Vulkan hooks, and no reading or writing in the LoL process. Every
+//! call here is a plain window manager query (GetClassName, GetWindowRect,
+//! EnumWindows, GetWindowLongPtrW), which screenshot, streaming and window
+//! management software also does. No handle to the LoL process is ever opened
+//! (no OpenProcess, no ReadProcessMemory).
 //!
-//! Fensterklasse "RiotWindowClass" (Titel "League of Legends (TM) Client",
-//! Prozess "League of Legends.exe" — NICHT der LCU-Client/Lobby-Prozess) ist
-//! seit Jahren stabil und wird u. a. in zahllosen AutoHotkey-Community-Skripten
-//! per `ahk_class RiotWindowClass` referenziert.
+//! The window class "RiotWindowClass" (title "League of Legends (TM) Client",
+//! process "League of Legends.exe", NOT the LCU client or lobby process) has been
+//! stable for years. Many AutoHotkey community scripts reference it through
+//! `ahk_class RiotWindowClass`.
 
 use std::sync::OnceLock;
 
@@ -47,13 +47,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_NOMOVE, SWP_NOSIZE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WS_EX_TOOLWINDOW,
 };
 
-/// Fensterklasse des LoL-Spiel-Renderfensters (siehe Modul-Doku).
+/// Window class of the LoL game render window. See the module doc.
 const LEAGUE_GAME_WINDOW_CLASS: &str = "RiotWindowClass";
 
-// ─── Reine, testbare Logik (kein Win32-Aufruf) ──────────────────────────────
-
-/// Bildschirm-Rechteck in px — plattformunabhängig, damit sich Vergleiche ohne
-/// echtes Fenster/Monitor unit-testen lassen.
+/// Screen rectangle in pixels. It is platform-independent, so comparisons can be
+/// unit-tested without a real window or monitor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RectPx {
     pub left: i32,
@@ -90,8 +88,8 @@ pub(crate) enum LoadingTargetProbe {
     Unknown,
 }
 
-// Die Auswahl folgt nie einem zufälligen FindWindow-Treffer. Ein früheres
-// Ziel bleibt an seine PID gebunden; fremde Spielinstanzen übernehmen keine Daten.
+// Selection never follows a random FindWindow hit. A previous target stays bound
+// to its PID, so other game instances never supply data.
 fn select_loading_target(
     previous: Option<LoadingTarget>,
     candidates: &[LoadingTarget],
@@ -139,7 +137,8 @@ fn loading_topmost_flags() -> SET_WINDOW_POS_FLAGS {
     SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE
 }
 
-/// Ausschließlich das eigene HWND, ohne Show-Flag, Aktivierung oder Topmost-Toggle.
+/// Touches only our own HWND. No show flag, no activation, and no off-then-on
+/// topmost toggle.
 pub(crate) fn reassert_loading_topmost(app: &AppHandle) {
     let Some(w) = app.get_webview_window("loadscreen") else {
         return;
@@ -213,7 +212,7 @@ pub(crate) fn probe_loading_target(previous: Option<LoadingTarget>) -> LoadingTa
             Err(probe) => return probe,
         };
     let hwnd = HWND(target.hwnd as *mut _);
-    // Enumeration ist kein Lebensdauer-Lock: vor der Geometrie erneut validieren.
+    // Enumeration does not keep the window alive, so validate again before reading its geometry.
     let mut pid = 0;
     if !unsafe { IsWindow(Some(hwnd)).as_bool() }
         || !is_league_game_window_class(&window_class_name(hwnd))
@@ -229,9 +228,9 @@ pub(crate) fn probe_loading_target(previous: Option<LoadingTarget>) -> LoadingTa
     }
 }
 
-/// Deckt `win` den kompletten Monitor `mon` ab (Fullscreen-Kandidat)?
-/// `tolerance_px` fängt Rundungs-/DPI-Off-by-One-Differenzen ab (in der
-/// Praxis 0–2 px bei Skalierung ungleich 100 %).
+/// Does `win` cover the whole monitor `mon`? That makes it a fullscreen candidate.
+/// `tolerance_px` absorbs rounding and DPI off-by-one differences. In practice
+/// that is 0 to 2 px when scaling is not 100 %.
 pub fn rect_covers_monitor(win: RectPx, mon: RectPx, tolerance_px: i32) -> bool {
     win.left <= mon.left + tolerance_px
         && win.top <= mon.top + tolerance_px
@@ -239,14 +238,14 @@ pub fn rect_covers_monitor(win: RectPx, mon: RectPx, tolerance_px: i32) -> bool 
         && win.bottom >= mon.bottom - tolerance_px
 }
 
-/// Ist `class_name` die Fensterklasse des LoL-Spielfensters?
+/// Is `class_name` the window class of the LoL game window?
 pub fn is_league_game_window_class(class_name: &str) -> bool {
     class_name.eq_ignore_ascii_case(LEAGUE_GAME_WINDOW_CLASS)
 }
 
-/// Möglichen Vollbildkonflikt aus zwei Indizien ableiten. Der Shell-Zustand
-/// gilt systemweit, die Z-Reihenfolge beschreibt keine tatsächliche Ausgabe.
-/// Deshalb ist das Ergebnis nur ein Hinweis, kein Nachweis exklusiven Vollbilds.
+/// Derives a possible fullscreen conflict from two signals. The shell state is
+/// system-wide, and the z-order does not describe the actual output. The result
+/// is therefore only a hint, not proof of exclusive fullscreen.
 pub fn exclusive_fullscreen_signal(
     quns_is_d3d_fullscreen: bool,
     overlay_reachable: Option<bool>,
@@ -254,10 +253,10 @@ pub fn exclusive_fullscreen_signal(
     quns_is_d3d_fullscreen || overlay_reachable == Some(false)
 }
 
-/// Steht `overlay` in einer Z-Reihenfolge (oberstes zuerst, wie von
-/// `EnumWindows` geliefert) VOR `target`? `None`, wenn eines der beiden nicht
-/// in der Liste vorkommt (z. B. schon geschlossen) — dann ist keine Aussage
-/// möglich, KEIN falsches "false".
+/// Is `overlay` above `target` in the z-order (topmost first, as `EnumWindows`
+/// returns it)? Returns `None` if either window is missing from the list, for
+/// example because it already closed. No answer is possible in that case, and
+/// it must not be reported as `false`.
 pub fn overlay_above_target<T: PartialEq>(
     z_order_top_to_bottom: &[T],
     overlay: &T,
@@ -268,18 +267,16 @@ pub fn overlay_above_target<T: PartialEq>(
     Some(overlay_idx < target_idx)
 }
 
-// ─── Win32-Anbindung (Fenstermanager-APIs, kein Prozesskontakt) ─────────────
-
 static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 
-/// Vor einer neuen Runde aufrufen (Champ-Select-Eintritt), damit der
-/// Vollbild-Hinweis für die nächste Partie wieder feuern kann.
+/// Call before each new round (on entering champ select), so the fullscreen hint
+/// can fire again for the next match.
 ///
-/// Nimmt den AppHandle des Aufrufers, statt ihn aus `APP_HANDLE` zu holen: der
-/// wird erst von `install_foreground_hook` gesetzt, und der Watcher startet im
-/// `setup` ein paar Anweisungen davor. Über den durchgereichten Handle kann der
-/// Reset nicht ins Leere laufen, und die Funktion hängt nicht an einem Static,
-/// den nur der Win32-Callback wirklich braucht.
+/// Takes the caller's AppHandle instead of reading `APP_HANDLE`. That static is
+/// only set by `install_foreground_hook`, and the watcher starts a few statements
+/// earlier in `setup`. Passing the handle means the reset cannot land on an unset
+/// static, and the function does not depend on a static that only the Win32
+/// callback needs.
 pub fn reset_fullscreen_hint(app: &AppHandle) {
     app.state::<AppState>().fullscreen_hint.reset();
 }
@@ -291,33 +288,30 @@ fn hwnd_of(win: &WebviewWindow) -> Option<HWND> {
     }
 }
 
-/// Setzt WS_EX_TOOLWINDOW: das Fenster darf nicht im Alt-Tab-Switcher stehen.
+/// Sets WS_EX_TOOLWINDOW, so the window stays out of the Alt-Tab switcher.
 ///
-/// WARUM NUR DIESES EINE BIT (Bug „Overlay klaut Fokus / man kommt nicht mehr
-/// ins Spiel zurück", 2026-09-08): `tao` verwaltet den Ex-Style des Fensters
-/// selbst und schreibt ihn bei JEDER Fensteränderung KOMPLETT neu —
-/// `WindowState::apply_diff` endet in `SetWindowLongW(hwnd, GWL_EXSTYLE,
-/// style_ex)`, wobei `style_ex` ausschließlich aus taos eigenen `WindowFlags`
-/// berechnet wird (tao 0.35.3, window_state.rs). Alles, was wir hier von Hand
-/// dazusetzen, ist nach dem nächsten `show()`, `set_always_on_top()` oder
-/// `set_ignore_cursor_events()` wieder weg. Deshalb bleibt jedes Bit dort, wo
-/// tao es kennt, und wird über die Fensterkonfiguration gesteuert:
+/// Why only this one bit: `tao` owns the window's ex-style and
+/// rewrites it COMPLETELY on every window change. `WindowState::apply_diff` ends
+/// in `SetWindowLongW(hwnd, GWL_EXSTYLE, style_ex)`, and `style_ex` is computed
+/// only from tao's own `WindowFlags` (tao 0.35.3, window_state.rs). Any bit we
+/// set by hand is cleared again by the next `show()`, `set_always_on_top()` or
+/// `set_ignore_cursor_events()`. So every bit that tao knows stays under tao's
+/// control, driven by the window configuration:
 ///
-///   - TOPMOST kommt aus `alwaysOnTop: true`.
-///   - NOACTIVATE kommt aus `focusable: false` (verhindert Fokus-Diebstahl).
-///     Der Verschiebe-Modus nimmt es gezielt per `set_focusable(true)` zurück —
-///     ein hier von Hand gesetztes NOACTIVATE würde genau das kaputt machen.
-///   - LAYERED/TRANSPARENT kommen aus `set_ignore_cursor_events(true)`. Von Hand
-///     gesetzt würde LAYERED ohne `SetLayeredWindowAttributes` dazu führen, dass
-///     Windows das Fenster gar nicht mehr zeichnet.
+///   - TOPMOST comes from `alwaysOnTop: true`.
+///   - NOACTIVATE comes from `focusable: false`, which prevents focus theft.
+///     Move mode clears it on purpose with `set_focusable(true)`. A NOACTIVATE
+///     set by hand here would break exactly that.
+///   - LAYERED and TRANSPARENT come from `set_ignore_cursor_events(true)`. Setting
+///     LAYERED by hand without `SetLayeredWindowAttributes` stops Windows from
+///     drawing the window at all.
 ///
-/// TOOLWINDOW kennt tao für App-Fenster überhaupt nicht, und `skipTaskbar`
-/// räumt nur die Taskleiste, nicht den Alt-Tab-Switcher. Dieses Bit ist damit
-/// der einzige Grund, warum die Härtung nach jeder Fensteränderung ERNEUT
-/// laufen muss (siehe `reassert_hardening`).
+/// tao does not know TOOLWINDOW for app windows at all, and `skipTaskbar` only
+/// hides the taskbar entry, not the Alt-Tab switcher. This bit is therefore the
+/// only reason the hardening must run AGAIN after every window change (see
+/// `reassert_hardening`).
 ///
-/// Reines GWL_EXSTYLE-Bit-Setzen am EIGENEN Fenster, kein Kontakt zu fremden
-/// Prozessen.
+/// Only the GWL_EXSTYLE bit of our OWN window is changed. No other process is touched.
 pub fn harden_overlay_window(win: &WebviewWindow) {
     let Some(hwnd) = hwnd_of(win) else { return };
     unsafe {
@@ -329,13 +323,13 @@ pub fn harden_overlay_window(win: &WebviewWindow) {
     }
 }
 
-/// Härtung für Overlay UND Ladebildschirm nachziehen.
+/// Reapplies the hardening to both the overlay and the loading screen.
 ///
-/// MUSS auf dem Thread der Tauri-Event-Loop laufen und NACH der auslösenden
-/// Fensteränderung: nur dort führt taos `ThreadExecutor::execute_in_thread` den
-/// Style-Neuschreiber sofort aus (sonst wird er per `PostMessageW` in die
-/// Warteschlange gelegt und überholt unsere Korrektur). Aus einem Async-Task
-/// heraus deshalb immer über `run_on_main_thread` einreihen.
+/// MUST run on the Tauri event loop thread and AFTER the window change that
+/// triggered it. Only there does tao's `ThreadExecutor::execute_in_thread` run the
+/// style rewriter right away. Anywhere else it is queued with `PostMessageW` and
+/// overtakes our correction. From an async task, always queue through
+/// `run_on_main_thread`.
 pub(crate) fn reassert_hardening(app: &AppHandle) {
     for label in ["overlay", "loadscreen"] {
         if let Some(w) = app.get_webview_window(label) {
@@ -379,8 +373,7 @@ unsafe extern "system" fn collect_z_order(hwnd: HWND, lparam: LPARAM) -> windows
     windows::core::BOOL(1)
 }
 
-/// Alle Top-Level-Fenster in Z-Reihenfolge (oberstes zuerst) — reine
-/// Fenstermanager-Abfrage, kein Prozesskontakt.
+/// All top-level windows in z-order, topmost first. Window manager query only.
 fn z_order_snapshot() -> Vec<isize> {
     let mut out: Vec<isize> = Vec::new();
     unsafe {
@@ -392,15 +385,14 @@ fn z_order_snapshot() -> Vec<isize> {
     out
 }
 
-/// Overlay + Ladebildschirm (falls sichtbar) sofort zurück an die Spitze des
-/// Topmost-Bands holen (gleiche Toggle-Technik wie der bestehende
-/// Poll-Fallback), dann pragmatisch prüfen, ob das noch reicht.
+/// Moves the overlay and the loading screen (if visible) back to the top of the
+/// topmost band right away, using the same toggle as the existing poll fallback.
+/// Then it checks whether that is enough.
 fn on_league_foreground(app: &AppHandle, game_hwnd: HWND) {
-    // Fenstermutationen laufen gebündelt auf dem UI-Thread, damit die
-    // Härtung unmittelbar NACH taos Style-Neuschreiber greift (siehe
-    // `reassert_hardening`). Aufrufer sind der Foreground-Hook (schon UI-Thread)
-    // und der Live-Poll (Async-Task) — nur die eingereihte Variante ist für
-    // beide korrekt.
+    // Window changes are batched on the UI thread, so the hardening runs right
+    // AFTER tao's style rewriter (see `reassert_hardening`). Callers are the
+    // foreground hook (already on the UI thread) and the live poll (async task).
+    // Only the queued variant is correct for both.
     let handle = app.clone();
     let game_window_id = game_hwnd.0 as isize;
     let _ = app.run_on_main_thread(move || {
@@ -428,8 +420,8 @@ fn on_league_foreground(app: &AppHandle, game_hwnd: HWND) {
         let _ = w.set_always_on_top(false);
         let _ = w.set_always_on_top(true);
         reassert_hardening(&handle);
-        // Erst nach den Fenstermutationen prüfen: vor der Ausführung könnte
-        // der gerade behobene Z-Order-Zustand einen falschen Hinweis auslösen.
+        // Check only after the window changes. Before them, the z-order state we
+        // just fixed could still trigger a false hint.
         let game_hwnd = HWND(game_window_id as *mut _);
         if unsafe { GetForegroundWindow() } == game_hwnd
             && state
@@ -451,9 +443,9 @@ fn on_league_background(app: &AppHandle) {
         if league_game_is_foreground() {
             return;
         }
-        // Vorschau/Verschieben ist ausdrücklicher Nutzerwunsch und bleibt
-        // auch außerhalb der Partie sichtbar. Laufzeitflags erst hier lesen,
-        // damit ein älterer Hook-Auftrag den neuen Modus nicht überholt.
+        // Preview and move mode are explicit user choices and stay visible outside
+        // a match. Read the runtime flags here, so an older hook task cannot
+        // overtake a newer mode.
         let state = handle.state::<AppState>();
         if !state.overlays_enabled()
             || (!state
@@ -480,9 +472,9 @@ fn on_league_background(app: &AppHandle) {
     });
 }
 
-/// Einmal pro Runde auf einen möglichen Konflikt hinweisen. Monitorgröße,
-/// Shell-Zustand und Z-Reihenfolge unterscheiden echtes exklusives Vollbild
-/// nicht zuverlässig von Fullscreen Optimizations oder anderen Überlagerungen.
+/// Shows a possible conflict once per round. Monitor size, shell state and z-order
+/// cannot reliably tell real exclusive fullscreen apart from Fullscreen
+/// Optimizations or other overlays.
 fn check_exclusive_fullscreen(app: &AppHandle, overlay_win: &WebviewWindow, game_hwnd: HWND) {
     if !app.state::<AppState>().overlays_enabled() {
         return;
@@ -494,17 +486,17 @@ fn check_exclusive_fullscreen(app: &AppHandle, overlay_win: &WebviewWindow, game
         return;
     };
     if !rect_covers_monitor(game_rect, mon_rect, 2) {
-        return; // Kein monitorfüllendes Fenster; für diesen Hinweis kein Kandidat.
+        return; // Not a monitor-filling window, so it is no candidate for this hint.
     }
-    // Systemweiter Benachrichtigungszustand; nicht exklusiv an diese HWND gebunden.
+    // System-wide notification state. It is not tied to this HWND.
     let quns_d3d = unsafe { SHQueryUserNotificationState() }
         .map(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
         .unwrap_or(false);
     let Some(overlay_hwnd) = hwnd_of(overlay_win) else {
         return;
     };
-    // Das Sekundärsignal (Z-Reihenfolge aller Top-Level-Fenster) ist nur nötig,
-    // wenn das Primärsignal nicht schon entschieden hat.
+    // The secondary signal (z-order of all top-level windows) is needed only if
+    // the primary signal has not already decided.
     let reachable = if quns_d3d {
         None
     } else {
@@ -521,8 +513,8 @@ fn check_exclusive_fullscreen(app: &AppHandle, overlay_win: &WebviewWindow, game
     }
 }
 
-/// LoL-Spielfenster über seine Fensterklasse suchen — reine
-/// Fenstermanager-Abfrage (FindWindowW), kein Prozesskontakt.
+/// Finds the LoL game window by its window class. Window manager query only
+/// (FindWindowW).
 fn find_league_game_window() -> Option<HWND> {
     let class: Vec<u16> = LEAGUE_GAME_WINDOW_CLASS
         .encode_utf16()
@@ -532,12 +524,7 @@ fn find_league_game_window() -> Option<HWND> {
     (!hwnd.0.is_null()).then_some(hwnd)
 }
 
-/// Monitor-Rechteck (physische px) des Bildschirms, auf dem das LoL-Spielfenster
-/// liegt — damit Overlay/Ladebildschirm auf dem RICHTIGEN Monitor landen (LoL
-/// muss nicht auf dem primären laufen). None, wenn kein Spielfenster gefunden
-/// wird (der Caller nimmt dann den Primärmonitor als Fallback). Reine
-/// Fenstermanager-Abfrage (MonitorFromWindow/GetMonitorInfo), kein Prozesskontakt.
-/// Read-only-Fenstergeometrie: Clientbereich statt Monitorfläche im Fenstermodus.
+/// PID of the process that owns the LoL game window, or `None` if no window is found.
 pub fn league_game_pid() -> Option<u32> {
     let hwnd = find_league_game_window()?;
     let mut pid = 0;
@@ -545,6 +532,8 @@ pub fn league_game_pid() -> Option<u32> {
     (pid != 0).then_some(pid)
 }
 
+/// Client-area rectangle of the LoL game window in screen pixels. Read-only
+/// window geometry. In windowed mode this is the client area, not the monitor.
 pub fn league_game_client_bounds() -> Option<RectPx> {
     client_bounds(find_league_game_window()?)
 }
@@ -576,16 +565,20 @@ pub fn league_game_is_foreground() -> bool {
     find_league_game_window().is_some_and(|game| unsafe { GetForegroundWindow() } == game)
 }
 
+/// Monitor rectangle (physical pixels) of the screen that shows the LoL game
+/// window. Overlay and loading screen land on the right monitor, since LoL does
+/// not have to run on the primary one. Returns `None` if no game window is found,
+/// and the caller then falls back to the primary monitor. Window manager query only.
 pub fn league_monitor_rect() -> Option<RectPx> {
     monitor_rect_for(find_league_game_window()?)
 }
 
-/// Aus dem Sekunden-Poll während der Partie aufrufen (game_watcher). Der
-/// Foreground-Hook greift nur bei Fokus-WECHSELN — im Normalablauf wird das
-/// Spielfenster aber Foreground, BEVOR das Overlay sichtbar ist, und bleibt es
-/// dann; ohne diesen Poll-Pfad liefe Reassert+Vollbild-Check also nie.
-/// Liefert false, wenn kein Spielfenster gefunden wurde — der Caller kann dann
-/// seinen bisherigen Topmost-Toggle als Fallback fahren.
+/// Called from the per-second poll during a match (game_watcher). The foreground
+/// hook fires only on focus CHANGES. In the normal flow the game window becomes
+/// foreground BEFORE the overlay is visible and stays there. Without this poll
+/// path, the reassert and the fullscreen check would never run.
+/// Returns false if no game window is found. The caller can then fall back to its
+/// existing topmost toggle.
 pub fn reassert_and_check(app: &AppHandle) -> bool {
     let Some(game_hwnd) = find_league_game_window() else {
         return false;
@@ -607,8 +600,8 @@ unsafe extern "system" fn win_event_proc(
     _thread: u32,
     _time: u32,
 ) {
-    // id_object == 0 (OBJID_WINDOW) && id_child == 0 (CHILDID_SELF): nur echte
-    // Top-Level-Fensterwechsel, keine internen Steuerelement-Events.
+    // id_object == 0 (OBJID_WINDOW) and id_child == 0 (CHILDID_SELF) mean a real
+    // top-level window change, not an internal control event.
     if event != EVENT_SYSTEM_FOREGROUND || id_object != 0 || id_child != 0 || hwnd.0.is_null() {
         return;
     }
@@ -623,13 +616,12 @@ unsafe extern "system" fn win_event_proc(
     }
 }
 
-/// Einmal beim App-Start aufrufen (selber Thread wie die spätere
-/// Tauri-Event-Loop, sonst liefert der Hook keine Callbacks). Ereignisbasierte
-/// Ergänzung zum bestehenden Zeit-Poll-Fallback in
-/// `game_watcher::poll_live_client` — reagiert sofort statt erst beim nächsten
-/// Tick, wenn das LoL-Spielfenster in den Vordergrund kommt. Der Hook wird
-/// absichtlich nie wieder ausgehängt: er soll die gesamte Prozesslaufzeit
-/// leben, Windows räumt ihn beim Prozessende automatisch ab.
+/// Call once at app start, on the same thread as the Tauri event loop. Otherwise
+/// the hook receives no callbacks. This is the event-driven complement to the
+/// timer poll in `game_watcher::poll_live_client`. It reacts at once when the LoL
+/// game window comes to the foreground, instead of waiting for the next tick. The
+/// hook is never unhooked on purpose. It lives for the whole process, and Windows
+/// removes it when the process exits.
 pub fn install_foreground_hook(app: AppHandle) {
     let _ = APP_HANDLE.set(app);
     unsafe {
@@ -714,26 +706,26 @@ mod tests {
     #[test]
     fn rect_covers_monitor_within_tolerance() {
         let mon = rect(0, 0, 1920, 1080);
-        // 1px Rundungsdifferenz auf allen Seiten — muss noch als Vollbild gelten.
+        // A 1 px rounding difference on every side must still count as fullscreen.
         let win = rect(-1, -1, 1921, 1081);
         assert!(rect_covers_monitor(win, mon, 2));
-        let win_off = rect(1, 1, 1919, 1079); // 1px zu klein
+        let win_off = rect(1, 1, 1919, 1079); // 1 px too small
         assert!(rect_covers_monitor(win_off, mon, 2));
     }
 
     #[test]
     fn rect_covers_monitor_rejects_windowed_size() {
         let mon = rect(0, 0, 1920, 1080);
-        let win = rect(100, 100, 1500, 900); // deutlich kleiner → Fenstermodus
+        let win = rect(100, 100, 1500, 900); // Much smaller, so windowed mode
         assert!(!rect_covers_monitor(win, mon, 2));
     }
 
     #[test]
     fn rect_covers_monitor_rejects_second_monitor_size_mismatch() {
-        // Spielfenster liegt auf einem KLEINEREN zweiten Monitor als der
-        // (größere) Referenz-Monitor übergeben wurde — kein Vollbild-Match.
-        let mon = rect(1920, 0, 3840, 1080); // 1920×1080 zweiter Monitor
-        let win = rect(0, 0, 1280, 720); // eigentlich Monitor 1, viel kleiner
+        // The game window sits on a SMALLER second monitor than the reference monitor
+        // passed in, so it is not a fullscreen match.
+        let mon = rect(1920, 0, 3840, 1080); // 1920x1080 second monitor
+        let win = rect(0, 0, 1280, 720); // Actually on monitor 1, much smaller
         assert!(!rect_covers_monitor(win, mon, 2));
     }
 
@@ -746,7 +738,7 @@ mod tests {
 
     #[test]
     fn league_window_class_rejects_other_classes() {
-        // z. B. LCU-Client (CEF-basiert) oder ganz andere Fenster
+        // For example the LCU client (CEF-based) or unrelated windows
         assert!(!is_league_game_window_class("Chrome_WidgetWin_1"));
         assert!(!is_league_game_window_class(""));
         assert!(!is_league_game_window_class("RiotWindowClassExtra"));
@@ -754,7 +746,7 @@ mod tests {
 
     #[test]
     fn overlay_above_target_true_when_overlay_earlier_in_z_order() {
-        // EnumWindows liefert oberstes Fenster zuerst.
+        // EnumWindows returns the topmost window first.
         let order = vec![10i64, 20, 30, 40];
         assert_eq!(overlay_above_target(&order, &10, &30), Some(true));
     }
@@ -784,8 +776,8 @@ mod tests {
 
     #[test]
     fn exclusive_fullscreen_when_quns_reports_d3d_fullscreen() {
-        // Primärsignal (SHQueryUserNotificationState) sticht immer — egal, was
-        // die Z-Reihenfolge sagt (auch wenn das Overlay dort erreichbar wäre).
+        // The primary signal (SHQueryUserNotificationState) always wins, whatever
+        // the z-order says, even if the overlay is reachable there.
         assert!(exclusive_fullscreen_signal(true, Some(true)));
         assert!(exclusive_fullscreen_signal(true, Some(false)));
         assert!(exclusive_fullscreen_signal(true, None));
@@ -793,17 +785,17 @@ mod tests {
 
     #[test]
     fn exclusive_fullscreen_when_overlay_unreachable_despite_quns_negative() {
-        // Sekundärsignal: QUNS meldet kein Vollbild, aber das Overlay liegt trotz
-        // Reassert NICHT über dem Spiel → DWM komponiert es nicht mehr.
+        // Secondary signal: QUNS reports no fullscreen, but the overlay is still NOT
+        // above the game after the reassert, so DWM no longer composites it.
         assert!(exclusive_fullscreen_signal(false, Some(false)));
     }
 
     #[test]
     fn no_exclusive_fullscreen_when_neither_signal_fires() {
-        // Overlay erreichbar (über dem Spiel) und QUNS negativ → alles normal.
+        // Overlay reachable (above the game) and QUNS negative: everything is normal.
         assert!(!exclusive_fullscreen_signal(false, Some(true)));
-        // Keine Z-Order-Aussage möglich (Fenster fehlt) und QUNS negativ → KEIN
-        // falsches „Vollbild" annehmen.
+        // No z-order answer is possible (window missing) and QUNS negative: do not
+        // assume fullscreen.
         assert!(!exclusive_fullscreen_signal(false, None));
     }
 }

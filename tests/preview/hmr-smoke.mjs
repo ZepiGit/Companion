@@ -70,15 +70,10 @@ async function loadCount(page) {
   return Number(await page.evaluate(() => sessionStorage.getItem("hmr-load-count")));
 }
 
-// realpath ist PFLICHT, nicht Kosmetik: Auf dem GitHub-Runner heißt der
-// Benutzer "runneradmin", also liefert TEMP den 8.3-Kurznamen
-// C:\Users\RUNNER~1\AppData\Local\Temp. Vite prüft die angeforderte Datei
-// gegen server.fs.allow; sobald Kurz- und Langform aufeinandertreffen, greift
-// der Präfix-Vergleich nicht und der Dev-Server antwortet auf index.html mit
-// 403 "outside of Vite serving allow list" — die Seite bleibt leer, der
-// Preview-Runtime bootet nie, und der Smoke wartete bis 2026-09-01 stumm 30 s
-// auf ein Badge, das nicht kommen konnte. Lokal fällt das nie auf: kurze
-// Benutzernamen werden gar nicht erst verkürzt.
+// realpath is required, not cosmetic. On the GitHub runner the user is
+// "runneradmin", so TEMP resolves to the 8.3 short name RUNNER~1. Vite checks the
+// requested file against server.fs.allow, and mixing short and long forms breaks
+// the prefix check: index.html returns 403 and the page never boots.
 const tempRoot = await realpath(await mkdtemp(join(tmpdir(), "lolcompanion-hmr-")));
 const tempUi = join(tempRoot, "ui");
 const sourceContents = new Map();
@@ -143,13 +138,9 @@ try {
   });
 
   await page.goto(`${baseURL}/?preview=dashboard`, { waitUntil: "networkidle" });
-  // Einzige Wartestelle des Smokes OHNE Diagnose — und ausgerechnet die erste,
-  // also die, die auf einem fremden Runner zuerst umfällt. Bisher meldete ein
-  // CI-Fehlschlag nur „waiting for locator('#dev-preview-badge')" und ließ
-  // offen, ob /dev/preview-runtime.js 404te, ob fixtures.js/mock-bootstrap.js
-  // beim Parsen warfen oder ob die Seite gar nicht bootete. Genau das machte
-  // die Ausfälle seit 2026-08-25 unauswertbar. Der Badge stammt aus
-  // mock-bootstrap.js, das Vite als konkatenierte Route ausliefert.
+  // Diagnostics are collected when this wait fails: the runtime script status,
+  // the fixture catalog and any runtime errors. The badge comes from
+  // mock-bootstrap.js, which Vite serves as a concatenated route.
   try {
     await page.locator("#dev-preview-badge").waitFor();
   } catch (error) {

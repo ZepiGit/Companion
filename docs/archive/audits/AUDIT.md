@@ -1,8 +1,10 @@
+> Archived 2026-10-19. Paths and commands in this document describe an older repository layout.
+
 # Performance- & Stabilitäts-Audit — LoL Companion
 
 **Datum:** 2026-09-24 · **Audit-Umfang:** statische Vollanalyse Backend + Frontend + Mess-Lücken
 **Stand:** `main` @ `e859d4d` („fix: restore item data and consolidate profile statistics“), remote `origin = https://github.com/ZepiGit/Companion.git`
-**Lokale Änderungen (unverändert gelassen):** untracked `.repair-evidence/` (Reparatur-Logs/HTML-Proben vom 23.09.), untracked `src-tauri/src/fixtures/provider-blitz-mayhem-source-context.json` (wird von **keinem** Test/Code referenziert — reines Überbleibsel). Keine modifizierten tracked Dateien. Nichts überschrieben, nichts committet, nichts gepusht.
+**Lokale Änderungen (unverändert gelassen):** untracked `archive/repair-evidence/` (Reparatur-Logs/HTML-Proben vom 23.09.), untracked `src-tauri/src/fixtures/provider-blitz-mayhem-source-context.json` (wird von **keinem** Test/Code referenziert — reines Überbleibsel). Keine modifizierten tracked Dateien. Nichts überschrieben, nichts committet, nichts gepusht.
 
 **Auftrag:** minimaler CPU-/GPU-/RAM-Verbrauch, wenig Komplexität, maximale Stabilität — ohne Änderung von Funktionen, UI, Interaktionen, Datenqualität oder Aktualität. Nur Audit, keine Implementierung.
 

@@ -4,6 +4,8 @@ status: rejected
 superseded_by: src-tauri/src/win_overlay.rs, docs/INGAME_OVERLAYS.md
 ---
 
+> Archived 2026-10-19. Paths and commands in this document describe an older repository layout.
+
 > **REJECTED — historical exploration, not a plan of record.**
 > The approach below (MinHook, DLL injection into the LoL process, DirectX
 > `Present()`/`SwapChain` hooks) is explicitly rejected by

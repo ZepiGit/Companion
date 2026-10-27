@@ -1,11 +1,11 @@
-//! Diagnose der Augment-Kartenerkennung mit genau dem Code des Overlays
-//! (`augment_vision` + `augment_capture`). Nur explizit aufgerufen:
+//! Diagnoses augment card recognition with the same code the overlay uses
+//! (`augment_vision` + `augment_capture`). Runs only when invoked explicitly:
 //!
-//!   augment_probe --analyze-file <Katalog.json> <Bild> --mode <arena|mayhem>
-//!   augment_probe --observe-league <Katalog.json> --mode <arena|mayhem>
+//!   augment_probe --analyze-file <catalog.json> <image> --mode <arena|mayhem>
+//!   augment_probe --observe-league <catalog.json> --mode <arena|mayhem>
 //!
-//! Keine Eingaben, keine Uploads, keine gespeicherten Bilder. `--observe-league`
-//! lässt den gelben Windows-Aufnahmerahmen bewusst sichtbar.
+//! No inputs, uploads, or saved images. `--observe-league` deliberately leaves
+//! the yellow Windows capture frame visible.
 #[cfg(windows)]
 mod probe {
     use lol_companion::augment_capture::{self as capture, Capture, Ocr, WinRt};
@@ -19,8 +19,8 @@ mod probe {
 
     type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
 
-    /// Diagnose-Signale über der Kartenfläche (Warnungen, Shop); die Runtime
-    /// braucht sie nicht, weil ohne exakten Kartennamen kein Badge entsteht.
+    /// Diagnostic signals over the card area (warnings, shop). The runtime does
+    /// not use them: without an exact card name, no badge is created.
     const SIGNALS: &[&str] = &[
         "afk warning",
         "network warning",

@@ -32,7 +32,7 @@ test('missing population, wrong patch and explicit unrated choice produce no bad
     snapshot.choices[2].rating.status = 'unavailable';
     previewRuntime.emit('augment-selection', snapshot);
   });
-  // Unbewertet heißt: keine Platte, keine „–“-/Unrated-Ersatzplatte (AUG-09).
+  // Unrated means no plate at all, not a dash or an Unrated placeholder plate.
   await expect(page.locator('#augment-badges .aug-badge')).toHaveCount(0);
   await expect(page.locator('#augment-badges .tier-badge')).toHaveCount(0);
   await expect(page.locator('#augment-badges')).not.toContainText(/–|Unrated|%/);
@@ -56,7 +56,7 @@ test('an invalid single choice removes only its own slot', async ({ page }) => {
   await expect(page.locator('#augment-badges .unrated')).toHaveCount(0);
 });
 
-// Testlokale Darstellungswerte; sie belegen weder Anbieterantworten noch echte Pickraten.
+// Test-local display values. They prove neither provider responses nor real pick rates.
 const ARENA_PICK_RATE = 0.09594457988939763;
 const TURQUOISE = 'rgb(36, 232, 204)', GREY = 'rgb(188, 193, 197)', RED = 'rgb(252, 92, 92)';
 
@@ -64,12 +64,12 @@ test('Arena champion plates show Blitz scope and the pick rate coloured only by 
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/overlay.html?preview=ingame-augment-choice');
   await expect(page.locator('#panel')).toBeVisible();
-  // Widersprüchliche Buchstaben/IDs beweisen die Bindung: Label S + ID 4 -> rot, Label A + ID 1 -> türkis.
+  // Conflicting letters and IDs prove the binding: label S with ID 4 is red, label A with ID 1 is turquoise.
   await page.evaluate(pickRate => {
     const snapshot = __LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(80, 'visible', 'arena', 4);
     snapshot.championName = 'Ahri';
     snapshot.choices[0].rating.pickRate = pickRate; snapshot.choices[0].rating.tierId = 4;
-    snapshot.choices[1].rating.pickRate = pickRate; snapshot.choices[1].rating.tierId = 1; // Modusrating: nie PR
+    snapshot.choices[1].rating.pickRate = pickRate; snapshot.choices[1].rating.tierId = 1; // Mode rating: never a pick rate.
     snapshot.choices[2].rating.pickRate = pickRate; snapshot.choices[2].rating.tierId = 1;
     window.__arenaPrSnapshot = snapshot;
     previewRuntime.emit('augment-selection', snapshot);
@@ -84,12 +84,12 @@ test('Arena champion plates show Blitz scope and the pick rate coloured only by 
   const color = locator => locator.evaluate(node => getComputedStyle(node).color);
   expect(await color(values.nth(0))).toBe(RED);
   expect(await color(values.nth(1))).toBe(TURQUOISE);
-  // Tier, Kontext und PR-Label behalten ihre bisherige Farbe; nur der Wert ist gefärbt.
+  // Tier, context and PR label keep their neutral colour; only the value is coloured.
   const neutral = await color(badges.nth(0).locator('.aug-badge-context'));
   expect(await color(badges.nth(0).locator('.aug-badge-pick-rate-label'))).toBe(neutral);
   expect(await color(badges.nth(2).locator('.aug-badge-pick-rate-label'))).toBe(neutral);
 
-  // Cache-Signatur: nur PR/Tier-ID und höhere Revision ändern, Rects/Labels bleiben identisch.
+  // Cache signature: only the PR, the tier ID and the revisions change; rects and labels stay identical.
   await page.evaluate(() => {
     const snapshot = window.__arenaPrSnapshot;
     snapshot.revision++; snapshot.ratingRevision++;
@@ -102,7 +102,7 @@ test('Arena champion plates show Blitz scope and the pick rate coloured only by 
   expect(await color(values.nth(1))).toBe(neutral);
   await expect(badges.locator('.tier-badge')).toHaveText(['S', 'B', 'A']);
 
-  // Fehlende ID bleibt neutral und wird nicht aus dem Buchstaben ergänzt.
+  // A missing tier ID stays neutral and is not inferred from the letter.
   await page.evaluate(() => {
     const snapshot = window.__arenaPrSnapshot;
     snapshot.revision++;
@@ -113,7 +113,7 @@ test('Arena champion plates show Blitz scope and the pick rate coloured only by 
   await expect(values.first()).toHaveText('0.00%');
   expect(await color(values.first())).toBe(neutral);
 
-  // Ungültige PR entfernt nur den PR-Knoten; die Tierplatte bleibt gültig.
+  // An invalid PR removes only the PR node; the tier plate stays valid.
   await page.evaluate(() => {
     const snapshot = window.__arenaPrSnapshot;
     snapshot.revision++;
@@ -127,7 +127,6 @@ test('Arena champion plates show Blitz scope and the pick rate coloured only by 
   await expect(badges.locator('.aug-badge-source')).toHaveText(['Blitz', 'Blitz', 'Blitz']);
   await expect(page.locator('#augment-badges')).not.toContainText('%');
 
-  // Mayhem trägt nie eine PR, selbst mit eingesetztem Testwert.
   await page.evaluate(pickRate => {
     const snapshot = __LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(80, 'visible', 'mayhem', 5);
     snapshot.championName = 'Ahri';
@@ -139,8 +138,8 @@ test('Arena champion plates show Blitz scope and the pick rate coloured only by 
   await expect(page.locator('#augment-badges')).not.toContainText(/%|\bPR\b|\bWR\b/);
 });
 
-// Erwartungswerte aus derselben belegten Blitz-Formel wie augment-selection.js;
-// die Literale selbst sind in ui/tests/augment-badge-layout.test.mjs gepinnt.
+// Expected values follow the verified Blitz formula in augment-selection.js.
+// The literal values are pinned in ui/tests/augment-badge-layout.test.mjs.
 const round2 = value => Math.round(value * 100) / 100;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 function expectedMetrics(client, scale) {
@@ -249,9 +248,8 @@ for (const surface of [{ width: 1080, height: 720, scale: 1 }, { width: 1568, he
       }
     });
 
-    // Die neue PR-Zeile muss in der inhaltsbreiten Platte lesbar bleiben (alle vier
-    // Sprachen); max-width kommt aus badgeLayout. Kein Screenshotupdate: ein
-    // abgeschnittener Text oder Wert soll hier scheitern.
+    // The PR row must stay readable in every language. max-width comes from badgeLayout.
+    // No screenshot update: a clipped label or value should fail here.
     test('the pick-rate line keeps label and number visible in every language', async ({ page }) => {
       await page.goto('/overlay.html?preview=ingame-augment-choice');
       await expect(page.locator('#panel')).toBeVisible();

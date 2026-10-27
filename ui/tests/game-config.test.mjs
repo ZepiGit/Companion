@@ -1,6 +1,6 @@
-// Echte Click-Handler des einzigen Configwriters (ui/main.js, Abschnitt
-// "Overlay Settings: game config") mit dem echten i18n.js-Wörterbuch. Die Grenze
-// (invoke/confirm/alert) wird injiziert; kein game.cfg, kein League.
+// Real click handlers of the only config writer (ui/main.js, section
+// "Overlay Settings: game config"), using the real i18n.js dictionary. The boundary
+// (invoke/confirm/alert) is injected. No game.cfg, no League client.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -142,7 +142,7 @@ test('one shared busy state serializes all three actions and disables exactly th
     assert.ok(h.buttons().every(button => button.getAttribute('aria-busy') === 'true'));
     assert.equal(h.status(), h.t('fullscreen.busy'));
     assert.equal(h.win.configStatus.getAttribute('aria-busy'), 'true');
-    // Auch bei wieder freigegebenem disabled (z. B. Proxy-Wettlauf) startet nichts.
+    // Even when disabled is released again (for example in a proxy race), nothing starts.
     h.buttons().forEach(button => { button.disabled = false; });
     h.win.checkGameConfigBtn.click(); h.win.restoreConfigBtn.click(); h.win.applyBorderlessBtn.click();
     assert.deepEqual(h.calls, ['set_borderless_windowed']);
@@ -151,7 +151,7 @@ test('one shared busy state serializes all three actions and disables exactly th
     assert.ok(h.buttons().every(button => !button.disabled && !button.hasAttribute('aria-busy')));
     assert.equal(h.win.configStatus.hasAttribute('aria-busy'), false);
     assert.equal(h.status(), h.t('fullscreen.applied'));
-    // Ablehnung gibt Busy ebenfalls frei.
+    // A rejection also releases busy.
     const failing = deferred();
     h.respond(() => failing.promise);
     h.win.checkGameConfigBtn.click();

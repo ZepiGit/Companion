@@ -16,18 +16,18 @@ use windows::Win32::System::Registry::{
     REG_VALUE_TYPE,
 };
 
-/// Cache entry for config path and parsed config
+/// Cached config together with the path it was read from.
 struct ConfigCache {
     path: PathBuf,
     config: GameConfig,
     cached_at: Instant,
 }
 
-/// Global cache with 5 second TTL
+/// Process-wide config cache. Entries expire after `CACHE_TTL`.
 static CONFIG_CACHE: OnceLock<Mutex<Option<ConfigCache>>> = OnceLock::new();
 const CACHE_TTL: Duration = Duration::from_secs(5);
 
-/// Errors that can occur when managing game configuration.
+/// Errors from reading, modifying, or restoring game.cfg.
 #[derive(Error, Debug)]
 pub enum GameConfigError {
     #[error("League of Legends config file not found at any known location")]
@@ -58,7 +58,8 @@ pub enum GameConfigError {
     RestoreError(String),
 }
 
-/// LoL game.cfg parser and modifier for borderless windowed mode conversion.
+/// Parser and writer for League's game.cfg, used to switch to borderless
+/// windowed mode.
 ///
 /// Riot's game.cfg format:
 /// ```ini
@@ -78,7 +79,7 @@ pub struct GameConfig {
     pub global_scale_milli: Option<u32>,
 }
 
-/// Get cached config if still valid (within TTL)
+/// Returns the cached config if it is still within `CACHE_TTL`.
 fn get_cached_config() -> Option<(PathBuf, GameConfig)> {
     let cache = CONFIG_CACHE.get_or_init(|| Mutex::new(None));
     let guard = cache.lock().ok()?;
@@ -94,7 +95,7 @@ fn get_cached_config() -> Option<(PathBuf, GameConfig)> {
     None
 }
 
-/// Update cache with new config
+/// Replaces the cache entry with the given path and config.
 fn update_cache(path: PathBuf, config: GameConfig) {
     let cache = CONFIG_CACHE.get_or_init(|| Mutex::new(None));
     if let Ok(mut guard) = cache.lock() {
@@ -107,7 +108,7 @@ fn update_cache(path: PathBuf, config: GameConfig) {
     }
 }
 
-/// Invalidate cache (call after modifying config file)
+/// Clears the cache. Call after the config file has been modified.
 fn invalidate_cache() {
     let cache = CONFIG_CACHE.get_or_init(|| Mutex::new(None));
     if let Ok(mut guard) = cache.lock() {
@@ -116,14 +117,13 @@ fn invalidate_cache() {
     }
 }
 
-/// Try to find League of Legends install path via Windows Registry
+/// Reads the League install location from the Windows registry.
 #[cfg(windows)]
 fn find_lol_path_from_registry() -> Option<PathBuf> {
     unsafe {
         let subkey = b"SOFTWARE\\Riot Games\\League of Legends\0";
         let mut hkey = HKEY::default();
 
-        // Try to open the registry key
         let result = RegOpenKeyExA(
             HKEY_LOCAL_MACHINE,
             PCSTR(subkey.as_ptr()),
@@ -136,7 +136,6 @@ fn find_lol_path_from_registry() -> Option<PathBuf> {
             return None;
         }
 
-        // Query the "Location" value
         let value_name = b"Location\0";
         let mut buffer = vec![0u8; 512];
         let mut buffer_size = buffer.len() as u32;
@@ -184,19 +183,17 @@ fn find_lol_path_from_registry() -> Option<PathBuf> {
     None
 }
 
-/// Find the League of Legends game.cfg file.
-/// Searches common installation paths and Windows Registry.
+/// Finds game.cfg, checking the registry first and then common install paths.
 #[instrument]
 pub fn find_lol_config_path() -> Result<PathBuf, GameConfigError> {
     info!("Searching for League of Legends game.cfg");
 
-    // First try Windows Registry (most reliable for custom installs)
+    // The registry is the most reliable source for custom install locations.
     if let Some(path) = find_lol_path_from_registry() {
         info!(path = ?path, "Found config via Windows Registry");
         return Ok(path);
     }
 
-    // Fallback to common installation paths
     let potential_paths = vec![
         r"C:\Riot Games\League of Legends\Config\game.cfg",
         r"C:\Program Files\Riot Games\League of Legends\Config\game.cfg",
@@ -217,9 +214,8 @@ pub fn find_lol_config_path() -> Result<PathBuf, GameConfigError> {
     Err(GameConfigError::ConfigNotFound)
 }
 
-/// Parse the current game.cfg to determine window mode
+/// Parses game.cfg, using the cached result while it is still fresh.
 pub fn parse_game_config(path: &PathBuf) -> Result<GameConfig, GameConfigError> {
-    // Check cache first
     if let Some((cached_path, cached_config)) = get_cached_config() {
         if &cached_path == path {
             return Ok(cached_config);
@@ -230,7 +226,6 @@ pub fn parse_game_config(path: &PathBuf) -> Result<GameConfig, GameConfigError> 
 
     let config = parse_config_contents(&content)?;
 
-    // Update cache
     update_cache(path.clone(), config.clone());
 
     Ok(config)
@@ -305,17 +300,17 @@ fn parse_config_contents(content: &str) -> Result<GameConfig, GameConfigError> {
     Ok(config)
 }
 
-/// Bestehender nutzerausgelöster Opt-in: Randlos ist WindowMode=2.
-/// Vor jeder Änderung wird die ursprüngliche Datei einmal gesichert.
+/// Switches the user's game.cfg to borderless (`WindowMode=2`). Only runs on
+/// explicit user opt-in. The original file is backed up once before the first change.
 #[instrument]
 pub async fn set_borderless_windowed() -> Result<bool, GameConfigError> {
     let config_path = find_lol_config_path()?;
     set_borderless_at(&config_path).await
 }
 
-/// Ein expliziter Pfad macht denselben produktiven Schreibpfad an temporären
-/// Dateien prüfbar. Der Änderungsentscheid liest die Datei statt des 5-s-Caches:
-/// ein gerade im Spiel geänderter Modus darf keinen falschen No-op auslösen.
+/// Same write path as `set_borderless_windowed`, with an explicit path so tests can
+/// use temp files. The decision reads the file rather than the cache: a mode changed
+/// in-game during the cache TTL must not produce a false no-op.
 async fn set_borderless_at(config_path: &Path) -> Result<bool, GameConfigError> {
     let content = tokio::fs::read_to_string(config_path).await?;
     let current_mode = match parse_config_contents(&content) {
@@ -369,7 +364,7 @@ async fn set_borderless_at(config_path: &Path) -> Result<bool, GameConfigError> 
     Ok(true)
 }
 
-/// Restore the original game.cfg from backup
+/// Restores game.cfg from the backup file.
 #[instrument]
 pub fn restore_original_config() -> Result<(), GameConfigError> {
     info!("Attempting to restore original game config from backup");
@@ -386,7 +381,6 @@ pub fn restore_original_config() -> Result<(), GameConfigError> {
     fs::copy(&backup_path, &config_path)
         .map_err(|e| GameConfigError::RestoreError(e.to_string()))?;
 
-    // Invalidate cache after restore
     invalidate_cache();
 
     info!("Successfully restored original config");
@@ -400,16 +394,13 @@ mod tests {
     use std::path::PathBuf;
     use tempfile::TempDir;
 
-    /// Alle Tests, die `parse_game_config`/`invalidate_cache` aufrufen, teilen
-    /// sich den EINEN globalen `CONFIG_CACHE`-Slot (`OnceLock<Mutex<Option<..>>>`).
-    /// Ohne Serialisierung überschreibt ein parallel laufender Test den
-    /// Cache-Eintrag eines anderen — `test_cache_invalidation` sah dadurch
-    /// sporadisch den frischen statt des gecachten Werts (flaky).
-    /// Dieser Lock stellt gegenseitigen Ausschluss her.
+    /// Serializes tests that call `parse_game_config` or `invalidate_cache`. They
+    /// all share the single global `CONFIG_CACHE` slot, and a parallel test
+    /// overwriting it made `test_cache_invalidation` flaky.
     static CACHE_LOCK: Mutex<()> = Mutex::new(());
 
     fn lock_cache() -> std::sync::MutexGuard<'static, ()> {
-        // Ein vorheriger Test-Panic darf die restlichen Tests nicht vergiften.
+        // A panic in one test must not poison the lock for the rest.
         CACHE_LOCK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -519,11 +510,9 @@ Height=1080
 
     #[test]
     fn test_find_config_returns_error_when_not_found() {
-        // This will fail on most systems, which is expected
-        // The important part is that it returns Err, not panics
+        // Most systems have no game.cfg, so this usually returns Err. The
+        // test only checks that it returns a Result and never panics.
         let result = find_lol_config_path();
-        // We can't assert it succeeds or fails since it depends on the system
-        // But we can assert it doesn't panic and returns a Result
         match result {
             Ok(_) => {} // Config found on this system
             Err(e) => assert!(matches!(e, GameConfigError::ConfigNotFound)),
@@ -594,7 +583,7 @@ Width=2560
     #[test]
     fn test_parse_config_mixed_case() {
         let _cache_guard = lock_cache();
-        let test_config = "[General]\nwindowMode=1\n"; // lowercase
+        let test_config = "[General]\nwindowMode=1\n"; // Keys are case-sensitive.
         let temp_path = PathBuf::from("test_case.cfg");
         fs::write(&temp_path, test_config).unwrap();
 
@@ -659,8 +648,8 @@ Width=2560
             assert_eq!(parse_game_config(&path).unwrap().window_mode, 2);
             let backup = path.with_extension("cfg.backup");
             assert_eq!(fs::read_to_string(&backup).unwrap(), original);
-            // Der Parser hält jetzt 2 im Cache. Der echte Änderungsentscheid
-            // muss einen zwischenzeitlich im Spiel gewählten Modus trotzdem lesen.
+            // The parser has just cached mode 2. The write decision must still
+            // read the file, so a mode picked in-game in the meantime is seen.
             fs::write(&path, &original).unwrap();
             assert!(runtime.block_on(set_borderless_at(&path)).unwrap());
             assert_eq!(fs::read_to_string(&backup).unwrap(), original);
@@ -717,18 +706,13 @@ Width=2560
     #[tokio::test]
     async fn test_cache_invalidation() {
         let _cache_guard = lock_cache();
-        // Test that cache is properly invalidated after modifications
-        // This tests the cache behavior indirectly
-
         let temp_path = PathBuf::from("test_cache.cfg");
         let config1 = "[General]\nWindowMode=1\n";
         fs::write(&temp_path, config1).unwrap();
 
-        // First read - should cache
         let result1 = parse_game_config(&temp_path).unwrap();
         assert_eq!(result1.window_mode, 1);
 
-        // Modify file
         let config2 = "[General]\nWindowMode=2\n";
         fs::write(&temp_path, config2).unwrap();
 
@@ -736,7 +720,6 @@ Width=2560
         let result2 = parse_game_config(&temp_path).unwrap();
         assert_eq!(result2.window_mode, 1);
 
-        // Mutating commands invalidate the cache before the next read.
         invalidate_cache();
         let result3 = parse_game_config(&temp_path).unwrap();
         assert_eq!(result3.window_mode, 2);

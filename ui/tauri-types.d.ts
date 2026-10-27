@@ -1,11 +1,8 @@
 /**
- * TypeScript type definitions for Tauri commands
- * Auto-generated from src-tauri/src/main.rs and related modules
+ * TypeScript type definitions for Tauri commands.
+ * Maintained by hand against src-tauri/src/main.rs and related modules. No generator exists in this repo.
  */
 
-// ============================================================================
-// Complex Return Types
-// ============================================================================
 
 interface OverlayControlSnapshot {
   enabled: boolean;
@@ -16,7 +13,7 @@ interface JungleTrackerConfig {
   enabled: boolean;
   heatmapEnabled: boolean;
   calloutsEnabled: boolean;
-  /** Backend akzeptiert 10..300; die UI bietet 10..30 in 5er-Schritten. */
+  /** The backend accepts 10 to 300. The UI offers 10 to 30 in steps of 5. */
   lostAfterSeconds: number;
 }
 
@@ -31,7 +28,7 @@ interface JungleProbabilityFrame {
   is_dead: boolean;
   respawn_in_s: number | null;
   game_time: number | null;
-  /** Sensor-Empfang, Unix-Sekunden. */
+  /** Sensor reception time, Unix seconds. */
   timestamp: number;
 }
 
@@ -42,7 +39,7 @@ interface JungleSighting {
   region: string;
   unseen_s: number;
   game_time: number | null;
-  /** Unix-Sekunden. */
+  /** Unix seconds. */
   timestamp: number;
   reason: 'appeared' | 'moved';
 }
@@ -56,7 +53,7 @@ interface JungleTrackerSnapshot {
   reason: string | null;
   config: JungleTrackerConfig;
   observedAtUnixMs: number;
-  /** minimapRectPx ist Client-relativ (physische Pixel), gameClientRectPx global. */
+  /** minimapRectPx is relative to the client (physical pixels). gameClientRectPx is global. */
   geometry: { gameClientRectPx: JungleRect; minimapRectPx: JungleRect } | null;
   jungler: {
     champion: string;
@@ -160,8 +157,8 @@ interface SummonerProfile {
   summonerLevel: number;
 }
 
-// Payload von `app-storage-changed` (storage.rs StorageChange, camelCase);
-// value null = Key entfernt, sourceId "backend" bei backend-eigenen Keys.
+// Payload of `app-storage-changed` (storage.rs StorageChange, camelCase).
+// value null means the key was removed. sourceId is "backend" for backend-owned keys.
 interface StorageChange {
   key: string;
   value: string | null;
@@ -261,7 +258,7 @@ interface ChampSelectSnapshot extends RuntimeGameContext {
 
 interface ActiveLiveSnapshot extends RuntimeGameContext {
   inGame: true;
-  // Lokale Sitzungsidentität; niemals als Riot-gameId verwenden.
+  // Local session identity. Never use it as a Riot gameId.
   sessionKey: string;
   gameTime: number;
   mapTerrain: string | null;
@@ -280,26 +277,26 @@ interface ActiveLiveSnapshot extends RuntimeGameContext {
   items: number[];
   inventory: Array<{ id: number; count: number }>;
   team: string;
-  // allgamedata.gameData.mapNumber; unabhängig vom LCU-mapId (darf abweichen).
+  // allgamedata.gameData.mapNumber. Independent of the LCU mapId, and the two may differ.
   mapNumber: number | null;
   players: Array<{
     champion: string; team: string; position: RiftRole | null; level: number; respawn: number; itemGold: number;
-    // Stabiler Spielerkey der Sitzung: riotId, riotIdGameName, summonerName, sonst `${team}:${index}`.
+    // Stable player key for the session: riotId, riotIdGameName or summonerName, otherwise `${team}:${index}`.
     key: string;
-    // Gleicher Treffer wie der bestehende active_player; bei mehrdeutiger Identität bei allen false.
+    // Same match as the existing active_player. All false when the identity is ambiguous.
     isMe: boolean;
-    // rawChampionName ohne Präfix "game_character_displayname_"; sonst null.
+    // rawChampionName without the "game_character_displayname_" prefix. Otherwise null.
     championKey: string | null;
     kills: number; deaths: number; assists: number;
     wardScore: number | null;
-    // summonerSpells.summonerSpellOne/Two.rawDisplayName
+    // summonerSpells.summonerSpellOne and summonerSpellTwo, rawDisplayName
     spells: [string | null, string | null];
-    // null = Quelle fehlt/ungültig (unbekannt); [] = nachweislich leeres Inventar.
+    // null means the source is missing or invalid (unknown). [] means a verified empty inventory.
     items: Array<{ id: number; count: number; slot: number }> | null;
   }>;
   events: Array<{
     id: number | null; name: string; time: number; dragon: string; inhib: string; killerTeam: 'ORDER' | 'CHAOS' | null;
-    // Team/Lane des betroffenen Gebäudes (nicht des Killers); beide gesetzt oder beide null.
+    // Team and lane of the affected building, not of the killer. Both are set or both are null.
     inhibTeam: 'ORDER' | 'CHAOS' | null;
     inhibLane: 'top' | 'mid' | 'bot' | null;
   }>;
@@ -313,9 +310,9 @@ interface AugmentRating {
   sourcePopulation: 'champion-mode' | 'mode' | null;
   status: 'loading' | 'available' | 'unavailable' | 'stale';
   label: string | null;
-  // Numerische Blitz-Tier-ID derselben Quellrow; nie aus `label` abgeleitet.
+  // Numeric Blitz tier ID from the same source row. Never derived from `label`.
   tierId: 1 | 2 | 3 | 4 | 5 | null;
-  // Anbieteranteil 0..1 (keine Prozentzahl); nur Arena-Championpopulation, sonst null.
+  // Provider share from 0 to 1, not a percentage. Set only for the Arena champion population. Otherwise null.
   pickRate: number | null;
   scale: string | null;
   provider: string | null;
@@ -367,9 +364,9 @@ interface AugmentTierEntry {
   id: number | null;
   name: string;
   tier: string | null;
-  // Numerische Blitz-Tier-ID derselben Quellrow; nie aus `tier` abgeleitet.
+  // Numeric Blitz tier ID from the same source row. Never derived from `tier`.
   tierId: 1 | 2 | 3 | 4 | 5 | null;
-  // Anbieteranteil 0..1 (keine Prozentzahl); nur Arena-Championpopulation, sonst null.
+  // Provider share from 0 to 1, not a percentage. Set only for the Arena champion population. Otherwise null.
   pickRate: number | null;
   icon: string;
   description: string | null;
@@ -470,8 +467,8 @@ interface AugmentSelectionSnapshot {
   uncertaintyReason: string | null;
 }
 
-// Backend: src-tauri/src/relic_tracker.rs (Event `relic-timers`). Immer vier
-// Relikte in Reihenfolge heal:1..4; Default revision 0/off/session null.
+// Backend: src-tauri/src/relic_tracker.rs (event `relic-timers`). Always four relics, in the order heal:1 to heal:4.
+// Defaults: revision 0, off, session null.
 interface RelicTimersSnapshot {
   schemaVersion: 1;
   sessionKey: string | null;
@@ -488,8 +485,8 @@ interface RelicTimersSnapshot {
   observedAtUnixMs: number | null;
 }
 
-// get_jungle_route (jungle_route.rs, T3.1): statische Blitz-junglePaths-Empfehlung.
-// unavailable trägt stets steps=[]; fetchedAtUnixMs ist der letzte erfolgreiche Abruf.
+// get_jungle_route (jungle_route.rs): static Blitz junglePaths recommendation.
+// unavailable always carries steps=[]. fetchedAtUnixMs is the last successful fetch.
 interface JungleRouteResponse {
   status: 'ok' | 'unavailable';
   source: 'blitz-junglePaths';
@@ -556,9 +553,6 @@ interface ChampionMeta {
   stats: Record<string, number>;
 }
 
-// ============================================================================
-// Tauri Command Type Declarations
-// ============================================================================
 
 declare module '@tauri-apps/api/core' {
   // Main window and overlay commands
@@ -570,9 +564,9 @@ declare module '@tauri-apps/api/core' {
   function invoke(cmd: 'set_jungle_tracker_config', args: { config: JungleTrackerConfig }): Promise<JungleTrackerSnapshot>;
   function invoke(cmd: 'detect_jungle_tracker_calibration'): Promise<JungleCalibrationProposal>;
   function invoke(cmd: 'get_relic_timers_snapshot'): Promise<RelicTimersSnapshot>;
-  // Persistiert backend-eigen `relicTracker_v1` = {"enabled":bool}; Speicherfehler rejected.
+  // Persists the backend-owned `relicTracker_v1` as {"enabled":bool}. Storage errors reject.
   function invoke(cmd: 'set_relic_tracker_enabled', args: { enabled: boolean }): Promise<RelicTimersSnapshot>;
-  // Einziger Aufrufer ist ui/overlay.js (JungleRoute-Controller); kein Event.
+  // The only caller is ui/overlay.js (the jungle route controller). It is not an event.
   function invoke(cmd: 'get_jungle_route', args: { championKey: string; side: 'blue' | 'red' }): Promise<JungleRouteResponse>;
   
   // Loadscreen commands
@@ -583,7 +577,7 @@ declare module '@tauri-apps/api/core' {
   function invoke(cmd: 'get_loadscreen_live_only_enabled'): Promise<boolean>;
   function invoke(cmd: 'set_loadscreen_live_only_enabled', args: { enable: boolean }): Promise<void>;
   
-  // WindowMode: 0=Fullscreen, 1=Windowed, 2=Borderless; fehlender Wert lehnt ab.
+  // WindowMode: 0 is fullscreen, 1 is windowed, 2 is borderless. A missing value is rejected.
   function invoke(cmd: 'check_game_config'): Promise<boolean>;
   function invoke(cmd: 'get_game_window_mode'): Promise<0 | 1 | 2>;
   function invoke(cmd: 'set_borderless_windowed'): Promise<boolean>;
@@ -629,13 +623,13 @@ declare module '@tauri-apps/api/core' {
   // Draft intel command
   function invoke(cmd: 'get_draft_intel'): Promise<DraftIntel | null>;
   
-  // Pick advisor command (Phase 4)
+  // Pick advisor command
   function invoke(cmd: 'get_pick_suggestions', args: { enemyIds: number[]; position?: string | null; tier?: string; region?: string }): Promise<{ suggestions: Array<{ championId: number; name?: string; score: number; ownWinRate?: number; ownGames: number; ownWins: number | null; metaWinRate?: number; heuristic: string }>; enemyKnown: boolean; poolSize: number }>;
   
   // Mayhem commands
   function invoke(cmd: 'get_mayhem_tiers'): Promise<MayhemTierSnapshot>;
   
-  // Riot API commands (Phase 2)
+  // Riot API commands
   function invoke(cmd: 'riot_api_status'): Promise<{ valid: boolean; puuid?: string; gameName?: string; tagLine?: string; error?: string } | null>;
   function invoke(cmd: 'riot_backfill', args: { region: string; count?: number }): Promise<{ synced: number; total: number; stoppedAt: number; error?: string }>;
   function invoke(cmd: 'get_match_v5_timeline', args: { gameId: number }): Promise<{ participants: Record<string, { gold: Array<{ t: number; g: number }>; events: Array<{ t: number; type: string; killerId?: number; victimId?: number; assists?: number[] }> } }> | null>;
@@ -654,13 +648,10 @@ declare module '@tauri-apps/api/core' {
   // Meta commands
   function invoke(cmd: 'fetch_champion_meta', args: { championId: string }): Promise<ChampionMeta>;
   
-  // Generic fallback for any untyped commands
+  // Generic fallback for any untyped command
   function invoke<T = any>(cmd: string, args?: Record<string, any>): Promise<T>;
 }
 
-// ============================================================================
-// Event Types
-// ============================================================================
 
 declare module '@tauri-apps/api/event' {
   export interface EventCallback<T = any> {
@@ -700,13 +691,13 @@ declare module '@tauri-apps/api/event' {
     handler: EventCallback<{ on: boolean }>
   ): Promise<UnlistenFn>;
   
-  // Key Events (src-tauri/src/hold_keys.rs)
+  // Key events (src-tauri/src/hold_keys.rs)
   export function listen(
     event: 'global-key',
     handler: EventCallback<{ key: string; down: boolean }>
   ): Promise<UnlistenFn>;
   
-  // Storage Events (src-tauri/src/storage.rs; auch backend-eigene Keys wie relicTracker_v1)
+  // Storage events (src-tauri/src/storage.rs). Includes backend-owned keys such as relicTracker_v1.
   export function listen(event: 'app-storage-changed', handler: EventCallback<StorageChange>): Promise<UnlistenFn>;
   
   // Generic event listener

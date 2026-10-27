@@ -9,7 +9,7 @@ async function openPet(page, { meals = 0, firstTouch = false, reduced = true, wi
   await page.route("**/pet.js", async (route) => {
     const response = await route.fetch();
     const settings = { on: true, e5: true, e1: false, e6: false, horizon: false, reduce: reduced ? "on" : "off" };
-    // Nur der Test setzt einen Anfangsstand; die echte Storage- und Pet-Kette bleibt aktiv.
+    // The test sets only the initial state; the real storage and pet chain stays active.
     await route.fulfill({ response, body: `AppStorage.setItem('petBond_v1', ${JSON.stringify(JSON.stringify(snapshot))});AppStorage.setItem('petSettings_v1', ${JSON.stringify(JSON.stringify(settings))});\n${await response.text()}` });
   });
   await page.goto("/?preview=dashboard&pethour=12");
@@ -53,7 +53,7 @@ test("captured grass returns on invalid drop and commits once under window scali
   const pet = await page.evaluateHandle(() => window.LoLPet);
   const source = join(process.cwd(), "ui", "pet.js"), original = await stat(source);
   try {
-    // Nur den Zeitstempel ändern: ein beobachtender Dev-Server würde mitten im Drag neu laden.
+    // Change only the timestamp. A watching dev server would reload in the middle of the drag.
     await utimes(source, original.atime, new Date(Math.max(Date.now(), original.mtimeMs + 1000)));
     await drag(page, false);
     await expect(grass(page)).toHaveAttribute("data-food-id", id);

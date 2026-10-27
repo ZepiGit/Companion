@@ -32,8 +32,8 @@ bool captured{};
 HMODULE own_module{};
 DWORD WINAPI receiver_thread(void*);
 
-// Der erste PoC rendert nur ohne gebundene OM-UAVs und ohne Backbuffer-SRV.
-// Sonst bleibt der fremde Pipelinezustand vollständig unangetastet.
+// The first PoC renders only when no OM UAVs and no backbuffer SRV are bound.
+// Otherwise the foreign pipeline state remains completely untouched.
 struct OutputState {
     std::array<ComPtr<ID3D11RenderTargetView>,8> targets;
     ComPtr<ID3D11DepthStencilView> depth;
@@ -80,7 +80,7 @@ struct OutputState {
     }
     ~OutputState() { if (changed) restore(saved_context); }
 };
-// ImGui DX11 setzt diese drei Shaderstufen auf null und sichert sie selbst nicht.
+// ImGui DX11 sets these three shader stages to null and does not save them itself.
 struct OtherShaders {
     ID3D11HullShader* hull{}; ID3D11DomainShader* domain{}; ID3D11ComputeShader* compute{};
     ID3D11ClassInstance* hc[256]{}; ID3D11ClassInstance* dc[256]{}; ID3D11ClassInstance* cc[256]{};
@@ -188,7 +188,7 @@ HRESULT STDMETHODCALLTYPE present_hook(IDXGISwapChain* chain, UINT sync, UINT fl
                 OutputState output(context.Get(),buffer.Get());
                 if (!output.supported) {
                     if (skipped.fetch_add(1) == 0) diagnostic("renderer skipped unsupported OM-UAV/backbuffer alias state");
-                    // original Present erst nach Freigabe des Renderlocks aufrufen.
+                    // Call the original Present only after the render lock is released.
                 } else {
                 D3D11_TEXTURE2D_DESC desc{}; buffer->GetDesc(&desc);
                 ImGui::SetCurrentContext(imgui);
@@ -204,7 +204,7 @@ HRESULT STDMETHODCALLTYPE present_hook(IDXGISwapChain* chain, UINT sync, UINT fl
                     draw->AddRectFilled({p.x - size.x / 2.f - 5.f,p.y - 3.f},{p.x + size.x / 2.f + 5.f,p.y + size.y + 3.f},IM_COL32(9,18,29,240),4.f);
                     draw->AddText({p.x - size.x / 2.f,p.y},IM_COL32(237,207,143,255),marker.text.c_str());
                 }
-                // Dieser Build akzeptiert ausschließlich unseren Harness. Keine Demo im Spiel.
+                // This build accepts only our harness. No demo in the game.
                 draw->AddText(tier_font,22.f,{24.f,24.f},IM_COL32(232,201,111,255),"TEST HARNESS | DX11 PRESENT HOOK");
                 draw->AddText({24.f,55.f},IM_COL32(208,221,236,255),state.enabled ? "IPC: frischer Snapshot" : "IPC: keine frischen Daten");
                 ImGui::Render();
@@ -242,7 +242,7 @@ extern "C" __declspec(dllexport) std::uint64_t WINAPI OverlaySkippedFrameCount()
 extern "C" __declspec(dllexport) DWORD WINAPI StartOverlay(void*) {
     if (started.exchange(true)) return ERROR_ALREADY_INITIALIZED;
     const auto executable = module_path();
-    // Der PoC kann absichtlich in keinen fremden Prozess geladen werden.
+    // The PoC is deliberately not loadable into any foreign process.
     if (executable != module_path(own_module).parent_path() / L"CompanionOverlayHarness.exe") return ERROR_ACCESS_DENIED;
     fixture = has_argument(L"--fixture");
     const auto instance = GetModuleHandleW(nullptr);

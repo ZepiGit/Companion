@@ -6,8 +6,8 @@
 #include <memory>
 
 namespace companion::native_overlay {
-// JSON und Zustandsmutation laufen ausschließlich im Reader. Present übernimmt
-// nur einen unveränderlichen Snapshot mit try_lock und prüft dessen Fristen neu.
+// JSON parsing and state mutation run only in the reader. Present takes an
+// immutable snapshot with try_lock and re-checks its deadlines.
 class NativeReceiver {
 public:
     explicit NativeReceiver(HANDLE stop) : stop_(stop), published_(std::make_shared<Model>()) {}

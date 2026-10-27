@@ -241,8 +241,8 @@ test('no cells / hidden clears and cancels a running fade', () => {
   assert.equal(a.r.isAnimating(), false);
 });
 
-// Referenz der Zeichenbefehle vor der Optimierung: Alpha und Farbe direkt aus der
-// Formel (p / maxP) * (centerMax / canvasMax) * factor, unabhängig von blobSpecs.
+// Reference for the draw calls before optimisation: alpha and colour computed directly from
+// the formula (p / maxP) * (centerMax / canvasMax) * factor, independent of blobSpecs.
 function recordingCanvas() {
   const calls = [];
   const ctx = {
@@ -312,7 +312,7 @@ test('heatmap fade draws on phase-stable 30 Hz targets, not 20 fps and not every
   let callbacks = 0;
   for (let k = 1; c.pending(); k++) {
     assert.ok(k < 100, 'fade terminates');
-    c.set(5000 + 1 + k * (1000 / 60)); // 1 ms Versatz: keine Termine exakt auf Gleitkommagrenzen
+    c.set(5000 + 1 + k * (1000 / 60)); // 1 ms offset keeps deadlines off exact floating-point boundaries
     callbacks += c.frame();
   }
   const draws = canvas.calls.filter((call) => call[0] === 'clear').length;
@@ -416,7 +416,7 @@ test('the game counts as live only while the clock keeps moving (15 s)', async (
 });
 
 test('the sighting strip counts from local receipt: pulses for 5 s, expires after 180 s, absent without receipt', () => {
-  const received = NOW + 2000; // Sensor-Zeitstempel liegt 2 s vor dem Eingang
+  const received = NOW + 2000; // sensor timestamp is 2 s before receipt
   const at = (age) => T.sightingStrip(T.validateSnapshot(snap({ sighting: sighting() })), received + age * 1000, received);
   assert.deepEqual(plain(at(0)), { location: 'Dragon Pit', seconds: 0, fresh: true, reason: 'appeared' });
   assert.equal(at(4.9).fresh, true);
@@ -431,13 +431,13 @@ test('the sighting strip counts from local receipt: pulses for 5 s, expires afte
 test('a sighting delivered late still gets a full strip lifetime from arrival, not from its sensor age', async () => {
   const h = controllerHarness({ initial: snap({ revision: 1 }) });
   await h.c.connect();
-  h.advance(30000); // 30 s nach dem Sensor-Zeitstempel eingetroffen
+  h.advance(30000); // received 30 s after the sensor timestamp
   h.event(snap({ revision: 2, observedAtUnixMs: NOW + 30000, sighting: sighting() }));
   const received = h.c.sightingReceivedAt();
   assert.equal(received, NOW + 30000);
   const strip = T.sightingStrip(h.c.get(), received + 1500, received);
   assert.deepEqual([strip.seconds, strip.fresh], [1, true]);
-  // Ein späterer Snapshot mit demselben Alarm verlängert die Lebensdauer nicht.
+  // A later snapshot with the same alarm does not extend its lifetime.
   h.advance(60000);
   h.event(snap({ revision: 3, observedAtUnixMs: NOW + 90000, sighting: sighting() }));
   assert.equal(h.c.sightingReceivedAt(), NOW + 30000);
@@ -471,7 +471,7 @@ test('a live frame that is already 1 s old on arrival stays visible for the full
   const h = controllerHarness({ initial: snap({ revision: 1, probability: null }) });
   await h.c.connect();
   assert.equal(h.c.probabilityReceivedAt(), null, 'no frame, no receipt');
-  h.advance(1000); // Sensor-Zeitstempel (NOW) liegt beim Eingang 1 s zurück
+  h.advance(1000); // the sensor timestamp (NOW) is 1 s behind the receipt
   h.event(snap({ revision: 2, observedAtUnixMs: NOW + 1000 }));
   const arrived = h.c.probabilityReceivedAt();
   assert.equal(arrived, NOW + 1000, 'the lifetime starts at arrival, not at the payload timestamp');
@@ -487,7 +487,7 @@ test('the heatmap view keeps a frame that arrived 1 s after its sensor timestamp
   const h = controllerHarness({ initial: snap({ revision: 1, probability: null }) });
   await h.c.connect();
   h.advance(1000);
-  h.event(snap({ revision: 2, observedAtUnixMs: NOW + 1000 })); // Frame-Zeitstempel NOW, Eingang NOW + 1000
+  h.event(snap({ revision: 2, observedAtUnixMs: NOW + 1000 })); // frame timestamp NOW, received at NOW + 1000
   const arrived = NOW + 1000;
   const el = () => ({ hidden: true, style: {}, textContent: '' });
   const layer = el();
@@ -520,7 +520,7 @@ test('only a new frame renews the frame receipt: not an unchanged repeat, a re-r
   await h.c.connect();
   assert.equal(h.c.probabilityReceivedAt(), NOW);
   h.advance(2000);
-  h.event(snap({ revision: 2, observedAtUnixMs: NOW + 2000 })); // dasselbe Frame in einem späteren Snapshot
+  h.event(snap({ revision: 2, observedAtUnixMs: NOW + 2000 })); // the same frame in a later snapshot
   assert.equal(h.c.probabilityReceivedAt(), NOW, 'an unchanged repeat does not renew');
   const plan = () => T.heatmapPlan(h.c.get(), { nowMs: NOW + 3500, gameLive: true, probabilityReceivedAt: h.c.probabilityReceivedAt() }).mode;
   assert.equal(plan(), 'hidden', 'repeats and re-renders do not extend the lifetime');

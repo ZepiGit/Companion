@@ -1,9 +1,9 @@
-// Standalone-Backend: ersetzt den Rust/Tauri-Kern für die generierten
-// Einzeldatei-HTMLs. Bewusst 1:1 an den Contracts der echten Commands/Events
-// gehalten — Abweichungen hier sind sofort sichtbare UI-Bugs.
+// Stands in for the Rust/Tauri core in the generated single-file HTML builds.
+// Command and event shapes must match the real backend; a mismatch shows up as
+// a visible UI bug.
 //
-// Seeds sind absichtlich identisch zu tools/preview/mock-bootstrap.js
-// (seedStorage), damit Preview und Standalone denselben Zustand zeigen.
+// Seeds mirror tools/preview/mock-bootstrap.js (seedStorage), so preview and
+// standalone start from the same state.
 (function standaloneBackend() {
   "use strict";
 
@@ -12,8 +12,8 @@
   let loadscreenLive = false, loadscreenLiveOnly = false;
   const overlayControlKey = "standaloneOverlayControl_v1";
   let overlayControl = { enabled: true, revision: 0 };
-  // get_jungle_route: öffentliches Blitz-junglePaths-Beispiel je Seite
-  // (spec-jungle-route.md:58-95); die Zeit ist synthetische Fixturezeit.
+  // Public Blitz junglePaths sample per side (spec-jungle-route.md:58-95).
+  // The timestamp is synthetic fixture time.
   const JUNGLE_ROUTE_FETCHED_AT_UNIX_MS = 1792108800000;
   const JUNGLE_ROUTES = Object.freeze({
     LeeSin: { blue: [[4, 105], [3, 119], [13, 152]], red: [[10, 105], [9, 119], [14, 152]] },
@@ -24,7 +24,7 @@
   try {
     const saved = JSON.parse(localStorage.getItem(overlayControlKey));
     if (validControl(saved)) overlayControl = saved;
-  } catch { /* Die lokale Demo startet ohne lesbaren Speicher eingeschaltet. */ }
+  } catch { /* Without readable storage, the local demo starts with the overlay on. */ }
   window.addEventListener("storage", event => {
     if (event.key !== overlayControlKey) return;
     try {
@@ -33,10 +33,9 @@
         overlayControl = next;
         window.__TAURI__.event.emit("overlay-control", { ...next });
       }
-    } catch { /* Ungültige fremde Speicherwerte ändern keine Freigabe. */ }
+    } catch { /* Invalid values written by other windows never change the overlay state. */ }
   });
 
-  // ---- Seeds -------------------------------------------------------------
   const CHAMP_ID = 103;
   const CHAMP = "Ahri";
   const BUILD_ITEMS = [6653, 3020, 3089];
@@ -51,8 +50,8 @@
       },
     })
   );
-  // Default ist mode:"hold"/Tab — ohne diesen Seed bleiben ALLE Overlay-Panels
-  // unsichtbar, bis Tab gehalten wird (holdConfigFor in shared.js).
+  // The default mode is hold on Tab. Without this seed, every overlay panel stays
+  // hidden until Tab is held (holdConfigFor in shared.js).
   storage.set(
     "overlayHold_v1",
     JSON.stringify({
@@ -65,7 +64,7 @@
       mayhem: { mode: "always", key: "Tab" },
     })
   );
-  // renderSkills verlangt die volle 18er-Order, sonst bleibt das Panel leer.
+  // renderSkills needs the full 18-entry order, or the panel stays empty.
   storage.set(
     "skillOrder_v1",
     JSON.stringify({
@@ -75,9 +74,8 @@
       },
     })
   );
-  storage.set("mayhemTier_v1", "1"); // Default aus -> Mayhem-Panel sonst nie sichtbar
+  storage.set("mayhemTier_v1", "1"); // Off by default, which would keep the Mayhem panel hidden
 
-  // ---- Data-Dragon-Fallback (nur falls CDN offline) -----------------------
   const patch = "15.1.1";
   const item = (id, name, gold, from, final) => ({
     name,
@@ -170,7 +168,6 @@
 
   window.__LOLDATA_FALLBACK__ = { patch, items: ITEMS, champs: CHAMPS, runes: RUNES, spells: SPELLS };
 
-  // ---- Command-Daten -----------------------------------------------------
   const profile = {
     puuid: "preview-local-zeptarus",
     gameName: "Zeptarus",
@@ -246,9 +243,8 @@
     ],
   };
 
-  // Dieselbe ehrliche Form wie tools/preview/mock-bootstrap.js: Name, Tier,
-  // Icon, Provider-Klartext-Beschreibung, Top-Champions, Karten-ID — KEINE
-  // erfundenen Win-/Pick-Raten, >10 Einträge für den Hub-Scroll-Cap.
+  // Same shape as tools/preview/mock-bootstrap.js. No invented win or pick rates,
+  // and more than 10 entries so the hub scroll cap gets exercised.
   const augment = (id, name, tier, description, topChampions = []) =>
     ({ id, name, tier, icon: "", description, topChampions });
   const mayhemAram = [
@@ -325,7 +321,7 @@
     champGames, champWins, recentGames: 10, recentWinRate, champKda: { k, d, a }, mainRole,
   });
   const loadscreenPlayers = [
-    // render() in loadscreen.js filtert auf team === 1 / === 2 (nicht 100/200).
+    // render() in loadscreen.js filters on team === 1 / === 2, not 100/200.
     lsPlayer(1, 103, "Zeptarus", "PLATINUM", "IV", 73, 197800, 45, 28, 0.7, 6.2, 3.1, 7.8, "MID"),
     lsPlayer(1, 64, "JungleMain", "DIAMOND", "II", 45, 450000, 120, 72, 0.6, 5.1, 3.8, 9.2, "JUNGLE"),
     lsPlayer(1, 86, "TopLaner", "PLATINUM", "I", 88, 320000, 85, 48, 0.5, 4.5, 4.2, 6.1, "TOP"),
@@ -342,8 +338,7 @@
       reason: null, mode: "CLASSIC", mapId: 11, players: loadscreenPlayers };
   }
 
-  // ---- Jungler-Tracker (Demo-Backend) -----------------------------------------
-  // Reine Demo-Daten: die Heatmap ist ein erfundenes Muster, kein Spielzustand.
+  // Demo data only. The heatmap is an invented pattern, not game state.
   let jungleConfig = { enabled: false, heatmapEnabled: true, calloutsEnabled: true, lostAfterSeconds: 15 };
   let jungleRevision = 0;
   const JUNGLE_CELLS = [
@@ -367,10 +362,7 @@
     };
   }
 
-  // ---- ARAM-Heilrelikt-Tracker (Demo-Backend, relic_tracker.rs) --------------
-  // Gleiche Shapes und Fehlerfälle wie das echte Backend und der Preview-Mock.
-  // Die Einzeldatei beobachtet keinen Bildschirm: über waiting hinaus entsteht
-  // hier nie ein Status, also auch keine behauptete Relikterkennung.
+  // Same shapes and errors as the real backend and the preview mock. This build never observes the screen, so the status stops at waiting.
   const RELIC_KEY = "relicTracker_v1";
   const RELIC_IDS = ["heal:1", "heal:2", "heal:3", "heal:4"];
   function relicSnapshot(revision, enabled) {
@@ -382,10 +374,9 @@
   }
   let relicEnabled = false;
   try { relicEnabled = JSON.parse(storage.get(RELIC_KEY) || "null")?.enabled === true; } catch { relicEnabled = false; }
-  // Wie load_config: gespeicherter Opt-in ergibt waiting mit Revision 1.
+  // Matches load_config: a saved opt-in starts at waiting with revision 1.
   let relic = relicSnapshot(relicEnabled ? 1 : 0, relicEnabled);
 
-  // ---- Tauri-Mock --------------------------------------------------------
   window.__TAURI__ = {
     core: {
       async invoke(cmd, args) {
@@ -415,8 +406,7 @@
       case "get_relic_timers_snapshot": return structuredClone(relic);
       case "set_relic_tracker_enabled": {
         if (typeof args?.enabled !== "boolean") throw new Error("Invalid relic tracker state");
-        // Erst speichern und wie Storage::set_owned spiegeln, dann Runtime;
-        // gleicher Opt-in ändert weder Revision noch Session.
+        // Save first and mirror Storage::set_owned, then update the runtime. Repeating the same opt-in changes neither the revision nor the session.
         const value = JSON.stringify({ enabled: args.enabled });
         storage.set(RELIC_KEY, value);
         await window.__TAURI__.event.emit("app-storage-changed", { key: RELIC_KEY, value, sourceId: "backend" });
@@ -433,7 +423,7 @@
             if (typeof args?.enabled !== "boolean") throw new Error("Invalid overlay state");
             if (args.enabled === overlayControl.enabled) return { ...overlayControl };
             const next = { enabled: args.enabled, revision: overlayControl.revision + 1 };
-            // Wie im Backend gilt ein Wechsel erst nach erfolgreichem Speichern.
+            // As in the backend, a change takes effect only after a successful save.
             localStorage.setItem(overlayControlKey, JSON.stringify(next));
             overlayControl = next;
             await window.__TAURI__.event.emit("overlay-control", { ...next });
@@ -466,8 +456,7 @@
           case "fetch_mayhem_augments": return { source: "blitz.gg", mode: "aram-mayhem", augments: mayhemAram };
           case "fetch_champion_trends": return trends;
           case "get_mayhem_tiers": return { aram: mayhemAram, arena: mayhemArena };
-          // Die Einzeldatei-Demo hat keine echte Champion-Statistikquelle.
-          // Der Live-Bereich zeigt dafür seinen vorhandenen Leerzustand.
+          // The single-file demo has no champion stats source, so the live section shows its empty state.
           case "fetch_champion_augment_tiers": return null;
           case "get_draft_intel": return draftIntel;
           case "get_loadscreen_enabled": return true;
@@ -484,14 +473,11 @@
           case "get_game_window_mode": return 2;
           case "check_game_config": return false;
           case "set_borderless_windowed": return false;
-          // Simulation ohne game.cfg: Wiederherstellen ist ein No-op wie im Preview-Mock.
+          // No game.cfg in the simulation, so restoring is a no-op, as in the preview mock.
           case "restore_game_config": return null;
-          // Gleiches Antwortschema wie jungle_route.rs/Preview-Mock; statisches
-          // öffentliches Blitz-junglePaths-Beispiel (LeeSin), synthetische
-          // Fixturezeit, keine Endpointanfrage aus der HTML-Datei.
+          // Same response shape as jungle_route.rs and the preview mock. Returns the static public Blitz junglePaths sample for LeeSin. No endpoint request is made.
           case "get_jungle_route": {
-            // Wie main.rs: fehlender/null/Nicht-String-championKey wird bei der
-            // Argument-Deserialisierung abgewiesen (vor side); Strings erreichen den Provider.
+            // As in main.rs, a missing, null, or non-string championKey fails argument deserialization before side is checked.
             const key = args && args.championKey;
             if (typeof key !== "string") throw new Error("invalid args `championKey` for command `get_jungle_route`: expected a string");
             const side = args && args.side;
@@ -508,7 +494,7 @@
               overlayPreview = null;
               return null;
             }
-            try { overlayPreview = window.open("lolcompanion_overlay.html", "lc_overlay", "width=1280,height=800"); } catch (e) { /* Popup geblockt */ }
+            try { overlayPreview = window.open("lolcompanion_overlay.html", "lc_overlay", "width=1280,height=800"); } catch (e) { /* Popup blocked */ }
             return null;
           default: return null;
         }
@@ -532,10 +518,7 @@
         minimize() {}, maximize() {}, unmaximize() {},
         close() { window.close(); },
         async isMaximized() { return false; },
-        // Die simulierte Spielgeometrie (hud.gameClientRectPx, Jungler-geometry) liegt
-        // bei (0, 0), also auch der Fenster-Ursprung. refreshOverlayOrigin() in
-        // ui/overlay.js braucht beide Aufrufe; ohne sie bleibt overlayOrigin null und
-        // die Heatmap erscheint nie. Gleiche Form wie tools/preview/mock-bootstrap.js.
+        // The simulated game geometry sits at (0, 0), so the window origin is (0, 0) too. refreshOverlayOrigin() in ui/overlay.js needs both calls, or overlayOrigin stays null and the heatmap never appears.
         async innerPosition() { return { x: 0, y: 0 }; },
         async scaleFactor() { return window.devicePixelRatio || 1; },
         setFullscreen() {}, async isFullscreen() { return false; },
@@ -548,10 +531,10 @@
 
   const emit = (event, payload) => window.__TAURI__.event.emit(event, payload);
 
-  // ---- Live-Simulation (Contract: ActiveLiveSnapshot in ui/tauri-types.d.ts) --
-  // Same-shape zu src-tauri/src/live_client.rs und tools/preview/fixtures.js:
-  // Teams ORDER/CHAOS, Spieler mit key/isMe/championKey/Scores/Spells und echten
-  // synthetischen {id,count,slot}-Inventaren (nicht aus itemGold zurückgerechnet).
+  // Live simulation. Contract: ActiveLiveSnapshot in ui/tauri-types.d.ts.
+  // Same shape as src-tauri/src/live_client.rs and tools/preview/fixtures.js:
+  // teams ORDER/CHAOS, players with key/isMe/championKey/scores/spells, and
+  // synthetic {id,count,slot} inventories, not computed back from itemGold.
   const rawSpell = (name) => `GeneratedTip_SummonerSpell_Summoner${name}_DisplayName`;
   const OWN_ITEMS = [1055, 3020, 6656];
   const roster = [
@@ -568,9 +551,9 @@
   ];
   let gameTime = 1245;
   let gold = 1750;
-  // gameMode bestimmt, welche Overlay-Panels ueberhaupt erlaubt sind:
-  // Timers/ItemDiff nur in CLASSIC|ARAM, Mayhem nur in ARAM|CHERRY.
-  // Ohne Umschalter waere das Mayhem-Panel in der Standalone-Kopie nie sichtbar.
+  // gameMode decides which overlay panels are allowed at all:
+  // timers and ItemDiff only in CLASSIC|ARAM, Mayhem only in ARAM|CHERRY.
+  // Without this switch the Mayhem panel would never show in the standalone copy.
   const MODES = { classic: "CLASSIC", aram: "ARAM", arena: "CHERRY" };
   const requestedMode = new URLSearchParams(location.search).get("mode");
   const gameMode = MODES[String(requestedMode || "").toLowerCase()] || "CLASSIC";
@@ -608,8 +591,8 @@
       team: "ORDER", gameTime, gold, level: 11, items: [...OWN_ITEMS],
       inventory: OWN_ITEMS.map((id) => ({ id, count: 1 })),
       abilities: { Q: 5, W: 3, E: 1, R: 2, level: 11 },
-      // events[] ist Pflicht — timerRowsData liest name/time/dragon/inhib.
-      // inhibTeam/inhibLane: normalisiertes Gebäude (nicht Killer), Dragon/Baron null.
+      // events[] is required: timerRowsData reads name/time/dragon/inhib.
+      // inhibTeam and inhibLane name the building, not the killer. They are null for dragon and baron events.
       events: [
         { id: 1, name: "DragonKill", time: gameTime - 140, dragon: "Infernal", inhib: "", killerTeam: "ORDER", inhibTeam: null, inhibLane: null },
         { id: 2, name: "BaronKill", time: gameTime - 120, dragon: "", inhib: "", killerTeam: "CHAOS", inhibTeam: null, inhibLane: null },
@@ -617,25 +600,25 @@
       ],
       timerHistoryComplete: false,
       players: roster.map(livePlayer),
-      // Die Wanduhr setzt erst emitLive(); livePayload() bleibt deterministisch.
+      // The wall clock is set only in emitLive(); livePayload() stays deterministic.
       observedAtUnixMs: null,
       evidenceBinding: null,
     };
   }
 
-  // Die echte App bekommt Champ-Select erst nach dem LCU-Handshake — bis dahin
-  // ist Data Dragon laengst geladen. Ohne dieses Gate rendern Icons einmal mit
-  // leerer URL (LolData.version noch null) und werden nie neu gezeichnet.
-  // Gate NUR auf version: der Loadscreen-Entry ruft nie LolData.load(), dort
-  // bliebe LolData.items dauerhaft null und das Gate wuerde nie oeffnen.
+  // The real app shows champ select only after the LCU handshake, by which time
+  // Data Dragon has loaded. Without this gate, icons render once with an empty
+  // URL (LolData.version still null) and never redraw. The gate checks version
+  // only: the loadscreen entry never calls LolData.load(), so LolData.items would
+  // stay null and the gate would never open.
   function whenDataReady(run) {
     const started = Date.now();
     let kicked = false;
     const poll = () => {
       if (typeof LolData !== "undefined") {
-        // Der Loadscreen-Entry laedt Meta erst IM Event-Handler — ohne diesen
-        // Anstoss wartet das Gate auf etwas, das erst danach passieren wuerde.
-        if (!kicked) { kicked = true; try { LolData.loadMeta(); } catch (e) { /* Fallback greift */ } }
+        // The loadscreen entry loads meta only inside its event handler. Without
+        // this trigger, the gate would wait for something that happens only later.
+        if (!kicked) { kicked = true; try { LolData.loadMeta(); } catch (e) { /* The fallback in loldata-fallback.js takes over. */ } }
         if (LolData.version) return run();
       }
       if (Date.now() - started > 6000) return run();
@@ -659,7 +642,7 @@
     emitLive();
   });
 
-  // Neue Overlaylayer prüfen Livefrische: Beobachtungszeit erst beim Emit.
+  // Overlay layers check freshness, so the observation time is set at emit.
   function emitLive() { emit("live", { ...livePayload(), observedAtUnixMs: Date.now() }); }
 
   setInterval(() => {

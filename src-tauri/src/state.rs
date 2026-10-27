@@ -1,26 +1,23 @@
-//! Gemeinsamer Laufzeitzustand der App, gehalten als Tauri-State.
+//! Shared runtime state of the app, held as Tauri state.
 //!
-//! Vorher lag dieser Zustand in modulweiten `static`-Variablen verteilt über
-//! `game_watcher`, `win_overlay` und `hold_keys`. Das koppelte Module
-//! aneinander, die fachlich nichts miteinander zu tun haben, und machte den
-//! Zustand in Tests unerreichbar, weil Statics prozessweit geteilt sind.
+//! This state used to live in module-level `static`s spread across
+//! `game_watcher`, `win_overlay` and `hold_keys`. That coupled unrelated modules
+//! and made the state unreachable in tests, since statics are shared per process.
 //!
-//! **Lock-Granularität ist Absicht:** jedes Feld trägt sein eigenes Primitiv.
-//! Ein einzelner `Mutex<Inner>` um den ganzen Zustand wäre bequemer zu
-//! schreiben, würde aber Sperren zusammenlegen, die heute unabhängig sind, und
-//! damit eine Deadlock-Fläche schaffen, die es jetzt nicht gibt. Der
-//! Bestandscode hält Locks bewusst kurz und nie über ein `await`
-//! (siehe `fetch_profile`, `match_history::sync`) — diese Eigenschaft bleibt
-//! nur erhalten, wenn die Sperren getrennt bleiben.
+//! **Lock granularity is deliberate.** Each field has its own primitive. One
+//! `Mutex<Inner>` would be simpler, but it would merge locks that are independent
+//! today and create a deadlock surface that does not exist now. Existing code
+//! keeps locks short and never holds one across an `await` (see `fetch_profile`
+//! and `match_history::sync`). That only holds while the locks stay separate.
 //!
-//! Zwei Statics bleiben mit Absicht draußen:
-//! - `win_overlay::APP_HANDLE` — `win_event_proc` ist der Callback von
-//!   `SetWinEventHook` und hat eine feste Signatur ohne user-data-Parameter.
-//!   Ein `static` ist der einzige Weg, dort überhaupt an den `AppHandle` (und
-//!   damit an diesen State) zu kommen. Win32-Grenze, kein Designfehler.
-//! - die drei `CLIENT: OnceLock<reqwest::Client>` in `game_watcher`, `mayhem`
-//!   und `recommendations` — Verbindungspool-Singletons, kein
-//!   Anwendungszustand; ein Umzug macht sie nur schwerer erreichbar.
+//! Two statics stay out on purpose:
+//! - `win_overlay::APP_HANDLE`: `win_event_proc` is the `SetWinEventHook`
+//!   callback and has a fixed signature with no user-data parameter. A `static`
+//!   is the only way to reach the `AppHandle`, and through it this state, from
+//!   there. This is a Win32 limit, not a design flaw.
+//! - The three `CLIENT: OnceLock<reqwest::Client>` in `game_watcher`, `mayhem`
+//!   and `recommendations`. They are connection-pool singletons, not app state,
+//!   and moving them would only make them harder to reach.
 
 use crate::lock_ext::LockExt;
 use serde::{Deserialize, Serialize};
@@ -28,8 +25,8 @@ use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
-/// Ein Snapshot bindet Freigabe und Revision zusammen; Leser können nie den
-/// neuen Schalter mit einer alten Revision sehen.
+/// Ties the enabled flag and its revision together, so readers never see a new
+/// switch value with an old revision.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct OverlayControl {
     pub enabled: bool,
@@ -45,23 +42,22 @@ impl Default for OverlayControl {
     }
 }
 
-/// LCU-Credentials: Port und Auth-Token aus dem lockfile des League-Clients.
-/// Liegt hier statt in `game_watcher`, damit `state` von keinem anderen Modul
-/// abhängt — die Abhängigkeitsrichtung bleibt so einheitlich `* -> state`.
+/// LCU credentials: port and auth token from the League client lockfile. Kept
+/// here rather than in `game_watcher` so that `state` depends on no other module.
 #[derive(Clone, Debug)]
 pub struct Lcu {
     pub port: u16,
     pub token: String,
 }
 
-/// Einmal-Auslöser: `try_emit` liefert genau beim ersten Aufruf seit Erzeugung
-/// bzw. `reset()` ein `true`. Trägt den Vollbild-Hinweis, der pro Partie
-/// höchstens einmal erscheinen soll.
+/// One-shot latch. `try_emit` returns `true` only on the first call after
+/// creation or `reset()`. Used for the fullscreen hint, which shows at most once
+/// per game.
 #[derive(Default)]
 pub struct OnceLatch(AtomicBool);
 
 impl OnceLatch {
-    /// true beim ersten Aufruf seit Erzeugung/reset(), danach false — bis reset().
+    /// `true` on the first call since creation or `reset()`, then `false` until the next reset.
     pub fn try_emit(&self) -> bool {
         self.0
             .compare_exchange(false, true, Ordering::Relaxed, Ordering::Relaxed)
@@ -73,18 +69,18 @@ impl OnceLatch {
     }
 }
 
-/// Zustand der global überwachten Companion-Tasten. `keys` hält (Tastenname,
-/// VK-Code), `down` denselben Index-Raum mit dem zuletzt gelesenen Zustand.
+/// State of the globally watched companion keys. `keys` holds (name, virtual-key
+/// code). `down` uses the same indices and stores the last polled state.
 #[derive(Default)]
 pub struct HoldState {
     pub keys: Vec<(String, u16)>,
     pub down: Vec<bool>,
 }
 
-/// Letzter autoritativer Stand der one-shot LCU-Ereignisse. Das Hauptfenster
-/// fordert diesen Snapshot an, sobald seine Listener registriert sind. Emitter
-/// aktualisieren den Snapshot unter dem Mutex und senden `app.emit` erst nach
-/// dem Drop, damit Replay und Live-Ereignisse denselben Lock nicht reentrant halten.
+/// Latest authoritative state of the one-shot LCU events. The main window requests
+/// this snapshot once its listeners are registered. Emitters update the snapshot
+/// under the mutex and call `app.emit` only after dropping it, so replay and live
+/// events never hold the same lock re-entrantly.
 #[derive(Clone, Debug, Default)]
 pub struct RuntimeSnapshot {
     pub lcu_status: Option<String>,
@@ -94,10 +90,10 @@ pub struct RuntimeSnapshot {
     pub champ_select: Option<Value>,
 }
 
-/// Autoritativer Stand EINER Ladebildschirm-Sitzung. Alle Emits laufen über
-/// den einzigen Commit-Pfad in `loadscreen_manager` (Lock kurz halten, klonen,
-/// drop, dann emittieren). Empfänger vergleichen Generation/Revision und
-/// ignorieren verspätete Payloads; keine Emission benötigt einen gehaltenen Lock.
+/// Authoritative state of ONE loading screen session. All emits go through the
+/// single commit path in `loadscreen_manager`: hold the lock briefly, clone,
+/// drop, then emit. Receivers compare generation and revision and ignore late
+/// payloads. No emit needs a held lock.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LoadingLifecycle {
@@ -183,152 +179,146 @@ pub struct LoadingState {
     pub target_foreground: bool,
     pub missing_process_checks: u8,
     pub pulse_epoch: u64,
-    /// Sitzungszähler: jede neue Partie/Invalidierung zieht ihn hoch. Ein
-    /// asynchrones Ergebnis mit altem Zähler stirbt an diesem Vergleich.
+    /// Session counter. A new game or invalidation bumps it. An async result with
+    /// an old counter fails this comparison.
     pub generation: u64,
-    /// Monoton INNERHALB der Generation: Aktivierung = 1, jede tatsächliche
-    /// Daten-/Diagnoseänderung +1. Ein unveränderter Replay erhöht sie nie.
+    /// Monotonic within a generation. Activation sets it to 1, and each real data
+    /// or diagnostic change adds 1. An unchanged replay never increments it.
     pub revision: u64,
-    /// Kompatibilität für beide Renderer: wahr genau in AwaitTarget/Loading/
-    /// Reconnecting. Sichtbarkeit/Suppression entscheiden niemals die Datenlebensdauer.
+    /// Kept for both renderers. True exactly in AwaitTarget, Loading and
+    /// Reconnecting. Visibility and suppression never decide data lifetime.
     pub active: bool,
-    /// LCU-gameId der zugehörigen Partie (0 = unbekannt, Endpunkt antwortete
-    /// nicht mit einer Id).
+    /// LCU gameId of the match. 0 means unknown, because the endpoint returned no id.
     pub game_id: i64,
-    /// Rebindbare Transport-Credentials, keine Partieidentität. Alte Antworten
-    /// werden durch connection_revision verworfen, nicht durch neue Partien.
+    /// Transport credentials that can be rebound. They are not match identity.
+    /// Stale responses are dropped by connection_revision, not by new matches.
     pub lcu_port: u16,
     pub lcu_token: String,
-    /// Bereits gestartete Partie darf nach einem kurzen API-Ausfall nicht neu laden.
+    /// A match that already started must not reload after a short API outage.
     pub started_game_id: i64,
-    /// Modus (CLASSIC/ARAM/CHERRY…), wenn aus der Gameflow-Session bekannt.
+    /// Mode (CLASSIC, ARAM, CHERRY, ...) when known from the gameflow session.
     pub mode: Option<String>,
-    /// mapId, wenn die Gameflow-Session sie liefert.
+    /// mapId, when the gameflow session provides it.
     pub map_id: Option<i64>,
-    /// Vollständiger Spieler-Stand (Roster + bereits angereicherte Stats).
-    /// Reihenfolge: Team 1 in LCU-Reihenfolge, dann Team 2.
+    /// Full player state: roster plus stats already enriched. Team 1 comes first
+    /// in LCU order, then team 2.
     pub players: Vec<Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct QueueModeState {
     pub generation: u64,
-    /// Rohwert aus der Gameflow-API; kein Modus aus Browse-Einstellungen.
+    /// Raw value from the gameflow API. Browse settings never set the mode.
     pub mode: String,
     pub queue_id: Option<i64>,
     pub map_id: Option<i64>,
     pub game_id: Option<i64>,
     pub game_patch: Option<String>,
-    /// Nur ein direkt geliefertes Variantenfeld; niemals aus queue_id abgeleitet.
+    /// Only a variant field delivered directly. Never derived from queue_id.
     pub mode_variant: Option<String>,
-    /// Tatsächlich zugewiesener eigener Champion, nie Hover/Pick-Intent.
+    /// The champion actually assigned to the local player, never a hover or pick intent.
     pub local_champion_id: Option<i64>,
-    /// Eigener PUUID-Treffer in einer frischen laufenden Gameflow-Sitzung.
+    /// The local PUUID was found in the roster of a fresh, running gameflow session.
     pub own_roster_proven: bool,
-    /// Beobachteter Übergang dieser Draft-Generation in die Partie.
+    /// Observed transition of this draft generation into a match.
     pub draft_transition: bool,
-    /// Gameflow-Phase derselben Queue-Generation (nicht Browse-/UI-Zustand).
+    /// Gameflow phase of the same queue generation. Not browse or UI state.
     pub phase: String,
 }
 
-/// Laufzeitzustand der App. Wird in `main` per `.manage()` registriert und ist
-/// überall dort erreichbar, wo ein `AppHandle` oder `State<'_, AppState>`
-/// vorliegt.
+/// The app's runtime state. Registered in `main` with `.manage()` and reachable
+/// wherever an `AppHandle` or `State<'_, AppState>` is available.
 pub struct AppState {
-    /// Einzige Laufzeitquelle des nativen Hauptschalters. Settings ist nur
-    /// Persistenz; Einzelmodulschalter bleiben unabhängig erhalten.
+    /// The only runtime source for the native main switch. Settings is persistence
+    /// only. Per-module switches stay independent.
     pub overlay_control: Mutex<OverlayControl>,
-    /// Aktuelle LCU-Credentials, sobald die Verbindung steht — sonst `None`.
-    /// Wird beim Connect gesetzt, beim Disconnect geleert. `None` heißt für
-    /// alle Leser: Client nicht verbunden.
+    /// Current LCU credentials once connected, otherwise `None`. Set on connect and
+    /// cleared on disconnect. For every reader, `None` means the client is not connected.
     pub current_lcu: Mutex<Option<Lcu>>,
 
-    /// Replaybarer Stand der Runtime-Ereignisse einschließlich des zuletzt an
-    /// „lcu" gemeldeten Status (zugleich dessen Dedupe-Quelle).
+    /// Replayable runtime event state, including the last status reported as "lcu".
+    /// That status is also its own dedupe source.
     pub runtime: Mutex<RuntimeSnapshot>,
 
-    /// Läuft gerade eine Partie (Live-Client-API erreichbar)?
+    /// Whether a match is running (live client API reachable).
     pub in_game: AtomicBool,
 
-    /// Spielstart-Marker der laufenden Partie — trennt „Ladebildschirm" von
-    /// „Spiel läuft", damit die Keep-on-top-Schleife nicht zu früh ausblendet.
+    /// Match-start marker. It separates the loading screen from a running game, so
+    /// the keep-on-top loop does not hide the overlay too early.
     pub game_started: AtomicBool,
 
-    /// Autoritativer Queue-/Partiekontext aus der LCU, niemals Browse-Zustand.
-    /// Champ-Select und Live teilen die belegten Felder; `generation` bindet
-    /// asynchrone Antworten an genau die Sitzung, die sie angefordert hat.
+    /// Authoritative queue and match context from the LCU, never browse state.
+    /// Champ select and live share the filled fields. `generation` binds async
+    /// replies to the session that requested them.
     pub queue_mode: Mutex<QueueModeState>,
     pub queue_generation: AtomicU64,
-    /// Ladebildschirm-Overlay aktiviert. Einzige Laufzeitquelle für diesen
-    /// Schalter — `settings::OverlayPos.loadscreen` ist ausschließlich die
-    /// Persistenzform und wird beim Start hierher geladen. Vorher standen beide
-    /// nebeneinander und wurden in `main.rs` von Hand synchron gehalten: zwei
-    /// Wahrheiten für einen Schalter, die auseinanderlaufen konnten.
+    /// Loading screen overlay enabled. The only runtime source for this switch.
+    /// `settings::OverlayPos.loadscreen` is only the persisted form, loaded here at
+    /// startup. It used to sit beside this field and was kept in sync by hand in
+    /// `main.rs`, which left two sources of truth that could drift apart.
     pub loadscreen_on: AtomicBool,
 
-    /// Unabhängiger Schalter: Loading-Daten auch ohne natives Overlay erzeugen
-    /// (Live-Tab-Ansicht). Persistenzform ist `settings::OverlayPos.loadscreen_live`;
-    /// auch hier gilt: EINE Laufzeitquelle, die Datei wird nur beim Start/Ändern
-    /// gelesen/geschrieben. Default false.
+    /// Independent switch: produce loading data even without the native overlay
+    /// (live tab view). The persisted form is `settings::OverlayPos.loadscreen_live`.
+    /// It also has one runtime source, and the file is read or written only on
+    /// startup or change. Defaults to false.
     pub loadscreen_live: AtomicBool,
 
-    /// Ladebildschirm nur im Live-Tab: unterdrückt das native Overlay-Fenster,
-    /// ohne `loadscreen_on` anzufassen (der Schalter bleibt sichtbar gesetzt und
-    /// gilt sofort wieder, wenn diese Option ausgeht). Nur zusammen mit
-    /// `loadscreen_live` sinnvoll — beim Ausschalten der Live-Ansicht wird auch
-    /// dieses Flag gelöscht. Persistenzform: `settings::OverlayPos.loadscreen_live_only`.
+    /// Loading screen only in the live tab. It suppresses the native overlay window
+    /// without touching `loadscreen_on`, which stays set and applies again as soon
+    /// as this option turns off. Only meaningful together with `loadscreen_live`,
+    /// and turning the live view off clears this flag too. Persisted as
+    /// `settings::OverlayPos.loadscreen_live_only`.
     pub loadscreen_live_only: AtomicBool,
 
-    /// Autoritative Loading-Sitzung (Generation/Revision/Spieler/Partie-Identität).
-    /// Locks nur kurz zum Klonen/Mutieren — NIE über ein await.
+    /// Authoritative loading session (generation, revision, players, match identity).
+    /// Hold the locks only briefly, to clone or mutate. Never hold one across an await.
     pub loading: Mutex<LoadingState>,
-    /// RAW-Draft bleibt über UI-Clear und LCU-Reconnect derselben Queue erhalten.
+    /// The RAW draft survives a UI clear and an LCU reconnect within the same queue.
     pub loading_draft: Mutex<Option<LoadingDraftIdentity>>,
-    /// Nur die erste beobachtete Phase darf Cold-Late-Attach freigeben.
+    /// Only the first observed phase may release a cold late attach.
     pub loadscreen_bootstrap_seen: AtomicBool,
     pub loadscreen_late_attach_candidate: AtomicBool,
-    /// None bedeutet noch nicht gelesen, nicht nachgewiesen unkalibriert.
+    /// `None` means not read yet. It does not mean uncalibrated.
     pub loading_calibration_enabled: Mutex<Option<bool>>,
     pub loading_storage_listener_installed: AtomicBool,
 
-    /// Spiegel der letzten Gameflow-Phase ("" = unbekannt). Rein informativ für
-    /// den Loadscreen-Watchdog (Phasenwechsel ohne separates Event erkennen).
+    /// Mirror of the last gameflow phase ("" = unknown). Informational only, for the
+    /// loading screen watchdog, which detects phase changes that arrive without a
+    /// separate event.
     pub gameflow_phase: Mutex<String>,
 
-    /// Globale, monoton steigende Sequenz der `champ-select`-Snapshots. Startet
-    /// nie neu — auch ein LCU-Reconnect fährt die Sequenz weiter (keine Seq-
-    /// Sprünge zurück, Frontend-Guards bleiben korrekt).
+    /// Global, monotonically increasing sequence of `champ-select` snapshots. It is
+    /// never reset. An LCU reconnect keeps counting, so the sequence never goes
+    /// backwards and frontend guards stay valid.
     pub champ_select_seq: AtomicU64,
 
-    /// PUUID des eingeloggten Spielers (falls bekannt) — identifiziert den
-    /// eigenen Spieler in Rostern (self-Flag) ohne Team-Annahmen.
+    /// PUUID of the logged-in player, if known. Identifies the local player in rosters
+    /// (self flag) without assuming teams.
     pub own_puuid: Mutex<Option<String>>,
 
-    /// Vollbild-Hinweis dieser Partie schon gezeigt? Wird bei `ChampSelect`
-    /// zurückgesetzt, damit er für die nächste Partie erneut feuern darf.
+    /// Has this match already shown the fullscreen hint? It resets on `ChampSelect`,
+    /// so the hint may fire again for the next match.
     pub fullscreen_hint: OnceLatch,
 
-    /// Entwertet einen noch laufenden Fetch beim Phasen-/Partiewechsel.
+    /// Invalidates a fetch that is still running when the phase or match changes.
     pub loadscreen_generation: AtomicU64,
 
-    /// Overlay-Hold- und Itemziel-Tasten: angemeldete Tasten samt Zustand.
+    /// Hold keys and item-target keys for the overlay: registered keys and their state.
     pub hold: Mutex<HoldState>,
 
-    /// Verschiebe-Modus des Overlays läuft gerade (Frontend hat
-    /// `set_overlay_move_mode(true)` geschickt). Nur für die
-    /// Foreground-Durchsetzung: während des Verschiebens darf kein
-    /// Hintergrund-Übergang das Overlay verstecken oder das Topmost-Band
-    /// verlassen — sonst wäre der Modus außerhalb des Spiels unbenutzbar
-    /// (Alt-Tab auf ein anderes Fenster mitten im Positionieren würde die
-    /// Arbeitsfläche wegnehmen). Kein Persistenzgegenstück: reiner UI-Zustand.
+    /// The overlay move mode is active (the frontend sent `set_overlay_move_mode(true)`).
+    /// Only the foreground enforcement reads it. While moving, no background transition
+    /// may hide the overlay or leave the topmost band. Otherwise the mode would be
+    /// unusable outside a game, and alt-tabbing away mid-positioning would take the
+    /// work surface. No persisted counterpart: pure UI state.
     pub overlay_move_mode: AtomicBool,
 
-    /// Overlay-Preview ist aktiv (Frontend hat `preview_overlay(true)` geschickt,
-    /// Overlay-Einstellungen im Hauptfenster). Gleiches Schutzziel wie der
-    /// Verschiebe-Modus: das Preview-Fenster darf von der periodischen
-    /// Foreground-Durchsetzung nicht weggeräumt werden, solange der Nutzer es
-    /// betrachtet. `set_overlay_move_mode` kann darüber liegen — Preview und
-    /// Verschieben sind zwei getrennte Frontend-Aktionen auf demselben Fenster.
+    /// The overlay preview is active (the frontend sent `preview_overlay(true)` from the
+    /// overlay settings in the main window). It has the same goal as move mode: the
+    /// periodic foreground enforcement must not remove the preview window while the user
+    /// is looking at it. `set_overlay_move_mode` can be on top of this. Preview and move
+    /// are two separate frontend actions on the same window.
     pub overlay_preview: AtomicBool,
 }
 
@@ -342,8 +332,8 @@ impl Default for AppState {
             game_started: AtomicBool::new(false),
             queue_mode: Mutex::new(QueueModeState::default()),
             queue_generation: AtomicU64::new(0),
-            // true wie der abgelöste Static: der echte Wert kommt beim Start aus
-            // settings.json, aber fehlt die Datei, ist der Ladebildschirm an.
+            // Defaults to true like the old static. The real value comes from
+            // settings.json at startup. If the file is missing, the loading screen stays on.
             loadscreen_on: AtomicBool::new(true),
             loadscreen_live: AtomicBool::new(false),
             loadscreen_live_only: AtomicBool::new(false),
@@ -401,8 +391,8 @@ impl AppState {
         shown
     }
 
-    /// Erst im ausgeführten UI-Auftrag lesen: ein wartender Show-/Foreground-
-    /// Auftrag darf einen inzwischen abgeschalteten Master nicht überholen.
+    /// Read this only while the UI command runs. A queued show or foreground command
+    /// must not overtake a master switch that was turned off in the meantime.
     pub fn overlay_visible(&self, foreground: bool) -> bool {
         self.overlays_enabled()
             && (self.overlay_move_mode.load(Ordering::Acquire)

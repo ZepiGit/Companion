@@ -1,7 +1,6 @@
-/* Jungler-Tracker: Overlay-Panel, Minimap-Heatmap, Live-Statuskarte, Einstellungen.
-   Nur Theme-Tokens; geladen im Hauptfenster und im Overlay. */
+/* Jungler tracker: overlay panel, minimap heatmap, live status card and settings.
+   Theme tokens only; loaded in the main window and in the overlay. */
 
-/* ── Overlay: Panel #jungler (Optik wie die übrigen Overlay-Panels) ───────── */
 #jungler {
   position: absolute;
   display: inline-block;
@@ -39,9 +38,9 @@ body.moving #jungler {
 .ov-jungler--warning { border-color: var(--warn, #f5c451); background: linear-gradient(rgba(255, 184, 77, 0.16), rgba(10, 11, 13, 0.9)); }
 .ov-jungler--warning .ov-jungler__chip { color: var(--warn, #f5c451); border-color: var(--warn, #f5c451); }
 .ov-jungler--danger { position: relative; border-color: var(--danger, #ffb3b3); background: linear-gradient(rgba(255, 59, 71, 0.18), rgba(10, 11, 13, 0.9)); }
-/* Glow compositor-freundlich: der Schatten steht fest am Pseudo-Element (beginnt wie zuvor
-   an der Außenkante des 1-px-Rahmens), animiert wird nur die Deckkraft. Grundwert
-   opacity 0: ohne Animation (.no-anim, Reduced Motion) gibt es keinen Glow. */
+/* Glow: the shadow sits on the pseudo-element, starting at the outer edge of the 1 px
+   border, and only opacity animates. Base opacity is 0, so without animation
+   (.no-anim, reduced motion) there is no glow. */
 .ov-jungler--danger::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 14px rgba(255, 59, 71, 0.45); opacity: 0; animation: 1s ease-in-out infinite alternate jungle-pulse; }
 .ov-jungler--danger .ov-jungler__chip { color: var(--danger, #ffb3b3); border-color: var(--danger, #ffb3b3); }
 .ov-jungler--muted { color: #a9a9a9; }
@@ -52,7 +51,6 @@ body.moving #jungler {
 @keyframes jungle-pulse { from { opacity: 0; } to { opacity: 1; } }
 @keyframes jungle-sighting-pulse { 0%, 100% { background: transparent; } 50% { background: rgba(245, 196, 81, 0.18); } }
 
-/* ── Overlay: Heatmap auf der kalibrierten Minimap ────────────────────────── */
 .ov-jungler-heatmap { position: absolute; pointer-events: none; z-index: 15; }
 .ov-jungler-heatmap__canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.55; pointer-events: none; }
 .ov-jungler-heatmap__respawn { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
@@ -64,7 +62,6 @@ body.moving .ov-jungler-heatmap { display: none; }
   .ov-jungler--danger::after, .gank-sighting--fresh { animation: none; }
 }
 
-/* ── Hauptfenster: Live-Statuskarte + Einstellungen ───────────────────────── */
 .jungle-live-head { display: flex; align-items: center; gap: var(--s-2, 8px); flex-wrap: wrap; }
 .jungle-live-head h2 { margin: 0; }
 #jungle-live-body .ov-jungler { max-width: 420px; }

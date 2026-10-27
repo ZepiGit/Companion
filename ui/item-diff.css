@@ -1,10 +1,9 @@
-/* Item-Wert-Vergleich (ui/item-diff.js). Alle Regeln liegen im .item-diff-
-   Namensraum; keine globalen .ivrow-Overrides. Die Maße sind Companion-
-   Entwurfsmaße (T2.2 Schritt 4), KEINE gemessenen Blitz-Pixel. Position,
-   Clamp, pointer-events und Move-Modus bleiben Sache des Hosts (T2.9).
-   Zustandsfarben nur über --state-*-Token, nie Rohfarben; Farbe ist nie das
-   einzige Signal (Vorzeichen, Pfeil, Teamlabel und Texte kommen aus dem JS).
-   Bewusst ohne Animation, Hover, Radius, Buttons oder Klickziele. */
+/* Item value comparison (ui/item-diff.js). Every rule sits in the .item-diff- namespace, with no global
+   .ivrow overrides. The dimensions are Companion design values, NOT measured Blitz pixels. The host owns
+   position, clamping, pointer-events and move mode.
+   State colors come only from --state-* tokens, never raw colors. Color is never the only signal:
+   sign, arrow, team label and text come from the JS.
+   Deliberately no animation, hover, radius, buttons or click targets. */
 
 .item-diff {
   width: 560px;
@@ -32,7 +31,7 @@
   color: var(--text);
 }
 
-/* Innenbreite 534px = 235 + 64 + 235: Totals und Paarzeilen teilen dasselbe Raster. */
+/* Inner width 534px = 235 + 64 + 235. Totals and pair rows share the same grid. */
 .item-diff__totals,
 .item-diff__row {
   display: grid;
@@ -133,7 +132,7 @@
   min-width: 0;
 }
 
-/* Metadatenzeile 22px: Portrait, Name (Ellipsis), Wert rechts. */
+/* Meta row, 22px: portrait, name (ellipsis), value on the right. */
 .item-diff__meta {
   display: flex;
   align-items: center;
@@ -174,8 +173,8 @@
 
 .item-diff__value--unknown { color: var(--state-disabled); }
 
-/* Inventarzeile 22px + 4px Abstand; Slots immer 0→6, auch rechts nicht gespiegelt.
-   7 Slots = 7×22 + 6×2 gap + 4 Trinketabstand = 170px. */
+/* Inventory row, 22px plus 4px spacing. Slots always run 0 to 6, and the right side is not mirrored.
+   7 slots = 7×22 + 6×2 gap + 4 trinket spacing = 170px. */
 .item-diff__inv {
   display: flex;
   gap: 2px;

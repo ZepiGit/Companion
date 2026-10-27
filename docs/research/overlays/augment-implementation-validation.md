@@ -166,7 +166,7 @@ und Upgrade Ravenous Hydra. Nach normalem linken Reroll zeigt
 mit **C / B / B**, jeweils Champion tier / Blitz. Die öffentliche Championquelle
 für ID 236, Patch 16.20, liefert für IDs 1074/1047/2140 genau 4/3/3, also C/B/B.
 Der kleine GET-Beleg liegt unter
-`.repair-evidence/augment-provider-diagnosis/build25-lucian-source-proof.json`.
+`archive/repair-evidence/augment-provider-diagnosis/build25-lucian-source-proof.json`.
 Der Test misst keine präzise Reroll-Latenz, bestätigt aber die neue Identität und
 Bewertung in der laufenden Exe. Der vorausgehende Klick während eines
 AFK-Hinweises löste keinen Reroll aus und wird nicht als erfolgreicher Versuch
@@ -306,7 +306,7 @@ zugeschrieben.
 ## Evidenz, Gates und offene Abnahme
 
 Die reproduzierbaren lokalen Artefakte liegen unter
-`.repair-evidence/augment-provider-diagnosis/mode-catalog-validation/`:
+`archive/repair-evidence/augment-provider-diagnosis/mode-catalog-validation/`:
 
 - `source-provenance.json`: angefragte und tatsächlich beantwortete Katalog-URLs,
   Status, Eintragszahlen, Downloadzeit und Hashes.
@@ -345,6 +345,6 @@ Die reproduzierbaren lokalen Artefakte liegen unter
 Die automatisierten Build-27-Gates sind bestanden. Die noch offenen nativen
 Abnahmen bleiben als solche ausgewiesen. Das Fullscreen-Ziel in League ist
 wegen der Zugriffsverweigerung nicht erfüllt. Die vollständigen Gate-Logs liegen
-lokal unter `.repair-evidence/build27-gates/`: `companion-build26-verify-final.log`,
+lokal unter `archive/repair-evidence/build27-gates/`: `companion-build26-verify-final.log`,
 `companion-build27-rust.log` und `companion-build27-package.log`.
 Kein Commit, Push oder Release; keine behauptete Riot-/Vanguard-Freigabe.

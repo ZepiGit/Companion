@@ -1,29 +1,24 @@
-// Inhibitor-Timer für die Minimap: reines Fachmodell (`model`) plus separater
-// DOM-Renderer (`render`). Das Modell kennt weder DOM noch Storage, Tauri, I18N
-// oder eine Uhr: die Spielzeit kommt explizit als Argument, jede Deadline ist
-// Riot-EventTime + 300 s (Summoner's Rift UND ARAM, kein 250-s-Sonderfall).
-// Es gibt hier bewusst KEINE Roh-ID-Auswertung: Team und Lane liefert der
-// Backend-Normalisierer (`live_client.rs`: inhibTeam / inhibLane); das Rohfeld
-// `inhib` bleibt nur rückwärtskompatible Information und wird nie gelesen.
+// Inhibitor timers for the minimap. `model` is pure: game time is an argument and every
+// deadline is Riot EventTime + 300 s on both maps. Team and lane come from the backend
+// normalizer (live_client.rs: inhibTeam / inhibLane). The raw `inhib` field is kept for
+// backward compatibility and is never read.
 //
-// Geometrie kommt unverändert von `MinimapGeometry.resolveGeometry` (CSS-px,
-// clientlokal). Flip, DPI und GlobalScale entstehen ausschließlich dort; der
-// Host wird von der Integration (T2.9) auf den CSS-Clientursprung gesetzt.
-// Klassisches Skript: `el` (ui/dom.js) und `window.MinimapGeometry` werden erst
-// beim Rendern aufgelöst, das Modell lädt und läuft auch ohne `document`.
+// Geometry is used as delivered by MinimapGeometry.resolveGeometry (CSS px, client-local),
+// which alone applies flip, DPI and GlobalScale. The caller places the host at the CSS
+// client origin. `el` and `window.MinimapGeometry` are resolved only at render time.
 (() => {
   "use strict";
 
   const DURATION_S = 300;
   const TEAMS = ["ORDER", "CHAOS"];
   const LANES = ["top", "mid", "bot"];
-  // Stabile Ausgabeordnung: ORDER top/mid/bot, dann CHAOS top/mid/bot.
+  // Stable output order: ORDER top/mid/bot, then CHAOS top/mid/bot.
   const KEYS = TEAMS.flatMap(team => LANES.map(lane => `${team}:${lane}`));
-  // Bestandskalibrierungen (ui/minimap-timers.js): T1 = ORDER, T2 = CHAOS;
-  // L/C/R = top/mid/bot. Reine Schlüsselzuordnung, keine Ereignisnormalisierung.
+  // Anchor keys match the calibrations in ui/minimap-timers.js:
+  // T1 = ORDER, T2 = CHAOS, L/C/R = top/mid/bot.
   const ANCHOR_TEAM = { ORDER: "T1", CHAOS: "T2" };
   const ANCHOR_LANE = { top: "L", mid: "C", bot: "R" };
-  // OP.GG-Textkontur: acht Richtungen, Blur 0 (LoL.c4a25cd8.bundle.js:4921).
+  // OP.GG text outline: eight directions, blur 0 (LoL.c4a25cd8.bundle.js:4921).
   const SHADOW_DIRS = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
 
   const finite = x => typeof x === "number" && Number.isFinite(x);
@@ -32,25 +27,24 @@
   const validRect = r => isObject(r) && finite(r.x) && finite(r.y)
     && finite(r.width) && finite(r.height) && r.width > 0 && r.height > 0;
 
-  // m:ss ohne führende Minutennull; remaining > 0 garantiert seconds >= 1, also nie 0:00.
+  // m:ss without a leading zero on minutes. remaining > 0 guarantees seconds >= 1,
+  // so it never shows 0:00.
   function formatLabel(remaining) {
     const seconds = Math.ceil(remaining);
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   }
 
-  // model(live, nowGameTime) -> InhibitorTimer[]
-  // Nur numerisches `live.mapNumber` (T2.1) wählt die Map und muss mit `live.mapId`
-  // übereinstimmen; kein Fallback auf eine LCU-Map. Mode/Queue/Session-Gates liegen
-  // beim Aufrufer. Eingabe wird nicht verändert.
+  // Only a numeric `live.mapNumber` selects the map, and it must match `live.mapId`.
+  // There is no fallback to an LCU map. The caller owns the mode, queue and session
+  // gates. The input is not modified.
   function model(live, nowGameTime) {
     if (!finite(nowGameTime) || nowGameTime < 0) return [];
     if (!isObject(live) || live.inGame !== true || !Array.isArray(live.events)) return [];
     const map = live.mapNumber;
     if ((map !== 11 && map !== 12) || live.mapId !== map) return [];
 
-    // Pro kanonischem Team:Lane zählt das Event mit der größten Zeit, unabhängig von
-    // Arrayreihenfolge, Rohalias und Event-ID. Bei gleicher Zeit gewinnt Respawn
-    // konservativ vor Kill.
+    // Per canonical team:lane the event with the latest time wins, regardless of
+    // array order, raw alias or event ID. On a tie, respawn wins (the conservative choice).
     const latest = new Map();
     for (const ev of live.events) {
       if (!isObject(ev)) continue;
@@ -89,9 +83,9 @@
       && finite(t.remaining) && t.remaining > 0 && typeof t.label === "string" && t.label !== "";
   }
 
-  // Position eines Timers in CSS-px innerhalb des Hosts. Punktanker (Nutzer- oder
-  // Map12-Messpunkt) haben Vorrang und sind Mittelpunkte. Ohne Punkt nur Map11 über
-  // die OP.GG-280er-Textbox (`top` = obere Textkante). Sonst null: kein Ersatz.
+  // Timer position in CSS px inside the host. Point anchors (user or Map12 measure
+  // points) win and mark the center. Without a point, only Map11 falls back to the
+  // OP.GG 280-unit text box (`top` is its upper edge). Otherwise null, no substitute.
   function placement(timer, geometry, G) {
     const css = geometry.css;
     const point = isObject(geometry.anchors) && hasOwn(geometry.anchors, timer.anchorKey)
@@ -107,11 +101,10 @@
     return { left: box.centerX, top: box.top, width: box.width, transform: "translateX(-50%)" };
   }
 
-  // render(host, timers, geometry) -> void
-  // OP.GG-Inhibitorstil, LoL.c4a25cd8.bundle.js:4921; acht skalierte Schatten und
-  // 280er-Textboxen. Timerdeadline stammt weiterhin aus Riot-EventTime, nicht aus
-  // Empfangswanduhr. `host` gehört ausschließlich diesem Renderer; jeder Aufruf
-  // ersetzt dessen Kinder vollständig, ein alter Stand bleibt nie stehen.
+  // OP.GG inhibitor style (LoL.c4a25cd8.bundle.js:4921): eight scaled shadows and
+  // 280-unit text boxes. The deadline still comes from Riot EventTime, not from the
+  // local receive time. `host` belongs only to this renderer. Each call replaces its
+  // children completely, so a stale state never stays behind.
   function render(host, timers, geometry) {
     if (!host) return;
     const spans = [];

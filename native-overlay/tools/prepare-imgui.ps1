@@ -1,7 +1,7 @@
 param([Parameter(Mandatory)][string]$Upstream,[Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference = 'Stop'
-# Eigenes, enges MIT-Backendpatch auf Dear ImGui 1.91.9b. Das geprüfte
-# Upstreamarchiv bleibt unverändert; ausschließlich build/ erhält die Ableitung.
+# Narrow, project-owned MIT backend patch for Dear ImGui 1.91.9b. The vetted
+# upstream archive stays unchanged; only build/ receives the derived copy.
 $source = (Get-Content -LiteralPath $Upstream -Raw).Replace("`r`n","`n")
 $beginMarker = 'static void ImGui_ImplDX11_CreateFontsTexture()'
 $endMarker = 'static void ImGui_ImplDX11_DestroyFontsTexture()'

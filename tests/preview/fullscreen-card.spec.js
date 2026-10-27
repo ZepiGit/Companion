@@ -1,6 +1,6 @@
-// T3.5 Browserproben der nichtschaltbaren Fullscreen-Infokarte (L-13/L-19/D-64).
-// Die Proxies lösen nur die bestehenden Mainbuttons aus; game.cfg-Wirkungen sind
-// Mockantworten und ausdrücklich KEIN Nachweis nativer Vollbildausgabe.
+// Browser probes for the non-switchable fullscreen info card. The proxies only
+// trigger the existing main buttons. game.cfg effects are mock responses and are
+// explicitly not proof of native fullscreen output.
 import { expect, test } from "./live-suite.fixture.js";
 
 const CONFIG_COMMANDS = ["check_game_config", "get_game_window_mode", "set_borderless_windowed", "restore_game_config"];
@@ -33,7 +33,7 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
     expect(await info.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
-    // Passives Öffnen/Refresh/Sprachwechsel sendet nichts.
+    // Opening, refreshing, and switching language send no config commands.
     await page.evaluate(() => { window.OverlayCards.refresh(); I18N.setLang("de"); I18N.setLang("en"); });
     expect(await configCalls(page)).toEqual([]);
   });
@@ -62,7 +62,7 @@ test("pointer, Enter and Space on each proxy reach exactly one existing command 
   await expect.poll(() => configCalls(page)).toEqual(["check_game_config", "check_game_config", "set_borderless_windowed"]);
   await expect(status).toHaveText(await t("fullscreen.already"));
   expect(dialogs.at(-1)).toEqual(["alert", await t("fullscreen.already")]);
-  // Restore: localized confirm, cancel → kein Invoke.
+  // Restore asks for a localized confirm. Cancelling must not invoke the command.
   await page.locator("#fullscreen-restore").click();
   await expect.poll(() => dialogs.length).toBe(2);
   expect(dialogs.at(-1)).toEqual(["confirm", await t("fullscreen.restoreConfirm")]);

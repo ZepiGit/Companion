@@ -5,8 +5,7 @@ import { readFileSync } from 'node:fs';
 
 const selection = readFileSync(new URL('../augment-selection.js', import.meta.url), 'utf8');
 
-// Das echte Featuremodul wird ohne document geladen; badgeLayout ist dessen Export,
-// kein Test-only-Duplikat und kein aus overlay.js geschnittener Quelltext.
+// Loads the real feature module without a document. badgeLayout is its export, not a test-only copy.
 function layout() {
   const context = vm.createContext({ window: {} });
   vm.runInContext(selection, context);
@@ -14,10 +13,9 @@ function layout() {
   return context.window.AugmentSelection.badgeLayout;
 }
 
-// Szene immer explizit: der Standard-snap in augment-selection.test.mjs nutzt
-// x:-1920; ohne expliziten Ursprung wären alle Pins dieses Tests falsch.
-// Capture bleibt 1920×1080, die Karte ist immer dieselbe; Clientgröße und
-// Overlay-Viewport teilen sich dieselben CSS-Pixel (Viewport = Client / scale).
+// Always build the scene explicitly. The default snap in augment-selection.test.mjs uses x:-1920,
+// and without an explicit origin every pin in this test would be wrong.
+// The capture stays 1920×1080 and the card is always the same. Client size and overlay viewport share CSS pixels (viewport = client / scale).
 function scene(width, height, scale = 1) {
   return {
     snapshot: { geometry: { captureWidthPx: 1920, captureHeightPx: 1080,
@@ -28,20 +26,20 @@ function scene(width, height, scale = 1) {
   };
 }
 
-// A1: exakte Blitz-Metriken bei scale 1. Arithmetik (JS-Double, round2):
+// A1: exact Blitz metrics at scale 1. Arithmetic (JS double, round2):
 // 1920×1080: 0.5*(1920/3840 + 1080/2400) = 0.5*(0.5+0.45) = 0.475;
 // trunc(50*0.475)=23; 0.7*23=16.1; 0.7*16.1=11.27; 0.5*16.1=8.05;
-// contextFont=max(8.05,10)=10; 10*14/12=11.6667→11.67;
-// sourceFont=max(16.1*11/24=7.379,10)=10; 10*12/11=10.909→10.91;
+// contextFont=max(8.05,10)=10; 10*14/12=11.6667, rounded to 11.67;
+// sourceFont=max(16.1*11/24=7.379,10)=10; 10*12/11=10.909, rounded to 10.91;
 // copy=22.58; content=max(23,22.58)=23;
-// height = 23 + 2*11.27 + 2 (1-px-Rahmen oben/unten) = 47.54.
-// minWidth = 23 + 22.54 + 3 (2 px Tierkante + 1 px Rahmen rechts) = 48.54;
+// height = 23 + 2*11.27 + 2 (1 px border top and bottom) = 47.54.
+// minWidth = 23 + 22.54 + 3 (2 px tier edge + 1 px right border) = 48.54;
 // compactThreshold = 48.54 + 8.05 + 65*10/12 = 110.76.
 // 2560×1440: 0.5*(0.6667+0.6)=0.633333; trunc(31.6667)=31;
 // height=31+2*15.19+2=63.38; minWidth=64.38; compactThreshold=134.00.
 // 3840×2160: 0.5*(1+0.9)=0.95; trunc(47.5)=47;
 // height=47+2*23.03+2=95.06; minWidth=96.06; compactThreshold=201.61.
-// 1280×720: s=0.316666→0.4, icon=20, textHeight=14, padding=9.8,
+// 1280×720: s=0.316666, rounded to 0.4, icon=20, textHeight=14, padding=9.8,
 // content=max(20,22.58)=22.58, height=22.58+19.6+2=44.18, minWidth=42.6,
 // compactThreshold=42.6+7+54.1667=103.77.
 const METRICS = [
@@ -78,9 +76,9 @@ test('resolution scaling produces the exact Blitz metrics at all four client siz
   }
 });
 
-// A2/A3: Unterkante des Beschreibungsrechtecks (Annahme A-3) bei 1920×1080.
-// descBottom = 100 + 0.85*400 = 440; top = 440 − 0.2*47.54 = 430.492 → 430.49;
-// bottom = 440 + 0.8*47.54 = 478.032 → 478.03 (innerhalb Kartenunterkante 500).
+// A2/A3: bottom edge of the description rect (assumption A-3) at 1920×1080.
+// descBottom = 100 + 0.85*400 = 440; top = 440 − 0.2*47.54 = 430.492, rounded to 430.49;
+// bottom = 440 + 0.8*47.54 = 478.032, rounded to 478.03 (inside the card bottom edge at 500).
 test('the plate hangs on the description bottom edge at 1920x1080', () => {
   const { snapshot, choice, origin, viewport } = scene(1920, 1080);
   const badge = layout()(snapshot, choice, origin, viewport);
@@ -116,9 +114,9 @@ test('all four client sizes keep the plate inside its card', () => {
   }
 });
 
-// A4: physische Clientpixel, einmal durch origin.scale geteilt. JS-Double:
-// 0.7*16.45 ergibt 11.514999999999999 → round2 → 11.51; 0.5*16.45 = 8.225 →
-// round2 → 8.23. Nicht Dezimalmathematik, sondern Math.round(x*100)/100.
+// A4: physical client pixels, divided by origin.scale once. JS double:
+// 0.7*16.45 gives 11.514999999999999, round2 gives 11.51; 0.5*16.45 = 8.225,
+// round2 gives 8.23. This is Math.round(x*100)/100, not decimal arithmetic.
 test('DPI 2 halves only the physical metrics once', () => {
   const { snapshot, choice, origin, viewport } = scene(3840, 2160, 2);
   const badge = layout()(snapshot, choice, origin, viewport);
@@ -151,9 +149,8 @@ test('horizontal and vertical clamping never leave the client viewport', () => {
 
 test('a card inside the viewport keeps the plate between its own 8-px margins', () => {
   const calculate = layout();
-  // Karte vollständig im Viewport, aber nah am linken Rand: Eine ungeklemmte
-  // Zentrierung darf die Platte trotzdem nicht über cardLeft+8/cardRight−8
-  // hinausschieben. Karte 10..410, Viewport 1920 → Mitte 210.
+  // Card fully inside the viewport but close to the left edge. Unclamped centering must still not push the plate
+  // past cardLeft+8 / cardRight-8. Card 10..410, viewport 1920, center 210.
   const inside = scene(1920, 1080);
   inside.choice.cardRectPx = { x: 10, y: 100, width: 400, height: 400 };
   const badge = calculate(inside.snapshot, inside.choice, inside.origin, inside.viewport);
@@ -180,11 +177,11 @@ test('invalid geometry, missing space and too narrow cards return null without g
   missing.snapshot.geometry = null;
   assert.equal(calculate(missing.snapshot, missing.choice, missing.origin, missing.viewport), null);
 
-  // Karte 45 → maxWidth 29 < minWidth 48.54 → null.
+  // Card 45 gives maxWidth 29, below minWidth 48.54, so null.
   const slender = scene(1920, 1080);
   slender.choice.cardRectPx.width = 45;
   assert.equal(calculate(slender.snapshot, slender.choice, slender.origin, slender.viewport), null);
-  // Karte 100 → maxWidth 84 zwischen Mindestbreite und compactThreshold.
+  // Card 100 gives maxWidth 84, between the minimum width and compactThreshold.
   const narrow = scene(1920, 1080);
   narrow.choice.cardRectPx.width = 100;
   const compact = calculate(narrow.snapshot, narrow.choice, narrow.origin, narrow.viewport);

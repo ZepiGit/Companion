@@ -1,14 +1,14 @@
-//! Augment-Tiers direkt über den drei Auswahlkarten (Arena und Mayhem).
+//! Augment tiers drawn over the three selection cards (Arena and Mayhem).
 //!
-//! Blitz liest die Karten aus dem Spielprozess (DirectX-Hook). Companion bleibt
-//! read-only: Fensteraufnahme des League-Fensters (`augment_capture`), lokale
-//! OCR des Namensbands, exakter Katalogabgleich (`augment_vision`), Tier von der
-//! Champion-Tierseite bzw. der allgemeinen Modusliste. Das durchklickbare
-//! Overlay zeichnet die Badges an die gemessenen Kartenrahmen.
+//! Blitz reads the cards from the game process (DirectX hook). Companion stays
+//! read-only: window capture of the League window (`augment_capture`), local
+//! OCR of the name band, exact catalog matching (`augment_vision`), and the tier
+//! from the champion tier page or the general mode list. The click-through
+//! overlay draws the badges onto the measured card frames.
 //!
-//! Beobachtet wird nur in einer laufenden Arena-/Mayhem-Partie mit
-//! eingeschalteten Augments und nur, solange das Spielfenster vorn ist. Jede
-//! Beobachtung läuft durch `SelectionState` (Generation, Revision, Frische).
+//! Observation runs only during a live Arena or Mayhem match with augments
+//! enabled, and only while the game window is in front. Every observation goes
+//! through `SelectionState` (generation, revision, freshness).
 use crate::data_dragon::ChampMap;
 use crate::lock_ext::{LockExt, RwLockExt};
 use crate::state::AppState;
@@ -28,17 +28,17 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const EVENT: &str = "augment-selection";
-/// 4 Hz hält die 1,2-s-Evidenzfrist der Zustandsmaschine sicher frisch.
+/// 4 Hz keeps the state machine's 1.2 s evidence window safely fresh.
 const TICK: Duration = Duration::from_millis(250);
 const IDLE: Duration = Duration::from_millis(500);
 const RETRY: Duration = Duration::from_secs(1);
 const START_BACKOFF: Duration = Duration::from_secs(15);
-/// Gleiche Begrenzung wie MayhemTiers; der Capture-Tick führt nie Netzwerk aus.
+/// Same limit as MayhemTiers; the capture tick never does network I/O.
 const TIER_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 const LCU_VERSION_TIMEOUT: Duration = Duration::from_millis(800);
-/// Blitz Legacy blendet beim ersten Frame mit weniger als drei gültigen
-/// Slotrechtecken aus (blitz-overlay.dll RVA 0x3A242–0x3A294, blitz_league.dll
-/// RVA 0x3AA11–0x3AA2C). Ein einzelner Fehlframe kostet deshalb nur einen Tick.
+/// Blitz Legacy hides on the first frame with fewer than three valid slot
+/// rectangles (blitz-overlay.dll RVA 0x3A242–0x3A294, blitz_league.dll
+/// RVA 0x3AA11–0x3AA2C). A single bad frame therefore costs one tick only.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum HideReason {
     CardsNotVisible,
@@ -56,8 +56,8 @@ impl HideReason {
             Self::ObservationStopped => "observation_stopped",
         }
     }
-    /// Nur ein Kartenverlust darf die OCR-Identität behalten: sonst kostet
-    /// das Wiederanzeigen nach einem Einzelframe 250–500 ms Neu-OCR.
+    /// Only a lost card may keep its OCR identity. Otherwise showing the card
+    /// again after a single frame costs 250–500 ms of re-OCR.
     fn keeps_cards(self) -> bool {
         matches!(self, Self::CardsNotVisible)
     }
@@ -116,12 +116,12 @@ struct Active {
     mode: Mode,
     champion_id: i64,
     ocr_language: Option<String>,
-    /// Kartennamen in Client-Sprache, nur dieser Modus.
+    /// Card names in the client language, for this mode only.
     names: Arc<Vec<CatalogName>>,
     catalog_patch: String,
     tiers: Option<Arc<TierIndex>>,
-    /// Ein Abbruch bleibt auch nach schnellem Aus/An gesetzt; die alte
-    /// Aufnahme kann unter derselben SessionKey nicht wieder gültig werden.
+    /// Cancellation stays set even after a quick off/on. The old capture can
+    /// never become valid again under the same SessionKey.
     cancelled: Arc<AtomicBool>,
     tier_supported: bool,
     refresh: Arc<Mutex<TierRefresh>>,
@@ -129,8 +129,8 @@ struct Active {
 
 #[derive(Default)]
 struct TierIndex {
-    // Eine explizit unbewertete oder doppelte Champion-ID sperrt den allgemeinen
-    // Fallback. Nur eine tatsächlich fehlende Champion-Zeile darf ihn nutzen.
+    // An explicitly unrated or duplicate champion ID blocks the general fallback.
+    // Only a champion row that is actually missing may use it.
     champion: HashMap<i64, Option<Rating>>,
     general: HashMap<i64, Option<Rating>>,
 }
@@ -219,14 +219,14 @@ impl TierIndex {
                         source_max_age_seconds: envelope["sourceMaxAgeSeconds"].as_u64(),
                         status: RatingStatus::Available,
                         label: Some(tier.into()),
-                        // Numerische Quellen-ID ist optional und wird nie aus
-                        // dem Buchstaben rekonstruiert (älteres Normalisat: null).
+                        // The numeric source ID is optional and never rebuilt from
+                        // the letter. Older normalized data gives null.
                         tier_id: entry["tierId"]
                             .as_u64()
                             .filter(|id| (1..=5).contains(id))
                             .map(|id| id as u8),
-                        // Pickrate gibt es nur für die Arena-Championpopulation;
-                        // Mayhem und Modusscope bleiben ohne PR.
+                        // Pick rate exists only for the Arena champion population.
+                        // Mayhem and mode scope stay without a pick rate.
                         pick_rate: if mode == Mode::Arena && scope == "champion" {
                             entry["pickRate"]
                                 .as_f64()
@@ -383,8 +383,8 @@ impl AugmentOverlay {
         current.tiers = Some(Arc::new(tiers));
         let now = self.now_ms();
         let mut state = self.selection.lock_recover();
-        // Bewertet nur ein noch frisches Rating-Ticket; Beobachtungszeit,
-        // Kartenidentität und Geometrie werden niemals erneuert.
+        // Rates only with a still-fresh rating ticket. Observation time, card
+        // identity, and geometry are never renewed.
         rate(&mut state, current, now)
             .then(|| serde_json::to_value(state.snapshot(now)).ok())
             .flatten()
@@ -444,7 +444,7 @@ impl AugmentOverlay {
         self.selection.lock_recover().snapshot(now)
     }
 
-    /// Beobachtung anwenden, bekannte Tiers nachtragen, neuen Snapshot liefern.
+    /// Apply the observation, backfill known tiers, and return a new snapshot.
     fn observe(
         &self,
         master_enabled: bool,
@@ -453,8 +453,8 @@ impl AugmentOverlay {
         foreground: bool,
         evidence: Evidence,
     ) -> Option<Value> {
-        // Gemeinsamer kurzer Guard mit Start/Stop; kein verspäteter OCR-Tick
-        // darf nach dem Stop eine neue sichtbare Evidenz festschreiben.
+        // Short guard shared with start and stop. A late OCR tick must not commit
+        // new visible evidence after stop.
         let _starting = self.starting.lock_recover();
         if !master_enabled
             || !self.enabled.load(Ordering::Acquire)
@@ -462,9 +462,9 @@ impl AugmentOverlay {
         {
             return None;
         }
-        // OCR kann noch den alten Tierindex im Tick-Klon tragen. Der Refresh
-        // und diese Beobachtung teilen den Guard; bewertet wird ausschließlich
-        // mit dem inzwischen gültigen Index derselben aktiven Generation.
+        // OCR may still carry the old tier index in its tick clone. The refresh
+        // and this observation share the guard. Rating uses only the index that
+        // is now valid for the same active generation.
         let current = self.active.lock_recover();
         let current = current.as_ref().filter(|current| {
             current.generation == active.generation && !current.cancelled.load(Ordering::Acquire)
@@ -487,7 +487,7 @@ impl AugmentOverlay {
     }
 }
 
-/// Tier je erkannter Karte über den geprüften Ticket-Pfad der Zustandsmaschine.
+/// Tier per recognized card, through the verified ticket path of the state machine.
 fn rate(state: &mut SelectionState, active: &Active, now: u64) -> bool {
     let Some(tiers) = active.tiers.as_ref() else {
         return false;
@@ -519,8 +519,8 @@ fn rate(state: &mut SelectionState, active: &Active, now: u64) -> bool {
 }
 
 fn augment_mode(game_mode: &str, queue_id: Option<i64>) -> Option<Mode> {
-    // Der Live-Client kann auch bei Mayhem ARAM melden. Die sitzungsgebundene
-    // Queue muss vor dem Rohmodus entscheiden, wie beim Auswahlzustand.
+    // The live client can also report Mayhem as ARAM. The session-bound queue
+    // must decide before the raw mode, as it does in the selection state.
     if let Some(queue_id) = queue_id {
         return Mode::from_queue(queue_id, game_mode);
     }
@@ -531,7 +531,7 @@ fn augment_mode(game_mode: &str, queue_id: Option<i64>) -> Option<Mode> {
     }
 }
 
-/// Live-Client-Tick (1 Hz): startet die Sitzung einmal pro Partie und Champion.
+/// Live client tick (1 Hz). Starts the session once per match and champion.
 pub(crate) fn on_live(
     app: &AppHandle,
     game_mode: &str,
@@ -577,7 +577,7 @@ pub(crate) fn on_live(
         schedule_tier_refresh(app, &active);
         return;
     }
-    // Vor dem asynchronen Neustart alte Karten und Tickets sofort entwerten.
+    // Invalidate old cards and tickets right away, before the async restart.
     if overlay.active().is_some() {
         on_game_end(app);
     }
@@ -612,7 +612,7 @@ pub(crate) fn on_live(
     });
 }
 
-/// Partie vorbei oder kein Augment-Modus mehr: Sitzung schließen, Badges weg.
+/// Match over, or no augment mode anymore: close the session and remove the badges.
 pub(crate) fn on_game_end(app: &AppHandle) {
     let overlay = app.state::<AugmentOverlay>();
     if let Some(snapshot) = overlay.stop() {
@@ -621,8 +621,8 @@ pub(crate) fn on_game_end(app: &AppHandle) {
 }
 
 fn champion(app: &AppHandle, name: &str, raw: &str) -> Option<(i64, String)> {
-    // rawChampionName = "game_character_displayname_<Data-Dragon-ID>" und ist
-    // sprachunabhängig; der Anzeigename ist nur der Rückweg.
+    // rawChampionName is "game_character_displayname_<Data Dragon ID>" and does
+    // not depend on the language. The display name is only the fallback.
     let internal = raw
         .rsplit('_')
         .next()
@@ -648,7 +648,7 @@ fn session_variant(live: Option<&str>, flow: &Value) -> Result<Option<String>, &
     if matches!((live, observed), (Some(a), Some(b)) if a != b) {
         return Err("Gameflow-Variante inzwischen gewechselt");
     }
-    // Eine Queue identifiziert den Modus, nicht die optionale Spieler-Auswahl.
+    // A queue identifies the mode, not the optional player choice.
     Ok(live.or(observed).map(str::to_string))
 }
 
@@ -716,7 +716,7 @@ async fn begin(
     }
     let variant = session_variant(key.mode_variant.as_deref(), &flow)?;
     let generation = {
-        // Commit und Sitzungsende teilen diese kurze Sperre; niemals über await.
+        // Commit and session end share this short lock. Never hold it across an await.
         let starting = overlay.starting.lock_recover();
         if !overlay.start_is_current(
             &starting,
@@ -725,9 +725,9 @@ async fn begin(
         ) {
             return Ok(());
         }
-        // Die zusätzliche Versionsantwort und Katalogarbeit sind nur an den
-        // weiterhin verbundenen Client gebunden. Ein Reconnect darf keine
-        // alte Port-/Tokenantwort in den neuen Client übernehmen.
+        // The extra version response and catalog work are bound only to the
+        // client that is still connected. A reconnect must not carry an old
+        // port or token response into the new client.
         if !app
             .state::<AppState>()
             .current_lcu
@@ -839,15 +839,15 @@ async fn startup_patch(
     lcu_version: impl std::future::Future<Output = Option<Value>>,
     sources: impl std::future::Future<Output = (Value, Value)>,
 ) -> Result<(String, Option<String>), String> {
-    // Bei bekanntem Spielpatch sind Statistiken keine Startvoraussetzung der
-    // Aufnahme. Der Future wird hier nicht einmal gepollt; Tiers kommen über
-    // den bestehenden generationsgebundenen Refresh nach dem Sitzungsstart.
+    // With a known match patch, stats are not a precondition for capture. The
+    // future is not polled here at all. Tiers arrive through the existing
+    // generation-bound refresh after the session starts.
     if let Some(patch) = live_patch.and_then(selection::patch_series) {
         return Ok((patch.clone(), Some(patch)));
     }
-    // Der read-only LCU-Endpunkt wurde mit dem laufenden Spiel und dessen
-    // Dateiversion abgeglichen. Ohne Livefeld liefert er den berichteten
-    // Spielpatch; der feste Timeout begrenzt einen nicht antwortenden Client.
+    // The read-only LCU endpoint is checked against the running game and its
+    // file version. Without a live field it returns the reported game patch.
+    // The fixed timeout bounds an unresponsive client.
     if let Some(patch) = tokio::time::timeout(LCU_VERSION_TIMEOUT, lcu_version)
         .await
         .ok()
@@ -972,7 +972,7 @@ pub fn get_augment_selection_snapshot(overlay: State<'_, AugmentOverlay>) -> Val
     overlay.snapshot()
 }
 
-/// Spiegel des Frontend-Schalters „Augments“; ohne ihn wird nichts aufgenommen.
+/// Mirrors the frontend "Augments" switch. Nothing is captured without it.
 #[tauri::command]
 pub fn set_augment_overlay_enabled(
     app: AppHandle,
@@ -986,8 +986,6 @@ pub fn set_augment_overlay_enabled(
         }
     }
 }
-
-// ─── Beobachtungsthread ──────────────────────────────────────────────────────
 
 struct FrameWatchdog {
     last_frame: Instant,
@@ -1009,14 +1007,14 @@ struct Vision {
     received_frame: bool,
     window: GameWindow,
     geometry: WindowGeometry,
-    /// Kartenbereich in Aufnahmepixeln (nur dieser Teil wird kopiert).
+    /// Card area in capture pixels. Only this part is copied.
     roi: Rect,
-    /// Clientbereich relativ zum Aufnahmerahmen.
+    /// Client area relative to the capture frame.
     client_offset: (i32, i32),
     language: Option<String>,
     capture: Capture,
-    /// Wiederverwendete Tick-Puffer (Audit P1-1/P1-2): Capture-Pixel und
-    /// Flood-Fill-Maske bleiben über Ticks allokiert statt je 250 ms neu.
+    /// Reused per-tick buffers. Capture pixels and the flood-fill mask stay
+    /// allocated across ticks instead of being reallocated every 250 ms.
     scanner: vision::CardScanner,
     pixels: Vec<u8>,
     ocr: Ocr,
@@ -1082,16 +1080,16 @@ impl Drop for Vision {
 
 #[derive(Default)]
 struct CardTrack {
-    /// Namensband im letzten Tick — Stabilitätsprüfung vor der OCR.
+    /// Name band at the last tick. Stability check before OCR.
     last: Option<Vec<u8>>,
-    /// Namensband zur letzten gelesenen OCR.
+    /// Name band at the last successful OCR read.
     read: Option<Vec<u8>>,
     identity: Option<CatalogName>,
-    /// Letzte exakte Zuordnung. Die grobe Signatur kann verschiedene echte
-    /// Kartennamen übersehen und darf Identitäten nicht unbegrenzt bestätigen.
+    /// Last exact match. The coarse signature can miss different real card
+    /// names, so it must not confirm identities indefinitely.
     last_verified: Option<Instant>,
-    /// Nulltreffer und OCR-Fehler warten 500 ms; ein unverändertes Band darf
-    /// danach wieder exakt gelesen werden, ohne jede 4-Hz-Runde OCR auszulösen.
+    /// No-match and OCR errors wait 500 ms. An unchanged band can then be read
+    /// exactly again without running OCR on every 4 Hz round.
     next_retry: Option<Instant>,
     diagnostic: Option<String>,
 }
@@ -1105,12 +1103,11 @@ struct Tracker {
     rects: Vec<Rect>,
     cards: [CardTrack; 3],
     visible: bool,
-    /// Aufeinanderfolgende Frames ohne drei gültige Slots. Nur der erste
-    /// Fehlframe darf Identität und Layout behalten (Anti-Flicker, T5.2/L-27);
-    /// ab dem zweiten ist der grobe Signaturvergleich keine verlässliche
-    /// Identität mehr, weil echte Karten Aliase teilen (z. B. Infinity Edge
-    /// 1336 und Ravenous Hydra 2140) und die letzte OCR dann zu alt ist.
-    /// Ausblenden selbst passiert unverändert schon beim ersten Miss.
+    /// Consecutive frames without three valid slots. Only the first missed frame
+    /// may keep identity and layout (anti-flicker). From the second frame on, the
+    /// coarse signature comparison is no longer reliable identity, because real
+    /// cards share aliases (for example Infinity Edge 1336 and Ravenous Hydra
+    /// 2140) and the last OCR is then too old. Hiding still happens on the first miss.
     consecutive_card_misses: u32,
 }
 
@@ -1139,26 +1136,25 @@ impl Tracker {
         }
     }
 
-    /// Ein sichtbarer Frame mit drei gültigen Slots beendet die Miss-Serie.
+    /// A visible frame with three valid slots ends the miss streak.
     fn note_visible_slots(&mut self) {
         self.consecutive_card_misses = 0;
     }
 
-    /// Führt den Ausblendzustand nach und meldet, ob eine sichtbare Platte
-    /// tatsächlich ausgeblendet wurde. Die Kartenpflege läuft bewusst VOR dem
-    /// Early-Return: ein späterer Fokus-/Capture-Grund muss die Reste eines
-    /// vorangegangenen Kartenverlusts verwerfen, auch wenn nichts sichtbar war.
+    /// Updates the hide state and reports whether a visible card was actually
+    /// hidden. Card bookkeeping deliberately runs before the early return. A later
+    /// focus or capture reason must discard leftovers of an earlier card loss,
+    /// even when nothing was visible.
     fn begin_hide(&mut self, reason: HideReason) -> bool {
         if !reason.keeps_cards() {
             self.reset_cards();
         } else if self.consecutive_card_misses == 0 {
             self.consecutive_card_misses = 1;
         } else {
-            // Zweiter oder späterer Frame ohne Karten: Der Einzelframe-Pfad
-            // endet hier. Identität und Stabilitätsnachweis verfallen, damit
-            // eine im selben Layout erscheinende andere Karte nicht über die
-            // kollidierende Signatur die alte Bewertung erbt; die nächste
-            // sichtbare Karte verlangt frische stabile OCR.
+            // Second or later frame without cards: the single-frame path ends here.
+            // Identity and the stability proof expire, so another card that shows
+            // up in the same layout cannot inherit the old rating through the
+            // colliding signature. The next visible card needs fresh stable OCR.
             self.reset_cards();
         }
         if !self.visible {
@@ -1170,9 +1166,9 @@ impl Tracker {
 
     fn enter_generation<V>(&mut self, generation: u64, vision_slot: &mut Option<V>) {
         if self.generation != generation {
-            // Aus/An kann vollständig zwischen zwei Worker-Ticks liegen.
-            // Selbst bei gleichem HWND darf kein altes Frame-Pool-Bild zur
-            // frischen Evidenz der neuen Generation werden.
+            // Off and on can happen entirely between two worker ticks. Even with the
+            // same HWND, an old frame-pool image must not become fresh evidence for
+            // the new generation.
             *vision_slot = None;
             *self = Self::new(generation);
         }
@@ -1283,8 +1279,8 @@ fn hide(
     }
 }
 
-/// Der Scanner liefert die drei ausgerichteten Slotrahmen oder gar nichts;
-/// nur exakt drei sind ein gültiges Auswahlbild (Blitz-≥3-Slot-Gate).
+/// The scanner returns the three aligned slot rectangles or nothing. Only exactly
+/// three form a valid selection image (Blitz 3-slot gate).
 fn slots_complete(rects: &[Rect]) -> bool {
     rects.len() == 3
 }
@@ -1315,9 +1311,9 @@ fn tick(
         tracker.capture_gate = Some(gate);
     }
     if gate == "not_foreground" {
-        // Fokusverlust: Capture-Session + Frame-Pool über das Drop von Vision
-        // schließen (GPU-Ressourcen freigeben, solange ohnehin nichts
-        // gemessen wird); bei Rückkehr baut der Tick unten neu auf.
+        // Focus lost: close the capture session and frame pool by dropping the
+        // vision state. This frees GPU resources while nothing is measured anyway.
+        // The tick below rebuilds on return.
         *vision_slot = None;
         hide(app, overlay, active, tracker, HideReason::GameNotForeground);
         return Ok(());
@@ -1348,14 +1344,14 @@ fn tick(
     let Some(view) = vision_slot.as_mut() else {
         return Ok(());
     };
-    // Kein neues Bild: Pufferstände bleiben stehen, nichts scannen.
+    // No new image: buffers stay as they are and nothing is scanned.
     if cancelled() {
         return Err("Beobachtung beendet".into());
     }
     let fresh = view.capture.latest(view.roi, &mut view.pixels)?;
     view.received_frame |= fresh;
-    // Ein beendeter Frame-Pool kann ohne Größenänderung nur noch leer sein.
-    // Der Fehler nutzt denselben Drop-/Neustartpfad wie ein Capture-HRESULT.
+    // An ended frame pool can only be empty without a size change. The error
+    // uses the same drop and restart path as a capture HRESULT.
     if !view.frame_watchdog.observe(fresh, Instant::now())? {
         return Ok(());
     }
@@ -1387,7 +1383,7 @@ fn tick(
         hide(app, overlay, active, tracker, HideReason::CardsNotVisible);
         return Ok(());
     }
-    // Sichtbarer Frame mit drei Slots beendet eine etwaige Miss-Serie.
+    // A visible frame with three slots ends any miss streak.
     tracker.note_visible_slots();
     if !vision::same_layout(&tracker.rects, &rects) {
         tracker.reset_cards();
@@ -1471,16 +1467,16 @@ fn read_cards(
         let validation_due = card
             .last_verified
             .is_some_and(|at| now.saturating_duration_since(at) >= REVALIDATE);
-        // Bei Reroll/Upgrade niemals die alte Bewertung auf eine neue Karte
-        // übertragen. Erst nach stabiler frischer OCR erneut zuordnen.
+        // On reroll or upgrade, never carry the old rating over to a new card.
+        // Match again only after stable, fresh OCR.
         if changed || validation_due {
             card.identity = None;
             card.last_verified = None;
         }
-        // Backoff-Reset nur bei echtem Bandwechsel gegenüber dem letzten
-        // Tick: `changed` vergleicht gegen die letzte erfolgreiche OCR und
-        // bleibt auch bei dauerhaft fehlschlagender OCR true — ein Reset
-        // dort würde das 500-ms-Backoff jeden Tick aufheben (Review Wave 2).
+        // Reset the backoff only on a real band change against the last tick.
+        // `changed` compares against the last successful OCR and stays true while
+        // OCR keeps failing. Resetting it there would cancel the 500 ms backoff on
+        // every tick.
         let rerolled = match (&card.last, &signature) {
             (Some(last), Some(now)) => vision::signature_changed(last, now),
             (None, None) => false,
@@ -1495,9 +1491,9 @@ fn read_cards(
             if cancelled() {
                 return Err("Beobachtung beendet".into());
             }
-            // Die OCR kann länger als ihr Backoff dauern. Die Pause beginnt
-            // erst mit der Antwort; ein alter Batch-Zeitpunkt würde bei einem
-            // Timeout unmittelbar den nächsten Versuch wieder freigeben.
+            // OCR can take longer than its backoff. The pause starts with the
+            // response. An old batch timestamp would release the next attempt
+            // immediately after a timeout.
             let completed = clock();
             let diagnostic = match &result {
                 Ok(Some(_)) => "exact_catalog_match",
@@ -1562,7 +1558,7 @@ fn read_title(
     Ok(vision::match_card(&lines, names).cloned())
 }
 
-/// Kartenrechteck vom Analyse-Ausschnitt in Client-Pixel umrechnen.
+/// Converts a card rectangle from the analysis crop into client pixels.
 fn choice(
     slot: usize,
     rect: Rect,
@@ -1584,7 +1580,7 @@ fn choice(
             .map(|entry| entry.name.clone())
             .unwrap_or_else(|| "–".into()),
         rarity: None,
-        // Das Namensband allein belegt weder Neuangebot noch Upgrade/Level.
+        // The name band alone shows neither a new offer nor an upgrade or level.
         action_kind: ActionKind::Unknown,
         current_level: None,
         offered_level: None,
@@ -1620,8 +1616,8 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    // Gesicherte Namensband-Signaturen der echten Build-24-Aufnahmen:
-    // nativeqa-game-initial / reroll-one / reroll-settled, linke Karte.
+    // Verified name-band signatures from the real captures:
+    // nativeqa-game-initial / reroll-one / reroll-settled, left card.
     const INITIAL_TITLE: [u8; 64] = [
         63, 14, 11, 10, 11, 11, 12, 13, 14, 13, 12, 11, 10, 11, 13, 49, 61, 14, 28, 44, 42, 42, 45,
         46, 50, 49, 36, 48, 47, 29, 13, 47, 60, 14, 14, 22, 27, 19, 39, 76, 76, 45, 19, 18, 29, 14,
@@ -1916,8 +1912,8 @@ mod tests {
         assert_eq!(patch, ("16.20".into(), Some("16.20".into())));
         assert_eq!(polls.load(Ordering::Relaxed), 0);
         assert_eq!(lcu_polls.load(Ordering::Relaxed), 0);
-        // Ohne echten Livepatch bleibt nur die ausdrücklich bekannte Quelle;
-        // keine Data-Dragon-Version wird als Spielversion eingesetzt.
+        // Without a real live patch, only the explicitly known source remains.
+        // No Data Dragon version is used as the game version.
         assert_eq!(
             startup_patch(None, async { None }, async {
                 (json!({"sourcePatch":"16.20"}), Value::Null)
@@ -1994,8 +1990,8 @@ mod tests {
         );
         assert_eq!(dropped.get(), 0);
 
-        // Der Worker wacht erst nach Aus/An wieder auf; Fenster, Geometrie und
-        // Sprache sind identisch. Nur die Generation belegt den Neustart.
+        // The worker only wakes again after off and on. Window, geometry, and
+        // language are identical. Only the generation proves the restart.
         tracker.enter_generation(3, &mut vision);
         assert!(
             vision.is_none(),
@@ -2147,9 +2143,9 @@ mod tests {
 
     #[test]
     fn two_consecutive_card_losses_drop_the_identity_before_a_colliding_reroll() {
-        // Echte Aufnahme-Signaturen: Infinity Edge (1336) und Ravenous Hydra
-        // (2140) gelten als unverändert. Ohne Invalidierung nach dem zweiten
-        // Kartenverlust würde Hydra die alte IE-Bewertung erben.
+        // Real capture signatures: Infinity Edge (1336) and Ravenous Hydra
+        // (2140) count as unchanged. Without invalidation after the second card
+        // loss, Hydra would inherit the old IE rating.
         let start = Instant::now();
         let mut tracker = Tracker::new(1);
         tracker.visible = true;
@@ -2191,7 +2187,7 @@ mod tests {
             "zweiter Miss verwirft Identität und Stabilitätsnachweis"
         );
 
-        // Hydra erscheint bei t=1000 im unveränderten Layout.
+        // Hydra appears at t=1000 in the unchanged layout.
         let (pixels, rect) = card_cache_frame(&SETTLED_TITLE);
         read_cards(
             &mut tracker,
@@ -2212,7 +2208,7 @@ mod tests {
         assert_eq!(unverified.identity_confidence, 0.0);
         assert!(unverified.key.is_empty());
 
-        // Erst frische stabile OCR ordnet die neue Karte zu.
+        // Only fresh, stable OCR matches the new card.
         read_cards(
             &mut tracker,
             &[rect],
@@ -2255,7 +2251,7 @@ mod tests {
         assert_eq!(reads, 1);
         assert!(tracker.begin_hide(HideReason::CardsNotVisible));
 
-        // Einen Tick später erscheint die (kollidierende) Hydra-Signatur.
+        // One tick later the colliding Hydra signature appears.
         let (pixels, rect) = card_cache_frame(&SETTLED_TITLE);
         read_cards(
             &mut tracker,
@@ -2294,7 +2290,7 @@ mod tests {
             "sichtbarer Frame behält die Identität"
         );
 
-        // Nach dem sichtbaren Frame ist der nächste Miss wieder ein erster.
+        // After the visible frame, the next miss is a first miss again.
         assert!(!tracker.begin_hide(HideReason::CardsNotVisible));
         assert_eq!(tracker.consecutive_card_misses, 1);
         assert!(tracker.cards[0].identity.is_some());
@@ -2620,8 +2616,8 @@ mod tests {
 
     #[test]
     fn arena_control_fraction_survives_catalog_join_rating_and_snapshot() {
-        // Gekürzter Kontrollausschnitt aus docs/research/overlays/2026-10-16/
-        // spec-augments.md §4.1; der Katalog ist ausschließlich testlokal.
+        // Shortened control sample from docs/research/overlays/2026-10-16/
+        // spec-augments.md §4.1. The catalog is test-local only.
         let fixtures: Value =
             serde_json::from_str(include_str!("fixtures/blitz-json-regressions.json")).unwrap();
         let body = &fixtures["aatroxArenaPickRate"];
@@ -2636,8 +2632,8 @@ mod tests {
         let names = HashMap::from([(310_i64, "fixture augment 310")]);
         let rows = joined["augments"].as_array_mut().unwrap();
         rows.push(json!({"id":999999,"tier":"A","tierId":2,"pickRate":0.8}));
-        // Dieselben IDfilter-/Nameergänzungsoperationen wie im Produkt-GET;
-        // weder Statistikfelder noch Envelope-Provenienz werden neu berechnet.
+        // Same ID filter and name join as the product GET. Neither the stats
+        // fields nor the envelope provenance are recalculated.
         rows.retain_mut(|row| {
             let Some(name) = row["id"].as_i64().and_then(|id| names.get(&id)) else {
                 return false;
@@ -2651,7 +2647,7 @@ mod tests {
         assert_eq!(rating.status, RatingStatus::Available);
         assert_eq!(rating.label.as_deref(), Some("S"));
         assert_eq!(rating.tier_id, Some(1));
-        // Geparster Quellwert statt Literal (serde_json ohne `float_roundtrip`).
+        // Parsed source value instead of a literal (serde_json without `float_roundtrip`).
         let source_rate = body["data"][0]["data"]["augments"]["310"]["pick_rate"].as_f64();
         assert!(source_rate.is_some());
         assert_eq!(rating.pick_rate, source_rate);

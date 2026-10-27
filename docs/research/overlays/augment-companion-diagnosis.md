@@ -42,7 +42,7 @@ Alle 216 Mayhem-Providernamen konnten nach der bestehenden Tier-Normalisierung
 einem Mayhem-Katalognamen zugeordnet werden.
 
 Lokale Diagnoseartefakte liegen unter
-`.repair-evidence/augment-provider-diagnosis/`:
+`archive/repair-evidence/augment-provider-diagnosis/`:
 
 - `run-probe.cjs` und `results.jsonl`: Provider- und Runtime-Vertragsprüfung.
 - `build-offline-probe.cjs` und `offline-augment-probe.exe`: Bildprüfung mit
@@ -62,12 +62,12 @@ LCU-Sitzung, OCR-Beobachtung oder geladene native App.
 Reproduktion aus der Repository-Wurzel:
 
 ```powershell
-node .repair-evidence/augment-provider-diagnosis/run-probe.cjs
-node .repair-evidence/augment-provider-diagnosis/build-offline-probe.cjs
+node archive/repair-evidence/augment-provider-diagnosis/run-probe.cjs
+node archive/repair-evidence/augment-provider-diagnosis/build-offline-probe.cjs
 node tools/augment-probe/check-fixtures.mjs `
   'C:\Users\miche\Desktop\arena-capture-2026-09-23' `
-  '.repair-evidence/augment-provider-diagnosis/cherry-en.json' `
-  '.repair-evidence/augment-provider-diagnosis/offline-augment-probe.exe' `
+  'archive/repair-evidence/augment-provider-diagnosis/cherry-en.json' `
+  'archive/repair-evidence/augment-provider-diagnosis/offline-augment-probe.exe' `
   tools/augment-probe/fixtures-2026-09-23.json
 ```
 

@@ -1,19 +1,18 @@
-//! Dezenter Update-Check gegen die GitHub-Releases-API. Läuft in Rust (nicht
-//! im Webview) — die Frontend-CSP bleibt dadurch unberührt. Fehler (offline,
-//! Rate-Limit, kein Release, Layout-Änderung) sind bewusst KEIN Fehler fürs
-//! Frontend: dann kommt schlicht Null zurück und der Hinweis erscheint nicht.
+//! Update check against the GitHub Releases API. Runs in Rust rather than in
+//! the webview, so the frontend CSP is untouched. Failures (offline, rate limit,
+//! no release, changed response layout) are not errors for the frontend. The
+//! call returns null and no update hint is shown.
 
 use serde_json::{json, Value};
 
-/// GitHub verlangt einen aussagekräftigen User-Agent (App-Name + Version).
+/// GitHub requires a descriptive User-Agent (app name and version).
 const GH_UA: &str = concat!("LoLCompanion/", env!("CARGO_PKG_VERSION"));
 
 const RELEASES_URL: &str = "https://api.github.com/repos/ZepiGit/LoLCompanion/releases/latest";
 
-/// Release-Identität aus Semver und der von GitHub Actions eingebetteten
-/// Buildnummer. Nur das von unserem Workflow erzeugte Suffix `-build.N` ist
-/// innerhalb derselben Semver-Version geordnet; andere Pre-/Build-Suffixe
-/// bleiben für den Updatekanal neutral.
+/// Splits a release tag into its semver triple and CI build number. Only the
+/// `-build.N` suffix written by our workflow orders releases within the same
+/// semver version. Other pre-release and build suffixes count as build 0.
 fn parse_release_version(s: &str) -> ((u64, u64, u64), u64) {
     let normalized = s.trim().trim_start_matches(['v', 'V']);
     let core = normalized.split(['-', '+']).next().unwrap_or("");
@@ -23,10 +22,8 @@ fn parse_release_version(s: &str) -> ((u64, u64, u64), u64) {
         it.next().unwrap_or(0),
         it.next().unwrap_or(0),
     );
-    // Groß-/Kleinschreibung des Build-Tags ist im Release-Tag nicht garantiert
-    // ('-Build.85' kam real vor): die Suche läuft deshalb auf einer lowercase-
-    // Kopie. Die Semver-Teile oben bleiben original; Ziffern ändert
-    // to_ascii_lowercase ohnehin nicht.
+    // Tag case is not guaranteed ('-Build.85' has occurred), so the build search
+    // runs on a lowercase copy. Lowercasing leaves digits unchanged.
     let build = normalized
         .to_ascii_lowercase()
         .split_once("-build.")
@@ -47,15 +44,15 @@ fn installed_release() -> String {
     }
 }
 
-/// Vergleicht zuerst Semver und danach die Buildnummer. Damit wird z. B.
-/// `v0.1.0-build.85` von einem installierten Build 84 erkannt.
+/// Compares semver first, then the build number. For example, `v0.1.0-build.85`
+/// is newer than an installed build 84.
 fn is_newer(latest: &str, current: &str) -> bool {
     parse_release_version(latest) > parse_release_version(current)
 }
 
-/// Prüft die neueste GitHub-Release gegen die laufende Version. Gibt bei
-/// verfügbarem Update { current, latest, url } zurück, sonst Null. Alle Fehler
-/// werden zu Null geschluckt — das Frontend bekommt nie einen Error.
+/// Compares the latest GitHub release with the running version. Returns
+/// { current, latest, url } when an update is available, otherwise null. All
+/// errors are swallowed as null, so the frontend never receives an error.
 #[tauri::command]
 pub async fn check_update() -> Option<Value> {
     match latest_release().await {
@@ -66,8 +63,8 @@ pub async fn check_update() -> Option<Value> {
 
 async fn latest_release() -> anyhow::Result<Value> {
     let current = installed_release();
-    // Geteilten Client wiederverwenden (Connection-Pool), aber mit einem
-    // eigenen User-Agent-Header überschreiben — die GitHub-API verlangt den.
+    // Reuse the shared client for its connection pool, but override the
+    // User-Agent header, which the GitHub API requires.
     let v: Value = crate::recommendations::http()
         .get(RELEASES_URL)
         .header(reqwest::header::USER_AGENT, GH_UA)
@@ -86,12 +83,11 @@ async fn latest_release() -> anyhow::Result<Value> {
             "latest": latest,
             "url": v["html_url"].as_str().unwrap_or(""),
         });
-        // Direkter Installer-Link (Phase 5): das UI kennzeichnet damit, dass
-        // ein fertiges Windows-Artefakt bereitliegt, statt nur die Release-
-        // Seite anzubieten. Ein echter In-App-Updater (tauri-plugin-updater +
-        // minisign-Signaturen + latest.json in CI) bleibt bewusst außen vor —
-        // die Signatur-Infrastruktur rechtfertigt sich erst bei größerer
-        // Nutzerzahl; siehe README (Distribution).
+        // Direct installer link. The UI can offer a ready Windows artifact
+        // instead of only the release page. An in-app updater
+        // (tauri-plugin-updater with minisign signatures and latest.json in CI)
+        // is deliberately not used. Signing infrastructure only pays off with a
+        // larger user base. See README (Distribution).
         if let Some(asset) = first_windows_asset(&v) {
             out["assetUrl"] = json!(asset);
         }
@@ -101,8 +97,8 @@ async fn latest_release() -> anyhow::Result<Value> {
     }
 }
 
-/// Erstes Windows-Installer-Asset einer Release-Antwort (.exe/.msi/.nsis.zip).
-/// Rein und testbar; `None`, wenn die Release keine passende Datei trägt.
+/// Returns the first Windows installer asset (.exe, .msi or .nsis.zip) of a
+/// release response, or `None` if there is none.
 fn first_windows_asset(release: &Value) -> Option<String> {
     release["assets"].as_array()?.iter().find_map(|asset| {
         let url = asset["browser_download_url"].as_str()?;
@@ -117,16 +113,12 @@ fn first_windows_asset(release: &Value) -> Option<String> {
     })
 }
 
-/// Öffnet die Release-Seite im Standardbrowser. Bewusst eng gefasst: nur
-/// https-URLs des eigenen Repos werden akzeptiert (die einzige Quelle ist
-/// check_update), damit hier keine beliebigen URLs/Kommandos landen können.
-///
-/// Nur https-URLs des eigenen Repos UND nur ein enger Zeichensatz: cmd.exe
-/// parst die Kommandozeile selbst, Rusts Arg-Quoting neutralisiert Metazeichen
-/// wie & ^ | < > " nicht — die dürfen daher gar nicht erst durch. '%' ist
-/// bewusst ebenfalls verboten: cmd expandiert %VAR% zur Parse-Zeit, BEVOR die
-/// Tokenisierung läuft — ein durchgelassenes '%' öffnet den Metazeichen-Block
-/// wieder, wenn es zu einem definierten Variablennamen passt.
+/// Only https URLs of this repo pass, and only a narrow character set. The
+/// only source of these URLs is `check_update`. Metacharacters must never reach
+/// `cmd /C start`, because cmd parses the command line itself and Rust's argument
+/// quoting does not neutralize `&`, `^`, `|`, `<`, `>` or `"`. `%` is also
+/// rejected: cmd expands `%VAR%` before tokenizing, so a `%` matching a defined
+/// variable name would reopen the metacharacter path.
 fn valid_release_url(url: &str) -> bool {
     url.starts_with("https://github.com/ZepiGit/LoLCompanion/")
         && url
@@ -142,9 +134,9 @@ pub fn open_release(url: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        // CREATE_NO_WINDOW: kein aufblitzendes Konsolenfenster.
+        // CREATE_NO_WINDOW: no console window flashes up.
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        // Leeres erstes Argument = Fenstertitel für das cmd-Builtin `start`.
+        // The empty first argument is the window title that `start` expects.
         std::process::Command::new("cmd")
             .args(["/C", "start", "", &url])
             .creation_flags(CREATE_NO_WINDOW)
@@ -176,10 +168,10 @@ mod tests {
         assert_eq!(parse_release_version("1.2.3"), ((1, 2, 3), 0));
         assert_eq!(parse_release_version("V0.1.0"), ((0, 1, 0), 0));
         assert_eq!(parse_release_version("v0.1.0-build.85"), ((0, 1, 0), 85));
-        // Fremde Pre-/Build-Suffixe definieren keine CI-Buildreihenfolge.
+        // Foreign pre-release and build suffixes do not define CI build order.
         assert_eq!(parse_release_version("1.4.0-beta.2"), ((1, 4, 0), 0));
         assert_eq!(parse_release_version("2.0.0+build.7"), ((2, 0, 0), 0));
-        // Fehlende Stellen und Müll fallen auf 0
+        // Missing parts and garbage fall back to 0
         assert_eq!(parse_release_version("3"), ((3, 0, 0), 0));
         assert_eq!(parse_release_version("3.5"), ((3, 5, 0), 0));
         assert_eq!(parse_release_version(""), ((0, 0, 0), 0));
@@ -191,10 +183,10 @@ mod tests {
         assert!(valid_release_url(
             "https://github.com/ZepiGit/LoLCompanion/releases/tag/v0.2.0"
         ));
-        // Fremde Hosts/Repos
+        // Foreign hosts and repos
         assert!(!valid_release_url("https://evil.example/x"));
         assert!(!valid_release_url("https://github.com/Other/Repo/releases"));
-        // cmd.exe-Metazeichen und Leerzeichen
+        // cmd.exe metacharacters and spaces
         assert!(!valid_release_url(
             "https://github.com/ZepiGit/LoLCompanion/releases&calc"
         ));
@@ -204,8 +196,8 @@ mod tests {
         assert!(!valid_release_url(
             "https://github.com/ZepiGit/LoLCompanion/a b"
         ));
-        // '%' wäre über %VAR%-Expansion ein Metazeichen-Tunnel: cmd setzt
-        // Umgebungsvariablen ein, BEVOR die blockierten Zeichen wirken.
+        // '%' would tunnel metacharacters through %VAR% expansion: cmd expands
+        // environment variables before the blocked characters take effect.
         assert!(!valid_release_url(
             "https://github.com/ZepiGit/LoLCompanion/a%PATH%b"
         ));
@@ -216,8 +208,8 @@ mod tests {
         assert!(is_newer("0.2.0", "0.1.0"));
         assert!(is_newer("1.0.0", "0.9.9"));
         assert!(is_newer("0.1.1", "0.1.0"));
-        assert!(is_newer("v0.2.0", "0.1.0")); // Präfix-tolerant
-                                              // Gleichstand und ältere Versionen sind KEIN Update
+        assert!(is_newer("v0.2.0", "0.1.0")); // Tolerates a 'v' prefix
+                                              // Equal or older versions are not updates
         assert!(!is_newer("0.1.0", "0.1.0"));
         assert!(!is_newer("0.1.0", "0.2.0"));
         assert!(!is_newer("0.9.9", "1.0.0"));
@@ -228,8 +220,8 @@ mod tests {
         assert!(is_newer("v0.1.0-build.85", "0.1.0-build.84"));
         assert!(!is_newer("v0.1.0-build.84", "0.1.0-build.84"));
         assert!(!is_newer("v0.1.0-build.83", "0.1.0-build.84"));
-        // Schreibweise des Build-Tags ist nicht garantiert — auch '-Build.85'
-        // muss als Build 85 erkannt und als neuer eingestuft werden.
+        // Build tag case is not guaranteed. '-Build.85' must still parse as
+        // build 85 and count as newer.
         assert_eq!(parse_release_version("0.1.0-Build.85"), ((0, 1, 0), 85));
         assert!(is_newer("v0.1.0-Build.85", "0.1.0-build.84"));
     }
@@ -247,13 +239,13 @@ mod tests {
             Some("https://github.com/ZepiGit/LoLCompanion/releases/download/v1/setup.exe")
         );
 
-        // Fremd-Host: gleiche Prüfung wie open_release — nie durchreichen.
+        // Foreign host: same check as open_release. Never pass it through.
         let foreign = json!({ "assets": [
             { "name": "evil.exe", "browser_download_url": "https://evil.example/evil.exe" },
         ] });
         assert!(first_windows_asset(&foreign).is_none());
 
-        // Keine Assets / keine Installer-Datei ⇒ None (Feld fehlt dann ganz).
+        // No assets or no installer file gives None, so the field is omitted.
         assert!(first_windows_asset(&json!({})).is_none());
         let no_installer = json!({ "assets": [
             { "name": "notes.txt",

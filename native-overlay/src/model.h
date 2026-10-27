@@ -112,7 +112,7 @@ struct Badge { Rect rect; std::string tier, scope; };
 struct Marker { double x{}, y{}; std::string text; };
 struct Frame { std::vector<Badge> badges; std::vector<Marker> markers; bool enabled{}; };
 
-// Zeitpunkte kommen vom Aufrufer; gleiche Evidenz kann ihre Frist nicht verlängern.
+// The caller supplies the timestamps. Identical evidence cannot extend its deadline.
 class Model {
 public:
     void disconnect() { clear(); have_sequence_ = false; reconnecting_ = true; }
@@ -267,7 +267,7 @@ private:
                 || (kind != "jungle" && kind != "heal" && kind != "dragon" && kind != "baron" && kind != "inhibitor")) { markers_.clear(); return; }
             markers_.push_back({x,y,label});
         }
-        // observedAt ist bereits eine absolute Evidenzzeit; Transportalter nie doppelt addieren.
+        // observedAt is already an absolute evidence time. Never add the transport age a second time.
         (void)age;
         marker_deadline_ = tick_ms + evidence_ttl_ms - (wall_ms - *observed);
         if (same) marker_deadline_ = std::min(marker_deadline_,previous_deadline);

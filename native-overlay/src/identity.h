@@ -8,8 +8,8 @@
 
 namespace companion::native_overlay {
 constexpr std::uint32_t bootstrap_magic = 0x434f4c4e;
-// Dokumentierte CreateRemoteThread-Anfangsrechte. VM_READ ist nur das benötigte
-// Rechtebit; dieser Code ruft ReadProcessMemory nicht auf.
+// Documented initial CreateRemoteThread rights. VM_READ is only the required
+// rights bit; this code does not call ReadProcessMemory.
 constexpr DWORD native_injection_access = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION
     | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE;
 enum class TargetKind : std::uint32_t { Harness = 1, League = 2 };

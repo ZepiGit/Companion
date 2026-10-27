@@ -1,5 +1,5 @@
-// Hauptfenster: lauscht auf Backend-Events, Build-Import, Gold-Anzeige.
-// Item-/Gold-Logik liegt in shared.js (LolData), geteilt mit dem Overlay.
+// Main window: listens for backend events, build import and gold display.
+// Item and gold logic lives in shared.js (LolData) and is shared with the overlay.
 
 /**
  * @typedef {import('./tauri-types').invoke} TauriInvoke
@@ -11,15 +11,12 @@ const { listen } = window.__TAURI__.event;
 /** @type {import('@tauri-apps/api/core').invoke} */
 const { invoke } = window.__TAURI__.core;
 
-// $, el, imgEl, pct, fmtTime, timeAgo, skillMatrix, fullSkillOrder: dom.js
-// Log-Element für das Dashboard (optional)
+// Helpers such as $, el and fmtTime come from dom.js.
+// Null on pages without a log element.
 const logEl = $("log");
-// log() ist jetzt global in dom.js definiert und wird von allen Fenstern geteilt
 
-// ---- Update-Hinweis ------------------------------------------------------
-// Dezenter Badge im Header, sobald das Backend (check_update) ein neueres
-// GitHub-Release meldet. Klick öffnet die Release-Seite im Standardbrowser.
-let updateInfo = null; // { current, latest, url } bei verfügbarem Update
+// Small header badge that appears when the backend (check_update) reports a newer GitHub release. Clicking opens the release page in the default browser.
+let updateInfo = null; // { current, latest, url } when an update is available.
 
 function applyUpdateBadge() {
   const b = $("update-badge");
@@ -28,10 +25,7 @@ function applyUpdateBadge() {
     return;
   }
   b.textContent = I18N.t("update.available").replace("{v}", "v" + updateInfo.latest);
-  // Liegt ein fertiges Windows-Artefakt bereit (assetUrl aus der Release-API),
-  // sagt der Tooltip das — der Klick öffnet weiterhin die Release-Seite. Ein
-  // echter In-App-Updater (Signaturen, latest.json) ist bewusst nicht Teil
-  // dieser Phase; siehe README (Distribution).
+  // The tooltip mentions a ready Windows installer (assetUrl from the release API). The click still opens the release page. An in-app updater (signatures, latest.json) is out of scope; see README (Distribution).
   b.title = updateInfo.assetUrl
     ? I18N.t("update.tooltipInstaller")
     : I18N.t("update.tooltip");
@@ -44,12 +38,9 @@ $("update-badge").addEventListener("click", () => {
   }
 });
 
-// ---- Vollbild-Hinweis -----------------------------------------------------
-// Backend erkennt pragmatisch "echtes exklusives Vollbild" (FSO aus): Overlay
-// liegt trotz Reassert nicht über dem Spielfenster in der Z-Reihenfolge. Dann
-// einmalig pro Partie ein dezenter Hinweis-Badge, klicken blendet ihn aus.
-let overlayHintShown = false; // true, solange der Vollbild-Hinweis-Badge steht
-let fullscreenModalShown = false; // Verhindert mehrfaches Aufploppen in einer Session
+// The backend detects exclusive fullscreen heuristically (FSO off): the overlay stays behind the game window despite reassertion. The hint badge is shown once per match; clicking hides it.
+let overlayHintShown = false; // True while the fullscreen hint badge is visible.
+let fullscreenModalShown = false; // Show the modal only once per session.
 
 function applyOverlayHintBadge() {
   const b = $("overlay-hint-badge");
@@ -66,10 +57,9 @@ listen("overlay-hint", (e) => {
   if (e.payload?.kind === "exclusive_fullscreen") {
     overlayHintShown = true;
     applyOverlayHintBadge();
-    window.OverlayCards.refresh(); // Vollbild-Zeile der Preflight-Checkliste aktualisieren
+    window.OverlayCards.refresh(); // Refresh the fullscreen row of the preflight checklist.
     log(I18N.t("overlay.hintTooltip"));
     
-    // Neues Feature: Prominentes Modal anzeigen
     if (!fullscreenModalShown) {
       const modal = $("fullscreen-warning-modal");
       if (modal) {
@@ -85,14 +75,13 @@ $("overlay-hint-badge").addEventListener("click", () => {
   applyOverlayHintBadge();
   window.OverlayCards.refresh();
   
-  // Wenn der Badge geklickt wird, zeigen wir das Modal nochmals an zur Klärung
+  // Clicking the badge reopens the modal.
   const modal = $("fullscreen-warning-modal");
   if (modal) {
     modal.hidden = false;
   }
 });
 
-// Event Listener für Modal Close Button
 const closeFullscreenModalBtn = $("close-fullscreen-warning");
 if (closeFullscreenModalBtn) {
   closeFullscreenModalBtn.addEventListener("click", () => {
@@ -100,7 +89,6 @@ if (closeFullscreenModalBtn) {
   });
 }
 
-// Auch Klick auf den Hintergrund schließt das Modal
 const fullscreenModal = $("fullscreen-warning-modal");
 if (fullscreenModal) {
   fullscreenModal.addEventListener("click", (e) => {
@@ -117,31 +105,26 @@ function checkForUpdate() {
       applyUpdateBadge();
       log(`Update verfügbar: v${upd.latest} (installiert v${upd.current}).`);
     })
-    .catch(() => {}); // best-effort: offline/Rate-Limit ⇒ kein Hinweis
+    .catch(() => {}); // Best effort: offline or rate limited means no hint.
 }
 
-// Champion-Banner: aktuell erkannter Champion + Rolle/Phase + Live-Matchup.
-// Statt eines rohen Picks zeigt die zweite Zeile nur dann eine valide Rolle
-// bzw. eine lokalisierte Phase — niemals den rohen Zustand "None".
-let bannerChamp = null; // { id, name } — aus Champ-Select gesetzt
-let lastPhase = ""; // roher gameflow-Phase-String (für die 2. Banner-Zeile)
+// The champion banner shows the detected champion, role or phase, and the live matchup. The second line shows only a valid role or a localized phase, never the raw state "None".
+let bannerChamp = null; // { id, name }, set from champ select.
+let lastPhase = ""; // Raw gameflow phase string, used for the second banner line.
 
-// Gültige Summoner's-Rift-Rollen (Server-Form wie in lastLive/live.position).
+// Valid Summoner's Rift roles, in the server format used by lastLive.position.
 const SR_ROLES = new Set(["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]);
 
-// Phase-Whitelist: nur diese werden (lokalisiert) als 2. Banner-Zeile gezeigt,
-// alles andere (Lobby, None, …) bleibt ausgeblendet, statt rohen Text zu zeigen.
+// Phase whitelist: only these phases appear, localized, in the second banner line. Anything else (lobby, None, ...) stays hidden instead of showing raw text.
 const BANNER_PHASE_KEYS = { ChampSelect: "banner.phase.ChampSelect", InProgress: "banner.phase.InProgress", GameComplete: "banner.phase.GameComplete" };
 
-// Champion-Id (falls bekannt) fürs Banner-Icon zurückgeben — nutzt die gleiche
-// Auflösung wie die Live-Matchup-Logik (LolData.champId auf den Live-Namen).
+// Champion id for the banner icon, using the same lookup as the live matchup logic (LolData.champId on the live name).
 function liveChampId() {
   if (!lastLive?.inGame || !lastLive?.champion) return null;
   return LolData.champId(lastLive.champion);
 }
 
-// Zweite Banner-Zeile + Icon bestimmen. Rolle hat Vorrang vor Phase; eine
-// unbekannte/leere Rolle blendet die Zeile aus (statt "None" zu zeigen).
+// The role takes precedence over the phase. An unknown or empty role hides the line instead of showing "None".
 function applyBannerSecondLine(champId) {
   const phase = $("phase");
   let line = "";
@@ -156,8 +139,7 @@ function applyBannerSecondLine(champId) {
   } else if (lastPhase && BANNER_PHASE_KEYS[lastPhase]) {
     line = I18N.t(BANNER_PHASE_KEYS[lastPhase]) || lastPhase;
   } else {
-    // Handoff §2 Mode-Matrix: außerhalb von Spiel/Rolle/Phase zeigt die Zeile
-    // das Map-Label des gewählten Modus (Chip-getrieben statt nur live).
+    // Outside a match, role and phase, the line shows the map label of the selected mode.
     const mode = typeof currentMode === "function" ? currentMode() : "rift";
     line = mode === "aram" || mode === "mayhem"
       ? "Howling Abyss"
@@ -181,8 +163,7 @@ function applyBannerSecondLine(champId) {
   else LolData.loadMeta().then(setIcon).catch(() => {});
 }
 
-// Champion für die Banner-erste-Zeile nach der Fallback-Kette auflösen:
-// Live-Spiel → Champ-Select → zuletzt gewählt → zuletzt gespielt (eigenes Profil).
+// Resolve the banner champion through the fallback chain: live game, champ select, last picked, last played (own profile).
 function resolveBannerChampion() {
   if (lastLive?.inGame && lastLive?.champion) {
     const id = liveChampId();
@@ -200,7 +181,7 @@ function resolveBannerChampion() {
   return null;
 }
 
-// Banner komplett auffrischen: Champion-Name, Rolle/Phase, Icon + Matchup-Block.
+// Refresh the whole banner: champion name, role or phase, icon and matchup block.
 function refreshBannerChampion() {
   const c = resolveBannerChampion();
   $("champ").textContent = c?.name || I18N.t("banner.noPick");
@@ -208,8 +189,7 @@ function refreshBannerChampion() {
   refreshBannerMatchup();
 }
 
-// Kompaktes Live-Matchup im Banner rendern (eigene Auswahl [+ Partner] VS
-// Gegner). Ohne Gegner → Block verbergen (kein dauerhaft leeres "ENEMIES –").
+// Compact live matchup in the banner ("own pick [+ partner] VS opponent"). Without opponents the block is hidden instead of left empty.
 function refreshBannerMatchup() {
   const host = $("banner-matchup");
   if (!host) return;
@@ -219,9 +199,7 @@ function refreshBannerMatchup() {
   } else if (lastEnemies.length) {
     const ownId = resolveBannerChampion()?.id;
     if (ownId != null) {
-      // Champ-Select liefert assignedPosition separat. Nur ein eindeutiger
-      // Lane-Gegner darf die kompakte „Mid vs Zed“-Zeile ersetzen; Bot-Duos
-      // und unklare Modi behalten bewusst die vollständigen VS-Chips.
+      // Champ select provides assignedPosition separately. Only a unique lane opponent may replace the compact "Mid vs Zed" line. Bot duos and unclear modes keep the full VS chips.
       const lanePosition = {
         MID: "MIDDLE", ADC: "BOTTOM", SUPPORT: "UTILITY",
       }[recPos] || recPos;
@@ -243,9 +221,7 @@ function refreshBannerMatchup() {
       };
     }
   }
-  // Handoff §1 Kontextleiste: bei genau einem Lane-Gegner "· Mid vs Zed" als
-  // Muted-Text neben dem Namen statt der VS-Chips; Mehr-Gegner-Fälle (ARAM,
-  // fehlende Lane-Info) behalten die Chip-Darstellung.
+  // With exactly one lane opponent, show "· Mid vs Zed" as muted text beside the name instead of the VS chips. Multi-opponent cases (ARAM, missing lane info) keep the chips.
   const vsEl = $("champ-vs");
   const lane = spec?.hasLane && spec.opponents.length === 1 ? spec.opponents[0] : null;
   const oppName = lane ? (LolData.champs?.[lane.id]?.name || "") : "";
@@ -266,13 +242,12 @@ function refreshBannerMatchup() {
   LiveMatchup.renderBanner(host, spec, wr);
 }
 
-// Champ-Select hat einen Pick gemeldet — Banner aktualisieren (setzt bannerChamp).
+// Champ select reported a pick: update bannerChamp and refresh the banner.
 function updateBanner(championId, name) {
   if (championId) bannerChamp = { id: championId, name };
   refreshBannerChampion();
 }
-// Der Header zeigt den tatsächlich geladenen Patch statt der neuesten
-// Manifest-Version; Data-Dragon behält intern die dreiteilige Assetversion.
+// The header shows the patch actually loaded, not the newest manifest version. Data Dragon keeps the three-part asset version internally.
 function refreshPatchPill() {
   const pill = $("patch-pill");
   if (!pill) return;
@@ -287,13 +262,9 @@ function refreshPatchPill() {
   }
 }
 
-// Champion-Icons in statischem Markup nachziehen.
-// Die Konzept-Views (Tier Lists, Quick Compare, Dashboard, Deep-Dive) schreiben
-// ihre Icons als `data-champ-icon="<championId>"` statt als feste URL: Data
-// Dragon ist der EINZIGE in der CSP erlaubte Bild-Host (img-src), und dessen
-// URL braucht den Champion-Slug aus der geladenen Meta — die beim Parsen des
-// HTML noch nicht da ist. Ohne Meta bleibt das <img> ohne src, also leer statt
-// als kaputtes Platzhalter-Icon.
+// Fill champion icons in static markup.
+// Concept views write data-champ-icon="<championId>" instead of a fixed URL.
+// Data Dragon is the only image host the CSP allows, and its URL needs the champion slug from the loaded meta. Without meta the img keeps no src, so it stays empty instead of showing a broken icon.
 function hydrateChampIcons(root = document) {
   const imgs = Array.from(root.querySelectorAll("img[data-champ-icon]"));
   if (!imgs.length) return;
@@ -312,12 +283,11 @@ listen("status", (e) => {
   if (source === "lcu") {
     const connected = state === "connected";
     $("badge-lcu").classList.toggle("on", connected);
-    // Verbindung und Identität sind unabhängig: lokale Profile überleben Logout.
+    // Connection and identity are independent: local profiles survive logout.
     profileClientConnected = connected;
     if (!connected) {
       resetProfileTab();
-      // Client getrennt → Profil-basierte Schnellauswahl degradiert (nur
-      // Favoriten + zuletzt gewählt bleiben).
+      // When the client disconnects, the profile-based quick pick falls back to favorites and the last pick.
       profileForQuickPick = null;
       refreshQuickPick();
     }
@@ -325,9 +295,9 @@ listen("status", (e) => {
   log(`${source}: ${state}`);
 });
 
-// Spielsprache vom Backend (LCU region-locale) — Item-DB ggf. neu laden
+// Game language from the backend (LCU region locale). Reload the item DB if needed.
 listen("locale", (e) => {
-  lastMatchupSig = null; // Sprachwechsel erzwingt Neu-Rendern der Labels
+  lastMatchupSig = null; // A language change forces the labels to re-render.
   const loc = e.payload.locale;
   log(`Spielsprache: ${loc}`);
   LolData.setLocale(
@@ -351,7 +321,7 @@ listen("gameflow", (e) => {
   window.LoLPet?.setMatchActive(["GameStart", "InProgress", "Reconnect"].includes(lastPhase));
   log(`gameflow: ${lastPhase}`);
   refreshBannerChampion();
-  // Draft-Board ist phasengebunden: nur in ChampSelect sichtbar.
+  // The draft board only shows during champ select.
   if (lastPhase !== "ChampSelect") clearDraftBoard();
   if (!["ChampSelect", "GameStart", "InProgress", "Reconnect"].includes(lastPhase)) {
     activeMatchContext = null; liveRecSeq++; liveRecKey = "";
@@ -361,7 +331,7 @@ listen("gameflow", (e) => {
   syncDraftBoardVisibility();
 });
 
-// LCU-assignedPosition ("top", "utility", …) → kanonische Lane
+// Map an LCU assignedPosition ("top", "utility", ...) to a canonical lane.
 function mapAssignedPos(p) {
   const role = LolData.normalizeRole(p);
   return ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"].includes(role) ? role : null;
@@ -369,8 +339,7 @@ function mapAssignedPos(p) {
 
 listen("champ-select", (e) => {
   const p = e.payload;
-  // Jeder LCU-Snapshot (Pick, Hover, Ban, Timer) läuft in Reihenfolge; ein
-  // älterer Snapshot darf einen neueren nie überschreiben.
+  // Every LCU snapshot (pick, hover, ban, timer) is applied in order. An older snapshot must never overwrite a newer one.
   if (Number.isFinite(p.seq)) {
     if (p.seq <= draftSeq) return;
     draftSeq = p.seq;
@@ -384,8 +353,7 @@ listen("champ-select", (e) => {
     updateMatchContext(p);
   }
   renderDraftBoard(p);
-  // Teure Analysen (Empfehlung, Intel, Scout, Advisor) nur, wenn sich ihre
-  // Eingaben ändern — nicht bei jedem Timer-Tick oder fremden Hover.
+  // Expensive analyses (recommendation, intel, scout, advisor) run only when their inputs change, not on every timer tick or foreign hover.
   const analysisKey = p.active === false ? "ended" : [
     p.championId || 0, p.position || "", p.mode || "",
     (p.allies || []).map((x) => x.championId).join(","),
@@ -399,41 +367,33 @@ listen("champ-select", (e) => {
     LolData.setCurrentChamp({ id: p.championId, name: p.name });
     updateMatchContext(p);
     log(`champ-select: ${p.name} (${p.championId})`);
-    switchTab("live"); // Live-Tab ist die In-Game-Hauptansicht (Spec #4)
+    switchTab("live"); // The live tab is the main in-game view.
   }
   lastEnemies = (p.enemies || []).filter((x) => x.championId);
   if (lastEnemies.length) log(`Gegner: ${lastEnemies.map((x) => x.name).join(", ")}`);
-  // R1: Lane-Zuordnung der Gegner (theirTeam.assignedPosition) — damit steht
-  // das gegnerische Bot-Duo schon vor Spielstart fest, nicht erst in-game.
+  // Enemy lanes come from theirTeam.assignedPosition, so the enemy bot duo is known before the game starts.
   lastEnemyPositions = p.enemyPositions || [];
   lastDraftPosition = String(p.position || "");
   const csEnemyDuo = LolData.deriveBotDuo(lastEnemyPositions);
   if (csEnemyDuo) {
     log(`Gegner-Botlane: ${csEnemyDuo.carry.name} + ${csEnemyDuo.support.name}`);
   }
-  // Banner-Matchup-Block mit den neuen Gegnern auffrischen (verbirgt sich
-  // selbst, wenn keine Gegner bekannt — statt des früheren leeren "ENEMIES –").
+  // Refresh the banner matchup with the new enemies. It hides itself when no enemies are known.
   if (p.championId) refreshBannerChampion(); else refreshBannerMatchup();
-  // Draft-Board: Lane-Matchup + Gegner-Leiste mit den (neuen) Gegnern
-  // auffrischen. lastSyn wurde in loadRecommendations gerade geleert, die
-  // Winrates des VORIGEN Champions können hier also nicht mehr durchrutschen.
+  // Refresh the draft board's lane matchup and enemy strip. lastSyn was just cleared in loadRecommendations, so the previous champion's win rates cannot leak in here.
   renderDraftMatchups();
-  // Draft-Intel (heuristisch) nur bei eigenem Pick laden — jetzt, da recSeq
-  // (via loadRecommendations oben) und lastEnemies aktuell sind. Re-feuert das
-  // Event bei Pick-Änderungen, wird die Sektion neu geladen (seq-gekoppelt).
-  // `allies` kann im alten Event-Payload fehlen → dann [] (Team-Spalte fällt weg).
+  // Draft intel loads only for our own pick, once recSeq and lastEnemies are current. A missing allies field in older payloads becomes [].
   if (p.championId) {
     const allyIds = (p.allies || []).map((x) => Number(x.championId)).filter(Boolean);
     const enemyIds = lastEnemies.map((x) => Number(x.championId)).filter(Boolean);
     loadDraftIntel(p.championId, allyIds, enemyIds, p.position);
     loadLobbyScout(p.allies || []);
   } else {
-    // Pick zurückgenommen/noch offen: keine Analyse eines fremden Picks stehen lassen.
+    // Pick withdrawn or still open: drop any analysis of an earlier pick.
     clearDraftIntel();
     clearLobbyScout();
   }
-  // Pick-Advisor (Phase 4): NUR vor dem eigenen Pick mit bekannten Gegnern —
-  // sobald der Pick steht, übernimmt die normale Empfehlung die Bühne.
+  // Pick advisor: only before our own pick and with known enemies. Once the pick is set, the normal recommendation takes over.
   if (!p.championId && lastEnemies.length) {
     loadPickSuggestions(p.position);
   } else {
@@ -442,24 +402,15 @@ listen("champ-select", (e) => {
   syncDraftBoardVisibility();
 });
 
-// ---- Draft-Board (P1-Slice 1) ----------------------------------------------
-// EINE Champ-Select-Fläche im Live-Tab (#live-draft). Sichtbar nur, solange
-// die Gameflow-Phase ChampSelect ist und kein Spiel läuft — in-game übernimmt
-// das Live-Board (Next buy, Runen, Skills), das Draft-Board verschwindet. Die
-// Blöcke darin blenden sich ohne Daten selbst aus; das Board zeigt sich, sobald
-// mindestens ein Block Inhalt hat. Nie leere Platzhalter, nie erfundene Werte.
+// The draft board is the only champ-select surface in the live tab (#live-draft). It shows only during ChampSelect, and the live board replaces it in game. Blocks without data hide themselves. Never show empty placeholders or invented values.
 const DRAFT_BLOCK_IDS = [
   "draft-waiting", "draft-pick-card", "draft-their-team", "draft-my-team", "draft-bans", "draft-spells",
   "sec-pick-advisor", "draft-lane", "draft-enemies-wrap", "draft-comp",
   "draft-trinket", "draft-level-plan", "sec-lobby-scout",
 ];
-let lastDraftPosition = ""; // assignedPosition aus dem champ-select-Event (LCU-Schreibweise)
+let lastDraftPosition = ""; // assignedPosition from the champ-select event (LCU spelling).
 
-// ---- Live-Draft (Gameflow-Referenz): Teams, Bans, Timer, Pick-Karte --------
-// Liest ausschließlich den LCU-Snapshot (myTeam/theirTeam/actions/bans/timer)
-// und rendert ihn synchron — jeder Pick, Hover und Ban im Client erscheint
-// mit dem nächsten Event. Unbekannte Slots bleiben ehrlich unbekannt; die
-// Uhr läuft lokal weiter, damit sie zwischen zwei Snapshots nicht einfriert.
+// Reads only the LCU snapshot (myTeam, theirTeam, actions, bans, timer) and renders it synchronously. Each pick, hover and ban appears with the next event. Unknown slots stay unknown. The clock runs locally so it does not freeze between snapshots.
 let draftSeq = -1;
 let draftAnalysisKey = null;
 let draftTimerHandle = 0;
@@ -478,7 +429,7 @@ function draftPickAction(actions, cellId) {
   return actions.find((a) => a.type === "pick" && Number(a.actorCellId) === Number(cellId)) || null;
 }
 
-// locked = Pick bestätigt, locking = eigene Pick-Aktion läuft, hovering = Absicht.
+// locked = pick confirmed, locking = own pick action running, hovering = intent.
 function draftPickState(p, actions) {
   const { id, intent } = draftChampionOf(p);
   if (!id) return { id, state: "" };
@@ -557,8 +508,7 @@ function stopDraftTimer() {
 }
 
 function draftTimerTick() {
-  // Hintergrund-Tabs zahlen keinen Tick: die Deadline bleibt absolut
-  // (Date.now()-Vergleich), die Rückkehr in den Live-Tab holt den Stand nach.
+  // Background tabs do not tick: the deadline stays absolute (Date.now() comparison), and returning to the live tab catches up.
   if (!liveTabVisible()) return;
   const host = $("draft-timer");
   const clock = host?.querySelector(".draft-timer-clock");
@@ -599,9 +549,7 @@ function renderDraftSpells(me) {
   host.hidden = false;
 }
 
-// Dominante Pick-Karte: eigener Pick (bestätigt oder beabsichtigt), eine
-// abweichende Absicht gedimmt daneben, Winrate gegen den Lane-Gegner sobald
-// die Matchup-Daten des eigenen Champions da sind.
+// Dominant pick card: our own pick, locked or intended. A different intent is dimmed beside it. The win rate against the lane opponent appears once our champion's matchup data is loaded.
 function renderDraftPickCard(me, actions) {
   const card = $("draft-pick-card");
   const row = $("draft-pick-square-row");
@@ -677,19 +625,17 @@ function syncDraftBoardVisibility() {
     const block = $(id);
     return !!block && !block.hidden;
   };
-  // Rechte Analyse-Spalte nur, wenn Trinket oder Level-Plan Inhalt haben —
-  // sonst nimmt der Team-Comp-Block die volle Breite (CSS :has).
+  // The right analysis column shows only when trinket or level plan has content. Otherwise the team comp block takes the full width (CSS :has).
   const laneCol = $("draft-lane-plan-col");
   if (laneCol) laneCol.hidden = !(shown("draft-trinket") || shown("draft-level-plan"));
   const hasContent = DRAFT_BLOCK_IDS.some(shown);
   board.hidden = !(draftPhaseActive() && hasContent);
-  // Der „Keine Partie"-Hinweis konkurriert nicht mit dem Draft-Board.
+  // The "no game" hint yields to the draft board.
   const empty = $("live-empty");
   if (empty && !board.hidden) empty.hidden = true;
 }
 
-// Board-Tag: Datenkontext der op.gg-Winrates („Mid · Emerald+"), analog zum
-// Matchup-Karten-Tag. Ohne Lane (ARAM/Arena/AUTO) nur der Rang.
+// Board tag: data context of the op.gg win rates ("Mid · Emerald+"), like the matchup card tag. Without a lane (ARAM, Arena, AUTO) only the rank.
 function draftBoardTag() {
   const roleKey = {
     TOP: "pos.top", JUNGLE: "pos.jungle", MID: "pos.mid", ADC: "pos.adc", SUPPORT: "pos.sup",
@@ -700,8 +646,7 @@ function draftBoardTag() {
     .filter(Boolean).join(" · ");
 }
 
-// Winrate-Zelle eines Gegners: op.gg-WR + Spiele, ohne Eintrag „–" (nie
-// erfinden). Dieselbe good/bad-Semantik wie die Matchup-Karte.
+// Win-rate cell for an opponent: op.gg WR and games. No entry shows "–", never an invented value. Same good/bad semantics as the matchup card.
 function draftWrCell(entry) {
   const cell = el("span", "draft-wr");
   if (entry && Number.isFinite(entry.winRate)) {
@@ -719,8 +664,7 @@ function draftWrCell(entry) {
   return cell;
 }
 
-// Heuristik-Verdikt (draft_intel) für einen Gegner: Chip + Early/Late-Pfeile
-// nur bei echtem Signal (±1). Kein Intel → leer (Aufrufer lässt es weg).
+// Heuristic verdict (draft_intel) for an opponent: a chip and early/late arrows, only on a real signal (±1). No intel gives an empty cell, and the caller omits it.
 function draftVerdictCell(m) {
   if (!m) return null;
   const wrap = el("span", "draft-verdict");
@@ -747,10 +691,7 @@ function draftChampSide(id, name, role) {
   return side;
 }
 
-// Lane-Matchup + Gegner-Leiste aus dem aktuellen Zustand rendern. Idempotent:
-// liest nur bereits committete Daten (lastEnemies/lastEnemyPositions vom
-// champ-select-Event, lastSyn nach recSeq-Guard, lastDraftIntel nach
-// recSeq-Guard) — deshalb braucht der Aufruf selbst keinen Seq-Guard.
+// Render the lane matchup and enemy strip from current state. It is idempotent and reads only committed data (lastEnemies and lastEnemyPositions from the champ-select event, lastSyn and lastDraftIntel after the recSeq guard), so it needs no seq guard of its own.
 function renderDraftMatchups() {
   const lane = $("draft-lane");
   const enemiesWrap = $("draft-enemies-wrap");
@@ -759,8 +700,7 @@ function renderDraftMatchups() {
   const tag = $("draft-board-tag");
   if (tag) tag.textContent = draftBoardTag();
 
-  // Champion-Meta (Data Dragon) ist beim Champ Select normalerweise längst da;
-  // falls nicht, trägt der Event-Name die Zeile (Icon bleibt leer, nie kaputt).
+  // Champion meta (Data Dragon) is usually loaded by champ select. If not, the event name fills the row and the icon stays empty.
   const ownId = activeMatchContext?.championId;
   const me = ownId ? (LolData.champById(ownId) || { name: bannerChamp?.name || `#${ownId}` }) : null;
   const activeRole = activeMatchContext?.mode === "RIFT" ? activeMatchContext.role || lastLiveRec?.position : null;
@@ -768,7 +708,7 @@ function renderDraftMatchups() {
   const intelById = {};
   for (const m of lastDraftIntel?.matchups || []) intelById[Number(m.championId)] = m;
 
-  // Lane-Zeile: eigener Pick vs. Lane-Gegner (Solo) bzw. Bot-Duo.
+  // Lane row: our pick against the lane opponent (solo) or the bot duo.
   lane.innerHTML = "";
   const myRole = LolData.normalizeRole(activeRole);
   const opponents = me ? LolData.laneOpponents(myRole, lastEnemyPositions) : [];
@@ -789,9 +729,7 @@ function renderDraftMatchups() {
     lane.hidden = true;
   }
 
-  // Gegner-Leiste: alle bekannten Picks, WR nur mit eigenem Pick + Daten.
-  // Steht JEDER bekannte Gegner schon in der Lane-Zeile, wiederholt die
-  // Leiste nur — dann bleibt sie aus (eine Entscheidung pro Blick).
+  // Enemy strip: all known picks, win rate only when we have a pick and data. If every known enemy already appears in the lane row, the strip would only repeat it, so it stays hidden.
   strip.innerHTML = "";
   let beyondLane = false;
   for (const e of lastEnemies) {
@@ -806,20 +744,17 @@ function renderDraftMatchups() {
     strip.appendChild(chip);
   }
   enemiesWrap.hidden = !beyondLane;
-  // Winrate der Pick-Karte hängt an denselben Matchup-Daten.
+  // The pick card win rate depends on the same matchup data.
   if (lastDraftSnapshot) renderDraftPickCard(lastDraftSnapshot.myTeam.find((x) => x.isLocal) || null, lastDraftSnapshot.actions || []);
   syncDraftBoardVisibility();
 }
 
-// ---- Pick-Advisor (Phase 4) ------------------------------------------------
-// „Wen soll ich picken?" vor dem eigenen Pick: eigener Pool (SQLite-Winrate) +
-// Heuristik (draft_intel) + op.gg-Matchup-Konsens, kombiniert im Backend
-// (pick_advisor.rs). Klick auf eine Zeile lädt den Champion in die Empfehlung.
+// Pick advisor: "Who should I pick?" before our own pick. It combines our pool (SQLite win rate), the heuristic (draft_intel) and op.gg matchup consensus in the backend (pick_advisor.rs). Clicking a row loads that champion into the recommendation.
 let pickSeq = 0;
 function hidePickAdvisor() {
   const sec = $("sec-pick-advisor");
   if (sec) sec.hidden = true;
-  pickSeq++; // laufende Antworten entwerten
+  pickSeq++; // Invalidate pending responses.
   syncDraftBoardVisibility();
 }
 
@@ -845,8 +780,7 @@ async function loadPickSuggestions(rawPosition) {
   } catch (e) {
     if (seq !== pickSeq) return;
     list.innerHTML = "";
-    // Ohne Historie/Account still verschwinden — der Advisor ist ein Bonus,
-    // nie eine Fehlerquelle im Champ Select.
+    // Without history or account, the section disappears quietly. The advisor is a bonus and must never break champ select.
     sec.hidden = true;
     syncDraftBoardVisibility();
     log(`Pick-Advisor: ${e}`);
@@ -880,13 +814,13 @@ function renderPickAdvisor(res) {
     });
     row.appendChild(imgEl(LolData.champIconUrl(s.championId), "champ-icon", champ?.name));
     row.appendChild(el("span", "pick-advisor-name", champ?.name || s.name || `#${s.championId}`));
-    // Score-Balken relativ zum besten Vorschlag.
+    // Score bar, relative to the best suggestion.
     const bar = el("span", "pick-advisor-bar");
     const fill = el("span", "pick-advisor-fill");
     fill.style.width = `${Math.round(((Number(s.score) || 0) / max) * 100)}%`;
     bar.appendChild(fill);
     row.appendChild(bar);
-    // Metriken: eigene WR (mit Spielen), Meta-WR, Heuristik-Chip.
+    // Metrics: own WR (with games), meta WR, heuristic chip.
     if (s.ownWinRate != null && s.ownGames >= 3) {
       row.appendChild(el("span", "pick-advisor-stat", `${pct(s.ownWinRate)} · ${s.ownGames}`));
     } else {
@@ -905,36 +839,29 @@ function renderPickAdvisor(res) {
   syncDraftBoardVisibility();
 }
 
-// ---- Teilnehmer-Detail-Helfer (Match-Timeline) -----------------------------
-// Das Skill-Panel im Match-Detail (profile-view.js, appendSkillPanel) zieht
-// die Timeline über diesen EINEN gecachten Fetch pro Spiel. Die früheren
-// Renderer für Skill-Kette und Itemverlauf des Spieler-Details sind mit dem
-// OpenDesign-Endstand entfallen (kompakte pd-Leiste, Contract V6).
+// The skill panel in the match detail (profile-view.js, appendSkillPanel) reads the timeline through one cached fetch per game.
 
-// Match-Timeline pro Spiel cachen: EIN Fetch für alle Teilnehmer. Gespeichert
-// wird das Promise, damit gleichzeitige Klicks nicht mehrfach anfragen.
-const timelineCache = new Map(); // gameId → Promise<timeline|null>
+// Cache the match timeline per game: one fetch for all participants. The promise is stored, so concurrent clicks do not fetch twice.
+const timelineCache = new Map(); // Maps gameId to Promise<timeline|null>.
 function loadTimeline(gameId) {
   if (timelineCache.has(gameId)) return timelineCache.get(gameId);
-  // RAM-Deckel (Cap 50, Insertion-Order-Eviction): ältester Eintrag weicht.
+  // Cap the cache at 50 entries and evict the oldest.
   if (timelineCache.size >= 50 && !timelineCache.has(gameId)) {
     const oldest = timelineCache.keys().next().value;
     if (oldest !== undefined) timelineCache.delete(oldest);
   }
   const promise = invoke("get_match_timeline", { gameId });
-  // Fehlschlag entwertet den Cache-Eintrag → ein späterer Klick darf neu laden.
+  // A failed fetch drops the cache entry, so a later click can retry.
   promise.catch(() => timelineCache.delete(gameId));
   timelineCache.set(gameId, promise);
   return promise;
 }
 
-// V5-Timeline (Riot-Web-API, Phase 2) — gleiche Promise-Cache-Disziplin wie
-// loadTimeline: EIN Fetch pro Spiel für alle Gold-Kurven/Kill-Events. Liefert
-// null ohne Key/Cache (UI lässt das Panel dann weg — kein Fake).
-const timelineV5Cache = new Map(); // gameId → Promise<v5timeline|null>
+// V5 timeline (Riot web API). Same promise-cache rules as loadTimeline: one fetch per game for all gold curves and kill events. It returns null without a key or cache, so the UI omits the panel instead of showing a fake.
+const timelineV5Cache = new Map(); // Maps gameId to Promise<v5timeline|null>.
 function loadTimelineV5(gameId) {
   if (timelineV5Cache.has(gameId)) return timelineV5Cache.get(gameId);
-  // RAM-Deckel wie loadTimeline (Null-Caching bleibt — nur der Umfang).
+  // Same cap as loadTimeline. Null results stay cached.
   if (timelineV5Cache.size >= 50 && !timelineV5Cache.has(gameId)) {
     const oldest = timelineV5Cache.keys().next().value;
     if (oldest !== undefined) timelineV5Cache.delete(oldest);
@@ -945,16 +872,15 @@ function loadTimelineV5(gameId) {
   return promise;
 }
 
-// Kompakte Zusammenfassung der geladenen Matches (op.gg-artig): Bilanz +
-// Winrate, Ø-KDA über alle Matches und die Top-3 meistgespielten Champions.
+// Compact summary of the loaded matches: record, win rate, average KDA over all matches, and the top three most played champions.
 function profileRecap(matches) {
   const sec = profileSection(I18N.t("profile.recap").replace("{n}", matches.length));
   const box = el("div", "profile-recap");
 
   let wins = 0, results = 0, kdaGames = 0, k = 0, d = 0, a = 0;
-  // Jede Kennzahl verwendet ausschließlich vollständige, passende Beobachtungen.
+  // Each stat uses only complete, matching observations.
   let cs = 0, durSec = 0;
-  const byChamp = new Map(); // championId → { games, wins }
+  const byChamp = new Map(); // championId -> { games, wins }.
   for (const m of matches) {
     if (typeof m.win === "boolean") { results++; if (m.win) wins++; }
     if (profileKda(m) != null) { kdaGames++; k += m.kills; d += m.deaths; a += m.assists; }
@@ -971,7 +897,7 @@ function profileRecap(matches) {
   const wr = results ? Math.round((wins / results) * 100) : null;
   const ratio = kdaGames ? ((k + a) / Math.max(1, d)).toFixed(2) : "–";
 
-  // Bilanz: Winrate groß, S/N-Zeile darunter (Farben wie in der Rang-Karte)
+  // Record: large win rate, with the W/L line below (colors as in the rank card).
   const wl = el("div", "recap-wl");
   wl.appendChild(el("div", "recap-wr", `${wr == null ? "–" : wr + "%"} ${I18N.t("profile.winrate")}`));
   wl.appendChild(el("div", "profile-side-meta", replaceTokens(I18N.t("profile.stats.sample"), { n: results, total: matches.length })));
@@ -983,15 +909,14 @@ function profileRecap(matches) {
   wl.appendChild(rec);
   box.appendChild(wl);
 
-  // Ø-KDA über alle Matches
+  // Average KDA over all matches.
   const kdaCol = el("div", "recap-kda");
   kdaCol.appendChild(el("div", "recap-kda-ratio", ratio));
   kdaCol.appendChild(el("div", "recap-kda-label", I18N.t("profile.avgKda")));
   kdaCol.appendChild(el("div", "profile-side-meta", replaceTokens(I18N.t("profile.stats.sample"), { n: kdaGames, total: matches.length })));
   box.appendChild(kdaCol);
 
-  // Ø CS/min — nur wenn mindestens eine Partie eine Dauer mitbringt; sonst
-  // bliebe eine Division durch 0 (bzw. eine erfundene 0,0).
+  // Average CS/min only when at least one game has a duration. Otherwise it would divide by zero or show a made-up 0.0.
   if (durSec > 0) {
     const csCol = el("div", "recap-cs");
     csCol.appendChild(el("div", "recap-cs-value", (cs / (durSec / 60)).toFixed(1)));
@@ -999,13 +924,12 @@ function profileRecap(matches) {
     box.appendChild(csCol);
   }
 
-  // Top-3 meistgespielte Champions dieser Matches (Icon, Spiele, Winrate)
+  // Top 3 most played champions in these matches: icon, games, win rate.
   const top = [...byChamp.entries()].sort((x, y) => y[1].games - x[1].games).slice(0, 3);
   const champs = el("div", "recap-champs");
   for (const [champId, c] of top) {
     const champ = LolData.champs?.[champId];
-    // Klickbare Kachel: öffnet Champion + Trends-Reiter (Einstieg Profil→Trends,
-    // UX-Audit §3 — Trends braucht einen sichtbaren Einstieg aus dem Profil).
+    // Clickable tile: opens the champion and the Trends tab. It gives the profile a visible way into Trends.
     const chip = el("button", "recap-champ");
     chip.type = "button";
     chip.title = I18N.t("profile.openTrends");
@@ -1026,8 +950,7 @@ function profileRecap(matches) {
   }
   box.appendChild(champs);
 
-  // Klartext-Zusammenfassung (UX-Audit §3): eine Zeile ordnet die Zahlen ein —
-  // nur belegte Werte, keine Trend-Spekulation über die Fensterrichtung.
+  // Plain-text summary: one line puts the numbers in context. It shows only observed values and makes no trend claims about the window direction.
   const topEntry = top[0];
   const topChamp = topEntry ? LolData.champs?.[topEntry[0]] : null;
   const summaryText = replaceTokens(I18N.t(topChamp ? "profile.recapSummary" : "profile.recapSummaryNoChamp"), {
@@ -1043,11 +966,7 @@ function profileRecap(matches) {
   return sec;
 }
 
-// isForeign = true → fremdes Profil (aus der Beschwörer-Suche): kein Such-
-// Trigger am Namen, dafür eine „zurück"-Zeile zum eigenen (gecachten) Profil.
-// isCached = true → lokal gespeicherter Snapshot: nie als frischen Rangpunkt
-// aufzeichnen, denn sein Zeitstempel beschreibt den Cache und nicht den
-// aktuellen Riot-Client-Stand.
+// isForeign = true: a foreign profile from the summoner search. No search trigger on the name, but a back row to our own cached profile. isCached = true: a locally stored snapshot. Never record it as a fresh rank point, because its timestamp describes the cache, not the current client state.
 function renderProfile(d, isForeign = false, isCached = false) {
   const body = $("profile-body");
   body.innerHTML = "";
@@ -1059,12 +978,10 @@ function renderProfile(d, isForeign = false, isCached = false) {
   const favorites = profileFavorites();
   if (isCached) showCachedProfileNotice(d);
 
-  // Fremdes Profil: Zurück-Zeile zum eigenen Profil ganz oben.
+  // Foreign profile: back row to our own profile at the top.
   if (isForeign) body.appendChild(profileBackRow());
 
-  // Kopf: großes Icon, Name #TAG, Level — eingebettet in ein Profil-Hero,
-  // das das vom Summoner gewählte Hintergrund-Splash (Bild 6) mit dunklem
-  // Gradient trägt. Ohne Hintergrund → neutraler Fallback (plain).
+  // Header: large icon, name #TAG and level, inside a hero that shows the summoner's chosen splash with a dark gradient. Without a background, a neutral fallback is used.
   const bgUrl = profileBackgroundUrl(d);
   const hero = el("div", "profile-hero" + (bgUrl ? "" : " plain"));
   hero.setAttribute("role", "presentation");
@@ -1072,7 +989,7 @@ function renderProfile(d, isForeign = false, isCached = false) {
     const bg = imgEl(bgUrl, "profile-hero-bg", "");
     bg.addEventListener("load", () => hero.classList.add("has-bg"), { once: true });
     bg.addEventListener("error", () => hero.classList.remove("has-bg"), { once: true });
-    hero.appendChild(bg); // opacity 0 bis .has-bg → sanfter Fallback
+    hero.appendChild(bg); // Opacity stays 0 until .has-bg is set.
   }
   const heroContent = el("div", "profile-hero-content");
 
@@ -1090,7 +1007,7 @@ function renderProfile(d, isForeign = false, isCached = false) {
   head.appendChild(hi);
   heroContent.appendChild(head);
 
-  // Suche bleibt auch beim Navigieren zwischen Fremdprofilen erreichbar.
+  // Keep search reachable while browsing between foreign profiles.
   {
     const searchRow = renderProfileSearchRow(nameLine);
     nameLine.classList.add("profile-name-search");
@@ -1112,16 +1029,15 @@ function renderProfile(d, isForeign = false, isCached = false) {
         toggle();
       }
     });
-    heroContent.appendChild(searchRow); // direkt unter dem Kopf im Hero
+    heroContent.appendChild(searchRow);
   }
 
   hero.appendChild(heroContent);
   body.appendChild(hero);
   const seasonContent = el("div", "profile-season-content");
   heroContent.appendChild(seasonContent);
-  // Alle Saison-Endstände (LCU aktuell/Vorjahr + lokale Historie + Archiv).
-  // Gecachte Stände zeigen sofort; die Antwort ersetzt sie nur, wenn sie
-  // echte Saisonzeilen trägt — sonst bleibt der letzte bekannte Stand stehen.
+  // All season results (LCU current and previous year, local history, archive).
+  // Cached results show immediately. A response replaces them only when it has real season rows.
   const seasonSession = profileSession;
   const showSeasons = (ranks) => {
     seasonContent.textContent = "";
@@ -1143,9 +1059,8 @@ function renderProfile(d, isForeign = false, isCached = false) {
     showSeasons(d.seasonRanks || []);
   });
 
-  // Fremdes Profil (Beschwörer-Suche): unverändert einspaltig — Rang, Mastery,
-  // Live-Matchliste der LCU. Sidebar-Aggregate gibt es hier bewusst nicht:
-  // die lokale SQLite enthält nur die EIGENE Historie.
+  // Foreign profile (summoner search): one column with rank, mastery and the LCU live match list.
+  // Sidebar aggregates are left out on purpose: the local SQLite only holds our own history.
   if (isForeign) {
     body.appendChild(favorites);
     const ranks = el("div", "profile-ranks");
@@ -1165,10 +1080,9 @@ function renderProfile(d, isForeign = false, isCached = false) {
     return;
   }
 
-  // Eigenes Profil: Blitz-artiges Layout mit Untertabs (Overview / Champion
-  // Pool / LP History). Die Sidebar-Aggregate kommen aus der lokalen SQLite
-  // (get_profile_stats) + Rang-Snapshots (get_rank_history) — beide laufen
-  // parallel; profileSession entwertet späte Antworten (Seq-Guard-Muster).
+  // Own profile: a Blitz-style layout with subtabs (overview, champion pool, LP history).
+  // Sidebar aggregates come from the local SQLite (get_profile_stats) and rank snapshots (get_rank_history), both fetched in parallel.
+  // profileSession drops late responses (sequence guard).
   const session = profileSession;
   let activeSubtab = "overview";
   let statsData = null;
@@ -1179,19 +1093,13 @@ function renderProfile(d, isForeign = false, isCached = false) {
   const viewHost = el("div", "profile-subview");
   body.append(subtabHost, favorites, viewHost);
 
-  // Overview v2 (OpenDesign f87cb27d, Contract E/F/G): links Rang-Karten mit
-  // LP-Verlauf + Meistgespielt + Mitspieler, rechts die Historie (Queue-
-  // Filterleiste + Performance + Recap + Matchliste). Die Mastery-Karte und
-  // die v1-Sidebar-Aggregate sind mit dem Endstand entfallen (Contract V5);
-  // das Fremdprofil behält seine bisherige Ansicht. Unter 900px Fenster-
-  // breite stapelt das CSS-Grid beide Spalten untereinander.
+  // Overview v2: the left column has rank cards with LP history, most played and teammates. The right column has history (queue filter, performance, recap, match list). Below 900px the CSS grid stacks both columns.
   const renderOverview = () => {
     const layout = el("div", "profile-overview-grid profile-layout");
     const sidebar = el("div", "profile-sidebar");
     const main = el("div", "profile-main");
 
-    // Client-Fenster und lokale Historie bleiben als getrennte Quellen sichtbar;
-    // die Beschriftung nennt jeweils die tatsächliche Grundgesamtheit.
+    // The client window and local history stay separate sources. Each label names its real population.
     const windowLabel = I18N.t(isCached ? "profile.window.cachedClient" : "profile.window.client").replace("{n}", String(Math.min(100, (d.matches || []).length)));
 
     const ranks = el("div", "profile-ranks");
@@ -1230,8 +1138,7 @@ function renderProfile(d, isForeign = false, isCached = false) {
           : stateCard("loading", "profile.tabs.pool", "profile.side.statsLoading")
       );
     } else if (activeSubtab === "collection") {
-      // Sammlung lädt ihre Daten selbst (LCU-Inventare, Cache in profile-view)
-      // — kein statsLoaded-Gate, eigener Ladezustand in collectionView.
+      // The collection tab loads its own data (LCU inventories, cache in profile-view). It has no statsLoaded gate, and collectionView owns its loading state.
       viewHost.appendChild(collectionView(d.puuid));
     } else {
       viewHost.appendChild(renderOverview());
@@ -1246,12 +1153,11 @@ function renderProfile(d, isForeign = false, isCached = false) {
   };
   switchTo("overview");
 
-  // Aggregat-Daten nachladen; nur die jüngste Profil-Session rendert.
+  // Load aggregate data in the background. Only the newest profile session renders.
   (async () => {
     const puuid = validPuuid(d.puuid);
     try {
-      // Bis zu 100 Spiele; die Karten-Meta nennt die tatsächlich verfügbare
-      // Grundgesamtheit statt die angeforderte Fenstergröße.
+      // Up to 100 games. The card meta names the real population, not the requested window size.
       const [stats, solo, flex] = await Promise.all([
         invoke("get_profile_stats", { puuid: puuid ?? null, limit: 100 }),
         puuid ? invoke("get_rank_history", { puuid, queue: "solo", limit: 200 }) : Promise.resolve([]),
@@ -1263,30 +1169,23 @@ function renderProfile(d, isForeign = false, isCached = false) {
         flex: Array.isArray(flex) ? flex : [],
       }, d.ranked);
     } catch (err) {
-      // Aggregate sind Komfort — das Profil bleibt ohne sie voll nutzbar.
+      // Aggregates are a convenience. The profile stays fully usable without them.
       log(`Profil-Statistiken nicht verfügbar: ${err}`);
       statsData = null;
       rankHistoryData = seedRankHistoryFromRanked(null, d.ranked);
     }
-    // Nur die jüngste Profil-Session mit verbundenem ViewHost darf den
-    // Abschluss rendern — eine veraltete Antwort oder ein inzwischen
-    // ausgebauter Profil-Tab bricht hier still ab (try- UND catch-Pfad).
+    // Only the newest profile session with a connected view host may render the result. A stale response or a removed profile tab aborts quietly, on both the try and catch path.
     if (session !== profileSession || !viewHost.isConnected) return;
     statsLoaded = true;
     renderSubview();
   })();
 }
 
-// Recap-Zeile + Match-Liste für eine fertige Match-Auswahl. Gemeinsam genutzt
-// von der lokalen Historie und der Live-Liste eines fremden Profils.
+// Recap line and match list for a finished match selection. Shared by local history and the live list of a foreign profile.
 function matchesSection(matches) {
   const wrap = document.createDocumentFragment();
   
-  // Performance-Graph v2 (OpenDesign f87cb27d, Contract V15): eigenes SVG —
-  // KDA relativ zum Fenster-Ø (±1.0 links), Schaden absolut (rechts),
-  // Win/Loss-Punkte, letzte-5-Champion-Labels. Ersetzt den Chart.js-Canvas
-  // im Profil (chart.umd.js bleibt für die Trends-Ansicht). Gedeckelt auf
-  // die letzten 50 Spiele — Liste + Recap darunter behalten die volle Auswahl.
+  // Performance graph v2: own SVG. KDA relative to the window average (±1.0 on the left), damage absolute (right), win/loss dots, last-five champion labels. It replaces the Chart.js canvas in the profile; chart.umd.js stays for the Trends view. Capped at the last 50 games; the list and recap below keep the full selection.
   if (matches.length > 0) {
     const chart = perfChartV2(matches);
     if (chart) {
@@ -1300,8 +1199,7 @@ function matchesSection(matches) {
 
   wrap.appendChild(profileRecap(matches));
   const sec = profileSection(I18N.t("profile.matches"));
-  // .match-list = OpenDesign-Klassenname (Cluster H) neben der bestehenden
-  // .profile-matches-Schicht — beide adressieren dieselbe Liste.
+  // .match-list is the OpenDesign class name, next to the existing .profile-matches layer. Both target the same list.
   const list = el("div", "profile-matches match-list");
   list.tabIndex = 0;
   list.setAttribute("role", "region");
@@ -1312,20 +1210,13 @@ function matchesSection(matches) {
   return wrap;
 }
 
-// ---- Lokale Match-Historie ------------------------------------------------
-// Der Profil-Tab liest die Historie bevorzugt aus state.sqlite3: sie überlebt
-// das gleitende 20-Spiele-Fenster der LCU und lässt sich nach Queue filtern.
-// Steht dort noch nichts (frische Installation, DB nicht verfügbar, Filter
-// ohne Treffer in der DB), fällt die Ansicht auf die Live-Liste aus
-// get_profile zurück — angezeigt wird immer, was tatsächlich da ist.
+// The profile tab reads history from state.sqlite3 first. It survives the LCU's sliding 20-game window and can filter by queue.
+// If that store is empty (fresh install, DB unavailable, filter with no hits), the view falls back to the live list from get_profile. The view always shows what is actually there.
 
-// Wie viele Partien höchstens gelesen werden. Das Backend deckelt zusätzlich
-// auf 200; 100 ist die Menge, die die Statistik-Zeile sinnvoll trägt, ohne die
-// Liste ins Endlose wachsen zu lassen.
+// Maximum number of matches to read. The backend also caps at 200. 100 is what the stats line can carry without the list growing endlessly.
 const HISTORY_LIMIT = 100;
 
-// queueId → Label-Key. null = alle Queues. Reihenfolge = Reihenfolge im
-// Dropdown; die IDs sind dieselben wie in QUEUE_KEYS.
+// queueId -> label key. null = all queues. Order = dropdown order; the IDs match QUEUE_KEYS.
 const HISTORY_FILTERS = [
   { id: null, key: "history.all" },
   { id: 420, key: "queue.solo" },
@@ -1335,12 +1226,10 @@ const HISTORY_FILTERS = [
 ];
 
 const historyState = { queueId: null, syncing: false };
-// Lade-Sequenz der History: nur die jüngste Anfrage darf rendern (gleiche
-// Konvention wie recSeq/profileSession) — schnelle Queue-Wechsel dürfen sich
-// nicht gegenseitig überschreiben.
+// History load sequence: only the newest request may render, same convention as recSeq and profileSession. Fast queue changes must not overwrite each other.
 let historySeq = 0;
 
-// Historie-Bereich (Filterleiste + Recap + Liste) aufbauen und füllen.
+// Build the history section (filter bar, recap, list) and fill it.
 function renderHistory(host, liveMatches) {
   host.innerHTML = "";
   const body = el("div", "history-body");
@@ -1349,7 +1238,7 @@ function renderHistory(host, liveMatches) {
   fillHistory(body, liveMatches);
 }
 
-// Filterleiste: Queue-Auswahl + manueller Sync + Statuszeile.
+// Filter bar: queue choice, manual sync and status line.
 function historyBar(body, liveMatches) {
   const bar = el("div", "history-bar");
 
@@ -1359,8 +1248,7 @@ function historyBar(body, liveMatches) {
   select.id = "history-queue";
   for (const f of HISTORY_FILTERS) {
     const opt = el("option", "", I18N.t(f.key));
-    // Der leere String ist der Sentinel für „alle Queues" — value kennt kein
-    // null, und "null" als Text wäre eine gültige, aber irreführende Zahl.
+    // The empty string is the sentinel for all queues. value cannot hold null, and "null" as text would be a valid but misleading number.
     opt.value = f.id == null ? "" : String(f.id);
     if (f.id === historyState.queueId) opt.selected = true;
     select.appendChild(opt);
@@ -1376,8 +1264,7 @@ function historyBar(body, liveMatches) {
   sync.addEventListener("click", () => runSync(sync, body, liveMatches));
   bar.appendChild(sync);
 
-  // Riot-Backfill (Phase 2): komplette Historie über die Riot-Web-API ziehen —
-  // nur sichtbar mit gesetztem Key; GLOBAL ist kein Riot-Konzept (Region nötig).
+  // Riot backfill (phase 2): pull the full history through the Riot web API. Visible only with a key set. GLOBAL is not a Riot concept, so a region is required.
   const region = AppStorage.getItem("recRegion_v1") || "GLOBAL";
   const hasKey = !!(AppStorage.getItem("riotApiKey_v1") || "").trim();
   if (hasKey && region !== "GLOBAL") {
@@ -1390,14 +1277,13 @@ function historyBar(body, liveMatches) {
 
   const note = el("div", "history-note");
   note.id = "history-note";
-  // Screenreader: Sync-Ergebnis/Zähler wechseln dynamisch (Design Z. 1516).
+  // Screen readers announce changes to the sync result and counter.
   note.setAttribute("aria-live", "polite");
   bar.appendChild(note);
   return bar;
 }
 
-// Manueller Sync. Der Button bleibt während des Laufs deaktiviert, damit ein
-// zweiter Klick nicht parallel dieselben Seiten zieht.
+// Manual sync. The button stays disabled during a run, so a second click cannot pull the same pages in parallel.
 async function runSync(button, body, liveMatches) {
   if (historyState.syncing) return;
   historyState.syncing = true;
@@ -1432,9 +1318,7 @@ function setHistoryNote(text) {
   if (note) note.textContent = text;
 }
 
-// Riot-V5-Backfill (Phase 2): läuft länger als der LCU-Sync (Ratenlimits),
-// deshalb eigener Status-Text über history-note; bei Fehler mit Partial-
-// Ergebnis bleibt der Fortschritt stehen (Idempotenz über upsert_game).
+// Riot V5 backfill (phase 2): takes longer than the LCU sync because of rate limits, so it has its own status text in history-note. On error the progress stays (upsert_game makes it idempotent).
 async function runRiotBackfill(button, body, liveMatches) {
   if (historyState.syncing) return;
   historyState.syncing = true;
@@ -1463,7 +1347,7 @@ async function runRiotBackfill(button, body, liveMatches) {
   }
 }
 
-// Recap + Liste aus der DB füllen; leere DB (oder Fehler) ⇒ Live-Liste.
+// Fill the recap and list from the DB. An empty DB or an error falls back to the live list.
 async function fillHistory(body, liveMatches) {
   const seq = ++historySeq;
   let stored = null;
@@ -1474,12 +1358,10 @@ async function fillHistory(body, liveMatches) {
       queueId: historyState.queueId,
     });
   } catch (err) {
-    // Kein harter Fehler: die Live-Liste trägt die Ansicht weiter.
+    // Not a hard error: the live list carries the view.
     log(`Match-Historie: ${err}`);
   }
-  // Ein veralteter Response darf den aktuelleren Stand nicht überschreiben
-  // (z. B. nach schnellem Queue-Wechsel), und ein getrenntes Panel rendert
-  // niemand mehr.
+  // A stale response must not overwrite a newer state (for example after a fast queue change), and a detached panel renders nothing.
   if (seq !== historySeq || !body.isConnected) return;
 
   const fromDb = Array.isArray(stored) && stored.length > 0;
@@ -1492,12 +1374,11 @@ async function fillHistory(body, liveMatches) {
   body.innerHTML = "";
   if (!matches.length) {
     body.appendChild(stateCard("nodata", "state.nodata", "history.empty"));
-    setHistoryNote(""); // sonst bliebe die Herkunftsangabe der vorigen Auswahl stehen
+    setHistoryNote(""); // Otherwise the source note of the previous selection would stay.
     return;
   }
   body.appendChild(matchesSection(matches));
-  // Woher die Zahlen stammen, ist keine Nebensache: „12 Spiele, 41 % Winrate"
-  // liest sich anders, wenn dahinter nur das Live-Fenster des Clients steckt.
+  // The source of the numbers matters: "12 games, 41% win rate" reads differently when only the client's live window stands behind it.
   setHistoryNote(
     fromDb
       ? I18N.t("history.stored").replace("{n}", matches.length)
@@ -1505,25 +1386,23 @@ async function fillHistory(body, liveMatches) {
   );
 }
 
-// ---- Empfehlungen (Runen, Spells, Skills, Items, Synergien) --------------
 
-let recPos = "AUTO"; // gewählte Lane
-let recChampId = null; // Champion der aktuellen Empfehlung
-let recSeq = 0; // Lade-Sequenz: nur die jüngste Anfrage darf rendern
-// Level-Plan speist sich aus ZWEI asynchronen Quellen desselben Picks: der
-// Skill-Reihenfolge (Empfehlung) und dem Early/Late-Aggregat (Draft-Intel).
-// Beide cachen wir seq-getaggt; wer zuletzt fertig wird, rendert den Plan —
-// aber nur, wenn beide zur aktuellen recSeq vorliegen.
+let recPos = "AUTO";
+let recChampId = null;
+let recSeq = 0; // Only the newest request may render.
+// The level plan draws from two async sources for the same pick: the skill order (recommendation) and the early/late aggregate (draft intel).
+// Both are cached with their seq tag. Whichever finishes last renders the plan.
+// Only if both match the current recSeq.
 let planSkillOrder = null, planSkillSeq = -1;
 let planAdv = null, planAdvSeq = -1;
-// Welcher i18n-Key in #rec-empty steht (für Re-Übersetzung bei Sprachwechsel);
-// null = dynamische Fehlermeldung, die NICHT überschrieben werden darf.
+// Which i18n key sits in #rec-empty. It is re-translated on language change.
+// null means a dynamic error text, which must not be overwritten.
 let recEmptyKey = "rec.empty";
-let lastEnemies = []; // [{championId, name}] aus dem Champ Select (für Matchups)
-let lastEnemyPositions = []; // [{championId, name, position}] — theirTeam.assignedPosition (R1)
-let lastRec = null; // zuletzt geladene Empfehlung (für Re-Render des Live-Panels)
-let lastRecChampObj = null; // zugehöriger Champion ({slug,name})
-// Browsen verändert weder die laufende Partie noch deren Antwortgeneration.
+let lastEnemies = []; // Enemies from champ select, used for matchups.
+let lastEnemyPositions = []; // Enemy positions from theirTeam.assignedPosition.
+let lastRec = null; // Last loaded recommendation, used to re-render the live panel.
+let lastRecChampObj = null; // Champion for that recommendation ({slug, name}).
+// Browsing does not change the running match or its response generation.
 let activeMatchContext = null, liveRecKey = "", liveRecSeq = 0;
 let lastLiveRec = null, lastLiveRecChamp = null, lastLiveSyn = null;
 function browseDataContext(championId = recChampId) {
@@ -1627,26 +1506,24 @@ function updateMatchContext(payload) {
   loadLiveRecommendations(activeMatchContext);
   refreshBannerChampion();
 }
-let lastSyn = null; // zuletzt geladene Synergien/Counter (für Live-Matchups)
-let liveSource = "fav"; // Live-Quelle: "rec" (Empfehlung) | "fav" (Pro-Build)
-let mayhemData = null; // vorgeladene Augment-Tiers (ARAM Mayhem / Arena)
-let lastDraftIntel = null; // letzte Draft-Intel-Norm für Live-Comp-Warnungen
+let lastSyn = null; // Last synergies and counters loaded, used for live matchups.
+let liveSource = "fav"; // Live source: "rec" (recommendation) or "fav" (pro build).
+let mayhemData = null; // Preloaded augment tiers (ARAM Mayhem / Arena).
+let lastDraftIntel = null; // Last draft intel norm, used for live comp warnings.
 let liveAugmentSeq = 0;
 
 
-// Rang-Filter (Ranked Solo/Duo): Default Emerald+
+// Rank filter (Ranked Solo/Duo), default Emerald+.
 function recTier() {
   return AppStorage.getItem("recTier_v1") || "emerald";
 }
 
-// Regionsfilter für OP.GG-Daten (Default GLOBAL)
+// Region filter for OP.GG data (default GLOBAL).
 function recRegion() {
   return AppStorage.getItem("recRegion_v1") || "GLOBAL";
 }
 
-// AUTO besitzt erst nach der Recommendation-Antwort eine Provider-Lane. Für
-// Rangwechsel darf Trends diese bereits aufgelöste Lane wiederverwenden, aber
-// niemals die Lane des zuvor gewählten Champions.
+// AUTO only gets a provider lane after the recommendation response. A rank change may reuse that resolved lane, but never the lane of the previously chosen champion.
 function trendsPositionFor(championId = recChampId) {
   if (recPos !== "AUTO") return recPos;
   const champ = LolData.champs?.[Number(championId)];
@@ -1664,16 +1541,9 @@ function syncChampionTrends(championId = recChampId, name = null) {
   });
 }
 
-// ── Icon-Dropdown (Provider- & Rang-Auswahl) ───────────────────────────────
-// Ersetzt die nativen <select>, weil pro Option ein Icon gezeigt werden soll
-// (Rang-Emblem). Persistenz-Keys bleiben identisch — Backend und Ladelogik
-// (recTier()) sehen keinen Unterschied.
-// Muster: APG „Select-Only Combobox" — der Button (role=combobox) behält den
-// Fokus, aria-activedescendant zeigt die aktive Option; das Popup ist eine
-// role=listbox. DOM nur über el()/imgEl()/svgEl(), nie innerHTML mit Daten.
-//   options: [{ value, label(), icon() }]  label() → String (i18n-fähig),
-//   icon() → frischer DOM-Knoten (wird in Button UND Liste eingehängt).
-//   labelKey → i18n-Key für title/aria-label des Buttons.
+// Replaces the native <select> because each option shows an icon. Storage keys stay the same, so the backend and the loader (recTier()) see no difference.
+// Pattern: APG select-only combobox. The button (role=combobox) keeps focus, aria-activedescendant marks the active option, and the popup is a role=listbox. DOM only through el()/imgEl()/svgEl(), never innerHTML with data.
+// options: [{ value, label(), icon() }]. label() returns an i18n-capable string, icon() a fresh DOM node inserted into both the button and the list. labelKey is the i18n key for the button's title and aria-label.
 function createIconDropdown(root, options, current, labelKey, onChange) {
   const btn = el("button", "dd-btn");
   btn.type = "button";
@@ -1721,8 +1591,7 @@ function createIconDropdown(root, options, current, labelKey, onChange) {
       const ic = el("span", "dd-opt-icon");
       ic.appendChild(o.icon());
       opt.append(ic, el("span", "dd-opt-label", o.label()));
-      // mousedown statt click: der Klick darf nicht erst Blur/Close auslösen,
-      // bevor die Auswahl greift.
+      // mousedown instead of click: the click must not trigger blur or close before the selection applies.
       opt.addEventListener("mousedown", (ev) => {
         ev.preventDefault();
         choose(i);
@@ -1766,7 +1635,7 @@ function createIconDropdown(root, options, current, labelKey, onChange) {
     if (o && o.value !== value) {
       value = o.value;
       renderButton();
-      onChange(value); // Effekt wie der frühere <select>-change: speichern + neu laden
+      onChange(value); // Same effect as the old <select> change: save and reload.
     }
   }
 
@@ -1800,18 +1669,18 @@ function createIconDropdown(root, options, current, labelKey, onChange) {
         if (!list.hidden) { ev.preventDefault(); close(); }
         break;
       case "Tab":
-        close(); // schließen, Fokus normal weiterwandern lassen
+        close(); // Close, and let focus move on normally.
         break;
     }
   });
-  // Klick außerhalb schließt das Popup.
+  // A click outside closes the popup.
   document.addEventListener("mousedown", (ev) => {
     if (!root.contains(ev.target)) close();
   });
 
   renderButton();
   return {
-    // Bei Sprachwechsel: Button-Label/Titel + (falls offen) Options neu setzen.
+    // Language change: refresh the button label and title and, if open, the options.
     refresh() {
       renderButton();
       if (!list.hidden) buildList();
@@ -1819,9 +1688,7 @@ function createIconDropdown(root, options, current, labelKey, onChange) {
   };
 }
 
-// Rang-Auswahl: CommunityDragon-Ranked-Mini-Crests + Backend-Werte. Die Anzeige-
-// Labels sind BEWUSST in allen Sprachen hart englisch (User-Entscheid) — nur
-// „All ranks" läuft über i18n. Default bleibt Emerald (siehe recTier()).
+// Rank choices: CommunityDragon ranked mini crests plus backend values. The labels are intentionally English in every language. Only "All ranks" goes through i18n. Default stays Emerald (see recTier()).
 const rankCrest = (t, name) => () => imgEl(`assets/ranks/${t}.svg`, "dd-icon-img", name);
 const RANK_OPTIONS = [
   { value: "gold", label: () => "Gold+", icon: rankCrest("gold", "Gold") },
@@ -1834,7 +1701,7 @@ const RANK_OPTIONS = [
   {
     value: "all",
     label: () => I18N.t("champions.tier.all"),
-    // „Alle Ränge": neutrales Inline-SVG (drei Punkte), kein Rang-Emblem.
+    // All ranks: neutral inline SVG (three dots), not a rank emblem.
     icon: () =>
       svgEl(
         "0 0 24 24",
@@ -1866,13 +1733,9 @@ if (regionSelect) {
   });
 }
 
-// ---- Anzeige-Elemente (Champs-Customize) --------------------------------
-// Pro Empfehlungssektion unabhängig ein/aus (Settings-Regler sind nach
-// Champs migriert). Alt-Modi ersetzen die klassische Runenfläche durch
-// modusgerechte Item-Build-Varianten. „items" ist mit der Champs-Dedup
-// (Build Order → Builds-Tab) entfallen; die Migration überträgt die alte
-// Items-aus-Intent einmalig auf starter/completed/variants — nur solange
-// die neuen Keys noch nie gesetzt wurden (kein blindes Zurücksetzen).
+// Each recommendation section toggles on its own. Alt modes replace the rune area with mode-specific item build variants.
+// The old "items" key was dropped in the champs dedup (build order moved to the Builds tab).
+// On first load the migration moves the old items-from-intent setting onto starter, completed and variants, but only while the new keys were never set.
 const REC_ELEMENTS = ["runes", "spells", "skills", "variants", "starter", "completed", "probuilds", "matchups"];
 function recElementOn(elem) {
   return AppStorage.getItem(`recElem_${elem}_v1`) !== "0";
@@ -1886,23 +1749,12 @@ function recElementOn(elem) {
     }
   }
 }
-let lastNoRunes = false; // Alt-Modi zeigen Build-Varianten statt Rune-Pages
-// ARENA vergibt seine Summoner-Spell-Slots als feste Vorgabe (Flash dauerhaft,
-// Arena-eigenes „Flee“) — keine Wahl, keine Statistikverteilung. Der Backend-
-// Status "not-applicable" blendet die Sektion aus, statt „No Data Yet“ zu zeigen.
+let lastNoRunes = false; // Alt modes show build variants instead of rune pages.
+// Arena fixes the summoner spells (Flash permanently, Arena's own "Flee"): there is no choice and no statistics to distribute. Status "not-applicable" hides the section instead of showing "No Data Yet".
 let lastSpellsNotApplicable = false;
-// ARENA/MAYHEM haben für Build-Varianten, Spells, Starter und Skills
-// strukturell keine Quelle (Backend-Status "unavailable"; Blitz liefert nur
-// Item-Tiers, ein Mayhem→ARAM-Fallback bleibt unzulässig, D-56). Statt
-// „No Data Yet“-Leerkarten (Nutzerbefund 2026-09-24/25) werden diese
-// Sektionen ausgeblendet — die ehrliche Herkunft bleibt im aufklappbaren
-// „Data status“. Rift/ARAM behalten die sichtbare Leer-/Fehlerdarstellung,
-// weil dort eine Lücke ein vorübergehender Provider-Zustand sein kann.
+// ARENA and MAYHEM have no source for build variants, spells, starters or skills (backend status "unavailable"). Blitz provides only item tiers, and a Mayhem-to-ARAM fallback stays forbidden. Instead of empty "No Data Yet" cards, these sections are hidden. The honest origin stays in the expandable "Data status". Rift and ARAM keep the visible empty or error state, because a gap there can be a temporary provider state.
 let lastHiddenSections = new Set();
-// Alt-Spielmodus (ARAM/Mayhem/Arena): entweder per Mode-Button gesetztes Body-Flag
-// ODER die vom Champ-Select gemeldete Position. Der Champ-Select-Handler setzt
-// NUR recPos — Features, die allein am Body-Flag hängen, sind im echten Spiel
-// unerreichbar (siehe Varianten/Augmente).
+// Alt game mode (ARAM, Mayhem, Arena): either the body flag from a mode button or the position reported by champ select. The champ-select handler sets only recPos, so features that rely only on the body flag are unreachable in a real game (see variants and augments).
 function isAltGameMode() {
   const mode = typeof currentMode === "function" ? currentMode() : "rift";
   return mode === "aram" || mode === "mayhem" || mode === "arena"
@@ -1910,9 +1762,8 @@ function isAltGameMode() {
     || recPos === "ARENA"
     || recPos === "MAYHEM";
 }
-// Nutzerentscheid 2026-09-01: ARAM-Runen existieren im Spiel und bleiben im
-// Backend-Payload, doch die ARAM-UI nutzt diesen Platz für Build-Varianten.
-// Nur Mayhem und Arena deaktivieren Runen als Spielregel (D-08/D-56).
+// ARAM runes still exist in the game payload, but the ARAM UI uses that space for build variants.
+// Only Mayhem and Arena disable runes as a game rule.
 function modeHidesRunes(position = recPos) {
   const mode = typeof currentMode === "function" ? currentMode() : "rift";
   return mode === "aram" || mode === "mayhem" || mode === "arena"
@@ -1920,22 +1771,18 @@ function modeHidesRunes(position = recPos) {
     || position === "ARENA"
     || position === "MAYHEM";
 }
-let matchupsHaveData = false; // ob die Synergien-Anfrage Daten lieferte
+let matchupsHaveData = false; // Whether the synergy request returned data.
 
 function setSec(elem, on) {
-  // Bewusst auf #rec-content gescoped: die Customize-Schalter (#rec-toggles)
-  // tragen dieselben data-elem-Attribute und dürfen nicht mitgeblendet
-  // werden (sonst verschwinden in MAYHEM vier Schalter samt Auswahlzustand).
-  // dataset.empty="1" setzt BuildsLive bei inhaltslosen Sektionen — ein
-  // Schalter-Umschwung darf sie nicht wieder einblenden.
+  // Scoped to #rec-content on purpose: the customize toggles (#rec-toggles) carry the same data-elem attributes and must not be hidden with the sections.
+  // BuildsLive sets dataset.empty="1" on sections without content. A toggle change must not show them again.
   document.querySelectorAll(`#rec-content [data-elem="${elem}"]`).forEach((n) => (n.hidden = !on || n.dataset.empty === "1"));
 }
 function applyMatchupsVisibility() {
   $("sec-matchups").hidden = !(recElementOn("matchups") && matchupsHaveData);
 }
 function applyElementVisibility() {
-  // Runen bleiben nur im Rift-Modus (Alt-Modi zeigen stattdessen die eigene
-  // Build-Variants-Sektion); die Variants-Sektion existiert in ALLEN Modi.
+  // Runes stay only in rift mode (alt modes show the build variants section instead). The variants section exists in all modes.
   const noRunes = modeHidesRunes();
   setSec("runes", recElementOn("runes") && !noRunes);
   setSec("spells", recElementOn("spells") && !lastSpellsNotApplicable && !lastHiddenSections.has("spells"));
@@ -1944,8 +1791,7 @@ function applyElementVisibility() {
   setSec("starter", recElementOn("starter") && !lastHiddenSections.has("starter"));
   setSec("completed", recElementOn("completed"));
   setSec("probuilds", recElementOn("probuilds") && !isAltGameMode());
-  // Alt-Modi haben keine Runen: der Runen-Shortcut führt dort zu den
-  // Build-Varianten, Matchups gibt es nur im Rift.
+  // Alt modes have no runes: the rune shortcut leads to build variants there. Matchups exist only in rift.
   const viewButton = $("champion-view-runes");
   const viewKey = noRunes ? "champions.view.variants" : "champions.view.runes";
   viewButton.setAttribute("data-i18n", viewKey);
@@ -1953,14 +1799,11 @@ function applyElementVisibility() {
   viewButton.setAttribute("aria-controls", noRunes ? "rec-variants-sec" : "sec-runes");
   $("champion-view-matchups").hidden = isAltGameMode();
   applyMatchupsVisibility();
-  // Live-Tab-Matchups denselben Schalter sofort folgen lassen
+  // Let the live-tab matchups follow this switch immediately.
   if (typeof renderLiveMatchups === "function") renderLiveMatchups();
 }
 
-// Champion-Metadaten vorladen. Die frühere <datalist> wurde durch ein
-// Custom-Autocomplete ersetzt (attachChampAutocomplete) — hier wird nur noch
-// Meta geladen, damit Autocomplete + Schnellauswahl Namen/Icons haben, und die
-// Schnellauswahl danach aufgefrischt.
+// Preload champion meta. The former <datalist> was replaced by a custom autocomplete (attachChampAutocomplete). Here only the meta is loaded, so autocomplete and quick pick have names and icons, and the quick pick is refreshed afterwards.
 async function preloadChampMeta() {
   try {
     await LolData.loadMeta();
@@ -1979,7 +1822,7 @@ function champByName(input) {
   for (const [id, c] of Object.entries(LolData.champs)) {
     if (LolData.normalize(c.name) === n) return { id: Number(id), ...c };
   }
-  // Teiltreffer als Komfort (eindeutig kürzester)
+  // Partial match as a convenience: the shortest unique match.
   let best = null;
   for (const [id, c] of Object.entries(LolData.champs)) {
     const cn = LolData.normalize(c.name);
@@ -1990,10 +1833,8 @@ function champByName(input) {
   return best;
 }
 
-// Zentrale Champion-Auswahl für die Champions-Ansicht — genutzt von Suche,
-// Schnellauswahl und der Wiederherstellung beim Start. Spiegelt Banner + Scope,
-// persistiert (currentChamp + lastChamp) und lädt die Empfehlungen.
-// persist=false bei der Start-Wiederherstellung (lastChamp steht schon).
+// Central champion selection for the champions view, used by search, quick pick and the restore on start. It mirrors the banner and scope, persists currentChamp and lastChamp, and loads recommendations.
+// persist=false during the start restore (lastChamp is already set).
 function selectChampion(id, name, { persist = true, view = "build" } = {}) {
   id = Number(id);
   $("rec-champ").value = name;
@@ -2004,29 +1845,25 @@ function selectChampion(id, name, { persist = true, view = "build" } = {}) {
   renderManager();
   if (persist) saveLastChamp(id, name);
   loadRecommendations(id);
-  // Trends teilt sich Champion, Lane und Rang mit diesem Tab. Das Modul lädt
-  // nur im geöffneten Trends-Unterpunkt, erhält den neuen Pick aber sofort.
+  // Trends shares champion, lane and rank with this tab. The module loads only in the open Trends subpage, but it receives the new pick immediately.
   syncChampionTrends(id, name);
-  refreshQuickPick(); // „zuletzt gewählt" sofort widerspiegeln
+  refreshQuickPick(); // Reflect the last pick immediately.
   updateRecChampionHead();
-  // Eine Champion-Auswahl springt rechts zur Build-Ansicht (Tier-Chip, Suche,
-  // Quick-Pick); die Tier-Liste links bleibt davon unberührt sichtbar.
-  // Boot-Restore übergibt view:null und lässt die letzte View stehen.
+  // A champion pick jumps the right side to the build view (tier chip, search, quick pick). The tier list on the left stays visible.
+  // Boot restore passes view:null and keeps the last view.
   if (view === "build") window.ChampionTrends?.showBuild?.("build");
 }
 
-// Getippten Namen ohne Dropdown-Auswahl auflösen (Blur/Enter-Fallback). Bereits
-// geladenen Champion nicht erneut laden (verhindert Doppel-Fetch nach Pick).
+// Resolve a typed name without a dropdown pick (blur or enter fallback). Do not reload a champion that is already loaded, which prevents a double fetch after a pick.
 $("rec-champ").addEventListener("change", () => {
   const c = champByName($("rec-champ").value);
   if (!c || c.id === recChampId) return;
   selectChampion(c.id, c.name);
 });
 
-// ── Persistenz: zuletzt gewählter Champion + Favoriten + Panel-Zustand ──────
-const LAST_CHAMP_KEY = "lastChamp_v1"; // { id, name }
-const FAV_CHAMPS_KEY = "favChamps_v1"; // [championId]
-const QP_OPEN_KEY = "quickPickOpen_v1"; // "1" = aufgeklappt (alle Champions)
+const LAST_CHAMP_KEY = "lastChamp_v1"; // Last champion: { id, name }.
+const FAV_CHAMPS_KEY = "favChamps_v1"; // Favorites: list of championIds.
+const QP_OPEN_KEY = "quickPickOpen_v1"; // Quick pick open state: "1" = expanded (all champions).
 
 function saveLastChamp(id, name) {
   try {
@@ -2045,13 +1882,10 @@ function getQpOpen() {
   return AppStorage.getItem(QP_OPEN_KEY) === "1";
 }
 
-// ── Schnellauswahl (Quick-Pick) ─────────────────────────────────────────────
-// Kompakte Kacheln: Favoriten zuerst, dann zuletzt gewählt, dann die 4
-// meistgespielten (Recent Matches), aufgefüllt mit den Mastery-Punkte-Spitzen.
-// Ohne Profil (LCU getrennt) bleiben nur Favoriten + zuletzt gewählt.
-let profileForQuickPick = null; // { mastery?, matches? } aus get_profile (best-effort)
+// Quick pick: compact tiles. Favorites first, then the last pick, then the four most played (recent matches), filled up with the highest mastery points.
+// Without a profile (LCU disconnected) only favorites and the last pick remain.
+let profileForQuickPick = null; // Profile for the quick pick (best effort; { mastery?, matches? } from get_profile).
 
-// Profil best-effort für die Schnellauswahl laden (braucht verbundenen Client).
 async function refreshProfileForQuickPick() {
   try {
     await LolData.loadMeta();
@@ -2063,7 +1897,7 @@ async function refreshProfileForQuickPick() {
   refreshQuickPick();
 }
 
-// Champion-IDs für den Kompakt-Modus (dedupliziert, in Spec-Reihenfolge, max 8).
+// Champion ids for the compact mode: deduplicated, in spec order, at most 8.
 function quickPickChampIds() {
   const seen = new Set();
   const out = [];
@@ -2073,12 +1907,12 @@ function quickPickChampIds() {
     seen.add(id);
     out.push(id);
   };
-  getFavChamps().forEach(push); // Favoriten immer zuerst
+  getFavChamps().forEach(push); // Favorites always first.
   const last = getLastChamp();
-  if (last) push(last.id); // zuletzt gewählt
+  if (last) push(last.id); // Last pick.
   const prof = profileForQuickPick;
   if (prof) {
-    const counts = new Map(); // meistgespielt aus Recent Matches
+    const counts = new Map(); // Most played from recent matches.
     for (const m of prof.matches || []) {
       const id = m.championId;
       if (id) counts.set(id, (counts.get(id) || 0) + 1);
@@ -2087,14 +1921,14 @@ function quickPickChampIds() {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 4)
       .forEach(([id]) => push(id));
-    [...(prof.mastery || [])] // Mastery-Punkte auffüllen
+    [...(prof.mastery || [])] // Fill up with mastery points.
       .sort((a, b) => (b.points || 0) - (a.points || 0))
       .forEach((m) => push(m.championId));
   }
   return out.slice(0, 8);
 }
 
-// Favoriten-Stern umschalten (persistiert, Panel neu aufbauen → Favoriten vorne).
+// Toggle the favorite star (persisted, rebuild the panel so favorites come first).
 function toggleFavChamp(id) {
   id = Number(id);
   const favs = getFavChamps();
@@ -2107,9 +1941,7 @@ function toggleFavChamp(id) {
   refreshQuickPick();
 }
 
-// Eine Champion-Kachel: Kachel = role=button (Auswahl), Stern = eigener Button
-// (Favorit, aria-pressed) mit stopPropagation, damit der Klick die Auswahl nicht
-// auslöst. Keine verschachtelten <button> (A11y/HTML-Validität).
+// One champion tile: the tile is role=button (selection). The star is its own button (favorite, aria-pressed) with stopPropagation, so the click does not select the champion. No nested <button> (a11y and HTML validity).
 function quickPickTile(id, isFav) {
   const champ = LolData.champs?.[id];
   const name = champ?.name || String(id);
@@ -2134,7 +1966,7 @@ function quickPickTile(id, isFav) {
   star.title = favLabel;
   star.appendChild(el("span", "qp-star-glyph", "★"));
   star.addEventListener("click", (ev) => {
-    ev.stopPropagation(); // Stern ≠ Champion-Auswahl
+    ev.stopPropagation(); // Star is not a champion selection.
     ev.preventDefault();
     toggleFavChamp(id);
   });
@@ -2148,7 +1980,7 @@ function renderQpGrid(container, ids) {
   for (const id of ids) container.appendChild(quickPickTile(id, favs.has(Number(id))));
 }
 
-// Aufgeklappt: ALLE Champions alphabetisch, Favoriten zuerst (Scrollbalken via CSS).
+// Expanded: ALL champions alphabetically, favorites first (scrollbar via CSS).
 function renderQpAll() {
   if (!LolData.champs) return;
   const favs = new Set(getFavChamps());
@@ -2162,8 +1994,7 @@ function renderQpAll() {
   renderQpGrid($("qp-all-grid"), all.map((c) => c.id));
 }
 
-// Panel neu aufbauen + Sichtbarkeit steuern. Ohne Kompakt-Vorschläge bleibt das
-// Panel ausgeblendet (der leere Zustand deckt Erstnutzer über die Suche ab).
+// Rebuild the panel and control its visibility. Without compact suggestions the panel stays hidden; the empty state covers first-time users through search.
 function refreshQuickPick() {
   const panel = $("quick-pick");
   if (!panel) return;
@@ -2191,15 +2022,14 @@ $("qp-toggle").addEventListener("click", () => {
   refreshQuickPick();
 });
 
-// ── Champion-Autocomplete (ersetzt <datalist>) ──────────────────────────────
-// Wiederverwendbar für #rec-champ (Champions) und #build-champ (Builds):
-// gefilterte Vorschlagsliste mit Icon + Name, Tastatur (↑/↓, Enter, Escape),
-// Maus-Auswahl. ARIA-Combobox-Muster (role=combobox/listbox/option +
-// aria-activedescendant).
+// Champion autocomplete (replaces <datalist>).
+// Reusable for #rec-champ (champions) and #build-champ (builds).
+// Filtered suggestion list with icon and name. Keyboard: up and down, Enter, Escape. Mouse selection.
+// ARIA combobox pattern (role=combobox, listbox, option + aria-activedescendant).
 function filterChamps(query, limit = 8) {
   if (!LolData.champs) return [];
   const q = LolData.normalize(query || "");
-  if (!q) return []; // leere Eingabe → keine Liste (Schnellauswahl übernimmt)
+  if (!q) return []; // Empty input gives no list; quick pick takes over.
   const starts = [];
   const contains = [];
   for (const [id, c] of Object.entries(LolData.champs)) {
@@ -2214,8 +2044,8 @@ function filterChamps(query, limit = 8) {
 }
 
 function attachChampAutocomplete(input, listbox, onPick, maxHits = 8) {
-  let items = []; // aktuelle Vorschläge
-  let active = -1; // hervorgehobener Index
+  let items = []; // Current suggestions.
+  let active = -1; // Highlighted index.
   let blurCloseTimer = null;
 
   function cancelBlurClose() {
@@ -2255,7 +2085,7 @@ function attachChampAutocomplete(input, listbox, onPick, maxHits = 8) {
   }
 
   function open(query) {
-    // Ein früherer Blur darf eine inzwischen neu geöffnete Liste nicht schließen.
+    // An earlier blur must not close a list that was reopened in the meantime.
     cancelBlurClose();
     items = filterChamps(query, maxHits);
     listbox.textContent = "";
@@ -2270,8 +2100,7 @@ function attachChampAutocomplete(input, listbox, onPick, maxHits = 8) {
       opt.setAttribute("aria-selected", "false");
       opt.appendChild(imgEl(LolData.champIconUrl(c.id), "champ-ac-icon", c.name));
       opt.appendChild(el("span", "champ-ac-name", c.name));
-      // mousedown statt click: der Klick darf nicht erst Blur auslösen und die
-      // Liste schließen, bevor die Auswahl greift.
+      // mousedown instead of click: the click must not trigger blur and close the list before the selection applies.
       opt.addEventListener("mousedown", (ev) => {
         ev.preventDefault();
         pick(c);
@@ -2329,8 +2158,7 @@ function setRecPos(pos, reload = true) {
   document
     .querySelectorAll(".pos-tab")
     .forEach((t) => t.classList.toggle("active", t.dataset.pos === pos));
-  // ARAM/Arena laufen providerunabhängig (Backend: op.gg-Modus-API, kein
-  // lolalytics-Fallback mehr) — kein Provider-Zwang/keine Sperre nötig.
+  // ARAM and Arena run provider-independent (backend: op.gg mode API, no lolalytics fallback), so they need no provider check or lock.
   if (reload && recChampId) loadRecommendations(recChampId);
   if (recChampId) {
     window.ChampionTrends?.setContext({ championId: recChampId, position: recPos, tier: recTier() });
@@ -2341,14 +2169,8 @@ document.querySelectorAll(".pos-tab").forEach((t) =>
   t.addEventListener("click", () => setRecPos(t.dataset.pos))
 );
 
-// ── Aktionsleiste über der Empfehlung (UX-Audit P0) ─────────────────────────
-// Statisch verdrahtet (einmal); Sichtbarkeit + Meta-Zeile setzt
-// renderRecommendations pro geladener Empfehlung. „Speichern" proxied den in
-// renderItemsInto verdrahteten #rec-adopt-Handler — damit gilt IMMER der dort
-// ausgewählte Core (eine Speicher-Logik, zwei Platzierungen).
-// Referenz-Header der rechten Champions-Spalte: Porträt + Name + Kontextzeile
-// (Karte · Rolle · Rang · Patch) über den Detail-Tabs — gefüllt bei jeder
-// Champion-Wahl und je geladener Empfehlung, versteckt ohne Champion.
+// Action bar above the recommendation. Statically wired once. Visibility and the meta line are set per loaded recommendation. Save proxies to the #rec-adopt handler wired in renderItemsInto, so the same core logic applies in both places.
+// Reference header of the right champion column: portrait, name and context line (card, role, rank, patch) above the detail tabs. Filled on each champion pick and each loaded recommendation, hidden without a champion.
 function updateRecChampionHead(rec = null) {
   const head = $("rec-champion-head");
   if (!head) return;
@@ -2394,9 +2216,8 @@ function updateRecActionMeta(rec) {
   renderRecommendationProvenance(rec);
 }
 
-// Automatische Auswahl ersetzt den Anbieter-Schalter, nicht den Herkunftsnachweis.
-// Jede übernommene Sektion trägt ihren tatsächlichen Kontext statt still den
-// angefragten Regions-/Rangfilter auf globale oder KR-Daten zu übertragen.
+// Automatic selection replaces the provider switch, not the provenance record.
+// Each adopted section keeps its actual context. It must not carry the requested region or rank filter over to global or KR data.
 function renderRecommendationProvenance(rec, live = false) {
   if (!rec) return;
   const sourceText = (entry = {}) => [
@@ -2433,9 +2254,7 @@ function renderRecommendationProvenance(rec, live = false) {
     if (!data || (Array.isArray(data) && !data.length)) continue;
     list.append(el("dt", "", I18N.t(label)), el("dd", "", sourceText(rec.provenance?.[section])));
   }
-  // Versteckte Sektionen (strukturell quellenlos in ARENA/MAYHEM) bleiben in
-  // der Disclosure sichtbar — Status + Grund statt Leerkarte, damit „die
-  // Herkunft bleibt im Data status" nicht nur ein Versprechen ist.
+  // Hidden sections (structurally sourceless in Arena and Mayhem) stay visible in the disclosure, as status and reason instead of an empty card, so that the origin in Data status is not only a promise.
   const hiddenLabels = { variants: ["rec.variants", "core"], starter: ["items.starting", "starter"], spells: ["rec.spells", "spells"], skills: ["rec.skills", "skills"] };
   for (const [elem, [label, section]] of Object.entries(hiddenLabels)) {
     if (!lastHiddenSections.has(elem)) continue;
@@ -2451,8 +2270,7 @@ $("rec-act-save").addEventListener("click", () => {
   if (typeof fn === "function") fn();
 });
 $("rec-act-live").addEventListener("click", () => switchTab("live"));
-// Overlay-Aktionen landen direkt im Redesign-Overlay-Reiter; die bestehende
-// Subtab-Logik bleibt die einzige Quelle für Fokus- und Sichtbarkeitszustand.
+// Overlay actions go straight to the redesigned overlay tab. The existing subtab logic remains the only source of focus and visibility state.
 function openOverlaySettings() {
   switchTab("settings");
   document.querySelector('#settings-subtabs .subtab[data-subtab="overlay"]')?.click();
@@ -2460,9 +2278,7 @@ function openOverlaySettings() {
 $("rec-act-overlay").addEventListener("click", openOverlaySettings);
 $("live-act-overlay").addEventListener("click", openOverlaySettings);
 
-// Freundlicher Erstnutzer-Leerzustand: Lupe-Illustration + Titel + Hinweistext
-// (alles i18n). Wird für den „rec.empty"-Zustand gerendert; Lade-/Fehlertexte
-// überschreiben den Inhalt per textContent und entfernen die Hero-Klasse.
+// First-run empty state: magnifier illustration, title and hint text (all i18n). Rendered for the rec.empty state. Loading and error texts overwrite the content through textContent and remove the hero class.
 function renderRecEmpty() {
   const box = $("rec-empty");
   box.textContent = "";
@@ -2503,8 +2319,8 @@ async function loadRecommendations(championId) {
     await LolData.loadMeta();
     if (seq !== recSeq) return;
     if (dataContextKey(requested, false) !== dataContextKey(browseDataContext(), false)) return loadRecommendations(recChampId);
-    // Die Assetversion entsteht beim Kaltstart erst durch die Metadaten.
-    // Nur die Nutzerauswahl muss davor unverändert geblieben sein.
+    // The asset version is only known after the cold start, once metadata has loaded.
+    // Only the user's selection must stay unchanged up to this point.
     requested = browseDataContext(championId);
     const key = dataContextKey(requested);
     const current = () => seq === recSeq && key === dataContextKey(browseDataContext());
@@ -2569,17 +2385,12 @@ async function loadRecommendations(championId) {
   }
 }
 
-// Rendering-Helfer el/imgEl/pct liegen in dom.js (geteilt). itemIconRow und
-// statTag bleiben hier (empfehlungsspezifisch).
+// Rendering helpers el, imgEl and pct live in dom.js (shared). itemIconRow and statTag stay here (recommendation-specific).
 function itemIconRow(ids, withArrow) {
   const row = el("div", "icon-row");
   ids.forEach((id, i) => {
     if (withArrow && i > 0) row.appendChild(el("span", "arrow", "→"));
-    // iconUrl braucht das `image`-Feld aus item.json; fehlt es (Preview-Mock,
-    // oder item.json noch nicht geladen), blieb das src leer und die Zeile
-    // zeigte nur Alt-Text. itemIconUrl baut die URL allein aus der ID und ist
-    // genau dafür gedacht — als Rückfall, nicht als Ersatz (das image-Feld
-    // trägt bei einigen Items abweichende Dateinamen).
+    // iconUrl needs the image field from item.json. If it is missing (preview mock, or item.json not loaded yet), src stays empty and the row shows only alt text. itemIconUrl builds the URL from the id alone and is meant as a fallback, not a replacement (the image field differs for some items).
     const url = LolData.iconUrl(id) || LolData.itemIconUrl(id);
     const item = LolData.items?.[id];
     row.appendChild(imgEl(url, "rec-item-icon", item?.name || `Item ${id}`));
@@ -2590,24 +2401,20 @@ function itemIconRow(ids, withArrow) {
 
 function statTag(r, opts) {
   opts = opts || {};
-  // WR nur, wenn vorhanden (Pro-Builds liefern keine Winrate → kein "NaN")
+  // Win rate only when present (pro builds have none, so no NaN).
   const hasWr = typeof r.winRate === "number" && isFinite(r.winRate);
   const rest = [];
-  // Pickrate nur zeigen, wenn es eine echte Rate ist (0–1), nicht ein
-  // roher Spiele-Zähler, den manche Provider ins selbe Feld schreiben
+  // Pick rate only when it is a real rate (0–1), not a raw game counter that some providers write into the same field.
   if (r.pickRate > 0 && r.pickRate <= 1) rest.push(`Pick ${pct(r.pickRate)}`);
-  // Spiele-Anzahl: für die kompakte Zauber-Statistik ausgeblendet (Bild 3+8),
-  // bei Runen/Skill/Items dagegen behalten (nur Spells fallen weg).
+  // Game count: hidden in the compact spell stats, kept for runes, skills and items (only spells drop it).
   if (r.games && !opts.noGames) rest.push(`${r.games.toLocaleString(I18N.getLang())} ${I18N.t("stat.games")}`);
-  // Alt-Verhalten (alle bisherigen Aufrufer): alles als EIN Textknoten.
+  // Legacy behavior (all earlier callers): everything as one text node.
   if (!opts.rich) {
     const parts = hasWr ? [`WR ${pct(r.winRate)}`] : [];
     return el("span", "stat", parts.concat(rest).join(" · "));
   }
-  // Blitz-Chips: nur die WR-Angabe als <strong class="stat-wr"> auszeichnen,
-  // damit style.css sie fett/akzentuiert setzen kann — der Rest des Chips
-  // bleibt ein Textknoten. el() kann keine nackten Textknoten bauen, daher
-  // hier createTextNode (kein innerHTML).
+  // Blitz chips: only the WR figure is wrapped as <strong class="stat-wr"> so style.css can bold and accent it. The rest of the chip stays a text node.
+  // el() cannot build bare text nodes, so this uses createTextNode (no innerHTML).
   const tag = el("span", "stat");
   if (hasWr) tag.appendChild(el("strong", "stat-wr", `WR ${pct(r.winRate)}`));
   if (rest.length) {
@@ -2617,36 +2424,23 @@ function statTag(r, opts) {
   return tag;
 }
 
-// skillMatrix + fullSkillOrder liegen in dom.js (geteilt mit ProBuilds).
+// skillMatrix and fullSkillOrder live in dom.js (shared with ProBuilds).
 
-// ---- Wiederverwendbare Sektion-Renderer (Champions- UND Live-Tab) --------
-// Rune-Page im Stil der echten Anzeige (op.gg/Blitz): volles Runen-Board pro
-// Seite — der Primärbaum zeigt ALLE Runen der 4 Slot-Reihen (aus
-// LolData.runeTrees), gewählte werden hervorgehoben, der Rest stark abgedunkelt
-// (CSS-Filter, KEINE zweite Icon-Quelle). Daneben der Sekundärbaum (nur die 3
-// relevanten Slot-Reihen) und die 3 Stat-Shards als dritte Spalte. Fällt die
-// Baum-Auflösung aus (runeTrees nicht geladen / unbekannte Rune-ID), rendern
-// wir auf die kompakte Ansicht (nur gewählte Runen) zurück — es gehen keine
-// Daten verloren.
-// `headSlot` (optional): der Kopf-Container aus index.html. Ist er da, wandern
-// die Keystone-Chips der ERSTEN Page neben die Bereichsüberschrift (U.GG-
-// Referenz aus dem Design-Port) statt über das Board. Weitere Pages behalten
-// ihre Chips inline — sonst wüsste man nicht mehr, zu welcher Seite sie gehören.
-// Eine Rune-Page als eigenes Board. Wird einzeln gemountet — der frühere
-// hidden-Stapel hat im Live-Grid beide Pages übereinander zentriert.
+// Rune page in the style of the real display (op.gg, Blitz): full rune board per page. The primary tree shows ALL runes of the four slot rows (from LolData.runeTrees). Selected runes are highlighted, the rest is heavily dimmed (CSS filter, no second icon source). Next to it, the secondary tree (only the three relevant slot rows) and the three stat shards as a third column.
+// If tree resolution fails (runeTrees not loaded, unknown rune id), the compact view (selected runes only) renders instead. No data is lost.
+// headSlot (optional): the header container from index.html. If present, the keystone chips of the FIRST page move beside the section heading (U.GG reference from the design port). Other pages keep their chips inline, otherwise it is unclear which page they belong to.
+// One rune page as its own board. Mounted one at a time: the former hidden stack centered both pages on top of each other in the live grid.
 function buildRunePage(page) {
   const div = el("div", "rune-page blitz");
   const runes = page.runes || [];
   const sec = page.secondary || [];
-  // Boards + Shards liegen im 3-Spalten-Grid; die Pfad-Leiste rendert
-  // runeBoard() je Spalte (Handoff §3). Die Fallback-Zweige unten rendern
-  // in dasselbe Grid — die Fallback-Logik selbst ist unverändert.
+  // Boards and shards sit in a 3-column grid. The path bar renders runeBoard() per column. The fallback branches below render into the same grid; their logic is unchanged.
   const primTreeId = LolData.runes?.[runes[0]]?.tree;
   const grid = el("div", "rune-page-grid");
   const primTree = LolData.runeTrees && runes.length
     ? LolData.runeTrees.find((t) => t.id === primTreeId)
     : null;
-  // Primärbaum: volles Board, falls der Baum aufgelöst ist, sonst kompakt.
+  // Primary tree: full board if the tree resolved, otherwise compact.
   if (primTree) {
     grid.appendChild(runeBoard(primTree, runes, true));
   } else {
@@ -2661,10 +2455,7 @@ function buildRunePage(page) {
     prim.appendChild(pr);
     grid.appendChild(prim);
   }
-  // Sekundärbaum + Stat-Shards bilden bewusst EINE rechte Spalte: oben die
-  // drei Sekundärreihen (9 Optionen), darunter die drei Shard-Reihen (9
-  // Optionen). So bleiben beide Pfade symmetrisch und Shards schweben nicht
-  // mehr als dritte Mini-Spalte neben dem Board.
+  // The secondary tree and the stat shards form ONE right column on purpose: the three secondary rows (nine options) on top, the three shard rows (nine options) below. Both paths stay symmetric, and the shards no longer float as a third mini column beside the board.
   const secondaryStack = el("div", "rune-secondary-stack");
   if (sec.length) {
     const secTree = LolData.runeTrees
@@ -2690,14 +2481,12 @@ function buildRunePage(page) {
   return div;
 }
 
-// ihre Chips inline — sonst wüsste man nicht mehr, zu welcher Seite sie gehören.
 function renderRunesInto(container, rec, headSlot = null) {
   container.innerHTML = "";
   if (headSlot) headSlot.innerHTML = "";
   const pages = rec.runePages || [];
   if (!pages.length) return;
-  // Seiten-Tabs (Handoff §3): Mehrere Rune-Pages dürfen nie gestapelt
-  // erscheinen. Genau EINE .rune-page hängt im Container; Tab-Klick ersetzt sie.
+  // Page tabs: several rune pages must never stack. Exactly one .rune-page sits in the container, and a tab click replaces it.
   const tabbed = pages.length > 1 || pages.some(
     (p) => (typeof p.winRate === "number" && isFinite(p.winRate)) || p.games
   );
@@ -2721,10 +2510,8 @@ function renderRunesInto(container, rec, headSlot = null) {
   show(0);
 }
 
-// Ein Seiten-Tab der Runen-Kopfzeile (Handoff §3): Keystone-Icon links, WR +
-// Spielzahl rechts untereinander; Klick aktiviert die zugehörige Rune-Page.
-// Zahlenformate identisch zu statTag, damit Tab und Stat-Anzeigen nicht
-// auseinanderlaufen. pct() liefert den Prozentwert inklusive "%".
+// One page tab in the rune header: keystone icon on the left, win rate and games stacked on the right. A click activates the matching rune page.
+// Number formats match statTag, so tab and stat displays do not drift apart. pct() returns the percentage including the percent sign.
 function runePageTab(page, onSelect) {
   const tab = el("button", "loadout-keychip");
   tab.type = "button";
@@ -2748,12 +2535,8 @@ function runePageTab(page, onSelect) {
   return tab;
 }
 
-// Volles Runen-Board eines Baums: je Slot-Reihe ALLE Runen (Baum -> Slots ->
-// Runen aus LolData.runeTrees), gewählte (in selectedIds) erhalten `.on`.
-// Primär rendert alle 4 Reihen (Slot 0 = Keystone, größer), Sekundär nur die
-// 3 relevanten Reihen. Board-Name/Icon kommen aus dem Baum selbst.
-// Baum-Id → Farbton-Token (tokens.css, Prototyp TREES[*].tint) für den Ring
-// gewählter Runen im jeweiligen Board.
+// Full rune board for one tree: each slot row shows ALL runes (tree -> slots -> runes from LolData.runeTrees). Chosen runes (in selectedIds) get .on.
+// Tree id -> tint token (tokens.css, prototype TREES[*].tint) for the ring of the chosen runes in each board.
 const TREE_TINT_TOKENS = {
   8000: "--tree-precision",
   8100: "--tree-domination",
@@ -2766,8 +2549,7 @@ function runeBoard(tree, selectedIds, isPrimary) {
   const board = el("div", "rune-board" + (isPrimary ? " primary" : " secondary"));
   const tintToken = TREE_TINT_TOKENS[tree.id];
   if (tintToken) board.style.setProperty("--tree-tint", `var(${tintToken})`);
-  // Pfad-Leiste je Spalte (Handoff §3): alle Bäume als Icon, der eigene Baum
-  // markiert, darunter der 1px-Trenner (CSS .rune-paths).
+  // Path bar per column: every tree as an icon, the own tree marked, with the 1px divider below (CSS .rune-paths).
   if (LolData.runeTrees?.length) {
     const paths = el("div", "rune-paths");
     for (const t of LolData.runeTrees) {
@@ -2801,9 +2583,7 @@ function runeBoard(tree, selectedIds, isPrimary) {
   return board;
 }
 
-// Stat-Shard-Board: drei Reihen à drei Optionen. `shardIds` ist positions-
-// gebunden [offense, flex, defense]; deshalb wird pro Reihe verglichen statt
-// `includes()` — 5008/5001 kommen absichtlich in mehreren Reihen vor.
+// Stat-shard board: three rows of three options. shardIds is position-bound [offense, flex, defense], so each row is compared on its own instead of using includes(). 5008 and 5001 appear in more than one row on purpose.
 function runeShards(shardIds) {
   const col = el("div", "rune-shards");
   LolData.SHARD_ROWS.forEach((ids, rowIndex) => {
@@ -2830,7 +2610,7 @@ function runeShards(shardIds) {
 
 function renderSpellsInto(container, rec) {
   container.innerHTML = "";
-  // Zeilen-Optik aus dem Design-Port: gerahmte Paar-Zeilen statt nackter Liste.
+  // Row look from the design port: framed pair rows instead of a bare list.
   container.classList.add("loadout-spellrows");
   for (const s of rec.spells || []) {
     const div = el("div", "spell-row loadout-spells");
@@ -2842,15 +2622,9 @@ function renderSpellsInto(container, rec) {
       if (spell?.name) names.push(spell.name);
     }
     div.appendChild(icons);
-    // ABWEICHUNG vom Design: das Artefakt zeigt die Zauber nur als Icons und
-    // legt die Namen in title/alt. Das Label bleibt hier trotzdem sichtbar —
-    // feature-regressions.test.mjs sichert es ausdrücklich ab ("UI-Politur
-    // hält Spell-Labels stabil"). Ein abgesichertes Feature still zu streichen
-    // wäre schlechter als diese dokumentierte Abweichung.
+    // The design artifact shows the spells only as icons and puts the names in title/alt. The label stays visible here anyway; feature-regressions.test.mjs asserts it on purpose (UI polish keeps spell labels stable). Silently dropping a guarded feature would be worse than this documented deviation.
     if (names.length) div.appendChild(el("span", "spell-label", names.join(" · ")));
-    // WR% + Spiele-Zahl (op.gg-Vorbild): Spell-Kombis tragen pickRate/winRate/
-    // games im rec-Objekt (top_rates liefert games). Als eigene Chips statt als
-    // statTag, damit die Zeile dem Runen-/Skill-Kopf optisch entspricht.
+    // WR% and game count (op.gg model): spell combos carry pickRate, winRate and games in the rec object (top_rates provides games). As their own chips rather than statTag, so the row matches the rune and skill headers.
     const hasWr = typeof s.winRate === "number" && isFinite(s.winRate);
     if (hasWr) div.appendChild(el("span", "wr", pct(s.winRate)));
     if (s.games) {
@@ -2864,15 +2638,13 @@ function renderSpellsInto(container, rec) {
   }
 }
 
-// `headSlot` (optional): trägt WR-Chip und Klartext-Erklärung neben die
-// Bereichsüberschrift, damit das Grid darunter die volle Breite bekommt.
+// headSlot (optional): carries the WR chip and plain-text explanation beside the section heading, so the grid below gets the full width.
 function renderSkillsInto(container, rec, champ, headSlot = null) {
   container.innerHTML = "";
   if (headSlot) headSlot.innerHTML = "";
   if (rec.skills && rec.skills.priority?.length) {
     const p = rec.skills.priority;
-    // Kopf: WR-Chip + Erklärsatz. Ohne Slot bleibt beides über dem Grid —
-    // die Champions-/Live-Ansicht liefert den Slot, ProBuilds nicht.
+    // Head: WR chip and explanation sentence. Without a slot both stay above the grid. The champion and live views provide the slot; ProBuilds does not.
     const head = headSlot || container;
     const hasWr = typeof rec.skills.winRate === "number" && isFinite(rec.skills.winRate);
     if (hasWr || rec.skills.games) {
@@ -2890,10 +2662,7 @@ function renderSkillsInto(container, rec, champ, headSlot = null) {
     const expl = I18N.t("rec.skillPriority").replace("{skills}", p.join(" → "));
     head.appendChild(el("div", "skill-expl", expl));
 
-    // Hauptteil (U.GG-Referenz): links die Max-Prioritätskette als Ability-
-    // Kacheln, rechts ein 18×4-Raster mit Ability-Icon als Zeilenkopf. Vorher
-    // war es eine Nummernkopfzeile über vier Zeilen — die Zuordnung Zeile ↔
-    // Fähigkeit musste man sich über die Buchstabenspalte erschließen.
+    // Main body (U.GG reference): the max-priority chain on the left as ability tiles, and on the right an 18x4 grid with the ability icon as the row header. The old layout used a number header row across four rows, which made the link between row and ability hard to read.
     const wrap = el("div", "loadout-skill");
     const prio = el("div", "loadout-skill-prio");
     prio.setAttribute("aria-label", `${I18N.t("rec.skillPrioAria")}: ${p.join(" › ")}`);
@@ -2905,8 +2674,8 @@ function renderSkillsInto(container, rec, champ, headSlot = null) {
       }
       const icon = abilityIconUrl(champ, k);
       if (icon) {
-        // Ability-Farbe über Klassen (--ability-*), nicht Inline-Styles —
-        // Eck-Badge in der Ability-Fläche, Icon-Rand im selben Ton (Handoff §3).
+        // Ability color through classes (--ability-*), not inline styles.
+        // Corner badge on the ability face, icon border in the same tone.
         const box = el("span", "abil-k abil-" + k.toLowerCase());
         const img = imgEl(icon, null, k);
         const badge = el("b", null, k);
@@ -2920,10 +2689,9 @@ function renderSkillsInto(container, rec, champ, headSlot = null) {
     const grid = el("div", "loadout-skill-grid");
     grid.setAttribute("role", "img");
     grid.setAttribute("aria-label", I18N.t("rec.skillGridAria"));
-    // Kopfzeile: Champion-Icon + die Levelnummern 1–18.
+    // Header row: champion icon plus level numbers 1–18.
     const lvRow = el("div");
-    // Aus dem Slug gebaut, nicht über LolData.champIconUrl: das rec-`champ`
-    // stammt aus LolData.champs[id] und trägt slug/name, aber KEINE id.
+    // Built from the slug, not via LolData.champIconUrl: the rec champ comes from LolData.champs[id] and has slug and name, but no id.
     const champUrl = champ?.slug && LolData.version
       ? `https://ddragon.leagueoflegends.com/cdn/${LolData.version}/img/champion/${champ.slug}.png`
       : null;
@@ -2931,8 +2699,7 @@ function renderSkillsInto(container, rec, champ, headSlot = null) {
     else lvRow.appendChild(el("span", "g-head"));
     for (let n = 1; n <= 18; n++) lvRow.appendChild(el("span", "loadout-skill-lv", String(n)));
     grid.appendChild(lvRow);
-    // Je Fähigkeit eine Zeile; genommene Level tragen die bestehenden
-    // .rsm-cell-Klassen, damit die vorhandene Färbung unverändert greift.
+    // One row per ability. Taken levels carry the existing .rsm-cell classes, so the current coloring applies unchanged.
     const full = fullSkillOrder(rec.skills.order, p);
     for (const key of ["Q", "W", "E", "R"]) {
       const row = el("div");
@@ -2957,34 +2724,21 @@ function renderSkillsInto(container, rec, champ, headSlot = null) {
   }
 }
 
-// Eine Quelle fuer Ability-Bilder: championFull.json traegt die echten
-// Dateinamen. Viele Champions (z. B. Nautilus) folgen NICHT dem frueher
-// geratenen `{Champion}{Taste}.png`-Muster.
+// One source for ability images: championFull.json holds the real file names. Many champions (for example Nautilus) do not follow the previously guessed {Champion}{Key}.png pattern.
 function abilityIconUrl(champ, key) {
   return LolData.abilityIconUrl(champ, key);
 }
 
-// recSkillMatrix() stand hier: die alte Level-Matrix mit Nummernkopf über vier
-// Ability-Zeilen. Sie wurde vom 18×4-Raster in renderSkillsInto abgelöst (der
-// Zeilenkopf trägt jetzt das Ability-Icon statt eines Buchstabens) und hatte
-// danach keinen Aufrufer mehr — entfernt statt tot liegen zu lassen.
-// Die Zellklassen `.rsm-cell`/`.rsk-*` leben weiter: das neue Raster nutzt sie,
-// damit die bestehende Färbung unverändert greift. Das geteilte skillMatrix()
-// in dom.js ist davon unberührt (ProBuild-Detail rendert weiter das Alt-Layout).
+// recSkillMatrix() used to live here: the old level matrix with a number header over four ability rows. The 18x4 grid in renderSkillsInto replaced it (the row header now carries the ability icon instead of a letter). It had no caller left and was removed rather than left as dead code.
+// The .rsm-cell and .rsk-* cell classes live on: the new grid uses them, so the existing coloring applies unchanged. The shared skillMatrix() in dom.js is unaffected (ProBuild detail still renders the old layout).
 
-// Gemeinsamer Item-Renderer (Champions- UND Live-Tab). Vier klar betitelte
-// Sektionen (op.gg/Blitz-Vorbild) aus den vorhandenen rec-Feldern:
-//   'Starting Items'   ← rec.starter
-//   'Build Order'      ← rec.core   (Reihenfolge mit Pfeil-Separator)
-//   'Completed Items'  ← rec.boots
-//   'Situational Items'← rec.late
-// Fehlt eine Kategorie im rec, wird ihre Sektion ausgeblendet (es wird nichts
-// erfunden). interactive=true (Champions-Tab): Core-Zeilen sind anwählbar —
-// Klick wählt den Core, der beim „Als Build speichern" übernommen wird — und
-// verdrahtet den prominenten Übernahme-Knopf ($("rec-adopt")). interactive=
-// false (Live-Tab, Default): read-only, erste Core-Zeile optisch hervorgehoben,
-// keine Klick-Logik und der Adopt-Knopf wird nicht angefasst.
-// Versteckter Live-Kompatibilitäts-Host: keine zweite interaktive Core-Auswahl.
+// Shared item renderer (champions and live tab). Four clearly titled sections (op.gg and Blitz model) from the existing rec fields:
+// Starting Items from rec.starter.
+// Build Order from rec.core, in order with arrow separators.
+// Completed Items from rec.boots.
+// Situational Items from rec.late.
+// A missing category hides its section (nothing is invented). interactive=true (champions tab): core rows are selectable. A click picks the core that Save as build takes over, and it wires the prominent adopt button. interactive=false (live tab, default): read-only, first core row highlighted, no click logic, and the adopt button is left alone.
+// Hidden live compatibility host: no second interactive core selection.
 function renderItemsInto(container, rec) {
   container.replaceChildren();
   for (const [label,rows] of [["items.starting",rec.starter],["rec.variants",rec.core],["items.completed",rec.boots],["items.prismatic",rec.prism],["items.situational",rec.late?.length?[{ids:rec.late}]:[]]]) {
@@ -2999,35 +2753,30 @@ function renderItemsInto(container, rec) {
 }
 
 function renderRecommendations(rec, champ) {
-  // aktualisiert) wurden entfernt; der Patch erscheint einmal global im Header.
-  // Alt-Modi nutzen diese Fläche für Item-Build-Varianten statt Rune-Pages.
+  // Removed; the patch appears once globally in the header.
+  // Alt modes use this area for item build variants instead of rune pages.
   lastNoRunes = modeHidesRunes(rec.position || recPos);
   lastSpellsNotApplicable = rec.sections?.spells?.status === "not-applicable";
-  // Strukturell leere Sektionen im ARENA/MAYHEM-Modus ausblenden (s.
-  // lastHiddenSections-Kommentar). "completed" bleibt unangetastet: dort
-  // übernehmen die Published Item Tiers die Fläche.
+  // Hide structurally empty sections in ARENA and MAYHEM (see lastHiddenSections). completed stays untouched there: the published item tiers take over the area.
   lastHiddenSections = new Set();
   if (["ARENA", "MAYHEM"].includes(rec.position || recPos)) {
     for (const [elem, section] of [["variants", "core"], ["starter", "starter"], ["spells", "spells"], ["skills", "skills"]]) {
       const status = rec.sections?.[section]?.status;
-      // item-context-unverified ist vorübergehend (Item-Kontext ungeprüft)
-      // und bleibt als sichtbare Leer-/Fehlerkarte stehen — versteckt wird
-      // nur strukturelle Quellenlosigkeit.
+      // item-context-unverified is temporary (item context unchecked) and stays as a visible empty or error card. Only structural sourcelessness hides a section.
       if (status === "not-applicable"
         || (status === "unavailable" && rec.sections?.[section]?.reason !== "item-context-unverified")) {
         lastHiddenSections.add(elem);
       }
     }
   }
-  // Lane-Tabs auf tatsächlich geladene Lane setzen (AUTO-Auflösung zeigen)
   document.querySelectorAll(".pos-tab").forEach((t) =>
     t.classList.toggle(
       "active",
       recPos === "AUTO" ? t.dataset.pos === "AUTO" : t.dataset.pos === rec.position
     )
   );
-  // Erst nach der Provider-Antwort ist AUTO auf eine echte Lane aufgelöst.
-  // So fragt Trends nie irrtümlich eine nicht vorhandene AUTO-Route ab.
+  // Set the lane tabs to the actually loaded lane (show the AUTO resolution).
+  // AUTO is resolved to a real lane only after the provider response. Trends then never queries a nonexistent AUTO route.
   window.ChampionTrends?.setContext({
     championId: recChampId,
     name: champ.name,
@@ -3036,16 +2785,11 @@ function renderRecommendations(rec, champ) {
   });
 
   renderRunesInto($("rec-runes"), rec, $("rec-rune-head"));
-  // Versteckte Sektionen leeren statt veralteten Inhalt zu behalten (ARAM-
-  // Restbestand würde im DOM bleiben); sichtbare Sektionen rendern frisch —
-  // die Renderer malen sonst selbst „No Data Yet“-Karten in die
-  // ausgeblendeten Flächen.
   for (const [elem, hostId] of [["spells", "rec-spells"], ["skills", "rec-skills"], ["variants", "rec-variants-list"], ["starter", "rec-starter"]]) {
     if (lastHiddenSections.has(elem)) $(hostId).replaceChildren();
   }
   if (lastHiddenSections.has("variants")) {
-    // Ahnen-Zustand zurücksetzen: adopt.hidden/onclick kommen aus dem
-    // vorherigen Render und renderBuildVariantsInto läuft hier nicht.
+    // Reset the state left from the previous render: adopt.hidden and onclick come from the previous render, and renderBuildVariantsInto does not run here.
     const adopt = $("rec-adopt");
     if (adopt) { adopt.hidden = true; adopt.onclick = null; }
   }
@@ -3063,10 +2807,8 @@ function renderRecommendations(rec, champ) {
   if (tiers.length) {
     const host = $("rec-completed");
     host.append(el("h3", "", I18N.t("rec.itemTiers")), el("p", "settings-hint", I18N.t("rec.itemTiersHint")));
-    // Provider-Rating als geordnetes Tier-Ranking (Nutzerbefund 2026-09-25):
-    // Gruppen S→D, Unbekannt zuletzt; innerhalb der Gruppe bleibt die
-    // Provider-Reihenfolge. Bleibt ausdrücklich kein Kaufhäufigkeits- oder
-    // Build-Reihenfolge-Signal (D-61) — der Hint oben erklärt es.
+    // Provider rating as an ordered tier ranking:
+    // It is explicitly not a purchase-frequency or build-order signal. The hint above explains it.
     const byTier = new Map();
     for (const item of tiers) {
       const key = item.tier || "?";
@@ -3075,8 +2817,7 @@ function renderRecommendations(rec, champ) {
     }
     const scroll = el("div", "rec-item-tiers-scroll");
     scroll.tabIndex = 0;
-    // role=region macht das aria-label gültig (axe: aria-prohibited-attr auf
-    // generischen div) und markiert den Port als navigierbare Region.
+    // role=region makes the aria-label valid (axe: aria-prohibited-attr on a generic div) and marks the port as a navigable region.
     scroll.setAttribute("role", "region");
     scroll.setAttribute("aria-label", I18N.t("rec.itemTiers"));
     for (const tier of ["S", "A", "B", "C", "D", "?"]) {
@@ -3115,10 +2856,7 @@ function renderRecommendations(rec, champ) {
   }
   for (const [id, section] of [["rec-variants-list", "core"], ["rec-starter", "starter"], ["rec-completed", "late"], ["rec-spells", "spells"], ["rec-skills", "skills"]]) {
     const host = $(id);
-    // Modusbedingt nicht anwendbare Sektionen (z. B. Arena-Spells) bleiben
-    // leer und werden von applyElementVisibility ausgeblendet — keine
-    // „No Data Yet“-Karte für etwas, das der Modus nicht hat. Dasselbe gilt
-    // für strukturell quellenlose Sektionen in ARENA/MAYHEM.
+    // Sections not applicable to the mode (for example Arena spells) stay empty and applyElementVisibility hides them. No No Data Yet card is shown for something the mode does not have. The same holds for structurally sourceless sections in ARENA and MAYHEM.
     if (rec.sections?.[section]?.status === "not-applicable") continue;
     const elem = { core: "variants", starter: "starter", late: "completed", spells: "spells", skills: "skills" }[section];
     if (lastHiddenSections.has(elem)) continue;
@@ -3127,10 +2865,10 @@ function renderRecommendations(rec, champ) {
       host.dataset.dataState = rec.sections?.[section]?.status || "unavailable";
     }
   }
-  // Sichtbarkeit bleibt pro Sektion; echte Teildaten überleben fehlende Abschnitte.
+  // Visibility stays per section; real partial data survives missing sections.
   applyElementVisibility();
 
-  // Aktionsleiste: Meta-Zeile (Provider · Patch · Lane) + Save nur mit Core
+  // Action bar: meta line (provider, patch, lane) plus save, only with a core.
   updateRecActionMeta(rec);
   $("rec-act-save").hidden = !(rec.core && rec.core.length);
 
@@ -3138,10 +2876,8 @@ function renderRecommendations(rec, champ) {
   $("rec-content").hidden = false;
 }
 
-// Live-Tab: dieselbe Empfehlung kompakt. Existiert ein Favorit-Build für den
-// Champion, wird NUR dieser gezeigt (Spec #4), sonst Runen/Spells/Skills/Items.
-// Aus einem gespeicherten Pro-Build (probuildstats-Match) ein rec-artiges
-// Objekt bauen, damit Runen/Spells/Skills/Items identisch gerendert werden.
+// Live tab: the same recommendation in compact form. If a favorite build exists for the champion, only that one is shown (spec #4). Otherwise runes, spells, skills and items.
+// Build a rec-like object from a saved pro build (probuildstats match), so runes, spells, skills and items render identically.
 function recFromPro(pro) {
   const order = (pro.skillOrder || []).filter(Boolean);
   const counts = {};
@@ -3167,9 +2903,8 @@ function recFromPro(pro) {
   };
 }
 
-// Redesign-2026-Live-Karten: spezialisierte, datengetriebene Darstellungen.
-// Die Champions-Ansicht behaelt bis Step 5 ihre bestehenden Container; diese
-// Helfer bedienen zunaechst nur die Live-Hosts.
+// Redesign 2026 live cards: specialized, data-driven renderings.
+// The champions view keeps its existing containers until step 5. These helpers serve only the live hosts for now.
 function renderLiveSpellCombos(rec) {
   const host = $("live-spells");
   host.textContent = "";
@@ -3249,9 +2984,7 @@ function liveBuildLabel(liveName) {
   return I18N.t("live.activeBuild");
 }
 
-// Live-Empfehlung: zeigt IMMER volle Sektionen (Runen/Spells/Skills/Items +
-// Matchups). Existiert ein favorisierter Pro-Build, erscheint eine Leiste zum
-// Umschalten zwischen normaler Empfehlung und dem Pro-Build.
+// Live recommendation: always shows full sections (runes, spells, skills, items and matchups). If a favorite pro build exists, a bar appears to switch between the normal recommendation and the pro build.
 function renderLivePanel(rec, champ) {
   if (activeMatchContext) {
     rec = lastLiveRec; champ = lastLiveRecChamp;
@@ -3286,9 +3019,8 @@ function renderLivePanel(rec, champ) {
     ? "★ " + fav.build.name
     : (champ.name + " " + (rec.position || "")).trim();
 
-  // Nutzerentscheid 2026-09-01: In Alt-Modi entfällt die Live-Runenkarte
-  // vollständig; die bestehende Variantenkarte übernimmt ihren Zweck.
-  const hideRunes = context.mode !== "RIFT"; // ARAM-UI bewusst verborgen, nicht spielbedingt deaktiviert.
+  // In alt modes the live rune card is left out entirely. The ARAM UI hides it on purpose; the variant card serves that purpose.
+  const hideRunes = context.mode !== "RIFT"; // Hidden on purpose, not disabled by game state.
   if (hideRunes) {
     setDashboardCardRuntimeVisible("live-runes-card", false);
   } else {
@@ -3311,8 +3043,7 @@ function renderLivePanel(rec, champ) {
   renderRecommendationProvenance(effective, true);
   window.LoadingView?.sync();
 
-  // Kompatibilitaets-Aktion fuer den bestehenden Adopt-Handler: unsichtbar,
-  // aber funktional fuer Tastatur-/Automationspfade ausserhalb des Boards.
+  // Compatibility action for the existing adopt handler: invisible, but functional for keyboard and automation paths outside the board.
   const liveSave = $("live-act-save");
   const canSave = !usePro && !!(effective.core && effective.core.length);
   liveSave.hidden = !canSave;
@@ -3344,7 +3075,7 @@ function renderBuildVariantsInto(container, rec, headSlot = null) {
   const adopt = interactive ? $("rec-adopt") : null;
   if (adopt) { adopt.hidden = !cores.length; adopt.onclick = null; }
   if (!cores.length) { container.appendChild(stateCard("nodata", "state.nodata")); return; }
-  // Reale Quellkombinationen behalten neutrale Varianten-Namen.
+  // Real source combinations keep neutral variant names.
   const keys = cores.map((core) => (core.ids || []).join(","));
   let selected = Math.max(0, keys.indexOf(container.dataset.selectedCore));
   const cards = [];
@@ -3375,7 +3106,7 @@ function renderLiveBuildVariants(rec) {
   const sec = $("live-variants");
   const list = $("live-variants-list");
   if (!sec || !list) return;
-  // Gate auf den Spielmodus (nicht nur das Body-Flag) — konsistent zu hideRunes.
+  // Gate on the game mode (not only the body flag), consistent with hideRunes.
   const alt = ["ARAM", "MAYHEM", "ARENA"].includes(recommendationMode(rec));
   const cores = Array.isArray(rec?.core) ? rec.core.slice(0, 3) : [];
   if (!alt || cores.length < 2) {
@@ -3384,13 +3115,12 @@ function renderLiveBuildVariants(rec) {
     return;
   }
   list.innerHTML = "";
-  // Reale Quellkombinationen behalten neutrale Varianten-Namen.
   cores.forEach((c, i) => {
     const card = el("div", "build-variant" + (i === 0 ? " primary" : ""));
     const head = el("div", "build-variant-head");
     const label = I18N.t("live.variantN").replace("{n}", String(i + 1));
     head.appendChild(el("span", "build-variant-name", label));
-    // Leer-Guard wie in comboChip: ohne WR/Games hinge hier ein leerer Chip.
+    // Empty guard as in comboChip: without WR or games, a blank chip would appear here.
     const hasStats = Number.isFinite(c?.winRate) || !!c?.games;
     if (hasStats && typeof statTag === "function") head.appendChild(statTag(recommendationMode(rec) === "ARENA" ? { ...c, winRate: null } : c, { rich: true }));
     card.appendChild(head);
@@ -3466,9 +3196,9 @@ function renderLiveAugments(champ) {
 }
 
 // Team-Comp-Block des Draft-Boards: Warnungen (comp.*, Schwellen im Backend)
-// + Prognose + Trait-Vergleich. Der Block zeigt sich nur mit mindestens einem
-// echten Inhalt — nie als leere Karte. Wird auch beim Sprachwechsel neu
-// aufgebaut (onI18nApply), weil alle Texte dynamisch sind.
+// plus forecast and trait comparison. The block shows only with at least one
+// real content item, never as an empty card. It is also rebuilt on language
+// change (onI18nApply), because all of its text is dynamic.
 function renderLiveComp() {
   const sec = $("draft-comp");
   const box = $("draft-comp-warnings");
@@ -3484,9 +3214,7 @@ function renderLiveComp() {
   syncDraftBoardVisibility();
 }
 
-// Trait-Vergleich beider Teams als eine Zeile je Trait: „2 Engage 1", die
-// größere Seite hervorgehoben. Nur mit bekannten Champs auf BEIDEN Seiten —
-// bei 0 aufgedeckten Picks sind die Zähler nicht belastbar.
+// Trait comparison of both teams, one line per trait: 2 Engage 1, with the larger side highlighted. Only with known champions on BOTH sides, since counts are unreliable with zero revealed picks.
 function renderDraftTraitCompare(ally, enemy) {
   const host = $("draft-traits");
   if (!host) return false;
@@ -3513,16 +3241,13 @@ function renderDraftTraitCompare(ally, enemy) {
 }
 
 
-// Die op.gg-Antwort ist auf die angefragte/erkannte Rolle gescoped. Ältere
-// Cache-Einträge hatten die Position nur am Response, neuere zusätzlich pro
-// Counter. Beides wird hier vereinheitlicht. Bei ADC bleiben Synergien strikt
-// auf SUPPORT — keine Mid-/Jungle-Duo-Einträge in der Botlane-Liste.
+// The op.gg response is scoped to the requested or detected role. Older cache entries carried the position on the response only, newer ones also per counter. Both are unified here. For ADC, synergies stay strictly on SUPPORT, with no mid or jungle duo entries in the bot lane list.
 function scopedMatchupData(syn, role = null) {
   const activeRole = role || (recPos === "AUTO" ? (lastRec?.position || syn?.position) : recPos);
   return LolData.scopeMatchups(syn, activeRole);
 }
 
-// Geteilte Matchup-Karte (Live + Champions): Favored | Counters, max. 4 je Seite.
+// Shared matchup card (live and champions): favored | counters, at most four per side.
 function splitMatchupSides(scoped) {
   const favored = scoped.favored.length
     ? scoped.favored
@@ -3566,8 +3291,7 @@ function mountMatchupsCard(ids, syn, role = null) {
   if (countersCol) countersCol.hidden = !hasCounters;
   const meta = $(ids.meta);
   if (meta) {
-    // Handoff §3: Tag als "Mid · Emerald+" — Rollen-Label (pos.*) und
-    // Rang-Label (RANK_OPTIONS) statt der Rohwerte "MID · emerald".
+    // Tag as Mid · Emerald+, with the role label (pos.*) and the rank label (RANK_OPTIONS), not the raw values MID · emerald.
     const roleKey = {
       TOP: "pos.top", JUNGLE: "pos.jungle", MID: "pos.mid", MIDDLE: "pos.mid",
       ADC: "pos.adc", BOTTOM: "pos.adc", SUPPORT: "pos.sup", UTILITY: "pos.sup",
@@ -3586,17 +3310,11 @@ function renderLiveMatchups() {
   const syn = activeMatchContext ? lastLiveSyn : lastSyn;
   if ((activeMatchContext && activeMatchContext.mode !== "RIFT") || (!lastLive?.inGame && !draftOpen) || !syn || !recElementOn("matchups")) {
     setDashboardCardRuntimeVisible("live-matchups", false);
-    // Verbergen invalidiert die Signatur: nach Wieder-Einschalten (oder nach
-    // clearLiveRecommendations) muss der nächste Lauf neu bauen und die
-    // Runtime-Sichtbarkeit wiederherstellen — sonst bliebe die Karte verborgen
-    // (Review Wave 3).
+    // Hiding invalidates the signature: after re-enabling (or after clearLiveRecommendations) the next run must rebuild and restore the runtime visibility, otherwise the card would stay hidden.
     lastMatchupSig = null;
     return;
   }
-  // Signatur-Gate: unveränderte Daten (Syn + Rolle) bauen die Matchup-Karte
-  // nicht neu auf — die 1-s-Live-Ticks kosten dann kein DOM-Rebuild. UI-Sprache
-  // und Rang-Filter fließen ein, weil beide gerenderte Labels ändern, ohne
-  // dass syn/role wechselt (Review Wave 3).
+  // Signature gate: unchanged data (syn and role) does not rebuild the matchup card, so the one-second live ticks cost no DOM rebuild. The UI language and rank filter feed in, because both change rendered labels without a syn or role change.
   const role = activeMatchContext ? activeMatchContext.role || lastLiveRec?.position : null;
   const sig = JSON.stringify([syn, role, I18N.getLang(), recTier()]);
   if (sig === lastMatchupSig) return;
@@ -3611,18 +3329,12 @@ function renderLiveMatchups() {
   setDashboardCardRuntimeVisible("live-matchups", hasData);
 }
 
-// ---- Draft-Intelligenz (Team-Traits + Lane-Matchups) ---------------------
-// Heuristische Draft-Analyse (draft_intel.rs) im Draft-Board des Live-Tabs.
-// Modelliert nach renderRunesInto: kleine, wiederverwendbare Teil-Renderer +
-// ein Haupt-Renderer, der leere Blöcke ausblendet statt Platzhalter zu zeigen.
-// Die Lane-Matchup-Verdikte je Gegner rendert renderDraftMatchups direkt in
-// die Lane-Zeile (draftVerdictCell); Traits laufen als Vergleich beider Teams
-// (renderDraftTraitCompare) — keine getrennten Team-Spalten mehr.
+// Draft intelligence (team traits and lane matchups).
+// Heuristic draft analysis (draft_intel.rs) in the live tab's draft board.
+// Modeled after renderRunesInto: small reusable part renderers plus one main renderer that hides empty blocks instead of showing placeholders.
+// Trinket recommendation and ward tips. They need the lane position from the champ-select event. Without a position (blind pick, ARAM) both helpers return nothing and the block stays hidden. enemyTraits (norm.enemy) drives the burst and engage conditions and may be missing (then counted as 0).
 
-// Trinket-Empfehlung + Ward-Tipps rendern. Braucht die Lane-Position aus dem
-// champ-select-Event; ohne Position (Blind Pick/ARAM) liefern beide Helfer
-// nichts → Block ausgeblendet. enemyTraits (norm.enemy) steuert Burst-/Engage-
-// Bedingungen und darf fehlen (dann als 0 gewertet).
+// Main renderer. intel is the raw backend response. normalizeDraftIntel decides defensively whether anything shows (null means the section stays off). position is the lane from champ select, for trinket and wards. Without it only this sub-block stays empty.
 function renderTrinketWards(position, enemyTraits) {
   const box = $("draft-trinket");
   const advice = LolData.trinketAdvice(position, enemyTraits);
@@ -3647,10 +3359,6 @@ function renderTrinketWards(position, enemyTraits) {
   box.hidden = false;
 }
 
-// Haupt-Renderer. intel = rohe Backend-Antwort; normalizeDraftIntel entscheidet
-// defensiv, ob überhaupt etwas gezeigt wird (null → Sektion aus). position =
-// Lane aus dem champ-select-Event (für Trinket/Wards); fehlt sie, bleibt nur
-// dieser Unterblock leer.
 function renderDraftIntelInto(intel, position) {
   const norm = LolData.normalizeDraftIntel(intel);
   if (!norm) {
@@ -3659,7 +3367,7 @@ function renderDraftIntelInto(intel, position) {
   }
   lastDraftIntel = norm;
 
-  // Hinweis auf nicht erkannte Champions (nur wenn > 0)
+  // Note on unknown champions (only if > 0).
   const unknown = LolData.draftTeamUnknown(norm.ally) + LolData.draftTeamUnknown(norm.enemy);
   const un = $("draft-unknown");
   if (unknown > 0) {
@@ -3669,25 +3377,22 @@ function renderDraftIntelInto(intel, position) {
     un.hidden = true;
   }
 
-  // Lane-Zeile: Verdikte je Gegner sitzen neben der op.gg-Winrate.
+  // Lane row: verdicts per opponent sit beside the op.gg win rate.
   renderDraftMatchups();
 
-  // Trinket-Empfehlung + Ward-Tipps (positionsabhängig, sonst ausgeblendet).
+  // Trinket recommendation and ward tips (position-dependent, otherwise hidden).
   renderTrinketWards(position, norm.enemy);
 
-  // Level-Plan: Early/Late-Aggregat dieses Picks cachen und (falls Skill-Order
-  // schon da) rendern. recSeq ist hier aktuell — der Aufruf ist seq-gekoppelt.
+  // Cache the early/late aggregate of this pick and render it when the skill order is already there. recSeq is current here, and the call is seq-coupled.
   planAdv = LolData.aggregateMatchupAdv(norm.matchups);
   planAdvSeq = liveRecSeq;
   maybeRenderLevelPlan(liveRecSeq);
 
-  // Team-Comp: Warnungen + Prognose + Trait-Vergleich (blendet das Board ein).
+  // Team comp: warnings, forecast and trait comparison (this reveals the board).
   renderLiveComp();
 }
 
-// Game Prediction: zwei Phasen-Chips (Early/Late, Verdikt-Farben) + ein
-// strategischer Tipp. Ohne belastbaren Teamvergleich (ein Team 0 bekannte
-// Champs) bleibt der Block aus — nichts erfinden. Gibt zurück, ob gerendert.
+// Game prediction: two phase chips (early and late, verdict colors) and one strategic tip. Without a reliable team comparison (a team with 0 known champions) the block stays off. Invents nothing. Returns whether it rendered.
 function renderGamePrediction(ally, enemy) {
   const block = $("draft-prediction");
   if (!block) return false;
@@ -3707,10 +3412,7 @@ function renderGamePrediction(ally, enemy) {
   return true;
 }
 
-// Level-Plan rendern, sobald BEIDE Quellen (Skill-Order + Early/Late-Aggregat)
-// für denselben Pick vorliegen. Fehlt eine — unbekannter Champ, keine Skill-
-// Daten — bleibt der Block still aus. seq-Guard gegen späte Antworten eines
-// überholten Picks.
+// Render the level plan once BOTH sources (skill order and early/late aggregate) exist for the same pick. If one is missing (unknown champion, no skill data), the block stays silent. The seq guard protects against late responses for an earlier pick.
 function maybeRenderLevelPlan(seq) {
   if (seq !== liveRecSeq || activeMatchContext?.mode !== "RIFT") return;
   if (planSkillSeq !== seq || planAdvSeq !== seq || !planSkillOrder || !planAdv) {
@@ -3725,11 +3427,7 @@ function maybeRenderLevelPlan(seq) {
   renderLevelPlanInto($("draft-level-plan"), plan);
 }
 
-// 18-Level-Timeline: eine Zelle je Level, Vorteil über die Verdikt-Farben
-// (favored/even/unfavored), Spikes mit eigenem Rahmen/Glow hervorgehoben. Der
-// Aktionstext steht als `title` auf JEDER Zelle (voller Kontext beim Hover);
-// die Zellen bleiben einheitlich schmal, damit alle 18 Level in die halbe
-// Board-Breite (1080 px) passen — Spikes tragen den Hinweis im Titel.
+// 18-level timeline: one cell per level, advantage shown through the verdict colors (favored, even, unfavored). Spikes get their own border and glow. The action text is the title attribute of EVERY cell (full context on hover). Cells stay narrow so all 18 levels fit into half the board width (1080 px). Spikes carry their hint in the title.
 function renderLevelPlanInto(block, plan) {
   const row = $("draft-level-plan-row");
   row.innerHTML = "";
@@ -3747,7 +3445,7 @@ function renderLevelPlanInto(block, plan) {
   syncDraftBoardVisibility();
 }
 
-// Level-Plan-Block ausblenden + leeren (nie Reste eines vorigen Picks zeigen).
+// Hide the level plan block and empty it (never show leftovers of an earlier pick).
 function hideLevelPlan() {
   const block = $("draft-level-plan");
   if (!block) return;
@@ -3757,11 +3455,7 @@ function hideLevelPlan() {
   syncDraftBoardVisibility();
 }
 
-// Lobby Scout: Rang/Winrate/Top-Mastery der Mitspieler (LCU, read-only) im
-// Draft-Board. Eine Zeile je Mitspieler mit puuid; jede Zeile lädt für sich
-// (ein langsames Profil blockiert die anderen nicht). scoutSeq entwertet
-// Antworten eines vorigen Champ Selects — sonst landen alte Lobby-Daten in
-// der neuen Runde.
+// Lobby scout: rank, win rate and top mastery of the teammates (LCU, read-only) in the draft board. One row per teammate with a puuid. Each row loads on its own, so a slow profile does not block the others. scoutSeq drops responses from an earlier champ select, so old lobby data does not land in the new round.
 let scoutSeq = 0;
 function scoutRankText(profile) {
   const solo = profile?.ranked?.solo;
@@ -3802,7 +3496,7 @@ function loadLobbyScout(allies) {
         }
         stat.classList.remove("muted");
         stat.textContent = scoutRankText(profile);
-        // Top-Mastery: Champion + Stufe (profile_parser liefert level/points).
+        // Top mastery: champion and level (profile_parser provides level and points).
         const top = Array.isArray(profile.mastery) ? profile.mastery[0] : null;
         if (top?.championId) {
           const topChamp = LolData.champById(top.championId);
@@ -3822,7 +3516,7 @@ function loadLobbyScout(allies) {
 }
 
 function clearLobbyScout() {
-  scoutSeq++; // laufende Profil-Antworten entwerten
+  scoutSeq++; // Invalidate pending profile responses.
   const sec = $("sec-lobby-scout");
   const list = $("lobby-scout-list");
   if (sec) sec.hidden = true;
@@ -3830,9 +3524,7 @@ function clearLobbyScout() {
   syncDraftBoardVisibility();
 }
 
-// Draft-Intel für den aktuellen Pick laden + rendern. Fehler oder keine Daten
-// (Backend evtl. noch nicht bereit) → Sektion still ausblenden. An recSeq
-// gekoppelt, damit eine späte Antwort nicht über einen neueren Pick rendert.
+// Draft intel for the current pick: load and render. Errors or no data (backend maybe not ready yet) hide the section quietly. Coupled to recSeq, so a late response cannot render over a newer pick.
 let draftIntelSeq = 0;
 function loadDraftIntel(myChampionId, allyIds, enemyIds, position) {
   const seq = ++draftIntelSeq;
@@ -3851,9 +3543,7 @@ function loadDraftIntel(myChampionId, allyIds, enemyIds, position) {
     });
 }
 
-// Analyse-Blöcke des Draft-Boards ausblenden + leeren (nie Reste eines
-// vorigen Champions zeigen). Lane-/Gegner-Leiste bleiben — sie hängen am
-// champ-select-Event, nicht am Intel — verlieren aber ihre Verdikt-Chips.
+// Hide and empty the draft board's analysis blocks (never show leftovers of an earlier champion). The lane and enemy strip stay: they hang on the champ-select event, not on the intel, but they lose their verdict chips.
 function clearDraftIntel() {
   draftIntelSeq++;
   lastDraftIntel = null;
@@ -3870,24 +3560,19 @@ function clearDraftIntel() {
   renderLiveComp();
 }
 
-// ---- Drag-&-Drop: Live-Tab-Karten umsortieren + persistieren -------------
-// Pointer-Events (statt HTML5-DnD) — funktioniert zuverlässig im WebView und
-// reagiert auf Maus + Touch. Die Karte wird beim Ziehen leicht angehoben.
+// Drag and drop: reorder live-tab cards and persist them.
+// Pointer events (instead of HTML5 DnD) work reliably in the WebView and react to mouse and touch. The card lifts slightly while dragged.
 const LAYOUT_KEY = "liveLayout_v1";
 const HIDDEN_KEY = "liveHidden_v1";
-// Redesign 2026: eine persistierte, spaltenweise Reihenfolge. Die ersten drei
-// IDs bilden die linke Spalte; der Rest die rechte. Damit braucht der State
-// exakt EIN geordnetes Array (plus Hidden-Set), kann Karten aber trotzdem per
-// Drop ueber Spalten hinweg verschieben.
+// Redesign 2026: one persisted, column-wise order. The first three IDs form the left column, the rest the right. The state therefore needs exactly one ordered array (plus a hidden set) and can still move cards across columns by drop.
 const LAYOUT_DEFAULT = [
   "live-runes-card", "live-skills-card", "live-matchups",
   "live-card", "live-spells-card", "live-power-card",
 ];
 const LIVE_LEFT_COUNT = 3;
 
-// ── Toast + Ein-Schritt-Undo für Layout-Änderungen (UX-Audit P1) ────────────
-// Snapshot IMMER vor der Mutation ziehen (AppStorage hält dort noch den alten
-// Stand). Undo stellt beide Keys wieder her und baut das Grid neu auf.
+// Toast plus one-step undo for layout changes.
+// Take the snapshot BEFORE every mutation (AppStorage still holds the old state). Undo restores both keys and rebuilds the grid.
 let dashboardToastTimer = null;
 let pendingLayoutUndo = null; // { layout: string|null, hidden: string|null }
 
@@ -3910,8 +3595,8 @@ function undoLayoutChange() {
   showDashboardToast("customize.restoredToast", false);
 }
 
-// msgKey → i18n-Key der Meldung; withUndo blendet den Rückgängig-Knopf ein.
-// Auto-Dismiss nach 5 s; eine neue Meldung ersetzt die alte (ein Toast-Slot).
+// msgKey is the i18n key of the message. withUndo shows the undo button.
+// Auto-dismiss after 5 s. A new message replaces the old one (one toast slot).
 function showDashboardToast(msgKey, withUndo) {
   const host = $("dashboard-toast");
   if (!host) return;
@@ -3933,9 +3618,7 @@ function showDashboardToast(msgKey, withUndo) {
   dashboardToastTimer = setTimeout(() => { host.hidden = true; }, 5000);
 }
 
-// Das HTML-Attribut "hidden" traegt auf den Live-Karten zwei unabhaengige
-// Bedeutungen: Nutzerwahl und Runtime-Daten. Ein Live-Tick darf die Nutzerwahl
-// niemals ueberschreiben.
+// On the live cards the HTML hidden attribute carries two independent meanings: the user's choice and runtime data. A live tick must never overwrite the user's choice.
 function isWidgetUserHidden(id) {
   return LolData.readJSON(HIDDEN_KEY, []).includes(id);
 }
@@ -3943,8 +3626,7 @@ function isWidgetUserHidden(id) {
 const dashboardRuntimeVisible = new Map(LAYOUT_DEFAULT.map((id) => [id, false]));
 
 function syncLiveBoardVisibility() {
-  // Nur das echte Redesign-Board (mit zwei Spalten) wird hier verwaltet;
-  // ohne Spalten (jsdom-Harness/Fallback) bleibt die alte Flach-Semantik.
+  // Only the real redesign board (with two columns) is managed here. Without columns (jsdom harness or fallback) the old flat semantics stay.
   const columns = liveDashboardColumns();
   if (!columns) return;
   const board = $("live-rec");
@@ -3991,7 +3673,7 @@ function liveOrderedCards() {
       ...columns.right.querySelectorAll('[data-reorder]'),
     ];
   }
-  // Fallback (z. B. jsdom-Tests ohne Redesign-Board): flache Reihenfolge.
+  // Fallback (for example jsdom tests without the redesign board): flat order.
   const c = $("tab-live");
   return c ? [...c.querySelectorAll("[data-reorder]")] : [];
 }
@@ -4067,7 +3749,7 @@ function applyLayoutOrder(order) {
       if (card.hidden && drawer) drawer.appendChild(drawerWidgetFor(card, card.dataset.reorder, final));
     }
   } else {
-    // Fallback ohne Redesign-Board (jsdom-Harness): alte flache Semantik.
+    // Fallback without the redesign board (jsdom harness): old flat semantics.
     const c = $("tab-live");
     const ids = cards.map((card) => card.dataset.reorder);
     const final = [...saved.filter((id) => ids.includes(id)), ...ids.filter((id) => !saved.includes(id) && !hidden.includes(id))];
@@ -4107,7 +3789,7 @@ function setupDashboard() {
   const closeBtn = $("close-drawer-btn");
   let lastFocusedElement = null;
 
-  // Sichtbarer Edit-Modus-Status am Customize-Knopf (aria-pressed + Label).
+  // Visible edit mode status on the customize button (aria-pressed and label).
   const syncCustomizeBtn = () => {
     if (!btn) return;
     const editing = document.body.classList.contains("edit-mode");
@@ -4138,7 +3820,7 @@ function setupDashboard() {
       document.body.classList.toggle("edit-mode");
       if (document.body.classList.contains("edit-mode")) {
         lastFocusedElement = document.activeElement;
-        applyLayoutOrder(); // drawer mit ausgeblendeten Widgets füllen
+        applyLayoutOrder(); // Fill the drawer with the hidden widgets.
         drawer.classList.add("open");
         drawer.hidden = false;
         syncCustomizeBtn();
@@ -4156,8 +3838,7 @@ function setupDashboard() {
   }
 
   if (drawer) {
-    // Assignment statt addEventListener: setupDashboard() läuft nach einem
-    // Sprachwechsel erneut und darf dabei keine Focus-Traps stapeln.
+    // Assignment instead of addEventListener: setupDashboard() runs again after a language change and must not stack focus traps.
     drawer.onkeydown = (ev) => {
       if (ev.key === "Escape") {
         ev.preventDefault();
@@ -4199,7 +3880,7 @@ function setupDashboard() {
       mountLiveOrder(order);
       return;
     }
-    // Fallback (jsdom-Harness ohne Board): direkte DOM-Verschiebung.
+    // Fallback (jsdom harness without the board): direct DOM move.
     const container = $("tab-live");
     container.insertBefore(card, after ? targetCard.nextSibling : targetCard);
   }
@@ -4224,9 +3905,7 @@ function setupDashboard() {
     
     if (closest) {
       const r = closest.getBoundingClientRect();
-      // Eine globale Reihenfolge steuert beide Spalten. Ober-/Unterhaelfte
-      // des naechsten Cards bestimmt before/after; mountLiveOrder verteilt
-      // danach die ersten drei IDs links und den Rest rechts.
+      // One global order drives both columns. The upper or lower half of the next card decides before or after; mountLiveOrder then distributes the first three IDs left and the rest right.
       const after = clientY > (r.top + r.height / 2);
       for (const candidate of others) candidate.classList.remove("drop-target");
       closest.classList.add("drop-target");
@@ -4247,8 +3926,7 @@ function setupDashboard() {
     const card = drag.card;
     try { drag.handle.releasePointerCapture(drag.pointerId); } catch (_) {}
     card.classList.remove("dragging");
-    // Audit-Nachbefund: Akzentkante der zuletzt überfahrenen Zielkarte
-    // aufräumen — sonst bleibt sie nach dem Drop dauerhaft stehen.
+    // Accent edge cleanup for the target card that was dragged over last. Otherwise it stays stuck after the drop.
     for (const candidate of liveOrderedCards()) candidate.classList.remove("drop-target");
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", endDrag);
@@ -4274,13 +3952,12 @@ function setupDashboard() {
       rm.onclick = () => {
         if (!document.body.classList.contains("edit-mode")) return;
         snapshotLayoutForUndo();
-        // HIDDEN_KEY zuerst direkt schreiben: saveLayout() leitet die
-        // Hidden-Liste aus dem Drawer-DOM ab (drawer.querySelectorAll(".drawer-widget")),
-        // aber der Drawer-Eintrag fuer GENAU diese Karte existiert erst,
-        // nachdem applyLayoutOrder() ihn baut. Rief man saveLayout() zuerst
-        // auf (wie zuvor), persistierte es eine HIDDEN_KEY OHNE diese Karte;
-        // applyLayoutOrder() las das anschliessend zurueck und blendete die
-        // Karte sofort wieder ein — der X-Button war dadurch wirkungslos.
+        // Write HIDDEN_KEY directly first. saveLayout() derives the hidden list from
+        // the drawer DOM (drawer.querySelectorAll(".drawer-widget")), but the drawer
+        // entry for THIS card only exists after applyLayoutOrder() has built it.
+        // Calling saveLayout() first (the old order) persisted a HIDDEN_KEY WITHOUT
+        // this card. applyLayoutOrder() then read it back and showed the card again
+        // straight away, which made the X button ineffective.
         const id = card.dataset.reorder;
         const hiddenIds = LolData.readJSON(HIDDEN_KEY, []);
         if (!hiddenIds.includes(id)) {
@@ -4312,9 +3989,7 @@ function setupDashboard() {
       card.insertBefore(h, card.firstChild);
     }
 
-    // Tastatur-Alternative zum Drag (UX-Audit P1): ▲/▼ verschieben die Karte
-    // um eine Position unter den SICHTBAREN Karten. Echte <button>s → per Tab
-    // erreichbar; der Fokus wandert mit der Karte (Button bleibt ihr Kind).
+    // Keyboard alternative to drag: up and down arrows move the card one position among the VISIBLE cards. Real buttons, so reachable by Tab. Focus moves with the card (the button stays its child).
     if (!card.querySelector(".card-move-btn")) {
       const move = (dir) => {
         if (!document.body.classList.contains("edit-mode")) return;
@@ -4349,9 +4024,8 @@ let tierListError = null;
 let tierListRequest = 0;
 const tierListCache = new Map();
 
-// Icon-Button-Reihen (A11y: role=radiogroup + role=radio + ArrowKeys) für
-// Map/Role. Werte/Labels bleiben identisch zu den bisherigen <select>s; die
-// Buttons spiegeln SelectionState persistent in denselben Variablen.
+// Icon button rows (role=radiogroup, role=radio, arrow keys).
+// Values and labels match the old selects.
 const TIER_QUEUE_OPTIONS = [
   { value: "SR", labelKey: "tiers.queue.sr", icon: () => svgEl("0 0 24 24", [
       { tag: "path", attrs: { d: "M4 18 L10 10 L14 14 L20 5", stroke: "currentColor", "stroke-width": "2", fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" } },
@@ -4380,19 +4054,9 @@ const TIER_ROLE_OPTIONS = [
 let tierQueue = "SR";
 let tierRole = "ALL";
 
-// WAI-ARIA-Radiogroup-Pattern, bewusst OHNE DOM-Teardown:
-//
-//   Die erste Fassung baute die Reihe bei jeder Auswahl komplett neu auf
-//   (`root.textContent = ""` + createElement). Damit wurde exakt der Knoten
-//   entfernt, auf dem der Fokus gerade lag — `document.activeElement` fiel auf
-//   <body> zurück und die Tastaturposition war bei JEDEM Pfeiltastendruck weg
-//   (WCAG 2.4.3 Focus Order). Deshalb: Buttons einmal erzeugen, danach nur noch
-//   in-place aktualisieren (aria-checked / tabIndex / disabled / Label).
-//
-//   Roving Tabindex: genau EIN Radio der Gruppe trägt tabIndex 0 (das
-//   ausgewählte), alle anderen -1. Die Gruppe ist damit ein einziger Tab-Stopp;
-//   innerhalb der Gruppe navigieren Pfeiltasten/Home/End und verschieben
-//   Auswahl UND Fokus gemeinsam ("selection follows focus").
+// WAI-ARIA radiogroup pattern. The row is built once and updated in place, never torn down.
+// A rebuild on each selection removed the focused node, so document.activeElement fell back to body and keyboard position was lost on every arrow key (WCAG 2.4.3).
+// Roving tabindex: exactly one radio in the group has tabIndex 0 (the selected one), all others -1. The group is one tab stop. Arrow keys, Home and End move the selection and the focus together.
 function segRowSetup(root, options, getValue, setValue, { disabledFn } = {}) {
   if (!root) return null;
 
@@ -4417,10 +4081,7 @@ function segRowSetup(root, options, getValue, setValue, { disabledFn } = {}) {
     lab.className = "seg-label";
     btn.appendChild(lab);
     labelNodes.push(lab);
-    // Klick sowie Space/Enter (native Button-Aktivierung) wählen aus. Der
-    // Knoten bleibt bestehen, der Fokus wird explizit gesetzt, damit der
-    // Roving-Tabindex auch auf Plattformen stimmt, die Buttons beim Klick
-    // nicht selbst fokussieren.
+    // Click and Space/Enter (native button activation) select. The node persists, and focus is set explicitly so the roving tabindex holds on platforms that do not focus buttons on click.
     btn.addEventListener("click", () => {
       if (btn.disabled) return;
       if (getValue() !== opt.value) setValue(opt.value);
@@ -4436,7 +4097,7 @@ function segRowSetup(root, options, getValue, setValue, { disabledFn } = {}) {
     root.setAttribute("aria-disabled", disabled ? "true" : "false");
     const value = getValue();
     let rovingIdx = options.findIndex((opt) => opt.value === value);
-    if (rovingIdx < 0) rovingIdx = 0; // unbekannter Wert: Gruppe bleibt erreichbar
+    if (rovingIdx < 0) rovingIdx = 0; // Unknown value: the group stays reachable.
     options.forEach((opt, i) => {
       const btn = buttons[i];
       btn.setAttribute("aria-checked", opt.value === value ? "true" : "false");
@@ -4466,7 +4127,7 @@ function segRowSetup(root, options, getValue, setValue, { disabledFn } = {}) {
     const v = btn.dataset.value;
     if (v && getValue() !== v) setValue(v);
     refresh();
-    // Kein Rebuild == der Knoten lebt noch: activeElement bleibt das Radio.
+    // No rebuild means the node still lives, so activeElement stays on the radio.
     btn.focus();
   });
 
@@ -4478,9 +4139,7 @@ let tierRoleRowApi = null;
 function tierRoleDisabled() { return tierQueue !== "SR"; }
 
 function tierListSelection() {
-  // Parse.bot-Quellen sind vollständig entfernt (Redesign 2026-09-08): Der
-  // Auto-Resolver im Backend entscheidet die Quelle allein aus Queue/Rolle/
-  // Tier/Region — das Frontend schickt nur noch den Kontext ohne source.
+  // The Parse.bot sources are removed entirely (redesign 2026-09-08). The backend resolver picks the source from queue, role, tier and region, so the frontend sends only the context.
   return {
     queue: tierQueue,
     role: tierQueue === "SR" ? tierRole : "ALL",
@@ -4504,7 +4163,7 @@ function syncTierRoleControl() {
 function renderTierListStatus(key) {
   const root = $("tier-list-container");
   root.innerHTML = "";
-  // State-Card trägt role=status/alert selbst — kein Doppel-Role am Container.
+  // The state card sets role=status or alert itself, so the container gets no second role.
   root.removeAttribute("role");
   const kind = key === "tiers.loading" ? "loading" : key === "tiers.failed" ? "error" : "nodata";
   const action = kind === "error"
@@ -4579,7 +4238,7 @@ function renderTierList() {
   const roleKey = tierListData.queue === "SR" && tierListData.position
     ? `tiers.role.${String(tierListData.position).toLowerCase()}`
     : null;
-  // Handoff §8 (Audit P43): keine Provider-Nennung — nur Modus · Rolle.
+  // No provider name, only mode and role.
   meta.textContent = replaceTokens(I18N.t("tiers.source"), {
     mode: I18N.t(`tiers.queue.${String(tierListData.queue || "SR").toLowerCase()}`),
     role: roleKey ? I18N.t(roleKey) : I18N.t("tiers.allModes"),
@@ -4588,8 +4247,8 @@ function renderTierList() {
   if (source) meta.appendChild(el("div", "data-source-note", source));
   root.appendChild(meta);
 
-  // Referenz-Fidelity: dichte Tabelle statt Chip-Zeilen. Kein Δ-Spalten-Erfinden —
-  // normalized_tier_entry liefert kein Rank-Delta (recommendations.rs, read-only).
+  // Reference fidelity: a dense table instead of chip rows. No delta column is invented.
+  // normalized_tier_entry provides no rank delta (recommendations.rs, read-only).
   const table = el("table", "tier-table");
   const thead = el("thead");
   const headRow = el("tr");
@@ -4600,7 +4259,7 @@ function renderTierList() {
   thead.appendChild(headRow);
   table.appendChild(thead);
   const tbody = el("tbody");
-  // Backend liefert bereits S→D sortiert; Reihenfolge unverändert übernehmen.
+  // The backend already sorts S to D; keep that order.
   for (const entry of (tierListExpanded ? champions : champions.slice(0, 20))) {
     const champ = LolData.champs?.[entry.championId];
     if (!champ) continue;
@@ -4665,11 +4324,7 @@ function renderTierList() {
   $("tier-search")?.addEventListener("input", () => { tierListExpanded = false; renderTierList(); });
 }
 
-// D1 (Handoff §5): Inhalt des Champions-Overview-Subtabs je Spielmodus —
-// Mayhem zeigt den Augment-Hub, alle anderen Modi die Tier-Liste. Die
-// Queue-Auswahl folgt dem Modus (rift→SR, aram→ARAM, arena→ARENA), bleibt
-// aber manuell umschaltbar (kein Zustand geht verloren, nur der Einstieg
-// wird vorgewählt). Sichtbarkeit der Hosts regelt CSS über body[data-mode].
+// Content of the champions overview subtab per game mode: Mayhem shows the augment hub, all other modes the tier list. The queue follows the mode (rift to SR, aram to ARAM, arena to ARENA) but stays switchable by hand. CSS controls host visibility via body[data-mode].
 function renderChampionOverview() {
   const mode = currentMode();
   if (mode === "mayhem") {
@@ -4685,11 +4340,9 @@ function renderChampionOverview() {
   loadTierList();
 }
 
-// ---- Mayhem-Augment-Tiers (Live-Tab; Wegklick-Steuerung) -----------------
 let mayhemLoadState = "idle";
 let mayhemLoadError = null;
-// Generations-Zähler wie mayhemChampRequest: nur die jüngste Antwort darf
-// mayhemData überschreiben (verspätete Parallel-Läufe verwerfen sich).
+// Generation counter like mayhemChampRequest: only the newest response may overwrite mayhemData, and late parallel runs drop out.
 let mayhemRequest = 0;
 
 function updateMayhemStatus() {
@@ -4719,7 +4372,7 @@ async function refreshMayhemData() {
   renderMayhemHubTab();
   try {
     const data = await invoke("get_mayhem_tiers");
-    if (requestId !== mayhemRequest) return; // inzwischen erneut angefragt
+    if (requestId !== mayhemRequest) return; // Superseded if a newer request started in the meantime.
     mayhemData = {
       ...(data && typeof data === "object" ? data : {}),
       aram: Array.isArray(data?.aram) ? data.aram : [],
@@ -4733,8 +4386,8 @@ async function refreshMayhemData() {
     renderLiveMayhem(lastLive);
     renderMayhemHubTab();
   } catch (err) {
-    if (requestId !== mayhemRequest) return; // veralteter Fehllauf darf den
-    // gemeinsamen Ladezustand nicht auf error zurückdrehen (Review Wave 3)
+    if (requestId !== mayhemRequest) return;
+    // A stale failed run must not set the shared load state to error.
     mayhemLoadState = "error";
     mayhemLoadError = err;
     updateMayhemStatus();
@@ -4743,14 +4396,10 @@ async function refreshMayhemData() {
   }
 }
 
-// ---- Mayhem: Champion-bezogene Augment-Tiers -----------------------------
-// Per-Champion-Picker. Wenn gewählt, lädt die UI statt des allgemeinen ARAM-
-// Pools die champion-spezifischen Tiers von blitz.gg (Backend-Command
-// fetch_mayhem_augments) und rendert die Grid dynamisch neu. Die Struktur der
-// Karten bleibt identisch — Quelle und Wert-Semantik ändern sich (s. Note).
-let mayhemChampSel = null; // { id, name, slug }
-let mayhemChampData = null; // letztes backend-Ergebnis { augments, source, ... }
-let mayhemChampLoad = "idle"; // idle | loading | ready | error | unavailable
+// Per-champion picker. When one is chosen, the UI loads the champion-specific tiers from blitz.gg (backend command fetch_mayhem_augments) instead of the general ARAM pool and re-renders the grid. Card structure stays the same; source and value semantics change.
+let mayhemChampSel = null; // Selected champion: { id, name, slug }.
+let mayhemChampData = null; // Last result from the backend.
+let mayhemChampLoad = "idle"; // Load states: idle, loading, ready, error, unavailable.
 let mayhemChampRequest = 0;
 
 function mayhemScopeNote() {
@@ -4815,14 +4464,11 @@ async function loadMayhemChamp() {
   renderMayhemHubTab();
 }
 
+// Invalidate a running load: a late fetch_mayhem_augments response sent before Clear would restore the cleared champion's data and lock the grid again.
 function clearMayhemChamp() {
   mayhemChampSel = null;
   mayhemChampData = null;
   mayhemChampLoad = "idle";
-  // Laufendes Laden invalidieren: sonst kann eine späte fetch_mayhem_augments-
-  // Antwort (Request war noch unterwegs, als der Nutzer auf „Clear" klickte)
-  // mayhemChampData/-Load zurück auf den geleerten Champion setzen — das Grid
-  // würde nach dem Löschen wieder einzelne Karten zeigen/sperren.
   mayhemChampRequest++;
   const input = $("mayhem-champ");
   if (input) input.value = "";
@@ -4844,13 +4490,11 @@ function renderMayhemHubTab() {
   const grid = $("mayhem-augment-grid");
   if (!grid) return;
   grid.innerHTML = "";
-  // Scope-Notiz lebt außerhalb des Scroll-Containers, damit sie beim
-  // Durchscrollen der Augment-Liste stehen bleibt.
+  // The scope note sits outside the scroll container, so it stays put while the augment list scrolls.
   const noteHost = $("mayhem-scope-note");
   if (noteHost) noteHost.hidden = true;
 
-  // Quellenwahl: Champion-Auswahl aktiv → champ-spezifische Liste; sonst
-  // globaler ARAM-Pool (bestehende mayhemData). Lade-/Fehlerzustände je Scope.
+  // Source choice: a champion selection activates the champion-specific list; otherwise the general ARAM pool (existing mayhemData). Loading and error states are kept per scope.
   let sourceList, sourceLoading, sourceError;
   if (mayhemChampSel) {
     sourceList = mayhemChampData?.augments || [];
@@ -4863,8 +4507,7 @@ function renderMayhemHubTab() {
   }
 
   if (sourceLoading) {
-    // Champion-Fall: Meldung enthält den Namen ({champion}) — Body manuell
-    // setzen (kein data-i18n; onI18nApply ruft renderMayhemHubTab ohnehin neu).
+    // Champion case: the message contains the name ({champion}), so the body is set manually (no data-i18n; onI18nApply re-renders the hub anyway).
     const card = stateCard("loading", "state.loading", mayhemChampSel ? null : "mayhem.status.loading");
     if (mayhemChampSel) {
       card.appendChild(el("p", "state-card-body",
@@ -4885,7 +4528,7 @@ function renderMayhemHubTab() {
     return;
   }
 
-  // Scope-Notiz (Modus-Rangliste vs. Für <Champion>) über der Trefferliste.
+  // Scope note (mode ranking vs. for the champion) above the list.
   if (noteHost) {
     noteHost.textContent = mayhemScopeNote();
     noteHost.hidden = false;
@@ -4902,13 +4545,12 @@ function renderMayhemHubTab() {
 
   for (const a of augments) {
     const pickRate = Number(a.pickRate);
-    const wr = "–"; // Riot untersagt Augment-Winrates auf allen Oberflächen.
+    const wr = "–"; // Riot prohibits augment win rates on all surfaces, so only the pick rate is shown.
     const pr = Number.isFinite(pickRate) && pickRate > 0 ? pct(pickRate) : "–";
     const card = document.createElement("button");
     card.className = "aug-card";
     card.type = "button";
-    // Key am Element: closeDeepDive findet die Karte für die Fokus-Rückgabe
-    // wieder, wenn das Grid inzwischen neu gerendert hat.
+    // Key on the element: closeDeepDive finds the card again to return focus when the grid has re-rendered in the meantime.
     card.dataset.deepDiveKey = `${mayhemChampSel ? "champ" : "mode"}:${a.id ?? a.name}:${a.tier ?? ""}`;
     const head = el("div", "aug-card-head");
     const identity = el("div", "aug-card-identity");
@@ -4941,13 +4583,10 @@ function renderMayhemHubTab() {
 $("mayhem-search")?.addEventListener("input", renderMayhemHubTab);
 
 
-// Signatur der zuletzt gezeigten Augment-Liste — das "live"-Event kommt jede
-// Sekunde, die Liste ändert sich aber nur beim Neuladen der Tier-Daten oder
-// wenn ein Augment weggeklickt wird. Ohne diesen Check würde die Liste (inkl.
-// neuer Buttons) jede Sekunde umsonst neu gebaut.
+// Signature of the last shown augment list. The live event arrives every second, but the list changes only when tier data reloads or an augment is dismissed. Without this check the list (incl. new buttons) would be rebuilt every second for nothing.
 let lastLive = null;
 
-// EOG enthält nur belegte gewählte Augments, niemals die angebotenen Karten.
+// The EOG contains only the augments actually picked, never the offered cards.
 let lastAugmentPicks = null, lastObservedGameId = null;
 
 function renderPickedAugments(picks) {
@@ -5017,8 +4656,7 @@ function renderSynergies(syn) {
     countersCol: "rec-col-ctr",
     meta: "rec-matchup-meta",
   }, syn);
-  // Die konkreten Gegner (mit WR aus der vollen Lane-Liste) leben seit dem
-  // Draft-Board nur noch dort; die Champions-Karte zeigt champion-weite Seiten.
+  // The concrete opponents (with WR from the full lane list) now live only on the draft board. The champions card shows champion-wide pages.
   renderDraftMatchups();
   matchupsHaveData = hasSides;
   applyMatchupsVisibility();
@@ -5026,10 +4664,8 @@ function renderSynergies(syn) {
   refreshBannerMatchup();
 }
 
-// ---- ProBuilds: renderProBuilds + buildProDetail liegen in probuilds.js ----
 
-// ProBuild als Favorit speichern (Spec #5): finalBuild als benannter Build im
-// Champion-Scope, exklusiv als Favorit markiert → automatisch im Live-Tab aktiv.
+// Save a pro build as a favorite (spec #5): finalBuild becomes a named build in the champion scope, marked exclusively as favorite, so the live tab uses it automatically.
 function saveProAsFavorite(m) {
   if (!recChampId || !LolData.items) {
     log("Kein Champion/Item-DB — Favorit nicht gespeichert.");
@@ -5047,7 +4683,7 @@ function saveProAsFavorite(m) {
   const name = `Pro: ${m.name || "Match"}`;
   let idx = c.builds.findIndex((b) => b.name === name);
 
-  // Toggle: ist genau dieser Pro-Build bereits der aktive Favorit → abwählen.
+  // Toggle: if this exact pro build is already the active favorite, deselect it.
   const curFav = LolData.getFavoriteBuild(recChampId);
   if (idx >= 0 && curFav && curFav.index === idx) {
     LolData.setFavorite(recChampId, -1);
@@ -5060,8 +4696,7 @@ function saveProAsFavorite(m) {
     return;
   }
 
-  // Vollständige Pro-Daten mitspeichern → Live-Tab kann Runen/Spells/Skills/
-  // Items dieses Builds genauso rendern wie eine normale Empfehlung.
+  // Store the full pro data, so the live tab can render this build's runes, spells, skills and items like a normal recommendation.
   const pro = {
     name: m.name || "Match",
     runes: m.runes || {},
@@ -5076,8 +4711,8 @@ function saveProAsFavorite(m) {
     idx = c.builds.length - 1;
   }
   LolData.saveBuilds(builds);
-  liveSource = "fav"; // direkt den Pro-Build im Live-Tab zeigen
-  LolData.setFavorite(recChampId, idx); // exklusiv + aktiv
+  liveSource = "fav"; // Show the pro build on the live tab right away.
+  LolData.setFavorite(recChampId, idx);
   const champ = LolData.champs?.[recChampId];
   uiScope = { type: "champ", id: recChampId, name: champ?.name };
   enableChampScope(recChampId, champ?.name);
@@ -5088,10 +4723,8 @@ function saveProAsFavorite(m) {
   updateGoldTarget(lastGold);
 }
 
-// Empfohlenen Build übernehmen: Start + Core + Stiefel + späte Items als
-// neuer benannter Build im Champion-Scope, direkt aktiv
-// Herkunft sichtbar neutral kategorisieren, auch für neue Anbieter. Der
-// interne src-Wert bleibt für Routing und Diagnose unverändert gespeichert.
+// Adopt the recommended build: starter, core, boots and late items as a new named build in the champion scope, active right away.
+// The source is shown neutrally, also for new providers. The internal src value stays unchanged for routing and diagnostics.
 function neutralSourceLabel(src) {
   if (!src) return I18N.t("builds.origin.custom");
   if (/probuild/i.test(src)) return I18N.t("builds.origin.pro");
@@ -5108,19 +4741,17 @@ function adoptBuild(rec, core) {
   for (const id of core.ids) ids.push(id);
   for (const b of (rec.boots || []).slice(0, 1)) for (const id of b.ids) if (!ids.includes(id)) ids.push(id);
   for (const id of (rec.late || []).slice(0, 3)) if (!ids.includes(id)) ids.push(id);
-  // Unbekannte Items (Patch-Drift) und Verbrauchsgüter (Tränke/Wards aus
-  // Starter-Sets) aussortieren — die gehören nicht in die Gold-Planung
+  // Remove unknown items (patch drift) and consumables (potions and wards from starter sets). They do not belong in gold planning.
   const clean = ids.filter(
     (id) => LolData.itemAvailability(id, context, "recommendation").legal && !LolData.items[id]?.consumable
   );
   if (!clean.length) return;
   const builds = LolData.getBuilds();
   const c = LolData.scopeContainer({ type: "champ", id: championId }, builds);
-  // Handoff §8 (Audit P43): Build-Name ohne Provider — neutrale Kategorie.
+  // Build name without provider: neutral category.
   const name = `${neutralSourceLabel(rec.provider)} ${rec.position}`;
   const existing = c.builds.findIndex((b) => b.name === name);
-  // Den belegten Patch-Stand der Quelle erhalten, ohne ihn mit der
-  // unabhängigen Data-Dragon-Assetversion zu vergleichen.
+  // Keep the source's patch stamp without comparing it to the independent Data Dragon asset version.
   const stamp = rec.patch || null;
   if (existing >= 0) {
     c.builds[existing] = { name, items: clean, off: [], src: rec.provider, patch: stamp };
@@ -5136,17 +4767,15 @@ function adoptBuild(rec, core) {
   showDashboardToast("builds.savedToast", false);
   renderManager();
   updateGoldTarget(lastGold);
-  switchTab("builds"); // direkt zeigen, was übernommen wurde
+  switchTab("builds"); // Show what was adopted right away.
 }
 
-// ---- Build-Manager -----------------------------------------------------
 
-let ownedIds = []; // aktuelle Item-IDs aus dem Live-Spiel
-// Im Manager bearbeiteter Scope (was angezeigt/editiert wird). Standard bis
-// ein Champ-Pick bekannt ist.
+let ownedIds = []; // Current item IDs from the live game.
+// Scope edited in the manager: what is shown and changed. Default until a champion pick is known.
 let uiScope = { type: "default" };
 
-// Container (builds[]+active) des aktuell bearbeiteten Scopes
+// Container (builds plus active) of the scope being edited.
 function uiContainer(builds) {
   return LolData.scopeContainer(uiScope, builds);
 }
@@ -5155,20 +4784,19 @@ function uiActiveBuild(builds) {
   return c.builds[c.active];
 }
 
-// Champion im Builds-Tab-Suchfeld spiegeln, sobald ein Pick bekannt ist
+// Mirror the champion into the builds tab search field once a pick is known.
 function enableChampScope(id, name) {
   const inp = $("build-champ");
   if (inp && name) inp.value = name;
 }
 
-// Komplettes Manager-UI neu zeichnen. Builds sind champion-zentriert
-// (kein Standard-Scope): ohne gewählten Champion nur die Suche + Hinweis.
+// Redraw the whole manager UI. Builds are champion-centric (no default scope): without a selected champion only the search and a hint show.
 function renderManager() {
   const hasChamp = uiScope.type === "champ";
   $("build-empty").hidden = hasChamp;
   $("build-manager").hidden = !hasChamp;
   $("build-source").textContent = hasChamp ? uiScope.name : "–";
-  // Referenz-Kopfzeile: Champion-Pill (24px-Icon + Name) neben der Suche.
+  // Reference header: champion pill (24 px icon and name) beside the search.
   const pill = $("build-champ-pill");
   if (pill) {
     pill.hidden = !hasChamp;
@@ -5179,8 +4807,7 @@ function renderManager() {
       if (pillIcon) setImgSrc(pillIcon, pillUrl);
     }
   }
-  // Aktiv-Build-Marker: nur mit Champion-Scope sichtbar; „aktiv" heißt der
-  // gerade ausgewählte Build ist zugleich der Favorit (Live/Overlay-Quelle).
+  // Active-build marker: visible only with a champion scope. Active means the selected build is also the favorite (live and overlay source).
   const setLiveBtn = $("build-set-live");
   if (setLiveBtn) {
     setLiveBtn.hidden = !hasChamp;
@@ -5203,7 +4830,7 @@ function renderManager() {
 
 let buildsProSeq = 0;
 let lastBuildsPro = null;
-let lastBuildsProChampId = null; // Memo-Schlüssel: für welchen Champion lastBuildsPro gilt
+let lastBuildsProChampId = null; // Memo key: the champion that lastBuildsPro belongs to.
 
 function importProBuildToActive(m) {
   if (!m || uiScope.type !== "champ") return;
@@ -5238,18 +4865,13 @@ function loadBuildsProbuilds(championId) {
   if (currentMode() !== "rift") { ++buildsProSeq; card.hidden = true; host.replaceChildren(); return; }
   if (!championId) {
     card.hidden = true;
-    // Scope ohne Champion (Global/Rolle): Memo verwerfen, damit ein Wechsel
-    // zurück auf denselben Champion wieder frische Daten holt.
+    // Scope without a champion (global or role): drop the memo, so switching back to the same champion fetches fresh data.
     lastBuildsPro = null;
     lastBuildsProChampId = null;
     return;
   }
   card.hidden = false;
-  // renderManager() läuft bei JEDER Build-Mutation (new/rename/tags/fav/import/
-  // adopt) UND bei jedem Sprachwechsel. Ohne Memo feuerte jeder dieser Renders
-  // ein neues fetch_probuilds und ersetzte die Liste kurz durch die
-  // Loading-Karte (Netzwerk-Spam + Flackern). Gleicher Champion → aus dem Memo
-  // rendern; der Re-Render zieht dabei auch neue i18n-Labels nach.
+  // renderManager() runs on every build mutation (new, rename, tags, fav, import, adopt) and on every language change. Without a memo each render fired a new fetch_probuilds and replaced the list with the loading card (network spam and flicker). The same champion renders from the memo, which also picks up new i18n labels.
   if (championId === lastBuildsProChampId && lastBuildsPro) {
     renderBuildsProResult(lastBuildsPro);
     return;
@@ -5269,7 +4891,7 @@ function loadBuildsProbuilds(championId) {
     })
     .catch((err) => {
       if (seq !== buildsProSeq || currentMode() !== "rift" || Number(championId) !== buildsScopeChampId()) return;
-      // Fehler NICHT memoisieren — der nächste Render darf es neu versuchen.
+      // Do not memoise errors: the next render may retry.
       lastBuildsPro = null;
       lastBuildsProChampId = null;
       host.innerHTML = "";
@@ -5280,8 +4902,7 @@ function loadBuildsProbuilds(championId) {
     });
 }
 
-// Liste + Import-Knopf aus einer Pro-Build-Antwort rendern. Eigene Funktion,
-// damit Fetch- und Memo-Pfad nicht auseinanderdriften.
+// Render the pro build list and import button from one response. A separate function keeps the fetch and memo paths from drifting apart.
 function renderBuildsProResult(pb) {
   const actions = $("builds-pro-actions");
   renderProBuilds(pb, "builds-probuilds");
@@ -5294,9 +4915,7 @@ function renderBuildsProResult(pb) {
 }
 
 
-// ---- Build-Tags --------------------------------------------------------
-// Tags klassifizieren Builds (SoloQ/Pro/ARAM/Splitpush). Presets sind
-// Toggle-Chips, eigene Tags per Prompt. Gespeichert pro Build in builds_v2.
+// Tags classify builds (SoloQ, Pro, ARAM, Splitpush). Presets are toggle chips; custom tags are added by prompt. Stored per build in builds_v2.
 const TAG_PRESETS = ["SoloQ", "Pro", "ARAM", "Splitpush", "Flex"];
 
 function renderTags() {
@@ -5313,7 +4932,7 @@ function renderTags() {
     chip.addEventListener("click", () => toggleTag(t));
     wrap.appendChild(chip);
   }
-  // Eigene Tags (nicht in den Presets) als entfernbare Chips
+  // Custom tags (not in the presets) as removable chips.
   for (const t of tags.filter((x) => !TAG_PRESETS.includes(x))) {
     const chip = el("button", "tag-chip on custom", `${t} ×`);
     chip.title = "Eigenen Tag entfernen";
@@ -5342,7 +4961,7 @@ function toggleTag(t, addOnly) {
   renderChips();
 }
 
-// Build-Chips des Champions: anklicken = aktiv; ★ = Favorit (Live-Tab nutzt ihn)
+// Build chips of the champion: click to activate. The star marks the favorite, which the live tab uses.
 function renderChips() {
   const wrap = $("build-chips");
   wrap.innerHTML = "";
@@ -5350,7 +4969,7 @@ function renderChips() {
   c.builds.forEach((b, i) => {
     const chip = document.createElement("button");
     chip.className = "chip" + (i === c.active ? " active" : "") + (b.fav ? " fav" : "");
-    // Favorit-Stern (exklusiv pro Champion)
+    // Favorite star (exclusive per champion).
     const fav = el("span", "chip-fav" + (b.fav ? " on" : ""), "★");
     fav.title = I18N.t(b.fav ? "builds.favTitleOn" : "builds.favTitleOff");
     const onFav = (ev) => {
@@ -5358,7 +4977,7 @@ function renderChips() {
       ev.preventDefault();
       if (uiScope.type !== "champ") return;
       LolData.toggleFavorite(uiScope.id, i);
-      // Neuen Zustand aus dem Speicher lesen (b.fav wäre der alte, kopierte Wert)
+      // Read the new state from storage (b.fav would be the old, copied value).
       const nowFav = LolData.getFavoriteBuild(uiScope.id);
       const isFav = !!(nowFav && nowFav.index === i);
       renderManager();
@@ -5366,23 +4985,20 @@ function renderChips() {
       if (lastRec && lastRecChampObj) renderLivePanel(lastRec, lastRecChampObj);
       log(`Favorit ${isFav ? "gesetzt" : "aufgehoben"}: ${b.name}`);
     };
-    // pointerdown zusätzlich zu click → zuverlässig auch wenn der Button-Klick
-    // den Span-Klick sonst „verschluckt".
+    // pointerdown in addition to click, reliable even when the button click would be swallowed by the span.
     fav.addEventListener("click", onFav);
     chip.appendChild(fav);
     chip.appendChild(el("span", "chip-name", b.name));
-    // Deutliches Favorit-Label am Chip (nicht nur der kleine Stern)
+    // Clear favorite label on the chip (not only the small star).
     if (b.fav) chip.appendChild(el("span", "chip-fav-badge", I18N.t("builds.favBadge")));
     chip.appendChild(el("span", "chip-count", String(b.items.length)));
-    // Herkunft klar markieren: Provider/ProBuild/Import aus b.src; ohne
-    // Quelle ist es ein von Hand angelegter Build → „Custom".
+    // Origin (provider, ProBuild or import) comes from b.src. Without a source, a hand-made build is labeled Custom.
     chip.appendChild(el("span", "chip-src", neutralSourceLabel(b.src)));
-    // Der belegte Statistikpatch ist kein Assetpatch. Ohne passende aktuelle
-    // Quellversion wird keine künstliche Veraltung behauptet.
+    // The stated stats patch is not an asset patch. Without a matching current source version, no artificial staleness is claimed.
     if (b.patch) {
       chip.appendChild(el("span", "tag", I18N.t("builds.savedVersion").replace("{patch}", b.patch)));
     }
-    // Tags am Chip andeuten (max. 2, Rest als +N)
+    // Show tags on the chip (max 2, rest as +N).
     (b.tags || []).slice(0, 2).forEach((t) => chip.appendChild(el("span", "chip-tag", t)));
     if ((b.tags || []).length > 2) chip.appendChild(el("span", "chip-tag", `+${b.tags.length - 2}`));
     chip.addEventListener("click", () => selectBuild(i));
@@ -5400,8 +5016,7 @@ function selectBuild(i) {
   if (lastRec && lastRecChampObj) renderLivePanel(lastRec, lastRecChampObj);
 }
 
-// Aktiv-Build-Knopf: setzt den aktiven Build als Favorit (nur setzen — der
-// Chip-★ bleibt der Weg zum Abwählen), gleiche Folgeschritte wie der Fav-Pfad.
+// Active-build button: only sets the active build as favorite (clearing goes via the chip star). Same follow-up steps as the favorite path.
 $("build-set-live")?.addEventListener("click", () => {
   if (uiScope.type !== "champ") return;
   LolData.setFavorite(uiScope.id, uiContainer().active);
@@ -5438,7 +5053,7 @@ $("build-delete").addEventListener("click", () => {
   const builds = LolData.getBuilds();
   const c = uiContainer(builds);
   if (c.builds.length <= 1) {
-    // Letzten Build nicht löschen, nur leeren
+    // Never delete the last build, only clear it.
     c.builds[0] = { name: c.builds[0].name, items: [], off: [] };
     LolData.saveBuilds(builds);
     log("Build geleert.");
@@ -5452,27 +5067,23 @@ $("build-delete").addEventListener("click", () => {
   updateGoldTarget(lastGold);
 });
 
-// ---- Scope-Tabs --------------------------------------------------------
 
-// Builds-Tab Champion-Suche: wählt den Champion, dessen Builds bearbeitet
-// werden (Vorab-Erstellung), ersetzt den entfernten Standard-Scope.
+// Builds tab champion search: picks the champion whose builds are edited (ahead of creation). It replaces the removed default scope.
 $("build-champ").addEventListener("change", () => {
   const c = champByName($("build-champ").value);
   if (!c) return;
   $("build-champ").value = c.name;
-  // Autocomplete hat diesen Scope bereits gesetzt. Ein Blur darf das gerade
-  // angeklickte Item nicht zwischen Pointerdown und Click aus dem DOM entfernen.
+  // An autocomplete already set this scope. A blur must not remove the clicked item from the DOM between pointerdown and click.
   if (uiScope.type === "champ" && Number(uiScope.id) === Number(c.id)) return;
   uiScope = { type: "champ", id: c.id, name: c.name };
   renderManager();
   updateGoldTarget(lastGold);
 });
 
-// ---- Item-Suche --------------------------------------------------------
 
 const searchInput = $("item-search");
 searchInput.addEventListener("input", () => renderSearch());
-// Enter: besten Treffer direkt übernehmen
+// Enter: take the best match directly.
 searchInput.addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter" || !LolData.items) return;
   const top = LolData.searchItems(searchInput.value, 1, buildsDataContext())[0];
@@ -5511,7 +5122,7 @@ function renderSearch() {
   }
 }
 
-// Such-Treffer ans Ende des aktiven Builds hängen
+// Append the search hit to the end of the active build.
 function addItemToBuild(id) {
   if (!LolData.itemAvailability(id, buildsDataContext(), "shop").legal) return;
   const builds = LolData.getBuilds();
@@ -5524,7 +5135,6 @@ function addItemToBuild(id) {
   updateGoldTarget(lastGold);
 }
 
-// ---- Text-/JSON-Import (Fallback) --------------------------------------
 
 function parseBuildInput() {
   if (!LolData.items) {
@@ -5532,7 +5142,7 @@ function parseBuildInput() {
     return null;
   }
   const raw = $("build-input").value;
-  // LoL-Item-Set-JSON (Export aus dem Client) zuerst probieren
+  // Try the LoL item set JSON (client export) first.
   const set = LolData.parseItemSet(raw.trim(), buildsDataContext());
   if (set) {
     const names = set.ids.map((id) => LolData.items[id]?.name).join(", ");
@@ -5562,7 +5172,7 @@ $("build-import").addEventListener("click", () => {
   const builds = LolData.getBuilds();
   const b = uiActiveBuild(builds);
   b.items = ids;
-  b.off = []; // alte Abwahl-Positionen passen nicht auf neuen Build
+  b.off = []; // Old off-positions do not fit the new build.
   b.src = "Import";
   LolData.saveBuilds(builds);
   log(`In Build "${b.name}" geladen: ${ids.length} Items`);
@@ -5572,7 +5182,7 @@ $("build-import").addEventListener("click", () => {
   updateGoldTarget(lastGold);
 });
 
-// Auto-Import Button: Runen und Spells aus der aktuellen Empfehlung direkt an den LCU schicken
+// Auto-import button: send runes and spells from the current recommendation straight to the LCU.
 const btnAutoImport = $("btn-auto-import");
 if (btnAutoImport) {
   btnAutoImport.addEventListener("click", () => {
@@ -5582,9 +5192,7 @@ if (btnAutoImport) {
     }
     const name = `Companion: ${lastRecChampObj.name} ${lastRec.position || ""}`.trim();
     
-    // Runen: der normalisierte Provider-Vertrag heißt runePages (4 Primär,
-    // 2 Sekundär, 3 Shards). Der alte Zugriff auf lastRec.runes war seit der
-    // Provider-Normalisierung tot und ließ Auto-Import still nichts tun.
+    // Runes: the normalized provider contract is called runePages (4 primary, 2 secondary, 3 shards). The old access to lastRec.runes was dead since provider normalization, so auto-import silently did nothing.
     const page = lastRec.runePages?.[0];
     const primaryRunes = Array.isArray(page?.runes) ? page.runes.slice(0, 4) : [];
     const secondaryRunes = Array.isArray(page?.secondary) ? page.secondary.slice(0, 2) : [];
@@ -5601,7 +5209,6 @@ if (btnAutoImport) {
       log("Runen-Import übersprungen: Empfehlung ist unvollständig.");
     }
     
-    // Spells
     if (lastRec.spells && lastRec.spells.length > 0) {
       const s = lastRec.spells[0];
       if (s.ids && s.ids.length >= 2) {
@@ -5613,18 +5220,17 @@ if (btnAutoImport) {
   });
 }
 
-// ---- Build-Liste -------------------------------------------------------
 
 function renderBuild() {
   const listEl = $("build-list");
   listEl.innerHTML = "";
   if (!LolData.items) return;
-  // build-source zeigt den bearbeiteten Champion (champion-zentriert)
+  // build-source shows the edited champion (champion-centric).
   $("build-source").textContent = uiScope.type === "champ" ? uiScope.name : "–";
 
-  // Angezeigt/editiert wird der Build des UI-Scopes
+  // Shows and edits the build of the UI scope.
   const b = uiActiveBuild();
-  // Herkunft des aktiven Builds deutlich markieren (übernommen vs. eigen)
+  // Mark the active build's origin clearly (adopted or own).
   const origin = $("build-origin");
   if (b && b.src) {
     origin.hidden = false;
@@ -5634,8 +5240,7 @@ function renderBuild() {
   }
   const list = b ? b.items : [];
   const off = b ? b.off || [] : [];
-  // Referenz-Fußzeile (4-builds.png): Gesamtgold der aktiven Zeilen — Items,
-  // die per Checkbox aus der Planung genommen wurden, zählen nicht mit.
+  // Reference footer (4-builds.png): total gold of the active rows. Items deselected from planning via checkbox do not count.
   const totalEl = $("build-gold-total");
   if (totalEl) {
     const goldTotal = list.reduce(
@@ -5745,7 +5350,7 @@ function renderBuild() {
   renderBuildItemQuickPick(list);
 }
 
-// Off-Indizes nach einer Positionsverschiebung von a→b mitnehmen
+// Shift off indices along after an a-to-b position move.
 function remapOff(off, a, b) {
   return off.map((i) => (i === a ? b : i === b ? a : i));
 }
@@ -5768,10 +5373,7 @@ function moveBuildTo(from, to) {
   updateGoldTarget(lastGold);
 }
 
-// Audit P32: Die Schnellauswahl speist sich aus der Empfehlung DES
-// Build-Champions — nicht aus der des Champions-Tabs (lastRec). Eigener
-// kleiner Cache; die globale Empfehlung bleibt unangetastet. Trifft die
-// Antwort ein, rendert die Schnellauswahl nach (Nachrücken bleibt erhalten).
+// The quick pick draws on the recommendation of the builds champion, not on the one from the champions tab (lastRec). It has its own small cache; the global recommendation stays untouched. When the response arrives, the quick pick renders again and keeps the carry-over.
 let buildsQpRec = null, buildsQpChampId = null, buildsQpSeq = 0, lastQpBuildIds = [];
 let buildsQpKey = "", buildsQpStatus = "unavailable", buildsQpExpires = 0;
 function buildsScopeChampId() {
@@ -5815,8 +5417,7 @@ function quickPickRec() {
     if (dataContextKey(context, false) !== dataContextKey(current, false)) {
       renderBuildItemQuickPick(lastQpBuildIds); return;
     }
-    // Auch ein Metadatenfehler beendet den Ladezustand, selbst wenn zuvor
-    // schon eine neue Manifestversion bekannt wurde.
+    // Even a metadata error ends the loading state, even if a newer manifest version was seen earlier.
     buildsQpKey = dataContextKey(current);
     buildsQpStatus = "error"; buildsQpRec = null;
     buildsQpExpires = Date.now() + 60_000;
@@ -5835,7 +5436,7 @@ function popularItemsNotInBuild(buildIds) {
     const id = Number(row.id);
     if (!Number.isFinite(row.pickRate) || row.pickRate < 0 || !["buy-rate", "last-item-pick-rate", "item-pick-rate"].includes(row.metric) || (row.metric !== "buy-rate" && row.pickRate > 1)) continue;
     if (inBuild.has(id) || !LolData.itemAvailability(id, context, "shop").legal || LolData.items[id]?.consumable) continue;
-    // Einzelitem-Populationen werden nicht mit Buildkombinationen vermischt.
+    // Single-item populations are not mixed with build combinations.
     if (!best.has(id)) best.set(id, { ...row, id, name: LolData.items[id].name, gold: LolData.items[id].gold });
   }
   return [...best.values()].sort((a, b) => b.pickRate - a.pickRate || a.id - b.id).slice(0, 8);
@@ -5880,7 +5481,7 @@ function renderBuildItemQuickPick(buildIds) {
   }
 }
 
-// Item im aktiven Build um eine Position verschieben (dir = -1 oder +1)
+// Move an item in the active build by one position (dir = -1 or +1).
 function moveInBuild(pos, dir) {
   const builds = LolData.getBuilds();
   const b = uiActiveBuild(builds);
@@ -5893,8 +5494,8 @@ function moveInBuild(pos, dir) {
   updateGoldTarget(lastGold);
 }
 
-// Manuelles Ziel setzen (Klick oder Companion-Hotkey) und Modus umschalten.
-// Nur Hotkey-Ziele werden am Spielende automatisch verworfen.
+// Set a manual target (click or companion hotkey) and switch mode.
+// Only hotkey targets are discarded automatically at match end.
 let hotkeyTargetActive = false;
 function setManualTarget(id, source = "click") {
   if (!LolData.itemAvailability(id, activeMatchContext || buildsDataContext(), "target").legal) {
@@ -5935,7 +5536,7 @@ document.querySelectorAll('input[name="tmode"]').forEach((r) =>
   })
 );
 
-// Haken umschalten: genau dieses Vorkommen (Position) im UI-Build togglen
+// Toggle the checkbox: exactly this occurrence (position) in the UI build.
 function toggleBuildItem(pos) {
   const builds = LolData.getBuilds();
   const b = uiActiveBuild(builds);
@@ -5953,7 +5554,7 @@ function toggleBuildItem(pos) {
   updateGoldTarget(lastGold);
 }
 
-// Eintrag an Position aus dem UI-Build löschen; Off-Indizes dahinter rücken nach
+// Delete the entry at a position from the UI build; off indices after it shift down.
 function removeFromBuild(pos) {
   const builds = LolData.getBuilds();
   const b = uiActiveBuild(builds);
@@ -5971,7 +5572,7 @@ function removeFromBuild(pos) {
 
 let lastGold = 0;
 
-// Barrierefreier Goldfortschritt aus dem gemeinsamen Rezeptmodell.
+// Accessible gold progress track from the shared recipe model.
 function goldProgressTrack(cost, available, label, className = "component-gold-track") {
   const pct = cost > 0 ? Math.min(100, Math.max(0, available / cost * 100)) : 100;
   const track = el("div", className);
@@ -6045,8 +5646,7 @@ function updateGoldTarget(currentGold) {
   icon.alt = item.name;
   $("live-build-tag").textContent = liveBuildLabel(liveName);
 
-  // Komponenten-Gold über die geteilte Logik (shared.js componentGoldRows) —
-  // dieselbe Bewertung nutzt das In-Game-Overlay und die Settings-Preview.
+  // Component gold through the shared logic (shared.js componentGoldRows). The in-game overlay and the settings preview use the same scoring.
   const componentHost = $("next-components");
   componentHost.textContent = "";
   for (const r of LolData.componentGoldRows(target, ownedIds, lastGold, activeMatchContext || buildsDataContext())) {
@@ -6066,16 +5666,12 @@ function updateGoldTarget(currentGold) {
   }
   thenWrap.hidden = thenHost.childElementCount === 0;
 
-  // Handoff §8: Hotkey-Diagramm + Settings-Inline-Vorschau am selben Ziel-
-  // und Goldstand halten (Audit 47f/P45).
+  // The hotkey diagram and the settings inline preview stay on the same target and gold state.
   updateOverlayDiagram(target, missing, build);
   renderOverlayInlinePreview();
 }
 
-// Handoff §8 (Audit 47f): Diagramm zeigt die ECHTE Zielkette des aktiven
-// Builds und das reale Gold-Defizit statt statischer i18n-Literale. data-i18n
-// wird entfernt, damit ein Sprachwechsel die dynamischen Texte nicht
-// zurücksetzt.
+// The diagram shows the real target chain of the active build and the real gold deficit, not static i18n literals. data-i18n is removed so a language change does not reset the dynamic text.
 function updateOverlayDiagram(target, missing, build) {
   const chain = document.querySelector(".hk-chain");
   const example = document.querySelector(".hk-example");
@@ -6107,10 +5703,7 @@ function updateOverlayDiagram(target, missing, build) {
   }
 }
 
-// Handoff §8 (Audit P45): Inline-Vorschau des Overlays in den Settings —
-// echter Inhalt (aktiver Build, Goldleiste, Komponenten-Gold über die
-// geteilte shared.js-Logik); die Box füllt die Kartenbreite statt zu
-// letterboxen. Fußnote: ★ Build · Opacity% · hold Taste.
+// Inline preview of the overlay in settings, with real content (active build, gold bar, component gold via the shared shared.js logic). The box fills the card width instead of letterboxing. Footnote: star = build, opacity %, hold key.
 function renderOverlayInlinePreview(targetOverride = null) {
   const host = $("overlay-inline-preview");
   if (!host) return;
@@ -6181,13 +5774,12 @@ function renderOverlayInlinePreview(targetOverride = null) {
   let holdKey = "Tab";
   try {
     holdKey = LolData.holdConfigFor(LolData.readJSON("overlayHold_v1", {}), "panel").key || holdKey;
-  } catch { /* Default Tab */ }
+  } catch { }
   host.appendChild(el("p", "settings-hint ov-prev-note", `★ ${fav?.build?.name || item.name} · ${alpha}% · hold ${holdKey}`));
   host.style.backgroundColor = LolData.overlayBgColor(alpha);
 }
 
-// Settings-Diagramm bleibt eine reine Vorschau: Es ändert weder das Live-Ziel
-// noch die Build-Persistenz und wird vom nächsten echten Live-Render ersetzt.
+// The settings diagram is a pure preview. It changes neither the live target nor build persistence, and the next real live render replaces it.
 function cycleSettingsPreview(direction) {
   const host = $("overlay-inline-preview");
   const status = $("build-hotkeys-status");
@@ -6217,47 +5809,39 @@ function cycleSettingsPreview(direction) {
   renderOverlayInlinePreview(next);
 }
 
-// ---- Live-Events -------------------------------------------------------
 
 let wasInGame = false;
 listen("live", (e) => {
   const p = e.payload;
   lastLive = p;
-  // Gleiches Muster wie renderLiveMayhem unten: kein Render-Aufwand, wenn
-  // weder Fenster noch Live-Tab sichtbar sind; switchTab() holt nach.
+  // Same pattern as renderLiveMayhem below: no render cost when neither window nor live tab is visible. switchTab() catches up.
   if (liveTabVisible()) renderLiveMatchups();
   window.LoLPet?.setMatchActive(Boolean(p.inGame) || ["GameStart", "InProgress", "Reconnect"].includes(lastPhase));
   refreshBannerChampion();
   $("badge-live").classList.toggle("on", p.inGame);
   setDashboardCardRuntimeVisible("live-card", p.inGame);
-  // "Keine Partie"-Hinweis nur, wenn weder Spiel läuft noch eine Empfehlung steht
+  // The no-game hint shows only when no game runs and no recommendation exists.
   $("live-empty").hidden = p.inGame || !$("live-rec").hidden;
-  // Draft-Board verschwindet mit Spielstart (und verdrängt den Hinweis im Draft).
+  // The draft board disappears with the game start and overrides the hint in the draft.
   syncDraftBoardVisibility();
-  // Mayhem-/Käufe-Karten sind Teil des Live-Tabs: kein Render-Aufwand, wenn
-  // weder Fenster noch Live-Tab gerade sichtbar sind — das Backend tickt
-  // trotzdem weiter. switchTab()/visibilitychange holen den Stand beim
-  // Zurückkehren nach (siehe oben).
+  // Mayhem and purchase cards are part of the live tab: no render cost while neither window nor live tab is visible. The backend keeps ticking. switchTab() and visibilitychange catch up on return.
   if (liveTabVisible()) renderLiveMayhem(p);
   if (p.inGame) {
     if (!wasInGame) {
       lastAugmentPicks = null; lastObservedGameId = null;
       log("Spiel erkannt");
-      // Skips, weggeklickte Augmente + Kauf-Tracker gelten pro Partie
+      // Skips, dismissed augments and the purchase tracker apply per match.
       LolData.clearSkips();
       switchTab("live");
-      // Vollbild-Hinweis der letzten Partie ausblenden — das Backend meldet
-      // ihn für diese neue Runde ohnehin erneut, falls er wieder zutrifft.
+      // Hide the fullscreen hint of the last match. The backend reports it again for this round if it still applies.
       overlayHintShown = false;
       applyOverlayHintBadge();
     }
     wasInGame = true;
-    // Laufendes ARAM/Arena-Spiel erkannt → automatisch Mode-Empfehlung laden
-    // (statt Lane). Läuft genau einmal, sobald recPos noch nicht passt.
+    // A live ARAM or Arena game was detected: load the mode recommendation automatically (instead of by lane). Runs exactly once, as soon as recPos does not fit yet.
     updateMatchContext(p);
-    // Der vorhandene Live-Tick erneuert nur nach Ablauf der belegten Quelle.
-    // Dadurch bleibt der Championpfad auch ohne erfolgreiche Build-Empfehlung
-    // nutzbar; es entsteht weder ein Timer noch ein zusätzlicher Poller.
+    // The existing live tick refreshes only after the used source has expired.
+    // The champion path stays usable without a build recommendation. No timer and no extra poller is created.
     renderLiveAugments();
     if (Number(p.gameId) > 0) lastObservedGameId = Number(p.gameId);
     if (activeMatchContext.championId) LolData.setCurrentChamp({ id: activeMatchContext.championId, name: p.champion });
@@ -6267,7 +5851,7 @@ listen("live", (e) => {
     const prevOwned = ownedIds.join(",");
     ownedIds = p.items || [];
     if (prevOwned !== ownedIds.join(",")) renderBuild();
-    // Manuelles Ziel gekauft? Dann zurück zur Build-Reihenfolge
+    // A manual target was bought? Then return to the build order.
     if (LolData.getTargetMode() === "manual") {
       const ft = LolData.getFlexTarget();
       if (ft != null && LolData.items) {
@@ -6302,8 +5886,7 @@ listen("live", (e) => {
   }
 });
 
-// Globale Tastenflanken werden vom Backend ausschließlich gelesen. Ein Build-
-// Hotkey ändert nur das Companion-Ziel und wird außerhalb einer Partie ignoriert.
+// Global key edges are read only by the backend. A build hotkey changes only the companion target and is ignored outside a match.
 listen("global-key", (e) => {
   const { key, down } = e.payload || {};
   if (!down || !key || !wasInGame || !LolData.items) return;
@@ -6324,11 +5907,7 @@ listen("global-key", (e) => {
   setManualTarget(target, "hotkey");
 });
 
-// ---- Overlay-Karten (overlay-cards.js) -----------------------------------
-// Die Karten wurden synchron direkt nach overlay-cards.js gemountet (storage.js
-// bzw. Standalone-Chain). Master, Preflight, Move/Preview, Deckkraft, Hotkeys und
-// alle Modul-/Loadscreen-/Jungler-Schalter gehören dem Modul; Main liefert nur
-// den fachlichen Kontext.
+// The cards were mounted synchronously after overlay-cards.js (storage.js or standalone chain). Master, preflight, move and preview, opacity, hotkeys and all module, loadscreen and jungler switches belong to the module. Main supplies only the business context.
 const overlayCardsBinding = window.OverlayCards.bind({
   invoke, listen,
   getInGame: () => wasInGame,
@@ -6342,14 +5921,9 @@ const overlayCardsBinding = window.OverlayCards.bind({
   },
 });
 
-// ---- Gegnerischer Jungler (jungle-tracker.js) ---------------------------------
-// Einstellungen + Live-Statuskarte. Der Zustand gehört dem Backend: dieser Code
-// zeigt nur Antworten von get_/set_jungle_tracker_config und rät nichts.
-// Gesprochen wird ausschließlich im Overlay-Fenster.
-// Sichtbarkeit: Statuskarte nur bei aktivem Live-Tab, Einstellungen nur bei aktivem
-// Einstellungstab (jeweils zusätzlich `!document.hidden`); tab-router.js holt den
-// Render beim Tabwechsel und beim Sichtbarwerden des Fensters über
-// `window.jungleUi.refresh()` nach.
+// Settings and the live status card. State belongs to the backend: this code only shows answers from get_/set_jungle_tracker_config and guesses nothing.
+// Speech output happens only in the overlay window.
+// Visibility: the status card shows only while the live tab is active, and the settings only while the settings tab is active. Both also require the window to be visible. tab-router.js calls the render on tab switch and when the window becomes visible again, via window.jungleUi.refresh().
 window.jungleUi = (() => {
   const tracker = window.JungleTracker, controller = window.jungleTracker;
   if (!tracker || !controller) return null;
@@ -6375,8 +5949,7 @@ window.jungleUi = (() => {
   });
   const card = tracker.bindStatusCard(document, { controller, isVisible: liveTabVisible, iconUrl: (id) => LolData.champIconUrl?.(id) ?? null });
   const refresh = () => { settings?.render(); card?.render(); };
-  // Die Einstellungen melden sich selbst per controller.onChange(render) an; nur die
-  // Statuskarte braucht hier einen eigenen Abonnenten.
+  // Settings subscribe themselves via controller.onChange(render). Only the status card needs its own subscriber here.
   controller.onChange(() => card?.render());
   listen("live", refresh);
   window.addEventListener("pagehide", () => { settings?.dispose(); card?.dispose(); }, { once: true });
@@ -6397,9 +5970,7 @@ $("next-skip").addEventListener("click", () => {
     const build = LolData.getBuild(liveName, activeMatchContext || buildsDataContext());
     const target = LolData.resolveTarget(build, ownedIds, activeMatchContext || buildsDataContext());
     if (target == null) return;
-    // Angezeigt wird das naechste ganze Item. Alle offenen Kauf-Schritte bis
-    // einschliesslich dieses Items ueberspringen, damit "Have it" sichtbar
-    // zum naechsten Target fortschaltet statt nur eine unsichtbare Komponente.
+    // Show the next whole item. Skip all open purchase steps up to and including this item, so Have it advances to the next target instead of one invisible component.
     for (const id of build) {
       LolData.addSkip(id);
       if (id === target) break;
@@ -6410,11 +5981,9 @@ $("next-skip").addEventListener("click", () => {
   updateGoldTarget(lastGold);
 });
 
-// Mayhem Tier Overlay: Schalter und Aufnahmefreigabe gehören der Overlay-Karte
-// (overlay-cards.js). Hier bleibt nur die Fachintegration: Tier-/Pick-Daten.
+// Mayhem tier overlay: the toggle and capture release belong to the overlay card (overlay-cards.js). Only the domain integration remains here: tier and pick data.
 {
-  // Listener zuerst sicher registrieren, dann den Snapshot lesen. So kann das
-  // schnelle Cache-Event beim Start nicht zwischen beiden Schritten verloren gehen.
+  // Register the listener first, then read the snapshot, so a fast cache event at startup is not lost between the two steps.
   (async () => {
     try {
       await listen("mayhem-tiers", () => refreshMayhemData());
@@ -6432,9 +6001,7 @@ $("next-skip").addEventListener("click", () => {
 
 syncModeRadios();
 
-// Champs-Customize: Knopf schaltet den Edit-Modus (per-Element-Hide-Buttons
-// auf den Sektionen + Restore-Raster). Gleiche recElem_*_v1-Keys wie vorher
-// in Settings; Schalter und ✕-Buttons synchronisieren beidseitig.
+// Customize button toggles edit mode: per-element hide buttons on the sections, plus a restore grid. Same recElem keys as before in Settings. Switches and X buttons stay in sync both ways.
 {
   const btn = $("champs-customize-btn");
   const grid = $("rec-toggles");
@@ -6469,9 +6036,7 @@ syncModeRadios();
     });
   });
 
-  // Per-Element-Hide im Edit-Modus: ✕ auf jeder Sektion (CSS zeigt die
-  // Buttons nur unter body.champs-edit-mode). Restore über die Schalter im
-  // Raster; einmal erzeugte Buttons statt Re-DOM pro Umschaltung.
+  // Per-element hide in edit mode: X on each section (CSS shows the buttons only under body.champs-edit-mode). Restore goes via the switches in the grid. Buttons are created once instead of re-DOM on each toggle.
   document.querySelectorAll("#rec-content [data-elem]").forEach((sec) => {
     const rm = el("button", "card-hide-btn", "✕");
     rm.type = "button";
@@ -6490,14 +6055,10 @@ syncModeRadios();
   });
 }
 
-// Zuletzt gewählten Champion wiederherstellen und Empfehlungen automatisch
-// laden — so sehen Bestandsnutzer beim Start nie den leeren Zustand. lastChamp
-// bevorzugt; Fallback currentChamp deckt Nutzer ab, die noch kein lastChamp
-// gespeichert haben (früherer Pick aus dem Champ Select).
+// Restore the last chosen champion and load recommendations automatically, so existing users never see the empty state on start. lastChamp is preferred. currentChamp covers users who have no lastChamp yet (an earlier pick from champ select).
 {
   const cur = getLastChamp() || LolData.getCurrentChamp();
   if (cur && cur.id) {
-    // view:null — der Start-Restore erzwingt keinen Subtab-Wechsel (D1).
     selectChampion(cur.id, cur.name, { persist: false, view: null });
   }
 }
@@ -6505,40 +6066,37 @@ syncModeRadios();
 renderManager();
 preloadChampMeta();
 attachChampAutocomplete($("build-champ"), $("build-champ-ac"), (c) => {
-  // Builds-Tab: Auswahl spiegelt den Champion-Scope (wie der change-Handler).
+  // Builds tab: the selection mirrors the champion scope, like the change handler.
   uiScope = { type: "champ", id: c.id, name: c.name };
   renderManager();
   updateGoldTarget(lastGold);
 }, 6);
-refreshProfileForQuickPick(); // Profil best-effort für die Schnellauswahl laden
+refreshProfileForQuickPick(); // Best-effort profile load for the quick pick.
 
-// Sprachsystem: Auswahl füllen + UI in der gespeicherten Sprache anzeigen.
-// onI18nApply läuft nach jeder Übersetzung (auch bei Sprachwechsel) und
-// frischt dynamisch gesetzte Texte auf, die nicht über data-i18n laufen.
+// Language system: fill the selection and show the UI in the saved language.
+// onI18nApply runs after every translation (including a language change) and refreshes dynamically set text that does not go through data-i18n.
 function onI18nApply() {
   window.OverlayCards.refresh();
-  // Configstatus nur neu übersetzen (gehoistete Funktion, var-State-Guard).
+  // Re-translate the config status only (hoisted function, var state guard).
   renderGameConfigStatus();
-  // #champ ist dynamisch (Pick-Name) — bei Sprachwechsel korrekt wiederherstellen
+  // #champ is dynamic (pick name): restore it correctly on language change.
   const cur = LolData.getCurrentChamp && LolData.getCurrentChamp();
   $("champ").textContent = cur ? cur.name : I18N.t("banner.noPick");
-  // #rec-empty trägt kein data-i18n (dynamisch) — passenden Key neu übersetzen,
-  // außer es steht ein dynamischer Fehlertext drin (recEmptyKey === null).
-  // Der Erstnutzer-Leerzustand (rec.empty) wird als Hero neu aufgebaut.
+  // #rec-empty carries no data-i18n because it is dynamic: re-translate the matching key, unless a dynamic error text is inside (recEmptyKey === null).
+  // The first-use empty state (rec.empty) is rebuilt as a hero.
   if (recEmptyKey && $("rec-content").hidden) {
     if (recEmptyKey === "rec.empty") renderRecEmpty();
     else $("rec-empty").textContent = I18N.t(recEmptyKey);
   }
-  // Schnellauswahl-Beschriftungen (Stern-Titel, Aufklapp-Label) mitübersetzen
+  // Re-translate the quick pick labels (star title, expand label).
   refreshQuickPick();
-  // Rang-Dropdown: Button-Titel + „All ranks"-Label neu übersetzen
+  // Re-translate the rank dropdown: button title and the All ranks label.
   tierDD.refresh();
-  // Meta-Zeile der Aktionsleiste (Patch · Lane) neu aufbauen
+  // Rebuild the action bar meta line (patch and lane).
   if (lastRec) updateRecActionMeta(lastRec);
   applyElementVisibility();
   if (typeof renderLiveComp === "function") renderLiveComp();
-  // Draft-Board: Lane-/Gegner-Leiste (Rollen-Label, „Spiele"), Trinket-Texte
-  // und Level-Plan-Titel sind dynamisch → aus dem gecachten Zustand neu bauen.
+  // Draft board: lane and enemy strip (role label, games), trinket texts and level plan title are dynamic, so rebuild them from cached state.
   renderDraftMatchups();
   if (lastDraftIntel) {
     renderTrinketWards(lastDraftPosition, lastDraftIntel.enemy);
@@ -6546,49 +6104,44 @@ function onI18nApply() {
   }
   if (lastRec && typeof renderLiveBuildVariants === "function") renderLiveBuildVariants(lastRec);
 
-  // Update-Badge trägt kein data-i18n (dynamische Version) — neu übersetzen
+  // Update badge has no data-i18n (dynamic version): re-translate it.
   applyUpdateBadge();
-  // Vollbild-Hinweis-Badge ebenso (kein data-i18n) — bei Sprachwechsel auffrischen
+  // The fullscreen hint badge likewise has no data-i18n: refresh it on language change.
   applyOverlayHintBadge();
-  // Dynamische Views besitzen keine statischen data-i18n-Knoten und werden
-  // deshalb aus ihren gecachten Daten neu aufgebaut — ohne Netzwerkzugriff.
-  // Die Icon-Rows aktualisieren ihre Labels in-place (kein Rebuild, kein
-  // Fokusverlust), deshalb muss die Queue-Row hier mit angestoßen werden.
+  // Dynamic views have no static data-i18n nodes and are rebuilt from cached data, without network access.
+  // Icon rows update their labels in place (no rebuild, no focus loss), so the queue row must be triggered here too.
   tierQueueRowApi?.refresh();
   syncTierRoleControl();
   if (tierListData || tierListError) renderTierList();
   updateMayhemStatus();
   renderMayhemHubTab();
-  // Offener Augment-Drawer: übersetzte Labels/Hinweis sind dynamisch →
-  // Inhalt mit denselben Daten neu zeichnen (Fokus bleibt im Drawer).
+  // An open augment drawer has translated labels and hint, which are dynamic: redraw the content from the same data (focus stays in the drawer).
   if (deepDiveIsOpen() && deepDiveEntry) {
     const diveContent = $("deep-dive-content");
     if (diveContent) renderAugmentDeepDiveContent(diveContent, deepDiveEntry);
   }
-  // Build-Chips (FAVORIT/Custom/Stale-Labels) neu übersetzen
+  // Rebuild the build chips (favorite, custom, stale labels).
   renderManager();
   renderLiveMayhem(lastLive);
-  // Matchup-Karte ebenfalls: Rollen-/„Spiele"-Labels sind dynamisch; das
-  // Signatur-Gate enthält die Sprache, daher baut dieser Lauf neu.
+  // Matchup card as well: role and games labels are dynamic. The signature gate includes the language, so this run rebuilds.
   if (liveTabVisible()) renderLiveMatchups();
   if (lastSyn) renderSynergies(lastSyn);
   if (displayedProfileData && (profileView === "own" || profileView === "foreign")) {
     renderProfile(displayedProfileData, displayedProfileForeign);
   }
-  // Banner-Matchup + Patch-Pill nutzen dynamische i18n-Werte → Sprachwechsel
-  // auffrischen (wie das Profil oben).
+  // Banner matchup and patch pill use dynamic i18n values, so refresh the banner matchup on language change, like the profile above.
   refreshBannerMatchup();
   refreshBannerChampion();
-  // Lade-Tab-Ansicht: dynamische i18n-Texte (Team-Labels, Hints) neu bauen.
-  // Vor LoadingView.init() ist der Aufruf ein sicherer No-op.
+  // Loading view tab: rebuild dynamic i18n texts (team labels, hints).
+  // Before LoadingView.init() this call is a safe no-op.
   window.LoadingView?.sync();
   window.LoLPet?.refresh();
 }
 I18N.initSelector();
 I18N.apply();
-  setupDashboard(); // Dashboard Layout Initialisierung
+  setupDashboard();
 
-// Animationen-Schalter (Design-Settings)
+// Animation toggle (design settings).
 {
   const cb = $("anim-toggle");
   cb.checked = Theme.animOn();
@@ -6597,21 +6150,15 @@ I18N.apply();
     log(cb.checked ? "Animationen an." : "Animationen aus.");
   });
 }
-// Design-Handoff WP2: Fensterskalierung (Default an, Persistenz in theme.js
-// uiAutoscale_v1). Terminal ist fix — Tight/Skalierungs-Palette entfallen.
+// Window scaling (on by default, persisted in theme.js as uiAutoscale_v1). Terminal is fixed, so the tight and scale palette are dropped.
 {
   const scale = $("autoscale-toggle");
   scale.checked = Theme.autoscaleOn();
   scale.addEventListener("change", () => Theme.setAutoscale(scale.checked));
 }
-// Layout zurücksetzen
 $("layout-reset").addEventListener("click", resetLayout);
 
-// ---- Settings-Suche: Karten im aktiven Subtab filtern (Refined-Parität) ----
-// Sucht über den sichtbaren Kartentext; Subtab-Wechsel hebt versteckte
-// Karten zurück und wendet den Filter auf das neue Panel erneut an. Der
-// Wechsel selbst läuft über hidden/active — die MutationObserver-Watch hier
-// ist reine UI-Synchronisation, keine Persistenz.
+// Searches the visible card text. A subtab switch clears hidden cards, and the filter is re-applied to the new panel. The switch itself runs via hidden and active; the MutationObserver here is pure UI sync, not persistence.
 {
   const tab = $("tab-settings");
   const input = $("settings-search");
@@ -6624,7 +6171,7 @@ $("layout-reset").addEventListener("click", resetLayout);
       return [...tab.querySelectorAll("section.card")];
     };
     const applyFilter = () => {
-      // Vorherige Filter zurücksetzen — Cards behalten ihre other-hidden-Zustände.
+      // Reset previous filters; cards keep their other-hidden states.
       tab.querySelectorAll("[data-search-hidden]").forEach((card) => {
         card.hidden = false;
         delete card.dataset.searchHidden;
@@ -6655,9 +6202,8 @@ $("layout-reset").addEventListener("click", resetLayout);
       applyFilter();
       input.focus();
     });
-    // Subtab-Wechsel: Filter auf das neue Panel erneut anwenden.
-    // Nur Tab-Panels beobachten: der Filter setzt selbst hidden auf Cards
-    // und Clear-Button. Ein Subtree-Observer würde sich endlos selbst wecken.
+    // Subtab switch: re-apply the filter to the new panel.
+    // Observe only the tab panels: the filter sets hidden on cards itself and on the clear button. A subtree observer would wake itself endlessly.
     const observer = new MutationObserver(applyFilter);
     tab.querySelectorAll(".subtab-panel").forEach((panel) => observer.observe(panel, {
       attributes: true,
@@ -6666,10 +6212,7 @@ $("layout-reset").addEventListener("click", resetLayout);
   }
 }
 
-// ---- Einstellungen: Sub-Tabs -------------------------------------------
-// Design und allgemeines Companion-Verhalten haben eigene Reiter. Eigene
-// .subtab*-Logik, getrennt von switchTab. Roving tabindex + Pfeiltasten (APG),
-// zuletzt gewählter Reiter wird gemerkt (Default „Overlay").
+// Design and general companion behavior have their own tabs. Own subtab logic, separate from switchTab. Roving tabindex plus arrow keys (APG). The last chosen tab is remembered (default Overlay).
 {
   const nav = $("settings-subtabs");
   const btns = Array.from(nav.querySelectorAll(".subtab"));
@@ -6680,13 +6223,13 @@ $("layout-reset").addEventListener("click", resetLayout);
       const on = b.dataset.subtab === name;
       b.classList.toggle("active", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
-      b.tabIndex = on ? 0 : -1; // roving tabindex: nur der aktive Reiter ist fokussierbar
+      b.tabIndex = on ? 0 : -1; // Roving tabindex: only the active tab is focusable.
       if (on && focus) b.focus();
     });
     document.querySelectorAll(".subtab-panel").forEach((p) => {
       const on = p.id === `subtab-${name}`;
       p.classList.toggle("active", on);
-      p.hidden = !on; // hidden hält versteckte Panels aus dem A11y-Baum
+      p.hidden = !on; // hidden keeps hidden panels out of the a11y tree.
     });
     try { AppStorage.setItem(KEY, name); } catch (e) {}
   }
@@ -6696,8 +6239,7 @@ $("layout-reset").addEventListener("click", resetLayout);
     if (btn) selectSubtab(btn.dataset.subtab, false);
   });
 
-  // Pfeiltasten wechseln den Reiter (Home/End springen an den Rand). House-Style:
-  // Auto-Repeat ignorieren, damit Halten nicht durchrattert.
+  // Arrow keys switch tabs (Home and End jump to the edges). House style: ignore auto-repeat so holding a key does not rattle through.
   nav.addEventListener("keydown", (ev) => {
     if (ev.repeat) return;
     const idx = btns.indexOf(document.activeElement);
@@ -6716,8 +6258,7 @@ $("layout-reset").addEventListener("click", resetLayout);
     try {
       const current = AppStorage.getItem(KEY);
       if (current) return current;
-      // v2 trennte nur Design/General. Die vierteilige IA migriert Design
-      // nach Appearance und alles Allgemeine sicher zum Overlay-Startreiter.
+      // v2 split only design and general. The four-part IA migrates Design to Appearance and everything general safely to the Overlay start tab.
       const legacyV2 = AppStorage.getItem("settingsSubtab_v2");
       if (legacyV2 === "design") return "appear";
       if (legacyV2 === "general") return "overlay";
@@ -6740,17 +6281,12 @@ LolData.load(
   },
   (err) => log(`Item-DB fehlgeschlagen: ${err}. Erneuter Versuch nach der begrenzten Rückwartezeit.`)
 );
-// Icons im statischen Markup (Tier Lists, Quick Compare, Dashboard) füllen,
-// sobald die Champion-Meta da ist.
+// Fill icons in the static markup (tier lists, quick compare, dashboard) once the champion meta is there.
 hydrateChampIcons();
 
 log("UI bereit, warte auf Backend-Events.");
 
-// SQLite kann den restlichen Skript-Boot deutlich verzögern. Währenddessen
-// bereits eingetroffene one-shot LCU-Ereignisse nach Registrierung aller
-// Listener geordnet erneut anfordern. LoadingView.init() registriert seinen
-// Listener und stößt das Replay selbst an (auch im Preview über den Mock);
-// dieser Fallback greift nur, wenn loading-view.js nicht geladen wurde.
+// SQLite can delay the rest of the script boot noticeably. Meanwhile already-arrived one-shot LCU events are requested again, in order, after all listeners are registered. LoadingView.init() registers its listeners and triggers the replay itself (also in the preview via the mock). This fallback applies only when loading-view.js did not load.
 window.LoadingView?.init();
 if (!window.LoadingView) {
   invoke("replay_runtime_snapshot").catch((error) => {
@@ -6758,16 +6294,10 @@ if (!window.LoadingView) {
   });
 }
 
-// Einmaliger, dezenter Update-Check gegen GitHub Releases (best-effort).
+// One-time, subtle update check against GitHub releases (best effort).
 checkForUpdate();
 
-// --- Deep Dive Drawer Logic ---
-// Der Drawer ist nicht-modal: der Close-Knopf, Escape (tab-router) und das
-// erneute Anklicken desselben Augments schließen ihn. Die Kopfzeile bleibt
-// statisch „Augment details" — der Augment-Name gehört in den Hero. Der
-// Drawer darf die eigene Kopfzeile nicht hinter der Titelleiste verlieren:
-// CSS (.side-drawer) startet deshalb unterhalb der 44-px-Titelbar, deren
-// z-index 400 die Klicks sonst frisst (Nutzerbefund 2026-09-25).
+// The drawer is non-modal: the close button, Escape (tab-router) and clicking the same augment again close it. The header stays a static Augment details title; the augment name belongs in the hero. The drawer must not lose its header behind the title bar: CSS (.side-drawer) starts below the 44 px title bar, whose z-index of 400 would otherwise eat the clicks.
 let deepDiveKey = null;
 let deepDiveTrigger = null;
 let deepDiveEntry = null;
@@ -6778,9 +6308,7 @@ function deepDiveIsOpen() {
   return !!drawer && !drawer.hidden && drawer.classList.contains("open");
 }
 
-/// Öffnet den Drawer für einen neuen Schlüssel; derselbe Schlüssel togglet
-/// zu. `build(content)` zeichnet den Inhalt, `trigger` ist die Karte für
-/// Fokus-Rückgabe und aria-expanded.
+/// Opens the drawer for a new key. The same key toggles it closed. build(content) draws the content; trigger is the card for focus return and aria-expanded.
 function openDeepDive(key, trigger, build) {
   const drawer = document.getElementById("deep-dive-drawer");
   const content = document.getElementById("deep-dive-content");
@@ -6799,9 +6327,9 @@ function openDeepDive(key, trigger, build) {
   content.innerHTML = "";
   build(content);
   drawer.hidden = false;
-  void drawer.offsetWidth; // Trigger reflow
+  void drawer.offsetWidth; // Force a reflow so the transition runs.
   drawer.classList.add("open");
-  // Fokus in den Drawer (Close-Knopf) — Escape/tab-router schließt ihn wieder.
+  // Focus into the drawer (close button). Escape or tab-router closes it again.
   $("close-deep-dive")?.focus();
 }
 
@@ -6810,9 +6338,7 @@ function closeDeepDive() {
   if (!drawer || drawer.hidden) return;
   drawer.classList.remove("open");
   clearTimeout(deepDiveHideTimer);
-  // hidden erst nach der sichtbaren Transition (--dur-trans 350ms) — ein
-  // schneller Re-Open bricht den Timer ab, statt in den leeren Drawer zu
-  // rendern.
+  // Hide only after the visible transition (--dur-trans 350ms). A quick re-open cancels the timer instead of rendering into the empty drawer.
   deepDiveHideTimer = setTimeout(() => {
     drawer.hidden = true;
     deepDiveKey = null;
@@ -6822,9 +6348,7 @@ function closeDeepDive() {
     deepDiveTrigger.removeAttribute("aria-expanded");
     deepDiveTrigger.focus?.();
   } else if (deepDiveKey) {
-    // Das Grid kann zwischen Öffnen und Schließen neu gerendert haben
-    // (Suche/Sprachwechsel/Datenrefresh) — die Karte über ihren Key
-    // wiederfinden statt den Fokus auf body fallen zu lassen.
+    // The grid may have re-rendered between open and close (search, language change, data refresh). Find the card by its key instead of letting focus fall back to body.
     document.querySelector(`[data-deep-dive-key="${CSS.escape(deepDiveKey)}"]`)?.focus?.();
   }
   deepDiveTrigger = null;
@@ -6832,21 +6356,17 @@ function closeDeepDive() {
 
 $("close-deep-dive")?.addEventListener("click", closeDeepDive);
 
-/// Detailansicht eines Augments: Klartext-Beschreibung und die vom Provider
-/// veröffentlichten Top-Champions kommen aus derselben Blitz-Karte wie Name/
-/// Tier (keine zweite Quelle, keine erfundenen Raten — D-56/D-57).
+/// Detail view of an augment: plain-text description and the top champions the provider publishes, from the same Blitz card as name and tier. No second source and no invented rates.
 function openAugmentDeepDive(entry, trigger) {
   const scope = mayhemChampSel ? "champ" : "mode";
   const key = `${scope}:${entry.id ?? entry.name}:${entry.tier ?? ""}`;
-  // Entry merken: onI18nApply baut den offenen Drawer mit denselben Daten
-  // neu auf (Labels/Hinweis sind übersetzt, Name/Beschreibung bleiben Daten).
+  // Store the entry: onI18nApply rebuilds the open drawer with the same data (labels and hint are translated, name and description stay data).
   deepDiveEntry = entry;
   openDeepDive(key, trigger, (content) => renderAugmentDeepDiveContent(content, entry));
 }
 
 function renderAugmentDeepDiveContent(content, entry) {
-  // Der Renderer ist die einzige Quelle des Drawer-Inhalts und leert selbst —
-  // sonst verdoppelt der i18n-Rebuild den Inhalt statt ihn zu ersetzen.
+  // The renderer is the only source of the drawer content and clears it itself. Otherwise the i18n rebuild would double the content instead of replacing it.
   content.replaceChildren();
   const name = entry.name || I18N.t("mayhem.augment");
   const hero = el("div", "deep-dive-hero");
@@ -6883,9 +6403,7 @@ function renderAugmentDeepDiveContent(content, entry) {
     content.appendChild(section);
   }
 
-  // Riot untersagt Augment-Winrates auf allen Oberflächen; der Provider
-  // liefert hier weder WR noch PR. Der ehrliche Hinweis bleibt, solange
-  // beide Metriken fehlen — die Beschreibung ersetzt keine Statistik.
+  // Riot prohibits augment win rates on all surfaces. The provider supplies neither WR nor PR here. The honest hint stays while both metrics are missing. The description does not replace a statistic.
   const pickRate = Number(entry.pickRate);
   const wr = "–";
   const pr = Number.isFinite(pickRate) && pickRate > 0 ? pct(pickRate) : "–";
@@ -6905,17 +6423,12 @@ function renderAugmentDeepDiveContent(content, entry) {
   }
 }
 
-// ---- Overlay Settings Handlers ----
 const checkGameConfigBtn = $("check-game-config");
 const applyBorderlessBtn = $("apply-borderless");
 const restoreConfigBtn = $("restore-config");
 const configStatus = $("config-status");
 
-// ---- Settings-Export/Import (Phase 5) ----
-// app_state IST der Backing-Store jedes AppStorage-Keys — der Export deckt
-// damit alle Einstellungen ab (Themes, Builds, Overlay-Layout, Keys). Der
-// Import schreibt nach SQLite, ohne laufende Fenster neu zu laden. Die
-// importierten Werte werden beim nächsten App-Start übernommen.
+// app_state is the backing store of every AppStorage key, so the export covers all settings (themes, builds, overlay layout, keys). Import writes to SQLite without reloading running windows. The imported values are applied at the next app start.
 const settingsExportBtn = $("settings-export");
 const settingsImportBtn = $("settings-import");
 const settingsImportFile = $("settings-import-file");
@@ -6951,10 +6464,9 @@ if (settingsImportBtn && settingsImportFile) {
   settingsImportBtn.addEventListener("click", () => settingsImportFile.click());
   settingsImportFile.addEventListener("change", async () => {
     const file = settingsImportFile.files?.[0];
-    settingsImportFile.value = ""; // gleiche Datei erneut wählbar lassen
+    settingsImportFile.value = ""; // Let the same file be picked again.
     if (!file) return;
-    // Merge ist der sichere Default: nur die Keys aus der Datei werden
-    // überschrieben, lokale Extras bleiben. Replace nur nach Rückfrage.
+    // Merge is the safe default: only the keys from the file are overwritten, local extras stay. Replace only after confirmation.
     const replace = confirm(I18N.t("settings.backup.replacePrompt"));
     try {
       const text = await file.text();
@@ -6971,12 +6483,8 @@ if (settingsImportBtn && settingsImportFile) {
   });
 }
 // ---- Overlay Settings: game config ----
-// Einziger Configwriter (D-64/L-13): nur diese drei Nutzerbuttons lösen
-// check/apply/restore aus; die Fullscreen-Infokarte (overlay-cards.js) proxied
-// ausschließlich echte Klicks hierher und spiegelt Text/disabled/aria-busy.
-// Status als {key, values, tone}; Sprachwechsel übersetzt nur neu und führt nie
-// einen Befehl erneut aus. gameConfigStatusState ist var (gehoistet undefined),
-// weil onI18nApply schon vor diesem Abschnitt laufen kann (TDZ-Schutz).
+// Single config writer: only these three user buttons trigger check, apply and restore. The fullscreen info card (overlay-cards.js) proxies only real clicks here and mirrors text, disabled and aria-busy.
+// Status as {key, values, tone}. A language change only re-translates and never runs a command again. gameConfigStatusState is var (hoisted, undefined) because onI18nApply can run before this section (TDZ guard).
 var gameConfigStatusState;
 let gameConfigBusy = false;
 function renderGameConfigStatus() {
@@ -6997,7 +6505,7 @@ function setGameConfigStatus(key, values = {}, tone = null) {
   gameConfigStatusState = { key, values, tone };
   renderGameConfigStatus();
 }
-// Sperrt genau die drei bestehenden Buttons gemeinsam (keine parallelen Writes).
+// Locks exactly the three existing buttons together (no parallel writes).
 function setGameConfigBusy(busy) {
   gameConfigBusy = busy;
   for (const button of [checkGameConfigBtn, applyBorderlessBtn, restoreConfigBtn]) {
@@ -7007,7 +6515,7 @@ function setGameConfigBusy(busy) {
     else button.removeAttribute("aria-busy");
   }
 }
-// Riot WindowMode: nur exakt numerisch 0/1/2; null/String/anderes bleibt unbekannt.
+// Riot WindowMode: only exactly numeric 0, 1 or 2. null, strings and anything else stay unknown.
 function gameWindowModeKey(mode) {
   if (typeof mode !== "number") return "champ.unknown";
   return ({ 0: "settings.windowMode.fullscreen", 1: "settings.windowMode.windowed", 2: "settings.windowMode.borderless" })[mode] || "champ.unknown";
@@ -7059,7 +6567,7 @@ if (applyBorderlessBtn) {
       setGameConfigBusy(false);
       renderGameConfigStatus();
     }
-    // Bestehender Hinweisdialog bleibt, mit demselben lokalisierten Inhalt wie der Status.
+    // Keep the existing hint dialog, with the same localized content as the status.
     alert(configStatus ? configStatus.textContent : "");
   });
 }
@@ -7067,7 +6575,7 @@ if (applyBorderlessBtn) {
 if (restoreConfigBtn) {
   restoreConfigBtn.addEventListener("click", async () => {
     if (gameConfigBusy) return;
-    // Bestätigung nur aus dieser Nutzeraktion; Abbruch sendet nichts.
+    // Confirmation only from this user action. Cancelling sends nothing.
     if (!confirm(I18N.t("fullscreen.restoreConfirm"))) return;
     setGameConfigBusy(true);
     setGameConfigStatus("fullscreen.busy");
@@ -7095,11 +6603,9 @@ document.addEventListener("keydown", (ev) => {
 });
 
 function showKeyboardHelp() {
-  // Check if help modal already exists
   let modal = document.getElementById("keyboard-help-modal");
   
   if (!modal) {
-    // Create help modal
     modal = document.createElement("div");
     modal.id = "keyboard-help-modal";
     modal.className = "modal-backdrop";
@@ -7162,13 +6668,8 @@ function showKeyboardHelp() {
 
 window.onAppModeChange = (mode) => {
   const next = typeof normalizeMode === "function" ? normalizeMode(mode) : mode;
-  // Handoff §2: Der Mode-Chip treibt den Empfehlungs-Scope IMMER — auch ohne
-  // geladenen Champion (Scope wird gesetzt, Reload folgt beim Laden) und auch
-  // auf dem Rückweg zu Rift (vorher blieb recPos auf ARAM/ARENA hängen und
-  // Runen/Spells kamen nie zurück — Audit A1).
+  // The mode chip ALWAYS drives the recommendation scope, even without a loaded champion (scope is set, reload follows on load), and also on the way back to rift. Before, recPos stayed on ARAM or ARENA, and runes and spells never came back.
   lastNoRunes = modeHidesRunes();
-  // Guards von Build 201 entfernt: applyElementVisibility/Banner/Overview
-  // liefen bei geladenem Champion nie — Tier-Liste blieb auf SR stehen.
   let reloadStarted = false;
   if (next === "arena") {
     if (recPos !== "ARENA") { setRecPos("ARENA", true); reloadStarted = Boolean(recChampId); }
@@ -7183,12 +6684,10 @@ window.onAppModeChange = (mode) => {
   applyElementVisibility();
   renderBuild(); renderSearch(); loadBuildsProbuilds(buildsScopeChampId());
   refreshBannerChampion();
-  // D1: sichtbares Champions-Overview folgt dem Modus (Tier-Liste ↔ Hub).
+  // D1: the visible champions overview follows the mode (tier list or hub).
   window.ChampionTrends?.refreshOverview?.();
-  // Läuft ein frischer Reload, den alten lastRec nicht erneut malen —
-  // loadRecommendations rendert selbst (recSeq-Guard). Ohne Reload (z. B.
-  // aram→mayhem, recPos bleibt ARAM) beide Oberflächen neu malen, damit
-  // Champs-Runen (#rec-runes) dem Modus folgen — nicht nur das Live-Panel.
+  // If a fresh reload is running, do not repaint the old lastRec.
+  // loadRecommendations renders itself (recSeq guard). Without a reload (for example aram to mayhem, recPos stays ARAM) both surfaces are repainted, so the champs runes (#rec-runes) follow the mode, not only the live panel.
   if (recChampId && !reloadStarted) loadRecommendations(recChampId);
 };
 if (typeof currentMode === "function" && currentMode() !== "rift") {

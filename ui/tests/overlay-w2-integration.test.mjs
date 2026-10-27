@@ -1,8 +1,7 @@
-// T2.9: echte overlay.html + dom.js + shared.js + i18n.js + overlay-control.js +
-// T1.2-/T2-Module + overlay.js in JSDOM. Gesteuert werden nur die Grenzen der
-// App (Tauri-Events/-Invokes, Storage, monotone Uhr, Wanduhr, Fensterursprung).
-// Fachlogik wird hier nicht nachgebaut: erwartete Positionen kommen aus
-// MinimapGeometry, erwartete Zahlen aus den W2-Fixtures.
+// Real overlay.html, dom.js, shared.js, i18n.js, overlay-control.js and overlay.js in JSDOM.
+// Only the app boundaries are driven (Tauri events and invokes, storage, monotonic clock,
+// wall clock, window origin). Feature logic is not reimplemented: expected positions come from
+// MinimapGeometry, expected numbers from the W2 fixtures.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,9 +11,9 @@ import { JSDOM } from "jsdom";
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 const html = read("overlay.html");
 const catalog = JSON.parse(read("tests/fixtures/items-preview-16.18.1.json"));
-// Bootreihenfolge exakt wie ui/storage.js ENTRYPOINTS.overlay (ohne Theme/Jungletracker:
-// overlay.js bindet den Gegnertracker nur, wenn er geladen ist). jungle-route.js (W3)
-// ist dagegen eine echte Bootabhängigkeit von overlay.js und wird real geladen.
+// Boot order matches ui/storage.js ENTRYPOINTS.overlay, without theme and jungle tracker:
+// overlay.js binds the enemy tracker only when it is loaded. jungle-route.js, by contrast,
+// is a real boot dependency of overlay.js and is loaded for real.
 const chain = ["shared.js", "i18n.js", "dom.js", "overlay-control.js", "augment-selection.js", "minimap-geometry.js",
   "minimap-timers.js", "item-diff.js", "ward-counter.js", "inhibitor-timers.js", "aram-heal-timers.js", "jungle-route.js", "overlay.js"];
 const sources = Object.fromEntries(chain.map((name) => [name, read(name)]));
@@ -25,7 +24,6 @@ function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, relicGetter = nu
   const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true, url: "http://localhost/overlay.html" });
   const w = dom.window;
   const run = (code) => runInContext(code, dom.getInternalVMContext());
-  // ---- Uhren und Timer (deterministisch) ----
   const clock = { mono: 1_000, wall: 1_800_000_000_000 };
   const timers = new Map(); let timerId = 0;
   w.performance.now = () => clock.mono;
@@ -43,12 +41,11 @@ function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, relicGetter = nu
     clock.wall += end - clock.mono; clock.mono = end;
   };
   Object.defineProperty(w, "devicePixelRatio", { configurable: true, get: () => dpr });
-  // Overlayfenster in Referenzgröße (Augmentkarten liegen bis x≈1477 CSS-px).
+  // Overlay window at reference size (augment cards reach x≈1477 CSS px).
   Object.defineProperty(w, "innerWidth", { configurable: true, get: () => 1920 });
   Object.defineProperty(w, "innerHeight", { configurable: true, get: () => 1080 });
   let hidden = false;
   Object.defineProperty(w.document, "hidden", { configurable: true, get: () => hidden });
-  // ---- Storage ----
   const values = new Map(Object.entries({ itemProgress_v1: "0", skills_v1: "0", ...storage }));
   const changes = new w.EventTarget();
   const setValue = (key, value) => {
@@ -63,7 +60,6 @@ function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, relicGetter = nu
     removeEventListener: (...args) => changes.removeEventListener(...args),
     async flush() {},
   };
-  // ---- Tauri-Grenze ----
   const listeners = new Map(), calls = [], unlistened = [];
   let listenGate = null, openGate = null;
   if (gateRelicListen) listenGate = new Promise((resolve) => { openGate = resolve; });
@@ -93,11 +89,10 @@ function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, relicGetter = nu
   };
   run(fixturesSource);
   const fx = w.__LOLCOMPANION_PREVIEW_FIXTURES__;
-  // ---- Echte Skripte in Bootreihenfolge ----
   const loads = [];
   for (const name of chain) {
     if (name === "overlay.js") {
-      // LolData-Testadapter: Katalogladen ist Netzwerk; der Rückruf bleibt echt.
+      // LolData test adapter: catalogue loading is network; the callback stays real.
       run("LolData.load = (onReady) => { window.__loads.push(onReady); };");
       w.LolData.items = w.LolData.normalizeItemData(catalog.dataDragon, null, catalog.dataDragon.version, "en_US").items;
     }
@@ -118,7 +113,6 @@ function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, relicGetter = nu
 }
 const always = (...ids) => JSON.stringify(Object.fromEntries(ids.map((id) => [id, { mode: "always", key: "Tab" }])));
 
-// ---------------------------------------------------------------------------
 // 1. Ward
 test("ward observation continues while hidden, disabled, hold-hidden, moving or master off", async () => {
   const h = boot();
@@ -126,7 +120,7 @@ test("ward observation continues while hidden, disabled, hold-hidden, moving or 
     await h.settle?.(); await settle();
     const wards = (o) => h.stamp(h.fx.w2.wards(o));
     const my = () => h.$('#wards [data-player-key="Zeptarus#EUW"] .ward-counter__cell');
-    // Default aus: Panel bleibt leer, Beobachtung läuft.
+    // Default off: panel stays empty, observation keeps running.
     assert.equal(h.values.has("wards_v1"), false);
     h.live(wards({ controlWards: 2 }));
     assert.equal(h.$("#wards").hidden, true);
@@ -144,35 +138,34 @@ test("ward observation continues while hidden, disabled, hold-hidden, moving or 
     h.live(wards({ controlWards: 0 }));
     assert.equal(h.$("#wards").hidden, false);
     assert.equal(my().querySelector(".ward-counter__count").textContent, "2", "2→1→0 counted across every gate");
-    // Hold versteckt nur per Attribut; der Zähler läuft weiter.
+    // Hold hides only through an attribute; the counter keeps running.
     assert.equal(h.$("#wards").hasAttribute("data-holdhidden"), true, "missing hold config → hold+Tab");
     h.setValue("overlayHold_v1", always("wards"));
     assert.equal(h.$("#wards").hasAttribute("data-holdhidden"), false);
-    // Nullinventar hält Baseline, [] ist echter Nullbestand.
+    // An empty inventory keeps the baseline; [] is a real zero stock.
     h.live(wards({ controlWards: null }));
     assert.equal(my().classList.contains("is-unknown"), true);
     h.live(wards({ controlWards: 0 }));
     assert.equal(my().querySelector(".ward-counter__count").textContent, "2");
-    // inGame:false blendet aus und behält den Verlauf.
+    // inGame:false hides the panel and keeps the history.
     h.live({ inGame: false });
     assert.equal(h.$("#wards").hidden, true);
     h.live(wards({ controlWards: 0 }));
     assert.equal(my().querySelector(".ward-counter__count").textContent, "2");
-    // Support 3868 bleibt zählbar, 3865 sticky ausgeschlossen.
+    // Support item 3868 stays countable; 3865 is excluded as sticky.
     assert.equal(h.$('#wards [data-player-key="W2Ally1#EUW"] .ward-counter__cell').classList.contains("is-untrackable"), false);
     assert.equal(h.$('#wards [data-player-key="W2Ally5#EUW"] .ward-counter__cell').classList.contains("is-untrackable"), true);
-    // Neue Session B zählt ab 0.
+    // New session B counts from 0.
     h.live(wards({ controlWards: 2, session: "B" }));
     h.live(wards({ controlWards: 1, session: "B" }));
     assert.equal(my().querySelector(".ward-counter__count").textContent, "1");
-    // Toggle aus/an setzt nichts zurück.
+    // Toggling off and on resets nothing.
     h.setValue("wards_v1", "0"); assert.equal(h.$("#wards").hidden, true);
     h.setValue("wards_v1", "1"); assert.equal(my().querySelector(".ward-counter__count").textContent, "1");
     assert.equal(h.$$("#wards .ward-counter").length, 1);
   } finally { h.close(); }
 });
 
-// ---------------------------------------------------------------------------
 // 2. Itemdiff
 test("item diff redraws on equal sums for slot/item/count/kills/order/language/catalog changes", async () => {
   const h = boot();
@@ -194,16 +187,16 @@ test("item diff redraws on equal sums for slot/item/count/kills/order/language/c
       assert.notEqual(snapshot(), before, `${JSON.stringify(variant)} redraws`);
       before = snapshot();
     }
-    // Sprache: gleiche Daten, neuer Text.
+    // Language: same data, new text.
     h.live(items());
     const title = h.$("#itemdiff .item-diff__title").textContent;
     h.setValue("uiLang_v1", "de");
     assert.notEqual(h.$("#itemdiff .item-diff__title").textContent, title);
-    // Katalog: neuer Name bei gleichem Gold wird nach dem Ladecallback sichtbar.
+    // Catalogue: a new name with the same gold shows after the load callback.
     h.w.LolData.items[3006] = { ...h.w.LolData.items[3006], name: "Renamed Greaves" };
     for (const done of h.loads.splice(0)) done();
     assert.ok(h.$$('#itemdiff .item-diff__slot[title="Renamed Greaves"]').length > 0);
-    // Unbekanntes Inventar: unvollständig, kein Delta, kein Pfeil.
+    // Unknown inventory: incomplete, no delta, no arrow.
     h.live(items({ unknownKey: "W2Enemy1#EUW" }));
     assert.ok(h.$("#itemdiff .item-diff__delta--incomplete"));
     assert.equal(h.$("#itemdiff .item-diff__arrow"), null);
@@ -211,16 +204,15 @@ test("item diff redraws on equal sums for slot/item/count/kills/order/language/c
   } finally { h.close(); }
 });
 
-// ---------------------------------------------------------------------------
-// 3. Inhibitoren: Layer und Zeitachse teilen das T2.4-Modell
+// Inhibitors: layer and timeline share the same model
 function inhibHarness(extra = {}) {
   const h = boot({ storage: { overlayHold_v1: always("timers", "inhibitors"), ...extra } });
   return h;
 }
 const layerLabels = (h) => h.$$("#inhibitor-timers .inhibitor-timer").map((n) => `${n.dataset.key}=${n.textContent}`).sort();
 const axisText = (h) => h.$("#timers").textContent;
-// Das Standard-Drachenereignis (time 420) ist bei gameTime 900 bereits abgelaufen;
-// mit time 850 bleibt die Achsenzeile "4:10 DRACHE" sichtbar.
+// The default dragon event (time 420) has expired at gameTime 900;
+// with time 850 the axis row "4:10 DRACHE" stays visible.
 const dragonSr = (h) => h.fx.w2.inhibSr({
   events: [...h.fx.w2.inhibSrEvents(), { id: 9, name: "DragonKill", time: 850, dragon: "Infernal", inhib: "", killerTeam: "ORDER", inhibTeam: null, inhibLane: null }],
 });
@@ -236,18 +228,18 @@ test("Map11 and Map12 inhibitor kills render one layer and one timeline row with
     assert.equal(h.$("#inhibitor-timers").getAttribute("aria-hidden"), "true");
     assert.equal(h.w.getComputedStyle(h.$("#inhibitor-timers")).pointerEvents, "none");
     assert.equal(h.$("#inhibitor-timers .minimap-timer"), null);
-    // Respawn entfernt beide Darstellungen.
+    // Respawn removes both representations.
     const events = [...h.fx.w2.inhibSrEvents(), { id: 9, name: "InhibRespawned", time: 900, dragon: "", inhib: "", killerTeam: null, inhibTeam: "ORDER", inhibLane: "bot" }];
     h.live(h.stamp(h.fx.w2.inhibSr({ events })));
     assert.deepEqual(layerLabels(h), ["CHAOS:top=1:40"]);
     assert.doesNotMatch(axisText(h), /BLUE BOT/);
-    // Map12 ARAM und KIWI: nur Mid, vermessenes Profil ohne Kalibrierung.
+    // Map 12 ARAM and KIWI: mid only, measured profile without calibration.
     for (const gameMode of ["ARAM", "KIWI"]) {
       h.live(h.stamp(h.fx.w2.inhibAram({ gameMode })));
       assert.deepEqual(layerLabels(h), ["CHAOS:mid=3:20"], gameMode);
       assert.match(axisText(h), /3:20 INHIBITOR RED MID/);
     }
-    // Sprache: Zeitachse übernimmt neue Labels trotz gleicher Keys.
+    // Language: the timeline picks up new labels despite identical keys.
     h.setValue("uiLang_v1", "de");
     assert.match(axisText(h), /3:20 INHIBITOR ROT MITTE/);
   } finally { h.close(); }
@@ -273,26 +265,26 @@ test("raw strings without normalized fields and every single broken gate produce
       assert.deepEqual(layerLabels(h), [], JSON.stringify(change));
       assert.doesNotMatch(axisText(h), /INHIBITOR/, JSON.stringify(change));
     }
-    // Map12-Gegenrichtung.
+    // Map 12, opposite direction.
     h.live(h.stamp(h.fx.w2.inhibAram({ mapNumber: 11 })));
     assert.deepEqual(layerLabels(h), []);
-    // Uhr rückwärts in derselben Session.
+    // Clock runs backwards within the same session.
     h.live(h.stamp(h.fx.w2.inhibSr({ gameTime: 900 })));
     h.live(h.stamp(h.fx.w2.inhibSr({ gameTime: 899 })));
     assert.deepEqual(layerLabels(h), []);
-    // TTL: 1200 frisch, 1201 leer, ohne weiteren Liveevent.
+    // TTL: 1200 is fresh, 1201 is empty, with no further live event.
     h.live(h.stamp(h.fx.w2.inhibSr()));
     h.advance(1200);
     assert.equal(layerLabels(h).length, 2);
     h.advance(1);
     assert.deepEqual(layerLabels(h), []);
     assert.doesNotMatch(axisText(h), /INHIBITOR/);
-    // Zukünftige oder fehlende Epochzeit ist ungültig.
+    // A future or missing epoch time is invalid.
     h.live({ ...h.fx.w2.inhibSr(), observedAtUnixMs: h.clock.wall + 1 });
     assert.deepEqual(layerLabels(h), []);
     h.live({ ...h.fx.w2.inhibSr(), observedAtUnixMs: null });
     assert.deepEqual(layerLabels(h), []);
-    // Zeitachse und Layer bleiben von timers_v1 unabhängig (T5.1, siehe unten).
+    // Timeline and layer stay independent of timers_v1 (see below).
   } finally { h.close(); }
 });
 
@@ -304,7 +296,7 @@ test("inhibitors_v1 off blocks layer and timeline inhibitor rows while timers_v1
     assert.deepEqual(layerLabels(h), []);
     assert.doesNotMatch(axisText(h), /INHIBITOR/);
     assert.match(axisText(h), /4:10 DRACHE/);
-    // Wieder an: beide Gruppen, ohne dass timers_v1 angefasst wird.
+    // Back on: both groups, without touching timers_v1.
     h.setValue("inhibitors_v1", "1");
     assert.deepEqual(layerLabels(h), ["CHAOS:top=1:40", "ORDER:bot=0:50"]);
     assert.match(axisText(h), /0:50 INHIBITOR BLUE BOT/);
@@ -321,11 +313,11 @@ test("timers_v1 off no longer hides inhibitor numbers; the timeline then holds i
     assert.match(axisText(h), /0:50 INHIBITOR BLUE BOT/);
     assert.match(axisText(h), /1:40 INHIBITOR RED TOP/);
     assert.doesNotMatch(axisText(h), /DRACHE/);
-    // Beide Schalter aus: Zeitachse und Layer leer.
+    // Both toggles off: timeline and layer are empty.
     h.setValue("inhibitors_v1", "0");
     assert.deepEqual(layerLabels(h), []);
     assert.equal(h.$("#timers").hidden, true);
-    // Ein fehlender Inhibitor-Schalter bedeutet an, auch bei timers_v1 = 0.
+    // A missing inhibitor toggle means on, even when timers_v1 is 0.
     h.setValue("inhibitors_v1", null);
     assert.deepEqual(layerLabels(h), ["CHAOS:top=1:40", "ORDER:bot=0:50"]);
   } finally { h.close(); }
@@ -338,33 +330,33 @@ test("timers and inhibitors holds act per row group on the shared timeline panel
     await settle();
     h.live(h.stamp(dragonSr(h)));
     const key = (name, down) => h.emit("global-key", { key: name, down });
-    // (i) keine Taste: Panel hold-versteckt, nichts sichtbar.
+    // (i) no key: panel hidden by hold, nothing visible.
     assert.equal(h.$("#timers").hasAttribute("data-holdhidden"), true);
     assert.deepEqual(layerLabels(h), []);
     assert.equal(axisText(h), "");
-    // (ii) nur X: Inhibitorzeilen und Layer, keine Drachenzeile.
+    // (ii) X only: inhibitor rows and layer, no dragon row.
     key("X", true);
     assert.equal(h.$("#timers").hasAttribute("data-holdhidden"), false);
     assert.match(axisText(h), /0:50 INHIBITOR BLUE BOT/);
     assert.match(axisText(h), /1:40 INHIBITOR RED TOP/);
     assert.doesNotMatch(axisText(h), /DRACHE/);
     assert.deepEqual(layerLabels(h), ["CHAOS:top=1:40", "ORDER:bot=0:50"]);
-    // (iii) X los: sofort leer, ohne neuen Live-Tick.
+    // (iii) X released: empty at once, with no new live tick.
     key("X", false);
     assert.equal(axisText(h), "");
     assert.deepEqual(layerLabels(h), []);
     assert.equal(h.$("#timers").hasAttribute("data-holdhidden"), true);
-    // (iv) nur Tab: Drachenzeile, keine Inhibitoren.
+    // (iv) Tab only: dragon row, no inhibitors.
     key("Tab", true);
     assert.equal(h.$("#timers").hasAttribute("data-holdhidden"), false);
     assert.match(axisText(h), /4:10 DRACHE/);
     assert.doesNotMatch(axisText(h), /INHIBITOR/);
     assert.deepEqual(layerLabels(h), []);
-    // (v) Tab los: Drachenzeile sofort weg.
+    // (v) Tab released: dragon row removed at once.
     key("Tab", false);
     assert.doesNotMatch(axisText(h), /DRACHE/);
     assert.equal(h.$("#timers").hasAttribute("data-holdhidden"), true);
-    // (vi) beide gedrückt: beide Gruppen.
+    // (vi) both held: both groups.
     key("Tab", true); key("X", true);
     assert.match(axisText(h), /4:10 DRACHE/);
     assert.match(axisText(h), /0:50 INHIBITOR BLUE BOT/);
@@ -406,7 +398,6 @@ test("the inhibitors hold has no DOM panel: no element, no move placeholder", as
   } finally { h.close(); }
 });
 
-// ---------------------------------------------------------------------------
 // 4. Heilrelikt
 function relicHarness(options = {}) {
   return boot({ ...options, storage: { overlayHold_v1: always("timers"), ...(options.storage || {}) } });
@@ -430,7 +421,7 @@ test("relic listener first; newer event beats older getter; terminal revision bl
     assert.deepEqual(healLabels(h), []);
     h.emit("relic-timers", h.fx.w2.relicSnapshot({ revision: 8, observedAtUnixMs: h.clock.wall }));
     assert.deepEqual(healLabels(h), [], "late revision 8 is blocked by off revision 9");
-    // Duplikat erneuert kein Eingangsalter.
+    // A duplicate does not renew the arrival age.
     const ten = h.fx.w2.relicSnapshot({ revision: 10, observedAtUnixMs: h.clock.wall });
     h.emit("relic-timers", ten);
     assert.deepEqual(healLabels(h), ["heal:1=53"]);
@@ -439,13 +430,13 @@ test("relic listener first; newer event beats older getter; terminal revision bl
     h.emit("relic-timers", JSON.parse(JSON.stringify(ten)));
     h.advance(201);
     assert.deepEqual(healLabels(h), [], "relic stream expires at 1201 ms although live is fresh");
-    // Höhere Revision mit alter, zukünftiger oder fehlender Epochzeit bleibt unsichtbar.
+    // A higher revision with an old, future or missing epoch time stays invisible.
     h.live(h.stamp(h.fx.w2.relicLive()));
     for (const [revision, observedAtUnixMs] of [[11, h.fx.w2.STALE_OBSERVED_AT_UNIX_MS], [12, h.clock.wall + 5], [13, null]]) {
       h.emit("relic-timers", h.fx.w2.relicSnapshot({ revision, observedAtUnixMs }));
       assert.deepEqual(healLabels(h), [], String(observedAtUnixMs));
     }
-    // Ungültige Shapes werden nicht angenommen.
+    // Invalid shapes are rejected.
     h.emit("relic-timers", { ...h.fx.w2.relicSnapshot({ revision: 20 }), extra: true });
     h.emit("relic-timers", { ...h.fx.w2.relicSnapshot({ revision: 21 }), schemaVersion: 2 });
     h.emit("relic-timers", h.fx.w2.relicSnapshot({ revision: 14, observedAtUnixMs: h.clock.wall }));
@@ -485,7 +476,7 @@ test("heal numbers need same session, tracking, fresh live+relic, foreground, ma
     const span = h.$("#aram-heal-timers .aram-heal-timer");
     assert.equal(span.dataset.source, "capture");
     assert.equal(span.dataset.assumption, "wiki-beam-2.5s");
-    // Pausierte Spieluhr zählt lokal nicht weiter.
+    // A paused game clock does not keep counting locally.
     h.advance(900); assert.deepEqual(healLabels(h), ["heal:1=53"]);
     for (const [name, o] of [
       ["unknown", { relic: { relics: h.fx.w2.relicRows("unknown") } }],
@@ -507,10 +498,10 @@ test("heal numbers need same session, tracking, fresh live+relic, foreground, ma
     assert.deepEqual(healLabels(h), [], "timers hold hides heal");
     h.emit("global-key", { key: "X", down: true }); assert.equal(healLabels(h).length, 1, "same timers hold shows heal");
     h.emit("overlay-control", { enabled: false, revision: 7 }); assert.deepEqual(healLabels(h), [], "master off");
-    // Masteraus leert gedrückte Tasten; danach muss die Holdtaste erneut kommen.
+    // Master off clears held keys; the hold key must be pressed again afterwards.
     h.emit("overlay-control", { enabled: true, revision: 8 }); show(); assert.deepEqual(healLabels(h), []);
     h.emit("global-key", { key: "X", down: true }); assert.equal(healLabels(h).length, 1);
-    // Live-Strom allein verlängert die Relikt-Evidenz nicht und umgekehrt.
+    // The live stream alone does not extend relic evidence, and the reverse also holds.
     h.advance(1000); h.emit("relic-timers", h.fx.w2.relicSnapshot({ revision: revision++, observedAtUnixMs: h.clock.wall }));
     h.advance(201); assert.deepEqual(healLabels(h), [], "stale live removes heal although relic is fresh");
     h.setHidden(true); show(); assert.deepEqual(healLabels(h), [], "document hidden");
@@ -531,8 +522,7 @@ test("pagehide disposes the relic consumer; late listener and getter stay silent
   } finally { h.w.close(); }
 });
 
-// ---------------------------------------------------------------------------
-// 5. Geometrie: Desktoptranslation genau einmal, DPI genau einmal, kein +12
+// Geometry: desktop translation applied once, DPI applied once, no +12 offset
 for (const dpr of [1, 1.5, 2]) {
   test(`negative monitor origin with DPI ${dpr}: host translation only, feature coordinates from MinimapGeometry`, async () => {
     const origin = { x: -2560, y: -200 };
@@ -552,7 +542,7 @@ for (const dpr of [1, 1.5, 2]) {
       const span = h.$('#aram-heal-timers [data-relic-id="heal:1"]');
       assert.equal(parseFloat(span.style.left), geometry.css.x + anchor.x * geometry.css.width, "no +12, no second DPI division");
       assert.equal(parseFloat(span.style.top), geometry.css.y + anchor.y * geometry.css.height);
-      // Gespeicherter Nutzerpunkt hat Vorrang; fehlender Punkt erzeugt keine Zahl.
+      // A saved user point takes precedence; a missing point produces no number.
       const key = h.w.MinimapGeometry.layoutKey(payload);
       h.setValue("minimapCalibration_v1", JSON.stringify({ [key]: { rect: { x: 2100, y: 1000, width: 400, height: 400 }, anchors: { "heal:1": { x: 0.25, y: 0.75 } } } }));
       const user = h.w.MinimapGeometry.resolveGeometry(payload, JSON.parse(h.values.get("minimapCalibration_v1")), { dpi: dpr });
@@ -584,8 +574,7 @@ test("Map11 formula draws new inhibitors only; legacy objectives/manual camps an
   } finally { h.close(); }
 });
 
-// ---------------------------------------------------------------------------
-// 6. Augment-Badges ausschließlich über AugmentSelection.renderBadge
+// Augment badges are rendered only through AugmentSelection.renderBadge
 test("augment badges redraw on PR-only, tier-id-only, mode and language changes; unrated has no plate", async () => {
   const h = boot({ storage: { mayhemTier_v1: "1" } });
   try {
@@ -609,24 +598,24 @@ test("augment badges redraw on PR-only, tier-id-only, mode and language changes;
     assert.notEqual(values()[0].split("|")[1], first[0].split("|")[1], "tier-id-only change recolours");
     h.setValue("uiLang_v1", "de");
     assert.match(h.$("#augment-badges .aug-badge-pick-rate-label").textContent, /Pickrate/);
-    // Unbewertet: kein Badge, keine Platte.
+    // Unrated: no badge, no plate.
     send((s) => { s.choices[1].rating = null; });
     assert.equal(h.$$("#augment-badges .aug-badge").length, 2);
     assert.equal(h.$("#augment-badges .unrated"), null);
     assert.equal(layer.textContent.includes("–"), false);
-    // Moduswechsel (neue Generation, Mayhem): ohne Pickrate.
+    // Mode change (new generation, Mayhem): no pick rate.
     send(() => {}, 2, "mayhem");
     assert.equal(h.$$("#augment-badges .aug-badge-pick-rate").length, 0);
     assert.ok(h.$$("#augment-badges .aug-badge").every((b) => b.dataset.mode === "mayhem"));
-    // Alt-Tab und verstecktes Fenster blenden aus, ohne leere Platte.
+    // Alt-Tab and a hidden window hide the layer, with no empty plate.
     send((s) => { s.gameForeground = false; }, 2, "mayhem");
     assert.equal(layer.hidden, true);
     assert.equal(layer.childElementCount, 0);
     send(() => {}, 2, "mayhem");
     assert.equal(layer.hidden, false);
-    h.setHidden(true); await settle(); // Sichtbarkeitswechsel liest den Ursprung asynchron neu
+    h.setHidden(true); await settle(); // a visibility change re-reads the origin asynchronously
     assert.equal(layer.hidden, true);
-    // Alle Choices unbewertet: Host hidden ohne Kinder.
+    // All choices unrated: host hidden with no children.
     h.setHidden(false); await settle();
     send((s) => s.choices.forEach((c) => { c.rating = null; }), 2, "mayhem");
     assert.equal(layer.childElementCount, 0);

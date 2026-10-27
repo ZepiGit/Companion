@@ -1,34 +1,34 @@
-// Gegnerischer Jungler-Tracker (Frontend). Ein klassisches Skript, geladen in
-// Hauptfenster UND Overlay. Es kennt nur die zwei Commands
-// get_jungle_tracker_snapshot / set_jungle_tracker_config, das Event
-// "jungle-tracker" und das read-only Kalibrier-Command
-// detect_jungle_tracker_calibration. Der Zustand kommt ausschließlich aus dem
-// Backend-Snapshot; das Frontend erfindet keine Beobachtungen. Alles, was die
-// Heatmap zeigt, ist eine SCHÄTZUNG und wird so beschriftet.
+// Enemy jungle tracker (frontend). A classic script, loaded in both the main
+// window AND the overlay. It only knows the two commands
+// get_jungle_tracker_snapshot / set_jungle_tracker_config, the "jungle-tracker"
+// event, and the read-only calibration command detect_jungle_tracker_calibration.
+// State comes only from the backend snapshot; the frontend invents no
+// observations. Everything the heatmap shows is an ESTIMATE, and it is labelled
+// as one.
 //
-// Persistenz: der Schlüssel jungleTracker_v1 gehört dem Backend. Das Frontend
-// schreibt ihn nie selbst (kein Doppel-Schreiben, keine Echo-Schleifen); es
-// zeigt immer den Stand der letzten Backend-Antwort.
+// Persistence: the key jungleTracker_v1 belongs to the backend. The frontend
+// never writes it itself (no double writes, no echo loops) and always shows the
+// state of the latest backend response.
 (function () {
   "use strict";
 
   const SCHEMA_VERSION = 1;
   const STATUSES = Object.freeze(["disabled", "waiting_game", "unsupported", "needs_calibration", "loading_icons", "tracking", "unavailable"]);
-  // Zustände, in denen eine Partie läuft (Frische wird zusätzlich geprüft).
+  // States in which a game is running (freshness is checked separately).
   const LIVE_STATUSES = new Set(["unsupported", "needs_calibration", "loading_icons", "tracking"]);
-  const CONFIG_STORAGE_KEY = "jungleTracker_v1"; // Besitzer: Backend
-  const CALIBRATION_STORAGE_KEY = "minimapCalibration_v1"; // wie minimap-timers.js
+  const CONFIG_STORAGE_KEY = "jungleTracker_v1"; // Owner: backend
+  const CALIBRATION_STORAGE_KEY = "minimapCalibration_v1"; // Same key as minimap-timers.js
   const DEFAULT_CONFIG = Object.freeze({ enabled: false, heatmapEnabled: true, calloutsEnabled: true, lostAfterSeconds: 15 });
-  // Sichtbarer Regler 10..30 in 5er-Schritten; das Backend akzeptiert 10..300.
+  // Visible slider: 10..30 in steps of 5. The backend accepts 10..300.
   const LOST_AFTER = Object.freeze({ min: 10, max: 30, step: 5, backendMin: 10, backendMax: 300 });
   const PANEL = Object.freeze({ id: "jungler", nameKey: "jungle.panel.title" });
 
   const HEAT = Object.freeze({
-    minGameTime: 75, // Heatmap erst ab 1:15
-    frameTtlMs: 3500, // Wahrscheinlichkeitsframe verfällt, gezählt ab lokalem Eingang (wie Scoutr)
-    gameStaleMs: 15000, // Spieluhr bewegt sich nicht mehr -> Partie gilt als vorbei
+    minGameTime: 75, // Heatmap starts at 1:15
+    frameTtlMs: 3500, // probability frame expires, counted from local receipt (as Scoutr does)
+    gameStaleMs: 15000, // game clock stopped moving: the game counts as over
     fadeMs: 350,
-    drawHz: 30, // Zwischenbilder der Überblendung höchstens mit 30 Hz zeichnen
+    drawHz: 30, // cross-fade frames are drawn at 30 Hz at most
     radiusRatio: 0.07,
     spreadFull: 0.3, spreadFloor: 0.25,
     unseenFull: 2.5, unseenFloor: 0.05,
@@ -40,9 +40,9 @@
   const MIA_DANGER_SECONDS = 45;
   const SPEECH_MAX_AGE_MS = 10000;
 
-  // Gesprochene Texte: statische Tabelle aus der Referenzanalyse (en/es/fr).
-  // Unbekannte Sprache -> en; fehlt ein Ort in es/fr, fällt er auf den
-  // englischen Eintrag zurück (kein erfundener Text).
+  // Spoken text: a static table from the reference analysis (en/es/fr).
+  // Unknown language falls back to en. A location missing in es or fr falls back to
+  // the English entry, so no text is invented.
   const SPEECH = Object.freeze({
     templates: { en: "Enemy jungler spotted, {location}.", es: "Jungla enemigo visto en {location}.", fr: "Jungler ennemi repéré, {location}." },
     langTags: { en: "en-US", es: "es-ES", fr: "fr-FR" },
@@ -53,7 +53,6 @@
     },
   });
 
-  // ---- Hilfen ---------------------------------------------------------------
   const finite = (x) => typeof x === "number" && Number.isFinite(x);
   const clamp01 = (x) => Math.min(1, Math.max(0, x));
   const str = (x) => (typeof x === "string" ? x : null);
@@ -75,7 +74,6 @@
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   }
 
-  // ---- Konfiguration & Snapshot ---------------------------------------------
   function normalizeConfig(value) {
     if (!value || typeof value !== "object") return null;
     if (typeof value.enabled !== "boolean" || typeof value.heatmapEnabled !== "boolean" || typeof value.calloutsEnabled !== "boolean") return null;
@@ -87,10 +85,10 @@
       lostAfterSeconds: Math.min(LOST_AFTER.backendMax, Math.max(LOST_AFTER.backendMin, Math.round(value.lostAfterSeconds))),
     });
   }
-  // Ausgehende Konfiguration: Patch auf Basis, streng validiert (kein stilles Raten).
+  // Outgoing config: a patch over the base, validated strictly (no silent guessing).
   function buildConfig(patch, base) {
     const merged = { ...(base || DEFAULT_CONFIG), ...(patch || {}) };
-    // Ausgehende Werte werden nie stillschweigend korrigiert.
+    // Outgoing values are never corrected silently.
     if (!finite(merged.lostAfterSeconds) || merged.lostAfterSeconds < LOST_AFTER.backendMin || merged.lostAfterSeconds > LOST_AFTER.backendMax) {
       throw new Error("lostAfterSeconds must be between 10 and 300");
     }
@@ -128,7 +126,7 @@
       is_dead: p.is_dead === true,
       respawn_in_s: finite(p.respawn_in_s) ? p.respawn_in_s : null,
       game_time: finite(p.game_time) ? p.game_time : null,
-      timestamp: p.timestamp, // Unix-Sekunden, Sensor-Empfang
+      timestamp: p.timestamp, // Unix seconds, sensor receipt
     });
   }
   function normalizeSighting(s) {
@@ -158,7 +156,7 @@
       const client = rectOf(raw.geometry.gameClientRectPx), minimap = rectOf(raw.geometry.minimapRectPx);
       if (client && minimap) geometry = Object.freeze({ gameClientRectPx: client, minimapRectPx: minimap });
     }
-    // Nach "disabled"/"waiting_game" wird nichts aus einer früheren Partie weitergereicht.
+    // After "disabled" or "waiting_game", nothing from an earlier game is carried over.
     const carry = raw.status !== "disabled" && raw.status !== "waiting_game";
     return Object.freeze({
       schemaVersion: SCHEMA_VERSION,
@@ -176,9 +174,8 @@
     });
   }
 
-  // ---- Jungler-Status (Präzedenz wie in der Referenz) ------------------------
-  // Unbekannt/nie gesehen ist UNSEEN, nicht MIA: MIA braucht einen Beleg
-  // (letzter Ort, letzte Sichtzeit oder gemessene Dauer).
+  // Unknown or never seen is UNSEEN, not MIA. MIA needs evidence: a last location,
+  // a last seen time or a measured duration.
   function deriveJunglerStatus(j) {
     if (!j) return { kind: "none", level: "muted", location: null, seconds: 0 };
     if (j.isDead) {
@@ -206,7 +203,6 @@
     }
   }
 
-  // ---- Heatmap-Mathematik ----------------------------------------------------
   function spreadFactor(spread) {
     if (!(spread > 0)) return 1;
     if (spread >= HEAT.spreadFull) return HEAT.spreadFloor;
@@ -227,8 +223,8 @@
     for (const c of cells) { const p = clamp01(c.p); if (p > max) max = p; }
     return max;
   }
-  // Zeitunabhängiger Anteil der Mittelpunkt-Deckkraft: (p / maxP) * (centerMax / canvasMax).
-  // Der zeitabhängige Faktor wird danach multipliziert (gleiche Reihenfolge wie zuvor).
+  // Time-independent part of the centre opacity: (p / maxP) * (centerMax / canvasMax).
+  // The time-dependent factor is multiplied in afterwards.
   function centerBase(p, maxP) {
     return (clamp01(p) / maxP) * (HEAT.centerMax / HEAT.canvasMax);
   }
@@ -240,8 +236,8 @@
     if (maxP <= 0) return 0;
     return blobAlpha(centerBase(p, maxP), factor);
   }
-  // Alles, was nur von Zellen und Größe abhängt (Position, Radius, Farbe, Basis-Deckkraft).
-  // Zellen sind normierte Minimap-Positionen (kein Transponieren, keine Spiegelung).
+  // Everything that depends only on cells and size: position, radius, colour and base opacity.
+  // Cells are normalised minimap positions, with no transpose and no mirroring.
   function prepareBlobs(cells, size) {
     const maxP = maxProbability(cells), radius = size.width * HEAT.radiusRatio, prepared = [];
     if (maxP <= 0) return prepared;
@@ -278,19 +274,18 @@
     for (let i = 0; i < a.length; i++) if (a[i].x !== b[i].x || a[i].y !== b[i].y || a[i].p !== b[i].p) return false;
     return true;
   }
-  // Derselbe Frame = gleicher Sensor-Zeitstempel UND gleicher Inhalt. validateSnapshot
-  // legt je Snapshot ein neues Frame-Objekt an, Objektidentität erkennt eine
-  // unveränderte Wiederholung daher nie. Gleicher Zeitstempel mit anderem Inhalt
-  // (z. B. der Leer-Frame des Schätzers, der den letzten Zeitstempel behält) ist
-  // ein eigener, neuer Frame.
+  // Same frame means the same sensor timestamp AND the same content. validateSnapshot
+  // creates a new frame object for every snapshot, so object identity never detects an
+  // unchanged repeat. The same timestamp with different content (for example the estimator's
+  // empty frame, which keeps the last timestamp) is a separate, new frame.
   function sameProbabilityFrame(a, b) {
     return a.timestamp === b.timestamp && a.champion === b.champion && a.spread === b.spread && a.unseen_s === b.unseen_s
       && a.is_dead === b.is_dead && a.respawn_in_s === b.respawn_in_s && a.game_time === b.game_time && cellsEqual(a.cells, b.cells);
   }
 
-  // Zeichnet Frames mit 350-ms-Überblendung. Alles Zeitabhängige ist injiziert.
+  // Draws frames with a 350 ms cross-fade. All time-dependent inputs are injected.
   function createHeatmapRenderer({ canvas, now = () => performance.now(), raf = (cb) => requestAnimationFrame(cb), caf = (id) => cancelAnimationFrame(id), reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches }) {
-    let committed = null; // zuletzt vollständig gezeichneter Zustand
+    let committed = null; // last fully drawn state
     let backing = null; // { width, height, dpr }
     let anim = null; // { id }
     const ctx2d = () => canvas.getContext("2d");
@@ -311,8 +306,8 @@
       const ctx = ctx2d();
       if (ctx && backing) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, backing.width, backing.height); }
     }
-    // Position, Radius und Farbe der Blobs eines Ziels (`{ cells, factor }`) hängen nur
-    // von Zellen und Größe ab: einmal je Ziel und Größe vorbereiten, nicht je Frame.
+    // Position, radius and colour of a target's blobs (`{ cells, factor }`) depend only
+    // on cells and size. Prepare them once per target and size, not once per frame.
     function blobsFor(target, size) {
       const cached = target.prepared;
       if (!cached || cached.width !== size.width || cached.height !== size.height) {
@@ -334,12 +329,12 @@
       if (resized) { cancelAnim(); committed = null; }
       const next = { cells: frame.cells, factor: frameFactor(frame) };
       if (committed && !anim && cellsEqual(committed.cells, next.cells)) {
-        // Gleiche Zellen: nur Streuung/Unseen-Faktor hat sich geändert -> sofort nachziehen.
+        // Same cells: only the spread or unseen factor changed, so update at once.
         if (committed.factor !== next.factor) { draw(ctx, size, dpr, null, next, 1); committed = next; }
         return;
       }
-      // Erneutes Zeichnen desselben Ziels (z. B. durch Live-Updates) darf eine
-      // laufende Überblendung nicht neu starten.
+      // Drawing the same target again (for example from live updates) must not restart
+      // a running cross-fade.
       if (anim && anim.target.factor === next.factor && cellsEqual(anim.target.cells, next.cells)) return;
       cancelAnim();
       const from = committed;
@@ -349,9 +344,9 @@
         return;
       }
       const start = now();
-      // Zeichnen auf höchstens 30 Hz, phasenstabil relativ zum Fade-Start: der erste
-      // Callback und der Abschluss (progress >= 1) zeichnen immer, dazwischen nur der
-      // erste Callback ab dem jeweils nächsten Termin k * (1000/30) ms.
+      // Draws at 30 Hz at most, phase-locked to the fade start. The first callback and
+      // the final one (progress >= 1) always draw. In between, only the first callback
+      // at or after each next deadline k * (1000/30) ms draws.
       let nextDue = -Infinity;
       const step = () => {
         const elapsed = now() - start;
@@ -368,18 +363,17 @@
     return { paint, clear, dispose: clear, isAnimating: () => anim !== null };
   }
 
-  // ---- Frische & Sichtbarkeit (rein) ----------------------------------------
-  // Ein Wahrscheinlichkeitsframe lebt genau frameTtlMs ab seinem lokalen Eingang
-  // (receivedAt, Unix-ms, vom Controller) und nie ab dem Sensor-Zeitstempel im
-  // Payload (Scoutr mn()). Ohne Eingang (null) gilt der Frame als abgelaufen.
-  // Kleine negative Alter (lokale Uhr springt kurz zurück) bleiben gültig.
+  // A probability frame lives exactly frameTtlMs from its local receipt time
+  // (receivedAt, Unix ms, set by the controller), never from the sensor timestamp
+  // in the payload (as in Scoutr mn()). With no receipt (null) the frame counts as expired.
+  // Small negative ages, where the local clock steps back briefly, stay valid.
   function probabilityFresh(receivedAt, nowMs) {
     if (!finite(receivedAt)) return false;
     const age = nowMs - receivedAt;
     return age >= -1000 && age < HEAT.frameTtlMs;
   }
-  // Entscheidet, was auf der Minimap gezeigt wird. Rückgabe.mode:
-  // "hidden" | "respawn" | "cells".
+  // Decides what the minimap shows. Return value .mode is
+  // "hidden", "respawn" or "cells".
   function heatmapPlan(snapshot, { nowMs, gameLive, probabilityReceivedAt = null, moving = false, allowed = true }) {
     const hidden = (reason) => ({ mode: "hidden", reason });
     if (!allowed) return hidden("overlay-off");
@@ -399,14 +393,14 @@
     if (frame.cells.length === 0) return hidden("no-cells");
     return { mode: "cells", frame };
   }
-  // Physische Pixel (Minimap client-relativ, Client global) -> CSS-Pixel dieses
-  // Overlay-Fensters über den vorhandenen Ursprung + Skalierung.
+  // Physical pixels (minimap relative to the client, client global) to CSS pixels of
+  // this overlay window, via the existing origin and scale.
   function minimapCssRect(geometry, origin) {
     if (!geometry || !origin || !finite(origin.x) || !finite(origin.y) || !finite(origin.scale) || origin.scale <= 0) return null;
     const c = geometry.gameClientRectPx, m = geometry.minimapRectPx, s = origin.scale;
     return { left: (c.x + m.x - origin.x) / s, top: (c.y + m.y - origin.y) / s, width: m.width / s, height: m.height / s };
   }
-  // Nächster Zeitpunkt, an dem sich die Heatmap-Entscheidung ohne neuen Snapshot ändert.
+  // Next moment at which the heatmap decision changes without a new snapshot.
   function nextHeatDeadlineMs(snapshot, clock, nowMs, probabilityReceivedAt = null) {
     const candidates = [];
     if (snapshot && snapshot.probability && finite(probabilityReceivedAt)) candidates.push(probabilityReceivedAt + HEAT.frameTtlMs);
@@ -415,9 +409,8 @@
     return future.length ? Math.min(...future) - nowMs : null;
   }
 
-  // ---- Sichtungs-Streifen ----------------------------------------------------
-  // Alter und Verfall zählen ab dem lokalen Eingang (receivedAt, Unix-ms), nicht
-  // ab dem Sensor-Zeitstempel. Ohne Eingang (null) gibt es keinen Streifen.
+  // Age and expiry count from the local receipt time (receivedAt, Unix ms), not from
+  // the sensor timestamp. With no receipt (null) there is no strip.
   function sightingStrip(snapshot, nowMs, receivedAt) {
     const s = snapshot && snapshot.sighting;
     if (!s || !snapshot.sessionKey || !finite(receivedAt)) return null;
@@ -426,15 +419,14 @@
     return { location: s.location, seconds: Math.max(0, Math.floor(elapsed / 1000)), fresh: elapsed < STRIP.freshMs, reason: s.reason };
   }
 
-  // ---- Controller -------------------------------------------------------------
   function createController({ subscribe, load, save, now = () => Date.now(), retryMs = 5000, schedule = (fn, ms) => setTimeout(fn, ms), unschedule = (id) => clearTimeout(id) }) {
     let current = null, error = null, configError = null, pending = null;
     let unlisten = null, connecting = false, disposed = false, sequence = 0, clock = null, retryTimer = null;
     const listeners = new Set(), snapshotListeners = new Set();
-    // Erster lokaler Eingang je Sitzung + Sensor-Zeitstempel (wie Scoutr:
-    // receivedAt = Date.now()). Nur ein nicht per Live-Event eingegangener
-    // Altstand (Hydrierung/Command-Antwort), der schon älter als die
-    // Streifen-Lebensdauer ist, bekommt keinen Eingang.
+    // First local receipt per session, keyed by the sensor timestamp (as Scoutr does:
+    // receivedAt = Date.now()). Only a stale snapshot that did not arrive through a live
+    // event (hydration or command response) and is already older than the strip lifetime
+    // gets no receipt.
     const receipts = new Map();
     function noteReceipt(snapshot, source) {
       const s = snapshot.sighting;
@@ -451,17 +443,14 @@
       const t = receipts.get(`${snapshot.sessionKey}|${s.timestamp}`);
       return t === undefined ? null : t;
     };
-    // Lokaler Eingang des Wahrscheinlichkeitsframes (wie Scoutr mn(): der Frame
-    // lebt HEAT.frameTtlMs ab Ankunft, der Sensor-Zeitstempel im Payload zählt
-    // nicht). Neu ist ein Frame bei anderer Sitzung, anderem Zeitstempel oder, bei
-    // gleichem Zeitstempel, anderem Inhalt. Eine unveränderte Wiederholung in einem
-    // späteren Snapshot und jedes lokale Neuzeichnen erneuern den Eingang nicht.
-    // Nur ein nicht per Live-Event eingegangener Altstand (Hydrierung/Command-
-    // Antwort), dessen Zeitstempel schon älter als frameTtlMs ist, bekommt keinen
-    // Eingang (at === null) und bleibt verborgen.
-    // Der zuletzt gesehene Frame bleibt auch über Snapshots ohne Frame hinweg
-    // gemerkt (wie die Map bei den Sichtungen): eine später erneut gesendete,
-    // identische Kopie bekommt keine neue Lebensdauer.
+    // Local receipt of the probability frame (as Scoutr mn() does: the frame lives
+    // HEAT.frameTtlMs from arrival, and the sensor timestamp in the payload does not count).
+    // A frame is new when the session, the timestamp or, with the same timestamp, the content
+    // differs. An unchanged repeat in a later snapshot, and any local redraw, does not renew the receipt.
+    // A stale snapshot that did not arrive through a live event, and whose timestamp is already
+    // older than frameTtlMs, gets no receipt (at === null) and stays hidden.
+    // The last frame seen is remembered across snapshots without a frame (like the map for
+    // sightings), so an identical copy sent again later does not get a new lifetime.
     let probabilityReceipt = null; // { sessionKey, frame, at }
     function noteProbabilityReceipt(snapshot, source) {
       const frame = snapshot.probability, last = probabilityReceipt;
@@ -470,7 +459,7 @@
       const t = now();
       probabilityReceipt = { sessionKey: snapshot.sessionKey, frame, at: source !== "event" && t - frame.timestamp * 1000 > HEAT.frameTtlMs ? null : t };
     }
-    // Eingang des Frames im aktuellen Snapshot; null ohne Frame oder ohne Eingang.
+    // Receipt of the frame in the current snapshot; null without a frame or receipt.
     const probabilityReceivedAt = () => (current && current.probability && probabilityReceipt ? probabilityReceipt.at : null);
     const emit = () => { for (const fn of [...listeners]) fn(); };
 
@@ -481,7 +470,7 @@
         clock = { session: snapshot.sessionKey, gameTime: snapshot.gameTime, at: reference };
       }
     }
-    // Revisionen sind streng monoton; ältere oder gleiche Stände werden verworfen.
+    // Revisions are strictly monotonic; older or equal states are discarded.
     function accept(raw, source = "event") {
       if (disposed) return false;
       const snapshot = validateSnapshot(raw);
@@ -562,15 +551,13 @@
     });
   }
 
-  // ---- Sprachausgabe (nur ein Overlay-Konsument) -------------------------------
   function speechText(location, lang) {
     const code = SPEECH.templates[lang] ? lang : "en";
     const label = (SPEECH.locations[code] && SPEECH.locations[code][location]) || SPEECH.locations.en[location] || location;
     return format(SPEECH.templates[code], { location: label });
   }
-  // Spricht ausschließlich reason === "appeared", genau einmal je
-  // Sitzung + Sensor-Zeitstempel. Hydrierte (Getter/Command-)Stände und
-  // veraltete Alarme merken sich nur den Schlüssel.
+  // Speaks only for reason === "appeared", exactly once per session and sensor
+  // timestamp. Hydrated states (getter or command) and stale alerts only record the key.
   function createSpeech({ synth, Utterance, getLang = () => "en", now = () => Date.now(), maxAgeMs = SPEECH_MAX_AGE_MS }) {
     const available = !!synth && typeof synth.speak === "function" && typeof Utterance === "function";
     const state = { status: available ? "ready" : "unavailable", error: available ? null : "speechSynthesis unavailable", spoken: 0 };
@@ -613,7 +600,6 @@
     return Object.freeze({ consider, getState: () => ({ ...state }), onState(fn) { listeners.add(fn); return () => listeners.delete(fn); } });
   }
 
-  // ---- Anzeige-Modell (rein) -----------------------------------------------------
   function describeTracker(snapshot, error, nowMs, gameLive, receivedAt = null, probabilityReceivedAt = null) {
     if (!snapshot) return error ? { state: "unavailable", error, inGame: false, strip: null, jungler: null } : { state: "loading", inGame: false, strip: null, jungler: null };
     const base = { reason: snapshot.reason, strip: null, jungler: null, inGame: false, error: null };
@@ -633,7 +619,6 @@
     return model;
   }
 
-  // ---- DOM-Bausteine -------------------------------------------------------------
   function h(doc, tag, cls, text) {
     const node = doc.createElement(tag);
     if (cls) node.className = cls;
@@ -688,8 +673,8 @@
     tracking: ["jungle.status.tracking", "state-chip--live"],
   });
 
-  // Einmal-Timer für den Zeitpunkt, an dem die Partie ohne neuen Snapshot als
-  // veraltet gilt (Spieluhr 15 s unverändert) -> erneut rendern.
+  // One-shot timer for the moment the game counts as stale without a new snapshot
+  // (game clock unchanged for 15 s), then re-render.
   function createStaleWatch(controller, render, now, schedule, unschedule) {
     let id = null;
     return {
@@ -704,12 +689,12 @@
     };
   }
 
-  // Overlay-Panel (verschiebbar, Hold-Gating macht overlay.js).
+  // Overlay panel (movable; overlay.js handles hold gating).
   function createPanelView({ node, controller, isAllowed = () => true, isMoving = () => false, iconUrl, speech, now = () => Date.now(), doc = document, every = (fn, ms) => setInterval(fn, ms), stop = (id) => clearInterval(id), schedule = (fn, ms) => setTimeout(fn, ms), unschedule = (id) => clearTimeout(id) }) {
     let timer = null;
     const watch = createStaleWatch(controller, () => render(), now, schedule, unschedule);
     function render() {
-      if (isMoving()) { // Move-Modus zeigt Platzhalter
+      if (isMoving()) { // move mode shows a placeholder
         if (timer !== null) { stop(timer); timer = null; }
         watch.dispose();
         return;
@@ -736,7 +721,7 @@
     return { render, dispose() { if (timer !== null) stop(timer); timer = null; watch.dispose(); } };
   }
 
-  // Minimap-Heatmap-Ebene im Overlay.
+  // Minimap heatmap layer in the overlay.
   function createHeatmapView({ layer, canvas, respawn, chip, tag, controller, getOrigin, isMoving = () => false, isAllowed = () => true, now = () => Date.now(), dpr = () => (typeof window !== "undefined" && window.devicePixelRatio) || 1, renderer, schedule = (fn, ms) => setTimeout(fn, ms), unschedule = (id) => clearTimeout(id) }) {
     const painter = renderer || createHeatmapRenderer({ canvas });
     let timer = null;
@@ -766,19 +751,18 @@
         }
       }
       const wait = nextHeatDeadlineMs(snapshot, controller.clock(), t, receivedAt);
-      // Nur Frische-/Spieluhr-Fristen können die Entscheidung ohne neuen Snapshot
-      // ändern; bei geschlossenen Sichtbarkeitsgates kommt das Wiedereinblenden
-      // immer über ein neues render() (Schalter, Move-Ende, Snapshot).
+      // Only the freshness and game-clock deadlines can change the decision without a
+      // new snapshot. While a visibility gate is closed, showing again always comes from a
+      // new render() (toggle, end of move, snapshot).
       const gated = plan.mode === "hidden" && ["overlay-off", "edit", "config", "status", "no-geometry"].includes(plan.reason);
       if (!gated && wait !== null && snapshot && snapshot.status === "tracking") timer = schedule(render, wait + 5);
     }
     return { render, dispose() { if (timer !== null) unschedule(timer); painter.dispose(); } };
   }
 
-  // Statuskarte im Live-Tab des Hauptfensters.
-  // `isVisible`: unsichtbar (Tab inaktiv, Fenster verborgen) wird weder das DOM neu
-  // aufgebaut noch der Sekundentimer betrieben; beim Sichtbarwerden ruft der Aufrufer
-  // `render()` genau einmal nach.
+  // Status card in the main window's Live tab.
+  // `isVisible`: while hidden (tab inactive, window hidden) the DOM is not rebuilt and the
+  // one-second timer does not run. When it becomes visible again, the caller calls `render()` once.
   function bindStatusCard(doc, { controller, now = () => Date.now(), iconUrl, isVisible = () => true, every = (fn, ms) => setInterval(fn, ms), stop = (id) => clearInterval(id), schedule = (fn, ms) => setTimeout(fn, ms), unschedule = (id) => clearTimeout(id) }) {
     const card = doc.getElementById("jungle-live-card");
     if (!card) return null;
@@ -818,8 +802,7 @@
     return { render, dispose() { if (timer !== null) stop(timer); timer = null; watch.dispose(); } };
   }
 
-  // ---- Kalibrierungsvorschlag ------------------------------------------------------
-  // Der Vorschlag ist read-only und wird NIE automatisch übernommen.
+  // The proposal is read-only and is NEVER applied automatically.
   function validateProposal(raw) {
     if (!raw || typeof raw !== "object" || typeof raw.layoutKey !== "string" || !raw.layoutKey) return null;
     const r = raw.rect;
@@ -832,9 +815,9 @@
     const tolerance = 0.03 * Math.max(a.width, b.width);
     return Math.abs(a.x - b.x) <= tolerance && Math.abs(a.y - b.y) <= tolerance && Math.abs(a.width - b.width) <= tolerance && Math.abs(a.height - b.height) <= tolerance;
   }
-  // Übernimmt den bestätigten Rahmen in minimapCalibration_v1: andere
-  // Layout-Schlüssel bleiben unverändert; Anker des Layouts bleiben nur, wenn
-  // der neue Rahmen praktisch derselbe ist (sie sind relativ zum Rahmen).
+  // Writes the confirmed frame into minimapCalibration_v1. Other layout keys stay unchanged.
+  // The layout's anchors are kept only when the new frame is practically the same, because
+  // they are relative to the frame.
   function mergeCalibration(all, proposal) {
     const previous = all && typeof all === "object" && !Array.isArray(all) ? all : {};
     const out = {};
@@ -850,11 +833,10 @@
     return out;
   }
 
-  // ---- Einstellungen (Hauptfenster) ----------------------------------------------------
-  // `isVisible`: nur die DOM-Arbeit ist an die Sichtbarkeit (Einstellungstab aktiv,
-  // Fenster nicht verborgen) gebunden. Die Kontextprüfung samt Invalidierung eines
-  // veralteten Kalibrierungsvorschlags läuft immer, damit ein verborgener
-  // Kontextwechsel A -> B -> A einen ungültigen Vorschlag nicht wieder bestätigbar macht.
+  // Settings (main window).
+  // `isVisible`: only the DOM work depends on visibility (settings tab active, window not
+  // hidden). The context check and the invalidation of a stale calibration proposal always
+  // run, so a hidden context switch A -> B -> A cannot make an invalid proposal confirmable again.
   function bindSettings(doc, { controller, getInGame = () => false, getCalibrationContext = () => null, openMinimap, canOpenMinimap = () => true, detect, storage, speechAvailable = () => true, isVisible = () => true }) {
     const $id = (id) => doc.getElementById(id);
     const refs = {

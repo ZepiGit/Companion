@@ -1,28 +1,28 @@
-//! Game-Watcher: portierter Phase-0-Spike als Tauri-Backend-Modul.
+//! Game watcher: the Tauri backend module that follows the League client and the game.
 //!
-//! Strikt read-only — keine Schreibzugriffe auf den League Client,
-//! kein Memory-Read, keine Injection. Nur lokale HTTPS/WS-Verbindungen
-//! zu Riots eigenen lokalen APIs (LCU + Live Client Data, Vanguard-safe).
+//! Strictly read-only: no writes to the League client, no memory reads, no
+//! injection. It opens only local HTTPS and WebSocket connections to Riot's own
+//! local APIs (LCU and Live Client Data). Vanguard-safe.
 //!
-//! Events ans Frontend (vollständige Payloads siehe README + emit-Stellen):
-//!   "status"       { source, state }            Verbindungszustand
+//! Events to the frontend (full payloads are in the README and at the emit sites):
+//!   "status"       { source, state }            connection state
 //!   "summoner"     { puuid, gameName, tagLine, level, profileIconId }
-//!                  eingeloggter Spieler; bei Connect + Reconnect
+//!                  logged-in player; on connect and on reconnect
 //!   "gameflow"     { phase }                    Lobby/ChampSelect/InProgress/...
 //!   "champ-select" { active, seq, championId, name, enemies, position, role,
 //!                    mode, gameMode, queueId, mapId, gameId, gamePatch,
 //!                    contextGeneration, myTeam, theirTeam, ... }
-//!                  mode: RIFT/ARAM/MAYHEM/ARENA/UNKNOWN aus belegtem Kontext,
-//!                  niemals aus Bench-/Browse-Einstellungen. Replay identisch.
+//!                  mode: RIFT/ARAM/MAYHEM/ARENA/UNKNOWN from the active context,
+//!                  never from bench or browse settings. Replay is identical.
 //!   "live"         { inGame, gameTime, gameMode, mode, queueId, mapId, gameId,
 //!                    gamePatch, contextGeneration, sessionKey, championId,
 //!                    gold, champion, items, inventory, team, role, position,
 //!                    players, events, abilities }
-//!                  IDs/Patch unbekannt: null. sessionKey ist lokal, keine Riot-ID.
-//!                  role/position: TOP/JUNGLE/MID/ADC/SUPPORT nur in Rift,
-//!                  sonst null; players[].position ebenso. API-übergreifender
-//!                  Fallback nur bei identischer positiver gameId.
-//!                  Spielende: nur { inGame: false }
+//!                  IDs and patch unknown: null. sessionKey is local, not a Riot ID.
+//!                  role/position: TOP/JUNGLE/MID/ADC/SUPPORT only in Rift,
+//!                  otherwise null. players[].position follows the same rule.
+//!                  Cross-API fallback only when the gameId is identical and positive.
+//!                  Game end: only { inGame: false }
 use crate::data_dragon::ChampMap;
 use crate::lcu_client::*;
 use crate::live_client::*;
@@ -43,11 +43,11 @@ use std::time::Duration;
 use tauri::Emitter;
 use tauri::{AppHandle, Manager};
 
-/// Statusmeldung ans Frontend, für die Quelle "lcu" dedupliziert: der
-/// Watcher-Loop ruft sie im Leerlauf (kein Client, kein Spiel) alle paar
-/// Sekunden mit demselben Zustand auf ("client_offline") — ohne Dedupe würde
-/// das den WebView bei jedem Tick wecken, obwohl sich nichts geändert hat.
-/// Nur "lcu" ist betroffen, die einzige Dauerpoll-Quelle unter den Events.
+/// Sends a status update to the frontend. For source "lcu" it is deduplicated: the
+/// watcher loop calls it every few seconds while idle (no client, no game) with the
+/// same state ("client_offline"). Without dedupe, every tick would wake the WebView
+/// although nothing changed. Only "lcu" is affected, since it is the only continuous
+/// poll source among the events.
 pub(crate) fn emit_status(app: &AppHandle, source: &str, status: &str) {
     if source == "lcu" {
         let app_state = app.state::<AppState>();
@@ -68,13 +68,13 @@ pub(crate) fn emit_status(app: &AppHandle, source: &str, status: &str) {
     let _ = app.emit("status", json!({ "source": source, "state": status }));
 }
 
-/// Läuft gerade eine Partie? (vom Live-Poll gepflegt; für den Drag-Modus,
-/// damit das Overlay nach dem Verschieben nicht fälschlich versteckt wird)
+/// Whether a match is running. The live poll maintains this. Drag mode uses it so
+/// the overlay is not wrongly hidden after a move.
 pub fn in_game(state: &AppState) -> bool {
     state.in_game.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// LCU-Basic-Auth-Header-Wert ("riot:<token>" base64) für lokale REST-Calls.
+/// Basic-auth header value ("riot:<token>" in base64) for local REST calls to the LCU.
 pub(crate) fn lcu_auth(lcu: &Lcu) -> String {
     base64::engine::general_purpose::STANDARD.encode(format!("riot:{}", lcu.token))
 }
@@ -95,8 +95,8 @@ async fn lcu_response(request: reqwest::RequestBuilder) -> Result<Option<Value>,
     if bytes.is_empty() {
         return Ok(None);
     }
-    // Der Erfolg richtet sich nach dem HTTP-Status. Manche LCU-Endpunkte
-    // antworten korrekt mit 204 oder einem leeren/nicht-JSON Body.
+    // Success is decided by the HTTP status. Some LCU endpoints correctly answer
+    // with 204 or with an empty or non-JSON body.
     Ok(serde_json::from_slice(&bytes).ok())
 }
 
@@ -169,10 +169,10 @@ impl LcuWriteApi for HttpLcuWriteApi<'_> {
     }
 }
 
-/// Ad-hoc-GET gegen die LCU für andere Module (match_history), die die
-/// Credentials nicht selbst halten: greift `AppState::current_lcu` ab und delegiert an
-/// `lcu_get`. `None` ⇒ Client nicht verbunden oder Abfrage fehlgeschlagen. Der
-/// Lock wird nur zum Klonen der Creds gehalten, nie über das await.
+/// Ad-hoc GET against the LCU for other modules (match_history) that do not hold the
+/// credentials themselves. It reads `AppState::current_lcu` and delegates to `lcu_get`.
+/// `None` means the client is not connected or the request failed. The lock is held
+/// only while the credentials are cloned, never across an await.
 pub(crate) async fn lcu_fetch(state: &AppState, path: &str) -> Option<Value> {
     let lcu = {
         let guard = state.current_lcu.lock_recover();
@@ -181,10 +181,10 @@ pub(crate) async fn lcu_fetch(state: &AppState, path: &str) -> Option<Value> {
     lcu_get(&lcu, path).await
 }
 
-/// Match-Detail-Backfill mit Klassifikation (match_history): `Permanent`
-/// nur bei einer 404-Antwort des Endpunkts; nicht verbunden, Transport-
-/// fehler, 5xx/429 und kaputtes JSON sind `Transient`. Der Lock wird nur
-/// zum Klonen der Creds gehalten, nie über das await.
+/// Match-detail backfill with classification (match_history). `Permanent` only for a
+/// 404 from the endpoint. Not connected, transport errors, 5xx/429 and broken JSON are
+/// `Transient`. The lock is held only while the credentials are cloned, never across
+/// an await.
 pub(crate) async fn lcu_detail_fetch(
     state: &AppState,
     path: &str,
@@ -199,19 +199,18 @@ pub(crate) async fn lcu_detail_fetch(
     crate::lcu_client::lcu_detail_fetch(&lcu, path).await
 }
 
-/// Vollständiges Beschwörer-Profil (Identität, Rang Solo/Flex, Top-5-Mastery,
-/// letzte 100 Matches) für die Profilansicht. Liest die aktuellen LCU-Creds; ist
-/// der Client nicht verbunden, kommt Value::Null zurück (Frontend behandelt das
-/// als „getrennt"). Degradationsregel durchgängig: fehlt ein Feld, wird es
-/// WEGGELASSEN, nie erfunden — unranked Queues fallen ganz raus. Die drei
-/// unabhängigen Abfragen laufen nebenläufig (futures join3); der Lock wird nie
-/// über einen await gehalten.
-/// Match-History-Fenster seitenweise ziehen und zu EINER LCU-Response mergen.
-/// Der Endpunkt liefert pro Call nur ~20 Spiele (die Größe, die der Client
-/// selbst paginiert); das Profilfenster von 100 Spielen braucht deshalb fünf
-/// Seiten (0–19, 20–39, 40–59, 60–79, 80–99). Die erste Seite liefert die Struktur, die
-/// weiteren hängen nur an deren `games.games` an — parse_profile_matches
-/// merkt vom Mergen nichts. Leere/untervolle Seite = Historie zu Ende.
+/// Full summoner profile (identity, solo/flex rank, top-5 mastery, last 100 matches)
+/// for the profile view. Reads the current LCU credentials. If the client is not
+/// connected, it returns Value::Null, which the frontend treats as "disconnected".
+/// The degradation rule applies throughout: a missing field is omitted, never
+/// invented, and unranked queues are dropped. The three independent requests run
+/// concurrently (futures join3). The lock is never held across an await.
+/// Fetches the match history window page by page and merges it into ONE LCU response.
+/// Each call returns only about 20 games, the page size the client itself uses, so a
+/// 100-game window needs five pages (0–19, 20–39, 40–59, 60–79, 80–99). The first page
+/// provides the structure, and later pages are appended to its `games.games`.
+/// parse_profile_matches does not notice the merge. An empty or short page means the
+/// history has ended.
 async fn fetch_matches_window(lcu: &Lcu, puuid: &str, total: usize) -> Option<Value> {
     const PAGE: usize = 20;
     let mut merged: Option<Value> = None;
@@ -253,20 +252,20 @@ pub async fn fetch_profile(state: &AppState) -> Value {
         }
     };
 
-    // Identität zuerst — liefert summonerId (Mastery) und puuid (Matches).
+    // Identity first. It provides summonerId (mastery) and puuid (matches).
     let Some(summoner) = lcu_get(&lcu, "/lol-summoner/v1/current-summoner").await else {
         return Value::Null;
     };
     let summoner_id = summoner["summonerId"].as_i64().unwrap_or(0);
     let puuid = summoner["puuid"].as_str().unwrap_or("").to_string();
 
-    // Pfade vorab binden — die Futures werden erst in join3 awaited, ein
-    // inline-format! als &str-Argument würde vorher gedroppt.
+    // Bind the paths first. The futures are awaited only in join3, and an inline
+    // format! passed as a &str would be dropped too early.
     let mastery_new = format!("/lol-champion-mastery/v1/{summoner_id}/champion-mastery");
     let mastery_old = format!("/lol-collections/v1/inventories/{summoner_id}/champion-mastery");
 
-    // Mastery: neuer Endpunkt zuerst, alter als Fallback (gleiche Reihenfolge
-    // wie im Ladebildschirm-Pfad).
+    // Mastery: the new endpoint first, the old one as fallback (same order as the
+    // loading screen path).
     let mastery_fut = async {
         match lcu_get(&lcu, &mastery_new).await {
             Some(v) if v.is_array() => Some(v),
@@ -274,7 +273,7 @@ pub async fn fetch_profile(state: &AppState) -> Value {
         }
     };
     let ranked_fut = lcu_get(&lcu, "/lol-ranked/v1/current-ranked-stats");
-    // Profilfenster 100 Spiele (Nutzerwunsch) — seitenweise via Helper gemerged.
+    // 100-game profile window, merged page by page through the helper.
     let matches_fut = fetch_matches_window(&lcu, &puuid, 100);
     let (ranked, mastery, matches) =
         futures_util::future::join3(ranked_fut, mastery_fut, matches_fut).await;
@@ -301,7 +300,7 @@ pub async fn fetch_profile(state: &AppState) -> Value {
         }
     }
 
-    // Top-5-Mastery nach Punkten (LCU-Reihenfolge nicht garantiert).
+    // Top 5 mastery by points. The LCU order is not guaranteed.
     if let Some(mastery) = mastery.as_ref() {
         let list = parse_mastery_top5(mastery);
         if !list.is_empty() {
@@ -318,11 +317,12 @@ pub async fn fetch_profile(state: &AppState) -> Value {
     Value::Object(out)
 }
 
-/// Rang-Snapshots fürs eigene Profil festhalten (LP-Historie, Migration v6).
-/// Queue-Schlüssel = die kurzen Profil-Keys "solo"/"flex" — dieselben Strings
-/// nutzt das Frontend bei get_rank_history. Nur das EIGENE Profil schreibt
-/// Snapshots; Fremdprofile (Beschwörer-Suche) wären übergriffig. Fehler sind
-/// bewusst egal (Best-Effort-Protokoll, Profilanzeige darf nie daran scheitern).
+/// Records rank snapshots for the player's own profile (LP history, storage migration v6).
+/// Queue keys are the short profile keys "solo" and "flex", the same strings the
+/// frontend uses in get_rank_history. Only the player's OWN profile writes snapshots.
+/// Other players' profiles (summoner search) must not be recorded. Errors are ignored
+/// on purpose. This is a best-effort log, and the profile view must never fail because
+/// of it.
 fn record_rank_snapshots(app: &AppHandle, profile: &Value) {
     let Some(puuid) = profile["puuid"].as_str().filter(|p| !p.is_empty()) else {
         return;
@@ -345,9 +345,9 @@ fn record_rank_snapshots(app: &AppHandle, profile: &Value) {
     }
 }
 
-/// Tauri-Command: Beschwörer-Profil für die Profilansicht abrufen. Dünner
-/// Wrapper um `fetch_profile`; Null ⇒ Client nicht verbunden. Nebenbei wird
-/// der aktuelle Rang als Snapshot protokolliert (Dedup macht das Backend).
+/// Tauri command: fetch the summoner profile for the profile view. A thin wrapper
+/// around `fetch_profile`. Null means the client is not connected. The current rank is
+/// also logged as a snapshot, and the backend deduplicates it.
 #[tauri::command]
 pub async fn get_profile(app: AppHandle) -> Option<Value> {
     match fetch_profile(&app.state::<AppState>()).await {
@@ -359,13 +359,12 @@ pub async fn get_profile(app: AppHandle) -> Option<Value> {
     }
 }
 
-/// Detaildaten einer einzelnen Partie (alle Teilnehmer beider Teams mit Stats,
-/// Items, Spells, Runen) für die aufklappbare Match-Zeile im Profil. Liest die
-/// aktuellen LCU-Creds; ist der Client nicht verbunden — oder liefert die LCU
-/// kein Spiel zu dieser gameId — kommt Value::Null zurück (Frontend behandelt
-/// das als „nicht verfügbar"). Reiner Netz-Teil; das Parsen macht die pure
-/// parse_match_detail. Der Lock wird nie über einen await gehalten (siehe
-/// fetch_profile).
+/// Detail data for one match: all participants of both teams with stats, items, spells
+/// and runes, for the expandable match row in the profile. Reads the current LCU
+/// credentials. If the client is not connected, or the LCU has no game for this gameId,
+/// it returns Value::Null, which the frontend treats as "unavailable".
+/// It only does the network part; parse_match_detail does the parsing. The lock is never
+/// held across an await (see fetch_profile).
 pub async fn fetch_match_detail(state: &AppState, game_id: i64) -> Value {
     let lcu = {
         let guard = state.current_lcu.lock_recover();
@@ -375,18 +374,18 @@ pub async fn fetch_match_detail(state: &AppState, game_id: i64) -> Value {
         }
     };
     let path = format!("/lol-match-history/v1/games/{game_id}");
-    // lcu_get prüft den HTTP-Status nicht: bei unbekannter gameId antwortet die
-    // LCU mit einem JSON-Fehlerobjekt (RPC_ERROR), nicht mit None. Erst das
-    // Vorhandensein von "participants" macht die Antwort zu einem echten Spiel.
+    // lcu_get does not check the HTTP status. For an unknown gameId the LCU answers with
+    // a JSON error object (RPC_ERROR), not with None. Only the presence of
+    // "participants" makes the response a real game.
     match lcu_get(&lcu, &path).await {
         Some(game) if game.get("participants").is_some() => parse_match_detail(&game),
         _ => Value::Null,
     }
 }
 
-/// Tauri-Command: Detaildaten einer Partie abrufen. Dünner Wrapper um
-/// `fetch_match_detail`; Null ⇒ Client nicht verbunden / Spiel nicht gefunden.
-/// Tauri camelCased die Command-Argumente — das Frontend ruft
+/// Tauri command: fetch the detail data for one match. A thin wrapper around
+/// `fetch_match_detail`. Null means the client is not connected or the game was not
+/// found. Tauri camelCases the command arguments, so the frontend calls
 /// invoke("get_match_detail", { gameId }).
 #[tauri::command]
 pub async fn get_match_detail(app: AppHandle, game_id: i64) -> Option<Value> {
@@ -396,30 +395,28 @@ pub async fn get_match_detail(app: AppHandle, game_id: i64) -> Option<Value> {
     }
 }
 
-/// Item- und Skill-Timeline einer Partie (aus /lol-match-history/v1/game-
-/// timelines/{gameId}) auf einen festen Frontend-Vertrag abbilden. Rein und
-/// testbar (kein I/O — der Netz-Teil steckt in fetch_match_timeline). Quelle sind
-/// frames[].events[]; nur Item-Käufe/-Verkäufe und Normal-Skillungen zählen,
-/// ITEM_UNDO macht den jeweils letzten passenden Item-Eintrag desselben
-/// Teilnehmers rückgängig. Degradationsregel: itemId/participantId/timestamp
-/// fehlend oder <=0 ⇒ Event überspringen; Teilnehmer ohne verbleibende Events
-/// fallen weg. Contract:
+/// Maps the item and skill timeline of a match (from /lol-match-history/v1/game-
+/// timelines/{gameId}) to a fixed frontend contract. Pure and testable, with no I/O.
+/// The network part lives in fetch_match_timeline. The source is frames[].events[].
+/// Only item purchases and sales and normal skill level-ups count. ITEM_UNDO reverts
+/// the last matching item entry of the same participant. A missing or non-positive
+/// itemId, participantId or timestamp skips the event. Participants with no events
+/// left are dropped. Contract:
 ///   { "participants": { "<participantId>": {
 ///       "items":  [ { "t": <ms>, "itemId": <i64>, "kind": "buy"|"sell" } ],
 ///       "skills": [ { "t": <ms>, "slot": <1..4> } ] } } }
-/// Gar keine verwertbaren Events ⇒ leeres participants-Objekt (nicht Null; Null
-/// heißt „nicht abrufbar" und wird nur im Netz-Teil vergeben).
+/// With no usable events, the result is an empty participants object, not Null. Null
+/// means "not available", and only the network part returns it.
 pub(crate) fn parse_match_timeline(timeline: &Value) -> Value {
-    // Je Teilnehmer die laufenden (Items, Skills)-Listen. BTreeMap<i64,…> hält die
-    // Teilnehmer stabil sortiert; der String-Key des Contracts entsteht erst bei
-    // der Ausgabe. Nur ITEM_PURCHASED/ITEM_SOLD/SKILL_LEVEL_UP legen einen
-    // Teilnehmer an — ein ITEM_UNDO allein erzeugt nie einen Eintrag.
+    // Running (items, skills) lists per participant. The BTreeMap keeps participants
+    // sorted. The contract's string key is built only on output. Only ITEM_PURCHASED,
+    // ITEM_SOLD and SKILL_LEVEL_UP create a participant entry. ITEM_UNDO alone never does.
     let mut by_pid: std::collections::BTreeMap<i64, (Vec<Value>, Vec<Value>)> =
         std::collections::BTreeMap::new();
 
     if let Some(frames) = timeline["frames"].as_array() {
-        // frames sind chronologisch, Events innerhalb ebenso — die Reihenfolge
-        // wird durch bloßes Anhängen übernommen (t aufsteigend, kein Nachsortieren).
+        // Frames and the events inside them are already in time order. Appending
+        // keeps that order (t ascending), so nothing is re-sorted.
         for frame in frames {
             let Some(events) = frame["events"].as_array() else {
                 continue;
@@ -428,8 +425,8 @@ pub(crate) fn parse_match_timeline(timeline: &Value) -> Value {
                 let Some(typ) = ev["type"].as_str() else {
                     continue;
                 };
-                // participantId und timestamp sind für jedes verwertbare Event
-                // Pflicht (>0) — fehlt/<=0, wird das Event übersprungen.
+                // participantId and timestamp are required (> 0) for every usable event.
+                // If either is missing or <= 0, the event is skipped.
                 let pid = ev["participantId"].as_i64().unwrap_or(0);
                 let t = ev["timestamp"].as_i64().unwrap_or(0);
                 if pid <= 0 || t <= 0 {
@@ -453,11 +450,10 @@ pub(crate) fn parse_match_timeline(timeline: &Value) -> Value {
                             .push(json!({ "t": t, "itemId": item_id, "kind": kind }));
                     }
                     "ITEM_UNDO" => {
-                        // Kein eigener Eintrag; macht den letzten passenden Item-
-                        // Eintrag desselben Teilnehmers rückgängig: beforeId>0 ⇒
-                        // letzten "buy" mit itemId==beforeId, sonst afterId>0 ⇒
-                        // letzten "sell" mit itemId==afterId. Nichts Passendes ⇒
-                        // Event ignorieren.
+                        // Creates no entry. It reverts the last matching item entry of the
+                        // same participant. beforeId > 0 targets the last "buy" with
+                        // itemId == beforeId. Otherwise, afterId > 0 targets the last
+                        // "sell" with itemId == afterId. If nothing matches, the event is ignored.
                         let before = ev["beforeId"].as_i64().unwrap_or(0);
                         let after = ev["afterId"].as_i64().unwrap_or(0);
                         let target = if before > 0 {
@@ -479,8 +475,8 @@ pub(crate) fn parse_match_timeline(timeline: &Value) -> Value {
                         }
                     }
                     "SKILL_LEVEL_UP" => {
-                        // Nur reguläre Skillungen zählen; EVOLVE (Kai'Sa/Kha'Zix)
-                        // und andere Sonderformen fallen raus.
+                        // Only regular skill level-ups count. EVOLVE (Kai'Sa, Kha'Zix)
+                        // and other special forms are dropped.
                         if ev["levelUpType"].as_str() != Some("NORMAL") {
                             continue;
                         }
@@ -502,7 +498,7 @@ pub(crate) fn parse_match_timeline(timeline: &Value) -> Value {
 
     let mut participants = serde_json::Map::new();
     for (pid, (items, skills)) in by_pid {
-        // Teilnehmer, deren Einträge (z. B. durch Undo) alle wegfielen, weglassen.
+        // Drop participants whose entries were all removed, for example by an undo.
         if items.is_empty() && skills.is_empty() {
             continue;
         }
@@ -511,9 +507,9 @@ pub(crate) fn parse_match_timeline(timeline: &Value) -> Value {
     json!({ "participants": Value::Object(participants) })
 }
 
-/// Item-/Skill-Timeline einer Partie für die aufklappbaren Match-Details.
-/// Live-Fetch geht an die LCU; ein bereits gecachter Snapshot bleibt nutzbar,
-/// wenn der Client nicht verbunden ist oder keine `frames` liefert.
+/// Item and skill timeline of a match for the expandable match details. The live fetch
+/// goes to the LCU. A cached snapshot stays usable when the client is not connected or
+/// returns no `frames`.
 pub async fn fetch_match_timeline(storage: &Storage, state: &AppState, game_id: i64) -> Value {
     let cached = || {
         storage
@@ -531,9 +527,9 @@ pub async fn fetch_match_timeline(storage: &Storage, state: &AppState, game_id: 
         }
     };
     let path = format!("/lol-match-history/v1/game-timelines/{game_id}");
-    // lcu_get prüft den HTTP-Status nicht: bei unbekannter gameId antwortet die
-    // LCU mit einem Fehlerobjekt ohne "frames". Erst das Vorhandensein des
-    // frames-Arrays macht die Antwort zu einer echten Timeline.
+    // lcu_get does not check the HTTP status. For an unknown gameId the LCU answers with
+    // an error object that has no "frames". Only a present frames array makes the
+    // response a real timeline.
     match lcu_get(&lcu, &path).await {
         Some(tl) if tl["frames"].is_array() => {
             let parsed = parse_match_timeline(&tl);
@@ -544,9 +540,9 @@ pub async fn fetch_match_timeline(storage: &Storage, state: &AppState, game_id: 
     }
 }
 
-/// Tauri-Command: Item-/Skill-Timeline einer Partie abrufen. Dünner Wrapper um
-/// `fetch_match_timeline`; Null ⇒ Client nicht verbunden / Timeline nicht
-/// verfügbar. Tauri camelCased die Command-Argumente — das Frontend ruft
+/// Tauri command: fetch the item and skill timeline of a match. A thin wrapper around
+/// `fetch_match_timeline`. Null means the client is not connected or the timeline is not
+/// available. Tauri camelCases the command arguments, so the frontend calls
 /// invoke("get_match_timeline", { gameId }).
 #[tauri::command]
 pub async fn get_match_timeline(app: AppHandle, game_id: i64) -> Option<Value> {
@@ -557,17 +553,15 @@ pub async fn get_match_timeline(app: AppHandle, game_id: i64) -> Option<Value> {
     }
 }
 
-/// Ein LCU-Summoner-/Alias-Lookup-Ergebnis auf das schlanke Suchergebnis-Schema
-/// abbilden: { puuid, gameName, tagLine, displayName, profileIconId,
-/// summonerLevel }. Rein und testbar. Akzeptiert ein einzelnes Objekt ebenso wie
-/// ein Array (nimmt das erste Element — Alias-Lookup kann eine Liste liefern) und
-/// die verschachtelte alias-Form ({ alias: { gameName, tagLine } }). Ohne
-/// belegbaren puuid ⇒ Value::Null: die LCU liefert bei Nichttreffern ein
-/// RPC_ERROR-Objekt (lcu_get prüft den HTTP-Status nicht), erst ein echter puuid
-/// macht das Ergebnis zu einem Treffer. Degradationsregel: fehlt ein Feld, bleibt
-/// es weg (nichts erfinden).
+/// Maps an LCU summoner or alias lookup result to the compact search result shape:
+/// { puuid, gameName, tagLine, displayName, profileIconId, summonerLevel }. Pure and
+/// testable. Accepts a single object or an array, and uses the first element of an
+/// array because an alias lookup can return a list. It also accepts the nested alias
+/// form ({ alias: { gameName, tagLine } }). Without a usable puuid it returns
+/// Value::Null. For a miss, the LCU returns an RPC_ERROR object (lcu_get does not check
+/// the HTTP status), so only a real puuid makes a hit. A missing field stays omitted.
 pub(crate) fn parse_summoner_search(v: &Value) -> Value {
-    // Array-Antworten (Alias-Lookup kann eine Liste liefern) → erstes Element.
+    // For array responses (an alias lookup can return a list), use the first element.
     let s = match v.as_array() {
         Some(arr) => match arr.first() {
             Some(first) => first,
@@ -580,7 +574,7 @@ pub(crate) fn parse_summoner_search(v: &Value) -> Value {
     };
     let mut out = serde_json::Map::new();
     out.insert("puuid".into(), json!(puuid));
-    // gameName direkt oder aus der verschachtelten alias-Form.
+    // gameName comes directly or from the nested alias form.
     let game_name = s["gameName"]
         .as_str()
         .filter(|x| !x.is_empty())
@@ -595,8 +589,8 @@ pub(crate) fn parse_summoner_search(v: &Value) -> Value {
     {
         out.insert("tagLine".into(), json!(t));
     }
-    // displayName: explizit geliefert, sonst der aufgelöste gameName (üblicher
-    // Anzeigename) — kein Erfinden, nur Rückgriff auf bereits vorhandene Daten.
+    // displayName: use the explicit value if present. Otherwise fall back to the resolved
+    // gameName, which is the usual display name. Nothing is invented.
     if let Some(d) = s["displayName"]
         .as_str()
         .filter(|x| !x.is_empty())
@@ -613,13 +607,13 @@ pub(crate) fn parse_summoner_search(v: &Value) -> Value {
     Value::Object(out)
 }
 
-/// Netz-Teil zu search_summoner: einen (fremden) Beschwörer anhand der
-/// Nutzereingabe suchen. Mit '#' als Riot-ID (gameName#tagLine) per Alias-Lookup;
-/// ohne '#' zuerst über die Legacy-Namenssuche und — falls die nichts Brauchbares
-/// bringt — ein zweiter Versuch als Alias-Lookup mit der Tagline des eingeloggten
-/// Spielers (billig herleitbarer Plattform-Default). Query-Parameter werden
-/// percent-kodiert. Der Lock wird nie über einen await gehalten (Creds vorab
-/// klonen, siehe fetch_profile). Null ⇒ Client getrennt oder nichts gefunden.
+/// Network part of search_summoner: looks up another summoner from the user's input.
+/// With '#', the input is a Riot ID (gameName#tagLine) and uses an alias lookup.
+/// Without '#', it first tries the legacy name search. If that finds nothing usable, it
+/// tries once more as an alias lookup with the logged-in player's tag line, a platform
+/// default that is cheap to derive. Query parameters are percent-encoded. The lock is
+/// never held across an await (the credentials are cloned first, see fetch_profile).
+/// Null means the client is disconnected or nothing was found.
 pub async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
     let query = query.trim();
     if query.is_empty() {
@@ -633,7 +627,7 @@ pub async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
         }
     };
 
-    // Riot-ID (gameName#tagLine) → direkter Alias-Lookup.
+    // Riot ID (gameName#tagLine): direct alias lookup.
     if let Some((game, tag)) = query.split_once('#') {
         let (game, tag) = (game.trim(), tag.trim());
         if game.is_empty() || tag.is_empty() {
@@ -650,7 +644,7 @@ pub async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
         };
     }
 
-    // Schlichter Name: zuerst die Legacy-Namenssuche.
+    // Plain name: try the legacy name search first.
     let legacy_path = format!("/lol-summoner/v1/summoners?name={}", url_encode(query));
     if let Some(v) = lcu_get(&lcu, &legacy_path).await {
         let hit = parse_summoner_search(&v);
@@ -659,9 +653,9 @@ pub async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
         }
     }
 
-    // Nichts Brauchbares: Alias-Lookup mit der Tagline des eingeloggten Spielers
-    // als Plattform-Default (ein billiger current-summoner-Call). Fehlt sie,
-    // geben wir auf (nichts erfinden).
+    // Nothing usable: alias lookup with the logged-in player's tag line as the platform
+    // default. That costs one cheap current-summoner call. If the tag line is missing,
+    // give up rather than invent one.
     if let Some(me) = lcu_get(&lcu, "/lol-summoner/v1/current-summoner").await {
         if let Some(tag) = me["tagLine"].as_str().filter(|t| !t.is_empty()) {
             let path = format!(
@@ -678,9 +672,9 @@ pub async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
     Value::Null
 }
 
-/// Tauri-Command: einen anderen Beschwörer suchen (Riot-ID oder Name). Dünner
-/// Wrapper um `fetch_summoner_search`; Null ⇒ Client getrennt / nichts gefunden.
-/// Tauri camelCased die Command-Argumente — das Frontend ruft
+/// Tauri command: search for another summoner by Riot ID or name. A thin wrapper around
+/// `fetch_summoner_search`. Null means the client is disconnected or nothing was found.
+/// Tauri camelCases the command arguments, so the frontend calls
 /// invoke("search_summoner", { query }).
 #[tauri::command]
 pub async fn search_summoner(app: AppHandle, query: String) -> Option<Value> {
@@ -690,15 +684,14 @@ pub async fn search_summoner(app: AppHandle, query: String) -> Option<Value> {
     }
 }
 
-/// Netz-Teil zu get_profile_for: das Profil eines beliebigen puuid abrufen —
-/// Identität, Rang, Mastery, letzte 20 Matches — und über build_foreign_profile in
-/// die Profilform bringen. Wie fetch_profile holt die Identität zuerst: sie liefert
-/// die summonerId (Mastery ist bei fremden Beschwörern per summonerId abfragbar,
-/// wie im Ladebildschirm) und bestätigt, dass es den Beschwörer gibt. Fehlt der
-/// puuid-Marker in der Identitätsantwort (RPC_ERROR/unbekannt — lcu_get prüft den
-/// HTTP-Status nicht, siehe fetch_match_detail), kommt Value::Null zurück. Die drei
-/// übrigen Abfragen laufen nebenläufig (join3); der Lock wird nie über einen await
-/// gehalten.
+/// Network part of get_profile_for: fetches the profile for any puuid (identity, rank,
+/// mastery, last 20 matches) and shapes it with build_foreign_profile. Like
+/// fetch_profile, it fetches identity first. That gives the summonerId, which mastery
+/// lookups need for other players (as on the loading screen), and it confirms the
+/// summoner exists. If the identity response has no puuid marker (RPC_ERROR or unknown,
+/// since lcu_get does not check the HTTP status, see fetch_match_detail), it returns
+/// Value::Null. The other three requests run concurrently (join3). The lock is never
+/// held across an await.
 pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
     if puuid.is_empty() {
         return Value::Null;
@@ -711,12 +704,12 @@ pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
         }
     };
 
-    // puuid kommt als roher Tauri-Command-Arg vom Frontend — enkodieren, damit
-    // ein präpariertes "/", "?" oder "#" den LCU-Pfad nicht umlenken kann.
+    // The puuid arrives as a raw Tauri command argument from the frontend. Encode it so
+    // a crafted "/", "?" or "#" cannot redirect the LCU path.
     let puuid = url_encode(&puuid);
 
-    // Identität zuerst — liefert summonerId (Mastery) und gated das Ganze: ohne
-    // puuid-Marker ist die Antwort ein Fehlerobjekt, kein Beschwörer.
+    // Identity first. It gives the summonerId (mastery) and gates the rest. Without a
+    // puuid marker the response is an error object, not a summoner.
     let summoner_path = format!("/lol-summoner/v2/summoners/puuid/{puuid}");
     let summoner = match lcu_get(&lcu, &summoner_path).await {
         Some(s) if s["puuid"].as_str().is_some_and(|p| !p.is_empty()) => s,
@@ -724,13 +717,13 @@ pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
     };
     let summoner_id = summoner["summonerId"].as_i64().unwrap_or(0);
 
-    // Pfade vorab binden (die Futures werden erst in join3 awaited — ein inline
-    // format! als &str-Argument würde vorher gedroppt), analog zu fetch_profile.
+    // Bind the paths first, as in fetch_profile. The futures are awaited only in join3,
+    // and an inline format! passed as a &str would be dropped too early.
     let mastery_new = format!("/lol-champion-mastery/v1/{summoner_id}/champion-mastery");
     let mastery_old = format!("/lol-collections/v1/inventories/{summoner_id}/champion-mastery");
     let ranked_path = format!("/lol-ranked/v1/ranked-stats/{puuid}");
 
-    // Mastery: neuer Endpunkt zuerst, alter als Fallback (wie fetch_profile).
+    // Mastery: the new endpoint first, the old one as fallback (as in fetch_profile).
     let mastery_fut = async {
         match lcu_get(&lcu, &mastery_new).await {
             Some(v) if v.is_array() => Some(v),
@@ -738,8 +731,8 @@ pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
         }
     };
     let ranked_fut = lcu_get(&lcu, &ranked_path);
-    // Dasselbe 100-Spiele-Profilfenster wie beim eigenen Profil (Helper merged
-    // die 20er-Seiten; fehlende Seiten degradieren einfach auf weniger).
+    // Same 100-game profile window as the own profile. The helper merges the 20-game
+    // pages, and missing pages yield fewer games.
     let matches_fut = fetch_matches_window(&lcu, &puuid, 100);
     let (ranked, mastery, matches) =
         futures_util::future::join3(ranked_fut, mastery_fut, matches_fut).await;
@@ -753,9 +746,9 @@ pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
     )
 }
 
-/// Tauri-Command: Profil eines anderen Beschwörers (per puuid) abrufen. Dünner
-/// Wrapper um `fetch_foreign_profile`; Null ⇒ Client getrennt / nicht gefunden.
-/// Tauri camelCased die Command-Argumente — das Frontend ruft
+/// Tauri command: fetch another summoner's profile by puuid. A thin wrapper around
+/// `fetch_foreign_profile`. Null means the client is disconnected or the summoner was not
+/// found. Tauri camelCases the command arguments, so the frontend calls
 /// invoke("get_profile_for", { puuid }).
 #[tauri::command]
 pub async fn get_profile_for(app: AppHandle, puuid: String) -> Option<Value> {
@@ -765,32 +758,29 @@ pub async fn get_profile_for(app: AppHandle, puuid: String) -> Option<Value> {
     }
 }
 
-/// Wartezeit bis zum nächsten Lockfile-Check, wenn kein LoL-Client läuft.
-/// Steigt mit der Leerlaufdauer (5s → 30s Deckel): Läuft die App im Tray,
-/// ohne dass League offen ist, klopft sie nicht stundenlang im 5-Sekunden-Takt
-/// 36 Pfade ab (LOCKFILE_DRIVES × LOCKFILE_SUBDIRS). Der Aufrufer setzt den
-/// Streak zurück, sobald ein Lockfile gefunden wird — beim nächsten Wegfall
-/// geht's wieder bei 5s los, ein Client-Neustart bleibt also zügig erkannt.
+/// Wait before the next lockfile check when no League client is running. It grows with
+/// idle time, from 5 s up to a 30 s cap. With the app in the tray and League closed, this
+/// stops it from probing 36 paths (LOCKFILE_DRIVES × LOCKFILE_SUBDIRS) every 5 seconds
+/// for hours. The caller resets the streak once a lockfile is found, so the next
+/// disappearance starts again at 5 s and a client restart is still noticed quickly.
 pub(crate) fn lcu_idle_backoff(idle_streak: u32) -> Duration {
-    // Deckel zuerst auf den STREAK anwenden, dann multiplizieren — ein
-    // `5 * (1 + streak / 3)` mit grossem Streak wuerde sonst vor dem
-    // aeuesseren `.min(30)` den u32 uebervollaufen lassen (Release: stiller
-    // Wrap → viel zu kurze Pause; Debug: Panic "attempt to multiply with
-    // overflow"). Der Streak-Cap 60 entspricht genau dem 30-s-Zieldeckel.
+    // Cap the streak first, then multiply. With a large streak, `5 * (1 + streak / 3)`
+    // would overflow u32 before the outer `.min(30)` applies. In release that wraps
+    // silently to a far too short pause. In debug it panics with "attempt to multiply
+    // with overflow". The streak cap of 60 matches the 30 s target cap exactly.
     let streak = idle_streak.min(60);
     let secs = (5 * (1 + streak / 3)).min(30);
     Duration::from_secs(secs as u64)
 }
 
-/// Match-Historie im Hintergrund nachziehen und das Ergebnis ans Frontend
-/// melden (Event "match-history", Nutzlast wie `match_history::sync`).
+/// Syncs the match history in the background and reports the result to the frontend.
+/// Event "match-history", with the same payload as `match_history::sync`.
 ///
-/// Die Wartezeit ist kein Schönheitsfehler, sondern nötig: beim Wechsel auf
-/// `EndOfGame` steht die Partie noch nicht zwangsläufig in der Match-History
-/// der LCU — ein sofortiger Abruf liefert dann die Liste von VOR dem Spiel. Wir
-/// versuchen es deshalb gestaffelt und hören auf, sobald ein Lauf etwas Neues
-/// gebracht hat. Kommt in keinem Versuch etwas dazu (Custom-Game, ARAM-Remake,
-/// abgebrochene Partie), bleibt es dabei — es wird nichts erfunden.
+/// The delay is required. When the phase switches to `EndOfGame`, the match may not yet
+/// be in the LCU match history. An immediate fetch would then return the list from
+/// BEFORE the game. The sync therefore retries at increasing delays and stops once an
+/// attempt brings something new. If no attempt adds anything (custom game, ARAM remake,
+/// aborted match), it stops without inventing data.
 pub(crate) fn spawn_history_sync(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -815,15 +805,15 @@ pub(crate) fn spawn_history_sync(app: &AppHandle) {
     });
 }
 
-/// Wartezeit bis zum nächsten Live-Client-Poll, wenn (noch) kein Spiel läuft.
-/// Steigt mit der Anzahl aufeinanderfolgender Fehlversuche (1s → 5s Deckel) —
-/// sonst feuert der Poll für immer im Sekundentakt gegen den toten Endpunkt
-/// (Port 2999 existiert nur während einer laufenden Partie). Läuft ein Spiel,
-/// bleibt es beim gewohnten 1-Sekunden-Takt (kein Einfluss auf die Live-Daten).
+/// Wait before the next live client poll while no game is running. It grows with the
+/// number of consecutive failures, from 1 s up to a 5 s cap. Without that, the poll would
+/// hit the dead endpoint every second forever (port 2999 exists only during a running
+/// match). While a game runs, the usual 1-second interval stays in place and the live
+/// data is unaffected.
 pub(crate) fn live_poll_backoff(idle_streak: u32) -> Duration {
-    // Streak zuerst deckeln (s. lcu_idle_backoff): `1 + streak / 3` allein
-    // overflowt nicht, bleibt aber ohne Cap beliebig gross — die erwuedete
-    // erste Pause nach einem Streak-Reset waere dann falsch berechenbar.
+    // Cap the streak first (see lcu_idle_backoff). `1 + streak / 3` alone cannot overflow,
+    // but without a cap it grows without bound and the first pause after a streak reset
+    // becomes hard to predict.
     let streak = idle_streak.min(15);
     let secs = (1 + streak / 3).min(5);
     Duration::from_secs(secs as u64)
@@ -897,8 +887,8 @@ async fn import_runes_with(
         .ok_or("Leere Runenseitenantwort")?;
     let old_ids = companion_page_ids(&old_pages)?;
 
-    // Ersatz zuerst anlegen. Solange er nicht über einen zweiten GET bestätigt
-    // ist, bleibt jede vorhandene Companion-Seite unangetastet.
+    // Create the replacement first. Until a second GET confirms it, every existing
+    // Companion page stays untouched.
     let body = serde_json::json!({
         "name": name,
         "primaryStyleId": primary_style,
@@ -982,18 +972,16 @@ pub async fn import_spells(app: tauri::AppHandle, spell1: i64, spell2: i64) -> R
     import_spells_with(&HttpLcuWriteApi { lcu: &lcu }, spell1, spell2).await
 }
 
-// ---- Saison-Ränge & Sammlung (Profil v2, OpenDesign/OP.GG-Referenz) ------
-
-/// Saison-Konstanten: Patch 16.x = Season 2026; `prevSeasonEnd*` der LCU meint
-/// das Ende der Vor-Saison (2025). Bei Saisonwechsel hier mitpflegen — die LCU
-/// liefert keine mehrsaisonige Historie, das ist das ehrliche Maximum ohne
-/// Riot-Web-API-Key (OP.GG nutzt eigene Datenbanken dafür).
+/// Season constants: patch 16.x is season 2026. The LCU's `prevSeasonEnd*` fields
+/// refer to the end of the previous season (2025). Update these at each season
+/// change. The LCU provides no multi-season history, so this is the most that is
+/// available without a Riot Web API key. OP.GG uses its own databases for that.
 const CURRENT_SEASON: &str = "2026";
 const PREVIOUS_SEASON: &str = "2025";
 
-/// Reine Zerlegung einer ranked-stats-Antwort in Saison-Ränge je Queue:
-/// aktueller Stand plus Previous-Season-Ende. Unranked-Queues und Einträge
-/// ohne Tier fallen weg (nichts erfinden — Degradationsregel wie überall).
+/// Splits a ranked-stats response into season ranks per queue: the current rank and
+/// the previous-season end. Unranked queues and entries without a tier are dropped.
+/// Nothing is invented.
 fn parse_season_ranks(ranked: &Value) -> Vec<Value> {
     let mut out = Vec::new();
     let Some(queues) = ranked["queues"].as_array() else {
@@ -1047,8 +1035,8 @@ fn parse_season_ranks(ranked: &Value) -> Vec<Value> {
     out
 }
 
-/// Riot-ID (gameName, tagLine) aus einer Summoner-Antwort — beide Teile
-/// müssen vorhanden sein, sonst gibt es kein Archiv (nichts raten).
+/// Riot ID (gameName, tagLine) from a summoner response. Both parts must be present,
+/// otherwise there is no archive lookup. Nothing is guessed.
 fn riot_id_of(summoner: Option<&Value>) -> Option<(String, String)> {
     let s = summoner?;
     let game = s["gameName"].as_str().filter(|g| !g.is_empty())?;
@@ -1056,9 +1044,9 @@ fn riot_id_of(summoner: Option<&Value>) -> Option<(String, String)> {
     Some((game.to_string(), tag.to_string()))
 }
 
-/// Kalenderjahr (UTC) eines Unix-Sekunden-Zeitstempels ohne chrono-Dependency:
-/// Saisons folgen Kalenderjahren (Start jeweils im Januar). Zellersche
-/// Zerlegung der Tage seit Epoch nach Howard Hinnants `civil_from_days`.
+/// Calendar year (UTC) of a Unix timestamp in seconds, without a chrono dependency.
+/// Seasons follow calendar years and start in January. The day count since the epoch
+/// is split using Howard Hinnant's `civil_from_days` algorithm.
 fn unix_year(ts: i64) -> i64 {
     let days = ts.div_euclid(86_400);
     let z = days + 719_468;
@@ -1067,22 +1055,22 @@ fn unix_year(ts: i64) -> i64 {
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365; // [0, 399]
     let y = yoe + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
-    let mp = (5 * doy + 2) / 153; // [0, 11], März-basiert
-                                  // mp >= 10 entspricht Januar/Februar ⇒ gehört schon zum Folgejahr.
+    let mp = (5 * doy + 2) / 153; // [0, 11], March-based
+                                  // mp >= 10 is January or February, which belong to the following year.
     y + i64::from(mp >= 10)
 }
 
-/// Ältere Saison-Endstände aus der lokalen Rang-Snapshot-Historie
-/// (`rank_history`, Migration v6): Die LCU liefert nur den aktuellen Stand und
-/// das Vorjahresende — frühere Jahre kennt nur die hiesige Historie (ohne
-/// Riot-Web-API-Key das ehrliche Maximum, OP.GG nutzt dafür eigene Datenbanken).
-/// Pro Queue und Kalenderjahr zählt der JÜNGSTE platzierte Snapshot als
-/// damaliger Endstand; alles ab der Vor-Saison gehört schon der LCU-Antwort.
-/// Erwartet aufsteigend nach `capturedAt` sortierte Einträge.
+/// Older season end ranks from the local rank snapshot history (`rank_history`,
+/// migration v6). The LCU provides only the current rank and the previous-season end.
+/// Earlier years are known only from this local history. Without a Riot Web API key,
+/// that is the most available. OP.GG uses its own databases for that. Per queue and
+/// calendar year, the LATEST placed snapshot is the season's end rank. Everything from
+/// the previous season onward comes from the LCU response. Expects entries sorted
+/// ascending by `capturedAt`.
 fn older_season_ends_from_history(entries: &[Value]) -> Vec<Value> {
     let prev_year: i64 = PREVIOUS_SEASON.parse().unwrap_or(i64::MAX);
-    // (queue, jahr) → jüngster Eintrag; aufsteigende Reihenfolge ⇒ insert
-    // überschreibt automatisch mit dem neueren Snapshot.
+    // Maps (queue, year) to the latest entry. Ascending order means insert
+    // overwrites with the newer snapshot.
     let mut latest: std::collections::HashMap<(String, i64), &Value> =
         std::collections::HashMap::new();
     for e in entries {
@@ -1125,8 +1113,8 @@ fn older_season_ends_from_history(entries: &[Value]) -> Vec<Value> {
             Value::Object(m)
         })
         .collect();
-    // Saison absteigend (2024 vor 2023 …) — passend zur LCU-Reihenfolge
-    // „aktuell zuerst"; das Frontend dreht für die Chronologie um.
+    // Seasons in descending order (2024 before 2023), matching the LCU order of
+    // "current first". The frontend reverses this for chronological display.
     out.sort_by(|a, b| {
         let sa = a["season"]
             .as_str()
@@ -1146,12 +1134,12 @@ fn older_season_ends_from_history(entries: &[Value]) -> Vec<Value> {
     out
 }
 
-/// Saison-Ränge fürs Profil: Solo/Flex, aktueller Stand, Vorjahres-Ende und
-/// jede frühere Saison-Platzierung — aus dem öffentlichen Archiv (op.gg,
-/// keyless) und, wo dieses schweigt, aus der lokalen Snapshot-Historie.
-/// `puuid = None` ⇒ eigener Account (current-ranked-stats), sonst der fremde
-/// über ranked-stats/{puuid}. Liefert immer ein Array — leer heißt „nichts
-/// Rankbares bekannt", das Frontend lässt die Zeile dann weg.
+/// Season ranks for the profile: solo and flex, the current rank, the previous-season
+/// end, and every earlier season placement. Sources are the public archive (op.gg,
+/// keyless) and, where that is silent, the local snapshot history. `puuid = None`
+/// means the player's own account (current-ranked-stats). Otherwise it uses
+/// ranked-stats/{puuid}. Always returns an array. An empty array means no ranked data
+/// is known, and the frontend hides the row.
 #[tauri::command]
 pub async fn get_season_ranks(app: AppHandle, puuid: Option<String>) -> Value {
     let lcu = {
@@ -1162,12 +1150,11 @@ pub async fn get_season_ranks(app: AppHandle, puuid: Option<String>) -> Value {
     let Some(lcu) = lcu else {
         return json!([]);
     };
-    // Für die Historien-Abfrage braucht es die puuid auch im Eigen-Fall —
-    // current-ranked-stats verrät sie nicht, also einmal den aktuellen
-    // Beschwörer lesen (best-effort; scheitert das, bleibt es bei den LCU-
-    // Rängen ohne ältere Saisons).
-    // Riot-ID (Name#Tag) wird für das öffentliche Archiv gebraucht; die
-    // Summoner-Endpunkte liefern sie zusammen mit der puuid.
+    // The history lookup needs the puuid for the player's own account too. The
+    // current-ranked-stats response does not include it, so read the current summoner
+    // once (best effort). If that fails, only the LCU ranks remain, with no older seasons.
+    // The public archive needs the Riot ID (name#tag). The summoner endpoints return it
+    // together with the puuid.
     let (path, history_puuid, riot_id) = match puuid.as_deref().filter(|p| !p.is_empty()) {
         Some(p) => {
             let summoner = lcu_get(
@@ -1196,8 +1183,8 @@ pub async fn get_season_ranks(app: AppHandle, puuid: Option<String>) -> Value {
         Some(ranked) => parse_season_ranks(&ranked),
         None => Vec::new(),
     };
-    // Öffentliches Archiv: jede abgeschlossene Solo/Duo-Saison samt Splits.
-    // Region aus dem Client (region-locale), nie aus der Daten-Einstellung.
+    // Public archive: every finished solo/duo season, including splits. The region comes
+    // from the client (region-locale), never from the data setting.
     let mut archived_seasons: std::collections::HashSet<String> = std::collections::HashSet::new();
     if let Some((game, tag)) = riot_id {
         let region = lcu_get(&lcu, "/riotclient/region-locale")
@@ -1210,8 +1197,8 @@ pub async fn get_season_ranks(app: AppHandle, puuid: Option<String>) -> Value {
             if season.as_str() >= CURRENT_SEASON {
                 continue;
             }
-            // Das Vorjahr kennt die LCU als Endstand (autoritativ); das Archiv
-            // ergänzt dort nur die Splits.
+            // The LCU is authoritative for the previous season's end rank. The archive
+            // only adds the splits there.
             if season == PREVIOUS_SEASON
                 && row.get("split").is_none()
                 && out
@@ -1224,9 +1211,9 @@ pub async fn get_season_ranks(app: AppHandle, puuid: Option<String>) -> Value {
             out.push(row);
         }
     }
-    // Snapshots lesen und ältere Saisons anhängen. rank_history schreibt nur
-    // das EIGENE Profil (record_rank_snapshots) — für Fremde bleibt die
-    // Abfrage leer, genau wie beabsichtigt.
+    // Read the snapshots and append the older seasons. Only the player's own profile
+    // writes to rank_history (record_rank_snapshots), so the query stays empty for other
+    // players, as intended.
     if !history_puuid.is_empty() {
         let entries: Vec<Value> = app
             .state::<Storage>()
@@ -1255,8 +1242,8 @@ pub async fn get_season_ranks(app: AppHandle, puuid: Option<String>) -> Value {
                     .map_err(|e| e.to_string())
             })
             .unwrap_or_default();
-        // Lokale Snapshots nur für Saisons, die das Archiv nicht kennt (Flex
-        // immer — das Archiv führt nur Solo/Duo).
+        // Local snapshots only for seasons the archive does not cover. Flex is always
+        // local, because the archive lists only solo and duo.
         out.extend(
             older_season_ends_from_history(&entries)
                 .into_iter()
@@ -1269,10 +1256,10 @@ pub async fn get_season_ranks(app: AppHandle, puuid: Option<String>) -> Value {
     Value::Array(out)
 }
 
-/// CDragon-Skin-Metadaten (skinId → Name/Rarity) — ein ~2-MB-Fetch pro
-/// App-Lebensdauer, module-gecacht. Locks nur für den Cache-Zugriff, nie über
-/// ein await (Regel). Fehler ⇒ None, die Sammlung zeigt dann weiter Splashes,
-/// halt ohne Rarity/Name.
+/// CDragon skin metadata (skinId → name and rarity). This is a roughly 2 MB fetch,
+/// cached in a module static for the life of the app. Locks are held only for cache
+/// access, never across an await. On failure it returns None, and the collection
+/// still shows splashes, but without rarity or name.
 async fn skin_meta() -> Option<Value> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Value>>> = std::sync::OnceLock::new();
     let cache = CACHE.get_or_init(|| std::sync::Mutex::new(None));
@@ -1296,8 +1283,8 @@ async fn skin_meta() -> Option<Value> {
     Some(fetched)
 }
 
-/// Einen CDragon-Metadaten-Fetch einmal pro App-Lebensdauer cachen (gleiches
-/// Muster wie [`skin_meta`]): Locks nur für den Cache-Zugriff, nie über await.
+/// Caches one CDragon metadata fetch for the life of the app, using the same pattern as
+/// [`skin_meta`]. Locks are held only for cache access, never across an await.
 async fn cdragon_meta(
     cache: &'static std::sync::OnceLock<std::sync::Mutex<Option<Value>>>,
     url: &str,
@@ -1323,7 +1310,7 @@ async fn cdragon_meta(
     Some(fetched)
 }
 
-/// Ward-Skin-Metadaten (id → Name/Event/Bildpfad) — Array-Form, ~100 KB.
+/// Ward skin metadata (id → name, event, image path). Array form, about 100 KB.
 async fn ward_meta() -> Option<Value> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Value>>> = std::sync::OnceLock::new();
     cdragon_meta(
@@ -1333,10 +1320,10 @@ async fn ward_meta() -> Option<Value> {
     .await
 }
 
-/// Profil-Icon-Metadaten (id → Bildpfad) — Array-Form, ~500 KB. Die Quelle
-/// führt KEINE Titel (nur id + iconPath); Namen gäbe es erst über den
-/// LCU-Store-Katalog — bewusst nicht erfunden (§9), aber der iconPath macht
-/// die Bilder robust: Data Dragon kennt neue Icons oft erst Patches später.
+/// Profile icon metadata (id → image path). Array form, about 500 KB. The source has NO
+/// titles, only id and iconPath. Names would come from the LCU store catalog, and they
+/// are deliberately not invented (§9). The iconPath keeps the image references valid, because
+/// Data Dragon often gets new icons only some patches later.
 async fn icon_meta() -> Option<Value> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Value>>> = std::sync::OnceLock::new();
     cdragon_meta(
@@ -1346,7 +1333,7 @@ async fn icon_meta() -> Option<Value> {
     .await
 }
 
-/// Emote-Metadaten (id → Name/Bildpfad) — Array-Form, ~600 KB.
+/// Emote metadata (id → name, image path). Array form, about 600 KB.
 async fn emote_meta() -> Option<Value> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Value>>> = std::sync::OnceLock::new();
     cdragon_meta(
@@ -1356,8 +1343,8 @@ async fn emote_meta() -> Option<Value> {
     .await
 }
 
-/// CDragon-Assetpfad ("/lol-game-data/assets/…") auf die raw-CDN-URL mappen —
-/// der raw-Host liegt in der App-CSP (img-src), der Dateibaum ist lowercase.
+/// Maps a CDragon asset path ("/lol-game-data/assets/…") to the raw CDN URL. The raw host
+/// is allowed in the app CSP (img-src), and the file tree is lowercase.
 fn cdragon_asset_url(path: &str) -> Option<String> {
     const PREFIX: &str = "/lol-game-data/assets/";
     let rest = if path.len() >= PREFIX.len() && path[..PREFIX.len()].eq_ignore_ascii_case(PREFIX) {
@@ -1374,9 +1361,9 @@ fn cdragon_asset_url(path: &str) -> Option<String> {
     ))
 }
 
-/// ID-Inventar mit CDragon-Metadaten anreichern: je Eintrag `{ id, name?,
-/// group?, img? }`. Ohne Metadaten (offline) bleibt es bei `{ id }` — das
-/// Frontend zeigt dann Monogramm-Karten statt erfundener Namen.
+/// Enriches an ID inventory with CDragon metadata. Each entry becomes `{ id, name?,
+/// group?, img? }`. Without metadata (offline), each entry stays `{ id }`, and the
+/// frontend shows monogram cards instead of invented names.
 fn enrich_inventory_ids(
     ids: &[i64],
     meta: Option<&Value>,
@@ -1413,9 +1400,9 @@ fn enrich_inventory_ids(
         .collect()
 }
 
-/// Gesamtkatalog aus dem CDragon-Skin-Cache: alle Nicht-Basis-Skins mit echter
-/// Rarity und gemessener Chroma-Zahl. Grundlage für „Alle Skins anzeigen" —
-/// keine geratenen Werte, nur was die Metadaten hergeben.
+/// Full catalog from the CDragon skin cache: every non-base skin with its real rarity
+/// and measured chroma count. This backs "show all skins". No values are guessed. Only
+/// what the metadata provides is used.
 fn catalog_from_meta(meta: &Value) -> Vec<Value> {
     let Some(map) = meta.as_object() else {
         return Vec::new();
@@ -1441,8 +1428,8 @@ fn catalog_from_meta(meta: &Value) -> Vec<Value> {
         }
         out.push(Value::Object(e));
     }
-    // Deterministische Reihenfolge (Champion, dann Skin-Nummer) — die Map ist
-    // BTree-sortiert nach String-Keys, das wäre "10001" < "1001".
+    // Deterministic order: champion, then skin number. The map is sorted by string
+    // keys, which would put "10001" before "1001".
     out.sort_by_key(|e| {
         (
             e["championId"].as_i64().unwrap_or(0),
@@ -1452,7 +1439,7 @@ fn catalog_from_meta(meta: &Value) -> Vec<Value> {
     out
 }
 
-/// CDragon-Rarity-Token ("kEpic") auf die CSS-Klassen der Sammlung mappen.
+/// Maps a CDragon rarity token ("kEpic") to the collection's CSS class.
 fn rarity_class(token: Option<&str>) -> &'static str {
     match token.unwrap_or("") {
         "kLegendary" => "legendary",
@@ -1463,15 +1450,14 @@ fn rarity_class(token: Option<&str>) -> &'static str {
     }
 }
 
-/// Reine Zerlegung der Skin-Inventar-Antwort — deckt alle Rückgabeformate der
-/// Endpunkte in der Fallback-Kette ab: flaches Array nackter Skin-IDs
-/// (`lol-collections`), Objekt-Arrays mit `id`/`itemId` (v2-Inventar,
-/// `lol-champions`), `{"items":[…]}`-Wrapper (v2-Inventar) und championweise
-/// verschachtelte `skins`-Arrays (z. B. `owned-champions-minimal`). Ein
-/// einzelnes `ownership.owned == false` (oder `owned == false`) wirft den
-/// Eintrag raus; fehlt jeder Besitz-Indikator, gilt der Eintrag als besessen —
-/// der Endpoint heißt Inventar, nicht Katalog. Doppelte Skin-IDs fallen
-/// dedupliziert weg, Basis-Skins (num 0 = Standard-Optik) nie.
+/// Splits a skin inventory response. It covers every response shape used by the
+/// endpoints in the fallback chain: a flat array of bare skin IDs (`lol-collections`),
+/// object arrays with `id` or `itemId` (v2 inventory, `lol-champions`), an
+/// `{"items":[…]}` wrapper (v2 inventory), and per-champion nested `skins` arrays (for
+/// example `owned-champions-minimal`). An entry with `ownership.owned == false` (or
+/// `owned == false`) is dropped. With no ownership indicator, the entry counts as owned,
+/// because the endpoint is an inventory, not a catalog. Duplicate skin IDs are removed.
+/// Base skins (num 0, the default look) are never included.
 fn parse_collection_skins(inv: &Value, meta: &Value) -> Vec<Value> {
     let items: &[Value] = match inv.as_array() {
         Some(a) => a,
@@ -1488,9 +1474,9 @@ fn parse_collection_skins(inv: &Value, meta: &Value) -> Vec<Value> {
     out
 }
 
-/// EIN Inventar-Eintrag einsammeln: nackte ID, Objekt mit `id`/`itemId` oder
-/// Champion-Objekt mit verschachteltem `skins`-Array (eine Rekursions-Ebene —
-/// tiefer verschachtelt liefert kein Endpoint).
+/// Collects one inventory entry: a bare ID, an object with `id` or `itemId`, or a
+/// champion object with a nested `skins` array. Only one level of nesting is handled,
+/// because no endpoint nests deeper.
 fn collect_skin_entries(
     item: &Value,
     meta: &Value,
@@ -1504,7 +1490,7 @@ fn collect_skin_entries(
         return;
     }
     let (skin_id, owned) = match item.as_i64() {
-        // Flache Int-Liste (lol-collections): Inventar ⇒ besessen.
+        // Flat int list (lol-collections). Inventory means owned.
         Some(id) => (id, true),
         None => {
             let Some(skin_id) = item["itemId"].as_i64().or_else(|| item["id"].as_i64()) else {
@@ -1517,13 +1503,13 @@ fn collect_skin_entries(
             (skin_id, owned)
         }
     };
-    // num 0 = Basis-Optik des Champions — kein echter Skin-Besitz.
+    // num 0 is the champion's base look. It is not an owned skin.
     if !owned || skin_id % 1000 == 0 || !seen.insert(skin_id) {
         return;
     }
     let mut e = serde_json::Map::new();
     e.insert("skinId".into(), json!(skin_id));
-    // Skin-IDs sind championId*1000 + laufende Nummer (DDragon-Konvention).
+    // Skin IDs are championId * 1000 plus a sequence number (Data Dragon convention).
     e.insert("championId".into(), json!(skin_id / 1000));
     e.insert("num".into(), json!(skin_id % 1000));
     if let Some(m) = meta.get(skin_id.to_string()) {
@@ -1531,8 +1517,8 @@ fn collect_skin_entries(
             e.insert("name".into(), json!(name));
         }
         e.insert("rarity".into(), json!(rarity_class(m["rarity"].as_str())));
-        // Chroma-Zahl ist in den CDragon-Metadaten gemessen (chromas-Liste);
-        // ohne Liste KEIN Feld — das Frontend zeigt dann kein Badge.
+        // The chroma count is measured from the CDragon chromas list. Without the list,
+        // the field is omitted, and the frontend shows no badge.
         if let Some(n) = m["chromas"].as_array().map(|a| a.len()).filter(|n| *n > 0) {
             e.insert("chromas".into(), json!(n));
         }
@@ -1540,19 +1526,19 @@ fn collect_skin_entries(
     out.push(Value::Object(e));
 }
 
-/// Reine Zerlegung der drei kleinen Inventare: root-Array (Objekte ODER nackte
-/// IDs — `lol-collections` liefert flache Int-Listen), unter einem einzelnen
-/// Objekt-Key versteckt (z. B. `{ items: […] }` der v2-Inventare) ; je Eintrag
-/// zählt das erste Ganzzahl-Feld aus `id`/`itemId`/`profileIconId`. Ein
-/// expliziter `owned: false` (direkt oder unter `ownership`) wirft den Eintrag
-/// raus — fehlt der Indikator, gilt er als besessen (Inventar ≠ Katalog).
+/// Splits the three small inventories. The root is an array of objects or bare IDs
+/// (`lol-collections` returns flat int lists), or it sits under a single object key
+/// (for example `{ items: […] }` in the v2 inventories). For each entry, the first
+/// integer field among `id`, `itemId` and `profileIconId` is used. An explicit
+/// `owned: false`, directly or under `ownership`, drops the entry. With no indicator,
+/// the entry counts as owned, because an inventory is not a catalog.
 fn parse_id_inventory(inv: &Value) -> Vec<i64> {
     let empty: Vec<Value> = Vec::new();
     let items = inv
         .as_array()
         .cloned()
         .unwrap_or_else(|| match inv.as_object() {
-            // Objekt mit genau einem Array-Key (z. B. { icons: [...] })
+            // Object with exactly one array key (for example { icons: [...] })
             Some(map) if map.len() == 1 => map
                 .values()
                 .find(|v| v.is_array())
@@ -1575,11 +1561,11 @@ fn parse_id_inventory(inv: &Value) -> Vec<i64> {
         .collect()
 }
 
-/// Inventar-Endpunkte einer Kategorie der Reihe nach probieren: Der ERSTE mit
-/// einer nicht-leeren Zerlegung gewinnt (404/leer/ungültige Form ⇒ nächster).
-/// Der v2-Inventar-Endpoint ist autoritativ, liefert aber je Client-Revision
-/// leer oder 404 — dann wissen es die älteren Collections-/Champions-
-/// Endpunkte noch (Release 195: genau deshalb blieb die Skin-Sammlung leer).
+/// Tries the inventory endpoints of one category in order. The first one with a
+/// non-empty result wins. A 404, an empty response or an invalid shape moves on to the
+/// next. The v2 inventory endpoint is authoritative but returns empty or 404 on some
+/// client revisions. The older collections and champions endpoints still know the
+/// answer then, which is why an empty v2 result must not end the chain.
 async fn first_skins_inventory(
     lcu: &Lcu,
     paths: &[String],
@@ -1597,7 +1583,7 @@ async fn first_skins_inventory(
     None
 }
 
-/// Dasselbe Muster für die ID-Inventare (Icons/Wards/Emotes).
+/// Same pattern for the ID inventories (icons, wards, emotes).
 async fn first_id_inventory(lcu: &Lcu, paths: &[String]) -> Option<Vec<i64>> {
     for path in paths {
         if let Some(v) = lcu_get(lcu, path).await {
@@ -1610,14 +1596,14 @@ async fn first_id_inventory(lcu: &Lcu, paths: &[String]) -> Option<Vec<i64>> {
     None
 }
 
-/// Sammlung des Accounts: Skins/Icons/Ward-Skins/Emotes aus den LCU-Inventaren,
-/// best-effort je Abschnitt (fehlt einer, bleibt der Key weg — Frontend zeigt
-/// die Kategorie dann nicht). Je Kategorie läuft eine Fallback-Kette (primär
-/// die v2-Inventare, dann Collections-/Champions-/Minimal-Endpunkte), weil der
-/// jeweils primäre Endpoint je Client-Revision leer/404 liefert. Skin-Namen/
-/// Rarity kommen aus dem CDragon-Cache; die Bilder resolved das Frontend selbst
-/// (DDragon-Splash/Icons) bzw. lädt Ward-Embleme über [`get_collection_asset`]
-/// als data-URI (CSP erlaubt den CDragon-CDN-Host nicht direkt).
+/// The account's collection: skins, icons, ward skins and emotes from the LCU
+/// inventories. Each section is best effort. If one is missing, its key is omitted, and
+/// the frontend hides that category. Each category has a fallback chain: the v2
+/// inventories first, then the collections, champions and minimal endpoints. The
+/// primary endpoint returns empty or 404 on some client revisions. Skin names and
+/// rarity come from the CDragon cache. The frontend resolves the images itself (Data
+/// Dragon splash and icons). Ward emblems load through [`get_collection_asset`] as data
+/// URIs, because the CSP does not allow the CDragon CDN host directly.
 #[tauri::command]
 pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Option<bool>) -> Value {
     let lcu = {
@@ -1629,7 +1615,7 @@ pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Opti
         return json!({});
     };
 
-    // Identität zuerst: Inventare hängen an der summonerId, Emotes am Account.
+    // Identity first. The inventories depend on the summonerId, and emotes depend on the account.
     let summoner = match puuid.as_deref().filter(|p| !p.is_empty()) {
         Some(p) => {
             let path = format!("/lol-summoner/v2/summoners/puuid/{}", url_encode(p));
@@ -1645,9 +1631,8 @@ pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Opti
         return json!({});
     }
 
-    // Fallback-Ketten je Kategorie (primär → älter). owned-champions-minimal
-    // trägt die Skins verschachtelt je Champion — parse_collection_skins
-    // versteht beide Formen.
+    // Fallback chains per category, from primary to older. owned-champions-minimal nests
+    // the skins under each champion. parse_collection_skins handles both shapes.
     let skins_paths = [
         "/lol-inventory/v2/inventory/CHAMPION_SKIN".to_string(),
         format!("/lol-collections/v1/inventories/{sid}/skins"),
@@ -1668,8 +1653,8 @@ pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Opti
         "/lol-emotes/v1/inventory/emotes".to_string(),
     ];
 
-    // Skin-Metadaten brauchen die Skin-Kette selbst — in denselben Future
-    // gepackt, damit alle vier Ketten parallel laufen.
+    // The skin metadata depends on the skin chain itself. It is packed into the same
+    // future so that all four chains run in parallel.
     let skins_fut = async {
         let meta = skin_meta()
             .await
@@ -1684,8 +1669,8 @@ pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Opti
         first_id_inventory(&lcu, &emotes_paths),
     )
     .await;
-    // Ward-/Emote-/Icon-Metadaten (Namen/Events/Bilder) parallel nachziehen —
-    // alle best-effort: ohne sie bleiben es ID-Einträge, nichts wird erfunden.
+    // Fetch ward, emote and icon metadata (names, events, images) in parallel. Each is
+    // best effort. Without them the entries stay as bare IDs, and nothing is invented.
     let (wmeta, emeta, imeta) =
         futures_util::future::join3(ward_meta(), emote_meta(), icon_meta()).await;
 
@@ -1696,8 +1681,8 @@ pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Opti
             out.insert("skins".into(), Value::Array(list));
         }
     }
-    // „Alle Skins anzeigen": Gesamtkatalog aus dem ohnehin gecachten
-    // CDragon-Bestand — nur auf explizite Anforderung (Payload-Größe).
+    // "Show all skins": the full catalog comes from the CDragon cache that is already
+    // loaded. It is built only on explicit request, because of the payload size.
     if catalog.unwrap_or(false) {
         let cat = catalog_from_meta(&skin_meta_value);
         if !cat.is_empty() {
@@ -1726,10 +1711,9 @@ pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Opti
     Value::Object(out)
 }
 
-/// Ein Sammlungs-Bild als data-URI laden — streng auf den CDragon-CDN
-/// begrenzt (SSRF-Schutz): Der Host ist in der App-CSP für <img> nicht
-/// erlaubt, Ward-Embleme laufen deshalb durchs Backend. Missbrauch mit
-/// anderen URLs endet in einem Fehler, nicht in einem Request.
+/// Loads a collection image as a data URI. It is strictly limited to the CDragon CDN
+/// (SSRF protection). The host is not allowed in the app CSP for img, so ward emblems
+/// go through the backend. Any other URL fails with an error and makes no request.
 #[tauri::command]
 pub async fn get_collection_asset(app: AppHandle, url: String) -> Result<String, String> {
     const MAX_ASSET_BYTES: u64 = 5 * 1024 * 1024;
@@ -1742,11 +1726,11 @@ pub async fn get_collection_asset(app: AppHandle, url: String) -> Result<String,
     {
         return Err("Asset-URL nicht erlaubt".into());
     }
-    // AppHandle nur für die Verbindung zum Lebenszyklus — kein State nötig,
-    // aber die Signatur hält die Tür für Caching über AppState offen.
+    // The AppHandle is kept only to match the command lifecycle. No state is needed. The
+    // signature leaves room for caching through AppState later.
     let _ = &app;
-    // Bilder sind bereits komprimiert; ohne Transportkompression bleibt die
-    // Content-Length-Grenze vor dem Download prüfbar.
+    // Images are already compressed. Without transport compression, the Content-Length
+    // limit can still be checked before the download.
     let resp = crate::recommendations::http()
         .get(parsed)
         .header(reqwest::header::ACCEPT_ENCODING, "identity")
@@ -1790,8 +1774,8 @@ pub async fn get_collection_asset(app: AppHandle, url: String) -> Result<String,
     Ok(format!("data:{mime};base64,{b64}"))
 }
 
-/// Watcher starten: Data-Dragon-Metadaten laden, den Live-Client pollen und die
-/// LCU-Verbindung über ihre gesamte Lebensdauer betreuen. Läuft bis Prozessende.
+/// Starts the watcher: loads Data Dragon metadata, polls the live client and keeps the
+/// LCU connection alive for its whole life. Runs until the process exits.
 pub(crate) async fn run(app: AppHandle, champs: ChampMap) {
     tauri::async_runtime::spawn(crate::data_dragon::load(champs.clone(), app.clone()));
     tauri::async_runtime::spawn(poll_live_client(app.clone()));
@@ -1801,8 +1785,6 @@ pub(crate) async fn run(app: AppHandle, champs: ChampMap) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // ---- Saison-Ränge & Sammlung (Profil v2) ------------------------------
 
     #[test]
     fn season_ranks_current_and_previous() {
@@ -1817,8 +1799,8 @@ mod tests {
             ]
         });
         let out = parse_season_ranks(&ranked);
-        // Solo: aktuell + vorherige; Flex: nur aktuell (NONE fällt weg);
-        // TFT-Queue wird ignoriert.
+        // Solo: current and previous season. Flex: current only, since NONE is dropped.
+        // The TFT queue is ignored.
         assert_eq!(out.len(), 3);
         assert_eq!(out[0]["queue"], json!("solo"));
         assert_eq!(out[0]["season"], json!(CURRENT_SEASON));
@@ -1852,7 +1834,7 @@ mod tests {
         ]);
         let out = parse_collection_skins(&inv, &meta);
         assert_eq!(out.len(), 2);
-        // Ohne ownership-Feld zählt der Eintrag als besessen (Inventar ≠ Katalog).
+        // Without an ownership field, the entry counts as owned (inventory, not catalog).
         assert_eq!(out[0]["skinId"], json!(103014));
         assert_eq!(out[0]["championId"], json!(103));
         assert_eq!(out[0]["num"], json!(14));
@@ -1862,12 +1844,12 @@ mod tests {
 
     #[test]
     fn id_inventory_shapes() {
-        // Root-Array …
+        // Root array.
         assert_eq!(
             parse_id_inventory(&json!([{"id": 29}, {"itemId": 7}])),
             vec![29, 7]
         );
-        // … und unter einem einzelnen Objekt-Key versteckt.
+        // Also nested under a single object key.
         let wrapped = json!({ "icons": [ { "profileIconId": 5062 }, { "id": 10 } ] });
         assert_eq!(parse_id_inventory(&wrapped), vec![5062, 10]);
         assert!(parse_id_inventory(&json!({ "nope": 1 })).is_empty());
@@ -1875,12 +1857,12 @@ mod tests {
 
     #[test]
     fn id_inventory_flat_ints_items_wrapper_and_ownership() {
-        // lol-collections liefert flache Int-Listen …
+        // lol-collections returns flat int lists.
         assert_eq!(parse_id_inventory(&json!([29, 7, 5062])), vec![29, 7, 5062]);
-        // … die v2-Inventare einen { items: […] }-Wrapper mit itemId.
+        // The v2 inventories use an { items: […] } wrapper with itemId.
         let v2 = json!({ "items": [ { "itemId": 29 }, { "itemId": 5062 } ] });
         assert_eq!(parse_id_inventory(&v2), vec![29, 5062]);
-        // Explizit nicht besessene Einträge fliegen raus.
+        // Entries explicitly marked as not owned are dropped.
         let owned = json!([ { "id": 1, "owned": false }, { "id": 2 },
                             { "id": 3, "ownership": { "owned": false } } ]);
         assert_eq!(parse_id_inventory(&owned), vec![2]);
@@ -1892,20 +1874,20 @@ mod tests {
             "103014": { "name": "Star Guardian Ahri", "rarity": "kEpic" },
             "222004": { "name": "Star Guardian Jinx", "rarity": "kEpic" }
         });
-        // lol-collections: flaches Array nackter Skin-IDs.
+        // lol-collections: flat array of bare skin IDs.
         let flat = json!([103014, 222004, 103016]);
         let out = parse_collection_skins(&flat, &meta);
         assert_eq!(out.len(), 3);
         assert_eq!(out[0]["name"], json!("Star Guardian Ahri"));
         assert_eq!(out[1]["championId"], json!(222));
-        // Basis-Skins (num 0) sind kein Besitz — auch nicht in flachen Listen.
+        // Base skins (num 0) are not owned, including in flat lists.
         let with_base = json!([103000, 222004]);
         assert_eq!(parse_collection_skins(&with_base, &meta).len(), 1);
-        // v2-Inventar: { items: […] }-Wrapper.
+        // v2 inventory: { items: […] } wrapper.
         let wrapped = json!({ "items": [ { "itemId": 103014 }, { "itemId": 222004 } ] });
         assert_eq!(parse_collection_skins(&wrapped, &meta).len(), 2);
-        // owned-champions-minimal: Skins verschachtelt je Champion-Objekt;
-        // unbesessene und Basis-Skins darin fallen weg, Doppelte dedupliziert.
+        // owned-champions-minimal: skins nested per champion object. Unowned and base
+        // skins are dropped, and duplicates are removed.
         let nested = json!([
             { "championId": 103, "skins": [
                 { "id": 103000, "isBase": true },
@@ -1923,7 +1905,7 @@ mod tests {
     #[test]
     fn unix_year_matches_calendar_years() {
         // 2026-08-23T00:00:00Z, 2025-12-31T23:59:59Z, 2024-02-29T12:00:00Z,
-        // 2025-01-01T00:00:00Z und der Epoch-Ursprung.
+        // 2025-01-01T00:00:00Z, and the Unix epoch.
         assert_eq!(unix_year(1_785_955_200), 2026);
         assert_eq!(unix_year(1_767_225_599), 2025);
         assert_eq!(unix_year(1_709_208_000), 2024);
@@ -1934,19 +1916,19 @@ mod tests {
 
     #[test]
     fn older_season_ends_pick_latest_snapshot_per_year() {
-        // Snapshots aufsteigend: 2024 mit zwei Ständen (der spätere gewinnt),
-        // 2023 unranked (fällt weg), 2025/2026 gehören der LCU-Antwort.
+        // Snapshots in ascending order: 2024 has two readings, and the later one wins.
+        // 2023 is unranked and is dropped. 2025 and 2026 belong to the LCU response.
         let entries = json!([
             { "queue": "solo", "tier": "UNRANKED", "division": "II", "wins": 40, "losses": 38,
-              "capturedAt": 1_677_253_200 },               // 2023-01-01 unplatziert ⇒ weg
+              "capturedAt": 1_677_253_200 },               // 2023-01-01, unplaced, so dropped
             { "queue": "solo", "tier": "GOLD", "division": "III",
               "capturedAt": 1_709_208_000 },               // 2024-02-29
             { "queue": "solo", "tier": "GOLD", "division": "I", "wins": 88, "losses": 70,
-              "capturedAt": 1_733_020_000 },               // 2024-12-01 ⇒ Endstand 2024
+              "capturedAt": 1_733_020_000 },               // 2024-12-01, season end for 2024
             { "queue": "solo", "tier": "PLATINUM", "division": "IV",
-              "capturedAt": 1_735_689_600 },               // 2025-01-01 ⇒ LCU-Sache
+              "capturedAt": 1_735_689_600 },               // 2025-01-01, comes from the LCU
             { "queue": "flex", "tier": "UNRANKED",
-              "capturedAt": 1_709_208_000 }                // unplatziert ⇒ weg
+              "capturedAt": 1_709_208_000 }                // unplaced, so dropped
         ]);
         let out = older_season_ends_from_history(entries.as_array().unwrap());
         assert_eq!(out.len(), 1, "nur der 2024er Solo-Endstand überlebt");
@@ -1960,7 +1942,7 @@ mod tests {
         );
         assert_eq!(out[0]["wins"], json!(88));
         assert!(!out[0]["current"].as_bool().unwrap());
-        // Ganz ohne alte Historie: leere Liste.
+        // No older history at all: empty list.
         assert!(older_season_ends_from_history(&[]).is_empty());
     }
 
@@ -1973,7 +1955,7 @@ mod tests {
         ]);
         let out = older_season_ends_from_history(entries.as_array().unwrap());
         assert_eq!(out.len(), 3);
-        // Saison absteigend (wie die LCU-Reihenfolge „aktuell zuerst").
+        // Seasons in descending order, matching the LCU "current first" order.
         assert_eq!(out[0]["season"], json!("2022"));
         assert_eq!(out[1]["season"], json!("2021"));
         assert_eq!(out[2]["season"], json!("2020"));
@@ -1981,7 +1963,7 @@ mod tests {
 
     #[test]
     fn collection_skin_chroma_counts_are_measured() {
-        // Chroma-Zahl kommt NUR aus der CDragon-chromas-Liste; ohne Liste kein Feld.
+        // The chroma count comes ONLY from the CDragon chromas list. Without the list, there is no field.
         let meta = json!({
             "1013": { "name": "Lunar Beast Annie", "rarity": "kEpic",
                       "chromas": [ { "id": 1014 }, { "id": 1015 } ] },
@@ -2000,7 +1982,7 @@ mod tests {
             cdragon_asset_url("/lol-game-data/assets/ASSETS/Loadouts/SummonerEmotes/Emote.png").as_deref(),
             Some("https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/loadouts/summoneremotes/emote.png")
         );
-        // Fremde Pfade werden NICHT gemappt (kein Freiform-Hotlinking).
+        // Foreign paths are NOT mapped. Free-form hotlinking is not allowed.
         assert!(cdragon_asset_url("https://evil.example/x.png").is_none());
         assert!(cdragon_asset_url("").is_none());
     }
@@ -2018,13 +2000,13 @@ mod tests {
             .as_str()
             .unwrap()
             .starts_with("https://raw.communitydragon.org/"));
-        // Unbekannte ID: nacktes { id } — nichts erfinden.
+        // Unknown ID: bare { id }. Nothing is invented.
         assert_eq!(out[1], json!({ "id": 99 }));
-        // Ganz ohne Metadaten (offline): alle Einträge nackt.
+        // Without any metadata (offline), every entry stays bare.
         let bare = enrich_inventory_ids(&[7], None, "inventoryIcon", None);
         assert_eq!(bare[0], json!({ "id": 7 }));
-        // Profil-Icons: Quelle führt nur id + iconPath — Eintrag bekommt img,
-        // aber weder name noch group (nichts erfinden, §9).
+        // Profile icons: the source has only id and iconPath. The entry gets img, but
+        // neither name nor group (nothing invented, §9).
         let imeta =
             json!([{ "id": 29, "iconPath": "/lol-game-data/assets/v1/profile-icons/29.jpg" }]);
         let icons = enrich_inventory_ids(&[29], Some(&imeta), "iconPath", None);
@@ -2044,7 +2026,7 @@ mod tests {
             "1013":   { "name": "Lunar Beast Annie", "rarity": "kEpic" }
         });
         let out = catalog_from_meta(&meta);
-        // Basis-Skin fällt weg; Sortierung Champion (1 vor 103), dann Nummer.
+        // Base skin is dropped. Sort order: champion (1 before 103), then number.
         assert_eq!(out.len(), 2);
         assert_eq!(out[0]["championId"], json!(1));
         assert_eq!(out[1]["skinId"], json!(103014));
@@ -2052,8 +2034,7 @@ mod tests {
         assert_eq!(out[1]["chromas"], json!(1));
     }
     use std::collections::VecDeque;
-    // Die Parser-Tests sitzen noch hier, obwohl ihre Funktionen nach
-    // profile_parser umgezogen sind — sie ziehen im Folge-Commit mit um.
+    // The parser tests still live here although the parsers moved to profile_parser.
     use crate::profile_parser::parse_ranked_by_queuemap;
 
     #[derive(Default)]
@@ -2169,8 +2150,8 @@ mod tests {
         }
     }
 
-    /// Minimal-Spiel im LCU-Match-History-Format (nur die von
-    /// parse_profile_matches gelesenen Felder).
+    /// Minimal game in the LCU match-history format. It has only the fields that
+    /// parse_profile_matches reads.
     fn game(creation: i64, pid: i64, puuid: &str, champ: i64, win: bool) -> Value {
         json!({
             "gameCreation": creation,
@@ -2192,8 +2173,8 @@ mod tests {
 
     #[test]
     fn profile_matches_sorted_newest_first_and_mapped() {
-        // Absichtlich unsortiert geliefert — die Ausgabe muss trotzdem nach
-        // gameCreation absteigend stehen.
+        // Deliberately unsorted input. The output must still be sorted by
+        // gameCreation, descending.
         let mh = json!({ "games": { "games": [
             game(1000, 1, "ME", 111, true),
             game(3000, 1, "ME", 333, false),
@@ -2204,7 +2185,7 @@ mod tests {
         assert_eq!(out[0]["championId"], json!(333));
         assert_eq!(out[1]["championId"], json!(222));
         assert_eq!(out[2]["championId"], json!(111));
-        // Vollständige Feldabbildung am neuesten Spiel prüfen.
+        // Check the full field mapping on the newest game.
         assert_eq!(out[0]["queueId"], json!(450));
         assert_eq!(out[0]["gameMode"], json!("ARAM"));
         assert_eq!(out[0]["win"], json!(false));
@@ -2219,7 +2200,7 @@ mod tests {
 
     #[test]
     fn profile_matches_omits_missing_fields_but_computes_cs() {
-        // Kein goldEarden, kein gameMode, nur ein Minion-Feld vorhanden.
+        // No goldEarned, no gameMode, and only one minion field present.
         let mut mh = json!({ "games": { "games": [
             {
                 "gameCreation": 5000,
@@ -2282,7 +2263,7 @@ mod tests {
         let mh = json!({ "games": { "games": games }});
         let out = parse_profile_matches(&mh, "ME");
         assert_eq!(out.len(), 50);
-        // Neuestes zuerst: gameCreation 1059 → championId 159.
+        // Newest first: gameCreation 1059 gives championId 159.
         assert_eq!(out[0]["championId"], json!(159));
     }
 
@@ -2293,21 +2274,21 @@ mod tests {
 
     #[test]
     fn profile_matches_carries_game_id_when_present() {
-        // gameId muss durchgereicht werden (fürs Aufklappen), fehlt er, bleibt er weg.
+        // gameId must be passed through for the expandable row. If it is missing, the field stays absent.
         let mut g = game(1000, 1, "ME", 111, true);
         g["gameId"] = json!(555000);
         let mh = json!({ "games": { "games": [g, game(2000, 1, "ME", 222, false)] }});
         let out = parse_profile_matches(&mh, "ME");
-        // Neuestes zuerst (2000) hat keinen gameId → Feld fehlt; das ältere schon.
+        // The newest game (2000) has no gameId, so the field is absent. The older game has one.
         assert!(out[0].get("gameId").is_none(), "kein gameId ⇒ Feld fehlt");
         assert_eq!(out[1]["gameId"], json!(555000));
     }
 
     #[test]
     fn match_detail_maps_full_contract() {
-        // Zwei Teilnehmer verschiedener Teams, voll bestückt — prüft die komplette
-        // Vertragsform: Items filtern 0-Slots, Runen-Shape, beide Namensvarianten,
-        // cs-Summe, Spells am Teilnehmer.
+        // Two participants from different teams, fully populated. Checks the whole
+        // contract: items drop empty slots, rune shape, both name variants, the cs
+        // total, and spells on the participant.
         let game = json!({
             "gameId": 987654,
             "gameMode": "CLASSIC",
@@ -2365,8 +2346,8 @@ mod tests {
         assert_eq!(p1["cs"], json!(200)); // 150 + 50
         assert_eq!(p1["gold"], json!(12000));
         assert_eq!(p1["level"], json!(18));
-        // Nur belegte Item-Slots (>0), in Slot-Reihenfolge — die 0-Slots 3..5 raus,
-        // der belegte Trinket-Slot 6 (3340) bleibt hinten dran.
+        // Only filled item slots (> 0), in slot order. Empty slots 3 to 5 are dropped.
+        // The filled trinket slot 6 (3340) stays at the end.
         assert_eq!(p1["items"], json!([1055, 3078, 3111, 3340]));
         assert_eq!(p1["spells"], json!([4, 12]));
         assert_eq!(p1["runes"]["primaryStyle"], json!(8000));
@@ -2378,22 +2359,22 @@ mod tests {
 
         let p2 = &ps[1];
         assert_eq!(p2["teamId"], json!(200));
-        assert_eq!(p2["name"], json!("BravoLegacy")); // Fallback summonerName
+        assert_eq!(p2["name"], json!("BravoLegacy")); // falls back to summonerName
         assert!(
             p2.get("puuid").is_none(),
             "kein puuid in der Identität ⇒ Feld fehlt"
         );
         assert_eq!(p2["win"], json!(false));
         assert_eq!(p2["cs"], json!(200)); // 200 + 0 (neutralMinionsKilled 0)
-        assert_eq!(p2["items"], json!([6653])); // nur ein belegter Slot
-        assert_eq!(p2["spells"], json!([4])); // spell2Id 0 fällt weg
-        assert_eq!(p2["runes"]["perks"], json!([8214])); // perk1..5 fehlen → nur perk0
+        assert_eq!(p2["items"], json!([6653])); // only one filled slot
+        assert_eq!(p2["spells"], json!([4])); // spell2Id 0 is dropped
+        assert_eq!(p2["runes"]["perks"], json!([8214])); // perk1 to perk5 missing, so only perk0
     }
 
     #[test]
     fn match_detail_omits_missing_fields_without_panic() {
-        // Teilnehmer ohne stats-Objekt und ohne Identität: skalare Stats-Keys
-        // fallen weg, runes und cs fehlen, Items/Spells leer — kein Panic.
+        // A participant with no stats object and no identity. Scalar stats keys are
+        // dropped, runes and cs are absent, and items and spells are empty. No panic.
         let mut game = json!({
             "gameId": 1,
             "participants": [
@@ -2415,8 +2396,8 @@ mod tests {
             p.get("cs").is_none(),
             "missing minion counts are not a measured zero"
         );
-        assert_eq!(p["items"], json!([])); // keine Items
-        assert_eq!(p["spells"], json!([])); // keine Spells
+        assert_eq!(p["items"], json!([])); // no items
+        assert_eq!(p["spells"], json!([])); // no spells
         game["participants"][0]["stats"] =
             json!({ "totalMinionsKilled": 0, "neutralMinionsKilled": 0 });
         assert_eq!(parse_match_detail(&game)["participants"][0]["cs"], json!(0));
@@ -2424,8 +2405,8 @@ mod tests {
 
     #[test]
     fn match_timeline_maps_items_skills_and_undo() {
-        // Zwei Teilnehmer, Kauf/Verkauf, ein ITEM_UNDO (undoner Kauf verschwindet),
-        // ein EVOLVE-Skill (fällt raus) und kaputte Events (fehlende Pflichtfelder).
+        // Two participants, a purchase and a sale, one ITEM_UNDO (the undone purchase
+        // disappears), one EVOLVE skill (dropped), and broken events with missing required fields.
         let tl = json!({ "frames": [
             { "events": [
                 { "type": "ITEM_PURCHASED", "participantId": 1, "itemId": 1055, "timestamp": 1000 },
@@ -2438,14 +2419,14 @@ mod tests {
                 { "type": "ITEM_SOLD", "participantId": 2, "itemId": 1054, "timestamp": 2200 },
                 { "type": "SKILL_LEVEL_UP", "participantId": 2, "skillSlot": 1, "levelUpType": "EVOLVE", "timestamp": 2300 },
                 { "type": "SKILL_LEVEL_UP", "participantId": 1, "skillSlot": 1, "levelUpType": "NORMAL", "timestamp": 2400 },
-                { "type": "ITEM_PURCHASED", "participantId": 99, "timestamp": 2500 }, // itemId fehlt → skip
-                { "type": "ITEM_PURCHASED", "itemId": 2003, "timestamp": 2600 },      // participantId fehlt → skip
+                { "type": "ITEM_PURCHASED", "participantId": 99, "timestamp": 2500 }, // itemId missing, skipped
+                { "type": "ITEM_PURCHASED", "itemId": 2003, "timestamp": 2600 },      // participantId missing, skipped
             ]},
         ]});
         let out = parse_match_timeline(&tl);
         let parts = &out["participants"];
 
-        // Teilnehmer 1: Kauf 3340 wieder rückgängig, nur 1055 bleibt; zwei Normal-Skills.
+        // Participant 1: the purchase of 3340 is undone, so only 1055 remains. Two normal skill level-ups.
         let p1 = &parts["1"];
         assert_eq!(
             p1["items"],
@@ -2456,7 +2437,7 @@ mod tests {
             json!([{ "t": 1100, "slot": 2 }, { "t": 2400, "slot": 1 }])
         );
 
-        // Teilnehmer 2: Kauf + Verkauf desselben Items; EVOLVE-Skill fällt weg.
+        // Participant 2: a purchase and a sale of the same item. The EVOLVE skill is dropped.
         let p2 = &parts["2"];
         assert_eq!(
             p2["items"],
@@ -2467,7 +2448,7 @@ mod tests {
         );
         assert_eq!(p2["skills"], json!([]));
 
-        // Kaputte Events (fehlende Pflichtfelder) erzeugen keinen Teilnehmer.
+        // Broken events (missing required fields) create no participant.
         assert!(
             parts.get("99").is_none(),
             "Kauf ohne itemId ⇒ kein Teilnehmer"
@@ -2476,8 +2457,8 @@ mod tests {
 
     #[test]
     fn match_timeline_undo_sell_and_no_match() {
-        // ITEM_UNDO per afterId macht einen Verkauf rückgängig; ein Undo, das
-        // nichts trifft, wird ignoriert (der Kauf bleibt stehen).
+        // An ITEM_UNDO with afterId reverts a sale. An undo that matches nothing is
+        // ignored, and the purchase stays.
         let tl = json!({ "frames": [ { "events": [
             { "type": "ITEM_SOLD", "participantId": 1, "itemId": 3009, "timestamp": 500 },
             { "type": "ITEM_UNDO", "participantId": 1, "beforeId": 0, "afterId": 3009, "timestamp": 600 },
@@ -2493,11 +2474,11 @@ mod tests {
 
     #[test]
     fn match_timeline_empty_participants_without_usable_events() {
-        // Frames ohne verwertbare Events ⇒ leeres participants-Objekt (NICHT Null;
-        // Null ist allein die „nicht abrufbar"-Antwort des Netz-Teils).
+        // Frames with no usable events give an empty participants object, not Null.
+        // Null is only the "not available" response from the network part.
         let tl = json!({ "frames": [ { "events": [] } ] });
         assert_eq!(parse_match_timeline(&tl), json!({ "participants": {} }));
-        // Ganz ohne frames-Array: ebenfalls leeres Objekt statt Panic.
+        // Without a frames array at all, it also returns an empty object instead of panicking.
         assert_eq!(
             parse_match_timeline(&json!({})),
             json!({ "participants": {} })
@@ -2506,34 +2487,33 @@ mod tests {
 
     #[test]
     fn live_poll_backoff_ramps_and_caps() {
-        // Läuft ein Spiel (streak 0): unverändert der gewohnte 1s-Takt.
+        // While a game runs (streak 0), the usual 1 s interval applies.
         assert_eq!(live_poll_backoff(0), Duration::from_secs(1));
-        // Steigt mit anhaltendem Leerlauf …
+        // Grows with sustained idle time.
         assert_eq!(live_poll_backoff(3), Duration::from_secs(2));
         assert_eq!(live_poll_backoff(6), Duration::from_secs(3));
-        // … und deckelt bei 5s, auch nach sehr langem Leerlauf.
+        // Capped at 5 s, even after a very long idle period.
         assert_eq!(live_poll_backoff(12), Duration::from_secs(5));
         assert_eq!(live_poll_backoff(1000), Duration::from_secs(5));
-        // Deckel auch am u32-Rand: Streak-Cap verhindert, dass die Pause bei
-        // sehr grossem Zaehler unerwartet gross wird statt auf 5s zu bleiben.
+        // The cap also holds at the u32 limit. The streak cap keeps the pause at 5 s
+        // instead of growing unexpectedly with a very large counter.
         assert_eq!(live_poll_backoff(u32::MAX), Duration::from_secs(5));
     }
 
     #[test]
     fn lcu_idle_backoff_ramps_and_caps() {
-        // Kein Client seit Kurzem: unverändert der gewohnte 5s-Takt.
+        // No client recently: the usual 5 s interval applies.
         assert_eq!(lcu_idle_backoff(0), Duration::from_secs(5));
-        // Steigt mit anhaltendem Leerlauf …
+        // Grows with sustained idle time.
         assert_eq!(lcu_idle_backoff(3), Duration::from_secs(10));
         assert_eq!(lcu_idle_backoff(6), Duration::from_secs(15));
-        // … und deckelt bei 30s, auch nach sehr langem Leerlauf (App im Tray,
-        // League gar nicht installiert/gestartet).
+        // Capped at 30 s, even after a very long idle period (app in the tray, League not
+        // installed or not started).
         assert_eq!(lcu_idle_backoff(15), Duration::from_secs(30));
         assert_eq!(lcu_idle_backoff(10_000), Duration::from_secs(30));
-        // Regression: bei sehr grossem Streak lief `5 * (1 + streak / 3)` ohne
-        // Streak-Cap in den u32-Overflow (Release: stille Wrap auf eine zu
-        // kurze Pause; Debug: Panic). Jetzt wird der Streak erst gedeckelt,
-        // dann multipliziert — siehe lcu_client::tests::lcu_idle_streak_reset...
+        // Regression: with a very large streak and no cap, `5 * (1 + streak / 3)`
+        // overflowed u32. In release it wrapped to a far too short pause, and in debug
+        // it panicked. The streak is now capped before the multiplication.
         assert_eq!(lcu_idle_backoff(u32::MAX), Duration::from_secs(30));
     }
 
@@ -2564,7 +2544,7 @@ mod tests {
         assert_eq!(gold["wins"], json!(120));
         assert_eq!(gold["losses"], json!(110));
 
-        // Vorsaison: Tier + Division werden übernommen.
+        // Previous season: tier and division are taken over.
         let placed = ranked_queue(&json!({
             "tier": "DIAMOND", "division": "IV", "leaguePoints": 12,
             "previousSeasonEndTier": "PLATINUM", "previousSeasonEndDivision": "I"
@@ -2573,8 +2553,8 @@ mod tests {
         assert_eq!(placed["prevSeasonEndTier"], json!("PLATINUM"));
         assert_eq!(placed["prevSeasonEndDivision"], json!("I"));
 
-        // Vorsaison "NONE" ⇒ Tier fällt weg; die Division hängt am Tier und fällt
-        // deshalb ebenfalls weg, obwohl sie belegt ist.
+        // Previous season "NONE": the tier is dropped. The division depends on the tier, so
+        // it is dropped too, even though it is set.
         let no_prev = ranked_queue(&json!({
             "tier": "GOLD", "division": "II",
             "previousSeasonEndTier": "NONE", "previousSeasonEndDivision": "IV"
@@ -2589,7 +2569,7 @@ mod tests {
             "Division ohne Vorsaison-Tier weg"
         );
 
-        // Vorsaison-Tier da, Division "NA" (Master+) ⇒ nur das Tier bleibt.
+        // Previous-season tier is present and division is "NA" (Master and above). Only the tier remains.
         let na_div = ranked_queue(&json!({
             "tier": "GOLD", "division": "I",
             "previousSeasonEndTier": "MASTER", "previousSeasonEndDivision": "NA"
@@ -2604,7 +2584,7 @@ mod tests {
 
     #[test]
     fn summoner_search_maps_full_contract() {
-        // Flaches Summoner-Objekt mit allen Feldern → alle 1:1 übernommen.
+        // Flat summoner object with every field. All fields are copied over unchanged.
         let v = json!({
             "puuid": "abc-123", "gameName": "Faker", "tagLine": "KR1",
             "displayName": "Faker", "profileIconId": 6, "summonerLevel": 500
@@ -2620,8 +2600,8 @@ mod tests {
 
     #[test]
     fn summoner_search_takes_first_of_array_and_alias_form() {
-        // Array-Antwort → erstes Element; gameName/tagLine aus der alias-Form;
-        // displayName fällt auf den aufgelösten gameName zurück.
+        // Array response: the first element is used. gameName and tagLine come from the
+        // alias form. displayName falls back to the resolved gameName.
         let v = json!([
             { "puuid": "p1", "alias": { "gameName": "Alpha", "tagLine": "EUW" }, "summonerLevel": 30 },
             { "puuid": "p2" }
@@ -2630,14 +2610,14 @@ mod tests {
         assert_eq!(out["puuid"], json!("p1"));
         assert_eq!(out["gameName"], json!("Alpha"));
         assert_eq!(out["tagLine"], json!("EUW"));
-        assert_eq!(out["displayName"], json!("Alpha")); // Fallback auf gameName
+        assert_eq!(out["displayName"], json!("Alpha")); // Fallback to gameName
         assert_eq!(out["summonerLevel"], json!(30));
         assert!(out.get("profileIconId").is_none());
     }
 
     #[test]
     fn summoner_search_null_without_puuid() {
-        // RPC-Fehlerobjekt, leerer puuid und leeres Array ⇒ jeweils Null.
+        // An RPC error object, an empty puuid and an empty array each give Null.
         assert!(parse_summoner_search(&json!({ "errorCode": "RPC_ERROR" })).is_null());
         assert!(parse_summoner_search(&json!({ "puuid": "" })).is_null());
         assert!(parse_summoner_search(&json!([])).is_null());
@@ -2645,7 +2625,7 @@ mod tests {
 
     #[test]
     fn summoner_search_omits_missing_fields_without_panic() {
-        // Nur puuid vorhanden: alle optionalen Felder fehlen, kein Panic.
+        // Only puuid is present: every optional field is absent, and nothing panics.
         let out = parse_summoner_search(&json!({ "puuid": "only" }));
         assert_eq!(out["puuid"], json!("only"));
         assert!(out.get("gameName").is_none());
@@ -2664,7 +2644,7 @@ mod tests {
         assert_eq!(r["solo"]["tier"], json!("PLATINUM"));
         assert_eq!(r["solo"]["division"], json!("IV"));
         assert!(r.get("flex").is_none(), "keine Flex-Queue ⇒ Key fehlt");
-        // Kein queueMap / beide unranked ⇒ None (ganzer ranked-Block fällt weg).
+        // No queueMap, or both queues unranked, gives None. The whole ranked block is dropped.
         assert!(parse_ranked_by_queuemap(&json!({})).is_none());
         assert!(parse_ranked_by_queuemap(&json!({ "queueMap": {
             "RANKED_SOLO_5x5": { "tier": "NONE" }, "RANKED_FLEX_SR": {}
@@ -2674,7 +2654,7 @@ mod tests {
 
     #[test]
     fn mastery_top5_sorts_by_points_and_caps() {
-        // Absichtlich unsortiert + mehr als 5 → Top 5 nach Punkten absteigend.
+        // Deliberately unsorted, with more than 5 entries. The result is the top 5 by points, descending.
         let mastery = json!([
             { "championId": 1, "championLevel": 3, "championPoints": 100 },
             { "championId": 2, "championLevel": 7, "championPoints": 900 },
@@ -2685,21 +2665,22 @@ mod tests {
         ]);
         let out = parse_mastery_top5(&mastery);
         assert_eq!(out.len(), 5);
-        assert_eq!(out[0]["championId"], json!(2)); // 900 Punkte zuerst
+        assert_eq!(out[0]["championId"], json!(2)); // 900 points first
         assert_eq!(out[0]["points"], json!(900));
         assert_eq!(out[0]["level"], json!(7));
-        // Top 5 nach Punkten: 900,600,500,400,100 → das 6. (50 Punkte) fällt raus.
-        assert_eq!(out[4]["championId"], json!(1)); // 100 = niedrigste der Top 5
-                                                    // Eintrag ohne championId fällt weg (nichts erfinden), kein Panic.
+        // Top 5 by points: 900, 600, 500, 400, 100. The sixth entry (50 points) is dropped.
+        // 100 points is the lowest of the top 5.
+        assert_eq!(out[4]["championId"], json!(1));
+        // An entry without championId is dropped (nothing invented), and nothing panics.
         let sparse = parse_mastery_top5(&json!([{ "championPoints": 10 }]));
         assert!(sparse.is_empty());
-        assert!(parse_mastery_top5(&json!({})).is_empty()); // kein Array ⇒ leer
+        assert!(parse_mastery_top5(&json!({})).is_empty()); // no array gives empty
     }
 
     #[test]
     fn foreign_profile_maps_full_contract() {
-        // Fremdes Profil mit allen Abschnitten → gleiche Form wie das eigene
-        // Profil: Identität, ranked { solo, flex }, mastery (sortiert), matches.
+        // A foreign profile with every section has the same shape as the own profile:
+        // identity, ranked { solo, flex }, mastery (sorted), and matches.
         let summoner = json!({
             "puuid": "ME", "gameName": "Alpha", "tagLine": "EUW",
             "summonerLevel": 250, "profileIconId": 4321, "summonerId": 777
@@ -2723,29 +2704,29 @@ mod tests {
             Some(&matches),
             "ME",
         );
-        // Identität (Feldnamen wie im eigenen Profil). Die PUUID bleibt die
-        // stabile lokale Cache-ID, während Name/Tag geändert werden können.
+        // Identity uses the same field names as the own profile. The puuid stays the
+        // stable local cache ID, even though the name and tag can change.
         assert_eq!(out["puuid"], json!("ME"));
         assert_eq!(out["gameName"], json!("Alpha"));
         assert_eq!(out["tagLine"], json!("EUW"));
         assert_eq!(out["level"], json!(250));
         assert_eq!(out["profileIconId"], json!(4321));
-        // Ranked solo/flex über den gemeinsamen ranked_queue-Mapper.
+        // Ranked solo and flex go through the shared ranked_queue mapper.
         assert_eq!(out["ranked"]["solo"]["tier"], json!("GOLD"));
         assert_eq!(out["ranked"]["solo"]["lp"], json!(45));
         assert_eq!(out["ranked"]["flex"]["tier"], json!("SILVER"));
-        // Mastery nach Punkten absteigend (200k vor 100k).
+        // Mastery sorted by points, descending (200k before 100k).
         assert_eq!(out["mastery"][0]["championId"], json!(20));
         assert_eq!(out["mastery"][1]["championId"], json!(10));
-        // Matches: neuestes zuerst (gameCreation 3000 → championId 333).
+        // Matches, newest first (gameCreation 3000 gives championId 333).
         assert_eq!(out["matches"].as_array().expect("matches").len(), 2);
         assert_eq!(out["matches"][0]["championId"], json!(333));
     }
 
     #[test]
     fn foreign_profile_omits_missing_sections_without_panic() {
-        // Identität ohne Namensfelder + alle Zusatzabschnitte leer/None: nur ein
-        // (leeres) Objekt, keine Sektions-Keys, kein Panic.
+        // Identity without name fields, and every extra section empty or None. The result
+        // is an empty object with no section keys, and nothing panics.
         let summoner = json!({ "puuid": "ME", "summonerId": 0 });
         let out = build_foreign_profile(&summoner, None, None, None, "ME");
         assert_eq!(out["puuid"], json!("ME"));
@@ -2757,8 +2738,8 @@ mod tests {
         assert!(out.get("mastery").is_none());
         assert!(out.get("matches").is_none());
 
-        // Vorhandene, aber inhaltsleere Abschnitte (unranked, leere Mastery, kein
-        // games-Array) fallen ebenfalls weg — nichts erfinden, kein Panic.
+        // Sections that are present but empty (unranked, empty mastery, no games array) are
+        // also dropped. Nothing is invented, and nothing panics.
         let ranked = json!({ "queueMap": { "RANKED_SOLO_5x5": { "tier": "NONE" } } });
         let out = build_foreign_profile(
             &summoner,

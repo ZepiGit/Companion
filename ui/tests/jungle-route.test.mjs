@@ -1,6 +1,6 @@
-// Tests für ui/jungle-route.js (T3.2): Zustandsautomat mit injiziertem Provider und
-// Renderer in jsdom (echte dom.js + minimap-geometry.js). Kein Netz, keine echten Timer:
-// Unix-/Mono-Uhr und Antworten (Deferred-Promises) sind injiziert.
+// Tests for ui/jungle-route.js: state machine with an injected provider and
+// renderer in jsdom (real dom.js and minimap-geometry.js). No network, no real timers:
+// the Unix and monotonic clocks and the responses (deferred promises) are injected.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -16,13 +16,12 @@ const GEO_SRC = read("minimap-geometry.js");
 const ROUTE_SRC = read("jungle-route.js");
 const CSS_SRC = read("jungle-route.css");
 
-// Objekte stammen aus dem jsdom-Realm: Prototypen unterscheiden sich, der Inhalt zählt.
+// Objects come from the jsdom realm, so prototypes differ; only the contents are compared.
 const same = (actual, expected, message) => assert.deepStrictEqual(JSON.parse(JSON.stringify(actual)), JSON.parse(JSON.stringify(expected)), message);
 
 const FETCHED = 1_700_000_000_000;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-// ---- Harness ---------------------------------------------------------------
 
 function boot() {
   const dom = new JSDOM(
@@ -104,7 +103,6 @@ async function ready(s, steps = LEE_BLUE, livePatch) {
   assert.equal(s.ctrl.get().status, "ready");
 }
 
-// ---- Modul-API ---------------------------------------------------------------
 
 test("loading the script has no side effects and exports a frozen API", () => {
   const touched = [];
@@ -159,7 +157,6 @@ test("all twelve camp locators carry the real Riot positions without tracker ind
   }
 });
 
-// ---- Routen und Anfrage ----------------------------------------------------------
 
 test("Lee Sin requests the matching side and returns the source route unchanged", async () => {
   const blue = setup();
@@ -207,7 +204,6 @@ test("get returns an independent copy and observe never mutates its input", asyn
   same(s.ctrl.get().steps, LEE_BLUE);
 });
 
-// ---- Zulassung ----------------------------------------------------------------
 
 test("admission accepts any own SummonerSmite variant and does not require the jungle position", () => {
   for (const spells of [["SummonerSmite", "SummonerFlash"], ["SummonerFlash", "SummonerSmite"],
@@ -320,7 +316,6 @@ test("initial, disabled and waiting snapshots are empty with a constant source",
     source: "blitz-junglePaths", fetchedAtUnixMs: null, gameTime: null, steps: [] });
 });
 
-// ---- Lebenszyklus --------------------------------------------------------------------
 
 test("one request per tuple and 1 s ticks are deduplicated", async () => {
   const s = setup();
@@ -393,10 +388,10 @@ test("turning the preference on again never revives stale live evidence", async 
   s.ctrl.observe(l, ON);
   s.ctrl.observe(l, { enabled: false, masterEnabled: true });
   s.clock.advance(1201);
-  s.ctrl.observe(l, ON);          // dasselbe alte Live-Objekt, kein neuer Tick
+  s.ctrl.observe(l, ON);          // same old live object, no new tick
   assert.equal(s.provider.calls.length, 1);
   assert.equal(s.ctrl.get().status, "waiting_game");
-  s.ctrl.observe(s.live(), ON);    // neuer frischer Tick
+  s.ctrl.observe(s.live(), ON);    // new fresh tick
   assert.equal(s.provider.calls.length, 2);
 });
 
@@ -405,7 +400,7 @@ test("Off→On replay with fresh source time but old arrival stays waiting and d
   const l = s.live();
   s.ctrl.observe(l, ON);
   s.ctrl.observe(l, { enabled: false, masterEnabled: true });
-  s.clock.mono += 1201; // nur die Ankunft altert; observedAtUnixMs bleibt quellfrisch
+  s.clock.mono += 1201; // only the arrival ages; observedAtUnixMs stays fresh at the source
   s.ctrl.observe(l, ON);
   assert.equal(s.provider.calls.length, 1);
   assert.equal(s.ctrl.get().status, "waiting_game");
@@ -423,7 +418,7 @@ test("a replay of the same live tuple and source time does not renew arrival or 
   s.ctrl.observe(l, ON);
   s.ctrl.observe(l, ON);
   assert.equal(s.changes.length, before);
-  s.clock.advance(300);           // monotones Alter 1300 > 1200 trotz Replay
+  s.clock.advance(300);           // monotonic age 1300 > 1200 despite the replay
   assert.equal(s.ctrl.get().status, "waiting_game");
   same(s.ctrl.get().steps, []);
 });
@@ -453,7 +448,7 @@ test("stale, future and old-arrival live evidence is not admitted or shown", asy
   await ready(wall);
   wall.clock.unix += 1201;
   assert.equal(wall.ctrl.get().status, "waiting_game");
-  wall.clock.unix = wall.clock.mono + 1_800_000_000_000 - 5000 - 5;   // Uhrfehler: Quelle liegt in der Zukunft
+  wall.clock.unix = wall.clock.mono + 1_800_000_000_000 - 5000 - 5;   // clock error: source is in the future
   assert.equal(wall.ctrl.get().status, "waiting_game");
 });
 
@@ -536,13 +531,12 @@ test("onChange fires synchronously on real changes and its disposer is idempoten
   assert.equal(n, 2);                    // ready
   s.clock.advance(1000);
   s.ctrl.observe(s.live({ gameTime: 101 }), ON);
-  assert.equal(n, 3);                    // gameTime geändert
+  assert.equal(n, 3);                    // gameTime changed
   off(); off();
   s.ctrl.reset();
   assert.equal(n, 3);
 });
 
-// ---- Fehler, Unavailable, Timeout --------------------------------------------------
 
 test("provider failures and invalid answers become unavailable without a route or a request storm", async () => {
   const bad = {
@@ -629,7 +623,6 @@ test("a late answer that is already past its timeout is committed as timed_out",
   same(s.ctrl.get().steps, []);
 });
 
-// ---- Renderer ------------------------------------------------------------------------
 
 const LABELS = {
   "jungleRoute.title": "Recommended jungle route", "jungleRoute.static": "Static recommendation - no completion tracking",
@@ -769,7 +762,7 @@ test("a timeout boundary of max+45 is still shown and a controller reset removes
   const w = boot();
   w.JungleRoute.render(w.panel, w.layer, s.ctrl.get(), { live: l, geometry: geoFor(w.window, l), origin: { x: 0, y: 0, scale: 1 }, visible: true, moving: false, t });
   assert.equal(w.panel.querySelectorAll("li").length, 3);
-  s.ctrl.observe(l, { enabled: true, masterEnabled: false });   // Master aus
+  s.ctrl.observe(l, { enabled: true, masterEnabled: false });   // master off
   w.JungleRoute.render(w.panel, w.layer, s.ctrl.get(), { live: l, geometry: geoFor(w.window, l), origin: { x: 0, y: 0, scale: 1 }, visible: true, moving: false, t });
   assert.equal(w.panel.childNodes.length, 0);
   assert.equal(w.layer.childNodes.length, 0);
@@ -793,10 +786,10 @@ test("a stale controller snapshot (freshness lost) leaves no markers behind", as
 test("move mode keeps the shared placeholder but never a route", () => {
   const h = renderCase();
   h.run(h.snap, { ...h.ctx, moving: true });
-  assert.equal(h.panel.childNodes.length, 0);          // echte Route weg
+  assert.equal(h.panel.childNodes.length, 0);          // real route removed
   assert.equal(h.layer.childNodes.length, 0);
 
-  // Der Movehandler baut den Platzhalter nach dem Leeren; render darf ihn nicht löschen/verbergen.
+  // The move handler rebuilds the placeholder after clearing; render must not delete or hide it.
   h.panel.dataset.placeholder = "1";
   const hint = h.doc.createElement("div");
   hint.className = "op-move-hint";
@@ -808,7 +801,7 @@ test("move mode keeps the shared placeholder but never a route", () => {
   assert.equal(h.panel.hidden, false);
   assert.equal(h.panel.querySelector(".op-move-hint"), hint);
   assert.equal(h.panel.querySelector(".jungle-route__body"), null);
-  // Ohne Move-Modus wird ein vergessener Platzhalter nicht geschützt.
+  // Outside move mode a stale placeholder is not protected.
   h.run(null, { ...h.ctx, moving: false });
   assert.equal(h.panel.childNodes.length, 0);
 });
@@ -839,9 +832,8 @@ test("the enemy jungler tracker hosts are never touched", () => {
   same([h.jungler.outerHTML, h.heat.outerHTML], before);
 });
 
-// ---- Geometrie und Zeichenwerte ---------------------------------------------------
 
-// Unabhängige Erwartung: Punkt eines Locators im Overlay-CSS.
+// Independent expectation: a locator's point in the overlay CSS.
 function expectedPoint({ client, physical, origin, loc, anchor }) {
   const u = anchor ? anchor.x : loc.x / 14850, v = anchor ? anchor.y : 1 - loc.z / 14850;
   return { x: (client.x + physical.x + u * physical.width - origin.x) / origin.scale,
@@ -859,7 +851,7 @@ test("all twelve camps land on the transformed position for each DPI, flip and n
         const w = boot();
         const geometry = geoFor(w.window, live, {}, scale);
         assert.equal(geometry.source, "formula");
-        // Flip verschiebt nur das Rect: links = x 0, rechts = rechts bündig.
+        // Flip only moves the rect: left = x 0, right = flush right.
         assert.equal(geometry.physical.x, flip ? 0 : 1920 - geometry.physical.width);
         for (const campId of Object.keys(L)) {
           const full = { ...origin, scale };
@@ -912,7 +904,7 @@ test("invalid anchors, non-finite points or invalid geometry empty the whole lay
     h.run(h.snap, { ...h.ctx, geometry, origin });
     assert.equal(h.layer.childNodes.length, 0, name);
     assert.equal(h.layer.hidden, true, name);
-    assert.equal(h.panel.querySelectorAll("li").length, 3, name);   // Liste bleibt mit gültigen Daten
+    assert.equal(h.panel.querySelectorAll("li").length, 3, name);   // list stays with valid data
     assert.ok(h.panel.querySelector(".jungle-route__note"), name);
   }
 });
@@ -920,7 +912,7 @@ test("invalid anchors, non-finite points or invalid geometry empty the whole lay
 test("marker size follows 13*S with the companion minimum clamp", () => {
   const live = liveAt(makeClock());
   const steps = [{ campId: 4, expectedTime: 105 }, { campId: 3, expectedTime: 119 }, { campId: 13, expectedTime: 152 }];
-  // 450 physische Pixel / Skala 1.5 = 300 CSS-Pixel -> S = 0.0031*300 = 0.93.
+  // 450 physical pixels / scale 1.5 = 300 CSS pixels -> S = 0.0031*300 = 0.93.
   const h = renderCase({ live, geometry: { physical: { x: 1000, y: 500, width: 450, height: 450 }, anchors: {} },
     snap: snapFor(live, steps), ctx: { origin: { x: 0, y: 0, scale: 1.5 } } });
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
@@ -939,7 +931,7 @@ test("marker size follows 13*S with the companion minimum clamp", () => {
   near(Number(ring.getAttribute("r")), 13 * S + 5 * S);
   assert.equal(ring.getAttribute("cx"), first.getAttribute("cx"));
 
-  // Kleine Minimap: Mindestgrößen 7 px Radius und 10 px Schrift.
+  // Small minimap: minimum sizes of a 7 px radius and 10 px font.
   const small = renderCase({ live, geometry: { physical: { x: 1000, y: 500, width: 100, height: 100 }, anchors: {} },
     snap: snapFor(live, steps) });
   assert.equal(Number(dots(small)[0].getAttribute("r")), 7);
@@ -955,7 +947,7 @@ test("colors, ordering and shapes: orange first step, white others, lines below 
   const links = Array.from(h.layer.querySelectorAll("line"));
   assert.equal(links[0].getAttribute("stroke"), `rgba(255,148,23,${120 / 255})`);
   assert.equal(links[1].getAttribute("stroke"), `rgba(255,255,255,${120 / 255})`);
-  // Verbindungen verbinden aufeinanderfolgende Schritte.
+  // Links connect consecutive steps.
   assert.equal(links[0].getAttribute("x1"), first.getAttribute("cx"));
   assert.equal(links[0].getAttribute("x2"), second.getAttribute("cx"));
   const order = Array.from(h.layer.querySelector("svg").children);
@@ -978,7 +970,6 @@ test("a single step route draws no connection and the first target stays step 1"
   assert.equal(h.layer.querySelector("text").textContent, "1");
 });
 
-// ---- Stylesheet ------------------------------------------------------------------------
 
 test("the stylesheet keeps hidden hosts hidden, the layer inert above the heatmap and the ring calm without animation", () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="jungle-route" hidden></div>'
@@ -1008,7 +999,7 @@ test("the stylesheet keeps hidden hosts hidden, the layer inert above the heatma
   assert.equal(media.cssRules[0].style.getPropertyValue("animation"), "none");
   const running = rules.find(r => r.selectorText === ".jungle-route__ring");
   assert.match(running.style.getPropertyValue("animation"), /^jungle-route-ring 1s/);
-  // Der Stylesheet fasst ausschließlich eigene Selektoren an.
+  // The stylesheet touches only its own selectors.
   const own = r => !r.selectorText || /^(#jungle-route(-minimap)?|\.jungle-route|\.no-anim \.jungle-route)/.test(r.selectorText.split(",")[0].trim());
   assert.ok(rules.filter(r => r.selectorText).every(own));
 });

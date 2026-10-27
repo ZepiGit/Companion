@@ -1,9 +1,10 @@
-//! Read-only Fensteraufnahme und lokale OCR für die Augment-Auswahl.
+//! Read-only window capture and local OCR for augment selection.
 //!
-//! Windows Graphics Capture auf genau das League-Spielfenster (Klasse, Titel und
-//! Prozesspfad geprüft), kein Desktop-Fallback, kein Prozessspeicher, keine
-//! Eingaben. Die OCR läuft lokal über Windows.Media.Ocr; Bilder werden weder
-//! gespeichert noch versendet. Genutzt vom Overlay-Runtime und vom Diagnose-Probe.
+//! Windows Graphics Capture targets only the League game window, after its class,
+//! title and process path are checked. There is no desktop fallback, no process
+//! memory access and no input. OCR runs locally through Windows.Media.Ocr, and
+//! images are neither stored nor sent. Used by the overlay runtime and the
+//! diagnostic probe.
 #![cfg(windows)]
 
 use crate::augment_vision::{packed_bgra_into, Rect};
@@ -68,7 +69,7 @@ fn fail(context: &str, error: impl std::fmt::Display) -> String {
     format!("{context}: {error}")
 }
 
-/// WinRT für den aktuellen Thread; beim Drop wieder abgemeldet.
+/// WinRT apartment for the current thread, uninitialized on drop.
 pub struct WinRt;
 impl WinRt {
     pub fn init() -> CaptureResult<Self> {
@@ -82,8 +83,8 @@ impl Drop for WinRt {
     }
 }
 
-/// Fenster- und Aufnahmekoordinaten in echten Bildschirmpixeln, unabhängig von
-/// der Anzeigeskalierung.
+/// Sets per-monitor DPI awareness for this thread, so window and capture
+/// coordinates are physical pixels regardless of display scaling.
 pub fn per_monitor_dpi_thread() {
     unsafe {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -96,7 +97,7 @@ pub struct GameWindow {
     pub pid: u32,
 }
 
-/// Das laufende Spielfenster — nur mit passender Klasse, Titel und Prozesspfad.
+/// Finds the running game window. The class, title and process path must match.
 pub fn find_game() -> CaptureResult<GameWindow> {
     let hwnd =
         unsafe { FindWindowW(w!("RiotWindowClass"), w!("League of Legends (TM) Client")) }
@@ -108,7 +109,7 @@ pub fn find_game() -> CaptureResult<GameWindow> {
     if pid == 0 {
         return Err("Kein verifizierbarer Spielprozess".into());
     }
-    // Nur Dateipfad-Metadaten, ausdrücklich kein PROCESS_VM_READ.
+    // Only file-path metadata is read; PROCESS_VM_READ is deliberately not requested.
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
         .map_err(|e| fail("Spielprozess-Pfad nicht lesbar", e))?;
     let mut buffer = [0u16; 32768];
@@ -142,9 +143,9 @@ pub fn is_foreground(window: GameWindow) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowGeometry {
-    /// Äußerer DWM-Rahmen = Größe der Aufnahme.
+    /// Outer DWM frame. Its size is the capture size.
     pub frame: Rect,
-    /// Clientbereich in Bildschirmpixeln.
+    /// Client area in screen pixels.
     pub client: Rect,
     pub dpi: u32,
 }
@@ -188,16 +189,16 @@ pub fn geometry(window: GameWindow) -> CaptureResult<WindowGeometry> {
     })
 }
 
-/// Laufende Fensteraufnahme mit eigenem D3D11-Gerät.
+/// A window capture session with its own D3D11 device.
 pub struct Capture {
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     session: GraphicsCaptureSession,
     pool: Direct3D11CaptureFramePool,
     size: SizeInt32,
-    /// Staging-Textur + (Width, Height) des letzten Anlegens: der ROI ändert
-    /// sich pro Session nie — jede Tick-neue Texturanlage kostet GPU-Zeit
-    /// (Audit P1-1). Geometriewechsel bauen die ganze Vision neu auf.
+    /// Staging texture and the (width, height) it was created for. The ROI never
+    /// changes within a session, and recreating the texture on every tick would
+    /// cost GPU time. A geometry change rebuilds the whole vision pipeline.
     staging: Option<(ID3D11Texture2D, u32, u32)>,
 }
 
@@ -209,8 +210,8 @@ impl Drop for Capture {
 }
 
 impl Capture {
-    /// `frame` muss der aktuelle DWM-Rahmen sein; widerspricht die Aufnahme ihm,
-    /// wird nichts geraten.
+    /// `frame` must be the current DWM frame. A capture that disagrees with it is
+    /// rejected.
     pub fn start(window: GameWindow, frame: Rect, borderless: bool) -> CaptureResult<Self> {
         if !GraphicsCaptureSession::IsSupported().unwrap_or(false) {
             return Err("Windows Graphics Capture nicht verfügbar".into());
@@ -256,8 +257,8 @@ impl Capture {
             .CreateCaptureSession(&item)
             .map_err(|e| fail("Capture-Sitzung", e))?;
         let _ = session.SetIsCursorCaptureEnabled(false);
-        // Der gelbe Windows-Rahmen fällt nur weg, wenn Windows dafür die
-        // dokumentierte Freigabe erteilt. Ohne Freigabe bleibt er sichtbar.
+        // The yellow Windows border is removed only when Windows grants the
+        // documented access. Without it, the border stays visible.
         if borderless && borderless_allowed() {
             let _ = session.SetIsBorderRequired(false);
         }
@@ -274,10 +275,10 @@ impl Capture {
         })
     }
 
-    /// Kopiert `region` (Aufnahmepixel) aus dem neuesten Frame in `out`.
-    /// `Ok(false)`: seit dem letzten Aufruf kam kein neues Bild; `Ok(true)`:
-    /// `out` enthält die gepackten BGRA-Pixel. Der Puffer bleibt beim Aufrufer
-    /// und wird über Ticks wiederverwendet (Audit P1-1).
+    /// Copies `region` (capture pixels) from the newest frame into `out`.
+    /// `Ok(false)`: no new frame since the last call. `Ok(true)`: `out` holds
+    /// the packed BGRA pixels. The caller owns the buffer and reuses it across
+    /// ticks.
     pub fn latest(&mut self, region: Rect, out: &mut Vec<u8>) -> CaptureResult<bool> {
         let mut newest = None;
         while let Ok(frame) = self.pool.TryGetNextFrame() {
@@ -332,8 +333,8 @@ impl Capture {
         desc.BindFlags = 0;
         desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
         desc.MiscFlags = 0;
-        // Nur neu anlegen, wenn keine (Width, Height)-passende Staging-Textur
-        // existiert — der Copy-/Map-Pfad unten nutzt sie unverändert wieder.
+        // Recreate only when no staging texture with this (width, height) exists.
+        // The copy and map path below reuses it unchanged.
         let recreate = !matches!(
             &self.staging,
             Some((_, width, height)) if *width == region.width && *height == region.height
@@ -395,14 +396,15 @@ fn borderless_allowed() -> bool {
         .is_ok_and(|status| status == AppCapabilityAccessStatus::Allowed)
 }
 
-/// Lokale Texterkennung; nie Cloud.
+/// Local text recognition. Nothing is sent to the cloud.
 pub struct Ocr {
     engine: OcrEngine,
 }
 
 impl Ocr {
-    /// `language` im BCP-47-Format ("en-US"). Fehlt das Sprachpaket, gilt das
-    /// Nutzerprofil (lateinische Schrift liest englische Kartennamen mit).
+    /// `language` in BCP-47 format ("en-US"). If that language pack is missing,
+    /// the user profile languages are used. Latin script still reads English
+    /// card names.
     pub fn new(language: Option<&str>) -> CaptureResult<Self> {
         let preferred = language
             .and_then(|tag| Language::CreateLanguage(&HSTRING::from(tag)).ok())
@@ -420,13 +422,13 @@ impl Ocr {
         OcrEngine::MaxImageDimension().unwrap_or(0)
     }
 
-    /// Erkannte Textzeilen eines BGRA-Ausschnitts; nach drei Sekunden Abbruch.
+    /// Recognized text lines of a BGRA region. Aborts after three seconds.
     pub fn lines(&self, bgra: &[u8], width: u32, height: u32) -> CaptureResult<Vec<String>> {
         self.lines_cancellable(bgra, width, height, &|| false)
     }
 
-    /// Der bestehende 5-ms-Wartepfad prüft den Opt-out mit; dafür ist weder
-    /// ein zweiter Capture-Thread noch ein blockierendes Join nötig.
+    /// The existing 5 ms wait loop also checks the cancel flag, so no second
+    /// capture thread or blocking join is needed.
     pub fn lines_cancellable(
         &self,
         bgra: &[u8],

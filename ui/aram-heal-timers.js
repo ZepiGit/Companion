@@ -1,16 +1,16 @@
-// ARAM-Heilrelikt-Countdowns (Map12): zeigt ausschließlich beobachtete
-// present→absent-Übergänge aus dem `relic-timers`-Snapshot (WGC-Capture, Backend
-// relic_tracker.rs). Kein Erstspawn, kein manueller Start, keine eigene Uhr.
+// ARAM heal relic countdowns (Map12). Shows only observed present-to-absent
+// transitions from the `relic-timers` snapshot (WGC capture, backend relic_tracker.rs).
+// No first spawn, no manual start, no clock of its own.
 //
-// Zwei strikt getrennte Teile:
-//  - model(snapshot, live): reine Funktion, kein DOM, kein Speicher zwischen Aufrufen.
-//  - render(host, timers, geometry): einzige DOM-Fläche; nimmt nur Modellzeilen und
-//    die unveränderte Rückgabe von MinimapGeometry.resolveGeometry.
 //
-// Integrationsgrenze: Event-Abo `relic-timers`, Getter-Hydration, Revision-/Session-/
-// Frischegates (TTL 1200 ms), Master-/Hold-/Sichtbarkeitsprüfung und Host-Position
-// gehören T2.9. Dieses Modul registriert keine Listener, startet keine Intervalle,
-// ruft kein Tauri auf und liest keine Wanduhr.
+//  - model(snapshot, live): pure function. No DOM, no state kept between calls.
+//  - render(host, timers, geometry): the only DOM surface. It takes model rows and
+//    the geometry object returned unchanged by the MinimapGeometry lookup.
+//
+// Integration boundary: the `relic-timers` event subscription, getter hydration,
+// revision, session and freshness gates (TTL 1200 ms), master, hold and visibility
+// checks, and the host position belong to the integration layer. This module
+// registers no listeners, starts no intervals, calls no Tauri API and reads no wall clock.
 //
 // Blitz-Legacy-Zahlstil nach spec-aram-heal.md §7/9: ceil, Sekunden unter 60, vier
 // diagonale physische 1px-Schatten. Schriftfamilie Companion-Fallback; die sichtbare
@@ -20,17 +20,17 @@
 
   const IDS = Object.freeze(["heal:1", "heal:2", "heal:3", "heal:4"]);
   const ASSUMPTION = "wiki-beam-2.5s";
-  // 2.5 s Strahlphase (Wikiannahme, Code `wiki-beam-2.5s`) + 90 s Respawn ab Pickup.
-  // Nur zur Konsistenzprüfung des Backendwertes; die UI erzeugt nie eine Deadline.
+  // 2.5 s beam phase (wiki assumption, code `wiki-beam-2.5s`) plus 90 s respawn from pickup.
+  // Used only to check the backend value; the UI never creates a deadline.
   const SPAWN_OFFSET = 92.5;
   const TOLERANCE = 1e-9;
-  // Blitz-Legacy-Farben (spec-aram-heal.md §9): hell normal, gold unter 30 s.
+  // Blitz legacy colours (spec-aram-heal.md §9): normal, gold below 30 s.
   const COLOR_NORMAL = "#E2E4E9";
   const COLOR_GOLD = "#F0BD69";
   const CLASS_NAME = "aram-heal-timer";
-  // Schriftgröße = 5 % der physischen Minimapbreite (Stilziel, keine Koordinatenquelle).
+  // Font size: 5 % of the physical minimap width (a style target, not a coordinate source).
   const FONT_RATIO = 0.05;
-  // Companion-Fallback: Blitz-Schriftfamilie und -gewicht sind nicht belegt.
+  // Companion fallback: the Blitz font family and weight are not documented.
   const FONT_FAMILY = "Consolas, monospace";
   const FONT_WEIGHT = "400";
   const OUTLINE_COLOR = "#000000";
@@ -40,33 +40,33 @@
   const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const nonEmptyString = x => typeof x === "string" && x.length > 0;
 
-  // Format erst NACH einmaligem ceil: unter 60 reine Sekunden, sonst m:ss ohne
-  // führende Minutennull. Native Quelle rundet vor dem Zahlzeichner auf
-  // (spec-aram-heal.md:189), deshalb zeigt Rest 29.1 noch "30" und 59.1 "1:00".
+  // Format is applied after one ceil: under 60 plain seconds, otherwise m:ss without a
+  // leading minute zero. The native source rounds before formatting (spec-aram-heal.md:189),
+  // so a remainder of 29.1 still shows "30" and 59.1 shows "1:00".
   function labelFor(seconds) {
     if (seconds < 60) return String(seconds);
     const rest = seconds % 60;
     return Math.floor(seconds / 60) + ":" + (rest < 10 ? "0" : "") + rest;
   }
-  // Grenze 30 strikt: 30 bleibt normal, 29 ist gold.
+  // Boundary 30 is strict: 30 stays normal, 29 is gold.
   const colorFor = seconds => (seconds < 30 ? COLOR_GOLD : COLOR_NORMAL);
 
   function liveContext(live) {
     if (!isObject(live) || live.inGame !== true) return null;
-    // Kein Fallback auf mapId: fehlende oder abweichende mapNumber zeigt nichts.
+    // No fallback to mapId: a missing or mismatched mapNumber shows nothing.
     if (live.mapNumber !== 12 || live.mapId !== live.mapNumber) return null;
     if (!nonEmptyString(live.sessionKey) || !finite(live.gameTime) || live.gameTime < 0) return null;
     return { sessionKey: live.sessionKey, gameTime: live.gameTime };
   }
 
-  // Eine Relikt-Zeile -> Modelleintrag oder null. Fail-closed: nichts wird repariert,
-  // und die UI berechnet keine neue Deadline.
+  // One relic row to a model entry, or null. Fail closed: nothing is repaired,
+  // and the UI computes no new deadline.
   function timerFrom(row, ctx) {
     if (row.state !== "absent" || row.assumption !== ASSUMPTION) return null;
     const pickup = row.pickupGameTime, next = row.nextSpawnGameTime;
     if (!finite(pickup) || !finite(next) || pickup < 0 || pickup > ctx.gameTime) return null;
     if (!(Math.abs(next - (pickup + SPAWN_OFFSET)) <= TOLERANCE)) return null;
-    // Rohdifferenz zur Spielzeit; Spielpause hält die Spielzeit und damit den Countdown an.
+    // Raw difference to game time. A game pause holds game time, so the countdown holds too.
     const remaining = next - ctx.gameTime;
     if (!finite(remaining) || !(remaining > 0)) return null;
     const seconds = Math.ceil(remaining);
@@ -80,12 +80,12 @@
     if (!isObject(snapshot) || snapshot.schemaVersion !== 1 || snapshot.status !== "tracking"
       || !Array.isArray(snapshot.relics) || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0) return [];
     const ctx = liveContext(live);
-    // Sessionidentität ausschließlich über sessionKey, nie über gameId/Map/Wanduhr.
+    // Session identity comes only from sessionKey, never from gameId, map or wall clock.
     if (!ctx || !nonEmptyString(snapshot.sessionKey) || snapshot.sessionKey !== ctx.sessionKey) return [];
     const byId = new Map();
     for (const row of snapshot.relics) {
       if (!isObject(row) || !IDS.includes(row.id)) continue;
-      // Doppelte ID ist widersprüchlich: beide Zeilen dieser ID fallen weg.
+      // A duplicate ID is contradictory: both rows with that ID are dropped.
       byId.set(row.id, byId.has(row.id) ? null : row);
     }
     const out = [];
@@ -97,8 +97,8 @@
     return out;
   }
 
-  // Modellzeile prüfen. Beschädigte Fremdzeilen werden nie gezeichnet; Label und
-  // Farbe müssen exakt zu `seconds` passen (keine zweite Formatierungswahrheit).
+  // Check a model row. Corrupt rows are never drawn; label and colour must match
+  // `seconds` exactly (one formatting source of truth).
   function validTimer(t) {
     if (!isObject(t) || !IDS.includes(t.id) || t.assumption !== ASSUMPTION) return false;
     if (!finite(t.remaining) || !(t.remaining > 0) || !Number.isSafeInteger(t.seconds) || t.seconds <= 0) return false;
@@ -111,25 +111,25 @@
       && r.width > 0 && r.height > 0;
   }
 
-  // Geometrie -> Darstellungsmaße oder null. Nur gemessene/nutzergesetzte Quellen;
-  // Formel- oder fehlende Geometrie liefert nie Reliktpositionen.
+  // Geometry to draw measures, or null. Only measured or user sources qualify;
+  // formula or missing geometry never yields relic positions.
   function viewFrom(geometry) {
     if (!isObject(geometry) || (geometry.source !== "user" && geometry.source !== "measured")) return null;
     const { physical, css, anchors } = geometry;
     if (!validRect(physical) || !validRect(css) || !isObject(anchors)) return null;
-    // css ist clientlokal und bereits durch dpi geteilt. DPI nur für physische
-    // Schrift-/Outlineeinheiten; beide Achsen müssen dasselbe Verhältnis liefern.
+    // css is client-local and already divided by dpi. DPI is used only for physical
+    // font and outline units; both axes must give the same ratio.
     const dpi = physical.width / css.width;
     const dpiY = physical.height / css.height;
     if (!finite(dpi) || dpi <= 0 || !finite(dpiY) || Math.abs(dpi - dpiY) > TOLERANCE) return null;
-    // Native Rundung zur ganzen physischen Pixelgröße vor der CSS-Skalierung; kein Clamp.
+    // Native rounding to whole physical pixels before CSS scaling. No clamp.
     const fontPx = Math.round(FONT_RATIO * physical.width) / dpi;
     if (!finite(fontPx) || fontPx <= 0) return null;
     return { css, anchors, fontPx, outline: 1 / dpi };
   }
 
-  // Vier diagonale Schatten à 1 physisches Pixel (CSS-Offset 1/dpi), Blur 0, schwarz.
-  // Kein Textstroke, kein achtfacher Schatten.
+  // Four diagonal shadows, each 1 physical pixel (CSS offset 1/dpi), blur 0, black.
+  // No text stroke and no eight-way shadow.
   function outlineShadow(o) {
     const n = -o + "px", p = o + "px";
     return [[n, n], [p, n], [n, p], [p, p]].map(d => d[0] + " " + d[1] + " 0 " + OUTLINE_COLOR).join(", ");
@@ -139,7 +139,7 @@
     if (!hasOwn(view.anchors, id)) return null;
     const a = view.anchors[id];
     if (!isObject(a) || !finite(a.x) || !finite(a.y) || a.x < 0 || a.x > 1 || a.y < 0 || a.y > 1) return null;
-    // Punktzentrum direkt aus dem normierten Anker; kein +12, kein 280er-Offset, kein Spiegeln.
+    // Centre point taken directly from the normalised anchor. No +12, no 280-px offset, no mirroring.
     return { left: view.css.x + a.x * view.css.width, top: view.css.y + a.y * view.css.height };
   }
 
@@ -176,7 +176,7 @@
     s.textAlign = "center";
     s.textShadow = shadow;
     s.pointerEvents = "none";
-    // Herkunft ist WGC-Capture, nie Live-API oder manuell.
+    // Origin is WGC capture, never the live API or manual.
     node.dataset.relicId = d.timer.id;
     node.dataset.source = "capture";
     node.dataset.assumption = d.timer.assumption;
@@ -187,7 +187,7 @@
     const view = viewFrom(geometry);
     const wanted = new Map();
     for (const d of drawables(timers, view)) wanted.set(d.timer.id, d);
-    // Keyed Abgleich: nur eigene Spans anfassen, fremde Hostgeschwister bleiben.
+    // Keyed reconciliation: touch only our own spans; sibling nodes in the host stay.
     const existing = new Map();
     for (const node of Array.from(host.children)) {
       if (!node.classList || !node.classList.contains(CLASS_NAME)) continue;
@@ -198,7 +198,7 @@
     const shadow = view ? outlineShadow(view.outline) : "";
     for (const [id, d] of wanted) {
       const node = existing.get(id) || el("span", CLASS_NAME, d.timer.label);
-      // Label immer per textContent (el()), nie als HTML.
+      // Label always via textContent (el()), never as HTML.
       if (node.textContent !== d.timer.label) node.textContent = d.timer.label;
       style(node, d, view, shadow);
       if (!node.parentNode) host.appendChild(node);

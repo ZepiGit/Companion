@@ -1,30 +1,30 @@
-//! Build-Empfehlungen von externen Statistik-Providern — live bezogen,
-//! damit sie dem aktuellen Patch entsprechen. Read-only, kein Riot-API-Key.
+//! Build recommendations from external statistics providers, fetched live so
+//! they match the current patch. Read-only, no Riot API key.
 //!
-//! Automatischer Resolver (kein Nutzer-Provider mehr): Der Resolver fragt
-//! die Quellen in sinnvoller Reihenfolge ab und wählt das erste vollständige,
-//! frische, kontextkompatible Ergebnis; bei Ausfall einer Quelle greift die
-//! nächste (frischer Fallback vor altem Stale-Cache). Feldreichweite je
-//! Quelle wird ehrlich gelabelt:
-//!   opgg        lol-api-champion.op.gg — Region/Modus wie angefragt
-//!   blitz       data.v2.iesdev.com — Builds ohne Rang-Filter, Rollen je Region
-//!   deeplol     b2c-api-cdn.deeplol.gg — KR-Datensatz (region:"KR"), Lane "Middle"
-//!   mobalytics  extwidget.mobalytics.gg Widget-GQL — globale Population (region:"GLOBAL"),
-//!               Tier-Build exakt je Rang-Enum, Tier-Liste nur LOW/HIGH-Aggregat
-//!   lolalytics  lolalytics.com SSR — globale Population (region:"GLOBAL")
-//! ProBuilds (probuildstats.com) bleibt die getrennte Profi-Population.
+//! Automatic resolver (no user-selected provider). The resolver queries the
+//! sources in a sensible order and takes the first complete, fresh,
+//! context-compatible result. If a source fails, the next one takes over: a
+//! fresh fallback comes before an old stale cache entry. Each source's field
+//! coverage is labeled honestly:
+//!   opgg        lol-api-champion.op.gg — region and mode as requested
+//!   blitz       data.v2.iesdev.com — builds without rank filter, roles per region
+//!   deeplol     b2c-api-cdn.deeplol.gg — KR dataset (region:"KR"), lane "Middle"
+//!   mobalytics  extwidget.mobalytics.gg widget GQL — global population (region:"GLOBAL"),
+//!               exact tier build per rank enum, tier list only as LOW/HIGH aggregate
+//!   lolalytics  lolalytics.com SSR — global population (region:"GLOBAL")
+//! ProBuilds (probuildstats.com) stays a separate pro population.
 //!
-//! u.gg und leagueofgraphs.com blocken Nicht-Browser-Clients via Cloudflare
-//! und sind deshalb nicht implementiert.
+//! u.gg and leagueofgraphs.com block non-browser clients through Cloudflare, so
+//! they are not implemented.
 //!
-//! Alle Provider werden in ein gemeinsames JSON normalisiert:
+//! All providers are normalized into one shared JSON:
 //! {
 //!   provider, patch, position, positions: ["ADC", ...],
 //!   provenance: { runePages|spells|skills|starter|boots|core|late:
 //!                 { provider, patch, region, tier, queue, stale? } },
 //!   context: { position, tier, region, queue, patch },
 //!   requestedContext: { position, tier, region, queue },
-//!   runePages: [{ runes: [4 primär inkl. Keystone], secondary: [2],
+//!   runePages: [{ runes: [4 primary incl. keystone], secondary: [2],
 //!                 shards: [3], pickRate, winRate, games }],
 //!   spells:  [{ ids: [2], pickRate, winRate }],
 //!   skills:  { priority: ["Q","W","E"], order: ["Q","W",...], winRate, pickRate },
@@ -33,14 +33,13 @@
 //!   core:    [{ ids, pickRate, winRate, games }],
 //!   late:    [itemId, ...],
 //! }
-//! Pro Abschnitt bleibt die Herkunft sichtbar; nie werden Raten verschiedener
-//! Populationen gemittelt oder fremde Regionen als angefragt deklariert.
-//! Synergien/Counter kommen separat via fetch_synergies (immer op.gg —
-//! einziger Provider mit Duo-Daten; deeplol-KR-Counters reichern die Antwort
-//! zusätzlich an, eigens gelabelt). Champion-Trends werden ebenfalls getrennt
-//! geladen: Die öffentliche OP.GG-Trends-Seite enthält die historischen
-//! Zeitreihen serverseitig eingebettet und wird hier in einen kleinen,
-//! providerunabhängigen Vertrag normalisiert.
+//! Each section keeps its origin visible. Rates from different populations are
+//! never averaged, and foreign regions are never declared as requested.
+//! Synergies and counters come separately via fetch_synergies (always op.gg,
+//! the only provider with duo data). deeplol KR counters add to the response,
+//! labeled separately. Champion trends are loaded separately too: the public
+//! OP.GG trends page embeds its historical series server-side and is normalized
+//! here into a small provider-independent contract.
 
 use crate::lock_ext::{LockExt, RwLockExt};
 use serde_json::{json, Value};
@@ -51,37 +50,34 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{Manager, State};
 
-/// Cache: Provider-Antworten ändern sich innerhalb eines Patches kaum.
-/// Persistiert auf Platte (epoch-basierte TTL statt prozess-lokalem Instant),
-/// damit Empfehlungen einen App-Neustart innerhalb der TTL überleben und
-/// nicht erneut von den Providern gezogen werden müssen.
+/// Cache for provider responses. They barely change within a patch. The cache is
+/// persisted to disk with epoch-based TTLs instead of process-local Instants, so
+/// recommendations survive an app restart within the TTL and are not refetched.
 #[derive(Default)]
 pub struct RecCache {
     map: Mutex<HashMap<String, (u64, Value)>>,
     path: Mutex<Option<PathBuf>>,
-    /// Zeitstempel des letzten ERFOLGREICHEN Disk-Schreibvorgangs — Gate für
-    /// die Koaleszierung in `persist` (Option<Instant> defaulted auf None).
+    /// Time of the last successful disk write. Gates coalescing in `persist`.
     last_persist: Mutex<Option<Instant>>,
-    /// Innerhalb des Intervalls übersprungene Writes: der nächste Cache-
-    /// Zugriff holt sie nach, auch ohne weiteren cache_put (Review
-    /// Gesamtsicht — sonst könnte der letzte Stand nie auf Disk landen).
+    /// Set when a write was skipped because of the persist interval. The next
+    /// cache access writes it, even without another cache_put. Otherwise the
+    /// last state could never reach disk.
     dirty: AtomicBool,
 }
 
 const TTL_SECS: u64 = 3600;
-/// Längste TTL eines Eintrags. Beim Laden des persistierten Caches ist das
-/// die Aufbewahrungsgrenze — frühere parse:-Schlüssel der entfernten
-/// Parse.bot-Quellen verfallen damit natürlich. Die Frische entscheidet
-/// danach `cache_get` je Aufrufer.
+/// Longest TTL of any entry. It is also the retention limit when the persisted
+/// cache is loaded, so old parse: keys from the removed Parse.bot sources expire
+/// on their own. Freshness is decided per caller by `cache_get`.
 const MAX_TTL_SECS: u64 = 24 * 3600;
 
-/// Minimaler Abstand zwischen zwei Disk-Schreibvorgängen des RecCache.
-/// Ein Backfill-Sync legt dutzende Keys pro Sekunde an; ohne Gate würde
-/// `cache_put` je Treffer die komplette Cache-Datei schreiben.
+/// Minimum time between two disk writes of the RecCache. A backfill sync creates
+/// dozens of keys per second. Without this gate, every cache_put would rewrite the
+/// whole cache file.
 const PERSIST_MIN_INTERVAL: Duration = Duration::from_secs(30);
 
-/// Epoch-Sekunden für die TTL-Rechnung. Crate-weit geteilt, damit mayhem.rs
-/// keine zweite, driftende Kopie derselben Zeitbasis führt.
+/// Epoch seconds for TTL calculations. Shared across the crate so mayhem.rs does
+/// not keep a second copy of the time base that could drift.
 pub(crate) fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -90,20 +86,19 @@ pub(crate) fn now_secs() -> u64 {
 }
 
 impl RecCache {
-    /// Beim App-Start aufrufen: vorhandenen Cache laden (abgelaufene Einträge
-    /// verwerfen) und den Pfad für künftiges Schreiben merken.
+    /// Call at app start. Loads the existing cache (dropping expired entries) and
+    /// remembers the path for later writes.
     pub fn init_persistence(&self, path: PathBuf) {
         if let Ok(s) = std::fs::read_to_string(&path) {
             if let Ok(loaded) = serde_json::from_str::<HashMap<String, (u64, Value)>>(&s) {
                 let now = now_secs();
                 let mut map = self.map.lock_recover();
-                // In bereits vorhandene (ggf. neuere) Einträge mergen statt
-                // überschreiben: sonst ginge ein Fetch verloren, der vor
-                // init_persistence im Speicher landete (Kaltstart-Race).
-                // Aufbewahrung bis MAX_TTL_SECS: op.gg-Einträge sind nach 1 h
-                // nur noch Stale-Rückfall (cache_get prüft die Frische),
-                // Parse.bot-Einträge bleiben bis zu ihrer 12-h-TTL frisch —
-                // ein Neustart darf dort keine Credits kosten.
+                // Merge into existing (possibly newer) entries instead of overwriting
+                // them. Otherwise a fetch that landed in memory before init_persistence
+                // would be lost (cold-start race). Entries are kept up to MAX_TTL_SECS.
+                // op.gg entries are only a stale fallback after 1 h, since cache_get
+                // checks freshness. Parse.bot entries stay fresh for their 12 h TTL,
+                // so a restart must not cost credits there.
                 for (k, (t, v)) in loaded {
                     if now.saturating_sub(t) < MAX_TTL_SECS {
                         map.entry(k).or_insert((t, v));
@@ -115,18 +110,17 @@ impl RecCache {
     }
 
     fn persist(&self) {
-        // Pfadsperre serialisiert Snapshot UND Schreiben. Sonst kann ein
-        // älterer paralleler Fetch nach dem neueren Snapshot schreiben oder
-        // die Datei während dessen Write kürzen. Cache-Leser bleiben frei.
+        // The path lock serializes both the snapshot and the write. Otherwise an
+        // older parallel fetch could write after a newer snapshot, or truncate the
+        // file during another write. Cache readers are not blocked.
         let path_guard = self.path.lock_recover();
         let Some(path) = path_guard.as_ref() else {
             return;
         };
-        // Intervall-Gate VOR dem Serialisieren: Schreibvorgänge im Abstand
-        // < PERSIST_MIN_INTERVAL werden übersprungen, als Dirty markiert und
-        // vom nächsten Cache-Zugriff nachgeholt (maybe_flush) — der letzte
-        // Stand landet auch dann auf Disk, wenn kein weiterer cache_put mehr
-        // kommt. Frische-/Stale-Verträge bleiben unangetastet.
+        // Check the interval gate before serializing. Writes closer together than
+        // PERSIST_MIN_INTERVAL are skipped and marked dirty. The next cache access
+        // flushes them (maybe_flush), so the last state reaches disk even without
+        // another cache_put. Freshness and stale contracts are unchanged.
         {
             let last = self.last_persist.lock_recover();
             if last.is_some_and(|at| at.elapsed() < PERSIST_MIN_INTERVAL) {
@@ -134,10 +128,9 @@ impl RecCache {
                 return;
             }
         }
-        // Map-Lock nur zum Serialisieren halten, NICHT während des Disk-Writes
-        // (sonst blockiert die I/O alle anderen Cache-Zugriffe). Abgelaufene
-        // Einträge gleich hier verwerfen, damit die Datei nicht mit toten
-        // Keys weiter wächst.
+        // Hold the map lock only while serializing, not during the disk write. The
+        // I/O would otherwise block every other cache access. Drop expired entries
+        // here so the file does not keep growing with dead keys.
         let snapshot = {
             let mut map = self.map.lock_recover();
             let now = now_secs();
@@ -145,36 +138,34 @@ impl RecCache {
             serde_json::to_string(&*map)
         };
         if let Ok(s) = snapshot {
-            // Atomar: Crash mitten im Write hinterlässt die alte Datei statt
-            // eines halben JSON, das init_persistence still verwerfen müsste.
+            // Atomic: a crash mid-write leaves the old file instead of half a JSON
+            // document, which init_persistence would have to discard silently.
             let tmp = path.with_extension("tmp");
             let written = std::fs::write(&tmp, &s).is_ok() && std::fs::rename(&tmp, path).is_ok();
             if written {
-                // Gate-Zeitpunkt erst nach erfolgreichem Schreiben: ein
-                // fehlgeschlagener Write verbraucht das Intervall nicht,
-                // der nächste Zugriff versucht es sofort erneut.
+                // Set the gate time only after a successful write. A failed write does
+                // not consume the interval, so the next access retries immediately.
                 *self.last_persist.lock_recover() = Some(Instant::now());
                 self.dirty.store(false, Ordering::Release);
             }
         }
     }
 
-    /// Nachholen von innerhalb des Intervalls übersprungenen Writes: der
-    /// nächste Cache-Zugriff triggert persist erneut, das Intervall-Gate
-    /// entscheidet dann über den tatsächlichen Write.
+    /// Flushes a write that the interval gate skipped. The next cache access
+    /// calls persist again, and the gate decides whether that write happens.
     fn maybe_flush(&self) {
         if self.dirty.load(Ordering::Acquire) {
             self.persist();
         }
     }
 }
-/// Browser-UA für alle ausgehenden Requests. Crate-weit geteilt — die Provider
-/// unterscheiden nach UA, ein zweiter Wert würde stillschweigend auseinanderlaufen.
+/// Browser user agent for all outgoing requests. Shared across the crate, because
+/// providers distinguish by UA and a second value would silently drift apart.
 pub(crate) const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-/// Geteilter HTTP-Client (Connection-Pool + TLS-Session-Reuse). Wird einmal
-/// gebaut statt pro Request — spart Handshakes/Allokationen bei vielen Calls.
-/// Auch vom Update-Check (updates.rs) genutzt.
+/// Shared HTTP client (connection pool and TLS session reuse). Built once instead
+/// of per request, which saves handshakes and allocations on bursts of calls.
+/// The update check (updates.rs) uses it too.
 pub(crate) fn http() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
@@ -186,8 +177,9 @@ pub(crate) fn http() -> &'static reqwest::Client {
     })
 }
 
-/// Bounded transport shared by all build adapters. A 429 cools down the host;
-/// ordinary failures cool down the endpoint. No immediate rate-limit retries.
+/// Bounded transport shared by all build adapters. A 429 cools down the host,
+/// and other failures cool down the endpoint. There are no immediate retries
+/// on rate limits.
 const RETRY_ATTEMPTS: usize = 1;
 const RETRY_BACKOFF_MS: [u64; RETRY_ATTEMPTS] = [400];
 static PROVIDER_COOLDOWNS: std::sync::OnceLock<Mutex<HashMap<String, (u64, &'static str)>>> =
@@ -212,7 +204,7 @@ fn http_failure(status: u16) -> &'static str {
     }
 }
 
-// IMF-fixdate is the HTTP Retry-After date format. No locale/timezone guesses.
+// IMF-fixdate is the HTTP Retry-After date format. No locale or timezone guessing.
 fn http_date_seconds(raw: &str) -> Option<u64> {
     let parts: Vec<_> = raw.split_whitespace().collect();
     if parts.len() != 6 || parts[5] != "GMT" {
@@ -386,7 +378,7 @@ fn cache_get(cache: &RecCache, key: &str) -> Option<Value> {
     cache_get_ttl(cache, key, TTL_SECS)
 }
 
-/// Cache-Lesen mit aufruferspezifischer Frische (Parse.bot: 12 h statt 1 h).
+/// Reads the cache with the freshness each caller asks for (Parse.bot: 12 h instead of 1 h).
 pub(crate) fn cache_get_ttl(cache: &RecCache, key: &str, ttl_secs: u64) -> Option<Value> {
     cache.maybe_flush();
     let map = cache.map.lock_recover();
@@ -424,8 +416,6 @@ pub(crate) fn cache_put(cache: &RecCache, key: String, v: Value) {
     cache.map.lock_recover().insert(key, (now_secs(), v));
     cache.persist();
 }
-
-// ---- OP.GG Champion Trends ------------------------------------------------
 
 fn trends_role(position: &str) -> anyhow::Result<&'static str> {
     match position.trim().to_ascii_uppercase().as_str() {
@@ -471,9 +461,9 @@ fn trends_slug(slug: &str) -> anyhow::Result<String> {
     Ok(normalized)
 }
 
-/// Liest eine JSON-Liste ab ihrer öffnenden Klammer. Der Scanner berücksichtigt
-/// Strings und Escape-Sequenzen, damit ISO-Zeitstempel und spätere
-/// Provider-Felder den Klammerabgleich nicht verfälschen.
+/// Reads a JSON list starting at its opening bracket. The scanner handles strings
+/// and escape sequences, so ISO timestamps and later provider fields do not
+/// throw off the bracket matching.
 fn json_array_at(payload: &str, start: usize) -> anyhow::Result<(usize, Vec<Value>)> {
     let bytes = payload.as_bytes();
     anyhow::ensure!(
@@ -511,10 +501,9 @@ fn json_array_at(payload: &str, start: usize) -> anyhow::Result<(usize, Vec<Valu
     anyhow::bail!("Trends-Datenliste ist nicht abgeschlossen")
 }
 
-/// Sammelt alle JSON-Arrays hinter einem `data`-Schlüssel. Anders als der WIP
-/// hängt die Zuordnung dadurch weder von der Objekt-Feldreihenfolge noch davon
-/// ab, dass die drei Trendkarten zufällig die ersten gleichartigen Arrays im
-/// RSC-Stream sind.
+/// Collects all JSON arrays behind a `data` key. Unlike the earlier WIP, the
+/// mapping does not depend on object field order, or on the three trend cards
+/// happening to be the first matching arrays in the RSC stream.
 fn data_arrays(payload: &str) -> anyhow::Result<Vec<Vec<Value>>> {
     let marker = "\"data\"";
     let mut arrays = Vec::new();
@@ -654,8 +643,8 @@ fn take_series_near(
         })
         .min_by(|left, right| left.1.total_cmp(&right.1))
         .ok_or_else(|| anyhow::anyhow!("OP.GG lieferte keine {metric}-Trendserie"))?;
-    // Summary-Werte besitzen mehr Nachkommastellen als die Chartpunkte. 0,05
-    // deckt diese Rundung ab, verwechselt aber keine sachfremde Datenreihe.
+    // Summary values have more decimal places than the chart points. 0.05
+    // covers that rounding without matching an unrelated series.
     anyhow::ensure!(
         distance <= 0.05,
         "OP.GG-{metric}-Trendserie passt nicht zum aktuellen Wert"
@@ -664,10 +653,9 @@ fn take_series_near(
 }
 
 fn parse_opgg_trends(page: &str, role: &str) -> anyhow::Result<Value> {
-    // Die Werte stecken in Next/RSC-String-Literalen und sind deshalb im
-    // gelieferten HTML als \" escaped. Die Trend-Nutzdaten selbst enthalten
-    // keine verschachtelten JSON-Strings; nach dieser begrenzten Normalisierung
-    // kann serde_json die eigentlichen Arrays verlustfrei lesen.
+    // The values sit in Next/RSC string literals, so the HTML escapes them as \".
+    // The trend data itself has no nested JSON strings. After this bounded
+    // normalization, serde_json can read the arrays without loss.
     let payload = page.replace(r#"\""#, "\"");
     let win_summary = json_number(&payload, "rateWin")?;
     let pick_summary = json_number(&payload, "ratePick")?;
@@ -756,10 +744,10 @@ async fn opgg_champion_trends(
             .and_then(|page| parse_opgg_trends(&page, role))
         {
             Ok(mut trends) => {
-                // Die Seite liefert den Rang, aber nicht die Rollengröße. Ein
-                // Fehler dieser Zusatzabfrage macht die historischen Reihen
-                // nicht wertlos; bei Erfolg ist der Nenner jedoch garantiert
-                // größer als null und stammt aus demselben Tier-/Regionskontext.
+                // The page gives the rank but not the role size. If this extra request
+                // fails, the historical series are still usable. On success, the
+                // denominator is guaranteed to be above zero and comes from the same
+                // tier and region context.
                 if let Ok(population) = opgg_role_population(role, provider_tier, region).await {
                     if population > 0 {
                         trends["population"] = json!(population);
@@ -775,8 +763,8 @@ async fn opgg_champion_trends(
     Err(last)
 }
 
-/// Versionierter Namensraum: alte manuell gewählte Antworten werden nicht
-/// als automatisch geprüfte Ergebnisse wiederverwendet.
+/// Versioned namespace. Old manually chosen responses are not reused as
+/// automatically verified results.
 const AUTO_EPOCH: &str = "auto:v3";
 const REC_SECTIONS: [&str; 7] = [
     "runePages",
@@ -836,8 +824,8 @@ fn section_present(value: &Value, section: &str) -> bool {
         .is_some_and(|rows| !rows.is_empty())
 }
 
-/// Ungültige Zeilen entfallen einzeln. Jede echte kompatible Sektion bleibt
-/// nutzbar; fehlende Runen/Trends dürfen keine vorhandenen Items vernichten.
+/// Invalid rows are dropped one by one. Every genuinely compatible section stays
+/// usable. Missing runes or trends must not wipe out existing items.
 fn sanitize_rec(value: &mut Value) -> anyhow::Result<()> {
     anyhow::ensure!(value.is_object(), "schema: no build object");
     if value["patch"].as_str().is_none_or(str::is_empty) {
@@ -905,10 +893,10 @@ fn source_context(
     is_tier: bool,
 ) -> Value {
     let queue = rec_queue(position);
-    // Adapter liefern ihre tatsächlichen Rank-/Regions-Filter in metadata
-    // (tier_actual/region_actual, kanonisch). Fehlen sie, gelten die ehrlichen
-    // populationsunabhängigen Standard-Sichten: Deeplol ist KR-fixiert, Blitz
-    // baut rang-/regionsungefiltert, Widget-/SSR-Quellen sind global.
+    // Adapters report their actual rank and region filters in metadata
+    // (tier_actual/region_actual, canonical). When they are missing, the honest
+    // population-independent defaults apply: Deeplol is fixed to KR, Blitz builds
+    // are unfiltered by rank and region, and widget and SSR sources are global.
     let default_region = match source {
         "deeplol" => "KR",
         "blitz" | "mobalytics" | "lolalytics" => "GLOBAL",
@@ -990,7 +978,7 @@ fn candidate_compatible(value: &Value, requested: &Value, is_tier: bool) -> bool
 }
 
 // Defense in depth: Arena item outcomes and all augment outcomes never leave
-// the backend. Champion win rates at the top level/stats remain valid.
+// the backend. Champion win rates at the top level and in stats stay valid.
 pub(crate) fn strip_restricted_outcomes(value: &mut Value, queue: &str) {
     let keys: &[&str] = if queue == "ARENA" {
         &[
@@ -1102,15 +1090,13 @@ fn same_population(left: &Value, right: &Value) -> bool {
         .all(|key| left["context"][key] == right["context"][key])
 }
 
-/// Spender-Auswahl im Abschnitts-Fill. SR bleibt strikt: dort ist der Rang
-/// ein echtes Quellenfilter, und ein Abschnitt aus einem anderen Rang würde
-/// zwei Populationen mischen. In den Alt-Modi (ARAM/ARENA/MAYHEM) ist die
-/// Quellabdeckung dünn und der beste Kandidat gewinnt oft nur, weil er den
-/// angefragten Rang bedient (z. B. Lolalytics ARENA) — ihm fehlen dann
-/// Abschnitte, die eine all-rank-Quelle (op.gg) hat. Dort darf der Spender
-/// einen abweichenden Rang tragen, wenn Champion, Modus, Variante, Patch und
-/// Region übereinstimmen; die Abschnitts-Provenance deklariert den
-/// Spender-Rang sichtbar (UI „Data status“) statt ihn zu verschweigen.
+/// Donor selection for section fill. In SR the rank is a real source filter, so
+/// a section from another rank would mix two populations and stays strict. In the
+/// alt modes (ARAM/ARENA/MAYHEM) source coverage is thin, and the best candidate
+/// often wins only because it serves the requested rank (e.g. Lolalytics ARENA).
+/// It then lacks sections that the all-rank source (op.gg) has. There, a donor may
+/// carry a different rank when champion, mode, variant, patch and region match.
+/// The section provenance states the donor rank openly (UI "Data status").
 fn donor_compatible(base: &Value, donor: &Value) -> bool {
     if base["context"]["queue"].as_str().unwrap_or("UNKNOWN") == "SR" {
         return same_population(base, donor);
@@ -1120,18 +1106,17 @@ fn donor_compatible(base: &Value, donor: &Value) -> bool {
         && patch == patch_number(donor["context"]["patch"].as_str().unwrap_or(""))
         && base["championId"].as_i64().is_some_and(|id| id > 0)
         && base["championId"] == donor["championId"]
-        // Bewusst NUR der Rang ist relaxiert (D-60); die Populationsart muss
-        // übereinstimmen — ein Item-Tier-Pool ("champion-item-tiers") spendet
-        // keine Build-Reihen in ein Empfehlungs-Populat.
+        // Only the rank is relaxed (D-60). The population type must match. An item
+        // tier pool ("champion-item-tiers") donates no build rows into a
+        // recommendation population.
         && ["mode", "modeVariant", "queue", "position", "region", "population"]
             .iter()
             .all(|key| base["context"][key] == donor["context"][key])
 }
 
-/// Auswahlrangfolge. is_current vergleicht belegte Patches im selben Namespace.
-/// Kein Modus ist von der Frischeprüfung ausgenommen — ein
-/// veralteter Datensatz ist kein Kandidat erster Wahl. Stichproben bleiben
-/// Option: null = unbekannt, niemals synthetisch 0.
+/// Selection order. is_current compares patches within the same namespace.
+/// No mode is exempt from the freshness check, so stale data is never a first
+/// choice. Sample sizes stay Option: null means unknown, never a synthetic 0.
 type CandidateScore = (bool, bool, bool, bool, u8, usize, Option<u64>);
 
 #[allow(clippy::type_complexity)]
@@ -1150,8 +1135,8 @@ fn candidate_score(
             .filter(|section| section_present(value, section))
             .count()
     };
-    // Größter einzelne belegte Abschnitt als letzter Tie-Break — nur Ränge
-    // gleicher Struktur vergleichbar, niemals Raten verschiedener Quellen.
+    // The largest single populated section is the last tie-break. Only ranks
+    // with the same structure are comparable, never guesses across sources.
     let samples = value[if is_tier { "champions" } else { "core" }]
         .as_array()
         .into_iter()
@@ -1180,8 +1165,8 @@ fn candidate_score(
     )
 }
 
-/// Aktuelles Data-Dragon-Major.Minor, 1 h im RecCache. Nur schon gezogene
-/// Daten werden gecacht; ein Fehlschlag liefert None (kein synthetischer Patch).
+/// Current Data Dragon major.minor, cached 1 h in the RecCache. Only data that was
+/// already fetched is cached. A failure returns None, never a synthetic patch.
 async fn current_patch(cache: &RecCache) -> Option<(u32, u32)> {
     const KEY: &str = "auto:v3:ddg";
     if let Some(value) = cache_get(cache, KEY) {
@@ -1252,10 +1237,9 @@ fn choose_candidate(
             }) {
                 base[section] = donor[section].clone();
                 provenance.insert(section.to_string(), section_provenance(donor));
-                // Die verbundene Antwort ist nur so frisch wie ihr ältester
-                // verwendeter Abschnitt: auto_cached/Candidate_fresh dürfen
-                // geliehene Abschnitte nicht über die Basis-TTL hinaus am
-                // Leben halten.
+                // The combined response is only as fresh as its oldest section.
+                // auto_cached and candidate_fresh must not keep borrowed sections
+                // alive beyond the base TTL.
                 if let (Some(base_at), Some(donor_at)) =
                     (base["fetchedAt"].as_u64(), donor["fetchedAt"].as_u64())
                 {
@@ -1285,8 +1269,8 @@ fn auto_cached(cache: &RecCache, key: &str, requested: &Value, is_tier: bool) ->
     {
         return None;
     }
-    // Eine degradierte Auswahl darf eine inzwischen erholte Quelle nicht für
-    // eine volle Stunde verdrängen; die Provider-Antwort selbst bleibt gecacht.
+    // A degraded selection must not push out a source that has since recovered
+    // for a full hour. The provider response itself stays cached.
     let degraded = ["region", "tier", "queue"]
         .iter()
         .any(|field| value["context"][field] != value["requestedContext"][field]);
@@ -1296,7 +1280,7 @@ fn auto_cached(cache: &RecCache, key: &str, requested: &Value, is_tier: bool) ->
     Some(value)
 }
 
-// Shared requests for the same identity coalesce behind its cache check.
+// Requests for the same identity share one fetch, coalesced behind the cache check.
 static SOURCE_LOCKS: std::sync::OnceLock<
     Mutex<HashMap<String, std::sync::Weak<futures_util::lock::Mutex<()>>>>,
 > = std::sync::OnceLock::new();
@@ -1314,8 +1298,8 @@ fn source_lock(key: &str) -> std::sync::Arc<futures_util::lock::Mutex<()>> {
 }
 
 fn recommendation_cache_key(source: Option<&str>, requested: &Value) -> String {
-    // JSON string serialization keeps null, named variants and delimiter-containing
-    // names distinct. Source identity is never inferred from this request key.
+    // JSON string serialization keeps null, named variants and names containing
+    // delimiters distinct. Source identity is never inferred from this request key.
     format!(
         "{AUTO_EPOCH}:rec:v2:{}:{}:{}:{}:{}:{}",
         source.unwrap_or("auto"),
@@ -1359,8 +1343,8 @@ async fn build_candidate(
             "opgg" if position == "MAYHEM" => opgg_mayhem_page(slug, tier, region).await,
             "opgg" if rec_queue(position) != "SR" => aram_arena(slug, position, tier, region).await,
             "opgg" => opgg(slug, position, tier, region).await,
-            // Blitz Mayhem has an independent item-tier endpoint. Ordinary
-            // Blitz/Deeplol builds remain strictly Rift-only.
+            // Blitz Mayhem has its own item-tier endpoint. Ordinary Blitz and
+            // Deeplol builds stay strictly Rift-only.
             "blitz" if position == "MAYHEM" => blitz_mayhem(champion_id).await,
             "blitz" if rec_queue(position) == "SR" => {
                 blitz(champion_id, position, tier, region).await
@@ -1415,7 +1399,7 @@ async fn build_candidate(
     }
 }
 
-/// Automatische Auswahl nach Patch, Vollständigkeit, realem Kontext und Sample.
+/// Automatic selection by patch, completeness, real context and sample size.
 #[tauri::command]
 pub async fn fetch_recommendations(
     app: tauri::AppHandle,
@@ -1480,8 +1464,8 @@ pub async fn fetch_recommendations(
             candidates.extend(build_candidate(&cache, "mobalytics", &slug, &requested).await);
         }
     }
-    // Deeplol-Matchups stammen bereits aus dem Build-Payload. Partner-IDs aus
-    // dem unspezifischen teams-Feld werden ausschließlich nach ChampMap-Join genutzt.
+    // Deeplol matchups already come from the build payload. Partner IDs from the
+    // unspecific teams field are used only after the ChampMap join.
     let champions = app.state::<crate::data_dragon::ChampMap>();
     for candidate in &candidates {
         // Legacy synergy requests have no variant argument. Never publish a
@@ -1547,10 +1531,9 @@ pub async fn fetch_recommendations(
     Ok(result)
 }
 
-/// Letzte Profi-Matches auf einem Champion (probuildstats.com; probuilds.net
-/// ist tot). Die Seite bettet ihren Apollo-GraphQL-Cache ins SSR-HTML ein —
-/// daraus kommt die komplette Match-Liste inkl. Runen, Spells, Skill-Order
-/// und zeitgestempeltem Item-Pfad.
+/// Recent pro matches on a champion (probuildstats.com; probuilds.net is gone).
+/// The page embeds its Apollo GraphQL cache in the SSR HTML. The full match list
+/// comes from there, including runes, spells, skill order and the timestamped item path.
 #[tauri::command]
 pub async fn fetch_probuilds(
     cache: State<'_, RecCache>,
@@ -1558,8 +1541,8 @@ pub async fn fetch_probuilds(
     champion_id: i64,
 ) -> Result<Value, String> {
     let key = format!("pb:{champion_id}");
-    // Single-Flight: parallele Aufrufe desselben Champions warten hier, der
-    // Cache-Check unten ist nach dem Warten die zweite Prüfung.
+    // Single-flight: parallel calls for the same champion wait here. The cache check
+    // below is the second check, after the wait.
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
     if let Some(v) = cache_get(&cache, &key) {
@@ -1581,10 +1564,10 @@ pub async fn fetch_probuilds(
     Ok(res)
 }
 
-/// Duo-Synergien + schwierige Gegner. Primär op.gg — einziger Provider mit
-/// Duo-Winrates. Fällt op.gg aus, greifen die Deeplol-KR-Matchups aus dem
-/// Build-Payload (eigens gelabelt: context.region "KR"); ohne jede Datenquelle
-/// bleibt nur der Stale-Cache. Herkunft bleibt in jedem Fall sichtbar.
+/// Duo synergies and hard counters. op.gg is primary, the only provider with duo
+/// win rates. If op.gg fails, the Deeplol KR matchups from the build payload take
+/// over (labeled as context.region "KR"). With no data source at all, only the
+/// stale cache remains. The origin is always shown.
 #[tauri::command]
 pub async fn fetch_synergies(
     app: tauri::AppHandle,
@@ -1597,7 +1580,7 @@ pub async fn fetch_synergies(
     let tier = tier.unwrap_or_else(|| "emerald".into());
     let reg = normalize_region(&region);
     let key = format!("syn:{slug}:{position}:{tier}:{reg}");
-    // Single-Flight (Muster wie fetch_probuilds): UI-Pfad koalesziert.
+    // Single-flight, same pattern as fetch_probuilds. The UI path coalesces.
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
     if let Some(v) = cache_get(&cache, &key) {
@@ -1609,8 +1592,8 @@ pub async fn fetch_synergies(
             Ok(v)
         }
         Err(opgg_error) => {
-            // Deeplol-KR-Rückfall: unter angefragter UND tatsächlicher Position
-            // ablegen, damit auch AUTO-Auflösungen den Cache treffen.
+            // Deeplol KR fallback: store under both the requested and the actual position,
+            // so AUTO resolutions hit the cache too.
             let syn_key = format!("{AUTO_EPOCH}:syn-data:{slug}:{position}:{tier}:{reg}");
             let candidates = [
                 cache_get(&cache, &syn_key),
@@ -1641,10 +1624,9 @@ pub async fn fetch_synergies(
     }
 }
 
-/// Synergien mit RecCache-Beteiligung für den Pick-Advisor (pick_advisor.rs):
-/// gleiche Cache-Keys wie fetch_synergies, aber `Option` statt UI-Fehlertext —
-/// ein fehlender Matchup-Konsens lässt den Kandidaten-Score einfach ohne
-/// Meta-Anteil (nichts erfinden, nichts brechen).
+/// Synergies with RecCache for the pick advisor (pick_advisor.rs). Same cache keys
+/// as fetch_synergies, but returns `Option` instead of a UI error text. A missing
+/// matchup consensus leaves the candidate score without a meta share.
 pub(crate) async fn synergies_cached(
     cache: &RecCache,
     slug: &str,
@@ -1653,8 +1635,8 @@ pub(crate) async fn synergies_cached(
     region: &str,
 ) -> Option<Value> {
     let key = format!("syn:{slug}:{position}:{tier}:{region}");
-    // Gleicher Key-Raum wie fetch_synergies — Advisor- und UI-Pfad teilen
-    // denselben Single-Flight-Lock statt parallel zu fetchen.
+    // Same key space as fetch_synergies. The advisor and UI paths share one
+    // single-flight lock instead of fetching in parallel.
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
     if let Some(v) = cache_get(cache, &key) {
@@ -1780,13 +1762,12 @@ fn checked_opgg_api_trends(
     Ok(value)
 }
 
-/// Historische Champion-Metriken für den Trends-Unterpunkt im Champions-Tab.
+/// Historical champion metrics for the Trends subtab of the Champions tab.
 ///
-/// Mit Champion-ID werden OP.GG-Reihen erst nach Prüfung der numerischen
-/// Antwortidentität zugelassen. Legacy-Aufrufer ohne ID behalten den öffentlichen
-/// Rift-SSR-Pfad in einem getrennten Cache-Namensraum. Arena verwendet die echte
-/// All-Rank-Population der öffentlichen Lolalytics-Tagesreihe; angefragte Ränge
-/// erzeugen dafür keine separaten Netzwerkabfragen.
+/// With a champion ID, OP.GG series are only accepted after the numeric response
+/// identity has been verified. Callers without an ID use the public Rift SSR path
+/// in a separate cache namespace. Arena uses the all-rank population of the public
+/// Lolalytics daily series; requested ranks do not trigger separate requests.
 #[tauri::command]
 pub async fn fetch_champion_trends(
     cache: State<'_, RecCache>,
@@ -1869,8 +1850,8 @@ pub async fn fetch_champion_trends(
     Ok(trends)
 }
 
-/// Tier-Listen bleiben als vollständige Population erhalten; keine Zeile eines
-/// anderen Regions-/Patch-Buckets wird hineingemischt.
+/// Tier lists keep the full population. No row from another region or patch
+/// bucket is mixed in.
 async fn tier_candidate(
     cache: &RecCache,
     source: &str,
@@ -1970,8 +1951,8 @@ pub async fn fetch_tier_list(
         "{AUTO_EPOCH}:tier:{queue}:{}:{tier}:{reg}",
         role.unwrap_or("ALL")
     );
-    // Single-Flight vor dem auto_cached-Check: Wartende rutschen in die
-    // Re-Prüfung innerhalb des Locks, statt redundant zu fetchen.
+    // Single-flight before the auto_cached check: waiters re-check the cache
+    // inside the lock instead of fetching again.
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
     if let Some(value) = auto_cached(&cache, &key, &requested, true) {
@@ -2007,15 +1988,14 @@ pub async fn fetch_tier_list(
     Ok(result)
 }
 
-// ---- ARAM-Mayhem-Augmente pro Champion (blitz.gg) -------------------------
-// Die App-eigenen Quellen liefern nur den globalen Modus-Pool
-// (mayhem.rs, blitz-Aggregatseiten) — ohne Champion-Bezug. Die Pioneer-
-// Datenquelle für Champion-spezifische ARAM-Mayhem-Augments ist die
-// Read-only-SSR-Seite blitz.gg/lol/champions/{slug}/aram-mayhem (Svelte-SSR,
-// analog zu mayhem.rs). Struktur: drei Rarity-Sektionen (Prismatic/Gold/
-// Silver), je Sektion div.augment-Karten mit <img class=augment-img>,
-// <img class=tier-icon src=.../tier-{s,a,b,c,d}.svg> und <span class=name>.
-// Winrate/Pickrate werden dort NICHT ausgeliefert — nur Tier je Augment.
+// The app's own sources only provide the global mode pool (mayhem.rs and the
+// blitz aggregate pages), with no champion context. Champion-specific ARAM
+// Mayhem augments come from the read-only SSR page
+// blitz.gg/lol/champions/{slug}/aram-mayhem (Svelte SSR, like mayhem.rs).
+// The page has three rarity sections (Prismatic/Gold/Silver). Each section has
+// div.augment cards with <img class=augment-img>, <img class=tier-icon
+// src=.../tier-{s,a,b,c,d}.svg> and <span class=name>. Win and pick rates are
+// not served there, only the tier per augment.
 
 fn mm_tier_rank(tier: &str) -> u8 {
     match tier {
@@ -2028,13 +2008,13 @@ fn mm_tier_rank(tier: &str) -> u8 {
     }
 }
 
-/// Dieselben begrenzten, decoy-sicheren Karten wie der Augment-Provider
-/// parsen; Namen mit widersprüchlichen Tiers bleiben ausdrücklich unbekannt.
+/// Parses the same bounded, decoy-safe cards as the augment provider. Names with
+/// conflicting tiers stay explicitly unknown.
 fn parse_mayhem_champion_cards(html: &str) -> Vec<Value> {
     let mut entries =
         lol_companion::augment_tiers::parse_champion_tiers(html, "mayhem").unwrap_or_default();
-    // Doppelbelegte Namen mit widersprüchlichen Tiers bleiben unbekannt;
-    // eine Quelle kann dieselbe Karte nicht zugleich S und B belegen.
+    // Names listed with conflicting tiers stay unknown. One source cannot rate
+    // the same card as both S and B.
     let mut seen: HashMap<String, Option<String>> = HashMap::new();
     for entry in &entries {
         let key = entry["name"].as_str().unwrap_or("").to_ascii_lowercase();
@@ -2060,10 +2040,10 @@ fn parse_mayhem_champion_cards(html: &str) -> Vec<Value> {
     entries
 }
 
-/// Tauri-Command: Champion-spezifische ARAM-Mayhem-Augment-Tiers.
-/// `slug` ist der Data-Dragon-Slug (z. B. "MissFortune", "BelVeth");
-/// blitz nutzt denselben Data-Dragon-Slug in Lowercase. 404 → None (Champion
-/// hat keine Mayhem-Seite, z. B. zu wenig Sample Size).
+/// Tauri command: champion-specific ARAM Mayhem augment tiers.
+/// `slug` is the Data-Dragon slug (e.g. "MissFortune", "BelVeth"). blitz uses the
+/// same slug in lowercase. A 404 returns None (the champion has no Mayhem page,
+/// e.g. the sample size is too small).
 #[tauri::command]
 pub async fn fetch_mayhem_augments(
     cache: State<'_, RecCache>,
@@ -2122,10 +2102,8 @@ pub async fn fetch_mayhem_augments(
     Ok(result)
 }
 
-// ---- Gemeinsame Helfer ---------------------------------------------------
-
-/// Provider-Slugs: lowercase Data-Dragon-ID plus bekannte Abweichungen.
-/// Kandidaten werden der Reihe nach probiert (404 → nächster).
+/// Provider slugs: the lowercase Data-Dragon ID plus known deviations.
+/// Candidates are tried in order; a 404 moves on to the next one.
 fn slug_candidates(slug: &str) -> Vec<String> {
     let s = slug.to_lowercase();
     let mut c = vec![s.clone()];
@@ -2278,19 +2256,17 @@ fn normalize_tier_list(raw: &Value, queue: &str, role: Option<&str>) -> anyhow::
     }))
 }
 
-// ---- Rang-Filter ----------------------------------------------------------
-// Kanonischer Tier-Wert vom UI
-// (gold|platinum|emerald|diamond|master|grandmaster|challenger|all) wird je
-// Provider in dessen eigenes Format übersetzt. Default überall Emerald+
-// (Ranked-Solo/Duo-Fokus) — dorthin fällt auch jeder unbekannte Tier-String
-// zurück, statt zu brechen. Wo ein Provider einen Bucket nicht kennt, wird auf
-// den nächstbesten unterstützten degradiert (je Funktion dokumentiert).
+// The canonical tier value from the UI (gold|platinum|emerald|diamond|master|
+// grandmaster|challenger|all) is mapped to each provider's own format. Unknown
+// tier strings fall back to Emerald+ (the ranked solo/duo focus) instead of
+// failing. Where a provider lacks a bucket, the nearest supported one is used,
+// as documented per function.
 //
-// Rang-Reihenfolge (aufsteigend): gold < platinum < emerald < diamond <
-// master < grandmaster < challenger. "+"-Buckets meinen "Rang und höher".
+// Rank order (ascending): gold < platinum < emerald < diamond < master <
+// grandmaster < challenger. A "+" bucket means that rank and above.
 fn opgg_tier(t: &str) -> &'static str {
-    // op.gg bietet für alle SR-Ränge eigene Buckets, inkl. eigenständigem
-    // Grandmaster- und Challenger-Filter — keine Degradierung nötig.
+    // op.gg has its own bucket for every SR rank, including separate
+    // Grandmaster and Challenger filters, so no downgrade is needed.
     match t {
         "all" => "all",
         "gold" => "gold_plus",
@@ -2304,34 +2280,34 @@ fn opgg_tier(t: &str) -> &'static str {
 }
 fn blitz_tier(t: &str) -> &'static str {
     match t {
-        // blitz kennt für SoloQ-Builds keinen echten "all"-Bucket und keine
-        // Ränge unter Platin → gold/platinum/all landen alle auf Platin+
-        // (breitester verfügbarer Bucket).
+        // blitz has no real "all" bucket for solo queue builds and no ranks below
+        // Platinum, so gold, platinum and all all map to Platinum+ (the widest
+        // bucket available).
         "all" | "platinum" | "gold" => "PLATINUM+",
         "diamond" => "DIAMOND+",
-        // blitz hat keinen separaten Grandmaster-/Challenger-Filter →
-        // höchster verfügbarer Bucket ist Master+.
+        // blitz has no separate Grandmaster or Challenger filter, so the highest
+        // bucket available is Master+.
         "master" | "grandmaster" | "challenger" => "MASTER+",
         _ => "EMERALD+",
     }
 }
 fn deeplol_tier(t: &str) -> &'static str {
     match t {
-        // "All" schaltet diese API auf den ARAM-Bucket — für SR ist Emerald+
-        // der breiteste verifizierte Bucket. Die Herkunft nennt ausdrücklich
-        // emerald, nie den angefragten gold-Wert.
+        // "All" switches this API to the ARAM bucket. For SR, Emerald+ is the
+        // widest verified bucket. The origin names emerald explicitly, never the
+        // requested gold value.
         "all" | "gold" => "Emerald+",
         "platinum" => "Platinum+",
         "diamond" => "Diamond+",
-        // deeplol hat keinen separaten Grandmaster-/Challenger-Filter →
-        // höchster verfügbarer Bucket ist Master+.
+        // deeplol has no separate Grandmaster or Challenger filter, so the
+        // highest bucket available is Master+.
         "master" | "grandmaster" | "challenger" => "Master+",
         _ => "Emerald+",
     }
 }
 
-/// Tatsächlicher kanonischer Deeplol-Rang des angefragten Buckets. gold/all
-/// laufen auf Emerald+ — die Herkunft muss emerald nennen, nie gold.
+/// The canonical Deeplol rank that the requested bucket actually resolves to.
+/// gold and all resolve to Emerald+, so the origin must say emerald, never gold.
 fn deeplol_actual_tier(tier: &str) -> &'static str {
     match deeplol_tier(tier) {
         "Emerald+" => "emerald",
@@ -2366,8 +2342,6 @@ pub(crate) fn skill_letter(n: i64) -> &'static str {
     }
 }
 
-// ---- op.gg ----------------------------------------------------------------
-
 const OPGG_POSITIONS: [&str; 5] = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
 
 async fn opgg_fetch(slug: &str, pos: &str, tier: &str, region: &str) -> anyhow::Result<Value> {
@@ -2387,8 +2361,8 @@ async fn opgg_fetch(slug: &str, pos: &str, tier: &str, region: &str) -> anyhow::
 
 async fn opgg(slug: &str, position: &str, tier: &str, region: &str) -> anyhow::Result<Value> {
     let tier = opgg_tier(tier);
-    // AUTO: einmal mit beliebiger Lane anfragen, beliebteste Lane aus der
-    // Antwort lesen (summary.positions ist champion-weit), ggf. neu anfragen
+    // AUTO: query once with any lane, read the most played lane from the response
+    // (summary.positions is champion-wide), then query again if needed.
     let mut pos = if position == "AUTO" { "MID" } else { position }.to_string();
     let mut v = opgg_fetch(slug, &pos, tier, region).await?;
     if position == "AUTO" {
@@ -2407,8 +2381,8 @@ async fn opgg(slug: &str, position: &str, tier: &str, region: &str) -> anyhow::R
     Ok(opgg_normalize(&v, &pos))
 }
 
-/// Baut die asymmetrischen op.gg-Modus-Endpunkte zentral, damit Mayhem nicht
-/// versehentlich den regulären ARAM-Itempool abfragt.
+/// Builds the op.gg mode endpoints in one place, so Mayhem never accidentally
+/// queries the regular ARAM item pool.
 fn opgg_mode_url(position: &str, cand: &str, tier: &str, region: &str) -> String {
     match position {
         "ARENA" => format!(
@@ -2423,7 +2397,7 @@ fn opgg_mode_url(position: &str, cand: &str, tier: &str, region: &str) -> String
     }
 }
 
-/// ARAM / Arena / Mayhem über die op.gg-Champion-API (Modus im Pfad statt Lane).
+/// ARAM, Arena and Mayhem via the op.gg champion API (mode in the path, not a lane).
 async fn opgg_aram(slug: &str, position: &str, tier: &str, region: &str) -> anyhow::Result<Value> {
     let tier = opgg_tier(tier);
     let mut last = anyhow::anyhow!("kein Slug-Kandidat");
@@ -2623,14 +2597,14 @@ async fn opgg_mayhem_page(slug: &str, tier: &str, region: &str) -> anyhow::Resul
     Ok(value)
 }
 
-/// Modus-Daten bleiben strikt getrennt; leere Mayhem-Stichproben sind kein ARAM-Build.
+/// Mode data stays strictly separate. Empty Mayhem samples are not an ARAM build.
 async fn aram_arena(slug: &str, position: &str, tier: &str, region: &str) -> anyhow::Result<Value> {
     opgg_aram(slug, position, tier, region).await
 }
 
-/// Fasst Item-Reihenfolgen zu einem Build zusammen und priorisiert anschließend
-/// zuerst die verschiedensten Alternativen. Ein später gelockerter Durchlauf
-/// erhält bei dünnen Mayhem-Daten trotzdem bis zu vier sinnvolle Varianten.
+/// Merges item orders into builds, then prefers the most distinct alternatives.
+/// A later relaxed pass still returns up to four useful variants when Mayhem
+/// data is thin.
 pub(crate) fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
     let Some(entries) = arr.as_array() else {
         return Vec::new();
@@ -2648,8 +2622,8 @@ pub(crate) fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
         if canonical.len() != ids.len() {
             continue;
         }
-        // Kaufreihenfolgen können dieselben Matches enthalten. Nie summieren:
-        // pro Itembild bleibt ausschließlich die größte belegte Einzelzeile.
+        // Buy orders can share the same matches. Never sum them: each item set
+        // keeps only its largest single row.
         let games = entry["play"].as_u64();
         let replace = grouped
             .get(&canonical)
@@ -2675,9 +2649,9 @@ pub(crate) fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
             .then_with(|| a["ids"].to_string().cmp(&b["ids"].to_string()))
     });
 
-    // Popularität und Verschiedenheit zusammen gewichten: Ein Build, der sich
-    // stark von den bereits gewählten unterscheidet, gewinnt gegen einen
-    // populäreren Fast-Zwilling — aber nie gegen ein Vielfaches an Spielen.
+    // Weigh popularity against distinctness. A build that differs clearly from
+    // the ones already chosen beats a more popular near-twin, but never a
+    // multiple of its games.
     let mut selected: Vec<Value> = Vec::new();
     while selected.len() < limit {
         let mut best: Option<(f64, i64, Value)> = None;
@@ -2701,7 +2675,7 @@ pub(crate) fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
                     shared as f64 / min_len as f64
                 })
                 .fold(0.0_f64, f64::max);
-            // Teil-/Obermenge eines gewählten Builds ist dasselbe Itembild.
+            // A subset or superset of a chosen build is the same item set.
             if overlap >= 1.0 {
                 continue;
             }
@@ -2732,8 +2706,8 @@ pub(crate) fn distinct_item_builds(arr: &Value, limit: usize) -> Vec<Value> {
     selected
 }
 
-/// op.gg-Antwort (`data` + `meta`) in unser gemeinsames Schema normalisieren.
-/// Geteilt von Ranked (opgg) und ARAM/Arena/Mayhem (opgg_aram).
+/// Normalizes an op.gg response (`data` + `meta`) into the shared schema.
+/// Used by ranked (opgg) and by ARAM/Arena/Mayhem (opgg_aram).
 fn opgg_normalize(v: &Value, position: &str) -> Value {
     let d = &v["data"];
     let is_mode = position == "ARAM" || position == "ARENA" || position == "MAYHEM";
@@ -2755,7 +2729,7 @@ fn opgg_normalize(v: &Value, position: &str) -> Value {
         }
     };
 
-    // Runen-Seiten: Top-2 nach Spielen, jeweils der populärste konkrete Build
+    // Rune pages: top two by games, each using the most popular concrete build
     let rune_pages: Vec<Value> = d["rune_pages"]
         .as_array()
         .map(|a| {
@@ -2794,7 +2768,7 @@ fn opgg_normalize(v: &Value, position: &str) -> Value {
             .unwrap_or_default()
     };
 
-    // Skill-Priorität + populärste konkrete Reihenfolge (Fallback: Mastery-Build)
+    // Skill priority and most popular concrete order (fallback: mastery build)
     let skills = {
         let m = d["skill_masteries"].as_array().and_then(|a| a.first());
         let order_from = |v: &Value| -> Vec<String> {
@@ -2835,7 +2809,7 @@ fn opgg_normalize(v: &Value, position: &str) -> Value {
         .unwrap_or(Value::Null)
     };
 
-    // Späte Items: Einzel-Optionen, dedupliziert
+    // Late items: single options, deduplicated
     let mut late: Vec<i64> = Vec::new();
     if let Some(arr) = d["last_items"].as_array() {
         for x in arr.iter().take(8) {
@@ -2890,7 +2864,7 @@ async fn opgg_synergies(
 ) -> anyhow::Result<Value> {
     let tier = opgg_tier(tier);
     let pos = if position == "AUTO" { "MID" } else { position };
-    // Synergien brauchen eine konkrete Lane; bei AUTO erst Lane bestimmen
+    // Synergies need a concrete lane. For AUTO, resolve the lane first.
     let pos = if position == "AUTO" {
         let v = opgg_fetch(slug, pos, tier, region).await?;
         v["data"]["summary"]["positions"]
@@ -2919,8 +2893,8 @@ async fn opgg_synergies(
         .as_array()
         .map(|a| {
             a.iter()
-                // Mindestspiele moderat halten — unpopuläre Champs hätten
-                // mit hoher Schwelle gar keine Synergien
+                // Keep the minimum games low. A high threshold would leave
+                // unpopular champions with no synergies at all.
                 .filter(|s| s["play"].as_i64().unwrap_or(0) >= 50)
                 .map(|s| {
                     json!({
@@ -2936,9 +2910,9 @@ async fn opgg_synergies(
     synergies.sort_by(|a, b| f(&b["winRate"]).partial_cmp(&f(&a["winRate"])).unwrap());
     synergies.truncate(8);
 
-    // Beide Matchup-Seiten stammen aus demselben lane-gescopten OP.GG-
-    // Datensatz: hoechste eigene Winrate = favored, niedrigste = counter.
-    // So rendert das Frontend keine Team-Synergien faelschlich als Gegner.
+    // Both matchup sides come from the same lane-scoped OP.GG dataset: highest
+    // own win rate is favored, lowest is counter. This keeps the frontend from
+    // showing team synergies as opponents.
     let main = opgg_fetch(slug, &pos, tier, region).await?;
     let matchups: Vec<Value> = main["data"]["counters"]
         .as_array()
@@ -2947,8 +2921,8 @@ async fn opgg_synergies(
                 .map(|c| {
                     json!({
                         "championId": c["champion_id"],
-                        // Der Endpoint ist lane-gescoped. Kontext behalten,
-                        // damit beide Renderer alte/falsche Rollen ablehnen.
+                        // The endpoint is lane-scoped. Keep the context so both
+                        // renderers reject stale or wrong roles.
                         "position": pos.as_str(),
                         "winRate": f(&c["win"]) / f(&c["play"]).max(1.0),
                         "games": c["play"],
@@ -2960,13 +2934,12 @@ async fn opgg_synergies(
     Ok(matchup_envelope(&pos, synergies, matchups))
 }
 
-/// Antwort-Envelope der Synergie-/Matchup-Abfrage. `matchups` ist die VOLLE
-/// lane-gescopte Liste (nach Spielen absteigend); daraus werden `favored`
-/// (8 hoechste WR) und `counters` (8 niedrigste WR) abgeleitet. Die volle
-/// Liste bleibt bewusst im Envelope: das Draft-Board zeigt die Winrate gegen
-/// den KONKRETEN Lane-Gegner, und der steht meist weder unter den 8 besten
-/// noch unter den 8 schlechtesten Matchups — vorher „–" trotz vorhandener
-/// Daten. Rein und testbar.
+/// Response envelope for the synergy and matchup query. `matchups` is the FULL
+/// lane-scoped list, sorted by games descending. `favored` (top 8 by win rate)
+/// and `counters` (bottom 8 by win rate) are derived from it. The full list stays
+/// in the envelope on purpose: the draft board shows the win rate against the
+/// specific lane opponent, which is usually in neither top nor bottom 8. Pure and
+/// testable.
 fn matchup_envelope(pos: &str, synergies: Vec<Value>, mut matchups: Vec<Value>) -> Value {
     let mut favored = matchups.clone();
     favored.sort_by(|a, b| f(&b["winRate"]).partial_cmp(&f(&a["winRate"])).unwrap());
@@ -2982,8 +2955,6 @@ fn matchup_envelope(pos: &str, synergies: Vec<Value>, mut matchups: Vec<Value>) 
         "matchups": matchups,
     })
 }
-
-// ---- blitz.gg --------------------------------------------------------------
 
 fn blitz_mayhem_normalize(raw: &Value, champion_id: i64) -> anyhow::Result<Value> {
     anyhow::ensure!(
@@ -3042,7 +3013,7 @@ fn blitz_pos_back(p: &str) -> &str {
     }
 }
 
-/// itemIds kommt je nach Feld als CSV-String oder als Array — beides zu Vec<i64>.
+/// itemIds arrive either as a CSV string or as an array, depending on the field. Both become Vec<i64>.
 fn blitz_ids(x: &Value, key: &str) -> Vec<i64> {
     if let Some(s) = x[key].as_str() {
         s.split(',').filter_map(|p| p.trim().parse().ok()).collect()
@@ -3051,9 +3022,9 @@ fn blitz_ids(x: &Value, key: &str) -> Vec<i64> {
     }
 }
 
-/// Bekannte Stiefel-Item-IDs (inkl. Tier-1). Blitz liefert keine separate
-/// Stiefel-Aufschlüsselung — Stiefel werden daraus in den Item-Pfaden erkannt.
-/// Neue Stiefel müssen hier ergänzt werden; unbekannte gelten nicht als Stiefel.
+/// Known boot item IDs, including tier 1. Blitz has no separate boots breakdown,
+/// so boots are detected from the item paths. New boots must be added here.
+/// Unknown IDs are not treated as boots.
 const BOOTS_IDS: &[i64] = &[1001, 3006, 3009, 3010, 3020, 3047, 3111, 3117, 3158];
 
 async fn blitz(
@@ -3100,8 +3071,8 @@ async fn blitz(
         blitz_pos(position).to_string()
     };
 
-    // Build-Qualität Standard ist KEIN Rang. Weder Region noch Rang des
-    // Rollen-Requests werden als Filter der globalen Builds ausgegeben.
+    // The Standard build tier is NOT a rank. Neither the region nor the rank of
+    // the role request is applied as a filter to the global builds.
     let v = get_json(&format!(
         "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/champion_builds_tags?champion_id={champion_id}&queue_id=RANKED_SOLO_5X5&build_tier=Standard&individual_position={pos}"
     )).await?;
@@ -3125,9 +3096,9 @@ async fn blitz(
     Ok(value)
 }
 
-/// blitz-Antwort (`champion_builds_tags`) in unser gemeinsames Schema
-/// normalisieren. Rein (kein Netzwerk) — Fixture-testbar. `pos` ist die
-/// blitz-Lane ("TOP".."BOT"), die für das Positions-Feld zurückgemappt wird.
+/// Normalizes a blitz response (`champion_builds_tags`) into the shared schema.
+/// Pure (no network), so it is testable with fixtures. `pos` is the blitz lane
+/// ("TOP".."BOT"), mapped back for the position field.
 fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
     let builds = v["data"].as_array().cloned().unwrap_or_default();
     let b = builds
@@ -3135,8 +3106,8 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
         .max_by_key(|b| b["games"].as_i64().unwrap_or(0))
         .ok_or_else(|| anyhow::anyhow!("kein Build für diese Lane"))?;
 
-    // Runen-Seite rekonstruieren: Keystone (eigenes Feld) bestimmt den
-    // Primärbaum; runes[].index: 0-2 = Primärzeilen, 3-4 = Sekundärzeilen
+    // Rebuild the rune page. The keystone (its own field) sets the primary tree.
+    // runes[].index: 0-2 are primary rows, 3-4 are secondary rows.
     let keystone = b["keystone"]
         .as_array()
         .and_then(|a| a.iter().max_by_key(|k| k["games"].as_i64().unwrap_or(0)));
@@ -3164,7 +3135,7 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
             page_runes.push(id);
         }
     }
-    // Sekundärbaum: unter Index 3+4 der Baum (≠ primär) mit den meisten Spielen
+    // Secondary tree: the tree (not the primary one) with the most games under index 3+4
     let mut tree_games: HashMap<i64, i64> = HashMap::new();
     for r in runes
         .iter()
@@ -3187,7 +3158,7 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
             }
         }
     }
-    // Shards: je Slot die populärste Wahl
+    // Shards: the most popular choice per slot
     let shard = |key: &str| -> Option<i64> {
         b["shards"][key]
             .as_array()
@@ -3225,8 +3196,8 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
             .unwrap_or_default()
     };
 
-    // Skill-Order: Zahlen → Buchstaben; Priorität = Reihenfolge, in der die
-    // Skills (ohne R) ihren fünften Punkt erreichen
+    // Skill order: numbers become letters. Priority is the order in which the
+    // skills (excluding R) reach their fifth point.
     let skills = b["skillOrders"]
         .as_array()
         .and_then(|a| a.iter().max_by_key(|s| s["games"].as_i64().unwrap_or(0)))
@@ -3245,8 +3216,8 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
                     priority.push(skill_letter(n));
                 }
             }
-            // Backfill für Skills ohne fünften Punkt (kurze Spiele): nach
-            // beobachteter Punktzahl absteigend, nicht in fixer Q/W/E-Folge.
+            // Backfill for skills without a fifth point (short games): ordered by
+            // observed points, descending, not in a fixed Q/W/E sequence.
             let mut rest: Vec<i64> = [1, 2, 3]
                 .into_iter()
                 .filter(|&n| !priority.contains(&skill_letter(n)))
@@ -3264,7 +3235,7 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
         })
         .unwrap_or(Value::Null);
 
-    // Situative/späte Items: Optionen nach dem Core (Top-Core-Pfad)
+    // Situational and late items: options after the core (top core path)
     let mut late: Vec<i64> = Vec::new();
     if let Some(sit) = b["situationalItems"].as_array() {
         for x in sit.iter().take(8) {
@@ -3293,10 +3264,10 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
         }
     }
 
-    // Stiefel: blitz hat kein eigenes Stiefel-Feld wie op.gg — Stiefel stecken
-    // in den Item-Pfaden. Bekannte Stiefel-IDs aus Core-/Situations-Items
-    // sammeln, Raten vom spielstärksten Fund übernehmen (Approximation: es sind
-    // die Raten der Item-Zeile, nicht des Stiefels allein), Top-2 nach Spielen.
+    // Boots: unlike op.gg, blitz has no dedicated boots field. Boots sit inside
+    // the item paths. Collect known boot IDs from core and situational items and
+    // take the rates of the strongest match. These are approximate: they are the
+    // rates of the item row, not of the boots alone. Keep the top two by games.
     let mut boots_by_id: HashMap<i64, (i64, f64, f64)> = HashMap::new();
     for src in ["coreItems", "situationalItems"] {
         if let Some(rows) = b[src].as_array() {
@@ -3321,7 +3292,7 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
         .into_iter()
         .map(|(id, (games, wr, pr))| json!({ "ids": [id], "pickRate": pr, "winRate": wr, "games": games }))
         .collect();
-    // Nach Spielen absteigend, ID als deterministischer Tiebreaker
+    // Sort by games, descending. ID is the deterministic tiebreaker.
     boots.sort_by(|a, b| {
         b["games"]
             .as_i64()
@@ -3358,8 +3329,6 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
     }))
 }
 
-// ---- deeplol.gg ------------------------------------------------------------
-
 fn deeplol_lane(p: &str) -> &str {
     match p {
         "TOP" => "Top",
@@ -3382,9 +3351,9 @@ fn deeplol_lane_back(l: &str) -> &str {
     }
 }
 
-/// Kandidaten-Spielversionen als "Major.Minor", neueste zuerst (max. 2).
-/// deeplol hinkt Data Dragon nach einem Patch oft Stunden bis einen Tag
-/// hinterher — deshalb dient die Vorgänger-Version als Fallback.
+/// Candidate game versions as "Major.Minor", newest first (at most two).
+/// deeplol often lags Data Dragon by hours to a day after a patch, so the
+/// previous version serves as the fallback.
 async fn game_version_candidates() -> anyhow::Result<Vec<String>> {
     let v = get_json("https://ddragon.leagueoflegends.com/api/versions.json").await?;
     let mut out: Vec<String> = Vec::new();
@@ -3410,9 +3379,9 @@ async fn game_version_candidates() -> anyhow::Result<Vec<String>> {
 }
 
 async fn deeplol(champion_id: i64, position: &str, tier: &str) -> anyhow::Result<Value> {
-    // Patch-Fallback: schlägt die aktuelle Version fehl (deeplol noch nicht
-    // aktualisiert), mit der Vorgänger-Version erneut versuchen, statt nach
-    // jedem Patch stundenlang für alle Champions leer zurückzukommen.
+    // Patch fallback: if the current version fails (deeplol not updated yet), retry
+    // with the previous version. Otherwise every champion comes back empty for
+    // hours after each patch.
     let mut last = anyhow::anyhow!("keine Patch-Version");
     for ver in game_version_candidates().await? {
         match deeplol_at(champion_id, position, tier, &ver).await {
@@ -3443,14 +3412,14 @@ async fn deeplol_at(
     Ok(value)
 }
 
-/// deeplol-`champion/build`-Antwort in unser gemeinsames Schema normalisieren.
-/// Rein (kein Netzwerk) — Fixture-testbar.
+/// Normalizes a deeplol `champion/build` response into the shared schema.
+/// Pure (no network), so it is testable with fixtures.
 fn deeplol_normalize(v: &Value, position: &str, ver: &str, tier: &str) -> anyhow::Result<Value> {
     let lanes = v["build_by_lane"]
         .as_object()
         .ok_or_else(|| anyhow::anyhow!("unerwartetes Antwortformat"))?;
 
-    // Verfügbare SR-Lanes (Aram raus); Antwort enthält nur gespielte Lanes
+    // Available SR lanes (Aram excluded). The response only contains lanes that were played.
     let mut available: Vec<(&String, &Value)> =
         lanes.iter().filter(|(k, _)| k.as_str() != "Aram").collect();
     available.sort_by_key(|(_, l)| -(l["games"].as_i64().unwrap_or(0)));
@@ -3466,11 +3435,11 @@ fn deeplol_normalize(v: &Value, position: &str, ver: &str, tier: &str) -> anyhow
     let lst = lane["build_lst"]
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("keine Builds"))?;
-    // lst[0] weiter unten — leere Liste wäre sonst ein Panic auf Netzwerkdaten
+    // lst[0] is used below. An empty list would panic on network data.
     anyhow::ensure!(!lst.is_empty(), "leere Build-Liste");
 
-    // Runen-Seiten aus den Top-Builds; main_build/sub_build tragen die
-    // Baum-ID an Position 0
+    // Rune pages from the top builds. main_build and sub_build carry the tree ID
+    // at position 0.
     let mut rune_pages = Vec::new();
     for e in lst.iter().take(2) {
         let r = &e["rune"];
@@ -3551,8 +3520,8 @@ fn deeplol_normalize(v: &Value, position: &str, ver: &str, tier: &str) -> anyhow
         })
         .unwrap_or_default();
 
-    // Stichprobe: Summe der Lane-Spiele als reale Populationsgröße (nie
-    // gemittelt); Champion-weite header-Werte liefert deeplol hier nicht.
+    // Sample size: the sum of lane games is the real population size (never
+    // averaged). Deeplol does not provide champion-wide header values here.
     let lanes_sum: i64 = available
         .iter()
         .map(|(_, lane)| lane["games"].as_i64().unwrap_or(0))
@@ -3582,12 +3551,12 @@ fn deeplol_normalize(v: &Value, position: &str, ver: &str, tier: &str) -> anyhow
     Ok(value)
 }
 
-/// Deeplol-KR-Matchups aus demselben Build-Payload. `win_rate` ist dort die
-/// eigene Champion-WR gegen den jeweiligen Gegner: strong_against = günstig,
-/// weak_against = ungünstig. favored = Top-8 stark, counters = Top-8 schwach,
-/// matchups = vollständige dedupliziere Liste (absteigend nach Spielen).
-/// Synergie-Partner kommen als numerische ID und werden beim Verbraucher über
-/// die ChampMap gejoint; unmapbare IDs verliert der Verbraucher. Rein — Fixture-testbar.
+/// Deeplol KR matchups from the same build payload. Here `win_rate` is the
+/// champion's own win rate against that opponent. strong_against is favorable,
+/// weak_against is unfavorable. favored is the top 8 strong, counters the top 8
+/// weak, and matchups the full deduplicated list sorted by games descending.
+/// Synergy partners come as numeric IDs; the consumer joins them via the ChampMap
+/// and drops IDs it cannot map. Pure and testable with fixtures.
 fn deeplol_matchups(match_up: &Value, position: &str) -> Value {
     if position == "ARAM" {
         return json!({"synergies": [], "favored": [], "counters": [], "matchups": []});
@@ -3657,10 +3626,8 @@ fn deeplol_matchups(match_up: &Value, position: &str) -> Value {
     json!({"synergies": synergies, "favored": favored, "counters": counters, "matchups": matchups})
 }
 
-// ---- probuildstats.com ------------------------------------------------------
-
 async fn probuildstats(slug: &str, champion_id: i64) -> anyhow::Result<Value> {
-    // HTML holen (Slug-Kandidaten wie bei den anderen Slug-Providern)
+    // Slug candidates are tried in the same order as for the other slug providers.
     let mut html = None;
     for cand in slug_candidates(slug) {
         let url = format!("https://probuildstats.com/champion/{cand}");
@@ -3671,7 +3638,7 @@ async fn probuildstats(slug: &str, champion_id: i64) -> anyhow::Result<Value> {
     }
     let html = html.ok_or_else(|| anyhow::anyhow!("Seite nicht erreichbar"))?;
 
-    // window.__APOLLO_STATE__ = {...}; aus dem SSR-HTML schneiden
+    // Extract the Apollo cache that the SSR HTML embeds as window.__APOLLO_STATE__.
     let idx = html
         .find("window.__APOLLO_STATE__")
         .ok_or_else(|| anyhow::anyhow!("Apollo-State nicht gefunden (Layout geändert?)"))?;
@@ -3702,7 +3669,7 @@ async fn probuildstats(slug: &str, champion_id: i64) -> anyhow::Result<Value> {
         .take(15)
         .map(|m| {
             let r = &m["runes"];
-            // Item-Pfad: nur Käufe (type 1), chronologisch
+            // Item path: purchases only (type 1), in chronological order.
             let mut buys: Vec<(i64, i64)> = m["itemPath"]
                 .as_array()
                 .map(|a| {
@@ -3714,7 +3681,7 @@ async fn probuildstats(slug: &str, champion_id: i64) -> anyhow::Result<Value> {
                 .unwrap_or_default();
             buys.sort_by_key(|(t, _)| *t);
             let item_path: Vec<i64> = buys.into_iter().map(|(_, id)| id).collect();
-            // Skill-Order: "QWQEQ…" → ["Q","W",…]
+            // The skill order arrives as one string ("QWQEQ…") and is split per level.
             let skill_order: Vec<String> = m["skillOrders"]
                 .as_str()
                 .map(|s| s.chars().map(|c| c.to_string()).collect())
@@ -3743,7 +3710,7 @@ async fn probuildstats(slug: &str, champion_id: i64) -> anyhow::Result<Value> {
                     "subStyle": r["subStyle"],
                 },
                 "skillOrder": skill_order,
-                // finalBuild enthält 0 für leere Slots
+                // Empty item slots are reported as 0.
                 "finalBuild": m["finalBuild"].as_array().map(|a| {
                     a.iter().filter_map(|x| x.as_i64()).filter(|&x| x > 0).collect::<Vec<_>>()
                 }).unwrap_or_default(),
@@ -3752,25 +3719,22 @@ async fn probuildstats(slug: &str, champion_id: i64) -> anyhow::Result<Value> {
         })
         .collect();
 
-    // Keine Treffer sind ein gültiges Provider-Ergebnis. Nur Transport- oder
-    // Parserfehler gehören in den Fehlerpfad; die UI rendert leere Listen gezielt.
+    // An empty match list is a valid result. Only transport and parser errors
+    // take the error path; the UI renders empty lists on purpose.
     Ok(json!({ "source": "probuildstats.com", "matches": matches }))
 }
 
-// ---- Tests -----------------------------------------------------------------
-// Zwei Sorten:
-//   * Offline-Fixture-Tests (Default `cargo test`, kein Netzwerk): prüfen die
-//     reinen Normalizer gegen handgetrimmte, aufgezeichnete Provider-Antworten.
-//     Enthalten den Regressionsfall, dass eine leere deeplol-Build-Liste NICHT
-//     paniken darf, sowie das Tier- und Provider-Mapping.
-//   * Live-Netz-Tests (`#[ignore]`, nur mit `cargo test -- --ignored`): prüfen
-//     die echten Endpunkte + End-to-End-Fetch. Flaky, nicht in der Default-Suite.
+// Offline fixture tests (default `cargo test`, no network) run the pure
+// normalizers against hand-trimmed, recorded provider responses. They include
+// the regression case of an empty deeplol build list, which must not panic.
+// Live network tests (`#[ignore]`, run with `cargo test -- --ignored`) hit the
+// real endpoints. They are flaky and stay out of the default suite.
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Gemeinsame Struktur-Prüfung für alle Provider
+    /// Checks the structure every provider's normalized output must have.
     fn assert_rec(v: &Value, provider: &str) {
         assert!(
             !v["position"].as_str().unwrap_or("").is_empty() && v["position"] != "AUTO",
@@ -3808,8 +3772,6 @@ mod tests {
         );
     }
 
-    // ---- Offline-Fixture-Tests (kein Netzwerk) -----------------------------
-
     const OPGG_FIXTURE: &str = include_str!("fixtures/opgg.json");
     const OPGG_MAYHEM_FIXTURE: &str = include_str!("fixtures/opgg_aram_mayhem.json");
     const OPGG_ARAM_FIXTURE: &str = include_str!("fixtures/opgg_aram.json");
@@ -3825,7 +3787,7 @@ mod tests {
         assert_eq!(out["provider"], "op.gg");
         assert_eq!(out["position"], "ADC");
         assert_eq!(out["patch"], "14.13");
-        // Stiefel werden von op.gg direkt geliefert
+        // op.gg supplies the boots directly.
         assert_eq!(out["boots"][0]["ids"][0], 3006);
     }
 
@@ -3836,8 +3798,8 @@ mod tests {
         assert_rec(&out, "blitz/fixture");
         assert_eq!(out["provider"], "blitz.gg");
         assert_eq!(out["position"], "ADC");
-        // Regressions-Fix: blitz leitet Stiefel jetzt aus den Item-Pfaden ab
-        // (3006 steckt im Core-Pfad "3153,3006,3031") statt hart [] zu liefern.
+        // blitz derives the boots from the item paths: 3006 sits in the core path
+        // "3153,3006,3031", not in a hard-coded empty list.
         let boots = out["boots"].as_array().expect("boots fehlt");
         assert!(!boots.is_empty(), "blitz: Stiefel nicht abgeleitet");
         assert_eq!(boots[0]["ids"][0], 3006);
@@ -3855,9 +3817,7 @@ mod tests {
         assert_eq!(out["boots"][0]["ids"][0], 3006);
     }
 
-    /// C2-Regression (recommendations.rs, Welle 1): eine leere `build_lst` von
-    /// deeplol darf NICHT paniken (früher `&lst[0]` ohne Leer-Check). Erwartung:
-    /// sauberer Err statt Panic.
+    /// An empty deeplol `build_lst` must return an error instead of panicking.
     #[test]
     fn deeplol_empty_build_lst_does_not_panic() {
         let mut v: Value = serde_json::from_str(DEEPLOL_FIXTURE).unwrap();
@@ -3869,11 +3829,8 @@ mod tests {
         );
     }
 
-    // ---- Resolver-Mapping (rein, kein Netzwerk) ----------------------------
-
-    /// Nachgeholter Flush: ein innerhalb des Intervalls übersprungener Put
-    /// landet beim nächsten Lesezugriff auf Disk — auch OHNE weiteren Put
-    /// (Review Gesamtsicht; der Koaleszierungs-Test allein deckt das nicht).
+    /// A put skipped by the persist interval reaches disk on the next read, even
+    /// without another put. The coalescing test does not cover this path.
     #[test]
     fn cache_put_persistence_flushes_dirty_on_next_read() {
         let path = std::env::temp_dir().join("lolcompanion-recache-dirty-flush.json");
@@ -3881,16 +3838,16 @@ mod tests {
         let cache = RecCache::default();
         cache.init_persistence(path.clone());
 
-        cache_put(&cache, "key1".into(), json!({ "a": 1 })); // schreibt
-        cache_put(&cache, "key2".into(), json!({ "b": 2 })); // Gate → dirty
+        cache_put(&cache, "key1".into(), json!({ "a": 1 })); // writes
+        cache_put(&cache, "key2".into(), json!({ "b": 2 })); // gated, marked dirty
         assert!(
             !std::fs::read_to_string(&path).unwrap().contains("key2"),
             "innerhalb des Intervalls darf key2 noch nicht auf Disk sein"
         );
-        // Intervall verstreichen lassen, ohne einen weiteren Put zu machen:
+        // Let the interval pass without another put.
         *cache.last_persist.lock_recover() =
             Some(Instant::now() - PERSIST_MIN_INTERVAL - Duration::from_secs(1));
-        // Rein lesender Zugriff triggert den nachgeholten Flush:
+        // A read-only access triggers the deferred flush.
         assert_eq!(cache_get(&cache, "key2"), Some(json!({ "b": 2 })));
         let final_map: HashMap<String, (u64, Value)> =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -3899,8 +3856,8 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// Persist-Koaleszierung: zwei Puts innerhalb des 30-s-Intervalls führen
-    /// zu genau einem Disk-Write; nach Reset des Gates wird wieder geschrieben.
+    /// Two puts within the 30 s persist interval cause one disk write. After the
+    /// gate is reset, writes resume.
     #[test]
     fn cache_put_persistence_coalesces() {
         let path = std::env::temp_dir().join("lolcompanion-recache-coalesce.json");
@@ -3914,8 +3871,8 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert!(after_first.contains_key("key1"));
 
-        // Sofortiger zweiter Put liegt innerhalb des Intervalls: kein Write
-        // (mtime unverändert UND key2 fehlt in der Datei — nur im RAM).
+        // The second put falls inside the interval, so nothing is written: the
+        // mtime is unchanged and key2 is only in memory.
         cache_put(&cache, "key2".into(), json!({ "b": 2 }));
         let second_meta = std::fs::metadata(&path).unwrap();
         assert_eq!(
@@ -3926,8 +3883,8 @@ mod tests {
         let after_second = std::fs::read_to_string(&path).unwrap();
         assert!(!after_second.contains("key2"));
 
-        // Gate explizit öffnen (Feld ist modulsichtbar): jetzt schreibt der
-        // nächste Put wieder und die Datei trägt beide Keys.
+        // Open the gate explicitly (the field is visible to the module). The next
+        // put writes again, and the file holds both keys.
         *cache.last_persist.lock_recover() = None;
         cache_put(&cache, "key3".into(), json!({ "c": 3 }));
         let final_map: HashMap<String, (u64, Value)> =
@@ -3938,9 +3895,8 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// Blitz-Rollen-Vokabular: die API antwortet mit MIDDLE/BOTTOM/UTILITY —
-    /// die Rückabbildung muss alle drei kennen, sonst filtert die AUTO-Suche
-    /// jede Zeile weg.
+    /// The blitz role vocabulary: the API answers with MIDDLE, BOTTOM and UTILITY.
+    /// The reverse mapping must know all three, or AUTO search filters out every row.
     #[test]
     fn blitz_pos_back_maps_live_role_vocabulary() {
         assert_eq!(blitz_pos_back("MIDDLE"), "MID");
@@ -3950,9 +3906,8 @@ mod tests {
         assert_eq!(blitz_pos("ADC"), "BOT");
     }
 
-    /// Deeplol-Lane-Key ist live "Middle" (nicht "Mid") — beide Richtungen
-    /// müssen den Schlüssel treffen, sonst landet MID im Most-Played-Fallback
-    /// und die Position wird falsch gelabelt.
+    /// The live deeplol lane key is "Middle", not "Mid". Both directions must
+    /// match it, or MID falls into the most-played fallback and gets the wrong label.
     #[test]
     fn deeplol_lane_maps_middle_both_directions() {
         assert_eq!(deeplol_lane("MID"), "Middle");
@@ -3965,9 +3920,8 @@ mod tests {
         assert_eq!(deeplol_lane_back("Supporter"), "SUPPORT");
     }
 
-    /// gold/all darf NIE auf "All" fallen (schaltet die API auf ARAM) und die
-    /// Herkunft muss den tatsächlich angefragten Emerald+-Bucket als
-    /// kanonisches emerald nennen — nie gold.
+    /// gold and all must never map to "All", which switches the API to ARAM. The
+    /// provenance must name the Emerald+ bucket actually requested as emerald, never gold.
     #[test]
     fn deeplol_gold_maps_to_emerald_bucket_and_context() {
         assert_eq!(deeplol_tier("gold"), "Emerald+");
@@ -3978,8 +3932,8 @@ mod tests {
         assert_eq!(deeplol_actual_tier("challenger"), "master");
     }
 
-    /// Deeplol-Matchups: Mindestspiele-Guard, KR-freie Zahlen bleiben raus,
-    /// favored = Top-8 starke, counters = Top-8 schwache Matchups.
+    /// Deeplol matchups: a minimum-games guard, no KR-free numbers, favored is
+    /// the top 8 strong matchups and counters the top 8 weak ones.
     #[test]
     fn deeplol_matchups_guards_and_envelope() {
         let payload = json!({
@@ -4005,20 +3959,20 @@ mod tests {
                 .filter_map(|row| row["championId"].as_i64())
                 .collect::<Vec<_>>()
         };
-        // Unter dem Guard (150 Spiele) fällt ID 2 raus; ID 3 hat 0 Spiele.
+        // ID 2 is below the 150-game guard; ID 3 has no games.
         assert_eq!(ids("favored"), vec![1]);
         assert_eq!(ids("counters"), vec![4]);
         assert_eq!(ids("matchups"), vec![4, 1]);
-        // Unmapbare Synergie-ID 0 wird verworfen, Partner 5 bleibt.
+        // Synergy ID 0 cannot be mapped and is dropped; partner 5 stays.
         assert_eq!(ids("synergies"), vec![5]);
         assert_eq!(out["synergies"][0]["position"], "ADC");
-        // ARAM hat laut §14.4 immer leere match_up — niemals erfundene Zeilen.
+        // ARAM always has an empty match_up, so no rows may be invented.
         let aram = deeplol_matchups(&json!({}), "ARAM");
         assert_eq!(aram["matchups"], json!([]));
     }
 
-    /// Partial-Antworten behalten gültige Sektionen; vollständig leere
-    /// Antworten sind kein erfolgreicher Build.
+    /// Partial responses keep their valid sections. A fully empty response is
+    /// not a successful build.
     #[test]
     fn sanitize_rec_drops_invalid_rows_and_rejects_empty_results() {
         let mut partial = json!({
@@ -4039,9 +3993,9 @@ mod tests {
         assert!(sanitize_rec(&mut empty).is_err());
     }
 
-    /// Auswahl: ein frischer vollständiger Kontext-exakter Kandidat schlägt
-    /// einen veralteten; Anreicherung übernimmt nur Felder derselben
-    /// Population (gleiche Region/Tier/Patch/Queue/Position).
+    /// A fresh, complete candidate with an exact context beats a stale one.
+    /// Enrichment takes fields only from the same population (same region, tier,
+    /// patch, queue and position).
     #[test]
     fn choose_candidate_prefers_fresh_complete_and_strict_enrichment() {
         let requested =
@@ -4078,23 +4032,22 @@ mod tests {
         )
         .expect("Kandidat vorhanden");
         assert_eq!(out["provider"], "a", "frisch + kontextexakt gewinnt");
-        // Anreicherung verweigert den KR-Stale-Donor: late bleibt unangetastet.
+        // Enrichment refuses the stale KR donor, so late stays untouched.
         assert_eq!(out["late"], json!([11]));
         assert_eq!(out["requestedContext"], requested);
         assert_eq!(out["provenance"]["core"]["provider"], "a");
         assert_eq!(out["provenance"]["core"]["region"], "EUW");
     }
 
-    /// ARENA: der rang-exakte Kandidat (Lolalytics, diamond) gewinnt die
-    /// Auswahl, aber seine fehlenden Abschnitte (core/skills) werden aus der
-    /// all-rank-Quelle (op.gg) ergänzt — mit sichtbarer Spender-Provenance
-    /// statt leerer Sektion. SR nimmt an dieser Erweiterung bewusst nicht
-    /// teil (Strikt-Test oben): dort bleibt der Spender populationsgleich.
+    /// In ARENA the rank-exact candidate (Lolalytics, diamond) wins, but its
+    /// missing sections (core, skills) come from the all-rank source (op.gg),
+    /// with the donor provenance shown. SR does not get this fill (see the strict
+    /// test below): there the donor must come from the same population.
     #[test]
     fn choose_candidate_borrows_missing_sections_across_tiers_in_alt_modes() {
         let requested = json!({"championId":53,"queue":"ARENA","position":"ARENA","tier":"diamond","region":"EUW"});
-        // Bedient den angefragten Rang, aber core/skills fehlen (ARENA-Realität
-        // von Lolalytics: kein Core-Bucket, keine Skill-Priority).
+        // Serves the requested rank but lacks core and skills. Lolalytics ARENA
+        // has no core bucket and no skill priority.
         let tier_exact = json!({
             "provider": "lolalytics", "championId": 53, "patch": "16.19", "position": "ARENA",
             "context": {"championId":53,"mode":"ARENA","queue":"ARENA","position":null,"region":"EUW","tier":"diamond","patch":"16.19","modeVariant":null,"population":"ARENA"},
@@ -4103,7 +4056,7 @@ mod tests {
             "boots": [{ "ids": [223111] }],
             "late": [223089]
         });
-        // All-rank-Quelle mit den fehlenden Abschnitten (op.gg-ARENA).
+        // All-rank source with the missing sections (op.gg ARENA).
         let all_rank = json!({
             "provider": "op.gg", "championId": 53, "patch": "16.19", "position": "ARENA",
             "context": {"championId":53,"mode":"ARENA","queue":"ARENA","position":null,"region":"EUW","tier":"all","patch":"16.19","modeVariant":null,"population":"ARENA"},
@@ -4148,9 +4101,9 @@ mod tests {
         );
     }
 
-    /// SR lehnt fremde Ränge als Spender strikt ab (D-60 erlaubt die
-    /// Erweiterung ausdrücklich nur für Alt-Modi): die fehlende Sektion
-    /// bleibt ehrlich leer statt aus einer anderen Rangpopulation gefüllt.
+    /// SR rejects donors from other ranks. Only the alt modes may borrow across
+    /// ranks, so a missing section stays empty rather than filled from another
+    /// rank population.
     #[test]
     fn choose_candidate_keeps_sr_strict_about_donor_tiers() {
         let requested =
@@ -4184,9 +4137,8 @@ mod tests {
         assert_eq!(out["sections"]["late"]["status"], "unavailable");
     }
 
-    /// Alt-Modi spenden nur innerhalb derselben Populationsart (D-60 relaxiert
-    /// ausschließlich den Rang): ein Item-Tier-Pool wird nicht zum Ersatz für
-    /// Build-Populat gemacht, und umgekehrt.
+    /// Alt modes donate only within the same population type. Only the rank is
+    /// relaxed, so an item-tier pool never replaces a build population or the reverse.
     #[test]
     fn choose_candidate_rejects_cross_population_donors_in_alt_modes() {
         let requested = json!({"championId":131,"queue":"MAYHEM","position":"MAYHEM","tier":"all","region":"GLOBAL"});
@@ -4223,10 +4175,10 @@ mod tests {
         assert_eq!(out["sections"]["core"]["status"], "unavailable");
     }
 
-    /// Die verbundene Antwort altert nach dem ältesten verwendeten Abschnitt:
-    /// ein 50 Minuten alter, frischer Spender zieht das Gesamt-fetchedAt nach,
-    /// damit auto_cached den Verbund nicht über die Spender-TTL hinaus frisch
-    /// hält. Die Abschnitts-Provenance behält die echte Spenderzeit.
+    /// The combined response ages with its oldest section. A donor that is 50
+    /// minutes old pulls the overall fetchedAt back, so auto_cached does not keep
+    /// the combination fresh beyond the donor's TTL. The section provenance keeps
+    /// the real donor time.
     #[test]
     fn choose_candidate_ages_composite_to_the_oldest_donor_section() {
         let requested = json!({"championId":53,"queue":"ARENA","position":"ARENA","tier":"diamond","region":"EUW"});
@@ -4266,9 +4218,9 @@ mod tests {
         );
     }
 
-    /// Alle 7 kanonischen Tier-Werte + "all" + ein unbekannter String pro
-    /// Provider-Mapping. Unbekannt muss auf den jeweiligen Emerald-Default
-    /// fallen (kein Panic).
+    /// Every canonical tier value, "all", and one unknown string per provider
+    /// mapping. Unknown input must fall back to that provider's Emerald default
+    /// and must not panic.
     #[test]
     fn opgg_normalize_arena_maps_prism_and_empty_runes() {
         let fixture = json!({
@@ -4347,7 +4299,7 @@ mod tests {
         assert_eq!(distinct_item_builds(&thin, 4).len(), 3);
     }
 
-    /// Varianten bleiben beobachtete Einzelzeilen, keine addierten Samples.
+    /// Variants stay as observed single rows, never summed samples.
     #[test]
     fn deduplicated_variants_retain_one_actual_source_row() {
         for fixture in [OPGG_ARAM_FIXTURE, OPGG_ARENA_FIXTURE, OPGG_MAYHEM_FIXTURE] {
@@ -4364,18 +4316,18 @@ mod tests {
         }
     }
 
-    /// Der Überlappungs-Riegel (`overlap >= 1.0`) ist die EINZIGE Stelle, die
-    /// Permutationen, Teil- und Obermengen eines bereits gewählten Builds
-    /// verwirft. Ohne ihn füllte die Auswahl das Limit mit demselben Itembild
-    /// auf — genau der gemeldete Fehler. Die Fixtures decken das nicht ab, weil
-    /// dort immer ein disjunkter Kandidat mit positivem Score übrig bleibt.
+    /// The overlap gate (`overlap >= 1.0`) is the only place that drops
+    /// permutations and subsets or supersets of an already chosen build. Without
+    /// it, selection fills the limit with the same item build, which is the
+    /// reported bug. The fixtures do not catch this, because a disjoint candidate
+    /// with a positive score always remains there.
     #[test]
     fn distinct_item_builds_never_repeats_the_same_item_picture() {
         let overlapping = json!([
             { "ids": [1, 2, 3], "play": 100, "win": 60, "pick_rate": 0.50 },
-            // Reine Reihenfolge-Permutation → verschmilzt mit der ersten Zeile.
+            // A pure reordering of the first row's items merges into that row.
             { "ids": [3, 2, 1], "play": 90, "win": 40, "pick_rate": 0.45 },
-            // Teilmenge und Obermenge desselben Itembilds → beide unbrauchbar.
+            // A subset and a superset of the same item build are both rejected.
             { "ids": [1, 2], "play": 80, "win": 30, "pick_rate": 0.40 },
             { "ids": [1, 2, 3, 4], "play": 70, "win": 35, "pick_rate": 0.35 },
             { "ids": [5, 6, 7], "play": 10, "win": 6, "pick_rate": 0.05 }
@@ -4383,8 +4335,8 @@ mod tests {
 
         let builds = distinct_item_builds(&overlapping, 4);
 
-        // Limit 4, aber nur zwei echte Itembilder: lieber zwei Builds zeigen
-        // als das Limit mit Dubletten auffüllen.
+        // The limit is 4 but only two distinct item builds exist. Show two builds
+        // rather than padding the list with duplicates.
         assert_eq!(builds.len(), 2, "kein Auffüllen mit Dubletten: {builds:?}");
         assert_eq!(builds[0]["games"], 100);
         assert_eq!(builds[0]["pickRate"], 0.50);
@@ -4405,7 +4357,7 @@ mod tests {
         assert_eq!(arena_out["position"], "ARENA");
         assert_eq!(arena_out["positions"], json!(["ARENA"]));
         assert_eq!(arena_out["core"].as_array().map(Vec::len), Some(4));
-        // Prismatic bleibt bewusst die Einzel-Item-Liste (keine Reihenfolgen).
+        // Prismatic stays a flat item list on purpose, with no item orders.
         assert_eq!(arena_out["prism"][0]["ids"][0], 447103);
     }
 
@@ -4431,8 +4383,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "live public mode source; run explicitly when the provider contract changes"]
     async fn live_opgg_mayhem_endpoint_contract() {
-        // The current route alone is not proof: this page declares type:aram.
-        // Do not require fabricated builds from the empty legacy classic API.
+        // The route alone does not prove the mode: the page declares type:aram.
+        // Do not expect builds from the empty legacy classic API.
         let error = opgg_mayhem_page("diana", "all", "GLOBAL")
             .await
             .expect_err("ordinary ARAM recommendations must fail Mayhem admission");
@@ -4567,7 +4519,7 @@ mod tests {
         assert_eq!(opgg_tier("grandmaster"), "grandmaster");
         assert_eq!(opgg_tier("challenger"), "challenger");
         assert_eq!(opgg_tier("all"), "all");
-        // Unbekannt (inkl. veralteter Provider-/Tier-Reste) → Emerald-Default
+        // Unknown values, including leftover old provider or tier names, fall back to Emerald+
         assert_eq!(opgg_tier("unbekannt"), "emerald_plus");
         assert_eq!(opgg_tier("entfernter-alt-provider"), "emerald_plus");
     }
@@ -4659,34 +4611,34 @@ mod tests {
 
     #[test]
     fn blitz_tier_mapping() {
-        // blitz: kein Bucket unter Platin, kein echtes "all" → alle drei Platin+
+        // blitz has no bucket below Platinum and no real "all", so gold, platinum and all map to Platinum+.
         assert_eq!(blitz_tier("gold"), "PLATINUM+");
         assert_eq!(blitz_tier("platinum"), "PLATINUM+");
         assert_eq!(blitz_tier("all"), "PLATINUM+");
         assert_eq!(blitz_tier("emerald"), "EMERALD+");
         assert_eq!(blitz_tier("diamond"), "DIAMOND+");
         assert_eq!(blitz_tier("master"), "MASTER+");
-        // kein GM/Challenger-Filter → höchster Bucket Master+
+        // No Grandmaster or Challenger filter, so the highest bucket is Master+.
         assert_eq!(blitz_tier("grandmaster"), "MASTER+");
         assert_eq!(blitz_tier("challenger"), "MASTER+");
-        // Unbekannt → Emerald-Default
+        // Unknown values fall back to Emerald+.
         assert_eq!(blitz_tier("unbekannt"), "EMERALD+");
     }
 
     #[test]
     fn deeplol_tier_mapping() {
         assert_eq!(deeplol_tier("all"), "Emerald+");
-        // kein Gold-Bucket → Emerald+ als breitester SR-Bucket (nie "All",
-        // das die API auf ARAM umschaltet) — Herkunft nennt emerald.
+        // There is no gold bucket, so Emerald+ is the widest SR bucket. Never "All",
+        // which switches the API to ARAM. The provenance says emerald.
         assert_eq!(deeplol_tier("gold"), "Emerald+");
         assert_eq!(deeplol_tier("platinum"), "Platinum+");
         assert_eq!(deeplol_tier("emerald"), "Emerald+");
         assert_eq!(deeplol_tier("diamond"), "Diamond+");
         assert_eq!(deeplol_tier("master"), "Master+");
-        // kein GM/Challenger-Filter → höchster Bucket Master+
+        // No Grandmaster or Challenger filter, so the highest bucket is Master+.
         assert_eq!(deeplol_tier("grandmaster"), "Master+");
         assert_eq!(deeplol_tier("challenger"), "Master+");
-        // Unbekannt → Emerald-Default
+        // Unknown values fall back to Emerald+.
         assert_eq!(deeplol_tier("unbekannt"), "Emerald+");
     }
 
@@ -4776,10 +4728,9 @@ mod tests {
 
     #[test]
     fn tier_list_response_matches_frontend_contract() {
-        // Datenvertrag mit renderTierList()/loadTierList() in ui/main.js.
-        // Bricht bei Umbenennung/Entfernung felderseitig — dann muss das
-        // Frontend mitwandern (oder umgekehrt). Absichtlich NICHT die
-        // op.gg-Rohantwort geprüft, sondern unsere Normalform daraus.
+        // Data contract with renderTierList() and loadTierList() in ui/main.js.
+        // Renaming or removing a field breaks the frontend, so both must change
+        // together. The test checks our normalized shape, not the raw op.gg reply.
         let raw = json!({
             "data": [{
                 "id": 222,
@@ -4798,8 +4749,8 @@ mod tests {
             "meta": { "version": "16.15", "cached_at": "2026-08-01 17:02:33" }
         });
         let out = normalize_tier_list(&raw, "SR", Some("ADC")).expect("tier list");
-        // Felder, die das Frontend direkt liest (ui/main.js renderTierList):
-        // tierListData.{champions,position,queue,source} (+ patch/updated für Meta)
+        // Fields the frontend reads directly (ui/main.js renderTierList):
+        // tierListData.{champions,position,queue,source}, plus patch and updated for meta.
         for field in ["champions", "position", "queue", "source"] {
             assert!(
                 out.get(field).is_some(),
@@ -4811,7 +4762,7 @@ mod tests {
         assert!(out["source"].is_string());
         let entry = &out["champions"][0];
         assert!(entry["championId"].is_i64(), "championId muss Zahl sein");
-        // Buchstaben-Tier: renderTierList filtert strikt auf S/A/B/C/D.
+        // Letter tier: renderTierList filters strictly on S, A, B, C and D.
         assert!(
             matches!(entry["tier"].as_str(), Some("S" | "A" | "B" | "C" | "D")),
             "tier muss Buchstabe S..D sein, ist {:?}",
@@ -4836,8 +4787,6 @@ mod tests {
         assert!(tier_queue("custom-url").is_err());
         assert!(tier_role(Some("ROAM")).is_err());
     }
-
-    // ---- Live-Netz-Tests (nur mit `--ignored`) -----------------------------
 
     #[ignore = "hits live op.gg tier-list endpoints; run explicitly with `cargo test -- --ignored`"]
     #[tokio::test]
@@ -4914,7 +4863,7 @@ mod tests {
     #[ignore = "hits live provider network; run explicitly with `cargo test -- --ignored`"]
     #[tokio::test]
     async fn test_opgg_skill_order_fallback() {
-        // Anivia hatte leere Skill-Order (kein top-level "skills" bei op.gg)
+        // op.gg has no top-level "skills" field, so Anivia's skill order must not come back empty.
         let v = opgg("anivia", "MID", "emerald", "GLOBAL")
             .await
             .expect("op.gg Anivia");
@@ -4972,15 +4921,13 @@ mod tests {
     #[ignore = "hits live provider network; run explicitly with `cargo test -- --ignored`"]
     #[tokio::test]
     async fn test_slug_fallback_wukong() {
-        // ddragon-ID "MonkeyKing" muss beim Slug-Provider op.gg auf "wukong"
-        // zurückfallen und auflösen.
+        // The Data Dragon ID "MonkeyKing" must fall back to "wukong" at the op.gg slug provider.
         let v = opgg("MonkeyKing", "AUTO", "emerald", "GLOBAL")
             .await
             .expect("op.gg Wukong");
         assert_rec(&v, "opgg/wukong");
     }
 
-    // ---- ARAM-Mayhem-Per-Champion-Parser -----------------------------------
     const MAYHEM_CHAMP_FIXTURE: &str = r##"
       <nav><img src="/tier-icon/tier-s.svg"><span class="name">Nav-Decoy</span></nav>
       <section class="card-container augments">
@@ -5047,8 +4994,8 @@ mod tests {
     #[test]
     fn parses_blitz_champ_augments_and_ignores_decoys() {
         let parsed = parse_mayhem_champion_cards(MAYHEM_CHAMP_FIXTURE);
-        // Ein Augment ohne eigenes Tier bleibt erhalten, aber unbewertet.
-        // Nav-Decoy und Aggregat-Widget dürfen nicht hinein.
+        // An augment without its own tier is kept but left unrated.
+        // The nav decoy and the aggregate widget must not be picked up.
         let names: Vec<&str> = parsed.iter().map(|a| a["name"].as_str().unwrap()).collect();
         assert_eq!(
             names,
@@ -5068,7 +5015,7 @@ mod tests {
             "missing card tier cannot borrow from following widget"
         );
         assert!(parsed[0]["icon"].as_str().unwrap().starts_with("https://"));
-        // Aggregat-Widget mit card-container darf nicht parsen
+        // The aggregate widget with card-container must not parse.
         assert!(!names.contains(&"Aggregat Decoy"));
     }
 
@@ -5085,10 +5032,10 @@ mod tests {
 
     #[test]
     fn synergy_response_matches_frontend_contract() {
-        // Datenvertrag mit renderSynergies() in ui/main.js und
-        // LolData.scopeMatchups() in ui/shared.js. Regressionsschutz fuer
-        // Umbenennungen/Typwechsel im Uebergabe-JSON von opgg_synergies().
-        // (Netz-Rohtest existiert als ignoriert; hier nur die Normalform.)
+        // Data contract with renderSynergies() in ui/main.js and
+        // LolData.scopeMatchups() in ui/shared.js. Guards against renames or type
+        // changes in the JSON that opgg_synergies() hands over.
+        // The raw network test is ignored; this checks the normalized shape only.
         let synergies = json!([{
             "championId": 412, "position": "SUPPORT",
             "winRate": 0.545, "games": 3200
@@ -5110,15 +5057,15 @@ mod tests {
             ]
             .concat(),
         );
-        // Envelope: scopeMatchups liest .position, renderSynergies iteriert
-        // scoped.{synergies,counters}; das Draft-Board liest .matchups.
+        // Envelope: scopeMatchups reads .position, renderSynergies iterates
+        // scoped.{synergies,counters}, and the draft board reads .matchups.
         assert!(out["position"].is_string(), "position fehlt/kein String");
         assert!(out["synergies"].is_array(), "synergies fehlt/kein Array");
         assert!(out["favored"].is_array(), "favored fehlt/kein Array");
         assert!(out["counters"].is_array(), "counters fehlt/kein Array");
         assert!(out["matchups"].is_array(), "matchups fehlt/kein Array");
-        // Entries: normalizeRole() im Frontend erwartet item.position als
-        // Role-String (SUPPORT/ADC/…), winRate als Anteil 0..1 (pct()).
+        // Entries: the frontend's normalizeRole() expects item.position as a role
+        // string (SUPPORT/ADC/…) and winRate as a fraction from 0 to 1 (pct()).
         for item in out["synergies"].as_array().unwrap() {
             assert!(item["championId"].is_i64(), "championId muss i64 sein");
             assert!(item["position"].is_string(), "position muss String sein");
@@ -5134,8 +5081,8 @@ mod tests {
         }
         for item in out["counters"].as_array().unwrap() {
             assert!(item["championId"].is_i64());
-            // Counter bewahren Lane-Kontext (scopeMatchups filtriert strikt
-            // darauf — fehlt position, fällt der Filter stillschweigend weg).
+            // Counters keep their lane context. scopeMatchups filters on it strictly,
+            // so a missing position silently drops the entry.
             assert!(item["position"].is_string());
             assert!((0.0..=1.0).contains(&item["winRate"].as_f64().unwrap()));
             assert!(item["games"].is_i64());
@@ -5144,10 +5091,10 @@ mod tests {
 
     #[test]
     fn matchup_envelope_keeps_full_lane_list_beyond_top_and_bottom_eight() {
-        // 20 Lane-Matchups mit streng steigender WR: favored = 8 hoechste,
-        // counters = 8 niedrigste — die vier mittleren (IDs 9..=12) sind in
-        // KEINER der beiden Listen und nur ueber `matchups` erreichbar. Genau
-        // dieser Fall ist der typische Lane-Gegner im Draft-Board.
+        // 20 lane matchups with strictly rising win rates: favored takes the 8
+        // highest, counters the 8 lowest. The four middle entries (IDs 9..=12) are
+        // in neither list and only reachable through `matchups`. That is the usual
+        // lane opponent on the draft board.
         let all: Vec<Value> = (1..=20)
             .map(|i| {
                 json!({
@@ -5170,7 +5117,7 @@ mod tests {
         assert_eq!(ids("counters"), vec![1, 2, 3, 4, 5, 6, 7, 8]);
         let full = ids("matchups");
         assert_eq!(full.len(), 20, "volle Lane-Liste bleibt erhalten");
-        // Nach Spielen absteigend: ID 1 hat die meisten Spiele.
+        // Sorted by games, descending: ID 1 has the most games.
         assert_eq!(full[0], 1);
         for mid in 9..=12 {
             assert!(!ids("favored").contains(&mid) && !ids("counters").contains(&mid));
@@ -5180,19 +5127,18 @@ mod tests {
 
     #[test]
     fn mayhem_champ_entry_matches_hub_renderer_contract() {
-        // Datenvertrag mit renderMayhemHubTab() in ui/main.js (Augment-Grid,
-        // Augment-Deep-Dive). Der Parser liefert gezielt NUR {name, tier,
-        // icon} — winRate/pickRate sind bewusst NICHT Teil des Schemas,
-        // das Frontend rendert dann "–" (siehe Handoff 2026-08-02, §2.5).
+        // Data contract with renderMayhemHubTab() in ui/main.js (augment grid and
+        // augment deep dive). The parser returns only {name, tier, icon}. winRate and
+        // pickRate are deliberately not part of the schema, and the frontend shows "–".
         let html = MAYHEM_CHAMP_FIXTURE.replace(
             "winRate",
-            "data-winrate", // Fixture enthaelt das Wort nirgends; No-Op-Guard
+            "data-winrate", // The fixture never contains the word, so this is a no-op guard.
         );
         let entries = parse_mayhem_champion_cards(&html);
         assert!(!entries.is_empty(), "Fixture muss parsen");
         for entry in &entries {
-            // Renderer: a.name und optionales S..D-Tier (null → „–"),
-            // a.icon nur wenn https:// (sonst Symbol-Fallback).
+            // The renderer uses a.name and an optional S..D tier (null shows "–").
+            // a.icon is used only for https:// URLs; anything else gets the symbol fallback.
             assert!(entry["name"].is_string(), "name fehlt/kein String");
             assert!(
                 entry["tier"].is_null()
@@ -5206,7 +5152,7 @@ mod tests {
                 url.is_empty() || url.starts_with("https://"),
                 "icon muss leer ODER https-URL sein, ist {url}"
             );
-            // Explizit negativ: keine erfundenen Stats im Schema.
+            // Explicitly negative: the schema must not carry invented stats.
             assert!(
                 entry.get("winRate").is_none(),
                 "Per-Champion-Schema enthaelt kein winRate — das duerfen nur erfundene Zahlen sein"
@@ -5228,28 +5174,27 @@ mod tests {
         assert!(ranks.windows(2).all(|w| w[0] <= w[1]), "{ranks:?}");
     }
 
-    // ---- Retry-Entscheidung (rein, kein Netzwerk) --------------------------
-    // `ist_transient` steuert, ob `get_with_retry` einen Fehler wiederholt.
-    // Die Klassifikation ist eine reine Funktion — hier gegen die relevanten
-    // Statusgrenzen getestet, ohne dass ein Provider kontaktiert wird.
+    // `ist_transient` decides whether `get_with_retry` retries an error. The
+    // classification is a pure function, tested here at the status boundaries
+    // without contacting a provider.
 
     #[test]
     fn transient_status_selection() {
         use reqwest::StatusCode;
-        // 5xx = Server-Fehler (Backend überlastet) → wiederholen
+        // 5xx are server errors (backend overloaded) and are retried.
         assert!(ist_transient(Some(StatusCode::SERVICE_UNAVAILABLE))); // 503
         assert!(ist_transient(Some(StatusCode::INTERNAL_SERVER_ERROR))); // 500
         assert!(ist_transient(Some(StatusCode::BAD_GATEWAY))); // 502
         assert!(ist_transient(Some(StatusCode::GATEWAY_TIMEOUT))); // 504
-                                                                   // 4xx = deterministischer Client-Fehler → niemals wiederholen
+                                                                   // 4xx are deterministic client errors and are never retried.
         assert!(!ist_transient(Some(StatusCode::NOT_FOUND))); // 404
         assert!(!ist_transient(Some(StatusCode::FORBIDDEN))); // 403
         assert!(!ist_transient(Some(StatusCode::UNAUTHORIZED))); // 401
         assert!(!ist_transient(Some(StatusCode::TOO_MANY_REQUESTS))); // 429
-                                                                      // Erfolg (2xx) ist kein Retry-Fall
+                                                                      // Success (2xx) is never retried.
         assert!(!ist_transient(Some(StatusCode::OK)));
         assert!(!ist_transient(Some(StatusCode::NO_CONTENT))); // 204
-                                                               // Kein HTTP-Status (Timeout/Connect-Verlust) → transient
+                                                               // No HTTP status (timeout or lost connection) counts as transient.
         assert!(ist_transient(None));
     }
 
@@ -5564,7 +5509,7 @@ mod tests {
     fn stale_cache_returns_expired_data() {
         use crate::lock_ext::LockExt;
         let cache = RecCache::default();
-        // Eintrag mit Zeitstempel vor 4000 Sekunden (TTL = 3600s) einfügen
+        // Insert an entry timestamped 4000 seconds ago (TTL is 3600 s).
         let old_time = now_secs().saturating_sub(4000);
         let key = "rec:opgg:103:MID:emerald:EUW".to_string();
         cache.map.lock_recover().insert(
@@ -5572,10 +5517,10 @@ mod tests {
             (old_time, json!({ "provider": "op.gg", "championId": 103 })),
         );
 
-        // cache_get ignoriert abgelaufene Einträge (None)
+        // cache_get ignores expired entries and returns None.
         assert!(cache_get(&cache, &key).is_none());
 
-        // cache_get_stale liefert den abgelaufenen Eintrag trotzdem
+        // cache_get_stale still returns the expired entry.
         let stale = cache_get_stale(&cache, &key);
         assert!(stale.is_some());
         assert_eq!(stale.unwrap()["championId"], 103);

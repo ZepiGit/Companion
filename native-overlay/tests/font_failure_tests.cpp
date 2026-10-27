@@ -12,8 +12,8 @@ unsigned vertex_maps{}, index_maps{}, vertex_unmaps{}, index_unmaps{};
 ComPtr<ID3D11Buffer> own_vertex_buffer;
 }
 HRESULT CompanionImGuiFontUploadResult();
-// Nur dieses Testbinary setzt den Buildschalter. Kein Device-Reset: eine
-// ungültige Texturbreite erzeugt einen echten normalen API-Fehler im OwnDevice.
+// Only this test binary sets the build switch. No device reset: an invalid
+// texture width produces a real, ordinary API error on OwnDevice.
 HRESULT CompanionTestCreateFontTexture(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* description,
     const D3D11_SUBRESOURCE_DATA* data, ID3D11Texture2D** texture) {
     auto desc = *description;
@@ -22,8 +22,8 @@ HRESULT CompanionTestCreateFontTexture(ID3D11Device* device, const D3D11_TEXTURE
     if (force_failure) actual_failure = result;
     return result;
 }
-// Ein Read-Map auf unseren Write-only-Indexbuffer liefert einen echten lokalen
-// API-Fehler. Alle erfolgreichen Maps/Unmaps laufen unverändert über D3D11.
+// Reading a map on our write-only index buffer returns a real local API error.
+// All successful maps and unmaps pass through D3D11 unchanged.
 HRESULT CompanionTestMapBuffer(ID3D11DeviceContext* context, ID3D11Buffer* buffer, D3D11_MAPPED_SUBRESOURCE* mapped) {
     D3D11_BUFFER_DESC description{}; buffer->GetDesc(&description);
     const bool index = (description.BindFlags & D3D11_BIND_INDEX_BUFFER) != 0;

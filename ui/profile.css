@@ -1,14 +1,13 @@
-/* Blitz-artiges Profil-Layout: Sidebar + Match-Spalte, Untertabs, Sparkline,
-   Badges. Eigene Datei statt style.css, damit parallele Arbeiten an style.css
-   nicht kollidieren und der Profil-Block als Einheit wartbar bleibt.
-   Farben/Zustände ausschließlich über Token aus tokens.css. */
+/* Profile layout: sidebar and match column, subtabs, sparkline and badges.
+   It lives in its own file, not style.css, so changes to style.css do not
+   collide with it, and the profile block stays a unit. Colors and states come
+   only from tokens in tokens.css. */
 
-/* ---- Grundgerüst: einspaltig (Portrait), zweispaltig ab 900px Fensterbreite.
-   Das Fenster ist frei skalierbar (min 360px) — die Sidebar dockt auf breiten
-   Fenstern links an, darunter stapelt alles wie bisher. */
-/* Breite (Release 195): style.css deckelt .profile-panel global auf 1440px
-   (analog den voll breiten Tiers/Mayhem-Karten) — Overview, Champion Pool und
-   Sammlung nutzen die Fläche; das 640er-Portrait-Cap ist entfallen. */
+/* One column in portrait, two columns from 900 px window width. The window
+   can be resized freely (minimum 360 px). On wide windows the sidebar docks to
+   the left, and everything else stacks as before. */
+/* style.css caps .profile-panel at 1440 px. Overview, champion pool and the
+   collection use the full width. */
 @media (min-width: 900px) {
   .profile-panel { max-width: 1440px; }
 }
@@ -23,12 +22,12 @@
   }
 }
 
-/* Eine höhere Sidebar muss mit der Seite laufen, damit die Mitspieler-Karte
-   auch unterhalb der Fensterhöhe vollständig erreichbar bleibt. */
+/* A taller sidebar must scroll with the page, so the teammate card stays fully
+   reachable below the window height. */
 .profile-sidebar { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .profile-main { min-width: 0; }
 
-/* ---- Sidebar-Karten ---- */
+/* Sidebar cards */
 .side-card { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .side-card-title { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .side-list { display: flex; flex-direction: column; gap: 6px; }
@@ -37,12 +36,12 @@
 .side-value { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .side-record { white-space: nowrap; }
 
-/* Winrate-Färbung über semantische Zustands-Token — nie Rohfarben. */
+/* Win-rate colors use semantic state tokens, never raw colors. */
 .side-wr { font-weight: 600; }
 .side-wr.wr-good { color: var(--state-success); }
 .side-wr.wr-bad { color: var(--state-danger); }
 
-/* ---- LP-Sparkline ---- */
+/* LP sparkline */
 .lp-spark-wrap { position: relative; color: var(--accent2); }
 .lp-sparkline { display: block; width: 100%; height: 64px; }
 .lp-spark-large .lp-sparkline { height: 120px; }
@@ -53,27 +52,28 @@
 .lp-value { color: var(--text); font-weight: 600; }
 .lp-date { font-size: 11px; }
 .lp-current-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-/* Fallback ohne Sparkline: Rang links, LP rechts. .lp-current erbt oben die
-   Overlay-Regel (position:absolute) und muss hier inline im Zeilenfluss laufen. */
+/* Fallback without a sparkline: rank on the left, LP on the right. .lp-current
+   inherits the overlay rule (position: absolute) above, so here it must sit
+   inline in the normal flow. */
 .lp-current-line .side-label { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
 .lp-current-line .lp-current { position: static; flex: 0 0 auto; white-space: nowrap; color: var(--muted); }
 
-/* ---- Recent-8-Strip ---- */
+/* Recent strip (last 8 games) */
 .recent-head { display: flex; align-items: center; gap: 10px; font-size: 12px; }
 .recent-strip { display: flex; gap: 4px; flex-wrap: wrap; }
-.recent-champ { width: 32px; height: 32px; border-radius: 4px; border: 2px solid transparent; } /* war 28px (Design-Port) */
+.recent-champ { width: 32px; height: 32px; border-radius: 4px; border: 2px solid transparent; }
 .recent-champ.win { border-color: var(--state-success); }
 .recent-champ.loss { border-color: var(--state-danger); }
 
-/* ---- Champion-Performance / Pool / Mitspieler ---- */
-.side-champ-icon { width: 36px; height: 36px; border-radius: 4px; flex: 0 0 auto; } /* war 32px (Design-Port) */
+/* Champion performance, pool and teammates */
+.side-champ-icon { width: 36px; height: 36px; border-radius: 4px; flex: 0 0 auto; }
 .champ-perf-row .side-label, .champ-pool-row .side-label { flex: 1 1 auto; }
 .champ-perf-mid { gap: 1px; }
 .champ-perf-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .champ-perf-kda { font-size: 11px; color: var(--muted); }
 .champ-perf-more { align-self: flex-start; }
-/* Champion-Pool (Release 195): responsives Karten-Grid statt gestauchter
-   1-Spalten-Liste — breite Fenster zeigen 4–6 Zeilen nebeneinander. */
+/* Champion pool: a responsive card grid instead of a squeezed single column.
+   Wide windows show 4 to 6 rows side by side. */
 .champ-pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; align-items: start; }
 .champ-pool-entry { min-width: 0; display: flex; flex-direction: column; }
 .champ-pool-row { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: pointer; transition: border-color 0.14s ease, background 0.14s ease; }
@@ -83,8 +83,8 @@
 .champ-pool-caret { font-size: 9px; font-weight: 700; color: var(--muted); transition: transform 0.15s ease, color 0.15s ease; }
 .champ-pool-row[aria-expanded="true"] .champ-pool-caret { transform: rotate(180deg); color: var(--accent2); }
 
-/* Aufklappbares Champion-Detailpanel (Release 195): Mastery + WR-Balken,
-   Durchschnitts-Kennzahlen, letzte Partien auf dem Champion, Build-Sprung. */
+/* Expandable champion detail panel: mastery, win-rate bar, average stats, the
+   last games on the champion, and a jump to builds. */
 .champ-pool-detail { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; background: var(--bg2); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; min-width: 0; }
 .champ-pool-detail[hidden] { display: none; }
 .cp-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -120,7 +120,7 @@
 .played-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .played-games { font-size: 11px; color: var(--muted); }
 
-/* ---- Profil-Untertabs (Overview / Champion Pool / LP History) ---- */
+/* Profile subtabs: overview, champion pool, LP history */
 .profile-subtabs { display: flex; gap: 4px; margin: 8px 0 12px; border-bottom: 1px solid var(--line); }
 .profile-subtab {
   background: none; border: none; color: var(--muted);
@@ -131,8 +131,8 @@
 .profile-subtab.active { color: var(--accent2); border-bottom-color: var(--accent); }
 .profile-subtab:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
 
-/* ---- Overview v2 (OpenDesign f87cb27d): Rang-Karten mit Emblem + LP-Verlauf,
-   Meistgespielt-/Mitspieler-Karten, Zustands-Flächen, SVG-Performance ---- */
+/* Overview: rank cards with emblem and LP history, most-played and teammate cards,
+   state areas, and the SVG performance chart. */
 .profile-overview-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; align-items: start; }
 .profile-ranks { grid-template-columns: 1fr; }
 .rank-card { min-height: 176px; gap: 8px; padding: 12px; display: flex; flex-direction: column; }
@@ -160,8 +160,8 @@
 .teammate-row, .most-played-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-width: 0; padding: 6px; border-radius: 6px; }
 .teammate-row:hover, .most-played-row:hover { background: var(--hover); }
 .most-played-icon { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
-/* Mitspieler nutzen die zuletzt bekannte LCU-Profilicon-ID; Altdaten ohne ID
-   behalten den Monogramm-Kreis als ehrlichen Fallback. */
+/* Teammates use the last known LCU profile icon ID. Older data without an ID
+   keeps the initials circle as the fallback. */
 .teammate-avatar { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--card-hi); display: grid; place-items: center; overflow: hidden; font: 700 13px/1 var(--font-sans); color: var(--muted); }
 .teammate-avatar-image { width: 100%; height: 100%; display: block; object-fit: cover; }
 .teammate-avatar-fallback { display: grid; width: 100%; height: 100%; place-items: center; }
@@ -172,14 +172,14 @@
 .teammate-wr.wr-up, .most-played-wr.wr-up { color: var(--state-success); }
 .teammate-wr.wr-down, .most-played-wr.wr-down { color: var(--state-danger); }
 
-/* Zustands-Fläche des Profils (Loading/Error/Empty) — die stateCard trägt
-   Rolle + Text, die Fläche zentriert sie (Design Z. 1419/1420/1581). */
+/* Profile state area (loading, error, empty). The stateCard carries the role and
+   text. This area centers them. */
 .profile-state { min-height: 180px; display: grid; place-items: center; gap: 12px; padding: 20px; text-align: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; }
 .profile-state.error { border-color: color-mix(in srgb, var(--state-danger) 42%, var(--line)); }
 .profile-state-actions { display: flex; justify-content: center; gap: 8px; }
 .profile-state-detail { font-size: 10px; color: var(--off); overflow-wrap: anywhere; }
 
-/* SVG-Performance-Block (Contract V15). */
+/* SVG performance block */
 .perf-block { width: 100%; position: relative; padding: 0 8px; }
 .perf-legend { display: flex; gap: 16px; justify-content: center; margin-bottom: 4px; font-size: 10px; color: var(--muted); }
 .perf-legend-item { display: inline-flex; align-items: center; gap: 5px; }
@@ -193,13 +193,13 @@
 .perf-svg { display: block; width: 100%; height: 92px; }
 .perf-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--off); padding: 2px 40px 0 28px; }
 
-/* Historie-Filterleiste im Karten-Look der Queue-Leiste (Design Z. 1506). */
+/* History filter bar, styled like the queue bar cards. */
 .history-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .history-filter-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 .history-queue { min-height: 32px; padding: 4px 8px; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-family: inherit; font-size: 12px; }
 .history-note { margin-left: auto; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* ---- Match-Zeilen-Erweiterungen (DPM/GPM + Badges) ---- */
+/* Match row extras: DPM, GPM and badges */
 .match-dpm, .match-gpm { color: var(--muted); }
 .match-badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
 .match-badge {
@@ -209,21 +209,19 @@
   white-space: nowrap;
 }
 
-/* Auf breiten Fenstern bleibt die Match-Spalte lesbar statt endlos gestreckt. */
+/* On wide windows the match column stays readable instead of stretching. */
 @media (min-width: 900px) {
   .profile-main .profile-matches { max-width: 860px; }
 }
 
-/* ============================================================================
-   Profil v2 (OpenDesign-Übertragung 2026-08) — Row-Redesign, Match-Detail,
-   Season-Stripe im Profil-Kopf, Sammlung. Lädt nach style.css und ergänzt
-   bzw. überschreibt deren Profil-Basiswerte.
-   ============================================================================ */
+/* Profile v2: row layout, match detail, season stripe in the profile header, and
+   the collection. This file loads after style.css and extends or overrides its
+   profile base values. */
 
-/* ---- Match-Row: Stats (CS/Gold/Dauer) rechts neben die KDA, Build-/Runen-
-     Bereich bekommt den Platz-Fokus (OpenDesign-Referenz) ---- */
-/* Die Matchspalte ist neben der Sidebar schmaler als das Fenster. Daher
-   zählt ihre echte Breite, auch bei aktivierter Fensterskalierung. */
+/* Match row: stats (CS, gold, duration) sit to the right of the KDA. The build
+   and rune area gets the main space. */
+/* The match column is narrower than the window because of the sidebar, so its
+   real width is what counts, including with window autoscale on. */
 .profile-matches { container-type: inline-size; }
 .profile-matches .match-row { grid-template-columns: 56px minmax(0, 0.9fr) minmax(0, 1.9fr) max-content max-content; min-height: 64px; }
 .match-row > * { min-width: 0; }
@@ -255,11 +253,11 @@
 .match-entry .match-caret { display: inline-block; margin-top: 2px; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); transition: transform 0.15s ease, color 0.15s ease; }
 .match-entry.open .match-caret { color: var(--accent2); }
 
-/* Runen-Vorschau in der Zeile: Keystone mit Accent-Ring + Name + Minis */
+/* Rune preview in the row: keystone with accent ring, name and mini icons. */
 .match-runes { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 3px 7px; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; }
-/* Keystone-Ring in Gold statt Akzent (Design-Port): der Akzentring kollidierte
-   optisch mit der Auswahl-Markierung der Runen-Boards; Gold ist im Bestand
-   bereits die Farbe für „gewählte Rune" (.md-well.on, .md-ks.on). */
+/* The keystone ring is gold, not the accent color. The accent ring clashed with
+   the selection marker of the rune boards. Gold already marks a chosen rune
+   (.md-well.on, .md-ks.on). */
 .match-rune-key { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: var(--bg); border: 1px solid var(--gold); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 40%, transparent); flex: none; }
 .match-rune-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .match-rune-name { font-size: 10.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
@@ -269,16 +267,14 @@
 .match-rune-shard { width: 11px; height: 11px; border-radius: 50%; object-fit: cover; background: rgba(0,0,0,0.5); }
 .match-rune-sep { width: 1px; height: 12px; background: var(--line); margin: 0 1px; }
 
-/* ---- Match-Detail v2 (OpenDesign-Endstand f87cb27d): ZWEI Spalten —
-     .md-main (eigenes Runen-Board + Skill-Panel) | .md-side (Teams/Subteams mit
-     Loadout-Minis und kompakter pd-Runen-Leiste je Spieler). Ersetzt die
-     konsolidierte 3-Spalten-Schicht aus 36460e4; weiterhin EIN Abschnitt,
-     minmax(0,·)-Spuren gegen Überlauf. ---- */
+/* Match detail, two columns: .md-main (rune board and skill panel) and .md-side
+   (teams and subteams, with loadout icons and a compact rune strip per player).
+   It is still one section. The minmax(0, ·) tracks prevent overflow. */
 .match-detail {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(248px, 0.9fr);
-  /* Beide Spalten auf gleiche Höhe strecken (Design-Port) — die Runenkarte
-     nimmt den Überhang auf, statt dass die Teams-Spalte allein hoch baut. */
+  /* Stretch both columns to the same height. The rune card takes the extra
+     space, so the teams column does not grow on its own. */
   align-items: stretch;
   gap: clamp(10px, 1.4vw, 18px);
   padding: 10px 12px 12px;
@@ -296,23 +292,19 @@
 .md-side { min-width: 0; }
 .match-detail .md-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
 
-/* ── Runen-Board ─ EINE Skalenvariable steuert Bäume, Keystones, Wells und
-   Shards. Sie wächst per Container-Query mit der Breite der Detailspalte:
-   auf der Mindestbreite bleibt sie bei ~44px, auf breiten Fenstern bis 84px. */
-/* Design-Port: column-gap war an --rune gekoppelt (0.6 ≈ 28-50px) und trieb
-   die beiden Pfade auf breiten Fenstern immer weiter auseinander. Feste 20px
-   halten sie zusammen, unabhängig von der Runengröße.
-   flex + align-content: die Karte streckt sich auf die Höhe der Nachbarspalte
-   (match-detail: align-items:stretch), der Inhalt bleibt aber oben stehen
-   statt auseinandergezogen zu werden. */
-/* Die Pfade wechseln innerhalb der tatsächlichen Spaltenbreite das Raster;
-   keine Rune wird zur Kaschierung eines zu breiten Rasters abgeschnitten. */
+/* Rune board. One scale variable drives trees, keystones, wells and shards. It
+   grows with the detail column width through a container query: about 44 px at
+   the minimum width, up to 84 px on wide windows. The column gap is fixed at
+   20 px, so the two paths stay together at any rune size. The card stretches to
+   the height of the neighboring column and keeps its content at the top. The
+   paths change grid within the real column width, and no rune is cut off to hide
+   a grid that is too wide. */
 .md-rune-board { --rune: 46px; --rune-gap: calc(var(--rune) * 0.17);
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); justify-content: center; align-items: start;
   column-gap: 20px; row-gap: calc(var(--rune) * 0.16);
   flex: 1 1 auto; align-content: start;
   background: transparent; border: 0; padding: calc(var(--rune) * 0.08) 0 calc(var(--rune) * 0.14); min-width: 0; }
-/* Die zwei Pfade rücken zur Mitte zusammen statt je zentriert zu schweben. */
+/* The two paths move toward the center instead of floating centered each. */
 .md-rune-board > .md-rune-col:first-child { align-items: flex-end; }
 .md-rune-board > .md-rune-col:last-child { align-items: flex-start; }
 @supports (container-type: inline-size) {
@@ -345,9 +337,9 @@
   background: radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--gold) 24%, var(--bg)), var(--bg) 72%);
   box-shadow: 0 0 0 1px var(--gold), 0 calc(var(--rune) * 0.03) calc(var(--rune) * 0.14) color-mix(in srgb, var(--gold) 24%, transparent); }
 
-/* ── Skill-Panel ─ per margin-top:auto an den unteren Rand der Detailspalte.
-   Links die Max-Priorität als Ability-Kacheln, rechts das 18-Level-Raster;
-   die 18 Zellen müssen weiterhin in die Spalte passen (min 10px). */
+/* Skill panel. margin-top: auto pins it to the bottom of the detail column. The
+   max priority is on the left as ability tiles, and the 18-level grid is on the
+   right. The 18 cells must still fit the column (minimum 10 px each). */
 .md-skill-panel { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: center;
   padding: 11px 13px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .md-skill-lead { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
@@ -355,7 +347,7 @@
 .md-skill-sub { font: 600 9px/1 var(--font-mono); color: var(--off); white-space: nowrap; }
 .md-skill-prio { display: flex; align-items: center; gap: 5px; margin-left: auto; }
 .md-skill-arrow { font: 700 12px/1 var(--font-sans); color: var(--off); }
-/* Ohne Folge-Skill bleibt sonst ein Pfeil ins Leere stehen. */
+/* Without a follow-up skill the arrow would point at nothing. */
 .md-skill-arrow:empty { display: none; }
 .md-abil { position: relative; display: block; flex: none; width: 32px; height: 32px; border-radius: 7px;
   overflow: visible; background-color: var(--bg);
@@ -380,17 +372,18 @@
   .md-skill-prio { margin-left: 0; margin-top: 1px; }
 }
 
-/* ── Gold-Kurven-Panel (Phase 2, Riot-V5-Timeline) ── eigene Karte unter dem
-   Skill-Panel: SVG in voller Breite, Labels Minuten/Max-Gold außen. Gold-
-   Token für die Linie (Währung), Kill-Marker in State-Success. */
+/* Gold curve panel, built from the Riot V5 timeline. It is a separate card under
+   the skill panel. The SVG spans the full width, and the minute and max-gold
+   labels sit outside it. The line uses the gold token (currency), and kill
+   markers use the success state color. */
 .md-gold-panel { margin-top: 10px; display: flex; flex-direction: column; gap: 6px;
   padding: 11px 13px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .md-gold-svg { width: 100%; height: auto; display: block; }
 .md-gold-labels { display: flex; justify-content: space-between;
   font: 600 9px/1 var(--font-mono); color: var(--off); }
 
-/* ── Teams (md-side): 5v5 mit Loadout-Minis; Icon klappt die pd-Runen-Leiste
-   des Spielers auf, Name öffnet dessen Profil (Contract V2). ── */
+/* Teams (md-side): 5 versus 5 with loadout icons. The player icon expands the
+   player's rune strip. The name opens that player's profile. */
 .md-team + .md-team { margin-top: 10px; }
 .md-team-head { display: flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
 .md-team-name.mine { color: var(--state-success); }
@@ -424,7 +417,7 @@
 .md-player-placement { font-size: 9px; color: var(--muted); }
 .md-player-dmg { font: 700 10px/1.2 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; min-width: 36px; }
 
-/* Kompakte pd-Runen-Leiste unter der Zeile (Contract V6). */
+/* Compact rune strip under the row. */
 .md-player-detail { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 8px 6px 34px; background: var(--card); border: 1px solid var(--line); border-radius: 0 0 6px 6px; margin-top: -1px; }
 .md-player-detail[hidden] { display: none; }
 .md-player-detail .pd-key { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--bg); border: 1px solid var(--gold); }
@@ -435,8 +428,8 @@
 .md-player-detail .pd-item { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; background: var(--bg); border: 1px solid var(--line); }
 .pd-missing { font-size: 10px; color: var(--muted); overflow-wrap: anywhere; }
 
-/* ---- Vergangene Ränge: ruhige, kontrastfeste Zeile im Profil-Hero.
-   Ein Rang pro Jahr; Queue und Rang stehen zusätzlich im zugänglichen Titel. ---- */
+/* Past ranks: a calm, high-contrast row in the profile hero. One rank per year.
+   The queue and rank are also in the accessible title. */
 .profile-season-content { min-width: 0; margin-bottom: 14px; }
 .profile-season-content[hidden] { display: none; }
 .season-stripe-items { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; }
@@ -445,15 +438,14 @@
 .season-badge .season-year { font: 500 10px/1.4 var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 .season-badge .season-tier { font: 500 10px/1.4 var(--font-mono); color: var(--text); text-transform: capitalize; }
 
-/* ---- Sammlung v2 (OpenDesign-Endstand f87cb27d, OP.GG-Desktop-Referenz) ----
-   Zweispaltiger Aufbau: links die feste Schiene (Bestand, Seltenheits-Zähler,
-   Suche, Champion-Wähler), rechts der nach Champion bzw. Seltenheit GRUPPIERTE
-   Katalog. Karten tragen Titel + Seltenheit als Overlay auf der Illustration,
-   darunter die Splash-Vorschau. Farben laufen über die --rarity-*-Token. */
-/* Zoom-sicher (D-48): .col-page ist Query-Container — er misst die effektive
-   Breite in CSS-px unter dem Autoscale-Zoom; eine @media-Query sähe nur die
-   physische Fensterbreite. Bei 1568×1029 (zoom 1.44, effektiv 1089 px) blieb
-   sonst die 288er-Rail stehen und die Skin-Karten fielen auf 4 Spuren. */
+/* Collection: two columns. On the left, a fixed rail with owned counts, rarity
+   counters, search and the champion picker. On the right, the catalog, grouped
+   by champion or by rarity. Cards show the title and rarity over the artwork,
+   with the splash preview below. Colors come from the --rarity-* tokens. */
+/* .col-page is a query container. It measures the effective width in CSS px
+   under the autoscale zoom. A @media query would see only the physical window
+   width. At 1568×1029 with zoom 1.44 (effective 1089 px), the 288 px rail would
+   stay in place and the skin cards would fall to four tracks. */
 .col-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; container-type: inline-size; }
 .col-topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .col-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; }
@@ -479,9 +471,9 @@
 .col-rarity-cell .col-gem { width: 15px; height: 15px; }
 .col-rarity-cell b { font: 700 13px/1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
 .col-rarity-cell span { font-size: 8.5px; color: var(--muted); text-align: center; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-/* Leere Stufen treten zurück, bleiben aber LESBAR: nur Gem + Zahl dimmen —
-   Voll-Opacity 0.42 drückte das 8.5px-Label auf 2.36:1 (Axe-Befund; das
-   Design dimmt die ganze Zelle, hier gilt Design-als-Mindeststandard). */
+/* Empty tiers recede but stay readable. Only the gem and the number are dimmed.
+   Full 0.42 opacity pushed the 8.5 px label down to 2.36:1 contrast, which the
+   accessibility audit flagged. */
 .col-rarity-cell.zero .col-gem { opacity: 0.35; filter: grayscale(0.6); }
 .col-rarity-cell.zero b { color: var(--muted); }
 
@@ -489,8 +481,8 @@
 .col-search::placeholder { color: var(--off); }
 .col-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .col-rail-label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-top: 2px; }
-/* 6 Spalten × ~5 Zeilen sichtbar, der Rest der ~170 Champions per Scrollbar;
-   die Portraits hängen an loading="lazy" und laden erst beim Scrollen. */
+/* Six columns and about five rows are visible. The rest of the roughly 170
+   champions scroll. The portraits use loading="lazy" and load on scroll. */
 .col-champ-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 2px; max-height: 308px; overflow-y: auto; overscroll-behavior: contain; }
 .col-champ { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; border: 0; background: none; cursor: pointer; min-width: 0; }
 .col-champ img, .col-champ .all { width: 100%; aspect-ratio: 1; border-radius: 6px; object-fit: cover; background: var(--bg2); border: 1px solid var(--line); display: block; filter: saturate(0.6) brightness(0.78); transition: filter 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease; }
@@ -500,7 +492,7 @@
 .col-champ[aria-pressed="true"] img, .col-champ[aria-pressed="true"] .all { filter: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .col-champ[aria-pressed="true"] span { color: var(--text); font-weight: 700; }
 .col-champ:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; border-radius: 6px; }
-/* Champions ohne Skin im Besitz stehen zurück, bleiben aber wählbar. */
+/* Champions without an owned skin recede but stay selectable. */
 .col-champ.dim img { filter: grayscale(0.95) brightness(0.5); }
 .col-champ.dim span { color: var(--off); }
 .col-champ.dim:hover img { filter: grayscale(0.4) brightness(0.85); }
@@ -520,18 +512,17 @@
 .col-group-head { display: flex; align-items: baseline; gap: 9px; margin-bottom: 8px; }
 .col-group-title { margin: 0; font: 750 17px/1.1 var(--font-sans); color: var(--text); }
 .col-group-count { font: 600 10px/1 var(--font-mono); color: var(--off); font-variant-numeric: tabular-nums; }
-/* Skin-Karten (Release 195): 128px-Minimum ergibt 5 Karten pro Reihe ab dem
-   1080er Mindestfenster und 8 auf dem 1440px-Panel — die Rail (288px) bleibt
-   daneben stehen. Gemessen: 1080⇒5 Spuren, 1568⇒8 Spuren. */
-/* ABWEICHUNG vom Design (134px): 128px ist auf 5 Karten bei 1080px und 8 bei
-   1568px kalibriert und in feature-regressions.test.mjs mit dieser Begründung
-   festgehalten. Der 6px-Nudge des Designs trägt keine solche Zusage. */
+/* Skin cards: a 128 px minimum gives 5 cards per row at the 1080 px minimum
+   window and 8 on the 1440 px panel. The 288 px rail stays beside them. Measured:
+   1080 gives 5 tracks, 1568 gives 8 tracks. The 128 px value differs from the
+   design (134 px) on purpose. It is calibrated to 5 cards at 1080 px and 8 at
+   1568 px, and the feature regression test checks it. */
 .col-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
 .col-grid.tiles { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
 
 .col-card { display: flex; flex-direction: column; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease; }
 .col-card:hover { border-color: var(--line-strong); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35); }
-/* „Alle Skins anzeigen": Fehlendes bleibt sichtbar, aber deutlich grau. */
+/* "Show all skins": missing skins stay visible, but clearly gray. */
 .col-card.not-owned { background: var(--bg2); }
 .col-card.not-owned .col-art img { filter: grayscale(0.95) brightness(0.44); }
 .col-card.not-owned:hover .col-art img { filter: grayscale(0.55) brightness(0.72); }
@@ -548,9 +539,9 @@
 .col-name { font-size: 10.5px; font-weight: 700; color: var(--text); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .col-sub { display: flex; align-items: center; gap: 5px; font-size: 9px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
 .col-sub span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Seltenheits-Marken nach den Client-Icons: jede Stufe hat eigene FORM und
-   Farbe — Episch als Dreieck, Legendär als Rhombus, Ultimativ als Würfel;
-   Mythisch runde dunkle Marke mit goldenem Kristall, Prestige Regenbogenring. */
+/* Rarity gems follow the client icons. Each tier has its own shape and color:
+   epic is a triangle, legendary a rhombus, ultimate a cube. Mythic is a round
+   dark badge with a gold crystal. Prestige is a rainbow ring. */
 .col-gem { width: 10px; height: 10px; flex: none; background: var(--muted); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .col-preview { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px; border: 0; border-top: 1px solid var(--line); background: var(--card-hi); color: var(--muted); font: 650 9.5px/1 var(--font-sans); cursor: pointer; transition: background 0.14s ease, color 0.14s ease; }
 .col-preview:hover { background: var(--bg2); color: var(--text); }
@@ -571,7 +562,7 @@
 .col-card.r-mythic { border-color: color-mix(in srgb, var(--rarity-mythic-card) 40%, var(--line)); }
 .col-card.not-owned { border-color: var(--line); }
 
-/* Splash-Vorschau: gleiche Modal-Mechanik wie der Build-Import-Dialog. */
+/* Splash preview uses the same modal mechanics as the build import dialog. */
 .col-lightbox { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.68); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; z-index: 900; padding: 24px; }
 .col-lb-inner { width: min(880px, 100%); background: var(--card); border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55); }
 .col-lb-inner img { width: 100%; aspect-ratio: 1215/717; object-fit: cover; display: block; background: var(--bg2); }
@@ -581,8 +572,8 @@
 .col-lb-close:hover { border-color: var(--accent); }
 .col-lb-close:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
 
-/* Unterhalb der Basisbreite (Tests fahren bis 477px): Übersicht und Sammlung
-   stapeln einspaltig, der Champion-Wähler wird zur flachen 8er-Reihe. */
+/* Below the base width (the tests go down to 477 px), overview and collection
+   stack in one column, and the champion picker becomes a flat row of eight. */
 @media (max-width: 900px) {
   .profile-overview-grid { grid-template-columns: 1fr; }
   .col-body { grid-template-columns: 1fr; }
@@ -593,38 +584,36 @@
   .profile-ranks { grid-template-columns: 1fr; }
 }
 
-/* Schmale Fenster: Detail stapelt, Stats/Runen-Text weichen der Breite */
+/* Narrow windows: the detail stacks, and stats and rune text give way to width. */
 @media (max-width: 760px) {
   .profile-matches .match-stats { display: flex; }
   .match-detail { grid-template-columns: 1fr; }
   .md-rune-board { grid-template-columns: max-content; justify-content: center; row-gap: calc(var(--rune) * 0.3); }
-  /* Einspaltig gibt es kein Links/Rechts mehr — beide Pfade mittig. */
+  /* In one column there is no left or right anymore, so both paths are centered. */
   .md-rune-board > .md-rune-col { align-items: center; }
 }
 
 
-/* Perf-Chart-Canvas darf das Dokument nicht aufspannen (Vorabefund Layout-
-   Audit: canvas width=590 trieb bei 477px-Fenstern scrollWidth auf 652px). */
+/* The performance chart canvas must not widen the document. At 477 px windows a
+   canvas of width 590 pushed scrollWidth to 652 px. */
 .profile-chart-wrap canvas { max-width: 100%; height: auto; }
 
-/* ============================================================================
-   Feinschliff Profil v2 (Nutzerwunsch 2026-08-22): Mikro-Zustände, Schatten
-   und Fokus-Ringe der neuen Elemente — lädt zuletzt und gewinnt die Kaskade.
-   ============================================================================ */
+/* Profile v2 finishing: micro states, shadows and focus rings for the new
+   elements. This block loads last and wins the cascade. */
 
-/* Untertabs: ruhiger Underline-Stil des Designs + weiche Übergänge und ein
-   Hover-Pill, damit der aktive Tab nicht das einzige Feedback ist. */
+/* Subtabs: a quiet underline style, soft transitions and a hover pill, so the
+   active tab is not the only feedback. */
 .profile-subtab { font-weight: 600; padding: 7px 12px; border-radius: 6px 6px 0 0; transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease; }
 .profile-subtab:hover { background: var(--hover); }
 .profile-subtab.active { font-weight: 700; }
 
-/* Segment-Tabs (Meistgespielt): aktiver Zustand mit Karten-Schatten wie im
-   Design (Z. 58), Übergänge für Farbe/Fläche. */
+/* Segment tabs (most played): the active state has a card shadow, with transitions
+   for color and fill. */
 .profile-segment-btn { transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease; }
 .profile-segment-btn.active { box-shadow: var(--sh-1); }
 
-/* Rang-Karten: Unranked mittig und gedämpft statt links gequetscht; das
-   Emblem bekommt beim Karten-Hover einen Hauch mehr Präsenz. */
+/* Rank cards: unranked is centered and muted, not squeezed to the left. The
+   emblem gets slightly more presence on card hover. */
 .rank-card { transition: border-color 0.14s ease; }
 .rank-card:hover { border-color: var(--line-strong); }
 .rank-card.unranked { justify-content: center; }
@@ -636,8 +625,8 @@
 .lp-delta.pos { background: color-mix(in srgb, var(--state-success) 14%, transparent); }
 .lp-delta.neg { background: color-mix(in srgb, var(--state-danger) 14%, transparent); }
 
-/* Mitspieler-Monogramm: getönter Akzent-Kreis statt grauer Fläche — bleibt
-   ehrlich (kein erfundenes Icon), wirkt aber wie ein gestalteter Avatar. */
+/* Teammate initials: a tinted accent circle instead of a gray area. It stays
+   honest (no invented icon) but reads as a designed avatar. */
 .teammate-avatar {
   background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent2) 26%, var(--card-hi)), var(--card-hi) 72%);
   border-color: color-mix(in srgb, var(--accent2) 35%, var(--line));
@@ -645,13 +634,13 @@
   text-transform: uppercase;
 }
 
-/* Zeilen der neuen Karten: Übergänge + sanfte Trennung beim Überfahren. */
+/* Rows of the new cards: transitions and a soft separation on hover. */
 .teammate-row, .most-played-row { transition: background 0.14s ease; }
 .most-played-icon { transition: border-color 0.14s ease; }
 .most-played-row:hover .most-played-icon { border-color: var(--line-strong); }
 
-/* Historie-/Queue-Leiste: Sync-Knopf im mini-Stil des Designs, Select mit
-   sichtbarem Fokusring, Übergänge. */
+/* History and queue bar: the sync button uses the mini style, the select has a
+   visible focus ring, and there are transitions. */
 .history-queue { transition: border-color 0.14s ease; }
 .history-queue:hover { border-color: var(--line-strong); }
 .history-queue:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
@@ -660,23 +649,23 @@
 .history-sync:disabled { opacity: 0.6; cursor: default; }
 .history-sync:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
 
-/* Performance-Block: etwas Luft über der Legende, Achsen bleiben leise. */
+/* Performance block: a little space above the legend. The axes stay quiet. */
 .perf-block { padding-top: 2px; }
 .perf-legend { margin-bottom: 6px; }
 
-/* Geöffnetes Details-Caret: kleiner Bold-Text auf der getönten Win/Loss-
-   Zeile — braucht die starke accent2-Stufe für AA-Kontrast (Axe-Befund). */
+/* Open details caret: small bold text on the tinted win or loss row. It needs
+   the strong accent2 step for AA contrast, as the accessibility audit showed. */
 .match-entry.open .match-caret { color: var(--accent2-strong); }
 
-/* Match-Detail: Spielerzeilen mit leichtem Hover (Scanbarkeit der 5v5-Liste);
-   der Skill-Untertitel bekommt die Mono-Ruhe des Designs. */
+/* Match detail: player rows get a light hover, so the 5 versus 5 list is easy to
+   scan. The skill subtitle uses the design's monospace calm. */
 .md-player { transition: background 0.14s ease; }
 .md-player:not(.me):hover { background: var(--hover); }
 .md-skill-sub { letter-spacing: 0.02em; }
 .md-skill-lead { row-gap: 4px; }
 
-/* Sammlung: aktive Segmente mit Schatten, Karten mit Fokus-Ring, wenn ihr
-   Vorschau-Knopf per Tastatur fokussiert ist; Gruppen atmen etwas mehr. */
+/* Collection: active segments have a shadow. Cards get a focus ring when their
+   preview button has keyboard focus. Groups have a little more space. */
 .col-seg button { min-height: 30px; }
 .col-seg button[aria-pressed="true"] { box-shadow: var(--sh-1); }
 .col-card:focus-within { border-color: var(--accent); }
@@ -684,7 +673,7 @@
 .col-rail .col-search { transition: border-color 0.14s ease; }
 .col-rail .col-search:hover { border-color: var(--line-strong); }
 
-/* Lightbox: kurzer Fade beim Öffnen (nur ohne Reduced-Motion). */
+/* Lightbox: a short fade on open. Only when reduced motion is not requested. */
 @media (prefers-reduced-motion: no-preference) {
   .col-lightbox { transition: opacity 0.16s ease; opacity: 1; }
   @starting-style {

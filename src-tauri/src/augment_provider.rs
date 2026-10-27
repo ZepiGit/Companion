@@ -1,4 +1,4 @@
-//! Modusgetrennte Champion-Basisbewertungen, unabhängig von Auswahl-Evidenz.
+//! Per-mode champion base ratings, independent of selection evidence.
 use crate::data_dragon::{ChampInfo, ChampMap};
 use crate::lock_ext::{LockExt, RwLockExt};
 use futures_util::future::{BoxFuture, FutureExt, Shared};
@@ -80,7 +80,7 @@ struct FetchDiagnostic {
 #[derive(Default)]
 struct CacheInner {
     diagnostics: HashMap<Context, FetchDiagnostic>,
-    // Pro Kontext bleibt nur der neueste Wert; dataVersion lebt im Payload.
+    // Only the newest value is kept per context. dataVersion lives in the payload.
     entries: HashMap<Context, (Instant, Value)>,
     pending: HashMap<Context, (u64, Fetch)>,
     next_request: u64,
@@ -98,8 +98,8 @@ impl CacheInner {
                 .as_u64()
                 .and_then(|generated| now.checked_sub(generated))
                 .is_some_and(|age| age < SOURCE_MAX_AGE);
-        // Der Metadatenjoin kann nach dem GET noch warten. Die spätere Cache-
-        // Einfügung darf deshalb die Abruffrist des Envelopes nicht verlängern.
+        // The metadata join can still wait after the GET. A later cache insert
+        // must not extend the envelope's retrieval window.
         let retrieval_fresh = value["metadataSchema"] != 3
             || value["retrievedAtUnixSeconds"]
                 .as_u64()
@@ -211,7 +211,7 @@ async fn cached_fetch(
             (pending, true)
         }
     };
-    // Ein getrennter begrenzter Task beendet den Abruf auch nach Webview-Abbruch.
+    // A separate bounded task finishes the fetch even if the webview aborts.
     if start_driver {
         let work = pending.clone();
         tauri::async_runtime::spawn(async move {
@@ -257,8 +257,8 @@ pub(crate) fn fingerprint(html: &str) -> String {
     format!("html-fnv1a64-{hash:016x}")
 }
 
-/// Der Anbieter liefert UTC mit optionalen Sekundenbruchteilen. Keine neue
-/// Zeitbibliothek nur für diesen eng begrenzten, validierten Quellenvertrag.
+/// The provider returns UTC with optional fractional seconds. A full time library
+/// is not used for this narrow, validated source contract.
 pub(crate) fn generated_at(value: &str) -> Option<u64> {
     let (date, time) = value.strip_suffix('Z')?.split_once('T')?;
     let (clock, fraction) = time
@@ -326,8 +326,8 @@ fn source_id(value: &Value) -> Option<i64> {
     (1..=1_000_000).contains(&id).then_some(id)
 }
 
-/// Numerische Blitz-Tier-ID: nur eine ganzzahlige JSON-Zahl 1..=5 (Strings,
-/// Brüche und 0/6+ bleiben unbekannt und werden niemals zu D).
+/// Numeric Blitz tier ID: only an integer JSON number in 1..=5. Strings, fractions,
+/// and 0 or 6+ stay unknown and never become D.
 fn tier_id(value: &Value) -> Option<u8> {
     value
         .as_i64()
@@ -345,14 +345,15 @@ fn tier(value: &Value) -> Option<&'static str> {
     }
 }
 
-/// Anbieteranteil unverändert durchreichen: nur endlich und in `[0,1]`. Fehlend
-/// oder ungültig wird `None` (nie 0); ein echtes 0 bleibt `Some(0.0)`.
+/// Passes the provider's pick rate through unchanged, but only if it is finite and
+/// in `[0,1]`. A missing or invalid value becomes `None`, never 0. A real 0 stays
+/// `Some(0.0)`.
 fn pick_rate(value: Option<f64>) -> Option<f64> {
     value.filter(|x| x.is_finite() && (0.0..=1.0).contains(x))
 }
 
-/// Ausschließlich das belegte Augment-Modell; Champion-Gesamttier, Items und
-/// stage/top_champion-Statistiken sind keine Bewertungen angebotener Augments.
+/// Reads only the populated augment model. Champion overall tier, items, and
+/// stage/top_champion stats do not rate the offered augments.
 fn envelope(
     context: &Context,
     champion: &ChampInfo,
@@ -374,12 +375,12 @@ fn envelope(
         .filter(|rows| !rows.is_empty() && rows.len() <= 10_000)
         .ok_or("augment_source_rows_invalid")?;
     let mut patch = None;
-    // Label, numerische Tier-ID und Pickrate gehören zur selben Quellrow und
-    // werden pro numerischer ID gemeinsam geführt (None = alles unbekannt).
+    // Label, numeric tier ID, and pick rate come from the same source row. They
+    // are tracked together per numeric ID (None means everything is unknown).
     let mut augments = HashMap::<i64, Option<(&'static str, u8, Option<f64>)>>::new();
     let mut insert = |id: i64, rated: Option<(&'static str, u8, Option<f64>)>| {
-        // Jeder doppelte numerische Schlüssel bleibt unbewertet; auch gleiche
-        // Werte sind keine Rechtfertigung für einen mehrdeutigen Join.
+        // A duplicate numeric key stays unrated. Equal values do not make an
+        // ambiguous join valid.
         augments
             .entry(id)
             .and_modify(|old| *old = None)
@@ -405,8 +406,8 @@ fn envelope(
             for (key, value) in entries {
                 let id =
                     source_id(&Value::String(key.clone())).ok_or("augment_source_id_invalid")?;
-                // Nur Arena-Championobjekte liefern hier eine belegte Pickrate;
-                // Mayhem und allgemeine Tiers bleiben ohne PR.
+                // Only arena champion objects provide a pick rate here. Mayhem and
+                // general tiers do not.
                 let rate = if context.mode == "arena" {
                     pick_rate(
                         value
@@ -429,8 +430,8 @@ fn envelope(
             if !row["stats"].is_object() {
                 return Err("augment_source_model_invalid".into());
             }
-            // `stats.pick_rate` wird bewusst nicht übernommen: allgemeine
-            // Modusbewertungen tragen keine Pickrate.
+            // `stats.pick_rate` is intentionally not read. General mode ratings have
+            // no pick rate.
             insert(
                 id,
                 tier(&row["stats"]["tier"])
@@ -467,8 +468,8 @@ fn envelope(
 }
 
 fn provider_error_reason(error: &str) -> &str {
-    // Nur eigene kontrollierte Fehlercodes/-texte, niemals reqwest-URLs,
-    // Antwortkörper oder Accountdaten in die dauerhafte Diagnose übernehmen.
+    // Keep only our own controlled error codes and messages. Never store reqwest
+    // URLs, response bodies, or account data in the persistent diagnostics.
     if error.starts_with("augment_")
         && error
             .bytes()
@@ -552,8 +553,8 @@ pub(crate) async fn general_tiers(app: &AppHandle, mode: &str) -> Result<Value, 
     .await
 }
 
-/// Champion-Modell eines Modus über denselben begrenzten Cache wie der
-/// Command; auch vom Karten-Overlay genutzt.
+/// Champion model for one mode, served from the same bounded cache as the command.
+/// The card overlay also uses it.
 pub(crate) async fn champion_tiers(
     app: &AppHandle,
     champion_id: i64,
@@ -698,7 +699,7 @@ mod tests {
             );
         }
         assert_eq!(cache.entries.len(), MAX_ENTRIES);
-        // Ersetzen bei vollem Cache darf keinen zweiten Kontext verdrängen.
+        // Replacing an entry in a full cache must not evict a second context.
         let newest = Context::new(40, "Jinx", "arena", Some("standard")).unwrap();
         cache.store(newest.clone(), json!({"dataVersion":"updated"}));
         assert_eq!(cache.entries.len(), MAX_ENTRIES);
@@ -884,16 +885,16 @@ mod tests {
 
     #[test]
     fn arena_pick_rate_preserves_fraction_boundaries_and_rejects_invalid_values() {
-        // Gekürzter Kontrollausschnitt, aus docs/research/overlays/2026-10-16/
-        // spec-augments.md §4.1 rekonstruiert; kein neuer vollständiger Netzabruf.
+        // Trimmed fixture, reconstructed from docs/research/overlays/2026-10-16/
+        // spec-augments.md §4.1. It is not a new full network fetch.
         let body = fixture()["aatroxArenaPickRate"].clone();
         let now = generated_at(body["meta"]["generated_at"].as_str().unwrap()).unwrap() + 1;
         let original = normalize_sample(&body, 266, "arena", now).unwrap();
         assert_eq!(original["augments"][0]["id"], 310);
         assert_eq!(original["augments"][0]["tier"], "S");
         assert_eq!(original["augments"][0]["tierId"], 1);
-        // Vergleich gegen den geparsten Quellwert: serde_json rundet ohne
-        // `float_roundtrip` nicht immer exakt wie ein Rust-Literal.
+        // Compare against the parsed source value. Without `float_roundtrip`,
+        // serde_json does not always round exactly like a Rust literal.
         let source = &body["data"][0]["data"]["augments"]["310"]["pick_rate"];
         assert!(source.is_f64());
         assert_eq!(&original["augments"][0]["pickRate"], source);
@@ -970,8 +971,8 @@ mod tests {
                 json!({"id":310,"tier":null,"tierId":null,"pickRate":null})
             );
         }
-        // Auch ein dritter, gültiger Alias darf die dauerhaft vergiftete ID
-        // nicht wieder bewerten; identische Werte sind ebenfalls mehrdeutig.
+        // A third valid alias must not rate the permanently poisoned ID again.
+        // Identical values are ambiguous too.
         for tiers in [[1, 1, 1], [1, 2, 3]] {
             body["data"][0]["data"]["augments"] = json!({
                 "1038":{"tier":tiers[0],"pick_rate":0.1},

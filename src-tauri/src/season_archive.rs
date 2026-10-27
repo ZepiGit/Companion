@@ -1,17 +1,17 @@
-//! Saison-Archiv eines Beschwörers aus der öffentlichen op.gg-Profilseite.
+//! A summoner's season archive, read from the public op.gg profile page.
 //!
-//! Die LCU kennt nur den aktuellen Stand und das Vorjahresende; jede frühere
-//! Saison-Platzierung (S4 … S2024, inklusive Splits) liefert nur die
-//! öffentliche Stats-Seite. Gleiche Quelle und dieselbe Read-only-Politik wie
-//! die op.gg-Build-/Tier-Adapter: ein GET auf die HTML-Seite, keine
-//! Anmeldung, kein Key, nichts wird geschrieben.
+//! The LCU only knows the current rank and the end of the previous season. Every
+//! earlier season placement (S4 through S2024, including splits) comes from the
+//! public stats page only. The source and read-only policy match the op.gg build
+//! and tier adapters: one GET for the HTML page, no login, no key, nothing
+//! written.
 //!
-//! Live verifizierte Struktur (2026-09-08): die Seite ist eine Next.js-App;
-//! ihre Server-Komponenten-Daten liegen in `self.__next_f.push([1,"…"])`-
-//! Stücken. Zusammengesetzt enthält der Strom das Array
-//! `"data":[{"season":"S2024 S2","rank_entries":{"rank_info":{"value":"GOLD",
-//! "division":4,"lp":"0"}}}, …]` — die Solo/Duo-Endstände je Saison bzw.
-//! Split. Ältere Saisons sind numerisch (`S9` = 2019), neuere als Jahr.
+//! Structure verified live on 2026-09-08: the page is a Next.js app, and its
+//! server component data sits in `self.__next_f.push([1,"…"])` chunks. Joined,
+//! the stream contains the array `"data":[{"season":"S2024 S2","rank_entries":
+//! {"rank_info":{"value":"GOLD","division":4,"lp":"0"}}}, …]`, which holds the
+//! solo/duo season end ranks and splits. Older seasons use numbers (`S9` = 2019),
+//! newer ones use the year.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use crate::lock_ext::LockExt;
 
-/// Ein abgeschlossener Eintrag: Saison (Jahr), optionaler Split, Rang.
+/// One finished entry: season (year), optional split, and rank.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ArchiveEntry {
     pub season: String,
@@ -32,8 +32,8 @@ pub(crate) struct ArchiveEntry {
 
 const CACHE_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
-/// App-Region (LCU `region-locale`/Settings) → op.gg-Pfadpräfix. Unbekannt ⇒
-/// keine Anfrage (kein geratener Server).
+/// Maps the app region (LCU `region-locale` / settings) to the op.gg path prefix.
+/// An unknown region makes no request, so no server is guessed.
 pub(crate) fn opgg_region(region: &str) -> Option<&'static str> {
     Some(match region.trim().to_ascii_uppercase().as_str() {
         "EUW" | "EUW1" => "euw",
@@ -57,8 +57,8 @@ pub(crate) fn opgg_region(region: &str) -> Option<&'static str> {
     })
 }
 
-/// `"S2024 S2"` → (2024, Split 2); `"S9 "` → (2019, kein Split). Alles andere
-/// (leer, unbekanntes Format) ⇒ None.
+/// `"S2024 S2"` → (2024, split 2); `"S9 "` → (2019, no split). Anything else
+/// (empty, unknown format) returns None.
 fn parse_season_label(label: &str) -> Option<(String, Option<u8>)> {
     let mut parts = label.split_whitespace();
     let season = parts.next()?.strip_prefix('S')?;
@@ -88,8 +88,8 @@ fn division_label(value: &Value) -> Option<String> {
     )
 }
 
-/// Reine Zerlegung des zusammengesetzten Server-Datenstroms. Unbekannte
-/// Zeilen (Unranked, fehlende Saison) entfallen; nichts wird erfunden.
+/// Parses the joined server data stream. Rows without a known season or with an
+/// unknown rank (Unranked) are dropped. Nothing is invented.
 pub(crate) fn parse_archive(flight: &str) -> Vec<ArchiveEntry> {
     let Some(start) = flight.find("\"data\":[{\"season\":\"S") else {
         return Vec::new();
@@ -150,14 +150,14 @@ pub(crate) fn parse_archive(flight: &str) -> Vec<ArchiveEntry> {
         .collect()
 }
 
-/// Die `self.__next_f.push([1,"…"])`-Stücke sind JSON-String-Literale; sie
-/// werden entschachtelt und in Seitenreihenfolge verkettet.
+/// Each `self.__next_f.push([1,"…"])` chunk is a JSON string literal. The chunks
+/// are decoded and joined in page order.
 pub(crate) fn flight_stream(html: &str) -> String {
     const MARK: &str = "self.__next_f.push([1,\"";
     let mut out = String::new();
     let mut rest = html;
     while let Some(pos) = rest.find(MARK) {
-        rest = &rest[pos + MARK.len() - 1..]; // ab dem öffnenden Anführungszeichen
+        rest = &rest[pos + MARK.len() - 1..]; // from the opening quote onward
         let mut end = None;
         let mut escaped = false;
         for (i, c) in rest.char_indices().skip(1) {
@@ -179,8 +179,8 @@ pub(crate) fn flight_stream(html: &str) -> String {
     out
 }
 
-/// Saison-Ränge (Solo/Duo) im Frontend-Format: pro Saison der Endstand ohne
-/// `split`, frühere Splits derselben Saison als untergeordnete Zeilen.
+/// Season ranks (solo/duo) in the frontend format. Each season's final rank has
+/// no `split`. Earlier splits of the same season become child rows.
 pub(crate) fn to_rows(entries: &[ArchiveEntry]) -> Vec<Value> {
     let mut by_season: HashMap<&str, Vec<&ArchiveEntry>> = HashMap::new();
     for e in entries {
@@ -224,14 +224,14 @@ pub(crate) fn to_rows(entries: &[ArchiveEntry]) -> Vec<Value> {
 type ArchiveCache = HashMap<String, (Instant, Vec<ArchiveEntry>)>;
 static CACHE: LazyLock<Mutex<ArchiveCache>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// Deckel für den Cache: Profil-Lookups sind nutzergesteuert und der
-/// Key-Raum (Beschwörer-Identitäten) unbeschränkt — der älteste Eintrag
-/// weicht, statt dass der RAM mit wächst.
+/// Cache size cap. Profile lookups are user-driven and the key space (summoner
+/// identities) is unbounded, so the oldest entry is evicted instead of letting
+/// memory grow.
 const CACHE_CAP: usize = 64;
 
-/// In-Flight-Koaleszenz mit Weak-Referenzen (source_lock-Muster aus
-/// recommendations.rs): sobald der letzte Wartende den Lock freigibt,
-/// verschwindet der Eintrag — keine Map, die mit Summoner-Keys wächst.
+/// In-flight coalescing with weak references, following the source_lock pattern
+/// in recommendations.rs. An entry disappears once the last waiter releases its
+/// lock, so the map does not grow with summoner keys.
 static FETCH_LOCKS: LazyLock<
     Mutex<HashMap<String, std::sync::Weak<futures_util::lock::Mutex<()>>>>,
 > = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -247,8 +247,8 @@ fn fetch_lock(key: &str) -> std::sync::Arc<futures_util::lock::Mutex<()>> {
     lock
 }
 
-/// Archiv für `gameName#tagLine` in `region` laden (6 h gecacht). Fehler und
-/// unbekannte Regionen ⇒ leer — die LCU-Ränge bleiben davon unberührt.
+/// Loads the archive for `gameName#tagLine` in `region`, cached for 6 hours.
+/// Errors and unknown regions return an empty list. The LCU ranks are unaffected.
 pub(crate) async fn fetch(region: &str, game_name: &str, tag_line: &str) -> Vec<ArchiveEntry> {
     let Some(prefix) = opgg_region(region) else {
         return Vec::new();
@@ -262,8 +262,8 @@ pub(crate) async fn fetch(region: &str, game_name: &str, tag_line: &str) -> Vec<
             return entries.clone();
         }
     }
-    // In-Flight: parallele Aufrufe desselben Profils warten hier und rutschen
-    // in die wiederholte Cache-Prüfung, statt die Seite redundant zu ziehen.
+    // Concurrent calls for the same profile wait here, then pass the cache check
+    // again instead of fetching the page twice.
     let request_lock = fetch_lock(&key);
     let _guard = request_lock.lock().await;
     if let Some((at, entries)) = CACHE.lock_recover().get(&key) {
@@ -319,7 +319,7 @@ mod tests {
         let rows = to_rows(&entries);
         let seasons: Vec<&str> = rows.iter().map(|r| r["season"].as_str().unwrap()).collect();
         assert_eq!(seasons, ["2014", "2019", "2022", "2024", "2024"]);
-        // 2024: Split 1 untergeordnet, Split 2 ist der Saison-Endstand.
+        // 2024: split 1 is a child row, split 2 is the season end rank.
         let s1 = rows
             .iter()
             .find(|r| r["season"] == "2024" && r["split"] == 1)
@@ -332,7 +332,7 @@ mod tests {
             .find(|r| r["season"] == "2024" && r.get("split").is_none())
             .unwrap();
         assert_eq!(end["tier"], "GOLD");
-        // Alte Nummerierung wird zum Kalenderjahr; fehlende LP bleiben weg.
+        // Old season numbers become calendar years. Missing LP is omitted.
         let s4 = rows.iter().find(|r| r["season"] == "2014").unwrap();
         assert_eq!(s4["division"], "V");
         assert!(s4.get("lp").is_none());
@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(parse_season_label("Season"), None);
     }
 
-    /// Öffentliche Seite; expliziter Live-Smoke gegen das echte Profil.
+    /// Uses the public page. Explicit live smoke test against a real profile.
     #[tokio::test]
     #[ignore = "öffentliche op.gg-Seite; expliziter Live-Smoke"]
     async fn live_archive_lists_every_finished_season() {

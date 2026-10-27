@@ -26,7 +26,7 @@ fn emit_runtime_event(app: &AppHandle, event: &str, mut payload: Value) {
                 if payload["contextGeneration"].as_u64() != Some(queue.generation) {
                     return;
                 }
-                // Der Fetch kann zwischen Draft-Parsing und Commit fertig werden.
+                // The fetch can finish between draft parsing and commit.
                 apply_draft_context(&mut payload, &queue);
             }
             payload["seq"] = json!(state.champ_select_seq.fetch_add(1, Ordering::AcqRel) + 1);
@@ -122,8 +122,8 @@ fn update_queue_mode(state: &AppState, mut context: QueueModeState) -> bool {
     {
         return false;
     }
-    // Eine späte Metadaten-Antwort darf inzwischen beobachteten Draft/Phasen-
-    // Beweis nicht löschen. Ein eigener Roster-Treffer ist stärker als ein Pick.
+    // A late metadata response must not erase draft or phase evidence seen in the
+    // meantime. An own roster match is stronger than a pick.
     context.phase = queue.phase.clone();
     context.draft_transition = queue.draft_transition;
     context.game_id = context.game_id.or(queue.game_id);
@@ -148,8 +148,8 @@ fn update_queue_mode(state: &AppState, mut context: QueueModeState) -> bool {
     true
 }
 
-/// Verwertet ausschließlich eine ohnehin angeforderte Gameflow-Antwort.
-/// Ladebildschirm und Queue-Fetch teilen denselben Generation-Commit.
+/// Only consumes a gameflow response that was requested anyway.
+/// The loading screen and the queue fetch share the same generation commit.
 pub(crate) fn observe_gameflow_session(
     state: &AppState,
     generation: u64,
@@ -355,20 +355,20 @@ pub(crate) async fn lcu_lifecycle(app: AppHandle, champs: ChampMap) {
             let result = run_lcu(&app, &candidate.lcu, &champs).await;
             let was_connected = state.current_lcu.lock_recover().is_some();
 
-            // Snapshot-Daten vor dem Disconnect-Status leeren; dadurch kann ein
-            // spaetes frontend_ready keine alte Sitzung wiederherstellen.
+            // Clear snapshot data before the disconnect status, so a late
+            // frontend_ready cannot restore an old session.
             {
                 let mut runtime = state.runtime.lock_recover();
                 runtime.gameflow = None;
                 runtime.summoner = None;
                 runtime.champ_select = None;
             }
-            // Runtime-UI wird geleert, die belegte Partie/Queue bleibt jedoch
-            // über Transportausfälle für Loading und LiveSession::bind_lcu erhalten.
+            // The runtime UI is cleared. The occupied match and queue survive transport
+            // drops, for Loading and LiveSession::bind_lcu.
             *state.current_lcu.lock_recover() = None;
             *state.own_puuid.lock_recover() = None;
             clear_champ_select(&app);
-            // Der Spielprozess kann während eines LCU-Reconnects weiterladen.
+            // The game process can keep loading during an LCU reconnect.
             crate::loadscreen_manager::sync_window(&app);
 
             if was_connected {
@@ -380,8 +380,8 @@ pub(crate) async fn lcu_lifecycle(app: AppHandle, champs: ChampMap) {
                 emit_status(&app, "lcu", &format!("disconnected: {reason}"));
                 break;
             }
-            // Kandidat war beim REST-Probe erreichbar, scheiterte aber vor dem
-            // WebSocket-Connect. Ohne Pause mit dem naechsten Lockfile fortfahren.
+            // The candidate answered the REST probe but failed before the WebSocket
+            // connect. Without a pause, continue with the next lockfile.
         }
 
         if had_live_connection {
@@ -431,7 +431,7 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
     let auth = lcu_auth(lcu);
     let http = local_client();
 
-    // Aktuelle Phase initial per REST (WS liefert nur Änderungen)
+    // Read the current phase once over REST (WS only delivers changes)
     let phase: Value = http
         .get(format!(
             "https://127.0.0.1:{}/lol-gameflow/v1/gameflow-phase",
@@ -447,15 +447,15 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
     emit_runtime_event(app, "gameflow", json!({ "phase": phase }));
     handle_phase(app, lcu, phase.as_str().unwrap_or(""));
     if reconnecting_to_draft {
-        // Disconnect verwirft den Queue-Modus, aber nicht die Phase. Deshalb
-        // greift der normale Phasenwechsel hier nicht; vor dem Draft-Replay
-        // die neue Verbindung abfragen, statt Arena dauerhaft als SR zu zeigen.
+        // Disconnect clears the queue mode but not the phase, so the normal phase
+        // change does not fire here. Query the new connection before the draft
+        // replay, instead of showing Arena as SR for good.
         let generation = state.queue_generation.load(Ordering::SeqCst);
         fetch_queue_mode(app.clone(), lcu.clone(), generation).await;
     }
 
-    // Spielsprache (z. B. en_GB, de_DE) — Frontend lädt damit die passende
-    // lokalisierte Item-Datenbank. Read-only, Vanguard-safe.
+    // Game language (for example en_GB, de_DE). The frontend uses it to load
+    // the matching localized item database. Read-only, Vanguard-safe.
     if let Ok(resp) = http
         .get(format!(
             "https://127.0.0.1:{}/riotclient/region-locale",
@@ -472,7 +472,7 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
         }
     }
 
-    // WebSocket mit Basic-Auth
+    // WebSocket with Basic auth
     let mut req = format!("wss://127.0.0.1:{}", lcu.port).into_client_request()?;
     req.headers_mut()
         .insert("Authorization", format!("Basic {auth}").parse()?);
@@ -491,8 +491,8 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
     .await
     .map_err(|_| anyhow::anyhow!("LCU-WebSocket-Handshake: Timeout nach 8s"))??;
     emit_status(app, "lcu", "connected");
-    // Creds für Ad-hoc-Abfragen (get_profile) bereitlegen und die Identität des
-    // eingeloggten Spielers sofort ans Frontend melden (auch bei Reconnect).
+    // Keep the credentials for ad-hoc queries (get_profile). Report the logged-in
+    // player's identity to the frontend right away, including on reconnect.
     *state.current_lcu.lock_recover() = Some(lcu.clone());
     tauri::async_runtime::spawn(emit_summoner(app.clone(), lcu.clone()));
     if matches!(
@@ -503,7 +503,7 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
         tauri::async_runtime::spawn(fetch_queue_mode(app.clone(), lcu.clone(), generation));
     }
 
-    // WAMP-artiges Protokoll: Opcode 5 = SUBSCRIBE
+    // WAMP-style protocol: opcode 5 = SUBSCRIBE
     ws.send(Message::Text(
         r#"[5, "OnJsonApiEvent_lol-gameflow_v1_gameflow-phase"]"#.into(),
     ))
@@ -513,9 +513,9 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
     ))
     .await?;
 
-    // Champ-Select feuert bei jedem Timer-Tick — nur echte Änderungen melden
+    // Champ select fires on every timer tick. Report only real changes.
     let mut select_state = ChampSelectState::default();
-    // Reconnect im laufenden Draft: WS liefert keine bereits vorhandenen Picks.
+    // Reconnect during a live draft: WS does not deliver picks that already exist.
     let in_draft = state.gameflow_phase.lock_recover().as_str() == "ChampSelect";
     if in_draft {
         if let Some(session) = lcu_get(lcu, "/lol-champ-select/v1/session").await {
@@ -526,7 +526,7 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
 
     while let Some(msg) = ws.next().await {
         match msg? {
-            // LCU schickt direkt nach Subscribe eine leere Nachricht — ignorieren
+            // The LCU sends an empty message right after subscribe. Ignore it.
             Message::Text(txt) if !txt.is_empty() => {
                 handle_lcu_event(app, lcu, &txt, &mut select_state, champs)
             }
@@ -582,7 +582,7 @@ pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
             crate::loadscreen_manager::observe_loading_phase(app, lcu, phase);
         }
         _ => {
-            // Unbekannte/kurz leere Phasen liefern keinen Ladeendbeweis.
+            // Unknown or briefly empty phases do not prove that loading has ended.
             crate::loadscreen_manager::observe_loading_phase(app, lcu, phase);
             let loading_bound = {
                 let loading = state.loading.lock_recover();
@@ -594,9 +594,9 @@ pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
             {
                 invalidate_queue_session(&state);
             }
-            // Die Live-API kennt angebotene Augments nicht. Gewählte IDs stehen
-            // nur kurz nach Spielende in einem der beiden EOG-Blöcke; später
-            // ist der Endpunkt leer. Deshalb sofort beim Verlassen der Partie.
+            // The live API does not know the offered augments. Chosen IDs appear in
+            // one of the two EOG blocks only shortly after the match ends, and the
+            // endpoint is empty later. Read it as soon as the match is left.
             if matches!(previous.as_str(), "InProgress" | "GameStart" | "Reconnect")
                 && !matches!(phase, "InProgress" | "GameStart" | "Reconnect")
             {
@@ -622,8 +622,8 @@ fn clear_champ_select(app: &AppHandle) {
     );
 }
 
-/// Vollständiger beobachtbarer Draft-Snapshot. Keine abgeleiteten Gegner-Hovers
-/// und keine Namen als Champion-ID-Ersatz; unaufgedeckte Slots bleiben leer.
+/// Full observable draft snapshot. No derived enemy hovers and no names in place
+/// of champion IDs. Unrevealed slots stay empty.
 fn draft_snapshot(
     data: &Value,
     champs: &std::collections::HashMap<i64, crate::data_dragon::ChampInfo>,
@@ -675,7 +675,7 @@ fn draft_snapshot(
                 }
                 out.insert("rawAssignedPosition".into(), p["assignedPosition"].clone());
                 out.insert("rawSelectedPosition".into(), p["selectedPosition"].clone());
-                // Mitspieler-Identitäten nur weitergeben, wenn die LCU sie tatsächlich offenlegt.
+                // Pass teammate identities on only when the LCU actually discloses them.
                 if key == "myTeam" {
                     if let Some(id) = p["puuid"].as_str().filter(|id| !id.is_empty()) {
                         out.insert("puuid".into(), json!(id));
@@ -727,8 +727,8 @@ fn draft_snapshot(
     snapshot
 }
 
-/// Timeränderungen sind billige Snapshots; die UI entkoppelt Netzwerk-Abfragen
-/// über eigene Input-Signaturen. So friert die Pick-Uhr nicht bei 22 Sekunden ein.
+/// Timer changes are cheap snapshots. The UI decouples network queries through
+/// its own input signatures, so the pick clock does not freeze at 22 seconds.
 pub(crate) fn handle_lcu_event(
     app: &AppHandle,
     lcu: &Lcu,
@@ -784,28 +784,27 @@ pub(crate) fn handle_lcu_event(
     }
 }
 
-/// Riot-ID + Level + Icon des eingeloggten Spielers ans Frontend melden, sobald
-/// die LCU-Verbindung steht (und bei jedem Reconnect). Best-effort: schlägt der
-/// Call fehl, wird nichts gemeldet — der Verbindungszustand trägt das
-/// "status"-Event. Quelle: /lol-summoner/v1/current-summoner.
+/// Reports the logged-in player's Riot ID, level, and icon to the frontend once
+/// the LCU connection is up, and on every reconnect. Best effort: if the call
+/// fails, nothing is reported and the "status" event carries the connection
+/// state. Source: /lol-summoner/v1/current-summoner.
 pub(crate) async fn emit_summoner(app: AppHandle, lcu: Lcu) {
     let Some(s) = lcu_get(&lcu, "/lol-summoner/v1/current-summoner").await else {
         return;
     };
-    // Generations-Guard: der HTTP-Call kann sich mit einem Verbindungswechsel
-    // überschneiden. Stammt die Antwort von einer Verbindung, die inzwischen
-    // ersetzt wurde (anderer Port/Token), darf sie die Identität des
-    // aktuellen Logins nicht überschreiben.
+    // Generation guard: the HTTP call can overlap a connection change. A response
+    // from a connection that has since been replaced (different port or token)
+    // must not overwrite the identity of the current login.
     {
         let state = app.state::<AppState>();
         let guard = state.current_lcu.lock_recover();
         let still_current = matches!(&*guard, Some(current) if current.port == lcu.port && current.token == lcu.token);
         if !still_current {
-            return; // alte Verbindung: Identität/Puuid nicht überschreiben
+            return; // old connection: do not overwrite identity or puuid
         }
     }
-    // gameName ist auf neueren Clients getrennt vom Tag; ist es leer, fällt der
-    // (kombinierte) displayName als Anzeigename ein.
+    // Newer clients keep gameName separate from the tag. If it is empty, the
+    // combined displayName is used as the display name.
     *app.state::<AppState>().own_puuid.lock_recover() = s["puuid"]
         .as_str()
         .filter(|p| !p.is_empty())
@@ -839,11 +838,10 @@ pub(crate) async fn emit_summoner(app: AppHandle, lcu: Lcu) {
         }),
     );
 
-    // Account bekannt ⇒ lokale Historie nachziehen. Beim ersten Start füllt das
-    // die DB (bis zu 200 Partien), danach trägt es nur die Spiele nach, die
-    // seit dem letzten Lauf dazugekommen sind — inklusive derer, die außerhalb
-    // dieser App gespielt wurden. Best-effort, im Hintergrund: ein Fehlschlag
-    // bleibt folgenlos, die Profilansicht zeigt dann die Live-Liste der LCU.
+    // Account known: pull the local history. The first start fills the DB (up
+    // to 200 matches). Later runs only add matches played since the last run,
+    // including those played outside this app. Best effort, in the background.
+    // A failure has no effect; the profile view then shows the live LCU list.
     let storage = app.state::<crate::storage::Storage>();
     let app_state = app.state::<AppState>();
     let payload = match crate::match_history::sync(&storage, &app_state).await {
@@ -867,23 +865,21 @@ pub(crate) async fn lcu_get(lcu: &Lcu, path: &str) -> Option<Value> {
         .ok()
 }
 
-/// Ergebnis eines Match-Detail-Abgriffs für das Backfill-Cooling
-/// (match_history): nur `Permanent` darf die 24-h-Sperre belegen.
+/// Result of a match detail fetch for backfill cooling (match_history). Only
+/// `Permanent` may set the 24 h block.
 pub(crate) enum DetailFetch {
     Available(Value),
-    /// Endpunkt antwortete und kennt die Partie nicht (404) — dauerhaft,
-    /// weil alte LCU-Details nie wieder auftauchen.
+    /// The endpoint answered and does not know the match (404). Permanent,
+    /// because old LCU details never come back.
     Permanent,
-    /// Transport-/Server-/JSON-Fehler oder Client nicht verbunden — über
-    /// die Partie selbst ist keine Aussage möglich, der nächste Sync
-    /// versucht es erneut.
+    /// Transport, server, or JSON error, or the client is not connected. Says
+    /// nothing about the match itself; the next sync retries.
     Transient,
 }
 
-/// Klassifikation eines HTTP-Status für `lcu_detail_fetch`: nur 404 ist ein
-/// beweisbar dauerhafter Ausfall; 429/5xx und alles unterhalb der
-/// HTTP-Schicht kann sich mit der Verbindung ändern. Pure fn — so ist die
-/// 404-Sonderrolle im Test belegbar.
+/// Classifies an HTTP status for `lcu_detail_fetch`. Only 404 is a provably
+/// permanent failure. 429, 5xx, and anything below the HTTP layer can change
+/// with the connection. Pure function, so the 404 special case is testable.
 fn detail_status_is_permanent(status: u16) -> bool {
     status == 404
 }
@@ -910,9 +906,9 @@ pub(crate) async fn lcu_detail_fetch(lcu: &Lcu, path: &str) -> DetailFetch {
     }
 }
 
-/// Bestehende Gameflow-Abfrage liefert den ganzen belegten Sitzungskontext.
-/// Eine späte Antwort korrigiert auch den Replay-Snapshot, aber niemals eine
-/// neuere Generation; fehlende Felder bleiben unbekannt.
+/// The existing gameflow query returns the full occupied session context. A
+/// late response also corrects the replay snapshot, but never a newer
+/// generation. Missing fields stay unknown.
 pub(crate) async fn fetch_queue_mode(app: AppHandle, lcu: Lcu, generation: u64) {
     let loading_ticket = crate::loadscreen_manager::request_ticket(&app);
     let state = app.state::<AppState>();
@@ -957,8 +953,8 @@ pub(crate) async fn fetch_queue_mode(app: AppHandle, lcu: Lcu, generation: u64) 
     }
 }
 
-/// Kandidaten-Pfade: Laufwerk × bekanntes Installationsverzeichnis, plus ein
-/// optionaler RIOT_LOL_DIR-Override für untypische Installationen.
+/// Candidate paths: drive × known install directory, plus an optional
+/// RIOT_LOL_DIR override for unusual installations.
 pub(crate) fn lockfile_candidates() -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Ok(dir) = std::env::var("RIOT_LOL_DIR") {
@@ -974,14 +970,14 @@ pub(crate) fn lockfile_candidates() -> Vec<PathBuf> {
 
 #[derive(Clone, Debug)]
 struct LcuCandidate {
-    #[allow(dead_code)] // Discovery-Metadatum, wie `pid` (für spätere Diagnose nutzbar)
+    #[allow(dead_code)] // Discovery metadata, like `pid`. Kept for later diagnostics.
     path: PathBuf,
     lcu: Lcu,
     #[allow(dead_code)]
     pid: u32,
 }
 
-/// Lockfile-Format: `LeagueClient:PID:Port:Passwort:Protokoll`
+/// Lockfile format: `LeagueClient:PID:Port:Password:Protocol`
 fn parse_lockfile(path: &PathBuf) -> Option<LcuCandidate> {
     let content = std::fs::read_to_string(path).ok()?;
     let parts: Vec<&str> = content.trim().split(':').collect();
@@ -1020,12 +1016,12 @@ pub(crate) struct ChampSelectState {
     snapshot: Value,
 }
 
-/// Liest die Gegner-Picks samt zugewiesener Lane aus einer Champ-Select-Session.
-/// Ausgelagert, damit die Zuordnung ohne laufenden LCU testbar ist.
+/// Reads the opposing picks and their assigned lanes from a champ select session.
+/// Kept separate so the mapping can be tested without a running LCU.
 ///
-/// Noch nicht gelockte Slots (`championId == 0`) fallen raus. Fehlt
-/// `assignedPosition` (ARAM, Arena, Blind Pick, Custom), bleibt die Position
-/// leer — der Pick wird trotzdem geführt, weil er für die Matchup-Anzeige zählt.
+/// Slots not locked yet (`championId == 0`) are dropped. When
+/// `assignedPosition` is missing (ARAM, Arena, Blind Pick, Custom), the position
+/// stays empty. The pick is still kept, because it counts for the matchup display.
 fn parse_enemy_positions(data: &Value) -> Vec<EnemyPos> {
     data["theirTeam"]
         .as_array()
@@ -1050,11 +1046,9 @@ fn parse_enemy_positions(data: &Value) -> Vec<EnemyPos> {
 }
 const LOCKFILE_DRIVES: &[char] = &['C', 'D', 'E', 'F', 'G', 'H'];
 
-/// Unterverzeichnisse, in denen League typischerweise installiert ist.
-/// Werden gegen alle gängigen Laufwerksbuchstaben kombiniert, statt nur
-/// C:/D: hart zu kodieren (alter Bug: Installation auf z. B. E:/G: → nie
-/// gefunden). Registry-/Prozess-basierte Erkennung wäre noch robuster und
-/// ist als Folgeschritt vorgemerkt.
+/// Subdirectories where League is usually installed. They are combined with
+/// every common drive letter instead of hardcoding C: and D:. Registry or
+/// process-based detection would be more reliable.
 const LOCKFILE_SUBDIRS: &[&str] = &[
     r"Riot Games\League of Legends",
     r"Program Files\Riot Games\League of Legends",
@@ -1070,11 +1064,10 @@ mod tests {
 
     #[test]
     fn detail_cooling_only_for_confirmed_permanent() {
-        // 404: der Endpunkt kennt die Partie — dauerhaft, das 24-h-Cooling
-        // darf greifen.
+        // 404: the endpoint knows the match, so the permanent 24 h cooling may apply.
         assert!(detail_status_is_permanent(404));
-        // Alles andere kann sich mit der Verbindung ändern: Transport,
-        // Auth (Token-Wechsel), Rate-Limit, Service-Störung — kein Cooling.
+        // Anything else can change with the connection: transport, auth (token
+        // change), rate limit, service outage. No cooling.
         for status in [400, 401, 403, 405, 429, 500, 502, 503] {
             assert!(
                 !detail_status_is_permanent(status),
@@ -1380,7 +1373,8 @@ mod tests {
                     champion_id: 117,
                     position: "utility".into()
                 },
-                // Slot ohne assignedPosition (ARAM/Blind): Pick zaehlt, Lane leer.
+                // Slot without assignedPosition (ARAM/Blind): the pick counts,
+                // the lane stays empty.
                 EnemyPos {
                     champion_id: 86,
                     position: String::new()

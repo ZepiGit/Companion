@@ -1,5 +1,5 @@
-// Snapshot-Consumer: Auswahlzustand gehört dem Backend. Der Client trennt
-// offene Gelegenheit von frischer sichtbarer Evidenz und löscht nichts bei Alt-Tab.
+// Snapshot consumer: the backend owns the selection state. The client keeps an
+// open offer apart from fresh visible evidence and clears nothing on alt-tab.
 (function () {
   "use strict";
   const integer = value => Number.isSafeInteger(value) && value >= 0;
@@ -12,8 +12,8 @@
     if (!value || !context || value.metadataSchema !== 3 || (value.provider || value.source) !== "blitz.gg"
         || value.status !== "available" || !mode(value.mode) || mode(value.mode) !== mode(context.mode)
         || value.applicability !== "base-only" || value.modeVariant !== null || value.sourceVariant !== null) return false;
-    // Die Anbieterpopulation bewertet Champion+Modus oder den Modus allein.
-    // Eine unbekannte/benannte Spielvariante ist kein erfundener Quellenfilter.
+    // The provider population is rated per champion and mode, or per mode alone.
+    // An unknown or named game variant is not an invented source filter.
     const champion = ["champion", "champion-base-only"].includes(value.scope);
     const population = champion
       ? value.sourcePopulation === "champion-mode" && integer(context.championId) && context.championId > 0 && value.championId === context.championId
@@ -39,24 +39,24 @@
   }
   const round2 = value => Math.round(value * 100) / 100;
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-  // Blitz-Legacy skaliert seine Auswahlplatte mit der Clientauflösung
-  // (blitz-overlay.dll RVA 0xA4DB0–0xA4E33). Die League-UI-Skalierung ist ohne
-  // neue Datenquelle nicht lesbar; deshalb uiScale = 1.0 (D2).
+  // Blitz Legacy scales its selection plate with the client resolution
+  // (blitz-overlay.dll RVA 0xA4DB0–0xA4E33). The League UI scale cannot be read
+  // without a new data source, so uiScale = 1.0.
   const RESOLUTION_W = 3840, RESOLUTION_H = 2400;
-  // Blitz ankert an Augment_Desc. Companion hat keinen Spiel-UI-Node; die
-  // Beschreibungsunterkante liegt laut Titelbandmessung (38–62 % der Karte)
-  // zwischen 80 % und 90 %, Mitte 85 % (Annahme A-3).
+  // Blitz anchors to Augment_Desc. Companion has no game UI node, so the bottom of
+  // the description is estimated at 85 % of the card (between 80 % and 90 %), based on
+  // a title band measured at 38–62 % of the card.
   const DESC_BOTTOM_FRACTION = 0.85;
-  // Blitz' gemessene 'Tier'-Texthöhe ≈ 70 % der Em-Box (Annahme A-1).
+  // Blitz' measured 'Tier' text height is about 70 % of the em box.
   const TEXT_HEIGHT_FRACTION = 0.7;
   const ICON_RATIO = 50;                       // RVA 0x3AFA5–0x3B063
   const PADDING_RATIO = 0.7, GAP_RATIO = 0.5;  // RVA 0x3BD95–0x3BE11
-  const MIN_TEXT_CSS = 10;                     // Lesbarkeitsgrenze, Annahme A-2
+  const MIN_TEXT_CSS = 10;                     // Legibility floor in CSS px
   function scaleMetrics(geometry, origin) {
     const client = geometry?.gameClientRectPx;
     if (!rect(client) || !origin || ![origin.x, origin.y, origin.scale].every(finite) || origin.scale <= 0) return null;
-    // Blitz rechnet in Backbufferpixeln; das Overlay zeichnet CSS-px =
-    // physische px / origin.scale. Deshalb einmal teilen, nie doppelt.
+    // Blitz works in backbuffer pixels, while the overlay draws CSS px =
+    // physical px / origin.scale. Divide once here, never twice.
     const resolutionScale = clamp(0.5 * (client.width / RESOLUTION_W + client.height / RESOLUTION_H), 0.4, 1.0);
     const icon = round2(Math.trunc(ICON_RATIO * resolutionScale) / origin.scale);
     const tierFont = icon;
@@ -67,11 +67,11 @@
     const contextLine = round2(contextFont * 14 / 12);
     const sourceFont = round2(Math.max(textHeight * 11 / 24, MIN_TEXT_CSS));
     const sourceLine = round2(sourceFont * 12 / 11);
-    // border-box: 2 px Tierkante links + 1 px Rahmen rechts liegen IN der Box,
-    // verbrauchen aber Breite — sonst würde das Iconfeld beschnitten.
+    // border-box: the 2 px tier edge on the left and the 1 px border on the right sit
+    // inside the box but use width, or the icon field would be clipped.
     const minWidth = round2(icon + 2 * padding + 3);
-    // 65 war die Copy-Mindestbreite der alten 164er-Platte bei 12 px
-    // (112 − 28 Icon − 12 Padding − 7 Gap); sie skaliert mit der Context-Schrift.
+    // 65 is the minimum copy width of the old 164-wide plate at 12 px
+    // (112 − 28 icon − 12 padding − 7 gap). It scales with the context font.
     const compactThreshold = round2(minWidth + gap + 65 * contextFont / 12);
     return { resolutionScale, icon, tierFont, textHeight, padding, gap,
       contextFont, contextLine, sourceFont, sourceLine, minWidth, compactThreshold };
@@ -94,7 +94,7 @@
     const client = geometry.gameClientRectPx;
     const cardWidth = r.width * client.width / geometry.captureWidthPx / origin.scale;
     const cardHeight = r.height * client.height / geometry.captureHeightPx / origin.scale;
-    // Karte und sichtbarer Viewport teilen dieselben CSS-Pixel; der Rand bleibt 8.
+    // The card and the visible viewport share the same CSS pixels. The margin stays 8.
     const first = Math.max(8, anchor.left - cardWidth / 2 + 8);
     const last = Math.min(viewport.width - 8, anchor.left + cardWidth / 2 - 8);
     const maxWidth = round2(last - first);
@@ -102,12 +102,12 @@
     const compact = maxWidth < metrics.compactThreshold;
     const content = compact ? metrics.icon
       : Math.max(metrics.icon, round2(metrics.contextLine + metrics.sourceLine));
-    // border-box: der 1-px-Rahmen oben und unten liegt IN der Box, verbraucht
-    // aber Platz — sonst wäre die gezeichnete Platte 2 px höher als height.
+    // border-box: the 1 px top and bottom border sits inside the box but uses space.
+    // Without it the drawn plate would be 2 px taller than height.
     const height = round2(content + 2 * metrics.padding + 2);
-    // Blitz Legacy ankert an der Unterkante des Beschreibungsrechtecks (20 % der
-    // Plattenhöhe darüber, 80 % darunter). Companion leitet diese Kante aus dem
-    // gemessenen Kartenrect ab (Annahme A-3), nie aus einem Spiel-UI-Node.
+    // Blitz Legacy anchors to the bottom edge of the description rectangle (20 % of
+    // the plate height above it, 80 % below). Companion derives that edge from the
+    // measured card rect, never from a game UI node.
     const descBottom = anchor.top + DESC_BOTTOM_FRACTION * cardHeight;
     const clientTop = (client.y - origin.y) / origin.scale;
     const clientBottom = (client.y + client.height - origin.y) / origin.scale;
@@ -115,13 +115,14 @@
     const lowestTop = Math.min(viewport.height, clientBottom) - 8 - height;
     if (lowestTop < highestTop) return null;
     const top = round2(Math.min(lowestTop, Math.max(highestTop, descBottom - 0.2 * height)));
-    // In der symmetrischen Desc-Mitte ist die Klemme ein No-op; sie verhindert
-    // nur, dass ein schmaler/breiter Viewport die Platte aus der Karte schiebt.
+    // At the symmetric description center the clamp does nothing. It only keeps a
+    // narrow or wide viewport from pushing the plate out of the card.
     const left = round2(Math.min(last - maxWidth / 2, Math.max(first + maxWidth / 2, anchor.left)));
     return { left, top, maxWidth, height, compact, metrics };
   }
-  // Eine Pickrate gibt es nur für die belegte Arena-Championpopulation von Blitz.
-  // Die übrigen Quellen-/Frische-/Identitätsguards stecken schon im ratingLabel-Callback.
+  // A pick rate exists only for Blitz's populated Arena champion population.
+  // The other source, freshness and identity guards already live in the
+  // ratingLabel callback.
   function pickRateOf(snapshot, rating) {
     return snapshot?.mode === "arena" && rating?.mode === "arena" && rating.scope === "champion"
       && rating.sourcePopulation === "champion-mode" && rating.provider === "blitz.gg"
@@ -130,8 +131,8 @@
   }
   const neutralColor = "var(--fg, var(--text))";
   function pickRateColor(tierId) {
-    // Legacy-Blitz färbt nur den Pickratenwert nach der numerischen Quellen-Tier-ID;
-    // Buchstabenlabels sind kein Farbbeleg.
+    // Legacy Blitz colors only the pick-rate value, by the numeric source tier ID.
+    // Letter labels are not a color cue.
     if (!Number.isInteger(tierId)) return neutralColor;
     if (tierId === 1 || tierId === 2) return "#24E8CC";
     if (tierId === 3) return "#BCC1C5";
@@ -140,12 +141,12 @@
   }
   function renderBadge(snapshot, choice, options) {
     const opts = options || {};
-    // Das geprüfte Label des Consumers ist die einzige Bewertungsquelle: ohne
-    // gültiges S/A/B/C/D entsteht kein DOM, kein Platzhalter.
+    // The consumer's validated label is the only rating source. Without a valid
+    // S/A/B/C/D, no DOM is created and no placeholder is rendered.
     if (typeof opts.ratingLabel !== "function") return null;
     const label = opts.ratingLabel(choice);
     if (!tiers.includes(label)) return null;
-    // Vertrag HTMLElement|null: ein fremder Labelgeber darf ohne Rating nie werfen.
+    // Contract is HTMLElement|null: a foreign label provider must never throw without a rating.
     const rating = choice?.rating;
     if (!rating) return null;
     const layout = badgeLayout(snapshot, choice, opts.origin, opts.viewport);
@@ -175,8 +176,8 @@
     badge.style.setProperty("--aug-source-font", `${m.sourceFont}px`);
     badge.style.setProperty("--aug-source-line", `${m.sourceLine}px`);
     badge.appendChild(el("span", `aug-badge-tier tier-badge t-${label}`, label));
-    // Quellen- und Frische-Details bleiben im Live-Fenster. Compact blendet die
-    // Textzeilen per CSS aus und bleibt damit tier-only.
+    // Source and freshness details stay in the live window. Compact hides the text
+    // lines through CSS, so it stays tier-only.
     const copy = el("span", "aug-badge-copy");
     if (pickRate === null) {
       copy.appendChild(el("span", "aug-badge-context", scope));
@@ -222,9 +223,9 @@
       if (value.generation <= blockedGeneration) return false;
       if (value.generation < generation || (value.generation === generation && value.revision <= revision)) return false;
       if (!enabled) {
-        // Ein neuer Stream kann vor dem Master-Ereignis eintreffen. Seine
-        // Revision merken, aber keine Karten puffern und die Generation nicht
-        // sperren. Nur ein belegtes Session-Ende erhöht die Aus-Barriere.
+        // A new stream can arrive before the master event. Record its revision, but
+        // buffer no cards and do not lock the generation. Only a real session end
+        // raises the off barrier.
         generation = value.generation; revision = value.revision;
         if (value.phase === "idle" && value.matchSessionId === null) blockedGeneration = Math.max(blockedGeneration, generation);
         return false;
@@ -282,8 +283,8 @@
     }
     function dispose() { disposed = true; if (timer !== null) cancel(timer); unlisten?.(); unlisten = null; listeners.clear(); current = null; }
     function setEnabled(value, authoritative = true) {
-      // Ein bestätigtes Aus entwertet auch eingereihte Karten. Beim ersten
-      // unbekannten Bootzustand dagegen darf der initiale Snapshot hydratisieren.
+      // A confirmed off also invalidates queued cards. On the first unknown boot
+      // state, however, the initial snapshot may hydrate.
       if (!value && authoritative) blockedGeneration = Math.max(blockedGeneration, generation);
       enabled = value === true;
       if (!enabled) {

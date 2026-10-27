@@ -1,7 +1,7 @@
 import { expect, test } from './live-suite.fixture.js';
 
-// M6: der MIA-Puls (jungle-pulse) animiert nur noch die Deckkraft eines Pseudo-Elements
-// mit festem Schatten (compositor-freundlich). Zustand, Takt und Maximalglow bleiben.
+// The MIA pulse animates only the opacity of a pseudo-element with a fixed shadow,
+// which keeps it compositor-friendly.
 
 const GLOW = 'rgba(255, 59, 71, 0.45) 0px 0px 14px 0px';
 const DANGER = '.ov-jungler--danger';
@@ -42,7 +42,7 @@ test('overlay MIA danger glow pulses opacity of ::after with the fixed shadow', 
   expect(state.animatedProperties).toEqual(['opacity']);
 });
 
-// `.no-anim` im Overlay bleibt ausdrücklich außerhalb dieses Pakets (D7); dort gilt nur Reduced Motion.
+// `.no-anim` is deliberately out of scope for the overlay. There only reduced motion applies.
 test('overlay reduced motion shows no glow: animation none, base opacity 0', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/overlay.html?preview=ingame-jungler&jungle=mia&pet=off');

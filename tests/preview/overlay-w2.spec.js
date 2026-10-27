@@ -1,5 +1,5 @@
-// T2.9 Browserproben gegen die echten W2-Szenarien (Vite-Preview + Mock).
-// Keine echte Bildschirmaufnahme: Relic-Snapshots sind synthetische Fixtures.
+// Browser probes for the W2 scenarios (Vite preview with the mock).
+// No real screen capture: relic snapshots are synthetic fixtures.
 import { expect, test } from "./live-suite.fixture.js";
 
 const w2 = (page, fn, arg) => page.evaluate(fn, arg);
@@ -33,7 +33,7 @@ test("wards: default off, counts net decreases while off, own position and regis
   const emit = (controlWards, session = "A") => w2(page, ([count, s]) => previewRuntime.emit("live",
     __LOLCOMPANION_PREVIEW_FIXTURES__.w2.wards({ controlWards: count, session: s, observedAtUnixMs: Date.now() })), [controlWards, session]);
   const mine = host.locator('[data-player-key="Zeptarus#EUW"] .ward-counter__cell');
-  // Aus: nichts sichtbar, Beobachtung läuft weiter.
+  // Off: nothing is visible, observation keeps running.
   await w2(page, () => AppStorage.setItem("wards_v1", "0"));
   await expect(host).toBeHidden();
   await emit(1); await emit(0);
@@ -44,7 +44,7 @@ test("wards: default off, counts net decreases while off, own position and regis
   await expect(host.locator('[data-player-key="W2Ally1#EUW"] .ward-counter__cell.is-untrackable')).toHaveCount(0);
   const box = await host.boundingBox();
   expect(Math.round(box.x)).toBe(220);
-  // Registry-Hold: Ward-Hold auf Taste X.
+  // Registry hold: the ward hold is bound to key X.
   await w2(page, () => AppStorage.setItem("overlayHold_v1", JSON.stringify({ wards: { mode: "hold", key: "X" } })));
   await expect(host).toBeHidden();
   await w2(page, () => previewRuntime.emit("global-key", { key: "X", down: true }));
@@ -65,7 +65,7 @@ test("inhibitors: Map11 and Map12 numbers appear in their own click-through laye
   await expect(layer).toHaveCSS("pointer-events", "none");
   await expect(page.locator("#timers")).toContainText("0:50 INHIBITOR BLUE BOT");
   await expect(page.locator('#minimap-timers [data-kind="inhibitor"]')).toHaveCount(0);
-  // T5.1: eigener Inhibitor-Schalter leert Layer und Zeitachsenzeile, "1" stellt beides wieder her.
+  // The inhibitor switch clears the layer and the timeline row. "1" restores both.
   await w2(page, () => AppStorage.setItem("inhibitors_v1", "0"));
   await expect(layer.locator(".inhibitor-timer")).toHaveCount(0);
   await expect(page.locator("#timers")).not.toContainText("INHIBITOR");
@@ -78,7 +78,7 @@ test("inhibitors: Map11 and Map12 numbers appear in their own click-through laye
     await tick({ kind: "inhibSr", args: {} });
     await expect(layer.locator(".inhibitor-timer")).toHaveCount(2);
   }
-  // TTL: ohne weiteren Liveevent verschwindet die Zahl nach 1,2 s.
+  // TTL: without another live event the number disappears after 1.2 s.
   await expect(layer.locator(".inhibitor-timer")).toHaveCount(0, { timeout: 3000 });
   await page.setViewportSize({ width: 2560, height: 1440 });
   await tick({ kind: "inhibAram", args: { gameMode: "KIWI" } });
@@ -102,7 +102,7 @@ test("ARAM heal: synthetic tracking snapshot shows the observed deadline; unknow
   await expect(heal).toHaveText("53");
   await expect(heal).toHaveAttribute("data-assumption", "wiki-beam-2.5s");
   await expect(page.locator("#aram-heal-timers")).toHaveCSS("pointer-events", "none");
-  // Timer-Präferenz aus: Heal bleibt (eigener Opt-in), nutzt aber den timers-Hold.
+  // Timer preference off: the heal stays visible (it has its own opt-in) but uses the timers hold.
   await w2(page, () => AppStorage.setItem("timers_v1", "0"));
   await expect(heal).toHaveText("53");
   await w2(page, () => AppStorage.setItem("overlayHold_v1", JSON.stringify({ timers: { mode: "hold", key: "X" } })));
@@ -140,7 +140,7 @@ test("relic command errors keep the confirmed state; nine cards in every languag
   await expect(toggle).not.toBeChecked();
   await expect.poll(() => page.evaluate(() => AppStorage.getItem("relicTracker_v1"))).toBe(null);
   await page.evaluate(() => previewRuntime.setCommandFailure("set_relic_tracker_enabled", null));
-  // Verzögerte Setterantwort: Busy sperrt nur den eigenen Schalter.
+  // A delayed setter response only locks its own switch while busy.
   await page.evaluate(() => previewRuntime.setCommandDelay("set_relic_tracker_enabled", 400));
   await toggle.click();
   await expect(toggle).toBeDisabled();

@@ -1,7 +1,7 @@
-// Einige Asset-Pfade werden zur Laufzeit zusammengesetzt (z. B.
-// rankCrest: `assets/ranks/${tier}.svg`). Reine Textersetzung im Generator
-// kann die nicht treffen, deshalb hier ein Mapping beim Setzen von img.src.
-// Ohne diesen Shim bleiben Rang-Crests und Provider-Icons tote Bilder.
+// Some asset paths are built at runtime, such as `assets/ranks/${tier}.svg` for
+// rank crests. A plain text replacement in the generator cannot match those, so
+// this shim maps them when img.src is set. Without it, rank crests and provider
+// icons stay broken images.
 (function standaloneAssetShim() {
   const map = window.__STANDALONE_ASSETS__;
   if (!map) return;
@@ -9,7 +9,7 @@
   const resolve = (value) => {
     if (typeof value !== "string" || !value) return value;
     if (map[value]) return map[value];
-    // Auch "./assets/..." und fuehrende Slashes abfangen.
+    // Also handle "./assets/..." and leading slashes.
     const trimmed = value.replace(/^\.?\//, "");
     return map[trimmed] || value;
   };

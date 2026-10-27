@@ -1,7 +1,8 @@
-//! Öffentliche Lolalytics-Qwik-Daten, ohne Schlüssel oder Challenge-Umgehung.
-//! Stand 2026-09-08: /robots.txt erlaubt Referenznutzung; /terms/ liefert 404.
-//! Das ist kein offizielles API/Vertrag zur Weiterverteilung. Cache und Auswahl
-//! gehören recommendations.rs. Nur abgefragte Seiten, keine Roster-Einzelfetches.
+//! Public Lolalytics Qwik data, with no key and no challenge bypass.
+//! As of 2026-09-08, /robots.txt allows reference use, and /terms/ returns 404.
+//! This is not an official API and carries no redistribution terms. The cache
+//! and selection logic live in recommendations.rs. Only requested pages are
+//! fetched, never individual roster lookups.
 
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Map, Value};
@@ -14,8 +15,8 @@ const MAX_NODES: usize = 200_000;
 const GRADES: [&str; 15] = [
     "S+", "S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-",
 ];
-// Die vollständige Ordinaltabelle wurde im öffentlichen Website-Modul
-// /build/q-CxnnKQm9.js geprüft, nicht aus Rang/Winrate geschätzt.
+// The full ordinal table was checked against the public site module
+// /build/q-CxnnKQm9.js. It was not estimated from rank or win rate.
 const BUILD_FIELDS: &[&str] = &[
     "header",
     "graph",
@@ -54,10 +55,10 @@ struct Page {
     data: Value,
 }
 
-/// Qwik speichert Kanten als base36-Strings, primitive Pool-Strings dagegen
-/// wörtlich. Ein wörtliches "123" darf NICHT noch einmal dereferenziert werden.
-/// Wir lesen nur Statistik-Wurzeln: keine QRL-Ausführung, DOM-Referenzen oder
-/// Spieler-Leaderboards. Zyklen und expandierende Graphen scheitern begrenzt.
+/// Qwik stores edges as base36 strings, but primitive pool strings are literal.
+/// A literal "123" must NOT be dereferenced again. Only statistics roots are
+/// read: no QRL execution, DOM references, or player leaderboards. Cycles and
+/// expanding graphs fail after a bounded number of steps.
 struct Graph<'a> {
     pool: &'a [Value],
     active: HashSet<usize>,
@@ -131,8 +132,9 @@ impl<'a> Graph<'a> {
 }
 
 fn attribute<'a>(mut tag: &'a str, name: &str) -> Option<&'a str> {
-    // Kleine Attribut-Lexik statt Regex; unterstützt quoted/unquoted und
-    // Whitespace um '=', ohne benachbarte data-type-Attribute zu akzeptieren.
+    // A small hand-written attribute lexer instead of a regex. It accepts quoted
+    // and unquoted values and whitespace around '=', but not neighbouring
+    // data-type attributes.
     while !tag.is_empty() {
         tag = tag.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == '<');
         let end = tag
@@ -308,8 +310,8 @@ fn region_code(region: &str) -> Result<&'static str> {
 }
 
 async fn fetch(url: reqwest::Url) -> Result<String> {
-    // Ehrlicher Produkt-UA; kein Nachahmen ausdrücklich gesperrter Bots.
-    // Gemeinsamer begrenzter Transport; niemals Challenge-Umgehung.
+    // Identifies itself honestly as the product. It does not imitate bots that are
+    // explicitly blocked. Uses the shared bounded transport. Never bypasses a challenge.
     let mut response = crate::recommendations::provider_request(
         url.as_str(),
         crate::recommendations::http().get(url.clone()).header(
@@ -463,7 +465,7 @@ fn rows(value: &Value, limit: usize, minimum_ids: usize) -> Vec<Value> {
 }
 
 // The public item table counts purchases (duplicates possible), not mutually
-// exclusive builds. Keep its observed rate, including values above 100%.
+// exclusive builds. Keep the observed rate, including values above 100%.
 fn item_popularity(value: &Value) -> Vec<Value> {
     let mut seen = HashSet::new();
     value
@@ -508,8 +510,8 @@ fn skills(data: &Value) -> Value {
         } else {
             vec![]
         };
-    // Vollste tatsächlich gelieferte Reihenfolge gewinnt. Lolalytics lieferte
-    // aktuell nur Level 1–15; R@16/E@17/E@18 werden NICHT aufgefüllt.
+    // The fullest order actually delivered wins. Lolalytics currently delivers only
+    // levels 1–15. R@16, E@17, and E@18 are NOT filled in.
     let summary = &data["summary"]["pick"]["skillorder"];
     let mut order = skill_order(&summary["id"]);
     let mut wr = win_rate(&summary["wr"]);
@@ -547,8 +549,8 @@ fn rune_pages(data: &Value) -> Vec<Value> {
         }) {
             continue;
         }
-        // summary.runes.n/wr sind Keystone-Aggregate; nicht die Stichprobe der
-        // zusammengesetzten 9-Runen-Seite. Falsche Präzision wäre irreführend.
+        // summary.runes.n/wr are keystone aggregates, not the sample for the full
+        // 9-rune page. Reporting them as page-level precision would be misleading.
         out.push(
             json!({ "runes": primary, "secondary": secondary, "shards": shards,
             "winRate": null, "pickRate": null, "games": null,
@@ -612,8 +614,8 @@ fn normalize_build(page: &Page, champion_id: i64, queue: &str) -> Result<Value> 
     let spells = rows(&data["spells"], 2, 2);
     let skills = skills(data);
     let boots = if queue == "ARENA" {
-        // Arena besitzt keinen eigenen Boots-Bucket: nur echte Starter-Rows
-        // mit bekannten Arena-Stiefel-IDs, unveränderte Statistiken.
+        // Arena has no boots bucket of its own. Keep only real starter rows with
+        // known Arena boot IDs, and leave their statistics unchanged.
         rows(&data["startItem"], usize::MAX, 1)
             .into_iter()
             .filter(|v| {
@@ -717,8 +719,8 @@ fn normalize_tier(
             );
         }
         let name = champions.get(&id).map(|c| c.name.as_str());
-        // Seltene Off-Role-Picks sind tier=0/rank=0, nicht D. Voller Roster
-        // bleibt erhalten; UI/Resolver dürfen unbewertete Rows getrennt führen.
+        // Rare off-role picks have tier=0 and rank=0. They are not D. The full roster
+        // is kept, and the UI and resolver may treat unrated rows separately.
         entries.push(json!({ "championId": id, "name": name, "position": position,
             "tier": grade.and_then(tier_from_grade), "rank": row["rank"],
             "games": row["games"], "winRate": win_rate(&row["wr"]), "pickRate": percentage(&row["pr"]),

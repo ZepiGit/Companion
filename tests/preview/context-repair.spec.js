@@ -1,7 +1,6 @@
 import { expect, test } from "./live-suite.fixture.js";
 
-// Nur die bestehende Preview-API wird verzögert. Die echten UI-Handler,
-// Kontext-Guards und Renderer laufen unverändert im Browser.
+// Only the preview API is deferred; UI handlers, context guards and renderers run unchanged in the browser.
 async function deferredRecommendations(page, additionalCommands = []) {
   await page.addInitScript((additionalCommands) => {
     window.contextRepair = { pending: [], liveEvents: 0 };
@@ -29,7 +28,7 @@ async function openBuilds(page, additionalCommands = []) {
   await expect.poll(() => page.evaluate(() => window.contextRepair?.liveEvents || 0)).toBeGreaterThanOrEqual(2);
   await page.evaluate(async () => {
     await LolData.load();
-    // Zusätzliche Champion-Metadaten bleiben lokale Test-Fixtures.
+    // Extra champion metadata stays local to this test.
     LolData.champs[131] = { ...LolData.champs[103], name: "Diana", slug: "Diana" };
     LolData.champs[2] = { ...LolData.champs[86], name: "Olaf", slug: "Olaf" };
     const builds = LolData.getBuilds();
@@ -76,7 +75,7 @@ async function release(page, championId, ids, position = null, coreOnly = false)
       }
       entry.resolve(rec);
     }
-    // Antwort-Microtasks und deren DOM-Paint abwarten, nicht eine geratenen Latenz.
+    // Wait for the response microtasks and their DOM paint, not a guessed delay.
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }, { championId, ids, position, coreOnly });
 }
@@ -161,9 +160,8 @@ test("autocomplete refocus cancels an older blur close while a genuine outside b
   await release(page, 131, [3089]);
   await expectQuickPicks(page, [3089]);
 
-  // Exakter Trace-Fall: anderes Feld erhält Fokus, dann dieselbe Combobox
-  // wieder, bevor ihr alter120ms-Blur schließt. Nur die Browserzeit ist gesteuert;
-  // Fokus-, Eingabe-, Auswahl- und Click-Handler sind die produktiven Handler.
+  // Reproduces the trace: focus moves to another field and back before the old 120 ms blur closes.
+  // Only browser time is controlled; the focus, input, selection and click handlers are production code.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.locator("#item-search").focus();
   await page.locator("#build-champ").fill("Olaf");
@@ -177,7 +175,7 @@ test("autocomplete refocus cancels an older blur close while a genuine outside b
   await release(page, 2, [3031]);
   await expectQuickPicks(page, [3031]);
 
-  // Derselbe Name vermeidet einen neuen Championwechsel beim echten Blur.
+  // Re-typing the same name must not switch the champion on a real blur.
   await page.locator("#build-champ").fill("Olaf");
   await expect(page.locator("#build-champ-ac")).toBeVisible();
   await page.locator("#item-search").focus();
@@ -200,8 +198,8 @@ test("core combination frequencies never become item popularity and popular tile
   await release(page, 2, [3031]);
   await expectQuickPicks(page, [3031]);
   await expect(page.locator('#search-results img[src$="/3031.png"]')).toHaveCount(0);
-  // Genau der erste Klick nach Autocomplete muss kaufen: ein redundanter
-  // change-Render beim Blur darf das Klickziel nicht vor click entfernen.
+  // The first click after autocomplete must buy. A redundant change render on blur must not
+  // remove the click target before the click lands.
   await page.locator("#build-item-qp-grid button").click();
   await expect(page.locator('#build-list img[src$="/3031.png"]')).toHaveCount(1);
   await expectQuickPicks(page, []);
@@ -220,8 +218,8 @@ async function chooseBrowseChampion(page, name) {
 
 async function clearManifestVersion(page) {
   await page.evaluate(() => {
-    // Reproduziert die erste Manifestauflösung bei vorhandener Champion-Auswahl.
-    // Keine Ersatz-Renderer: loadMeta/loadVersion laden die echte Preview-Antwort.
+    // Reproduces the first manifest resolution with a champion already selected.
+    // No stand-in renderers: loadMeta and loadVersion load the real preview response.
     LolData.version = null;
     LolData._versionNextCheck = 0;
   });

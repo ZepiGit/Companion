@@ -96,9 +96,9 @@ function attachRuntimeFailureListeners(page, collector) {
   };
 }
 
-// 1×1-PNG (68 Bytes) als Stellvertreter für CDN-Bilder: fehlgeschlagene
-// ddragon-/communitydragon-/blitz-Bildladungen würden sonst als requestfailed
-// die Suite flaken. Screenshots blenden img ohnehin aus (expectStableScreenshot).
+// A 1x1 PNG (68 bytes) stands in for CDN images. Failed image loads would
+// otherwise count as requestfailed and make the suite flaky. Screenshots hide
+// img anyway (expectStableScreenshot).
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -108,8 +108,8 @@ export const test = base.extend({
   runtimeFailures: [async ({ page }, use) => {
     const collector = new RuntimeFailureCollector();
     const detach = attachRuntimeFailureListeners(page, collector);
-    // Nur Bild-Requests an die drei CSP-Bildhosts stubben — alles andere
-    // (z. B. versehentliche API-Calls dorthin) soll weiterhin sichtbar scheitern.
+    // Stub image requests to the three CSP image hosts only. Anything else, such as
+    // an accidental API call there, must still fail visibly.
     await page.route(/https:\/\/(ddragon\.leagueoflegends\.com|raw\.communitydragon\.org|blitz-cdn(?:-plain)?\.blitz\.gg)\//, (route) => {
       if (route.request().resourceType() !== "image") return route.continue();
       return route.fulfill({ status: 200, contentType: "image/png", body: PNG_1X1 });

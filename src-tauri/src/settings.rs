@@ -1,6 +1,5 @@
-//! Persistente App-Einstellungen (JSON im App-Config-Verzeichnis).
-//! Aktuell nur die Overlay-Position; bewusst flach gehalten, damit
-//! spätere Felder per serde-Default abwärtskompatibel bleiben.
+//! Persisted app settings, stored as JSON in the app config directory.
+//! Kept flat on purpose: new fields get serde defaults so older files still load.
 
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -11,24 +10,22 @@ use tauri::{AppHandle, Manager};
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct OverlayPos {
-    /// Alte Overlay-Position (physische px). Seit das Overlay eine
-    /// bildschirmfüllende Leinwand ist und die Panels ihre Position im Frontend
-    /// halten, werden diese Felder NICHT mehr geschrieben oder gelesen — sie
-    /// bleiben nur für die abwärtskompatible Deserialisierung alter
-    /// settings.json erhalten (sonst schlüge serde bei Altbeständen fehl).
+    /// Legacy overlay position in physical px. Not written or read anymore: the
+    /// overlay is now a full-screen canvas and the panels keep their own
+    /// positions in the frontend. The fields stay so that older settings.json
+    /// files still deserialize.
     pub x_px: i32,
     pub y_px: i32,
-    /// Globaler nativer Overlay-Hauptschalter; fehlendes Feld bleibt an.
+    /// Master switch for the native overlay. A missing field defaults to on.
     pub overlays_enabled: bool,
-    /// Ladebildschirm-Overlay (Beschwörer-Stats) anzeigen
+    /// Show the loading-screen overlay (summoner stats).
     pub loadscreen: bool,
-    /// Dieselben Statistiken unabhängig vom Overlay im Live-Tab anzeigen.
+    /// Show the same stats in the Live tab, independent of the overlay.
     pub loadscreen_live: bool,
-    /// Ladebildschirm AUSSCHLIESSLICH im Live-Tab zeigen — das native
-    /// Overlay-Fenster bleibt dann aus, auch wenn `loadscreen` an ist.
-    /// Hängt an `loadscreen_live`: ohne die Live-Ansicht ergibt „nur dort"
-    /// keinen Sinn, deshalb löscht `set_loadscreen_live_enabled(false)` dieses
-    /// Feld mit (die Abhängigkeit wird im Backend erzwungen, nicht bloß im UI).
+    /// Show the loading screen only in the Live tab. The native overlay window
+    /// stays hidden even when `loadscreen` is on. Requires `loadscreen_live`:
+    /// `set_loadscreen_live_enabled(false)` clears this flag too, so the backend
+    /// enforces the dependency and not only the UI.
     pub loadscreen_live_only: bool,
 }
 

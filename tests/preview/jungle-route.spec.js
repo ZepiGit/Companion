@@ -1,7 +1,6 @@
-// T3.5 Browserproben gegen die echten Routen-Szenarien (Vite-Preview + Mock).
-// Keine echte Spiel-/Netzquelle: get_jungle_route beantwortet der Mockdispatcher
-// aus synthetischen Fixtures. Kein „erledigt/aktuell“: es wird nur der statische
-// Sollplan geprüft.
+// Browser probes for the jungle route, run in Vite preview against the mock.
+// There is no live game or network source: get_jungle_route is answered from
+// synthetic fixtures. Only the static plan is checked, not progress.
 import { expect, test } from "./live-suite.fixture.js";
 
 const steps = (page) => page.locator("#jungle-route .jungle-route__step");
@@ -13,7 +12,7 @@ const emitLive = (page, overrides = {}) => page.evaluate((o) => {
 }, overrides);
 
 test.beforeEach(async ({ page }) => {
-  // Mocktransport: der öffentliche Blitz-Endpunkt darf nie erreicht werden.
+  // The mock transport must never reach the public Blitz endpoint.
   await page.route(/utils\.iesdev\.com/, (route) => { throw new Error(`unexpected endpoint request ${route.request().url()}`); });
   page.on("request", (request) => expect(request.url()).not.toContain("iesdev.com"));
 });
@@ -37,14 +36,14 @@ for (const [scenario, side, camps] of [["ingame-jungle-route", "blue", [4, 3, 13
     await expect(panel).toContainText(await t("jungleRoute.static"));
     await expect(panel).toContainText(`${await t("jungleRoute.expected")} 1:45`);
     await expect(panel).toContainText(await t("jungleRoute.source"));
-    // Ursprüngliche synthetische Fixturezeit, nie durch „jetzt“ ersetzt.
+    // The original synthetic fixture time is kept and never replaced by the current time.
     await expect(panel).toContainText((await t("jungleRoute.fetched")).replace("{time}", new Date(1792108800000).toISOString()));
     await expect(panel).not.toContainText(/done|completed|current|erledigt|aktuell|✓/i);
-    // Über die 1200-ms-Frische hinaus sichtbar, weil der Mock im bestehenden 1-s-Pfad tickt.
+    // Still visible past the 1200 ms freshness window, because the mock ticks on the existing 1 s path.
     await page.waitForTimeout(2600);
     await expect(steps(page)).toHaveCount(3);
     expect(await routeCalls(page)).toEqual([{ championKey: "LeeSin", side }]);
-    // Gegnertracker unberührt: kein impliziter Opt-in.
+    // The enemy tracker is untouched and gets no implicit opt-in.
     expect(await page.evaluate(() => previewRuntime.invokeCalls.some((call) => call.command === "set_jungle_tracker_config"))).toBe(false);
     expect(String(await page.evaluate(() => AppStorage.getItem("jungleTracker_v1")))).not.toContain('"enabled":true');
   });
@@ -54,18 +53,18 @@ test("new session, off, TTL, unknown champion and malformed map hide the route; 
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/overlay.html?preview=ingame-jungle-route&liveFrozen");
   await expect(steps(page)).toHaveCount(3);
-  // TTL: der eingefrorene Livepfad verfällt nach 1200 ms ohne neuen Tick.
+  // TTL: the frozen live path expires after 1200 ms without a new tick.
   await expect(steps(page)).toHaveCount(0, { timeout: 2500 });
   await expect(page.locator("#jungle-route-minimap .jungle-route__dot")).toHaveCount(0);
   await emitLive(page);
   await expect(steps(page)).toHaveCount(3);
-  // Malformed Map: mapNumber als String bzw. Konflikt zu mapId.
+  // Malformed map: mapNumber as a string, or a conflict with mapId.
   for (const bad of [{ mapNumber: "11" }, { mapNumber: 12 }, { mapNumber: null }]) {
     await emitLive(page, bad);
     await expect(steps(page)).toHaveCount(0);
     await emitLive(page);
   }
-  // Unbekannter Champion → unavailable: nichts sichtbar, kein Ersatzplan.
+  // Unknown champion gives unavailable: nothing is shown and no fallback plan is used.
   await page.evaluate(() => {
     const live = __LOLCOMPANION_PREVIEW_FIXTURES__.jungleRouteLive({ observedAtUnixMs: Date.now(), sessionKey: "preview-unknown-champ" });
     live.players = live.players.map((p) => (p.isMe ? { ...p, championKey: "Diana", champion: "Diana" } : p));
@@ -74,7 +73,7 @@ test("new session, off, TTL, unknown champion and malformed map hide the route; 
   await expect.poll(() => routeCalls(page)).toContainEqual({ championKey: "Diana", side: "blue" });
   await page.waitForTimeout(200);
   await expect(steps(page)).toHaveCount(0);
-  // Verzögerte Antwort einer neuen Session, danach Wechsel: alte Antwort bleibt stumm.
+  // A delayed answer from a new session, then a session switch: the old answer stays silent.
   await page.evaluate(() => previewRuntime.setCommandDelay("get_jungle_route", 600));
   await emitLive(page, { sessionKey: "preview-session-a" });
   await emitLive(page, { sessionKey: "preview-session-b" });
@@ -82,7 +81,7 @@ test("new session, off, TTL, unknown champion and malformed map hide the route; 
   await page.waitForTimeout(700);
   await emitLive(page, { sessionKey: "preview-session-b" });
   await expect(steps(page)).toHaveCount(3);
-  // Off sofort; verspätete Antwort nach Off belebt nichts.
+  // Off takes effect at once. A late answer after Off revives nothing.
   await page.evaluate(() => previewRuntime.setCommandDelay("get_jungle_route", 400));
   await emitLive(page, { sessionKey: "preview-session-c" });
   await page.evaluate(() => AppStorage.setItem("jungleRoute_v1", "0"));
@@ -111,14 +110,14 @@ test("dashboard keeps the route off; the switch works by pointer and keyboard an
   await toggle.press("Space");
   await expect(toggle).toBeChecked();
   await expect.poll(() => page.evaluate(() => AppStorage.getItem("jungleRoute_v1"))).toBe("1");
-  // Hauptfenster besitzt keinen Routencontroller und fragt nie eine Route an.
+  // The main window has no route controller and never requests a route.
   expect(await page.evaluate(() => previewRuntime.invokeCalls.some((call) => call.command === "get_jungle_route"))).toBe(false);
-  // Persistenz: der bestätigte Wert erreichte den Persistenz-Backend-Command.
+  // Persistence: the confirmed value reached the storage backend command.
   const persisted = await page.evaluate(() => previewRuntime.invokeCalls
     .filter((call) => call.command === "storage_set" && call.args.key === "jungleRoute_v1").map((call) => call.args.value));
   expect(persisted).toEqual(["1", "0", "1"]);
-  // Reload: der Mock hält SQLite nur im Seitenspeicher; wie in pet-bond.spec.js wird
-  // der zuletzt persistierte Wert vor dem Kartenmodul wieder eingespielt (echte Kette).
+  // Reload: the mock keeps SQLite only in page memory. As in pet-bond.spec.js, the
+  // last persisted value is replayed before the card module runs, so the chain is real.
   const last = persisted.at(-1);
   await page.route("**/overlay-cards.js", async (route) => {
     const response = await route.fetch();

@@ -1,14 +1,13 @@
-//! Sichtbarkeit und Platzierung des Overlay-Fensters.
+//! Visibility and placement of the overlay window.
 //!
-//! Eigenes Blattmodul, weil `target_monitor_bounds` sowohl vom Overlay als auch
-//! vom Ladebildschirm gebraucht wird und `assert_overlay_on_top` vom
-//! Live-Poll. Blieben diese Funktionen im Orchestrator, entstünde
-//! `game_watcher -> live_client -> game_watcher`. Hier importieren alle drei
-//! Seiten dieselbe Blattschicht, ohne Rückkante.
+//! This is a leaf module. `target_monitor_bounds` is needed by both the overlay
+//! and the loading screen, and `assert_overlay_on_top` is called from the live
+//! poll. If these lived in the orchestrator, `game_watcher -> live_client ->
+//! game_watcher` would form a cycle. All three callers import this module instead.
 //!
-//! Die Win32-Härtung des Fensters (Topmost-Band, Fokus-Diebstahl, Foreground-
-//! Hook) liegt weiterhin in `win_overlay`; dieses Modul steuert nur Anzeigen,
-//! Verstecken und Geometrie über die Tauri-Fenster-API.
+//! The Win32 hardening (topmost band, focus stealing, foreground hook) stays in
+//! `win_overlay`. This module only shows, hides, and positions the window through
+//! the Tauri window API.
 
 use crate::lock_ext::LockExt;
 use std::sync::Mutex;
@@ -43,10 +42,9 @@ fn visibility_reason(state: &crate::state::AppState, foreground: bool) -> &'stat
     }
 }
 
-/// Grenzen (x, y, Breite, Höhe — physische px) des Monitors, auf dem LoL läuft;
-/// sonst des primären Monitors. Overlay und Ladebildschirm sollen auf dem
-/// RICHTIGEN Bildschirm liegen, auch wenn LoL nicht auf dem primären läuft
-/// (H2-Bug: show_loadscreen/show_overlay nahmen bisher immer den primären).
+/// Bounds (x, y, width, height in physical px) of the monitor that League runs
+/// on, or of the primary monitor if League is not found. The overlay and the
+/// loading screen must use that monitor even when League is not on the primary one.
 pub(crate) fn target_monitor_bounds(w: &tauri::WebviewWindow) -> Option<(i32, i32, u32, u32)> {
     if let Some(r) = crate::win_overlay::league_monitor_rect() {
         return Some((
@@ -56,28 +54,21 @@ pub(crate) fn target_monitor_bounds(w: &tauri::WebviewWindow) -> Option<(i32, i3
             (r.bottom - r.top) as u32,
         ));
     }
-    // Fallback: LoL-Spielfenster (noch) nicht gefunden → primärer Monitor.
+    // No League window yet: fall back to the primary monitor.
     let mon = w.primary_monitor().ok()??;
     let pos = mon.position();
     let size = mon.size();
     Some((pos.x, pos.y, size.width, size.height))
 }
 
-/// Overlay einblenden: als bildschirmfüllende, transparente Leinwand über dem
-/// Monitor, auf dem LoL läuft (Fallback: primär). Die einzelnen Panels
-/// positionieren sich absolut IM Fenster (Frontend, dort persistiert) — deshalb
-/// deckt das Overlay-Fenster jetzt den GANZEN Monitor ab statt an einer festen
-/// Ecke zu kleben. Klicks werden durchgereicht, nie Fokus gestohlen. Externes
-/// Top-Level-Fenster, kein Kontakt zum Spielprozess (Vanguard-safe). Funktioniert
-/// bei "Randlos"/"Fenster", nicht bei exklusivem Vollbild.
-/// Alle drei Funktionen unten reihen ihre Fensterarbeit auf dem UI-Thread ein.
-/// Grund (Bug 2026-09-08): `tao` schreibt den kompletten GWL_EXSTYLE bei jeder
-/// Fensteränderung neu und löscht dabei WS_EX_TOOLWINDOW/NOACTIVATE. Die
-/// Korrektur (`win_overlay::reassert_hardening`) wirkt nur, wenn sie NACH
-/// diesem Neuschreiber läuft — und das ist ausschließlich auf dem UI-Thread
-/// garantiert, weil taos `execute_in_thread` dort sofort ausführt statt zu
-/// posten. Aufrufer sind überwiegend Async-Tasks (Live-Poll), also muss das
-/// Einreihen hier passieren und nicht bei jedem Aufrufer.
+/// Runs `work` on the UI thread, then reapplies the window hardening.
+///
+/// `tao` rewrites the whole GWL_EXSTYLE on every window change and drops
+/// WS_EX_TOOLWINDOW and WS_EX_NOACTIVATE. `win_overlay::reassert_hardening` only
+/// takes effect if it runs after that rewrite. Only the UI thread guarantees
+/// this, because tao's `execute_in_thread` runs there immediately instead of
+/// posting. Most callers are async tasks (the live poll), so the queuing lives here
+/// and not in each caller.
 fn on_ui_thread(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
     let handle = app.clone();
     let mut work = Some(work);
@@ -89,6 +80,11 @@ fn on_ui_thread(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static)
     });
 }
 
+/// Shows the overlay as a transparent full-monitor canvas on the League monitor.
+/// Panels position themselves inside the window, so the window covers the whole
+/// monitor. Clicks pass through and focus is never taken. It is an external
+/// top-level window with no contact to the game process (Vanguard-safe). It works
+/// in borderless and windowed modes, not in exclusive fullscreen.
 pub fn show_overlay(app: &AppHandle) {
     on_ui_thread(app, |app| {
         let state = app.state::<crate::state::AppState>();
@@ -99,7 +95,7 @@ pub fn show_overlay(app: &AppHandle) {
             return;
         }
         if let Some(w) = app.get_webview_window("overlay") {
-            // Position UND Größe auf die vollen Monitor-Grenzen (wie show_loadscreen).
+            // Set position and size to the full monitor bounds, as show_loadscreen does.
             if let Some((x, y, width, height)) = target_monitor_bounds(&w) {
                 let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
                 let _ = w.set_size(tauri::PhysicalSize::new(width, height));
@@ -127,9 +123,9 @@ pub fn hide_overlay(app: &AppHandle) {
     });
 }
 
-/// Das Spiel-Renderfenster macht sich beim Start selbst TOPMOST und landet
-/// damit über dem Overlay. Toggle holt das Overlay zurück an die Spitze des
-/// Topmost-Bands (reine Fensterordnung, kein Kontakt zum Spielprozess).
+/// The game render window makes itself topmost when it starts, which puts it above
+/// the overlay. This toggles the overlay back to the top of the topmost band. It
+/// only changes window order and does not touch the game process.
 pub(crate) fn assert_overlay_on_top(app: &AppHandle) {
     on_ui_thread(app, |app| {
         if !app.state::<crate::state::AppState>().overlays_enabled() {
@@ -144,11 +140,10 @@ pub(crate) fn assert_overlay_on_top(app: &AppHandle) {
     });
 }
 
-/// Verschiebe-Modus: das Overlay muss Mausereignisse UND Tastatur annehmen
-/// (Augment-Suche), sonst lässt sich nichts positionieren. `set_focusable`
-/// nimmt WS_EX_NOACTIVATE gezielt zurück; danach härtet `on_ui_thread` nur noch
-/// TOOLWINDOW nach, damit das Fenster trotzdem nicht im Alt-Tab auftaucht.
-/// Beim Verlassen wird beides wiederhergestellt.
+/// Move mode: the overlay must accept mouse and keyboard input (for the augment
+/// search), or nothing can be positioned. `set_focusable` removes WS_EX_NOACTIVATE.
+/// `on_ui_thread` then reapplies only TOOLWINDOW, so the window still stays out of
+/// Alt-Tab. Leaving move mode restores both.
 pub(crate) fn set_overlay_interactive(app: &AppHandle) {
     on_ui_thread(app, |app| {
         let interactive = app.state::<crate::state::AppState>().overlay_interactive();

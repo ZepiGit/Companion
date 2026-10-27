@@ -1,30 +1,28 @@
-// Item-Wert-Vergleich (Blitz-artiges Layout, Terminal-Optik): rechnet den
-// getragenen Inventarwert je Team aus Live-Items × normalisiertem Data-Dragon-
-// Gesamtpreis und zeichnet Summen, Delta, Teamkills und fünf Paarzeilen.
-// Klassisches Skript, kein Build-Step: exportiert nur `window.ItemDiff`.
-// Beim Laden passiert nichts — kein Listener, Timer, Fetch oder Storage-Zugriff.
-// T2.9 verdrahtet `compute(lastLive, LolData.items)` → `render(host, model)`
-// und ruft nach Live-, Katalog- und Sprachwechsel erneut auf. Das Modul
-// cached bewusst nichts: gleiche Summen bei anderen Items/Kills/Namen/Texten
-// müssen trotzdem neu gezeichnet werden.
+// Item value comparison. Sums the carried item value per team (live items × normalized
+// Data Dragon total gold) and draws the totals, the delta, team kills and five paired rows.
+// Classic script without a build step. It exports only `window.ItemDiff`.
+// Loading has no side effects: no listener, timer, fetch or storage access. The caller
+// runs `compute(lastLive, LolData.items)` and then `render(host, model)`, again after
+// live, catalog and language changes. Nothing is cached on purpose, because equal totals
+// must still redraw when items, kills, names or texts differ.
 (() => {
   const SLOT_COUNT = 7; // Slots 0..5 = Items, Slot 6 = Trinket
   const TRINKET_SLOT = 6;
   const TEAM_SIZE = 5;
 
-  // Vier feste Wertregeln des Blitz-Zweigs (blitz_league.dll, VA
-  // 0x180028565–0x1800285df, Overrides 0x1800285ab–0x1800285c7; PLAN §1/§2.1):
-  // 2419/2421/2424 tragen 0 bei, 2423 trägt 650. Sie gelten unabhängig davon,
-  // ob der Itemkatalog die ID kennt. Der nicht rekonstruierte 500er-Override
-  // (VA 0x180028a62–0x180028b0d) ist bewusst NICHT umgesetzt.
+  // Four fixed value rules of the Blitz branch (blitz_league.dll, VA
+  // 0x180028565–0x1800285df, overrides 0x1800285ab–0x1800285c7): IDs 2419/2421/2424
+  // add 0, ID 2423 adds 650. They apply whether or not the item catalog knows the ID.
+  // The 500-value override (VA 0x180028a62–0x180028b0d) is not reconstructed and is
+  // intentionally not implemented.
   const FLAT_VALUE = new Map([[2419, 0], [2421, 0], [2424, 0], [2423, 650]]);
 
-  // Pfeilpfad wörtlich aus OP.GG (9634.a1adb646.bundle.js:713, dokumentiert in
-  // spec-item-diff.md:247-253); das React-Element ist durch svgEl ersetzt.
+  // Arrow path copied verbatim from OP.GG (9634.a1adb646.bundle.js:713, see
+  // spec-item-diff.md:247-253). The React element is replaced by svgEl.
   const ARROW_PATH = "M6 12L11 8L6 4L6 12Z";
 
-  // Englische Rückfalltexte, damit das Modul vor dem i18n-Eintrag durch T2.9
-  // lesbar bleibt. `const I18N` ist KEIN window.I18N → typeof-Guard.
+  // English fallback texts, so the module stays readable before its i18n entries exist.
+  // `const I18N` is not `window.I18N`, which is why `tr` checks it with typeof.
   const EN = {
     "overlay.panel.itemdiff": "Item difference",
     "overlay.itemdiff.ally": "Your team",
@@ -40,7 +38,7 @@
   };
 
   function tr(key) {
-    // I18N.t liefert bei fehlendem Key den Key selbst zurück → ebenfalls EN.
+    // I18N.t returns the key itself for a missing key, so EN is used then too.
     const text = typeof I18N !== "undefined" && I18N && typeof I18N.t === "function" ? I18N.t(key) : null;
     return typeof text === "string" && text !== "" && text !== key ? text : (EN[key] ?? key);
   }
@@ -48,11 +46,9 @@
   const isTeam = (team) => team === "ORDER" || team === "CHAOS";
   const nonNegInt = (n) => Number.isInteger(n) && n >= 0;
 
-  // ---- compute (rein) -------------------------------------------------------
-
-  // Gold je Itemstück oder null (unbekannt). Ausschließlich die vier festen
-  // Konstanten oder `items[id].gold` (bereits normalisiertes DD-gold.total,
-  // shared.js normalizeItemData). Kein API-Preis-/itemGold-Fallback.
+  // Gold per item piece, or null when unknown. Only the four fixed constants or
+  // `items[id].gold` count. The latter is already the normalized DD gold.total
+  // (see normalizeItemData in shared.js). There is no API price or itemGold fallback.
   function unitValue(id, items) {
     if (FLAT_VALUE.has(id)) return FLAT_VALUE.get(id);
     if (!items || typeof items !== "object" || !Object.prototype.hasOwnProperty.call(items, id)) return null;
@@ -60,10 +56,10 @@
     return typeof gold === "number" && Number.isFinite(gold) && gold >= 0 ? gold : null;
   }
 
-  // items:null = unbekannt (nie eine vollständige Null), [] = bekannt leer.
-  // Fehlerhafte Einträge (Pflichtfeld fehlt, Slot ungültig/doppelt) machen das
-  // ganze Inventar unbekannt, statt Preis oder Slot zu raten. ID 0 = leerer
-  // Slot der Quelle und count 0 = nichts getragen: beide ohne Beitrag/Icon.
+  // A non-array inventory is unknown, never a complete zero. An empty array is known to
+  // be empty. A malformed entry (missing field, invalid or duplicate slot) makes the whole
+  // inventory unknown instead of guessing a price or slot. ID 0 (empty source slot) and
+  // count 0 (nothing carried) both add nothing and draw no icon.
   function inventory(raw, items) {
     const unknown = { value: null, slots: new Array(SLOT_COUNT).fill(null) };
     if (!Array.isArray(raw)) return unknown;
@@ -115,14 +111,13 @@
         known += 1;
       }
     }
-    // Weniger als fünf reale Spieler bleibt unvollständig, auch bei lauter bekannten Inventaren.
+    // Fewer than five players stays incomplete, even if every inventory is known.
     return { team, knownValue, complete: players.length === TEAM_SIZE && known === TEAM_SIZE, kills };
   }
 
-  // Inventarwert und Index-Paarung nach OP.GG; unbekannte Preise bleiben unbekannt gemäß PLAN §1/3.
-  // Eigenes Team steht immer links, Eingangsreihenfolge je Team bleibt erhalten
-  // (keine Sortierung nach Rolle/Name/Gold); Gegner ist exakt das andere
-  // bekannte Team, fremde Teamcodes zählen nirgends mit.
+  // Value and index pairing follow OP.GG. Unknown prices stay unknown. The own team is
+  // always on the left, and input order within each team is kept (no sort by role, name
+  // or gold). The opponent is exactly the other team. Foreign team codes are ignored.
   function compute(live, items) {
     if (!live || live.inGame !== true || !isTeam(live.team) || !Array.isArray(live.players)) return null;
     const own = live.team;
@@ -134,7 +129,7 @@
       if (p.team === own) left.push(playerModel(p, items));
       else if (p.team === other) right.push(playerModel(p, items));
     }
-    // Fehlende Hälfte oder >5 Spieler: fail-closed, damit Summen und Zeilen nie auseinanderlaufen.
+    // A missing half or more than five players fails closed, so totals and rows never disagree.
     if (!left.length || !right.length || left.length > TEAM_SIZE || right.length > TEAM_SIZE) return null;
     const l = teamTotals(own, left);
     const r = teamTotals(other, right);
@@ -144,8 +139,6 @@
     for (let index = 0; index < TEAM_SIZE; index += 1) rows.push({ index, left: left[index] ?? null, right: right[index] ?? null });
     return { left: l, right: r, delta, leader, rows };
   }
-
-  // ---- render ---------------------------------------------------------------
 
   const lol = () => (typeof LolData !== "undefined" ? LolData : null);
   const whole = (n) => String(Math.round(n));
@@ -160,8 +153,8 @@
     return data && typeof data.itemIconUrl === "function" ? data.itemIconUrl(id) : null;
   }
 
-  // Numerische Champion-ID nur über den exakten championKey↔slug-Treffer;
-  // kein CDN-Slug aus lokalisierten Namen erfinden.
+  // Look up the numeric champion ID only by an exact championKey/slug match. Never build
+  // a CDN slug from localized names.
   function portraitUrl(championKey) {
     const data = lol();
     if (!championKey || !data?.champs || typeof data.champIconUrl !== "function") return null;
@@ -211,7 +204,7 @@
       value.title = tr("overlay.itemdiff.value");
     }
     meta.append(name, value);
-    // Ohne einen einzigen belegten Slot und ohne Wert ist das ganze Inventar unbekannt.
+    // With no filled slot and no value, the whole inventory is unknown.
     const slots = Array.isArray(player.slots) ? player.slots : [];
     const unknown = player.value === null && !slots.some(Boolean);
     const inv = el("div", "item-diff__inv");
@@ -234,7 +227,7 @@
     const cell = el("div", "item-diff__delta");
     cell.setAttribute("role", "group");
     if (typeof model.delta !== "number" || !Number.isFinite(model.delta)) {
-      // Unvollständige Daten: weder Zahl noch Pfeil, nur die Meldung.
+      // Incomplete data: show the message only, no number and no arrow.
       const text = tr("overlay.itemdiff.missingData");
       cell.classList.add("item-diff__delta--incomplete");
       cell.append(el("span", "item-diff__delta-text", text));
@@ -248,7 +241,8 @@
     cell.title = `${label}: ${text}`;
     cell.setAttribute("aria-label", `${label}: ${text}`);
     if (lead !== "equal") {
-      // Rechts ungedreht, links um das Zentrum (8,8) um 180° gedreht; zeigt zum führenden Team.
+      // Unrotated, the arrow points right. The left-team arrow is rotated 180° around (8,8)
+      // so it points left, at the leading team.
       const attrs = { d: ARROW_PATH, fill: "currentColor" };
       if (lead === "left") attrs.transform = "rotate(180 8 8)";
       cell.append(svgEl("0 0 16 16", [{ tag: "path", attrs }], `item-diff__arrow item-diff__arrow--${lead}`, 16));

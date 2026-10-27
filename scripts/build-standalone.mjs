@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Generiert die drei Standalone-HTMLs aus den LIVE-Quellen in ui/.
-// Einzige Wahrheitsquelle ist ui/** — die HTMLs sind reine Artefakte.
+// Generates the three standalone HTML files from the live sources in ui/.
+// ui/** is the only source of truth; the HTML files are pure build artifacts.
 //
-//   node scripts/build-standalone.mjs           einmal bauen
-//   node scripts/build-standalone.mjs --watch   bei jeder Quelltextaenderung neu bauen
-//   node scripts/build-standalone.mjs --check   Exit 1, wenn Artefakte veraltet sind
+//   node scripts/build-standalone.mjs           build once
+//   node scripts/build-standalone.mjs --watch   rebuild on every source change
+//   node scripts/build-standalone.mjs --check   exit 1 if the artifacts are stale
 //
-// Jedes Artefakt traegt einen Hash aller Eingaben (data-source-hash am <html>),
-// damit "veraltet" pruefbar ist statt geraten werden zu muss.
+// Each artifact carries a hash of all its inputs (data-source-hash on <html>),
+// so staleness can be checked instead of guessed.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +20,7 @@ const readBin = (rel) => fs.readFileSync(path.join(repo, rel));
 
 const OPEN = "<" + "script>";
 const CLOSE = "</" + "script>";
-// Ein "</script>" im JS-Text wuerde den umgebenden Tag vorzeitig schliessen.
+// A "</script>" inside JS text would close the enclosing tag too early.
 const escapeForInline = (code) => code.split("</" + "script").join("<\\/" + "script");
 const tag = (code) => OPEN + "\n" + escapeForInline(code) + "\n" + CLOSE;
 
@@ -79,8 +79,8 @@ function sourceHash() {
   return hash.digest("hex").slice(0, 16);
 }
 
-// Alle lokalen Bild-Assets als Data-URI einbetten: previews/ UND assets/
-// (Provider-Icons, Rang-Icons). Ohne assets/ bleiben ~32 Bilder tot.
+// Embed all local image assets as data URIs: previews/ and assets/
+// (provider and rank icons). Without assets/, about 32 images stay unused.
 function assetDataUris() {
   const mimeOf = (f) =>
     f.endsWith(".svg") ? "image/svg+xml"
@@ -93,13 +93,13 @@ function assetDataUris() {
     const key = rel.replace(/^ui\//, "");
     map[key] = "data:" + mimeOf(rel) + ";base64," + readBin(rel).toString("base64");
   }
-  // Laengste Keys zuerst ersetzen, damit Teilpfade nichts zerschneiden.
+  // Replace the longest keys first so a shorter key cannot split a longer path.
   return Object.fromEntries(Object.entries(map).sort((a, b) => b[0].length - a[0].length));
 }
 
-// storage.js bleibt 1:1 — nur der dynamische boot() entfaellt, weil die
-// Entrypoint-Skripte in der Einzeldatei bereits inline stehen. Alles andere
-// (Change-Event-Form, pending/remote-Logik, degraded-Fallback) bleibt echt.
+// storage.js stays as is, except that the dynamic boot() call is dropped:
+// the entrypoint scripts are already inlined in the single file. The rest,
+// including the pending/remote logic and the degraded fallback, is kept.
 function standaloneStorage() {
   const src = read("ui/storage.js");
   const bootTail =
@@ -126,9 +126,9 @@ function build() {
   const hash = sourceHash();
   const assets = assetDataUris();
   const assetShim = read("tools/standalone/asset-shim.js");
-  // Nur die dynamisch zusammengesetzten Pfade (assets/ranks, assets/providers)
-  // brauchen die Laufzeit-Map. previews/* sind bereits als Text ersetzt und
-  // wuerden hier nur ~2 MB pro Datei doppelt einbetten.
+  // Only the dynamically built paths (assets/ranks, assets/providers) need the
+  // runtime map. previews/* is already replaced as text; including it here
+  // would embed about 2 MB per file a second time.
   const runtimeAssets = Object.fromEntries(
     Object.entries(assets).filter(([key]) => key.startsWith("assets/"))
   );
@@ -145,7 +145,7 @@ function build() {
     "     Entry: " + entry + " | Quell-Hash: " + hash + "\n" +
     "     Neu bauen: npm run standalone -->";
 
-  // Reihenfolge exakt wie ENTRYPOINTS in ui/storage.js.
+  // Same order as ENTRYPOINTS in ui/storage.js.
   const chain = (entryScripts) =>
     [
       assetMapScript,
@@ -155,8 +155,8 @@ function build() {
       initCall,
       tagAssets(js["shared.js"]),
       tag(fallback),
-      // Wie in ui/storage.js: Die Main-Karten werden synchron direkt nach overlay-cards.js
-      // gemountet, damit loading-view.js (bindet einmalig auf vorhandene IDs) sie findet.
+      // As in ui/storage.js, the main cards are mounted synchronously right after
+      // overlay-cards.js so that loading-view.js, which binds once to existing IDs, finds them.
       ...entryScripts.flatMap((f) => f === "overlay-cards.js"
         ? [tagAssets(js[f]), tag('window.OverlayCards.mount(document.getElementById("overlay-cards-host"));')]
         : [tagAssets(js[f])]),
@@ -168,9 +168,9 @@ function build() {
     }
     return html;
   };
-  // WICHTIG: Assets werden in HTML-Shell und JS-Quellen ersetzt, NIEMALS in
-  // assetMapScript — sonst ueberschreibt die Ersetzung die Keys der Map selbst
-  // und der Laufzeit-Shim findet nichts mehr.
+  // Assets are replaced in the HTML shell and JS sources only, never in
+  // assetMapScript. Replacing there would rewrite the map's own keys, and the
+  // runtime shim would find nothing.
   const inlineAssets = (text) => {
     for (const [rel, uri] of Object.entries(assets)) text = text.split(rel).join(uri);
     return text;
@@ -181,7 +181,6 @@ function build() {
       .replace("<html", banner(entry) + "\n<html")
       .replace(/<html([^>]*)>/, '<html$1 data-standalone="' + entry + '" data-source-hash="' + hash + '">');
 
-  // ---- main ----
   let main = inlineAssets(inlineCss(read("ui/index.html")))
     .replace("<" + 'script src="chart.umd.js"></' + "script>", tag(js["chart.umd.js"]))
     .replace(
@@ -190,21 +189,19 @@ function build() {
     );
   main = stamp(main, "main");
 
-  // ---- overlay ----
   let overlay = inlineAssets(inlineCss(read("ui/overlay.html"))).replace(
     "<" + 'script src="storage.js" data-entry="overlay"></' + "script>",
     chain(["theme.js", "i18n.js", "dom.js", "overlay-control.js", "augment-selection.js", "minimap-geometry.js", "minimap-timers.js",
       "item-diff.js", "ward-counter.js", "inhibitor-timers.js", "aram-heal-timers.js", "jungle-route.js", "jungle-tracker.js", "overlay.js"])
   );
-  // Ingame liegt das Spiel hinter dem transparenten Fenster; standalone waere
-  // sonst nichts zu sehen.
+  // In-game, the game sits behind a transparent window. Without this background
+  // the standalone page would show nothing.
   overlay = overlay.replace(
     "</head>",
     "<style>html,body{background:radial-gradient(circle at 30% 25%,#16323c,#050a0e 70%)!important;}</style>\n</head>"
   );
   overlay = stamp(overlay, "overlay");
 
-  // ---- loadscreen ----
   let loadscreen = inlineAssets(read("ui/loadscreen.html")).replace(
     "<" + 'script src="storage.js" data-entry="loadscreen"></' + "script>",
     chain(["i18n.js", "dom.js", "overlay-control.js", "loadscreen.js"])

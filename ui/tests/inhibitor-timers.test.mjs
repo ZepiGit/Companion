@@ -4,19 +4,19 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-// Module zwingend laden (kein Fallback): fehlt eine Datei, scheitert der Test laut.
+// Every module is loaded without a fallback. A missing file fails the test.
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const timersSource = read('inhibitor-timers.js');
 const geometrySource = read('minimap-geometry.js');
 const domSource = read('dom.js');
 
-// Modellharness: nur `window`, absichtlich ohne document/AppStorage/Tauri/I18N und ohne Uhr.
+// Model harness: only `window`. It has no document, AppStorage, Tauri, I18N or clock, on purpose.
 function loadModel() {
   const context = vm.createContext({ window: {} });
   vm.runInContext(timersSource, context);
   return context.window.InhibitorTimers;
 }
-// Renderharness: echtes dom.js (`el`) + echte minimap-geometry.js in einem jsdom-Fenster.
+// Render harness: the real dom.js (`el`) and the real minimap-geometry.js in a jsdom window.
 function loadRender() {
   const dom = new JSDOM('<!doctype html><body><div id="host"></div></body>', { runScripts: 'outside-only' });
   dom.window.eval(domSource);
@@ -27,7 +27,7 @@ function loadRender() {
 }
 const M = loadModel();
 const plain = x => JSON.parse(JSON.stringify(x));
-// VM-Realm-Arrays/Objekte in die Test-Realm überführen, damit deepEqual/Prototypen stimmen.
+// Copy VM-realm arrays and objects into the test realm, so deepEqual and prototypes match.
 const mdl = (l, now) => plain(M.model(l, now));
 const near = (actual, expected, label = '') => {
   assert.ok(Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-9, `${label} ${actual} != ${expected}`);
@@ -58,7 +58,7 @@ test('1 surface: frozen classic-script API, model loads and runs without documen
 });
 
 test('2 six Map11 kills at 540 with clock 600: keys, anchors, order, deadline 840, remaining 240, label 4:00', () => {
-  // Absichtlich ungeordnete Eingabe und wechselnde Rohaliasse derselben Lane.
+  // Unordered input, with different raw aliases for the same lane.
   const events = [
     kill('CHAOS', 'bot', 540, { inhib: 'Barracks_T2_R1' }), kill('ORDER', 'mid', 540, { inhib: 'Inhib_TOrder_C1_P1_9' }),
     kill('CHAOS', 'top', 540), kill('ORDER', 'bot', 540), kill('ORDER', 'top', 540), kill('CHAOS', 'mid', 540),
@@ -81,7 +81,7 @@ test('2 six Map11 kills at 540 with clock 600: keys, anchors, order, deadline 84
 
 test('3 latest event per team:lane wins independent of array order and event id', () => {
   const a = kill('ORDER', 'top', 100, { id: 9 });
-  const b = kill('ORDER', 'top', 200, { id: 1 }); // kleinere ID, neuere Zeit -> gewinnt
+  const b = kill('ORDER', 'top', 200, { id: 1 }); // Lower id, later time: this one wins.
   for (const events of [[a, b], [b, a]]) {
     const out = mdl(live(events), 250);
     assert.equal(out.length, 1);
@@ -89,7 +89,7 @@ test('3 latest event per team:lane wins independent of array order and event id'
     near(out[0].remaining, 250);
     assert.equal(out[0].label, '4:10');
   }
-  // Größere ID bei älterer Zeit überschreibt nicht.
+  // A higher id with an earlier time does not override.
   const out = mdl(live([kill('ORDER', 'top', 200, { id: 1 }), kill('ORDER', 'top', 100, { id: 99 })]), 250);
   near(out[0].expiresAtGameTime, 500);
 });
@@ -109,7 +109,7 @@ test('4 respawn ends the timer, a later kill restarts it, other lane/team respaw
 test('5 equal time: respawn conservatively beats kill in both input orders', () => {
   assert.deepEqual(plain(mdl(live([kill('ORDER', 'top', 220), respawn('ORDER', 'top', 220)]), 250)), []);
   assert.deepEqual(plain(mdl(live([respawn('ORDER', 'top', 220), kill('ORDER', 'top', 220)]), 250)), []);
-  // Identische Duplikate ändern nichts.
+  // Identical duplicates change nothing.
   const dup = mdl(live([kill('ORDER', 'top', 220), kill('ORDER', 'top', 220, { id: 5 })]), 250);
   assert.equal(dup.length, 1);
   near(dup[0].remaining, 270);
@@ -181,20 +181,20 @@ test('9 invalid live/clock/event inputs yield nothing; unusable events are ignor
     { ...base, inhibLane: 'TOP' }, { ...base, inhibLane: null }, { ...base, inhibTeam: undefined }, null, 5, 'x',
   ];
   junk.forEach((e, i) => assert.deepEqual(plain(mdl(live([e]), 600)), [], `junk ${i}`));
-  // Gültiges Roh-ID, aber nicht normalisierte Felder -> kein UI-Parser, kein Timer.
+  // A valid raw id with unnormalized fields gives no UI parse and no timer.
   const rawOnly = { id: 1, name: 'InhibKilled', time: 540, inhib: 'Barracks_T1_C1', inhibTeam: null, inhibLane: null };
   assert.deepEqual(plain(mdl(live([rawOnly]), 600)), []);
   const rawNoFields = { id: 1, name: 'InhibKilled', time: 540, inhib: 'Barracks_T1_C1' };
   assert.deepEqual(plain(mdl(live([rawNoFields]), 600)), []);
-  // Einzelne kaputte Events stoppen gültige Nachbarn nicht.
+  // A broken event does not stop valid neighbors.
   const mixed = mdl(live([{ ...base, time: NaN }, kill('CHAOS', 'bot', 540)]), 600);
   assert.deepEqual(mixed.map(t => t.key), ['CHAOS:bot']);
-  // Unbekanntes Respawn-Ziel beendet nichts.
+  // A respawn for an unknown target ends nothing.
   const keep = mdl(live([kill('ORDER', 'top', 540), respawn(null, null, 560), respawn('ORDER', 'x', 560)]), 600);
   assert.deepEqual(keep.map(t => t.key), ['ORDER:top']);
-  // Zukünftiges Respawn (>nowGameTime) wird ignoriert, der Kill bleibt aktiv.
+  // A respawn in the future (after nowGameTime) is ignored, and the kill stays active.
   assert.deepEqual(mdl(live([kill('ORDER', 'top', 540), respawn('ORDER', 'top', 700)]), 600).map(t => t.key), ['ORDER:top']);
-  // Zeit 0 ist gültig.
+  // Time 0 is valid.
   near(mdl(live([kill('ORDER', 'top', 0)]), 10)[0].remaining, 290);
 });
 
@@ -205,12 +205,10 @@ test('10 pure and repeatable: frozen input untouched, identical outputs, new ses
   assert.deepEqual(first, second);
   assert.deepEqual(first.map(t => t.key), ['ORDER:top']);
   assert.deepEqual(plain(mdl(live([]), 600)), []);
-  // Kein Zustand zwischen Aufrufen: kleinere Uhr danach liefert wieder Kill 540 ungültig (future) -> leer.
+  // No state carries between calls. With an earlier clock, the kill at 540 is in the future, so the result is empty.
   assert.deepEqual(plain(mdl(l, 100)), []);
   assert.deepEqual(plain(mdl(l, 600)), first);
 });
-
-// ---------------------------------------------------------------- Renderer
 
 const rect11 = (x, y, w, h) => ({ css: { x, y, width: w, height: h }, anchors: {} });
 const timer = (key, extra = {}) => ({ key, team: key.split(':')[0], lane: key.split(':')[1], mapId: 11,
@@ -268,7 +266,7 @@ test('13 DPI 2 CSS rect (820,400,140,140) and left flip: no re-applied DPI/flip,
   near(px(s.style.left), 33);
   near(px(s.style.top), 1002);
   assert.notEqual(Math.round(px(s.style.left)), 247);
-  // Negativer clientlokaler Offset bleibt unverändert, der Renderer addiert keinen Desktopursprung.
+  // A negative client-local offset is kept as is. The renderer adds no desktop origin.
   T.render(host, [timer('ORDER:top')], rect11(-100, 50, 280, 280));
   near(px(host.children[0].style.left), -67);
 });
@@ -324,7 +322,7 @@ test('15 Map12 measured points: centered both axes, no +12, width/font from 381/
 
 test('16 user point anchors win on both maps; Map12 without point and non-measured profile draws nothing', () => {
   const { host, T, G } = loadRender();
-  // Nutzerprofil auf Map12 (Rect 100,100,200,200; ORDER-Mid (.25,.75)), DPI 1 und 2.
+  // User profile on Map12 (rect 100,100,200,200; ORDER mid at .25,.75), DPI 1 and 2.
   const hud = { gameClientRectPx: { x: 0, y: 0, width: 1920, height: 1080 }, flipMinimap: false, minimapScaleMilli: 1000, globalScaleMilli: 550 };
   const l12 = { mapId: 12, mapTerrain: 'Default', hud };
   const key12 = G.layoutKey(l12);
@@ -338,18 +336,18 @@ test('16 user point anchors win on both maps; Map12 without point and non-measur
   T.render(host, t12, G.resolveGeometry(l12, cal, { dpi: 2 }));
   near(px(host.children[0].style.left), 75); near(px(host.children[0].style.top), 125);
   near(px(host.children[0].style.width), 24 * (100 / 280));
-  // Map12 ohne jeden Punkt: keine SR-Box, keine OP.GG-ARAM-Box -> Host leer und versteckt.
+  // Map12 with no points: no SR box and no OP.GG ARAM box. The host is empty and hidden.
   T.render(host, t12, rect11(1640, 800, 280, 280));
   assert.equal(host.children.length, 0);
   assert.equal(host.hidden, true);
-  // Map11: Nutzerpunkt überschreibt die Tabelle ohne +12 und ohne translateX.
+  // Map11: a user point overrides the table, without +12 and without translateX.
   const l11 = { mapId: 11, mapTerrain: 'Default', hud };
   const cal11 = { [G.layoutKey(l11)]: { rect: { x: 100, y: 100, width: 280, height: 280 }, anchors: { 'inhib:T1:L': { x: 0.5, y: 0.5 } } } };
   T.render(host, all11(), G.resolveGeometry(l11, cal11, { dpi: 1 }));
   const top = spanOf(host, 'ORDER:top');
   near(px(top.style.left), 240); near(px(top.style.top), 240);
   assert.equal(top.style.transform, 'translate(-50%, -50%)');
-  // Die übrigen fünf fallen auf die Tabelle zurück (ORDER:mid: 100 + 56 + 12).
+  // The other five fall back to the table (ORDER mid: 100 + 56 + 12).
   assert.equal(host.children.length, 6);
   near(px(spanOf(host, 'ORDER:mid').style.left), 168);
   near(px(spanOf(host, 'ORDER:mid').style.top), 307);
@@ -389,11 +387,11 @@ test('18 missing data/geometry clears old markers and hides host; repeated rende
     assert.equal(host.children.length, 0, `case ${i}`);
     assert.equal(host.hidden, true, `case ${i}`);
   });
-  // Geänderte Geometrie übernimmt nie das alte Rect.
+  // Changed geometry never reuses the old rect.
   T.render(host, all11(), geo);
   T.render(host, all11(), rect11(0, 0, 560, 560));
   near(px(spanOf(host, 'ORDER:top').style.left), 66);
-  // Geschwisterlayer bleiben unangetastet (Host wird nur über seine eigenen Kinder bedient).
+  // Sibling layers stay untouched. The host only changes its own children.
   const sibling = host.ownerDocument.createElement('i');
   host.parentNode.appendChild(sibling);
   T.render(host, [], null);

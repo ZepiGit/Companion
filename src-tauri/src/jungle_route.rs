@@ -1,40 +1,39 @@
-//! Öffentliche, statische Jungle-Route (Blitz-Datensatz `junglePaths`).
+//! Static jungle route from the public Blitz `junglePaths` dataset.
 //!
-//! Herkunft: ein einziger öffentlicher, read-only `GET` auf
-//! [`JUNGLE_PATHS_URL`] ohne Queryparameter, ohne Authentifizierung und ohne
-//! jede Anfrage an den League-Client. Die Antwort enthält alle Champions;
-//! Champion und Teamseite werden erst danach lokal gewählt
-//! (`root[championKey][blue|red]`, geordnetes Array aus
-//! `{index, expected_time}`). Die Reihenfolge ist bereits die Empfehlung.
+//! The provider makes one public, read-only `GET` to [`JUNGLE_PATHS_URL`]. It
+//! sends no query parameters and no authentication, and it never contacts the
+//! League client. The response covers every champion. Champion and side are
+//! selected locally (`root[championKey][blue|red]`, an ordered array of
+//! `{index, expected_time}`). The array order is the recommended order.
 //!
-//! Bewusster Verzicht: Der Provider kennt keinen Campfortschritt, keine
-//! Istzeiten, keine Spielobjekte/GEP und keinen Spielspeicher. Er liefert nur
-//! die statische Empfehlung samt Sollzeiten und der tatsächlichen Quellenzeit;
-//! er behauptet weder eine optimale noch eine patchaktuelle Route.
+//! The provider has no camp progress, no actual timings, no game objects or GEP
+//! data, and no game storage. It returns only the static route, its expected
+//! times, and the source fetch time. It does not claim the route is optimal or
+//! current for the patch.
 //!
-//! Abweichung zur Referenz: Die Blitz-Referenz drosselt den Abruf auf 30
-//! Sekunden (Spec `spec-jungle-route.md:62-71,197`); dieses Modul folgt dem
-//! PLAN und hält die Antwort 30 Minuten im Prozess-RAM (`CACHE_TTL_MS`). Kein
-//! Disk-Cache, kein `RecCache`, kein Retry-/`source_lock`-System. Nach einem
-//! Abruffehler bleibt der zuletzt erfolgreich gelesene Root erhalten
-//! (stale-on-error), und die ursprüngliche Quellenzeit bleibt sichtbar.
+//! Deviation from the reference: Blitz throttles fetches to 30 seconds (spec
+//! `spec-jungle-route.md:62-71,197`). This module keeps the response in process
+//! RAM for 30 minutes (`CACHE_TTL_MS`). There is no disk cache, no `RecCache`,
+//! and no retry or `source_lock` system. After a failed fetch, the last
+//! successfully read root stays in use (stale-on-error), and its original source
+//! time remains visible.
 //!
-//! Das Modul hängt nur von `serde`, `serde_json`, `tokio` und `reqwest` ab; der
-//! HTTP-Client wird von außen injiziert (T3.5 übergibt den geteilten Pool).
+//! The module depends only on `serde`, `serde_json`, `tokio`, and `reqwest`. The
+//! HTTP client is injected by the caller.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::future::Future;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// Öffentlicher Blitz-Datensatz; ein einzelner GET lädt alle Champions.
+/// Public Blitz dataset. One GET returns every champion.
 pub const JUNGLE_PATHS_URL: &str = "https://utils.iesdev.com/static/json/lol/junglePaths";
-/// Prozess-Cache: 30 Minuten (PLAN), Referenz nutzt 30 Sekunden.
+/// In-process cache lifetime: 30 minutes. The Blitz reference uses 30 seconds.
 pub const CACHE_TTL_MS: u64 = 1_800_000;
-/// Quellenkennung in jeder Antwort, auch bei `unavailable`.
+/// Source tag in every response, including `unavailable` ones.
 pub const SOURCE: &str = "blitz-junglePaths";
 
-/// Belegte Blitz-Camp-IDs der Map11 (ID 6 und 12 sind nicht vergeben).
+/// Camp IDs used on Map 11. IDs 6 and 12 are not assigned.
 const CAMP_IDS: [u8; 12] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,14 +91,14 @@ fn valid_champion_key(champion_key: &str) -> bool {
         && champion_key.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
-/// Ganzzahliger Blitz-Camp-Index aus der Belegtabelle; Bruchzahlen, negative
-/// und fremde IDs sind ungültig.
+/// Integer camp index from the Blitz table. Fractions, negative values, and
+/// unknown IDs are rejected.
 fn parse_camp_id(entry: &Value) -> Option<u8> {
     let id = u8::try_from(entry.get("index")?.as_u64()?).ok()?;
     CAMP_IDS.contains(&id).then_some(id)
 }
 
-/// Endliche, nichtnegative Sollzeit. Es gibt bewusst keinen 90-s-Fallback.
+/// Finite, non-negative expected time. There is deliberately no 90-second fallback.
 fn parse_expected_time(entry: &Value) -> Option<f64> {
     let time = entry.get("expected_time")?.as_f64()?;
     (time.is_finite() && time >= 0.0).then_some(time)
@@ -112,11 +111,10 @@ fn parse_step(entry: &Value) -> Option<JungleRouteStep> {
     })
 }
 
-/// Wählt `root[championKey][side]` exakt (case-sensitiv, keine Spiegelung,
-/// kein numerisches Matching). Alle Einträge werden atomar geprüft: ein
-/// ungültiger Eintrag verwirft die ganze Route. Reihenfolge und Sollzeiten
-/// bleiben unverändert; die Schrittanzahl wird nicht erzwungen. Jedes
-/// `unavailable` trägt die übergebene Fetchzeit des erfolgreichen Roots.
+/// Selects `root[championKey][side]` exactly: case-sensitive, no mirroring, no
+/// numeric matching. Every entry is validated, and one invalid entry rejects the
+/// whole route. Order and times are kept as they are. The step count is not
+/// enforced. Each `unavailable` carries the fetch time of the successful root.
 pub fn parse_jungle_route(
     root: &Value,
     champion_key: &str,
@@ -151,7 +149,8 @@ pub fn parse_jungle_route(
     }
 }
 
-/// Zeitquelle: monotone Uhr nur für die TTL, Wallclock nur für das Quellenfeld.
+/// Time source. The monotonic clock drives the TTL. Wall-clock time is only used
+/// for the source timestamp.
 trait Clock {
     fn now(&self) -> Instant;
     fn unix_ms(&self) -> u64;
@@ -173,7 +172,7 @@ impl Clock for SystemClock {
     }
 }
 
-/// Zuletzt erfolgreich gelesener Objektroot samt Quellenzeit.
+/// Last successfully fetched root object and its source time.
 struct Snapshot {
     root: Value,
     fetched_at_unix_ms: u64,
@@ -186,18 +185,19 @@ impl Snapshot {
     }
 }
 
-/// Prozessweiter Providercache. Der Async-Mutex gehört nur diesem Provider und
-/// serialisiert gleichzeitige Abrufe; er hält keinen App-Lock.
+/// Process-wide provider cache. The async mutex belongs to this provider only,
+/// serializes concurrent fetches, and never holds an app lock.
 #[derive(Default)]
 pub struct JungleRouteCache {
     snapshot: tokio::sync::Mutex<Option<Snapshot>>,
 }
 
 impl JungleRouteCache {
-    /// Liefert die statische Route für `champion_key`/`side`. Frischer Cache
-    /// (`elapsed < 30 min`) ohne Netz, sonst genau ein GET. Bei Abruffehler
-    /// (Transport, HTTP-Status, JSON, Root kein Objekt) dient nur der letzte
-    /// erfolgreiche Root; ohne ihn ist die Antwort `unavailable`/`null`/`[]`.
+    /// Returns the static route for `champion_key` and `side`. A fresh cache
+    /// (under 30 minutes old) answers without network access. Otherwise exactly
+    /// one GET is made. If the fetch fails (transport, HTTP status, JSON, or a
+    /// root that is not an object), only the last successful root is used. Without
+    /// one, the response is `unavailable`, `null`, or `[]`.
     pub async fn fetch_route(
         &self,
         client: &reqwest::Client,
@@ -220,8 +220,8 @@ impl JungleRouteCache {
         F: FnOnce() -> Fut,
         Fut: Future<Output = Option<Value>>,
     {
-        // Der Mutex bleibt über den Abruf gehalten: Wartende prüfen danach die
-        // Frische erneut und lösen keinen zweiten GET aus.
+        // Hold the lock across the fetch. Waiters re-check freshness afterwards
+        // and do not start a second GET.
         let mut slot = self.snapshot.lock().await;
         if !valid_champion_key(champion_key) {
             return JungleRouteResponse::unavailable(
@@ -251,8 +251,7 @@ impl JungleRouteCache {
     }
 }
 
-/// Ein read-only GET; jeder Fehler wird ohne Inhalt verworfen (kein Logging
-/// von Antworttexten).
+/// One read-only GET. Errors are dropped without logging response content.
 async fn fetch_root(client: &reqwest::Client) -> Option<Value> {
     let response = client
         .get(JUNGLE_PATHS_URL)
@@ -548,8 +547,8 @@ mod tests {
         }
     }
 
-    /// Ein Aufruf mit injizierter Fetchantwort; zählt GETs und gibt dem
-    /// Scheduler einen Await-Punkt, damit Wartende am Mutex sichtbar werden.
+    /// One call with an injected fetch answer. Counts GETs and yields once so
+    /// that waiters on the mutex actually run.
     async fn request(
         cache: &JungleRouteCache,
         clock: &TestClock,
@@ -644,7 +643,7 @@ mod tests {
             assert_eq!(response.fetched_at_unix_ms, Some(7_000));
             assert_eq!(ids(&response), [10, 9, 14]);
 
-            // Der Fehlschlag macht den Cache nicht frisch: nächster Aufruf versucht neu.
+            // A failed fetch does not refresh the cache, so the next call retries.
             request(&cache, &clock, &calls, None, "LeeSin", Red).await;
             assert_eq!(calls.load(Ordering::SeqCst), 3);
         }
@@ -679,7 +678,7 @@ mod tests {
         let response = request(&cache, &clock, &calls, Some(diana_root()), "LeeSin", Blue).await;
         assert_unavailable(&response, Some(200));
 
-        // Auch ein späterer Fehlschlag fällt nur auf den letzten erfolgreichen Root zurück.
+        // A later failure still falls back only to the last successful root.
         clock.advance(CACHE_TTL_MS);
         clock.set_unix(300);
         let after_error = request(&cache, &clock, &calls, None, "LeeSin", Blue).await;

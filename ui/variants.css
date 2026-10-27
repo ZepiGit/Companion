@@ -1,8 +1,7 @@
-/* Festes Terminal-Design: keine Paletten- oder Variantenwahl. */
+/* Fixed terminal design: no palette or variant switching. */
 
-/* ═══════════════ 6) Terminal — Punkt-Raster, Hairlines, CLI-Kanten ══════════ */
-/* JetBrains Mono liegt lokal (CSP font-src 'self'); ohne @font-face wäre der
-   Name ein stiller Fallback auf Consolas. OFL: ui/assets/fonts/JetBrainsMono-OFL.txt */
+/* JetBrains Mono is bundled locally (CSP font-src 'self'); without @font-face the
+   name would silently fall back to Consolas. Font license: SIL Open Font License (OFL). */
 @font-face {
   font-family: "JetBrains Mono";
   src: url("assets/fonts/JetBrainsMono-Regular.ttf") format("truetype");
@@ -31,8 +30,8 @@
   background-image: radial-gradient(circle, #141414 1px, transparent 1px);
   background-size: 14px 14px;
 }
-/* Das EL-Weather-Gefühl sitzt ausschließlich in der reversiblen Chrom-Schicht:
-   echte Champion- und Item-Grafiken sowie die Informationsarchitektur bleiben unangetastet. */
+/* The EL-Weather look lives only in the reversible chrome layer. Champion and item
+   art and the information layout stay untouched. */
 :root[data-variant="terminal"] .card,
 :root[data-variant="terminal"] button:not(.md-player-icon-btn),
 :root[data-variant="terminal"] .badge,
@@ -54,16 +53,15 @@
   color: var(--accent);
   font-weight: 400;
 }
-/* Native Fensterknöpfe bleiben unclipped und ohne Hairline-Rahmen. */
+/* Native window buttons stay unclipped and without hairline borders. */
 :root[data-variant="terminal"] .window-control {
   border: 0;
   box-shadow: none;
   clip-path: none;
 }
-/* Runen-Boards (Live UND Champions-Detail): beide Pfade bleiben gleich breit.
-   Das Champions-Loadout stapelt per Container-Query, bevor diese Mindestbreite
-   mit der Item-Spalte kollidieren kann. Zentrierte Slot-Reihen halten die
-   Auswahl auch bei 3 vs. 4 Keystone-Optionen optisch symmetrisch. */
+/* Rune boards (live and champion detail) share one width; the champion loadout stacks
+   by container query before it can collide with the item column. Centered slot rows
+   keep 3- and 4-keystone selections symmetric. */
 :root[data-variant="terminal"] .rune-page-grid,
 :root[data-variant="terminal"] .live-runes-card .rune-page-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));

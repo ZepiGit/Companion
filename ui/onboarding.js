@@ -1,14 +1,11 @@
-// Erststart-Onboarding: ein einziges Overlay für Sprache und Datenregion.
-// Terminal ist das feste Design und braucht keine Auswahl. Danach wird `onboarded_v1` gesetzt und das Overlay
-// erscheint nie wieder (Skip setzt den Key ebenfalls: kein Nag-Screen).
+// First-run onboarding: one overlay for the language and the data region.
+// Terminal is the fixed design and needs no choice. Afterwards `onboarded_v1` is set and the overlay never
+// reappears. Skip sets the key too, so there is no nag screen.
 //
-// Eine scrollbare Karte mit zwei Blöcken statt einer Wizard-State-Machine —
-// die Sprache wirkt sofort, die Region beim nächsten Datenabruf,
-// „Los geht's" schließt nur. Das hält den Code klein und den Nutzer schnell
-// im Produkt.
+// A scrollable card with two blocks instead of a wizard state machine. The language applies at once, the region
+// on the next data fetch, and the done button only closes the overlay.
 //
-// Läuft NUR im Hauptfenster (storage.js-ENTRYPOINTS "main"); Overlay und
-// Loadscreen laden dieses Skript nicht.
+// Runs ONLY in the main window (storage.js ENTRYPOINTS "main"). The overlay and the loading screen do not load it.
 (function onboarding() {
   const KEY = "onboarded_v1";
   if (typeof AppStorage === "undefined" || AppStorage.getItem(KEY) === "1") return;
@@ -33,10 +30,9 @@
   card.appendChild(title);
   card.appendChild(make("p", "settings-hint", t("onboarding.intro")));
 
-  // ── Sprache: wirkt sofort und übersetzt das Overlay gleich mit. ──
   const langBlock = make("div", "onboarding-block");
-  // Accessible Name für die Combobox (WCAG 4.1.2): die sichtbare h3-Überschrift
-  // wird per id verknüpft — ohne den verkündeten Screenreadern nur „combobox“.
+  // Accessible name for the combobox (WCAG 4.1.2). The visible h3 heading is linked by id,
+  // so screen readers announce more than "combobox".
   const langTitle = make("h3", "onboarding-block-title", t("settings.language"));
   langTitle.id = "onboarding-lang-title";
   langBlock.appendChild(langTitle);
@@ -60,7 +56,7 @@
   langBlock.appendChild(langSelect);
   card.appendChild(langBlock);
 
-  // Datenregion bleibt unabhängig vom festen Terminal-Design wählbar.
+  // The data region stays selectable regardless of the fixed terminal design.
   const regionBlock = make("div", "onboarding-block");
   const regionTitle = make("h3", "onboarding-block-title", t("settings.region"));
   regionTitle.id = "onboarding-region-title";
@@ -83,13 +79,13 @@
   regionSelect.value = AppStorage.getItem("recRegion_v1") || "GLOBAL";
   regionSelect.addEventListener("change", () => {
     AppStorage.setItem("recRegion_v1", regionSelect.value);
-    // Die Settings-Auswahl mitziehen, damit beide Oberflächen übereinstimmen.
+    // Keep the settings selection in sync so both surfaces match.
     if (source) source.value = regionSelect.value;
   });
   regionBlock.appendChild(regionSelect);
   card.appendChild(regionBlock);
 
-  // ── Abschluss: beide Wege setzen den Key (kein wiederkehrender Nag). ──
+  // Both exits set the key, so there is no recurring nag.
   const actions = make("div", "onboarding-actions");
   const skip = document.createElement("button");
   skip.type = "button";
@@ -107,8 +103,8 @@
   overlay.appendChild(card);
   document.body.appendChild(overlay);
 
-  // Sprachwechsel im Overlay: eigene Beschriftungen nachziehen (die globale
-  // I18N.apply() erreicht nur data-i18n-Knoten des statischen Markups).
+  // Language change: refresh the overlay's own labels. The global I18N.apply() only reaches
+  // data-i18n nodes of the static markup.
   function retranslate() {
     title.textContent = t("onboarding.title");
     card.querySelector(".settings-hint").textContent = t("onboarding.intro");
@@ -117,9 +113,8 @@
     if (titles[1]) titles[1].textContent = t("settings.region");
     skip.textContent = t("onboarding.skip");
     done.textContent = t("onboarding.done");
-    // Regions-Optionslabels ebenfalls neu einsammeln: sie wurden beim Build
-    // aus #rec-region kopiert und blieben sonst in der alten Sprache stehen,
-    // obwohl der Nutzer mitten im Overlay die Sprache gewechselt hat.
+    // Also re-read the region option labels. They were copied from #rec-region when the overlay was built,
+    // and would otherwise stay in the old language after the user switched language inside the overlay.
     if (source) {
       const fresh = [...source.options].map((option) => [option.value, option.textContent]);
       for (let index = 0; index < fresh.length && index < regionSelect.options.length; index += 1) {
@@ -139,15 +134,15 @@
       event.preventDefault();
       close();
     }
-    // Fokusfalle: solange das Overlay steht, bleibt Tab darin.
+    // Focus trap: while the overlay is open, Tab stays inside it.
     if (event.key !== "Tab") return;
     const focusables = overlay.querySelectorAll("button, select");
     if (!focusables.length) return;
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
-    // Backdrop-Klick o. Ä. setzt activeElement auf body — ohne dieses Abfangen
-    // liefe Tab ins Haupt-UI HINTER dem modalen Overlay (aria-modal bricht
-    // sonst sein Versprechen). Fokus zurück in den Dialog ziehen.
+    // A backdrop click or similar sets activeElement to body. Without this guard, Tab would
+    // move into the main UI behind the modal overlay, which breaks the promise of aria-modal.
+    // Pull focus back into the dialog.
     if (!overlay.contains(document.activeElement)) {
       event.preventDefault();
       first.focus();

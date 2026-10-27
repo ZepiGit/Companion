@@ -1,5 +1,5 @@
-//! Explizite Modus-/Patchmetadaten für die Auswahl-OCR. Der ältere globale
-//! CommunityDragon-Katalog dient weiterhin ausschließlich historischen Picks.
+//! Explicit mode and patch metadata for the selection OCR. The older global
+//! CommunityDragon catalog is still used only for historical picks.
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -15,8 +15,8 @@ pub struct CatalogEntry {
 
 pub type Catalog = Arc<Vec<CatalogEntry>>;
 
-/// Modus und Patch stammen aus der tatsächlichen Statistikantwort; die ID-Höhe
-/// ist keine Moduskennung (Arena führt inzwischen ebenfalls IDs über 1000).
+/// The mode and patch come from the actual stats response. The ID value is not a
+/// mode marker, because Arena now also uses IDs above 1000.
 pub fn valid_patch(patch: &str) -> bool {
     let parts: Vec<_> = patch.split('.').collect();
     parts.len() == 2
@@ -64,8 +64,8 @@ pub(crate) fn parse_mode_metadata(body: &Value) -> Option<Vec<CatalogEntry>> {
     })
 }
 
-/// Nur die ausdrücklich für diesen Modus/Patch publizierten Augments. Anvil-
-/// Items und ein globaler Katalog mit geratenen ID-Grenzen gehören nicht dazu.
+/// Only augments published explicitly for this mode and patch. Anvil items and a
+/// global catalog with guessed ID bounds are excluded.
 pub async fn mode_entries(mode: &str, patch: &str, locale: Option<&str>) -> Option<Catalog> {
     let path = match mode {
         "arena" => "arena",
@@ -80,8 +80,8 @@ pub async fn mode_entries(mode: &str, patch: &str, locale: Option<&str>) -> Opti
     if let Some(catalog) = CACHE.lock().await.get(&key) {
         return Some(catalog.clone());
     }
-    // Ein dedizierter Async-Guard teilt identische Kaltstarts von Champion-,
-    // Modus- und Observer-Abruf. Der CACHE-Lock bleibt über Netzwerk frei.
+    // A dedicated async guard shares identical cold starts of champion, mode and
+    // observer fetches. The CACHE lock stays free during the network call.
     static DOWNLOAD: LazyLock<tokio::sync::Mutex<()>> =
         LazyLock::new(|| tokio::sync::Mutex::new(()));
     let _download = DOWNLOAD.lock().await;
@@ -114,8 +114,8 @@ pub async fn mode_entries(mode: &str, patch: &str, locale: Option<&str>) -> Opti
     let body: Value = serde_json::from_slice(&bytes).ok()?;
     let catalog = Arc::new(parse_mode_metadata(&body)?);
     let mut cache = CACHE.lock().await;
-    // Der allgemeine historische Katalog und wenige aktuelle Patch-/Sprach-
-    // Kombinationen reichen; keine unbegrenzte Patchsammlung in der Laufzeit.
+    // The general historical catalog and a few current patch/locale combinations
+    // are enough. The runtime keeps no unbounded patch collection.
     if cache.len() >= 24 {
         cache.clear();
     }
@@ -123,8 +123,8 @@ pub async fn mode_entries(mode: &str, patch: &str, locale: Option<&str>) -> Opti
     Some(catalog)
 }
 
-/// CommunityDragon führt en_US als `default`, alle anderen Sprachen als
-/// kleingeschriebenen Ordner (`de_de`). Unbekannte Formen fallen auf Englisch.
+/// CommunityDragon uses `default` for en_US and a lowercase folder for every
+/// other language (`de_de`). Unknown forms fall back to English.
 fn folder(locale: Option<&str>) -> String {
     match locale.map(str::trim) {
         Some(tag)
@@ -173,15 +173,15 @@ static CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
 static CACHE: LazyLock<tokio::sync::Mutex<HashMap<String, Catalog>>> =
     LazyLock::new(|| tokio::sync::Mutex::new(HashMap::new()));
 
-/// Katalog der Client-Sprache; `None` = Englisch. Fehlschläge werden nicht
-/// gecacht, der nächste Aufruf versucht es erneut.
+/// Catalog for the client language. `None` means English. Failures are not
+/// cached, so the next call retries.
 pub async fn entries(locale: Option<&str>) -> Option<Catalog> {
     let folder = folder(locale);
     if let Some(catalog) = CACHE.lock().await.get(&folder) {
         return Some(catalog.clone());
     }
-    // In-Flight je Ordner: derselbe Download parallel nur einmal; verschiedene
-    // Locales serialisieren sich nicht mehr am CACHE-Mutex.
+    // In flight per folder: the same download runs only once at a time. Different
+    // locales no longer serialize on the CACHE mutex.
     static IN_FLIGHT: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
     let gate = IN_FLIGHT
@@ -196,8 +196,8 @@ pub async fn entries(locale: Option<&str>) -> Option<Catalog> {
     let url = format!(
         "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/{folder}/v1/cherry-augments.json"
     );
-    // Download/parse OHNE gehaltenen CACHE-Lock — der würde alle anderen
-    // Sprach-Lookups für die Dauer des Netz-Requests blockieren.
+    // Download and parse run without holding the CACHE lock. Holding it would
+    // block every other locale lookup for the length of the request.
     let body: Value = CLIENT
         .as_ref()?
         .get(url)

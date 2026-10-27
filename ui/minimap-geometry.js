@@ -1,16 +1,16 @@
-// Gemeinsame Minimap-Geometrie: reine Rechteck-/Ankerberechnung ohne DOM, Tauri,
-// Storage, Zeit oder Netzwerk. Konsumenten (Timer, Jungle, Heilrelikt) rufen nur
-// dieses Modul auf; Ladereihenfolge und Cutover der Altpfade gehören zu T2.9.
+// Shared minimap geometry: pure rectangle and anchor math with no DOM, Tauri,
+// storage, clock or network. Consumers (timers, jungle, heal relics) call only this
+// module. Load order and the cutover of the legacy paths belong to the integration layer.
 //
-// Koordinatenräume (bewusst getrennt, nie vermischen):
-//  - "physical": Gameclient-Pixel, Ursprung = linke obere Ecke des Gameclients.
-//    Der Clientursprung auf dem Desktop (hud.gameClientRectPx.x/y) wird hier NIE
-//    addiert. Desktoppunkt = Clientursprung + clientlokaler Punkt.
-//  - "css": physical / dpi (dpi = Overlay-CSS-Skalierungsfaktor, KEIN 96/144-Wert).
-//    Overlay-CSS-Punkt = (Desktoppunkt - Overlay-Innenposition) / dpi. DPI wird
-//    genau einmal angewendet, und zwar hier, nie zusätzlich im Konsumenten.
-//  - Normierte Anker {x,y} in 0..1 beziehen sich auf das jeweilige Rect und sind
-//    ungespiegelt (Flip verschiebt nur das Rect, nie die Anker).
+// Coordinate spaces (kept apart, never mixed):
+//  - "physical": game client pixels, origin at the top-left corner of the game client.
+//    The client origin on the desktop (hud.gameClientRectPx.x/y) is NEVER added here.
+//    Desktop point = client origin + client-local point.
+//  - "css": physical / dpi (dpi is the overlay CSS scale factor, NOT a 96 or 144 value).
+//    Overlay CSS point = (desktop point - overlay inner position) / dpi. DPI is applied
+//    exactly once, here, and never again in a consumer.
+//  - Normalised anchors {x,y} in 0..1 refer to their rect and are not mirrored
+//    (a flip moves the rect only, never the anchors).
 (() => {
   "use strict";
 
@@ -26,25 +26,25 @@
     return value;
   }
 
-  // Ein Rect {x,y,width,height} mit endlichen Zahlen und positiven Seiten.
+  // A rect {x,y,width,height} with finite numbers and positive sides.
   const validRect = r => isObject(r) && finite(r.x) && finite(r.y)
     && finite(r.width) && finite(r.height) && r.width > 0 && r.height > 0;
   const rectCopy = r => ({ x: r.x, y: r.y, width: r.width, height: r.height });
   const allFinite = (...v) => v.every(finite);
 
-  // JSON.parse kann einen eigenen Schlüssel "__proto__" liefern; defineProperty
-  // setzt ihn als normales Datenfeld statt den Prototyp zu verändern.
+  // JSON.parse can produce an own key "__proto__"; defineProperty sets it as an
+  // ordinary data field instead of changing the prototype.
   function setOwn(target, key, value) {
     Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
   }
 
-  // OP.GG-280er-Textlabelreferenz, keine vermessenen Welt-/Gebäudezentren.
-  // Rohpositionen links/oben (Referenzpixel in einem 280x280-Container) der sechs
-  // Inhibitor-Timerlabels der Summoner's Rift (Map11), Breite 24 (`.timer`,
-  // horizontal zentriert; Textmitte = left + 12). `top` ist die obere Textboxkante,
-  // keine Baseline und kein Mittelpunkt; eine Labelhöhe ist nicht belegt.
-  // Quelle: OP.GG LoL.c4a25cd8.bundle.js:4921 (O1), Spec spec-inhib.md §7.2
-  // (:128-139). Kein Map12-Fallback: die ARAM-Labelklassen haben andere Positionen.
+  // OP.GG 280-px text-label reference, not measured world or building centres.
+  // Raw left/top positions (reference pixels in a 280x280 container) of the six
+  // inhibitor timer labels on Summoner's Rift (Map11), width 24 (`.timer`, centred
+  // horizontally; text centre = left + 12). `top` is the top edge of the text box,
+  // not a baseline or a midpoint; a label height is not documented.
+  // Source: OP.GG LoL.c4a25cd8.bundle.js:4921 (O1), spec spec-inhib.md §7.2
+  // (:128-139). No Map12 fallback: the ARAM label classes sit elsewhere.
   const INHIBITOR_ANCHORS_280 = deepFreeze({
     "ORDER:top": { left: 21, top: 202, width: 24 },
     "ORDER:mid": { left: 56, top: 207, width: 24 },
@@ -54,13 +54,13 @@
     "CHAOS:bot": { left: 236, top: 66, width: 24 },
   });
 
-  // Companion-Bestandsmessung aus b25-game.png und b25-reroll-proof.png,
-  // ui/minimap-timers.js:125-133; ausschließlich dieses Map12/Default/HUD-Profil
-  // (2560x1440, MinimapScale 1.47, GlobalScale 0.55, rechts). Keine neue
-  // Bildverifikation und keine Weltkoordinaten. Das Rect ist clientlokal physisch
-  // und bewusst nichtquadratisch (Ränder inklusive); die Anker sind Punktzentren,
-  // normiert auf dieses Rect. heal:1..4 sind NICHT blue/red/front/back zugeordnet
-  // (im Bestand offen, ist-aram-heal.md:149).
+  // Companion's existing measurement, taken from b25-game.png and b25-reroll-proof.png
+  // (minimap-timers.js:125-133). Applies only to this Map12 / default / HUD profile
+  // (2560x1440, MinimapScale 1.47, GlobalScale 0.55, right side). No new image
+  // verification and no world coordinates. The rect is client-local, physical and
+  // deliberately not square (edges included). The anchors are point centres,
+  // normalised to this rect. heal:1..4 are NOT mapped to blue/red/front/back
+  // (still open in the existing data, ist-aram-heal.md:149).
   const at = (a, b) => ({ x: (a - 44) / 381, y: (b - 42) / 383 });
   const MAP12_MEASURED_PROFILE = deepFreeze({
     key: "12:Default:2560:1440:1470:550:0",
@@ -72,12 +72,12 @@
     },
   });
 
-  // OP.GG-280er-Textlabelreferenz, keine vermessenen Welt-/Gebäudezentren; reine
-  // Herkunftstabelle der ARAM-Heilrelikt-Timer (Map12). left/bottom einer variablen
-  // Timerbox; Höhe und Zuordnung zu Companion-heal-IDs nicht belegt. Deshalb
-  // KEIN top/width/centerX, keine Umrechnung in heal:1..4 und keine automatische
-  // Anwendung (nicht mit projectAnchor280 verwenden). Quelle: OP.GG
-  // LoL.c4a25cd8.bundle.js:5636/5639 (Formel :6029-6039), spec-aram-heal.md:114-136.
+  // OP.GG 280-px text-label reference, not measured world or building centres. This is
+  // only the origin table for the ARAM heal relic timers (Map12). left/bottom of a
+  // variable timer box. Height and the mapping to Companion heal IDs are not documented.
+  // So there is NO top, width or centerX, no conversion to heal:1..4, and no automatic
+  // use (do not use with projectAnchor280). Source: OP.GG
+  // LoL.c4a25cd8.bundle.js:5636/5639 (formula :6029-6039), spec-aram-heal.md:114-136.
   const OPGG_ARAM_HEAL_ANCHORS_280 = deepFreeze({
     "blue:front": { left: 118, bottom: 97 },
     "blue:back": { left: 96, bottom: 72 },
@@ -85,19 +85,19 @@
     "red:back": { left: 177, bottom: 151 },
   });
 
-  // Weltfläche der Minimap in Welteinheiten. Nur Map11: Riot-Locators und die
-  // Default-MapSkin aus dem öffentlichen CommunityDragon-16.20-Datensatz
-  // (map11.bin.json, MapLocatorArray {a250382e}), vgl. ui/minimap-timers.js:67-86.
-  // Für Map12 ist keine Weltfläche belegt (nur vermessene Bildanker) -> kein Eintrag.
+  // Minimap world area in world units. Map11 only: the Riot locators and the default
+  // MapSkin from the public CommunityDragon 16.20 dataset (map11.bin.json,
+  // MapLocatorArray {a250382e}); see minimap-timers.js:67-86.
+  // No world area is documented for Map12 (only measured image anchors), so there is no entry.
   const WORLD_SIZE_BY_MAP = deepFreeze({ 11: { x: 14850, z: 14850 } });
 
-  // OP.GG-Formel (LoL.c4a25cd8.bundle.js:5033-5060, spec-inhib.md:146-181), hier als
-  // eigenständige Referenzrechteck-Form:
-  //   S = (M/6 + 1/2) * (7/18) * H;  rechts: x = W-S, links (Flip): x = 0;  y = H-S
-  // GlobalScale kommt bewusst nicht vor (OP.GG übergibt es nicht an die Formel).
-  // Keine Rundung; die Ergebnisse sind algebraische Geometrie, keine neu
-  // vermessene Riot-Minimap. Auf Map11 gibt resolveGeometry sie bei vollständigen
-  // HUD-/Clientdaten automatisch frei (Orchestratorentscheidung 2026-10-16).
+  // OP.GG formula (LoL.c4a25cd8.bundle.js:5033-5060, spec-inhib.md:146-181), here as a
+  // standalone reference rect:
+  //   S = (M/6 + 1/2) * (7/18) * H;  right: x = W-S, left (flip): x = 0;  y = H-S
+  // GlobalScale is deliberately absent (OP.GG does not pass it to the formula).
+  // No rounding. The results are algebraic geometry, not a newly measured Riot minimap.
+  // On Map11 the lookup grants them automatically once the HUD and client data are complete
+  // (orchestrator decision 2026-10-16).
   function minimapRect(options) {
     if (!isObject(options)) return null;
     const { clientRect, minimapScale, flip, dpi } = options;
@@ -113,9 +113,9 @@
     return { physical, css };
   }
 
-  // Projiziert einen 280er-Referenzanker in ein einzelnes Rect (physisch ODER css;
-  // die Einheit der Rückgabe folgt dem Rect). X und Y skalieren getrennt, weil das
-  // Bestandsprofil 381x383 nicht quadratisch ist. `top` bleibt die obere Textboxkante.
+  // Projects a 280-px reference anchor into a single rect (physical or css; the unit
+  // of the result follows the rect). X and Y scale separately because the existing
+  // 381x383 profile is not square. `top` stays the top edge of the text box.
   function projectAnchor280(rect, anchor) {
     if (!validRect(rect) || !isObject(anchor)) return null;
     const { left, top, width } = anchor;
@@ -126,8 +126,8 @@
     return allFinite(out.left, out.top, out.width, out.centerX) ? out : null;
   }
 
-  // Weltpunkt (Welteinheiten) -> Punkt im Rect. Nur Map11; kein Flip (Flip steckt
-  // schon im Rect) und kein Clamping: Punkte außerhalb der Weltfläche -> null.
+  // World point (world units) to a point in the rect. Map11 only. No flip (the flip is
+  // already in the rect) and no clamping: points outside the world area give null.
   function projectWorld(rect, world, mapId) {
     if (typeof mapId !== "number" || !hasOwn(WORLD_SIZE_BY_MAP, mapId) || !validRect(rect) || !isObject(world)) return null;
     const size = WORLD_SIZE_BY_MAP[mapId];
@@ -137,9 +137,9 @@
     return allFinite(out.x, out.y) ? out : null;
   }
 
-  // Kalibrier-Key, unverändert zu ui/minimap-timers.js:104-110. Clientursprung und
-  // DPI sind absichtlich kein Keyteil (Fensterbewegung darf kein Profil verlieren);
-  // GlobalScale bleibt im Key, geht aber nie in die Geometrie ein.
+  // Calibration key, unchanged from minimap-timers.js:104-110. Client origin and DPI
+  // are deliberately not part of the key (moving the window must not lose a profile).
+  // GlobalScale stays in the key but never enters the geometry.
   function layoutKey(live) {
     if (!isObject(live)) return null;
     const h = live.hud, r = isObject(h) ? h.gameClientRectPx : null;
@@ -150,8 +150,8 @@
     return [live.mapId, live.mapTerrain, r.width, r.height, h.minimapScaleMilli, h.globalScaleMilli, +h.flipMinimap].join(":");
   }
 
-  // Nutzerkalibrierung prüfen (ui/minimap-timers.js:112-120). Ungültiges Rect
-  // verwirft die ganze Referenz, ungültige Anker fallen einzeln heraus.
+  // Checks the user calibration (minimap-timers.js:112-120). An invalid rect drops the
+  // whole reference; invalid anchors drop individually.
   function validReference(value, live) {
     if (!isObject(value) || !isObject(live)) return null;
     const r = value.rect, client = isObject(live.hud) ? live.hud.gameClientRectPx : null;
@@ -174,11 +174,10 @@
     return { key, source, physical, css, anchors };
   }
 
-  // Reihenfolge: Nutzerprofil > exakt vermessenes Map12-Profil > automatische
-  // Formel nur auf Map11 > null. Ein vorhandener, aber ungültiger Nutzereintrag
-  // blockiert jeden Fallback. Die Formel braucht keinen Profil-Key und keine
-  // Nutzerbestätigung; sie wird nur durch vollständige HUD-/Clientdaten freigegeben
-  // und über source:"formula" von gemessener/gespeicherter Geometrie unterscheidbar.
+  // Order: user profile > exactly measured Map12 profile > automatic formula, Map11
+  // only > null. An existing but invalid user entry blocks every fallback. The formula
+  // needs no profile key and no user confirmation. Complete HUD and client data unlock
+  // it, and source:"formula" tells it apart from measured or stored geometry.
   function resolveGeometry(live, calibrations = {}, options = {}) {
     const dpi = isObject(options) ? options.dpi : undefined;
     if (!finite(dpi) || dpi <= 0 || !isObject(live) || (live.mapId !== 11 && live.mapId !== 12)) return null;

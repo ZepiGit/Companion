@@ -1,5 +1,5 @@
-/* Loading-Phase im Hauptfenster: gleiche Daten wie die Spuren im Spiel,
-   mit Platz für Namen und beschriftete Kennzahlen statt Artwork-Koordinaten. */
+/* Loading phase in the main window: the same data as the lanes in game,
+   with room for names and labeled stats instead of artwork coordinates. */
 #live-loading { min-width: 0; border-top: 2px solid var(--accent); }
 .lv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .lv-title { margin: 0; }

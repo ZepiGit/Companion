@@ -46,12 +46,11 @@ export const interactionManifest = Object.freeze([
   { key: "modal-controls", selector: "#close-deep-dive, #close-fullscreen-warning", count: 2, coverage: "automated" },
 ]);
 
-// ── Profil v2 (OpenDesign f87cb27d) ─────────────────────────────────────────
-// Der Haupt-Scan oben läuft gegen das initiale Dashboard-DOM; der Profil-Tab
-// rendert erst beim Öffnen. Diese Einträge prüft profile-v2-contract.spec.js
-// nach Navigation (Overview → Match-Detail → Sammlung) mit exakten Counts
-// gegen die dashboard-Fixture (8 Matches, Detail für gameId 9_000_001,
-// 6 Skins / 11 Katalog-Einträge, 9 Champions im Preview-Katalog).
+// The main scan above runs against the initial dashboard DOM. The profile tab
+// renders only when opened, so profile-v2-contract.spec.js checks these entries
+// after navigating (overview, match detail, collection). The counts come from the
+// dashboard fixture: 8 matches, a detail for gameId 9_000_001, 6 skins, 11 catalog
+// entries and 9 champions in the preview catalog.
 export const profileInteractionManifest = Object.freeze({
   overview: Object.freeze([
     { key: "profile-subtabs", selector: ".profile-subtab", count: 3, coverage: "automated", reason: "Uebersicht/Champion-Pool/Sammlung — der LP-Tab ist mit dem Endstand entfallen (Contract V4)." },

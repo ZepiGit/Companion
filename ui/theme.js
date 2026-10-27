@@ -1,12 +1,7 @@
-// Zentrales Theme-Management. Seit dem Terminal-Redesign 2026-09-08 ist
-// „Terminal" das PERMANENTE App-Design: data-theme/data-variant/data-tight
-// stehen statisch im Markup der Fenster — Paletten, Design-Varianten und der
-// Tight-Schalter wurden entfernt (Beschluss: kein Alias, kein Zurückschalten).
-// Diese Datei verwaltet nur noch die überlebenden Benutzereinstellungen —
-// Animationen und Fensterskalierung — und migriert einmalig die
-// Auswahl-Keys der entfernten Design-Selektionen.
+// Theme handling. The Terminal design is fixed: data-theme, data-variant and
+// data-tight are set statically in the window markup. This file only manages
+// the remaining user settings (animations, window autoscale).
 const Theme = {
-  // ── Animationen global an/aus (Default an) ──────────────────────────────
   ANIM_KEY: "uiAnim_v1",
   animOn() {
     return AppStorage.getItem(this.ANIM_KEY) !== "0";
@@ -15,21 +10,20 @@ const Theme = {
     AppStorage.setItem(this.ANIM_KEY, on ? "1" : "0");
     this.applyAnim();
   },
-  // .no-anim auf <html> deaktiviert alle Transitions/Animations (CSS).
+  // The no-anim class on <html> turns off all transitions and animations in CSS.
   applyAnim() {
     document.documentElement.classList.toggle("no-anim", !this.animOn());
   },
 
-  // Preview-/Debug-Override wie im Prototyp (?scale=0|1): schlägt die
-  // gespeicherte Einstellung. Tauri lädt ohne Query — dort zählt sie allein.
+  // The ?scale=0|1 query flag overrides the saved setting. Tauri loads without
+  // a query, so there the saved setting is the only one that counts.
   urlFlag(name) {
     const v = new URLSearchParams(location.search).get(name);
     return v === "0" ? false : v === "1" ? true : null;
   },
 
-  // ── Fensterskalierung (Default an) — nur Hauptfenster ──────────────────
-  // index.html stellt LayoutScale.fit() (CSS zoom 1…2 am <html>) bereit;
-  // Overlay und Loadscreen haben weder Skript noch Attribut → no-op.
+  // Only the main window has LayoutScale (CSS zoom 1…2 on <html>, set up in
+  // index.html). Overlay and loadscreen have neither, so this is a no-op there.
   AUTOSCALE_KEY: "uiAutoscale_v1",
   autoscaleOn() {
     const override = this.urlFlag("scale");
@@ -45,15 +39,12 @@ const Theme = {
     window.LayoutScale.fit();
   },
 
-  // ── Migration der entfernten Design-Selektionen ─────────────────────────
-  // uiTheme_v1/uiVariant_v1/themeTight_v1 gehörten zum entfernten
-  // Palette-/Varianten-/Tight-Schalter. Terminal ist fix; die Keys werden
-  // einmalig entfernt, damit Settings-Exporte keinen toten Ballast tragen.
-  // Idempotent: läuft im Hauptfenster und allen Overlay-Fenstern harmlos.
+  // Keys of the removed palette, variant and tight switches. They are deleted
+  // so settings exports do not carry dead entries. Safe to run in every window.
   REMOVED_KEYS: ["uiTheme_v1", "uiVariant_v1", "themeTight_v1"],
   migrateRemovedSelections() {
     for (const key of this.REMOVED_KEYS) {
-      try { AppStorage.removeItem(key); } catch (e) { /* read-only Fallback */ }
+      try { AppStorage.removeItem(key); } catch (e) { /* Storage is read-only; ignore. */ }
     }
   },
 };
@@ -62,8 +53,8 @@ Theme.migrateRemovedSelections();
 Theme.applyAnim();
 Theme.applyAutoscale();
 
-// Fensterübergreifend synchron halten (Hauptfenster ↔ Overlay): nur die
-// verbliebenen Einstellungen ändern zur Laufzeit ihren Zustand.
+// Keep the windows in sync (main window and overlay). Only the remaining
+// settings can change at runtime.
 AppStorage.addEventListener("change", (e) => {
   if (e.key === Theme.ANIM_KEY) {
     Theme.applyAnim();

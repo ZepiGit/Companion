@@ -1,15 +1,15 @@
-// Gemeinsame Item-DB + Gold-Logik für Hauptfenster und Overlay.
-// AppStorage spiegelt den SQLite-Zustand synchron zwischen allen Fenstern.
+// Shared item DB and gold logic for the main window and the overlay.
+// AppStorage mirrors the SQLite state synchronously across all windows.
 const LolData = {
   items: null, // id -> { name, gold, from: [ids], image }
-  nameIndex: null, // normalisierter Name -> IDs (Kontext entscheidet, keine Aliase)
-  localeFile: null, // aktuell geladene Item-Locale
-  metaLocaleFile: null, // aktuell geladene Champion-/Runen-/Spell-Locale
-  version: null, // zuletzt ermittelter Data-Dragon-Asset-Patch, KEIN Statistikpatch
-  itemVersion: null, // atomar installierter Item-Snapshot
-  metaVersion: null, // atomar installierter Champion-/Runen-/Spell-Snapshot
+  nameIndex: null, // normalized name -> IDs (context decides, no aliases)
+  localeFile: null, // item locale currently loaded
+  metaLocaleFile: null, // champion, rune and spell locale currently loaded
+  version: null, // latest Data Dragon asset patch, NOT the statistics patch
+  itemVersion: null, // item snapshot installed atomically
+  metaVersion: null, // champion, rune and spell snapshot installed atomically
 
-  // Ein gemeinsamer Kalibrierungsvertrag für Settings und Spiel-Fenster.
+  // One shared calibration contract for settings and the game window.
   loadingCalibration() {
     const value = this.readJSON("loadingCalibration_v1", {});
     const bounded = (key, min, max, fallback) => Number.isFinite(value?.[key]) ? Math.min(max, Math.max(min, value[key])) : fallback;
@@ -20,9 +20,8 @@ const LolData = {
     return s.toLowerCase().replace(/['’\s\-.]/g, "");
   },
 
-  // Provider verwenden für dieselbe Lane verschiedene Namen. Eine gemeinsame
-  // Normalisierung verhindert, dass Cache- oder API-Varianten den Rollenfilter
-  // umgehen (BOT/BOTTOM = ADC, UTILITY = SUPPORT, MIDDLE = MID).
+  // Providers use different names for the same lane. Shared normalization stops cache or API variants from
+  // bypassing the role filter (BOT/BOTTOM = ADC, UTILITY = SUPPORT, MIDDLE = MID).
   normalizeRole(value) {
     const role = String(value || "").trim().toUpperCase();
     if (role === "BOT" || role === "BOTTOM") return "ADC";
@@ -31,7 +30,7 @@ const LolData = {
     return role;
   },
 
-  // Derselbe Vertrag wie game_context.rs; gemeinsame JSON-Fälle prüfen beide.
+  // Same contract as game_context.rs. Shared JSON cases are tested on both sides.
   normalizeContext(input = {}) {
     const queueId = Number.isInteger(input.queueId) ? input.queueId : null;
     const gameMode = typeof input.gameMode === "string" ? input.gameMode : "";
@@ -58,11 +57,10 @@ const LolData = {
     return typeof I18N !== "undefined" ? I18N.t(key) : mode;
   },
 
-  // Aus den Gegner-Positionen des Champ Select (theirTeam[].assignedPosition,
-  // Research R1) das gegnerische Bot-Duo ableiten — schon VOR Spielstart.
-  // Eingabe wie das champ-select-Event `enemyPositions`:
-  //   [{ championId, name, position }]  (position z. B. BOTTOM/UTILITY/"")
-  // Gibt { carry, support, pair } oder null, wenn Carry oder Support fehlen.
+  // Derives the enemy bot duo from the champ select enemy positions (theirTeam[].assignedPosition).
+  // This works before the game starts. Input has the shape of the champ-select `enemyPositions` event:
+  //   [{ championId, name, position }]  (position e.g. BOTTOM, UTILITY or "")
+  // Returns { carry, support, pair }, or null when carry or support is missing.
   deriveBotDuo(positions) {
     if (!Array.isArray(positions)) return null;
     let carry = null;
@@ -76,9 +74,8 @@ const LolData = {
     return { carry, support, pair: [carry, support] };
   },
 
-  // Reine, testbare Sicht auf Matchup-Daten. Counter müssen zur aktiven Lane
-  // gehören; für die Botlane werden Duo-Synergien ausschließlich aus echten
-  // Support-Einträgen gebildet. ARAM/Arena besitzen keine Lane-Semantik.
+  // Pure, testable view of matchup data. Counters must belong to the active lane. In the bot lane, duo synergies
+  // come only from real support entries. ARAM and Arena have no lane semantics.
   scopeMatchups(data, activeRole) {
     if (!data) return { role: "", synergies: [], favored: [], counters: [], matchups: [] };
     const role = this.normalizeRole(activeRole || data.position);
@@ -88,8 +85,8 @@ const LolData = {
     };
     const favored = (Array.isArray(data.favored) ? data.favored : []).filter(roleMatches);
     const counters = (Array.isArray(data.counters) ? data.counters : []).filter(roleMatches);
-    // Volle Lane-Liste (seit dem Draft-Board); ältere Cache-Einträge tragen
-    // sie nicht → leer, die Aufrufer fallen dann auf favored/counters zurück.
+    // The full lane list (since the draft board). Older cache entries lack it, so it is empty and callers fall
+    // back to favored and counters.
     const matchups = (Array.isArray(data.matchups) ? data.matchups : []).filter(roleMatches);
     const rawSynergies = Array.isArray(data.synergies) ? data.synergies : [];
     const synergies = role === "ADC"
@@ -98,10 +95,9 @@ const LolData = {
     return { role, synergies, favored, counters, matchups };
   },
 
-  // Winrate-Nachschlagewerk für konkrete Gegner: championId → { winRate, games }.
-  // Reihenfolge der Quellen = volle Lane-Liste, dann favored, dann counters;
-  // die erste Fundstelle gewinnt. Gegner ohne jeden Eintrag fehlen im Objekt
-  // (die UI zeigt „–", nie einen erfundenen Wert). Rein und testbar.
+  // Win-rate lookup for specific opponents: championId → { winRate, games }. Source order is the full lane list,
+  // then favored, then counters, and the first match wins. Opponents with no entry are absent from the object
+  // (the UI shows a dash, never an invented value). Pure and testable.
   matchupWinRates(data, activeRole) {
     const scoped = this.scopeMatchups(data, activeRole);
     const out = {};
@@ -115,11 +111,10 @@ const LolData = {
     return out;
   },
 
-  // Lane-Gegner des eigenen Picks aus den Gegner-Positionen des Champ Select
-  // (`enemyPositions`, theirTeam[].assignedPosition). Solo-Lanes liefern den
-  // Gegner derselben Lane; ADC/Support liefern das gegnerische Bot-Duo (Carry
-  // zuerst). Ohne Lane-Semantik (ARAM/Arena, Blind Pick ohne Zuordnung) → [].
-  // Rein und testbar; Reihenfolge deterministisch.
+  // Lane opponents for the player's own pick, from the champ select enemy positions (`enemyPositions`,
+  // theirTeam[].assignedPosition). Solo lanes return the opponent in the same lane. ADC and support return the
+  // enemy bot duo (carry first). Without lane semantics (ARAM, Arena, blind pick with no assignment) it returns [].
+  // Pure and testable. The order is deterministic.
   laneOpponents(role, enemyPositions) {
     const mine = this.normalizeRole(role);
     if (!mine || !Array.isArray(enemyPositions)) return [];
@@ -136,10 +131,9 @@ const LolData = {
     return out;
   },
 
-  // Trait-Vergleich beider Teams für das Draft-Board: eine Zeile je Trait mit
-  // beiden Zählern und dem Vorzeichen des Vorsprungs (1 = wir vorn, −1 = Gegner
-  // vorn, 0 = gleich). Fehlt ein Team ganz → null (Block ausblenden); ein
-  // Zähler 0 ist echte Information und bleibt.
+  // Trait comparison of both teams for the draft board: one row per trait, with both counts and the sign of the
+  // lead (1 = we lead, −1 = enemy leads, 0 = equal). If a team is missing entirely, it returns null and the block
+  // is hidden. A count of 0 is real information and is kept.
   draftTraitCompare(ally, enemy) {
     const allyRows = this.draftTraitRows(ally);
     const enemyRows = this.draftTraitRows(enemy);
@@ -151,8 +145,8 @@ const LolData = {
     });
   },
 
-  // Riot-Locale (en_GB, de_DE, …) auf verfügbare DB-Sprachen abbilden.
-  // Vorerst nur Deutsch/Englisch, weitere Sprachen später.
+  // Maps a Riot locale (en_GB, de_DE, …) to the DB locales. German, Spanish and Korean have their own
+  // entries. Anything else falls back to en_US.
   mapLocale(riotLocale) {
     const locale = String(riotLocale || "").toLowerCase();
     if (locale.startsWith("de")) return "de_DE";
@@ -161,7 +155,7 @@ const LolData = {
     return "en_US";
   },
 
-  // Manifest ist veränderlich; Assets sind nach Patch+Locale unveränderlich.
+  // The manifest changes; assets are immutable per patch and locale.
   VERSION_TTL_MS: 6 * 60 * 60 * 1000,
   REVALIDATE_BACKOFF_MS: 60 * 1000,
 
@@ -252,7 +246,7 @@ const LolData = {
     return task;
   },
 
-  // Niemals die alte geladene Locale als neuen Wunsch interpretieren.
+  // Never treat the previously loaded locale as the requested one.
   requestedLocale() {
     return this.mapLocale(AppStorage.getItem("locale_v1") || navigator.language);
   },
@@ -262,8 +256,8 @@ const LolData = {
     this.loadMeta().catch(error => onError?.(error));
   },
 
-  // Zwei optionale, versionierte Kataloge; kein /latest und kein Retry-Timer.
-  // Auch Fehler werden pro Patch kurz gehalten, damit Render-Aufrufe keinen Sturm erzeugen.
+  // Two optional, versioned catalogs. No /latest and no retry timer.
+  // Failures are cached briefly per patch so render calls do not flood the network.
   loadItemEvidence(version) {
     const patch = version.split(".").slice(0, 2).join(".");
     this._itemEvidence ||= new Map();
@@ -276,7 +270,7 @@ const LolData = {
       const pluginValid = results[0].status === "fulfilled" && Array.isArray(results[0].value) && results[0].value.length > 0;
       const catalogValid = results[1].status === "fulfilled" && results[1].value && !Array.isArray(results[1].value)
         && Object.values(results[1].value).some(row => row?.__type === "ItemData");
-      // Patchgebundene erfolgreiche Belege nicht durch einen temporären Ausfall löschen.
+      // Keep successful patch-bound evidence when a fetch fails temporarily.
       const plugin = pluginValid ? results[0].value : cached?.value?.plugin || [];
       const catalog = catalogValid ? results[1].value : cached?.value?.catalog || {};
       const complete = plugin.length > 0 && Object.values(catalog).some(row => row?.__type === "ItemData");
@@ -285,7 +279,7 @@ const LolData = {
       return entry.value;
     });
     this._itemEvidence.set(patch, entry);
-    // Nur aktive/neuste Snapshots halten; alte IDs bleiben in der Item-DB.
+    // Keep only the active and newest snapshots. Old IDs stay in the item DB.
     if (this._itemEvidence.size > 2) this._itemEvidence.delete(this._itemEvidence.keys().next().value);
     return entry.task;
   },
@@ -301,7 +295,7 @@ const LolData = {
       const extra = plugin.get(Number(id));
       const bin = matched ? evidence?.catalog?.[`Items/${id}`] : null;
       const verified = bin?.__type === "ItemData" && bin.itemID === Number(id);
-      // 16.18: project_jade-Icon/Markup bezeichnet League Classic, NICHT KIWI.
+      // Patch 16.18: the project_jade icon and markup mean League Classic, not KIWI.
       const jade = /project_jade/i.test(extra?.iconPath || "") || /<jade[a-z]*/i.test(raw.description || "");
       const tags = Array.isArray(raw.tags) ? raw.tags : [];
       const consumable = raw.consumed === true || tags.includes("Consumable");
@@ -309,8 +303,8 @@ const LolData = {
       const offer = raw.maps?.["30"] === true && verified && bin.epicness === 9 && bin.mRequiredLevel === 99 && !consumable;
       const inStore = raw.inStore !== false && extra?.inStore !== false;
       const purchasable = raw.gold.purchasable === true && inStore;
-      // DD belegt normale Rift-/ARAM-Käufe selbst. Fehlende optionale Kataloge
-      // sind kein Gegenbeleg; vorhandene ItemData-Sperren bleiben verbindlich.
+      // Data Dragon covers normal Rift and ARAM purchases itself. A missing optional
+      // catalog is not counter-evidence; an existing ItemData restriction still applies.
       const catalogPurchase = verified && bin.mItemDataAvailability?.mInStore === true
         && (bin.mRequiredLevel || 0) < 99 && bin.epicness !== 9;
       const acquisition = offer ? "arena-offer" : specialRecipe > 0 && !purchasable ? "transformation"
@@ -355,8 +349,8 @@ const LolData = {
       let task = this._itemLoads.get(key);
       if (!task) {
         task = (async () => {
-          // Beim Kaltstart höchstens den direkten Manifest-Vorgänger versuchen;
-          // ein bereits geladener guter Snapshot wird bei Ausfall nicht ersetzt.
+          // On cold start, try at most the direct manifest predecessor.
+          // A good snapshot that is already loaded is never replaced on failure.
           const previous = !this.itemVersion && this.versions?.find(candidate => candidate !== version);
           const candidates = previous ? [version, previous] : [version];
           let next, evidence, loadedVersion, currentError;
@@ -376,7 +370,7 @@ const LolData = {
             }
           }
           if (this._itemDesiredKey !== key || locale !== this.requestedLocale() || version !== this.version) return;
-          // Historische IDs bleiben lesbar, sind aber nie neue Shopbelege.
+          // Historic IDs stay readable but never count as new shop evidence.
           this.items = { ...(this.items || {}), ...next.items };
           this.nameIndex = next.nameIndex;
           this.localeFile = locale;
@@ -401,7 +395,7 @@ const LolData = {
     }
   },
 
-  // Item-Icon-URL aus Data Dragon (null wenn DB/Version noch nicht geladen)
+  // Item icon URL from Data Dragon. Null while the DB or version is not loaded.
   iconUrl(id) {
     const img = this.items?.[id]?.image;
     const version = this.items?.[id]?.assetVersion || this.itemVersion || this.version;
@@ -410,9 +404,9 @@ const LolData = {
       : null;
   },
 
-  // Gemeinsame Overlay-Flächenfarbe für Hauptfenster-Vorschau und natives
-  // Overlay. Helle Themes brauchen über dem dunklen Spiel mindestens 92 %
-  // Deckkraft, damit Text und Symbole WCAG-AA-lesbar bleiben.
+  // Shared overlay background color for the main-window preview and the native
+  // overlay. Light themes need at least 92 % opacity over the dark game so text
+  // and icons stay WCAG AA readable.
   overlayBgColor(pct) {
     const value = getComputedStyle(document.documentElement).getPropertyValue("--bg2").trim();
     const match = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
@@ -424,9 +418,9 @@ const LolData = {
     return `rgba(${r}, ${g}, ${b}, ${effectivePct / 100})`;
   },
 
-  // Item-Icon-URL direkt aus der ID (Data-Dragon-Item-Bilder heißen `{id}.png`).
-  // Braucht nur den Patch (LolData.version), NICHT die volle Item-DB — damit
-  // Match-Details Icons zeigen, auch wenn item.json noch nicht geladen ist.
+  // Item icon URL built from the ID alone (Data Dragon names item images `{id}.png`).
+  // Needs only the patch (LolData.version), not the full item DB, so match details
+  // show icons even before item.json has loaded.
   itemIconUrl(id) {
     const itemId = Number(id);
     const version = this.items?.[itemId]?.assetVersion || this.itemVersion || this.version;
@@ -435,8 +429,8 @@ const LolData = {
       : null;
   },
 
-  // Ein Profil darf nur einmal erscheinen: Die Karten bleiben trotz geteilter
-  // Mayhem-Items unterscheidbar und unklassifizierte Daten behalten Build N.
+  // Each profile appears at most once. Cards stay distinguishable despite shared
+  // Mayhem items, and unclassified builds fall back to their build number.
   buildProfileKeys(builds) {
     if (!Array.isArray(builds)) return [];
     if (!this.items) return builds.map(() => null);
@@ -459,8 +453,8 @@ const LolData = {
           order,
           score: ids.filter((id) => {
             const tags = this.items[id]?.tags || [];
-            // Magische Items zählen nie zugleich als AD, auch wenn Data Dragon
-            // beide Tags trägt — sonst verdrängt AD das spezifischere AP-Profil.
+            // Magic items never count as AD, even when Data Dragon tags them with both.
+            // Otherwise AD would displace the more specific AP profile.
             if (profile.key === "ad" && tags.includes("SpellDamage")) return false;
             return profile.tags.some((tag) => tags.includes(tag));
           }).length,
@@ -473,15 +467,14 @@ const LolData = {
     });
   },
 
-  // ---- Empfehlungs-Metadaten (Champions, Runen, Beschwörerzauber) --------
-  champs: null, // numerische ID -> { slug, name }
-  runes: null, // runeId -> { icon, name }; auch Baum-IDs (8000…)
-  runeTrees: null, // rohe runesReforged-Antwort: Baum -> Slots -> Runen (fürs Runen-Board)
-  spells: null, // numerische Spell-ID -> { img, name }
+  champs: null, // numeric ID -> { slug, name }
+  runes: null, // runeId -> { icon, name }; also tree IDs (8000…)
+  runeTrees: null, // raw runesReforged response: tree -> slots -> runes (for the rune board)
+  spells: null, // numeric spell ID -> { img, name }
 
-  // Stat-Shards stehen nicht in runesReforged. Seit Patch 14.2 hat jede der
-  // drei Reihen genau drei Optionen; gleiche IDs in mehreren Reihen sind Teil
-  // des Riot-Vertrags und duerfen nicht dedupliziert werden.
+  // Stat shards are not in runesReforged. Since patch 14.2 each of the three rows
+  // has exactly three options. Repeated IDs across rows are part of the Riot
+  // contract and must not be deduplicated.
   SHARDS: {
     5001: "HP-Skal.", 5002: "Rüstung", 5003: "MR", 5005: "AS",
     5007: "Fähigkeits-Tempo", 5008: "Adaptive Kraft", 5010: "Tempo",
@@ -492,9 +485,9 @@ const LolData = {
     [5008, 5010, 5001],
     [5011, 5013, 5001],
   ],
-  // Offizielle Data-Dragon-Dateinamen. Damit brauchen Runen-Shards nicht mehr
-  // den unversionierten raw.communitydragon-Fallback; alle neun URLs sind im
-  // Quellen-Canary gegen den DDragon-CDN verifiziert.
+  // Official Data Dragon file names. Rune shards no longer need the unversioned
+  // raw.communitydragon fallback. The source canary checks all nine URLs against
+  // the DDragon CDN.
   SHARD_ICON_FILES: {
     5001: "StatModsHealthPlusIcon.png",
     5002: "StatModsArmorIcon.png",
@@ -506,10 +499,10 @@ const LolData = {
     5011: "StatModsHealthScalingIcon.png",
     5013: "StatModsTenacityIcon.png",
   },
-  // Entfernte/umbenannte Runen bleiben in lokaler Match-Historie erhalten.
-  // Data Dragon liefert ihre Bilddateien weiterhin, aber nicht mehr im
-  // aktuellen runesReforged-Index. Diese kleine Kompatibilitaetskarte verhindert
-  // leere Icons, ohne alte IDs semantisch auf neue Runen umzudeuten.
+  // Removed or renamed runes stay in the local match history. Data Dragon still
+  // serves their images, but they are no longer in the current runesReforged index.
+  // This small compatibility map prevents empty icons without mapping old IDs
+  // onto new runes.
   LEGACY_RUNES: {
     8120: { icon: "perk-images/Styles/Domination/DarkHarvest/DarkHarvest.png", name: "Dark Harvest", tree: 8100 },
     8136: { icon: "perk-images/Styles/Domination/HailOfBlades/HailOfBlades.png", name: "Hail of Blades", tree: 8100 },
@@ -535,8 +528,8 @@ const LolData = {
       throw this._metaError;
     }
     const task = (async () => {
-      // Nur beim Kaltstart den direkten Manifest-Vorgänger versuchen.
-      // Alle drei Kategorien müssen aus demselben Patch und derselben Locale stammen.
+      // On cold start, try at most the direct manifest predecessor.
+      // All three categories must come from the same patch and locale.
       const previous = !this.metaVersion && this.versions?.find(candidate => candidate !== version);
       const candidates = previous ? [version, previous] : [version];
       let currentError;
@@ -630,7 +623,7 @@ const LolData = {
             error.retryAt = retryAt;
             throw error;
           }
-          // Keine Mischung aus Sprachen/Patches, auch nicht bei Teilausfällen.
+          // Never mix languages or patches, even when some fetches failed.
           this.champs = next.champs;
           this.runes = next.runes;
           this.runeTrees = next.runeTrees;
@@ -665,12 +658,11 @@ const LolData = {
     return task;
   },
 
-  // Champion zur numerischen ID auflösen (this.champs) oder null.
-  // Sonderfall: JADE-Sondermodus-Matches (gameMode JADE, queueId 4310) liefern
-  // championIds mit Offset +60000 (belegt in der Nutzer-DB: 60015 = Sivir,
-  // 60081 = Ezreal) — Data Dragon kennt diese IDs nicht. Der Offset deckt eine
-  // zweite Champion-Rotation ab; Normalisierung rechnet die Basis-Champion-ID
-  // (id − 60000) auf, damit Name und Icon auch dort funktionieren.
+  // Resolve a champion by numeric ID (this.champs), or null.
+  // JADE special-mode matches (gameMode JADE, queueId 4310) report championIds
+  // with a +60000 offset (seen in the user DB: 60015 = Sivir, 60081 = Ezreal).
+  // Data Dragon does not know these IDs. The offset covers a second champion
+  // rotation, so the base ID (id - 60000) is used for the name and icon.
   champById(championId) {
     const id = Number(championId);
     if (Number.isInteger(id) && this.champs?.[id]) return this.champs[id];
@@ -689,9 +681,9 @@ const LolData = {
       : null;
   },
 
-  // Ability-Bilder kommen ausschliesslich aus championFull.json. Viele reale
-  // Champions verwenden interne Dateinamen (NautilusAnchorDrag.png statt
-  // NautilusQ.png); ein erratener Slug wuerde als 403/Broken-Image enden.
+  // Ability icons come only from championFull.json. Many champions use internal
+  // file names (NautilusAnchorDrag.png instead of NautilusQ.png). A guessed slug
+  // would end as a 403 or broken image.
   abilityIconUrl(championOrId, key) {
     const champion = championOrId && typeof championOrId === "object"
       ? championOrId
@@ -708,8 +700,8 @@ const LolData = {
     return r ? `https://ddragon.leagueoflegends.com/cdn/img/${r.icon}` : null;
   },
 
-  // Stat-Shard-Icons liegen auf dem offiziellen Data-Dragon-CDN, auch wenn
-  // runesReforged sie nicht indiziert. null → Text-Fallback im UI.
+  // Stat shard icons live on the official Data Dragon CDN, even though
+  // runesReforged does not index them. Null means the UI shows a text fallback.
   runeShardIconUrl(id) {
     const file = this.SHARD_ICON_FILES[id];
     return file
@@ -725,8 +717,8 @@ const LolData = {
       : null;
   },
 
-  // Ein ID-Vertrag für Suche, Imports, Empfehlungen und Live-Kaufziele.
-  // sourcePatch ist Statistik-Provenienz; niemals mit assetVersion gleichsetzen.
+  // One ID contract for search, imports, recommendations, and live purchase targets.
+  // sourcePatch is statistics provenance and must never be treated as assetVersion.
   itemAvailability(id, context, purpose = "recommendation") {
     const deny = (reason, acquisition = "unavailable") => ({ legal: false, acquisition, reason });
     const ctx = context && ["RIFT", "ARAM", "MAYHEM", "ARENA"].includes(context.mode)
@@ -763,8 +755,8 @@ const LolData = {
     return this.itemAvailability(id, context, purpose).legal;
   },
 
-  // Ohne Kontext bleibt reine historische Goldmathe aufrufbar. Bekannte
-  // Angebote/Transformationen sind auch dann niemals Kaufziele.
+  // Without a context, historic gold math stays callable. Known offers and
+  // transformations are never purchase targets, even then.
   canPriceItem(id, context) {
     if (context !== undefined) return this.itemAllowed(id, context, "target");
     const item = this.items?.[id];
@@ -787,15 +779,12 @@ const LolData = {
     return out.slice(0, limit);
   },
 
-  // Builds v2: pro Champion (und Standard) mehrere benannte Builds.
+  // Builds v2: several named builds per champion, plus a default scope.
   //   { default: Container, perChamp: { [championId]: Container } }
   //   Container = { builds: [{ name, items:[id], off:[posIdx] }], active }
-  // off = abgewählte Positionen (Indizes in items, damit Duplikate wie
-  // 2x Langschwert einzeln schaltbar sind).
-  // SQLite-JSON robust lesen: ein korrupter Altbestand oder eine manuelle
-  // Bearbeitung darf keinen Event-Handler mehr stumm abbrechen —
-  // vorher warf JSON.parse ungefangen und der Klick "tat einfach nichts".
-  // Korrupte Werte werden entfernt, der Fallback greift.
+  // off = deselected positions (indices into items, so duplicates such as two
+  // Long Swords can be toggled one by one).
+  // A corrupt stored value is removed and the fallback is used.
   readJSON(key, fallback) {
     const s = AppStorage.getItem(key);
     if (s == null) return fallback;
@@ -827,7 +816,7 @@ const LolData = {
       }
       return out;
     }
-    // ganz altes Single-Build-Format
+    // Oldest format: a single build
     const legacy = this.readJSON("build", []);
     return { default: mkContainer("Standard", legacy, []), perChamp: {} };
   },
@@ -836,7 +825,7 @@ const LolData = {
     AppStorage.setItem("builds_v2", JSON.stringify(builds));
   },
 
-  // Container (builds[]+active) eines Scopes holen, bei Bedarf anlegen.
+  // Get a scope's container (builds[] + active), creating it if needed.
   // scope: { type:"default" } | { type:"champ", id }
   scopeContainer(scope, builds) {
     builds = builds || this.getBuilds();
@@ -849,11 +838,10 @@ const LolData = {
     return builds.default;
   },
 
-  // ---- Favoriten ---------------------------------------------------------
-  // Genau ein Build pro Champion kann als Favorit markiert sein. Der Favorit
-  // wird im Live-Tab und vom Gold-Overlay bevorzugt (Spec: "nur diesen Build").
-  // Favorit-Flag ist die einzige Wahrheit (unabhängig davon, ob der Build
-  // Items hat) — sonst ließe sich ein leerer Favorit nicht wieder abwählen.
+  // At most one build per champion can be the favorite. The live tab and the gold
+  // overlay prefer it (spec: "only this build"). The favorite flag is the single
+  // source of truth, even when the build has no items. Otherwise an empty favorite
+  // could not be unset.
   getFavoriteBuild(champId) {
     const c = this.getBuilds().perChamp[champId];
     if (!c) return null;
@@ -861,8 +849,8 @@ const LolData = {
     return i >= 0 ? { build: c.builds[i], index: i } : null;
   },
 
-  // Build als Favorit setzen (exklusiv) und aktiv machen. index<0 = Favorit
-  // für diesen Champion aufheben.
+  // Set a build as the exclusive favorite and make it active. index < 0 clears
+  // the favorite for this champion.
   setFavorite(champId, index) {
     const builds = this.getBuilds();
     const c = this.scopeContainer({ type: "champ", id: champId }, builds);
@@ -876,9 +864,9 @@ const LolData = {
     this.setFavorite(champId, fav && fav.index === index ? -1 : index);
   },
 
-  // Manuell als erledigt markierte Build-Schritte (pro Partie). Nötig weil
-  // die Live-API den dedizierten Stiefel-Slot nicht meldet — Stiefel sind
-  // für uns unsichtbar, obwohl gekauft.
+  // Build steps manually marked as done (per match). Needed because the live API
+  // does not report the dedicated boots slot, so boots stay invisible to us even
+  // after they are bought.
   getSkips() {
     return this.readJSON("skips_v1", []);
   },
@@ -893,8 +881,8 @@ const LolData = {
     AppStorage.removeItem("skips_v1");
   },
 
-  // Build ohne die übersprungenen Schritte (jeder Skip frisst genau ein
-  // passendes Vorkommen, Duplikate im Build bleiben sonst erhalten)
+  // Build without the skipped steps. Each skip consumes exactly one matching
+  // occurrence. Duplicates in the build are otherwise kept.
   effectiveBuild(build) {
     const counts = this.ownedCounts(this.getSkips());
     const result = [];
@@ -905,8 +893,8 @@ const LolData = {
     return result;
   },
 
-  // Zielmodus: "build" = feste Reihenfolge, "manual" = vom Spieler
-  // angeklicktes Wunsch-Item (Shop-Auswahl meldet die Live-API nicht)
+  // "build" follows the build order. "manual" follows an item the player clicked,
+  // because the live API does not report shop selections.
   getTargetMode() {
     return AppStorage.getItem("targetMode_v1") || "build";
   },
@@ -915,8 +903,8 @@ const LolData = {
     AppStorage.setItem("targetMode_v1", mode);
   },
 
-  // Optionale globale Tasten zum Wechseln des Companion-Itemziels. Leer =
-  // bewusst unbelegt; die Konfiguration löst selbst keinerlei Spielaktion aus.
+  // Optional global keys to cycle the companion item target. Empty means unbound
+  // on purpose. The config itself triggers no in-game action.
   getBuildHotkeys() {
     const raw = this.readJSON("buildHotkeys_v1", {});
     const previous = typeof raw?.previous === "string" ? raw.previous : "";
@@ -930,7 +918,7 @@ const LolData = {
     AppStorage.setItem("buildHotkeys_v1", JSON.stringify({ previous, next }));
   },
 
-  // Overlay-Item-Anzeige: "name" (Itemname) oder "icon" (nur Item-Bild)
+  // Overlay item display: "name" (item name) or "icon" (item image only).
   getOverlayItemMode() {
     return AppStorage.getItem("overlayItemMode_v1") || "name";
   },
@@ -939,30 +927,26 @@ const LolData = {
     AppStorage.setItem("overlayItemMode_v1", mode);
   },
 
-  // ---- Overlay-Panels (frei verschiebbar + Hold-to-Show) -----------------
-  // Reihenfolge = Default-Stapel im Overlay (oben nach unten). nameKey → i18n,
-  // gemeinsam genutzt vom Overlay (Move-Modus-Platzhalter) und vom Hauptfenster
-  // (Sichtbarkeits-Einstellungen). Panel-IDs decken sich mit den DOM-IDs in
-  // overlay.html.
+  // Default stacking order in the overlay, top to bottom. nameKey is an i18n key.
+  // The overlay (move-mode placeholders) and the main window (visibility settings)
+  // share this list. Panel IDs match the DOM IDs in overlay.html.
   OVERLAY_PANELS: [
     { id: "panel", nameKey: "overlay.panel.items" },
     { id: "skills", nameKey: "overlay.panel.skills" },
     { id: "itemdiff", nameKey: "overlay.panel.itemdiff" },
     { id: "wards", nameKey: "overlay.panel.wards" },
     { id: "timers", nameKey: "overlay.panel.timers" },
-    // Inhibitor-Zahlen liegen im Minimaplayer #inhibitor-timers und in der
-    // Zeitachse #timers, nicht in einem eigenen verschiebbaren Panel;
-    // movable:false = nur Hold-Registry (kein gleichnamiges DOM-Element).
+    // Inhibitor counts render in the minimap (#inhibitor-timers) and the timeline
+    // (#timers), not in a movable panel. movable:false keeps it in the hold registry only.
     { id: "inhibitors", nameKey: "overlay.panel.inhibitors", movable: false },
 
     { id: "jungler", nameKey: "jungle.panel.title" },
-    // W3: eigene statische Route (Default-Hold Tab wie alle Panels).
+    // Static route panel. Defaults to hold-on-Tab like the other panels.
     { id: "jungle-route", nameKey: "jungleRoute.title" },
   ],
 
-  // Panel-Position in den sichtbaren Bereich klemmen. Monitor/Auflösung kann
-  // zwischen zwei Starts wechseln, sonst läge ein gespeichertes Panel evtl.
-  // komplett außerhalb und wäre nicht mehr greifbar.
+  // Clamp a panel position to the visible area. The monitor or resolution can
+  // change between launches, and a saved panel could otherwise end up off-screen.
   clampPanelPos(x, y, panelW, panelH, viewW, viewH) {
     const maxX = Math.max(0, viewW - panelW);
     const maxY = Math.max(0, viewH - panelH);
@@ -972,9 +956,8 @@ const LolData = {
     };
   },
 
-  // Hold-to-Show-Konfig eines Panels aus dem overlayHold_v1-Objekt lesen.
-  // DEFAULT (fehlender/kaputter Eintrag): Tab-gated — vom Nutzer ausdrücklich
-  // als Standard gewünscht ("standardmäßig Tab").
+  // Read a panel's hold-to-show config from the overlayHold_v1 object.
+  // A missing or corrupt entry defaults to hold on Tab. The user asked for that default.
   holdConfigFor(all, panelId) {
     const e = all && all[panelId];
     const mode = e && e.mode === "always" ? "always" : "hold";
@@ -982,14 +965,14 @@ const LolData = {
     return { mode, key };
   },
 
-  // Endgültige Hold-Sichtbarkeit eines Panels: "always" immer sichtbar, sonst
-  // nur solange die zugehörige Taste gedrückt ist. Kombiniert der Aufrufer mit
-  // der datengetriebenen Sichtbarkeit (hidden-Attribut der Renderer).
+  // Final hold visibility for a panel. "always" stays visible. Otherwise the panel
+  // shows only while its key is held. Callers combine this with data-driven
+  // visibility (the renderers' hidden attribute).
   panelHoldVisible(cfg, downKeys) {
     return cfg.mode === "always" || downKeys.has(cfg.key);
   },
 
-  // Distinkte Tasten, die aktuell irgendein Panel im Hold-Modus braucht.
+  // Distinct keys that any panel in hold mode currently needs.
   distinctHoldKeys(all, panelIds) {
     const keys = new Set();
     for (const id of panelIds) {
@@ -999,8 +982,8 @@ const LolData = {
     return [...keys];
   },
 
-  // Gemeinsame Poll-Liste für Hold-to-Show und Itemziel-Hotkeys. Das Backend
-  // liest ausschließlich den globalen Tastenzustand und sendet Flanken zurück.
+  // Shared poll list for hold-to-show and item-target hotkeys. The backend reads
+  // only global key state and sends back edges.
   distinctMonitoredKeys(allHold, panelIds, hotkeys) {
     const keys = new Set(this.distinctHoldKeys(allHold, panelIds));
     if (hotkeys?.previous) keys.add(hotkeys.previous);
@@ -1008,71 +991,69 @@ const LolData = {
     return [...keys];
   },
 
-  // ---- Mayhem-Tier-Overlay (ARAM Mayhem / Arena) -------------------------
-  // Schalter (Default AUS), geteilt zwischen Hauptfenster und Overlay.
+  // Mayhem tier overlay toggle (default off), shared by the main window and the overlay.
   getMayhemEnabled() {
     return AppStorage.getItem("mayhemTier_v1") === "1";
   },
   setMayhemEnabled(on) {
     AppStorage.setItem("mayhemTier_v1", on ? "1" : "0");
   },
-  // Item-Progress-Overlay (Default AN; "0" schaltet aus). #panel hatte früher
-  // als einziges Modul keinen Schalter → Bild 2 State-Flow-Bug.
+  // Item progress overlay (default on; "0" turns it off). #panel was the only module
+  // without a toggle, which caused a state-flow bug.
   getItemProgressEnabled() {
     return AppStorage.getItem("itemProgress_v1") !== "0";
   },
   setItemProgressEnabled(on) {
     AppStorage.setItem("itemProgress_v1", on ? "1" : "0");
   },
-  // Objektiv- & Death-Timer-Overlay (Default AN; "0" schaltet aus).
+  // Objective and death timer overlay (default on; "0" turns it off).
   getTimersEnabled() {
     return AppStorage.getItem("timers_v1") !== "0";
   },
   setTimersEnabled(on) {
     AppStorage.setItem("timers_v1", on ? "1" : "0");
   },
-  // Eigener Inhibitor-Timer-Schalter (T5.1, Default AN; "0" schaltet aus).
-  // Fehlende Werte leitet das Backend aus timers_v1 ab (Migration v11 und
-  // jeder Import); der Getter selbst liest timers_v1 bewusst nie.
+  // Inhibitor timer toggle (default on; "0" turns it off). When the value is missing,
+  // the backend derives it from timers_v1 during migration v11 and on every import.
+  // This getter deliberately never reads timers_v1.
   getInhibitorsEnabled() {
     return AppStorage.getItem("inhibitors_v1") !== "0";
   },
   setInhibitorsEnabled(on) {
     AppStorage.setItem("inhibitors_v1", on ? "1" : "0");
   },
-  // Skill-Order-Overlay (Default AN).
+  // Skill order overlay (default on).
   getSkillsEnabled() {
     return AppStorage.getItem("skills_v1") !== "0";
   },
   setSkillsEnabled(on) {
     AppStorage.setItem("skills_v1", on ? "1" : "0");
   },
-  // Item-Wert-Differenz-Overlay (Default AN).
+  // Item value difference overlay (default on).
   getItemDiffEnabled() {
     return AppStorage.getItem("itemdiff_v1") !== "0";
   },
   setItemDiffEnabled(on) {
     AppStorage.setItem("itemdiff_v1", on ? "1" : "0");
   },
-  // Kontrollaugen-Zähler (Default AUS; nur "1" schaltet ein). Neue
-  // Companion-Präferenz: fehlend oder kaputt bleibt aus.
+  // Control ward counter (default off; only "1" turns it on). A missing or corrupt
+  // value stays off.
   getWardsEnabled() {
     return AppStorage.getItem("wards_v1") === "1";
   },
   setWardsEnabled(on) {
     AppStorage.setItem("wards_v1", on ? "1" : "0");
   },
-  // Eigene statische Jungle-Route (Default AUS; nur "1" schaltet ein).
-  // Frontend-owned, bewusst getrennt von jungleTracker_v1 (Gegnertracker).
+  // Static jungle route (default off; only "1" turns it on). Owned by the frontend and
+  // kept separate from jungleTracker_v1, which tracks enemy junglers.
   getJungleRouteEnabled() {
     return AppStorage.getItem("jungleRoute_v1") === "1";
   },
   setJungleRouteEnabled(on) {
     AppStorage.setItem("jungleRoute_v1", on ? "1" : "0");
   },
-  // Live-Client meldet Mayhem als KIWI und Arena als CHERRY (Mitschnitte
-  // 2026-09-23: Queue 2400 bzw. 1740). ARAM bleibt, weil der Client Mayhem
-  // im Champ Select noch als ARAM ausgibt.
+  // The live client reports Mayhem as KIWI and Arena as CHERRY (queues 2400 and 1740).
+  // ARAM stays because the client still reports Mayhem as ARAM in champ select.
   augmentMode(gameMode) {
     const context = this.normalizeContext(typeof gameMode === "object" ? gameMode : { gameMode });
     return context.augmentsApplicable ? context.mode.toLowerCase() : null;
@@ -1080,11 +1061,10 @@ const LolData = {
   mayhemMode(gameMode) {
     return this.augmentMode(gameMode) != null;
   },
-  // Champion-Bezeichner → numerische ID. Robust gegen die verschiedenen Formen:
-  // die Live-Client-API liefert den ANZEIGENAMEN ("Miss Fortune"), Data Dragon
-  // den Slug ("MissFortune"). normalize() entfernt Leerzeichen/Apostrophe/Punkte,
-  // sodass beide Formen (und Lokalisierungs-Eigenheiten) auf denselben Schlüssel
-  // fallen. Index wird memoisiert und bei champs-Neuladen (Locale) neu gebaut.
+  // Maps a champion name or slug to its numeric ID. The live client sends the display
+  // name ("Miss Fortune") and Data Dragon sends the slug ("MissFortune"). normalize()
+  // strips spaces, apostrophes and dots so both forms, and localized names, map to the
+  // same key. The index is memoized and rebuilt when champs reloads (locale change).
   champId(key) {
     if (!this.champs || key == null) return null;
     if (this._champIndex == null || this._champIndexFor !== this.champs) {
@@ -1099,9 +1079,8 @@ const LolData = {
     return v == null ? null : v;
   },
 
-  // ---- Skill-Reihenfolge je Champion (fürs Skill-Order-Overlay) ----------
-  // Das Hauptfenster persistiert beim Laden einer Empfehlung die volle
-  // 18er-Reihenfolge; das Overlay liest sie per Champion-ID. { order, priority }.
+  // Skill order per champion, used by the skill order overlay. The main window saves the full
+  // 18-level order when a recommendation loads. The overlay reads it by champion ID.
   getSkillOrder(champId, context) {
     if (champId == null) return null;
     const all = this.readJSON("skillOrder_v1", {});
@@ -1126,8 +1105,8 @@ const LolData = {
     else AppStorage.setItem("flexTarget_v1", JSON.stringify(id));
   },
 
-  // Anzeigeziel auflösen: manuelles Ziel solange unbesessen, sonst
-  // nächstes ganzes Item der Build-Reihenfolge
+  // Resolve the display target: the manual target while it is unowned, otherwise the
+  // next whole item in the build order.
   resolveTarget(build, ownedIds, context) {
     if (this.getTargetMode() === "manual") {
       const ft = this.getFlexTarget();
@@ -1141,10 +1120,9 @@ const LolData = {
     return t.final ?? t.step;
   },
 
-  // Noch offene, aktivierte Build-Einträge in gespeicherter Reihenfolge. Bereits
-  // gekaufte fertige Items schreiben ihre Rezeptkomponenten wie nextTargets()
-  // gut. Gleiche Item-IDs werden dedupliziert, weil ein manuelles Ziel per ID
-  // und nicht per Build-Position gespeichert wird.
+  // Open, enabled build entries in saved order. Completed items credit their recipe
+  // components, as nextTargets() does. Duplicate item IDs are merged because a manual
+  // target is stored by ID, not by build position.
   remainingBuildTargets(build, ownedIds, context) {
     const counts = this.ownedCounts(ownedIds);
     for (const id of ownedIds) this.creditTree(id, counts);
@@ -1164,9 +1142,9 @@ const LolData = {
     return out;
   },
 
-  // Ziel zyklisch vor/zurück wechseln; bei keinem aktuellen manuellen Ziel ist
-  // das normale Companion-Ziel der Ausgangspunkt. Reine Funktion bezüglich der
-  // Auswahl — Persistenz übernimmt der Aufrufer nur während einer Partie.
+  // Cycle the target forward or backward. With no manual target set, the normal companion
+  // target is the starting point. This is pure with respect to the selection. The caller
+  // persists it only during a match.
   cycleBuildTarget(build, ownedIds, currentTarget, direction, context) {
     const targets = this.remainingBuildTargets(build, ownedIds, context);
     if (!targets.length) return null;
@@ -1176,7 +1154,7 @@ const LolData = {
     return targets[(index + step + targets.length) % targets.length];
   },
 
-  // Im Champ Select gemerkter eigener Pick (vom Hauptfenster geschrieben)
+  // The player's own pick from champ select, written by the main window.
   getCurrentChamp() {
     return this.readJSON("currentChamp", null);
   },
@@ -1185,17 +1163,16 @@ const LolData = {
     AppStorage.setItem("currentChamp", JSON.stringify(champ));
   },
 
-  // Aktiver Build-Container: Champ-Build wenn Pick bekannt und (falls im
-  // Spiel) der Live-Champion dazu passt — sonst Standard-Build.
-  // Rückgabe: { list, off, champActive, champId } — list = gespeicherte
-  // Reihenfolge, off = abgewählte Positionen (Indizes in list, damit
-  // doppelte Items wie 2x Langschwert einzeln schaltbar sind).
+  // Active build container. Use the champion build when the pick is known and, in game,
+  // the live champion matches it. Otherwise use the default build.
+  // Returns { list, off, champActive, champId }. list is the saved order. off holds the
+  // deselected indices into list, so duplicate items such as two Long Swords toggle separately.
   activeBuildSource(liveChampName) {
     const builds = this.getBuilds();
     const cur = this.getCurrentChamp();
     if (cur && (!liveChampName || liveChampName === cur.name)) {
       const c = builds.perChamp[cur.id];
-      // Favorit hat Vorrang vor dem aktiven Build (Spec: "nur diesen Build")
+      // A favorite takes priority over the active build.
       const fav = this.getFavoriteBuild(cur.id);
       const b = fav ? fav.build : c && c.builds[c.active];
       if (b && b.items.length) {
@@ -1211,23 +1188,21 @@ const LolData = {
     };
   },
 
-  // Aktiver Build für die Gold-Logik: abgewählte Positionen und pro Partie
-  // übersprungene Schritte herausgefiltert.
+  // Active build for the gold logic, with deselected positions and per-match skipped steps removed.
   getBuild(liveChampName, context) {
     const src = this.activeBuildSource(liveChampName);
     return this.effectiveBuild(src.list.filter((_, i) => !src.off.includes(i)))
       .filter(id => this.itemAllowed(id, context, "target"));
   },
 
-  // LoL-Item-Set-JSON (Client-Export): [{ title, associatedChampions,
-  // blocks: [{ items: [{ id, count }] }] }]. Übernimmt die komplette
-  // Kaufreihenfolge inkl. Teilitems; nur Verbrauchsgüter (Tränke, Wards)
-  // und Gratis-Trinkets fliegen raus.
-  // Rückgabe: { ids, champions, title } oder null wenn kein Item-Set-JSON.
+  // Parses a LoL item set JSON export: [{ title, associatedChampions, blocks: [{ items: [{ id, count }] }] }].
+  // Keeps the full purchase order, including component items. Consumables (potions, wards)
+  // and free trinkets are dropped.
+  // Returns { ids, champions, title }, or null when the text is not an item set JSON.
   parseItemSet(text, context) {
     let data;
     try {
-      // Toleranz für umschließende Anführungszeichen aus manchen Copy-Quellen
+      // Tolerate surrounding quotes that some copy sources add.
       data = JSON.parse(text.replace(/^["']+|["']+$/g, ""));
     } catch {
       return null;
@@ -1243,9 +1218,9 @@ const LolData = {
       for (const block of set.blocks) {
         for (const entry of block.items || []) {
           const it = this.items?.[entry.id];
-          // Raus: Nicht-Kaufbares, Verbrauchsgüter, Gratis-Trinkets sowie
-          // Starter-Items (Dorans, Tränke, Wards: "fertig" aber unter 500 G —
-          // echte Komponenten wie Schwerter bauen weiter und bleiben drin)
+          // Drop items that cannot be bought, consumables, free trinkets, and starter items
+          // (Doran's, potions, wards: marked final but under 500 gold). Real components such
+          // as swords still build further and stay in.
           if (!it || !this.itemAllowed(entry.id, context, "recommendation") || it.consumable || !it.gold) continue;
           if (it.final && it.gold < 500) continue;
           for (let i = 0; i < (entry.count || 1); i++) ids.push(Number(entry.id));
@@ -1258,7 +1233,7 @@ const LolData = {
   matchItem(line, context) {
     const n = this.normalize(String(line || ""));
     if (!n || !this.items) return null;
-    // Eine ausdrückliche ID wird nie durch den gleichnamigen Modus-Alias ersetzt.
+    // An explicit ID is never replaced by a mode alias with the same name.
     if (/^\d+$/.test(n)) return this.itemAllowed(Number(n), context) ? Number(n) : null;
     const matches = [];
     for (const [id, item] of Object.entries(this.items)) {
@@ -1277,7 +1252,7 @@ const LolData = {
     return counts;
   },
 
-  // Wert bereits gekaufter Komponenten im Rezeptbaum (jede nur einmal zählen)
+  // Value of components already owned in the recipe tree. Each one counts once.
   componentDiscount(itemId, owned) {
     let sum = 0;
     for (const c of this.items[itemId]?.from || []) {
@@ -1291,9 +1266,8 @@ const LolData = {
     return sum;
   },
 
-  // Rezeptbaum eines Items als Guthaben gutschreiben: wer das fertige Item
-  // besitzt, hat dessen Komponenten-Schritte in der Kaufreihenfolge erledigt
-  // (Komponenten verschwinden beim Zusammenbau aus dem Inventar).
+  // Credit a finished item's recipe tree. Owning the finished item completes its component
+  // steps in the buy order, because components leave the inventory when crafted.
   creditTree(id, counts) {
     for (const c of this.items[id]?.from || []) {
       counts[c] = (counts[c] || 0) + 1;
@@ -1305,9 +1279,8 @@ const LolData = {
     return this.nextTargets(build, ownedIds, context).step;
   },
 
-  // Nächster offener Kaufschritt (auch Teilitem) UND nächstes ganzes Item —
-  // beides zusammen erlaubt Backport-Planung. final == step wenn der
-  // nächste Schritt selbst ein ganzes Item ist.
+  // Next open buy step (which may be a component) and next whole item. Returning both
+  // allows backport planning. final equals step when the next step is itself a whole item.
   nextTargets(build, ownedIds, context) {
     const counts = this.ownedCounts(ownedIds);
     for (const id of ownedIds) this.creditTree(id, counts);
@@ -1328,8 +1301,8 @@ const LolData = {
     return { step, final };
   },
 
-  // Noch fehlende Direkt-Komponenten eines Items — bereits besessene oder
-  // in fertige Items verbaute fallen raus
+  // Direct components of an item that are still missing. Components already owned, or built
+  // into a finished item, are excluded.
   missingComponents(itemId, ownedIds, context) {
     if (!this.canPriceItem(itemId, context)) return [];
     const counts = this.ownedCounts(ownedIds);
@@ -1342,12 +1315,11 @@ const LolData = {
     return out;
   },
 
-  // Netto-Kosten eines Items nach Abzug besessener Komponenten.
-  // ABSICHTLICH ohne creditTree(): der Shop rabattiert nur Komponenten, die
-  // physisch im Inventar liegen — eine in einem anderen fertigen Item
-  // verbaute Komponente muss neu gekauft werden. creditTree() ist die
-  // Fortschritts-Semantik von nextTargets() (Schritt erledigt), NICHT die
-  // Kosten-Semantik. Die beiden dürfen hier nicht angeglichen werden.
+  // Net cost of an item after subtracting owned components.
+  // Deliberately does not call creditTree(). The shop discounts only components physically
+  // in the inventory. A component built into another finished item must be bought again.
+  // creditTree() implements nextTargets() progress (the step is done), not cost. Do not make
+  // the two match here.
   netCost(itemId, ownedIds, context) {
     if (this.items?.[itemId] && !this.canPriceItem(itemId, context)) return null;
     return (
@@ -1361,12 +1333,11 @@ const LolData = {
     return cost == null ? null : cost - currentGold;
   },
 
-  // Komponenten-Gold (Handoff §3/§8/§9) — EINE Logik für Live-Karte, Settings-
-  // Preview und In-Game-Overlay: Direkt-Komponenten des Ziel-Items billigste-
-  // zuerst gegen einen simulierten Geldbeutel bewerten. Kaufbare Komponenten
-  // verbrauchen den Geldbeutel; jede Zeile trägt dadurch ihr eigenes, reales
-  // Golddefizit (missing) statt des Item-Totals. goldBefore = Geldbeutelstand,
-  // gegen den DIESE Zeile bewertet wurde (für Fortschrittsbalken).
+  // Component gold for the live card, the settings preview, and the in-game overlay. All three
+  // use this one logic. Direct components of the target item are priced cheapest first against
+  // a simulated gold pool. Each buyable component draws from the pool, so every row carries its
+  // own real gold shortfall (missing) instead of the item total. goldBefore is the pool level
+  // this row was priced against, used for the progress bar.
   componentGoldRows(targetId, ownedIds, gold, context) {
     const item = this.items?.[targetId];
     if (!this.canPriceItem(targetId, context)) return [];
@@ -1381,8 +1352,8 @@ const LolData = {
       if (!component || !this.canPriceItem(id, context)) continue;
       const alreadyOwned = (owned[id] || 0) > 0;
       if (alreadyOwned) owned[id]--;
-      // Auch verbaubare Unterkomponenten sind endlich: derselbe gehaltene
-      // Gegenstand darf nicht zwei Schwester-Rezepte gleichzeitig rabattieren.
+      // Buildable sub-components are finite too. One owned item may not discount two sibling
+      // recipes at once.
       const cost = alreadyOwned ? 0 : Math.max(0,
         (Number(component.gold) || 0) - this.componentDiscount(id, owned));
       const affordable = alreadyOwned || purse >= cost;
@@ -1403,49 +1374,41 @@ const LolData = {
     return rows;
   },
 
-  // ---- Draft-Intelligenz (Team-Traits + Lane-Matchups) -------------------
-  // Rein heuristisch; das Backend liefert grobe Team-Zusammensetzungs-Zähler
-  // und Lane-Matchup-Verdikte. Alles hier ist defensiv: fehlt/kaputt etwas,
-  // wird lieber ausgeblendet als geraten (Prinzip „nie Daten erfinden").
-  //
-  // Feste Trait-Reihenfolge — steuert Anzeige-Reihenfolge UND i18n-Keys
-  // ("trait.<key>"). Bewusst als Array (nicht Objekt-Schlüssel), damit die
-  // Reihenfolge deterministisch ist.
+  // Heuristic only. The backend supplies rough team-composition counts and lane matchup
+  // verdicts. Everything here is defensive: if a value is missing or broken, the section is
+  // hidden rather than guessed.
+  // Keys double as i18n suffixes ("trait.<key>"). This is an array, not an object, so the order stays fixed.
   DRAFT_TRAITS: ["engage", "frontline", "peel", "scaling", "burst"],
 
-  // Bekannte (aufgedeckte) Champions eines Teams. Defensiv gegen fehlendes
-  // Team-Objekt oder Nicht-Zahlen.
+  // Revealed champions on a team. Returns 0 for a missing team object or non-numeric values.
   draftTeamKnown(teamObj) {
     return Number(teamObj?.known) || 0;
   },
 
-  // Aufgedeckte, aber (noch) unbekannte Picks eines Teams (z. B. Backend
-  // kennt den Champion-Namen nicht). > 0 → kleiner Hinweis in der UI.
+  // Revealed picks the backend cannot name yet. A value above 0 shows a small hint in the UI.
   draftTeamUnknown(teamObj) {
     return Number(teamObj?.unknown) || 0;
   },
 
-  // Geordnete Trait-Zeilen eines Teams: [{ key, count }] in DRAFT_TRAITS-
-  // Reihenfolge. Kein Team-Objekt → null (Aufrufer blendet die Spalte aus).
-  // Ein Zähler 0 ist ECHTE Info (0 Engage-Champs), kein fehlender Wert — die
-  // Zeile bleibt also, nur eine ganz fehlende Spalte verschwindet.
+  // Trait rows for a team as [{ key, count }] in DRAFT_TRAITS order. Returns null for a missing
+  // team object, and the caller hides the column. A count of 0 is real data (no engage champions),
+  // so its row stays. Only a fully missing column is removed.
   draftTraitRows(teamObj) {
     if (!teamObj || typeof teamObj !== "object") return null;
     return this.DRAFT_TRAITS.map((key) => ({ key, count: Number(teamObj[key]) || 0 }));
   },
 
-  // Verdikt → CSS-Klasse fürs Matchup-Chip. Unbekanntes Verdikt → neutral.
+  // Maps a verdict to the CSS class for the matchup chip. An unknown verdict is neutral.
   matchupVerdictClass(verdict) {
     if (verdict === "FAVORED") return "verdict-favored";
     if (verdict === "UNFAVORED") return "verdict-unfavored";
     return "verdict-even";
   },
 
-  // Backend-Antwort defensiv normalisieren. Gibt ein sauberes Objekt zurück
-  // ODER null, wenn die Sektion ausgeblendet werden soll:
-  //   - kein/kaputtes intel → null
-  //   - keine Matchups UND beide Teams haben 0 bekannte Champs → null
-  // Matchups mit fehlender championId oder verdict fliegen raus (defensiv).
+  // Normalizes the backend response. Returns a clean object, or null when the section should be hidden:
+  //   - missing or malformed intel: null
+  //   - no matchups and 0 known champions on both teams: null
+  // Matchups without a championId or verdict are dropped.
   normalizeDraftIntel(intel) {
     if (!intel || typeof intel !== "object") return null;
     const ally = intel.ally && typeof intel.ally === "object" ? intel.ally : null;
@@ -1469,24 +1432,22 @@ const LolData = {
     };
   },
 
-  // ---- Trinket-Empfehlung + Ward-Tipps (rein heuristisch) ----------------
-  // Positionswerte wie im champ-select-Event ("top"/"jungle"/"middle"/
-  // "bottom"/"utility"); leer im Blind Pick/ARAM. Alles defensiv: unbekannte
-  // Position → null/[] (Block ausgeblendet), fehlende enemyTraits = 0 Zähler.
+  // Position values follow the champ-select event ("top"/"jungle"/"middle"/"bottom"/"utility").
+  // They are empty in blind pick and ARAM. An unknown position returns null or [], which hides
+  // the block. Missing enemyTraits count as 0.
   DRAFT_POSITIONS: ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"],
 
-  // Trait-Zähler defensiv lesen (fehlendes Team-Objekt/Nicht-Zahl → 0).
+  // Reads a trait count. A missing team object or non-numeric value counts as 0.
   draftTraitCount(traits, key) {
     return Number(traits && traits[key]) || 0;
   },
 
-  // Beschwörer-Trinket-Empfehlung. Rückgabe { trinket, reasonKey } oder null,
-  // wenn die Position fehlt/unbekannt ist (Block ausblenden). Simple, feste
-  // Tabelle:
-  //   utility → Sweeper (Vision-Kontrolle, Wards des Gegner-Supports räumen)
-  //   jungle  → Sweeper (Gegner-Wards vor Ganks/Objektiven räumen)
-  //   Lane gegen viel Burst (enemy.burst ≥ 2) → nach der Lane-Phase auf Sweeper
-  //   sonst Lane → Gelbes Trinket (Standard: eigene Lane-Vision)
+  // Summoner trinket recommendation. Returns { trinket, reasonKey }, or null when the position
+  // is missing or unknown. Fixed table:
+  //   utility → Sweeper (vision control, clear the enemy support's wards)
+  //   jungle  → Sweeper (clear enemy wards before ganks and objectives)
+  //   lane against heavy burst (enemy.burst ≥ 2) → Sweeper after the laning phase
+  //   otherwise lane → Yellow trinket (standard lane vision)
   trinketAdvice(position, enemyTraits) {
     const pos = this.normalizeRole(position);
     if (!this.DRAFT_POSITIONS.includes(pos)) return null;
@@ -1498,8 +1459,8 @@ const LolData = {
     return { trinket: "yellow", reasonKey: "draft.trinket.reason.standard" };
   },
 
-  // Rollenspezifische Ward-Tipps als i18n-Schlüssel (3 statisch je Rolle). Kein
-  // Champion-spezifisches Wissen, nur allgemeingültige Karten-Positionen.
+  // Per-role ward tips as i18n keys, three per role. They are general map positions, not
+  // champion-specific advice.
   WARD_TIPS: {
     TOP: ["draft.ward.top.riverBush", "draft.ward.top.triBush", "draft.ward.top.flank"],
     JUNGLE: ["draft.ward.jungle.buffEntrances", "draft.ward.jungle.objectivePits", "draft.ward.jungle.crossmap"],
@@ -1508,10 +1469,9 @@ const LolData = {
     SUPPORT: ["draft.ward.utility.laneBushes", "draft.ward.utility.riverControl", "draft.ward.utility.roamCoverage"],
   },
 
-  // Ward-Tipps für eine Position: die statische Rollen-Liste plus EIN defensiver
-  // Zusatz-Tipp, wenn das Gegnerteam viel Engage hat (enemy.engage ≥ 2).
-  // Dedupliziert (Reihenfolge erhalten), auf 4 gekappt. Leere/unbekannte
-  // Position → [] (Block ausblenden).
+  // Ward tips for a position: the static role list, plus one defensive tip when the enemy team
+  // has heavy engage (enemy.engage ≥ 2). Duplicates are removed in order and the list is capped
+  // at 4. An empty or unknown position returns [], which hides the block.
   wardTips(position, enemyTraits) {
     const pos = this.normalizeRole(position);
     const base = this.WARD_TIPS[pos];
@@ -1523,17 +1483,15 @@ const LolData = {
     return [...new Set(tips)].slice(0, 4);
   },
 
-  // ---- Level-für-Level Lane-Plan (18 Level, rein heuristisch) -------------
-  // Aus der vollen Skill-Reihenfolge (Q/W/E/R × 18) plus dem aggregierten
-  // Early-/Late-Vorteil (−1|0|1, Vorzeichen über alle Matchups) einen 18er-Plan
-  // ableiten. Jeder Eintrag { level, advantage, spike, actionKey }.
-  //   advantage: Level 1–8 → earlyAdv, 12–18 → lateAdv; 9–11 Übergang → 0,
-  //              außer beide Phasen stimmen im Vorzeichen überein (dann dieser).
-  //   spike:     Ult-Level 6/11/16 — aber nur, wenn die Skill-Order dort
-  //              wirklich R legt — plus das Level, auf dem der erste Basis-Skill
-  //              Rang 5 erreicht (typischerweise 9). Nie geraten.
-  //   actionKey: deterministische Tabelle aus Phase + Spike + Vorteil.
-  // Fehlende/unbrauchbare Skill-Order → null (Sektion bleibt aus).
+  // Level-by-level lane plan (18 levels, heuristic only). It is built from the full skill order
+  // (Q/W/E/R across 18 levels) and the aggregated early and late advantage (−1|0|1, sign across
+  // all matchups). Each entry is { level, advantage, spike, actionKey }.
+  //   advantage: levels 1–8 use earlyAdv, 12–18 use lateAdv. Levels 9–11 are a transition and
+  //              give 0, unless both phases share the same sign, in which case that sign is used.
+  //   spike:     ult levels 6, 11 and 16, but only where the skill order really puts R. Also the
+  //              level where the first basic skill reaches rank 5 (usually 9). Never guessed.
+  //   actionKey: a fixed table keyed by phase, spike and advantage.
+  // A missing or unusable skill order returns null, which hides the section.
   PLAN_SKILL_KEYS: ["Q", "W", "E", "R"],
 
   generateLevelPlan(skillOrder, earlyAdv, lateAdv) {
@@ -1545,8 +1503,8 @@ const LolData = {
     const early = sign(earlyAdv);
     const late = sign(lateAdv);
 
-    // Spike-Level bestimmen: Ult-Level nur zählen, wenn dort echt R liegt;
-    // dazu das Level, auf dem der erste Basis-Skill Rang 5 erreicht.
+    // Ult levels count as spikes only where R is really placed. The level where the first basic
+    // skill reaches rank 5 also counts.
     const spikes = new Set();
     for (const lvl of [6, 11, 16]) if (order[lvl - 1] === "R") spikes.add(lvl);
     const counts = { Q: 0, W: 0, E: 0 };
@@ -1565,7 +1523,7 @@ const LolData = {
       let advantage;
       if (phase === "early") advantage = early;
       else if (phase === "late") advantage = late;
-      else advantage = early !== 0 && early === late ? early : 0; // Übergang
+      else advantage = early !== 0 && early === late ? early : 0; // Transition
       const spike = spikes.has(level);
       const ult = order[level - 1] === "R";
       plan.push({ level, advantage, spike, actionKey: this.planActionKey(phase, spike, ult, advantage) });
@@ -1573,9 +1531,8 @@ const LolData = {
     return plan;
   },
 
-  // Deterministische Aktions-Tabelle: Spike-Level dominieren (Ult vs. Skill-Max),
-  // sonst phasen-generischer Rat nach Vorteil. Alles allgemeingültig, nichts
-  // Champion-spezifisches (8 Schlüssel).
+  // Fixed action table. Spike levels take priority (ult versus skill max). Otherwise the advice
+  // is generic per phase, chosen by advantage. Nothing is champion-specific (8 keys).
   planActionKey(phase, spike, ult, advantage) {
     if (spike) return ult ? "draft.plan.action.spikeUlt" : "draft.plan.action.spikePower";
     if (phase === "early") {
@@ -1585,8 +1542,8 @@ const LolData = {
     return advantage < 0 ? "draft.plan.action.lateDefensive" : "draft.plan.action.lateGroup";
   },
 
-  // Early-/Late-Vorteil über alle Matchups mitteln und auf ein Vorzeichen
-  // reduzieren (−1|0|1). Keine Matchups → { earlyAdv: 0, lateAdv: 0 }.
+  // Averages early and late advantage across all matchups and reduces each to a sign (−1|0|1).
+  // No matchups returns { earlyAdv: 0, lateAdv: 0 }.
   aggregateMatchupAdv(matchups) {
     const list = Array.isArray(matchups) ? matchups : [];
     if (list.length === 0) return { earlyAdv: 0, lateAdv: 0 };
@@ -1595,10 +1552,9 @@ const LolData = {
     return { earlyAdv: sign(sum("early")), lateAdv: sign(sum("late")) };
   },
 
-  // ---- Game Prediction (rein heuristisch) ---------------------------------
-  // Team-Vergleich aus den Trait-Zählern: Early aus Engage+Burst, Late aus
-  // Scaling. Rückgabe { early: -1|0|1, late: -1|0|1, tipKey } oder null, wenn
-  // eines der Teams 0 bekannte Champs hat (Vergleich wäre nicht belastbar).
+  // Heuristic game prediction from the trait counts. Early comes from engage plus burst, late
+  // from scaling. Returns { early: -1|0|1, late: -1|0|1, tipKey }, or null when either team has
+  // no known champions, because the comparison would not hold up.
   gamePrediction(ally, enemy) {
     if (this.draftTeamKnown(ally) === 0 || this.draftTeamKnown(enemy) === 0) return null;
     const c = (t, k) => this.draftTraitCount(t, k);

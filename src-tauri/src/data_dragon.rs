@@ -1,9 +1,9 @@
-//! Data Dragon: statische Riot-Daten vom offiziellen CDN (kein API-Key nötig).
-//! Lädt beim Start die Champion-Liste der aktuellsten Patch-Version und
-//! stellt championId -> ChampInfo (Name, Tags, info-Werte) bereit. Retry bei
-//! fehlendem Netz. Champion-Namen folgen der UI-Sprache (uiLang_v1 aus dem
-//! Storage, stiller Fallback de_DE), damit ko/es-Nutzer keine deutschen
-//! Namen in einer ansonsten lokalisierten UI sehen.
+//! Data Dragon: static Riot data from the official CDN. No API key needed.
+//! On startup it loads the champion list of the latest patch and provides
+//! championId -> ChampInfo (name, tags, info values). It retries when the
+//! network is unavailable. Champion names follow the UI language (uiLang_v1
+//! from storage, silent fallback to de_DE), so ko and es users do not see
+//! German names in an otherwise localized UI.
 
 use crate::lock_ext::RwLockExt;
 use serde_json::Value;
@@ -12,15 +12,14 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
-/// Pro Champion die für UI + Draft-Heuristik benötigten Data-Dragon-Felder.
-/// `tags` sind Riots Klassenlabels (z. B. ["Fighter","Tank"]), die `info_*`-Werte
-/// Riots grobe 0–10-Selbsteinschätzung des Champions. Alles stammt aus derselben
-/// champion.json — keine zusätzlichen Endpunkte.
+/// Data Dragon fields per champion that the UI and the draft heuristic need.
+/// `tags` are Riot's class labels (e.g. ["Fighter","Tank"]). The `info_*` values
+/// are Riot's rough 0-10 ratings. All of it comes from the same champion.json.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChampInfo {
     pub name: String,
-    /// Data-Dragon-ID ("Ahri", "MonkeyKing") — Slug-Basis für die Provider-
-    /// Endpunkte (Pick-Advisor: Synergien pro Kandidat).
+    /// Data Dragon ID ("Ahri", "MonkeyKing"). Base slug for the provider
+    /// endpoints, such as the pick advisor's per-candidate synergies.
     pub slug: String,
     pub tags: Vec<String>,
     pub info_attack: u8,
@@ -32,11 +31,10 @@ pub type ChampMap = Arc<RwLock<HashMap<i64, ChampInfo>>>;
 
 pub async fn load(map: ChampMap, app: AppHandle) {
     loop {
-        // Client-Aufbau bewusst OHNE expect(): Dieses Modul verspricht, dass
-        // Fehler nie die Spawned-Task zerlegen — ein panic beim Client-Build
-        // (praktisch nur TLS-Backend-Init) würde den Loader ohne jedes
-        // Status-Event töten. Der Fehlschlag läuft daher durch denselben
-        // status-Failure-/15s-Retry-Kanal wie ein Fetch-Fehler.
+        // No expect() here: the task must never panic. A panic during client
+        // build (in practice only TLS backend init) would kill the loader without
+        // emitting any status event. The error takes the same 15 s retry path as
+        // a fetch error.
         let http = match reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
             .build()
@@ -51,11 +49,10 @@ pub async fn load(map: ChampMap, app: AppHandle) {
                 continue;
             }
         };
-        // Locale je Versuch frisch lesen: Der Loader startet parallel zur
-        // Frontend-Boot-Sequenz, die den Storage initialisiert — der erste
-        // Versuch läuft daher oft noch auf den stillen Fallback, und erst der
-        // nächste Retry sieht uiLang_v1. Nach dem ersten Erfolg sind die
-        // Champion-Namen Startdaten; ein Sprachwechsel greift beim nächsten Start.
+        // Read the locale on every attempt. The loader starts in parallel with the
+        // frontend boot that initializes storage, so the first attempt often falls
+        // back silently and only a later retry sees uiLang_v1. After the first
+        // success the names are fixed, and a language change applies on next start.
         let locale = ddragon_locale(&ui_locale(&app));
         match fetch_champions(&http, locale).await {
             Ok(champs) => {
@@ -78,11 +75,9 @@ pub async fn load(map: ChampMap, app: AppHandle) {
     }
 }
 
-/// UI-Sprache synchron aus dem Storage lesen (uiLang_v1: "en"|"de"|"es"|"ko").
-/// Bewusst still: Läuft der Loader vor der Frontend-Initialisierung, ist der
-/// Storage noch nicht bereit — dann (und bei fehlendem Key) kommt hier der
-/// Leerstring heraus und ddragon_locale fällt auf de_DE zurück. Die Sprachwahl
-/// darf den Champion-Ladevorgang nie blockieren.
+/// Reads the UI language synchronously from storage (uiLang_v1: "en"|"de"|"es"|"ko").
+/// Returns an empty string on failure, and ddragon_locale then falls back to de_DE.
+/// This must never block the champion load, so it fails silently.
 fn ui_locale(app: &AppHandle) -> String {
     let Ok(value) = app
         .state::<crate::storage::Storage>()
@@ -98,30 +93,29 @@ fn ui_locale(app: &AppHandle) -> String {
     else {
         return String::new();
     };
-    // Der Renderer schreibt den Rohwert ("de"); trim + Anführungszeichen-
-    // Abschneiden macht auch versehentlich stringify'te Werte nutzbar.
+    // The renderer stores the raw value ("de"). Trimming and stripping quotes
+    // also handles values that were accidentally JSON-stringified.
     value.trim().trim_matches('"').to_string()
 }
 
-/// UI-Sprachcode → Data-Dragon-Locale. Nur die vier von der UI unterstützten
-/// Sprachen (ui/i18n.js) haben eine ausgelieferte Zuordnung; alles andere
-/// (leer, unbekannt, das fr-Baguette-Easter-Egg) fällt still auf de_DE
-/// zurück — ein fehlender Champion-Name wäre schlechter als ein anders
-/// übersetzter.
+/// Maps a UI language code to a Data Dragon locale. Only the four languages the
+/// UI supports (ui/i18n.js) have a mapping. Anything else (empty, unknown, the
+/// fr easter egg) falls back silently to de_DE. A champion name in another
+/// language is better than no name.
 fn ddragon_locale(app_locale: &str) -> &'static str {
     match app_locale {
         "en" => "en_US",
         "es" => "es_ES",
         "ko" => "ko_KR",
-        // "de" und alle unbekannten Werte
+        // "de" and all unknown values
         _ => "de_DE",
     }
 }
 
-/// Erste (aktuellste) Patch-Version aus versions.json. Reine Funktion, damit
-/// die Defensiv-Fälle ohne Netz testbar sind: leeres Array, null oder
-/// Leerstring sind KEINE Version — der alte Inline-Code hätte "" durchgelassen
-/// und /cdn//data/... angefragt.
+/// Returns the first (latest) patch version from versions.json. It is a pure
+/// function so the edge cases are testable offline. An empty array, null, and an
+/// empty string are not versions. An empty string would otherwise produce a
+/// request to /cdn//data/....
 fn pick_version(versions: &Value) -> Option<&str> {
     versions
         .get(0)
@@ -156,15 +150,15 @@ async fn fetch_champions(
     parse_champion_data(&data)
 }
 
-/// champion.json → Champion-Map. Reine Funktion: überspringt Einträge ohne
-/// numerischen `key`, defensive Feld-Zugriffe über parse_champ; eine leere
-/// Liste ist ein Fehler, kein Ok — sonst würde der Loader eine leere Map als
-/// Erfolg installieren und die UI hätte still keine Champion-Namen.
+/// Builds the champion map from champion.json. It is a pure function that skips
+/// entries without a numeric `key` and reads fields defensively through
+/// parse_champ. An empty list is an error, not Ok. Otherwise the loader would
+/// install an empty map as success and the UI would silently show no champion names.
 fn parse_champion_data(data: &Value) -> anyhow::Result<HashMap<i64, ChampInfo>> {
     let mut map = HashMap::new();
     if let Some(obj) = data["data"].as_object() {
         for champ in obj.values() {
-            // "key" ist die numerische ID als String, "name" der Anzeigename
+            // "key" is the numeric ID as a string. "name" is the display name.
             if let (Some(id), Some(name)) = (
                 champ["key"].as_str().and_then(|k| k.parse::<i64>().ok()),
                 champ["name"].as_str(),
@@ -177,8 +171,8 @@ fn parse_champion_data(data: &Value) -> anyhow::Result<HashMap<i64, ChampInfo>> 
     Ok(map)
 }
 
-/// Aus einem champion.json-Eintrag die ChampInfo bauen. Fehlende `tags`/`info`
-/// fallen defensiv auf leer bzw. 0 zurück — nie erfundene Werte.
+/// Builds a ChampInfo from one champion.json entry. Missing `tags` or `info`
+/// fall back to empty or 0. Values are never invented.
 fn parse_champ(name: &str, champ: &Value) -> ChampInfo {
     let tags = champ["tags"]
         .as_array()
@@ -204,8 +198,8 @@ fn parse_champ(name: &str, champ: &Value) -> ChampInfo {
 mod tests {
     use super::*;
 
-    /// typischer champion.json-Eintrag; Werte so gewählt, dass Abweichungen
-    /// in jedem assert sofort auffallen.
+    /// Typical champion.json entry. The values are distinct, so a mismatch
+    /// shows up in the asserts.
     fn champ_entry(key: &str, name: &str, id: &str) -> Value {
         serde_json::json!({
             "key": key,
@@ -218,8 +212,8 @@ mod tests {
 
     #[test]
     fn happy_path_pinnt_slug_quelle_als_ddragon_id() {
-        // name ≠ id bewusst: Der Slug für Provider-Endpunkte (Pick-Advisor)
-        // ist Riots Data-Dragon-`id` ("MonkeyKing"), nicht der Anzeigename.
+        // name and id differ on purpose. The provider-endpoint slug (pick advisor)
+        // is Riot's Data Dragon `id` ("MonkeyKing"), not the display name.
         let data = serde_json::json!({
             "data": { "Aatrox": champ_entry("266", "Aatrox", "MonkeyKing") }
         });
@@ -236,7 +230,7 @@ mod tests {
 
     #[test]
     fn parse_champ_fehlende_felder_fallen_defensiv_zurueck() {
-        // Ohne tags/info: leeres Vec bzw. 0/0/0 — nie erfundene Werte.
+        // Without tags or info: an empty Vec and 0/0/0. Nothing is invented.
         let champ = parse_champ("Ahri", &serde_json::json!({ "id": "Ahri" }));
         assert!(champ.tags.is_empty());
         assert_eq!(
@@ -247,7 +241,7 @@ mod tests {
 
     #[test]
     fn parse_champ_klemmt_info_ueber_zehn() {
-        // Data Dragon verspricht 0–10; >10 wird geklemmt, nichts läuft über.
+        // Data Dragon promises 0-10. Values above 10 are clamped.
         let champ = parse_champ(
             "Kayle",
             &serde_json::json!({ "id": "Kayle", "info": { "attack": 12, "defense": 10, "magic": 11 } }),
@@ -277,7 +271,7 @@ mod tests {
 
     #[test]
     fn parse_champion_data_skippt_kaputte_keys_und_meldet_leer_als_fehler() {
-        // Nicht-numerischer key wird übersprungen — die anderen laden trotzdem.
+        // A non-numeric key is skipped. The other entries still load.
         let data = serde_json::json!({
             "data": {
                 "Broken": serde_json::json!({ "key": "abc", "name": "Defekt", "id": "Broken" }),
@@ -288,8 +282,8 @@ mod tests {
         assert_eq!(map.len(), 1);
         assert!(map.contains_key(&62));
 
-        // Leere data-Sektion UND komplett fehlende data-Sektion: Err statt
-        // Ok(0) — sonst würde der Loader eine leere Map als Erfolg installieren.
+        // An empty data section and a missing data section both return Err, not
+        // Ok(0). Otherwise the loader would install an empty map as success.
         let err = parse_champion_data(&serde_json::json!({ "data": {} })).unwrap_err();
         assert!(err.to_string().contains("leere Champion-Liste"), "{err}");
         assert!(parse_champion_data(&serde_json::json!({})).is_err());
@@ -301,7 +295,7 @@ mod tests {
         assert_eq!(ddragon_locale("de"), "de_DE");
         assert_eq!(ddragon_locale("es"), "es_ES");
         assert_eq!(ddragon_locale("ko"), "ko_KR");
-        // Fallback: leer, unbekannt und das fr-Baguette-Easter-Egg.
+        // Fallback: empty, unknown, and the fr easter egg.
         assert_eq!(ddragon_locale(""), "de_DE");
         assert_eq!(ddragon_locale("fr"), "de_DE");
         assert_eq!(ddragon_locale("klingonisch"), "de_DE");

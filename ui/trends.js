@@ -1,9 +1,6 @@
-// Champion Trends -----------------------------------------------------------
-//
-// Eigener, kleiner Controller statt einer zweiten Frontend-Bibliothek: Die App
-// bleibt Vanilla JS, nutzt aber das bereits gebündelte Chart.js für Tooltips,
-// Skalierung und responsive Canvas-Größen. Der Backend-Vertrag ist vollständig
-// normalisiert; in diesem Modul gibt es keine provider-spezifische Logik.
+// Champion trends. A small controller of its own, rather than a second frontend library. The app stays
+// vanilla JS and uses the already bundled Chart.js for tooltips, scaling and responsive canvas sizes.
+// The backend contract is fully normalized, so this module has no provider-specific logic.
 (function () {
   "use strict";
 
@@ -61,9 +58,8 @@
   function buildPanel() { return $("champion-build-panel"); }
   function isActive() { return panel() && !panel().hidden; }
 
-  // Referenz-Layout: die Tier-Liste (Overview) lebt PERMANENT in der linken
-  // Spalte — "Overview" ist kein umschaltbarer View-Zustand mehr. Die Detail-
-  // Tabs rechts wechseln nur zwischen Build/Runes/Matchups/Trends.
+  // Reference layout: the tier list (overview) always lives in the left column. "Overview" is no longer a
+  // switchable view state. The detail tabs on the right switch only between build, runes, matchups and trends.
   function refreshOverview() {
     if (typeof window.renderChampionOverview === "function") window.renderChampionOverview();
   }
@@ -196,9 +192,8 @@
     return card;
   }
 
-  // Chart.js besitzt in diesem Bundle kein DataLabels- oder Annotation-Plugin.
-  // Die zwei kleinen lokalen Plugins halten die Ranglabels und die 50%-Linie
-  // dennoch canvas-nativ, tooltip-kompatibel und ohne Zusatzabhängigkeit.
+  // The bundled Chart.js has no DataLabels or Annotation plugin. The two small local plugins below still draw
+  // the rank labels and the 50% line on the canvas, stay tooltip-compatible, and add no dependency.
   const trendMarkers = {
     id: "lolCompanionTrendMarkers",
     afterDatasetsDraw(chart) {
@@ -361,7 +356,7 @@
     copy.appendChild(el("p", "trends-context", details.filter(Boolean).join(" · ")));
     champ.appendChild(copy);
     header.appendChild(champ);
-    // Handoff §8 (Audit P43): keine Provider-Nennung außerhalb der Settings.
+    // The provider is not named outside the settings.
     const source = el("span", "tag origin", text(data.stale ? "trends.stale" : "trends.updated"));
     header.appendChild(source);
     container.appendChild(header);
@@ -480,8 +475,8 @@
       tab.addEventListener("click", () => {
         const view = tab.dataset.championView;
         if (view === "trends") return openTrends({ replaceRoute: true });
-        // Ziel steht am Tab (aria-controls): in Alt-Modi zeigt der Runen-
-        // Shortcut auf die Build-Varianten, weil es dort keine Runen gibt.
+        // The target comes from the tab's aria-controls. In alternate modes the runes shortcut points at the
+        // build variants, because those modes have no runes.
         showBuild(view, tab.getAttribute("aria-controls") || "champion-build-panel");
       });
     });
@@ -489,9 +484,8 @@
     restoreRoute().catch(() => {});
   }
 
-  // Aktivierung des Champions-Tabs (tab-router): die permanent sichtbare
-  // linke Spalte (Tier-Liste bzw. Mayhem-Hub) frisch zeichnen; die rechte
-  // Detail-View bleibt, wie der Nutzer sie verlassen hat.
+  // Champions tab activated (tab-router): redraw the always-visible left column (tier list or Mayhem hub).
+  // The right detail view stays as the user left it.
   function onChampsActivated() {
     refreshOverview();
   }

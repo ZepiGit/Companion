@@ -1,17 +1,17 @@
-// Live-Tab-Ladeübersicht: dieselbe `loading-screen`-Payload wie das native
-// Loadscreen-Overlay, aber gerendert als lesbare Zwei-Team-Liste im Live-Tab.
-// Aktivierung strikt unabhängig: Ladephase aktiv (Payload) UND eigener
-// Live-Schalter (get_loadscreen_live_enabled, default false) — das native
-// Overlay-Fenster (loadscreen_on/#ls-toggle) bleibt davon unberührt.
+// Loading overview for the live tab. It uses the same `loading-screen` payload as the
+// native loadscreen overlay, but renders it as a readable two-team list in the live tab.
+// Activation is fully independent: the loading phase must be active (payload) AND the
+// live tab's own switch (get_loadscreen_live_enabled, default false) must be on. The
+// native overlay window (loadscreen_on / #ls-toggle) is not affected.
 (() => {
   let host = null;
-  let snapshot = null;      // zuletzt akzeptierte aktive Payload
+  let snapshot = null;      // last accepted active payload
   let generation = -1;
   let revision = -1;
-  let ended = false;        // Terminal-Latch: active:false der Generation gesehen
-  let enabled = false;      // eigener Live-Schalter (native settings.json)
+  let ended = false;        // terminal latch: active:false seen for this generation
+  let enabled = false;      // own live switch (native settings.json)
   let inited = false;
-  let renderSeq = 0;        // async Meta-Loads dürfen nur die neueste Renderpassung schreiben
+  let renderSeq = 0;        // async meta loads may write only the latest render pass
   let metaLoading = false;
   let lastVisible = false;
 
@@ -26,8 +26,8 @@
     UTILITY: "tiers.role.support", SUPPORT: "tiers.role.support", SUP: "tiers.role.support",
   };
 
-  // Nur belegbare Zeilen: Team 1|2, Slot 0-4. Doppelte Slots (defekter Fetch)
-  // behalten den ersten Eintrag — Raten liefert niemand.
+  // Only placeable rows count: team 1|2, slot 0-4. For duplicate slots (a broken
+  // fetch) the first entry wins. Nothing is guessed.
   function validPlayers(list) {
     const seen = new Set();
     const out = [];
@@ -69,7 +69,7 @@
       return null;
     }
     const tierName = t(`profile.tier.${p.tier}`);
-    if (tierName === `profile.tier.${p.tier}`) return null; // unbekanntes Tier: nichts behaupten
+    if (tierName === `profile.tier.${p.tier}`) return null; // unknown tier: claim nothing
     const apex = ["MASTER", "GRANDMASTER", "CHALLENGER"].includes(p.tier);
     const div = apex ? "" : ` ${p.division ?? ""}`.trim();
     const lp = Number.isInteger(p.lp) && p.lp >= 0 ? ` · ${p.lp} LP` : "";
@@ -121,8 +121,8 @@
     row.appendChild(main);
 
     const stats = el("div", "lv-stats");
-    // Rolle: Backend liefert die zugewiesene Position; unbekannte Strings
-    // erscheinen nicht — keine geratene Lane.
+    // Role: the backend supplies the assigned position. Unknown strings are not
+    // shown, and no lane is guessed.
     if (fieldOn("role")) {
       const roleKey = ROLE_LABEL[String(p.mainRole || "").toUpperCase()];
       if (roleKey) {
@@ -206,7 +206,7 @@
     head.appendChild(prov);
     frag.appendChild(head);
 
-    // Roster noch unterwegs: ehrlicher Ladezustand statt erfundener Zeilen.
+    // Roster still loading: show an honest loading state instead of invented rows.
     if (!players.length) {
       frag.appendChild(stateCard("loading", "loadingView.loadingRoster", "loadingView.loadingRosterBody"));
       host.replaceChildren(frag);
@@ -224,12 +224,12 @@
     frag.appendChild(teams);
     host.replaceChildren(frag);
 
-    // Champion-Icons brauchen Data-Dragon; nach dem Load einmalig neu rendern.
+    // Champion icons need Data Dragon. Render once more after the load.
     if (typeof LolData !== "undefined" && LolData.champById && !LolData.champs && !metaLoading) {
       metaLoading = true;
       LolData.loadMeta().then(() => {
         if (seq === renderSeq && snapshot?.active) render();
-      }).catch(() => { /* ohne Icons bleiben Name/Stats lesbar */ })
+      }).catch(() => { /* without icons, name and stats stay readable */ })
         .finally(() => { metaLoading = false; });
     }
   }
@@ -240,10 +240,10 @@
     const visible = enabled && snapshot?.active === true;
     host.hidden = !visible;
     document.body.classList.toggle("loading-stats-active", visible);
-    // Rendern nur, wenn der Live-Tab auch sichtbar ist — die 4-Hz-Syncs im
-    // Hintergrund haben sonst ein verborgenes DOM neu aufgebaut. Inline statt
-    // liveTabVisible(): loading-view.js lädt vor tab-router.js, der frühe
-    // enabled-Callback kann vor dessen Definition laufen.
+    // Render only while the live tab is visible. Otherwise the 4 Hz background syncs
+    // would rebuild a hidden DOM. This check is inline instead of liveTabVisible():
+    // loading-view.js loads before tab-router.js, and the early enabled callback can
+    // run before that function is defined.
     const tabVisible = !document.hidden && document.getElementById("tab-live")?.classList.contains("active");
     if (visible && tabVisible) render();
     if (visible !== lastVisible) {
@@ -281,11 +281,11 @@
       host = document.getElementById("live-loading");
       if (!host) return;
       const tauri = window.__TAURI__;
-      if (!tauri?.core?.invoke || !tauri?.event?.listen) return; // Browser-Preview: keine nativen Quellen
+      if (!tauri?.core?.invoke || !tauri?.event?.listen) return; // Browser preview: no native sources
       tauri.event.listen("loading-screen", (event) => receive(event.payload))
         .then(() => tauri.core.invoke("replay_runtime_snapshot"))
         .catch((error) => console.warn("LoadingView subscription failed", error));
-      // Eigener Schalter: native settings.json (default false), KEIN AppStorage-Key.
+      // Own switch: native settings.json (default false), not an AppStorage key.
       tauri.core.invoke("get_loadscreen_live_enabled")
         .then((on) => { enabled = on === true; sync(); })
         .catch(() => { enabled = false; });
@@ -302,7 +302,7 @@
     },
   };
 
-  // Feld-Schalter + Sprachwechsel: sichtbare Ansicht sofort nachziehen.
+  // Field toggles and language changes: redraw the visible view at once.
   AppStorage.addEventListener("change", (event) => {
     if (event.key?.startsWith("lsField_") || event.key === "uiLang_v1") {
       if (enabled && snapshot?.active) render();
@@ -311,8 +311,8 @@
 })();
 
 
-// Manuelle Kalibrierung bleibt eine lokale Darstellungseinstellung; sie liest
-// weder Spielpixel noch Client-Speicher und bewegt kein League-Fenster.
+// Manual calibration is a local display setting only. It reads neither game pixels
+// nor client storage, and it moves no League window.
 (() => {
   const on = document.getElementById("ls-calibration-on");
   if (!on) return;

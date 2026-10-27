@@ -1,16 +1,15 @@
-//! Champ-Select Pick-Advisor (Phase 4): „Wen soll ich picken?" — bevor der
-//! eigene Pick steht, aus drei Quellen deterministisch kombiniert:
+//! Champ-select pick advisor: which champion to pick before the player's own pick
+//! is locked. It combines three sources deterministically:
 //!
-//!   1. Eigene Winrate (SQLite `matches` via rift_champion_performance) — der Pool
-//!      sind die selbst gespielten Champions, KEIN Vollkatalog: 160 Champions
-//!      mit je einem Provider-Fetch zu bewerten wäre gegen die Scraper-
-//!      Ratenlimits unverhältnismäßig; der Advisor empfiehlt aus dem, was der
-//!      Spieler kann.
-//!   2. Heuristische Matchup-Richtung (draft_intel, offline, Data Dragon).
-//!   3. OP.GG-Matchup-Konsens (fetch_synergies-Daten) — nur für die Top-K
-//!      der Offline-Wertung (bounded Netzwerk; RecCache deckt Wiederholungen).
+//!   1. Own winrate (SQLite `matches` via rift_champion_performance). The pool is
+//!      the champions the player has played, not the full roster. Scoring 160
+//!      champions with one provider fetch each would exceed the scraper rate
+//!      limits, so the advisor recommends from what the player can play.
+//!   2. Heuristic matchup direction (draft_intel, offline, Data Dragon).
+//!   3. OP.GG matchup consensus (fetch_synergies data), only for the top K of the
+//!      offline ranking. Bounded network use; RecCache covers repeats.
 //!
-//! Read-only wie alles hier: keine LCU-Schreibzugriffe, der Advisor zeigt nur.
+//! Read-only like the rest of this module: no LCU writes, the advisor only displays.
 
 use crate::data_dragon::{ChampInfo, ChampMap};
 use crate::lock_ext::{LockExt, RwLockExt};
@@ -22,26 +21,26 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use tauri::{AppHandle, Manager};
 
-/// Score-Gewichte (Summe 1.0). Startwerte der Phase-4-Abstimmung — bewusst
-/// Konstanten ohne Settings-UI; Tuning nach Nutzungsfeedback direkt hier.
+/// Score weights, summing to 1.0. Constants on purpose, with no settings UI.
+/// Tune them here based on usage feedback.
 const W_OWN: f64 = 0.40;
 const W_HEURISTIC: f64 = 0.25;
 const W_META: f64 = 0.35;
 
-/// Wieviele Kandidaten nach der Offline-Wertung einen Meta-Fetch bekommen.
+/// Number of candidates that get a meta fetch after the offline ranking.
 const META_TOP_K: usize = 10;
 
-/// Wieviele Vorschläge die Antwort trägt.
+/// Number of suggestions the response returns.
 const SUGGESTION_LIMIT: usize = 10;
 
-/// Reiner Gesamt-Score eines Kandidaten. Alle Anteile normiert auf [0,1]:
-///   * `own_wr` — eigene Winrate; unter 3 Spielen neutral 0.5 (zu wenig Daten).
-///   * `heuristic` — Matchup-Score [-1,1] aus draft_intel; `None` (unbekannt)
-///     zählt neutral 0.5.
-///   * `meta_wr` — eigene op.gg-Winrate gegen die bekannten Gegner; `None`
-///     (kein Konsens verfügbar) zählt neutral 0.5.
+/// Total score of a candidate. Each part is normalized to [0, 1]:
+///   * `own_wr`: own winrate. Under 3 games it counts as neutral 0.5 (too little data).
+///   * `heuristic`: matchup score in [-1, 1] from draft_intel. `None` (unknown)
+///     counts as neutral 0.5.
+///   * `meta_wr`: own op.gg winrate against the known enemies. `None` (no consensus
+///     available) counts as neutral 0.5.
 ///
-/// Rein und testbar — keinerlei I/O.
+/// Pure and testable: no I/O.
 pub(crate) fn score_candidate(
     own_wr: Option<f64>,
     own_games: i64,
@@ -57,7 +56,7 @@ pub(crate) fn score_candidate(
     W_OWN * own_norm + W_HEURISTIC * heur_norm + W_META * meta_norm
 }
 
-/// Verdikt-Label aus dem heuristischen Matchup-Score (fürs UI-Chip).
+/// Verdict label for the UI chip, derived from the heuristic matchup score.
 pub(crate) fn heuristic_label(score: Option<f64>) -> &'static str {
     match score {
         Some(s) if s > 0.0 => "FAVORED",
@@ -67,12 +66,11 @@ pub(crate) fn heuristic_label(score: Option<f64>) -> &'static str {
     }
 }
 
-/// Aus einer Synergie-Antwort die eigene mittlere Winrate gegen die BEKANNTEN
-/// Gegner ziehen. `matchups` ist die volle lane-gescopte Liste (seit dem
-/// Draft-Board), favored/counters die gekappten Top/Bottom-8 — aeltere
-/// Cache-Eintraege tragen nur letztere, deshalb bleiben sie als Rueckfall.
-/// Ein Gegner zaehlt genau einmal (erste Fundstelle). Fehlt jeder Treffer:
-/// `None` (nichts erfinden). Rein und testbar.
+/// Averages the own winrate against the known enemies from a synergy response.
+/// `matchups` is the full lane-scoped list. `favored` and `counters` are the
+/// capped top and bottom 8. Older cache entries only carry those two, so they
+/// remain as a fallback. Each enemy counts once, using its first match. Returns
+/// `None` when no enemy matches, rather than inventing a value.
 pub(crate) fn meta_winrate_vs(synergies: &Value, enemy_ids: &[i64]) -> Option<f64> {
     let mut rates: Vec<f64> = Vec::new();
     let mut seen: Vec<i64> = Vec::new();
@@ -100,7 +98,7 @@ pub(crate) fn meta_winrate_vs(synergies: &Value, enemy_ids: &[i64]) -> Option<f6
     }
 }
 
-/// Kandidat aus der eigenen Historie (Zwischenstand der Bewertung).
+/// A champion candidate built from the player's own history, updated while scoring.
 struct Candidate {
     champion_id: i64,
     games: i64,
@@ -116,12 +114,10 @@ impl Candidate {
     }
 }
 
-/// Ordnung der Kandidatenliste: Score absteigend, bei identischem Score
-/// aufsteigende champion_id. Der Tie-Break ist keine Kosmetik: die Neutral-
-/// Baseline 0.5 ist für neue Champions der Normalfall, und ohne feste
-/// Folgeordnung stünde die UI-Liste zufällig je nach DB-Eingangsreihenfolge —
-/// und drehte sich nach der Meta-Anreicherung ein zweites Mal sichtbar.
-/// Rein und testbar.
+/// Orders candidates by score, descending, then by ascending champion_id on ties.
+/// The tie-break matters: the neutral baseline of 0.5 is the normal case for new
+/// champions. Without a fixed order, the list would depend on the DB row order
+/// and could flip again after the meta enrichment.
 fn compare_candidates(a: &Candidate, b: &Candidate) -> std::cmp::Ordering {
     b.score()
         .partial_cmp(&a.score())
@@ -129,21 +125,21 @@ fn compare_candidates(a: &Candidate, b: &Candidate) -> std::cmp::Ordering {
         .then_with(|| a.champion_id.cmp(&b.champion_id))
 }
 
-/// Offline-Kandidaten aus aggregierten Rift-Champion-Zeilen + Heuristik bauen. Rein bis auf
-/// die ChampMap-Referenz — separat testbar.
+/// Builds offline candidates from aggregated Rift champion rows plus the heuristic.
+/// Pure apart from the ChampMap reference, so it can be tested on its own.
 fn build_candidates(
     performance: &[Value],
     enemy_ids: &[i64],
     map: &HashMap<i64, ChampInfo>,
 ) -> Vec<Candidate> {
-    // Die Rift-Abfrage liefert genau eine Zeile pro Champion, ohne fremde Modi.
+    // The Rift query returns exactly one row per champion, with no other modes.
     performance
         .iter()
         .filter_map(|row| {
             let champion_id = row["championId"].as_i64().filter(|id| *id > 0)?;
             let games = row["games"].as_i64().filter(|games| *games > 0)?;
-            // Nur vollständig belegte Ergebnisse haben eine gemeinsame WR.
-            // Fehlende Ergebnisse sind unbekannt, nicht automatisch Niederlagen.
+            // A winrate exists only when every result is filled in. Missing results
+            // are unknown, not losses.
             let wins = row["wins"]
                 .as_i64()
                 .filter(|wins| (0..=games).contains(wins))
@@ -160,9 +156,9 @@ fn build_candidates(
         .collect()
 }
 
-/// Tauri-Command: Top-Pick-Vorschläge für den laufenden Champ Select (vor dem
-/// eigenen Pick). `enemy_ids` = bekannte Gegner-Picks; `position`/`tier`/
-/// `region` steuern den Meta-Anteil. Antwort:
+/// Tauri command: top pick suggestions for the current champ select, before the
+/// player's own pick. `enemy_ids` lists the known enemy picks. `position`, `tier`,
+/// and `region` control the meta share. Response shape:
 /// `{ suggestions: [{championId, name, score, ownWinRate, ownGames,
 ///    metaWinRate?, heuristic}], enemyKnown, poolSize }`
 #[tauri::command]
@@ -176,7 +172,7 @@ pub async fn get_pick_suggestions(
     let storage = app.state::<Storage>();
     let app_state = app.state::<AppState>();
 
-    // Eigene puuid aus dem letzten summoner-Event — ohne Account keine Historie.
+    // Take the player's puuid from the last summoner event. Without an account there is no history.
     let puuid = {
         let runtime = app_state.runtime.lock_recover();
         runtime
@@ -189,8 +185,8 @@ pub async fn get_pick_suggestions(
         return Err("Kein eingeloggter Account bekannt".into());
     }
 
-    // Die eigene Rift-Abfrage filtert fremde Modi vor der Champion-Aggregation.
-    // LIMIT -1 erhält den ganzen Pool; erst die Bewertung begrenzt Vorschläge.
+    // The Rift query filters out other modes before champions are aggregated.
+    // LIMIT -1 keeps the whole pool. Only the scoring limits the suggestions.
     let performance = storage.with_connection(|conn| {
         crate::match_history::rift_champion_performance(conn, &puuid, -1)
     })?;
@@ -202,19 +198,18 @@ pub async fn get_pick_suggestions(
         build_candidates(&performance, &enemy_ids, &map)
     };
 
-    // Offline-Vorwertung: bestimmt, welche Kandidaten den Meta-Fetch wert sind.
-    // Tie-Break via champion_id: gleiche Scores (Neutral-Baseline 0.5 ist bei
-    // neuen Champions der Normalfall) dürfen nicht von der DB-Eingangsreihen-
-    // folge abhängen — deterministische UI-Liste.
+    // Offline pre-ranking decides which candidates are worth a meta fetch.
+    // Ties break on champion_id. Equal scores are the normal case for new champions,
+    // and they must not depend on DB row order.
     candidates.sort_by(compare_candidates);
 
-    // Meta-Anreicherung (bounded): Top-K nachladen, je Kandidat EIN Synergien-
-    // Fetch (RecCache-gedeckt). Nur mit bekannten Gegnern sinnvoll.
+    // Meta enrichment (bounded): fetch the top K, one synergy fetch per candidate
+    // (covered by RecCache). Only useful with known enemies.
     if enemy_known {
         let tier = tier.unwrap_or_else(|| "emerald".into());
         let region_norm = normalize_region(&region).to_string();
         let pos = position.unwrap_or_else(|| "AUTO".into());
-        // Slugs vorab sammeln — die ChampMap-Sperre darf NICHT über await leben.
+        // Collect the slugs first. The ChampMap lock must NOT be held across an await.
         let slugs: Vec<(usize, String)> = {
             let champs = app.state::<ChampMap>();
             let map = champs.read_recover();
@@ -230,9 +225,9 @@ pub async fn get_pick_suggestions(
                 .collect()
         };
         let cache = app.state::<RecCache>();
-        // Unabhängige Kandidaten wie beim Ladebildschirm mit höchstens vier
-        // Requests anreichern. Der Index hält die Zuordnung trotz anderer
-        // Antwortreihenfolge stabil; Fehler bleiben neutrale Meta-Werte.
+        // Enrich independent candidates with at most four requests in flight. The
+        // index keeps each result matched to its candidate when responses arrive out
+        // of order. Failed fetches stay as neutral meta values.
         let jobs = stream::iter(slugs)
             .map(|(index, slug)| {
                 let (cache, pos, tier, region) = (&*cache, &pos, &tier, &region_norm);
@@ -250,9 +245,8 @@ pub async fn get_pick_suggestions(
                 candidates[index].meta_wr = meta_winrate_vs(&syn, &enemy_ids);
             }
         }
-        // Meta-Anteil kann die Ordnung ändern → final neu sortieren. Gleicher
-        // Komparator wie oben: nur so bleibt die Tie-Break-Folge über die
-        // Meta-Runde stabil.
+        // The meta share can change the order, so sort again. Use the same comparator
+        // as above. Only then does the tie-break order stay stable after the meta round.
         candidates.sort_by(compare_candidates);
     }
 
@@ -293,25 +287,23 @@ pub async fn get_pick_suggestions(
     }))
 }
 
-// ---- Tests (reine Wertung, kein I/O) --------------------------------------
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn score_candidate_neutral_baseline_is_half() {
-        // Alles unbekannt/zu dünn ⇒ jeder Anteil neutral 0.5 ⇒ Gesamt 0.5.
+        // Everything unknown or too thin: each part is neutral 0.5, so the total is 0.5.
         let score = score_candidate(None, 0, None, None);
         assert!((score - 0.5).abs() < 1e-9);
-        // Unter 3 Spielen zählt die eigene WR nicht (Vertrauensschwelle).
+        // Under 3 games the own winrate is ignored (confidence threshold).
         let thin = score_candidate(Some(1.0), 2, None, None);
         assert!((thin - 0.5).abs() < 1e-9);
     }
 
     #[test]
     fn score_candidate_orders_better_candidates_higher() {
-        // Starke eigene WR + gutes Matchup + Meta-Konsens schlägt Neutral.
+        // A strong own winrate, a good matchup, and meta consensus beat the neutral score.
         let strong = score_candidate(Some(0.62), 25, Some(0.5), Some(0.55));
         let neutral = score_candidate(None, 0, None, None);
         let weak = score_candidate(Some(0.38), 25, Some(-0.5), Some(0.44));
@@ -342,24 +334,23 @@ mod tests {
                 { "championId": 2, "winRate": 0.55, "games": 100 },
             ],
             "counters": [
-                // Duplikat von favored[0] — darf NICHT doppelt zählen.
+                // Duplicate of favored[0]. It must NOT count twice.
                 { "championId": 1, "winRate": 0.6, "games": 100 },
                 { "championId": 3, "winRate": 0.4, "games": 100 },
             ],
         });
-        // Gegner 1 + 3 bekannt: Mittel aus 0.6 und 0.4 = 0.5.
+        // Enemies 1 and 3 are known: the mean of 0.6 and 0.4 is 0.5.
         let rate = meta_winrate_vs(&syn, &[1, 3]).unwrap();
         assert!((rate - 0.5).abs() < 1e-9);
-        // Kein Gegner in den Listen ⇒ None (nichts erfinden).
+        // No enemy in the lists means None, not an invented value.
         assert!(meta_winrate_vs(&syn, &[99]).is_none());
-        // Leere Antwort ⇒ None.
+        // An empty response means None.
         assert!(meta_winrate_vs(&json!({}), &[1]).is_none());
     }
 
     #[test]
     fn meta_winrate_reads_full_matchup_list_before_truncated_sides() {
-        // Gegner 7 steht NUR in der vollen Lane-Liste (typischer Fall: weder
-        // Top- noch Bottom-8). Vorher: None trotz vorhandener Daten.
+        // Enemy 7 appears only in the full lane list, not in the top or bottom 8.
         let syn = json!({
             "matchups": [
                 { "championId": 7, "winRate": 0.52, "games": 900 },
@@ -370,18 +361,16 @@ mod tests {
         });
         let rate = meta_winrate_vs(&syn, &[7]).unwrap();
         assert!((rate - 0.52).abs() < 1e-9);
-        // Erste Fundstelle gewinnt: Gegner 1 zaehlt mit 0.61 aus matchups,
-        // nicht noch einmal mit 0.6 aus favored.
+        // The first match wins: enemy 1 counts with 0.61 from matchups, not again with 0.6 from favored.
         let rate = meta_winrate_vs(&syn, &[1]).unwrap();
         assert!((rate - 0.61).abs() < 1e-9);
     }
 
     #[test]
     fn equal_scores_order_by_champion_id_regardless_of_input() {
-        // Zwei Neutral-Kandidaten (Score 0.5, der Normalfall für neue
-        // Champions) müssen immer in aufsteigender champion_id erscheinen —
-        // egal in welcher Reihenfolge build_candidates liefert und egal ob
-        // vor oder nach der Meta-Anreicherung sortiert wird.
+        // Two neutral candidates (score 0.5, the normal case for new champions) must
+        // always appear in ascending champion_id. That holds whatever order
+        // build_candidates returns and whether or not the sort runs before the meta enrichment.
         let mut ascending = build_candidates(
             &[
                 json!({ "championId": 103, "games": 2, "wins": 1, "resultGames": 2 }),
@@ -406,8 +395,7 @@ mod tests {
                 "Gleiche Scores ⇒ aufsteigende champion_id, unabhängig von der Eingangsreihenfolge"
             );
         }
-        // Identischer Komparator an beiden sort_by-Stellen ⇒ nach der Meta-
-        // Runde dreht sich die Folge gleicher Scores nicht mehr um.
+        // Both sort_by calls use the same comparator, so equal scores keep their order after the meta round.
         let neutral = score_candidate(None, 0, None, None);
         assert_eq!(
             compare_candidates(

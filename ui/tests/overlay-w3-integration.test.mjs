@@ -1,10 +1,10 @@
-// T3.5: echte overlay.html + echte Overlay-Skripte (Bootreihenfolge aus
-// ui/storage.js ENTRYPOINTS.overlay, geprüft über den echten Bootloader) in JSDOM.
-// Gesteuert werden nur die App-Grenzen: Tauri-invoke/listen, AppStorage,
-// monotone Uhr, Wanduhr und Fensterursprung. get_jungle_route-Antworten sind
-// zurückgehaltene Promises (Deferred), damit späte Antworten prüfbar sind.
-// Fachlogik wird nicht nachgebaut: Positionen kommen aus MinimapGeometry und den
-// Riot-Locators des Routenmoduls, Livepayloads aus den Preview-Fixtures.
+// Real overlay.html and real overlay scripts in JSDOM, loaded in the boot order
+// from ui/storage.js ENTRYPOINTS.overlay (via the real boot loader).
+// Only the app boundaries are stubbed: Tauri invoke/listen, AppStorage, a
+// monotonic clock, a wall clock and the window origin. get_jungle_route answers
+// are held as deferred promises, so late answers can be checked.
+// Business logic is not reimplemented: positions come from MinimapGeometry and
+// the route module's Riot locators, live payloads from the preview fixtures.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,7 +17,7 @@ const catalog = JSON.parse(read("ui/tests/fixtures/items-preview-16.18.1.json"))
 const fixturesSource = read("tools/preview/fixtures.js");
 const settle = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
 
-// Echter Bootloader im vm: Reihenfolge der geladenen Skripte je Entry.
+// Runs the real boot loader in a vm and records the scripts loaded per entry.
 async function bootOrder(entry) {
   const events = [];
   const sandbox = {
@@ -47,7 +47,7 @@ function deferred() {
 const always = JSON.stringify({ "jungle-route": { mode: "always", key: "Tab" }, timers: { mode: "always", key: "Tab" } });
 
 function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, master = true } = {}) {
-  // Canvas der Trackerheatmap ist in JSDOM nicht implementiert; nur dieses Rauschen ausblenden.
+  // JSDOM has no canvas, so the tracker heatmap's getContext errors are ignored.
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (error) => { if (!/getContext/.test(String(error?.message))) throw error; });
   const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true, url: "http://localhost/overlay.html", virtualConsole });
@@ -147,7 +147,6 @@ function assertCleared(h, message) {
   assert.equal(h.dots().length, 0, `${message}: no markers`);
 }
 
-// ---------------------------------------------------------------------------
 test("real boot chain loads jungle-route.js after the W2 renderers and before tracker/overlay; main loads no route controller", async () => {
   const at = (name) => OVERLAY_CHAIN.indexOf(name);
   assert.ok(at("dom.js") >= 0 && at("minimap-geometry.js") > at("dom.js"));
@@ -165,7 +164,7 @@ test("default off: no request, no hosts; confirmed opt-in starts exactly one req
     h.live();
     assert.equal(h.count("get_jungle_route"), 0, "default off sends nothing");
     assertCleared(h, "default off");
-    // Bestätigtes app-storage-changed (Opt-in) startet ohne nächsten Live-Tick.
+    // A confirmed app-storage-changed opt-in starts the request without waiting for the next live tick.
     h.setValue("jungleRoute_v1", "1");
     assert.equal(h.count("get_jungle_route"), 1);
     assert.deepEqual(h.routeRequests[0].args, { championKey: "LeeSin", side: "blue" });
@@ -180,11 +179,11 @@ test("default off: no request, no hosts; confirmed opt-in starts exactly one req
     assert.ok(text.includes(h.w.I18N.t("jungleRoute.fetched").replace("{time}", new Date(1792108800000).toISOString())), "original source time");
     assert.ok(text.includes(`${h.w.I18N.t("jungleRoute.expected")} 1:45`) && text.includes("2:32"), "static expected times");
     assert.doesNotMatch(text, /done|erledigt|current|aktuell|✓/i);
-    // Weitere Ticks derselben Identität fordern nichts neu an.
+    // Further ticks of the same identity request nothing new.
     for (let i = 1; i <= 3; i++) { h.advance(1000); h.live({ gameTime: 100 + i }); }
     assert.equal(h.count("get_jungle_route"), 1);
     assert.deepEqual(h.rows(), [4, 3, 13]);
-    // Tracker unberührt: kein impliziter Opt-in, keine Trackerwrites.
+    // The tracker is untouched: no implicit opt-in and no tracker writes.
     assert.equal(h.count("set_jungle_tracker_config"), 0);
     assert.equal(h.writes.includes("jungleTracker_v1"), false);
   } finally { h.close(); }
@@ -208,7 +207,7 @@ test("off, master off and GameEnd clear immediately; late old answers never revi
     h.live();
     await h.answer(0, okBlue(h.fx));
     assert.ok(h.shown());
-    // Off: sofort leer (auch ohne Live-Tick); alte Antwort einer neuen Anfrage bleibt stumm.
+    // Off clears at once, even without a live tick; an old answer to a newer request stays silent.
     h.setValue("jungleRoute_v1", "0");
     assertCleared(h, "off");
     h.setValue("jungleRoute_v1", "1");
@@ -220,14 +219,14 @@ test("off, master off and GameEnd clear immediately; late old answers never revi
     assert.equal(h.count("get_jungle_route"), 3);
     await h.answer(2, okBlue(h.fx));
     assert.ok(h.shown());
-    // Master aus über das echte overlay-control-Event.
+    // Master off, through the real overlay-control event.
     h.emit("overlay-control", { enabled: false, revision: 1 });
     assertCleared(h, "master off");
     h.emit("overlay-control", { enabled: true, revision: 2 });
     assert.equal(h.count("get_jungle_route"), 4);
     await h.answer(3, okBlue(h.fx));
     assert.ok(h.shown());
-    // GameEnd beendet Identität und Darstellung.
+    // GameEnd ends the identity and the display.
     h.advance(1000);
     h.live({ gameTime: 101, events: [{ id: 99, name: "GameEnd", time: 101, dragon: "", inhib: "", killerTeam: null, inhibTeam: null, inhibLane: null }] });
     assertCleared(h, "game end");
@@ -246,14 +245,14 @@ test("session, side, champion, player key and clock rewind start a new identity;
       ["playerKey", { players: base.players.map((p) => (p.isMe ? { ...p, key: "Other#EUW" } : p)) }],
     ];
     for (const [label, change] of changes) {
-      const previous = h.routeRequests.length - 1; // ausstehende Anfrage der alten Identität
+      const previous = h.routeRequests.length - 1; // the pending request of the old identity
       h.advance(100);
       h.live(change);
       assert.equal(h.routeRequests.length, previous + 2, `${label} starts exactly one request`);
       await h.answer(previous, okBlue(h.fx));
       assertCleared(h, `${label}: superseded answer`);
       h.advance(100);
-      h.live(); // zurück zur Ausgangsidentität: ebenfalls neue Generation
+      h.live(); // back to the starting identity: also a new generation
       const back = h.routeRequests.length - 1;
       assert.equal(back, previous + 2);
       await h.answer(back - 1, okBlue(h.fx));
@@ -261,7 +260,7 @@ test("session, side, champion, player key and clock rewind start a new identity;
       await h.answer(back, okBlue(h.fx));
       assert.deepEqual(h.rows(), [4, 3, 13], `${label}: only the current answer shows`);
     }
-    // Rücksprung derselben Session invalidiert die Route.
+    // Going back to the same session invalidates the route.
     const fresh = h.count("get_jungle_route");
     assert.ok(h.shown());
     h.advance(100);
@@ -299,10 +298,10 @@ test("1200 ms freshness clears without a new tick; an answer after expiry cannot
     assert.ok(h.shown());
     h.advance(1201);
     assertCleared(h, "stale live context");
-    // Neuer frischer Tick derselben Identität zeigt denselben statischen Plan erneut.
+    // A fresh tick of the same identity shows the same static plan again.
     h.live({ gameTime: 101 });
     assert.ok(h.shown());
-    // Antwort nach abgelaufener Frische.
+    // Answer arrives after freshness has expired.
     const late = boot(on());
     try {
       await settle();
@@ -311,7 +310,7 @@ test("1200 ms freshness clears without a new tick; an answer after expiry cannot
       await late.answer(0, okBlue(late.fx));
       assertCleared(late, "answer after expiry");
     } finally { late.close(); }
-    // Timeout: max Sollzeit 152 + 45 = 197 ist noch sichtbar, 198 nicht.
+    // Timeout: the maximum expected time 152 + 45 = 197 is still visible, 198 is not.
     h.live({ gameTime: 197 });
     assert.ok(h.shown(), "equality stays visible");
     h.advance(500);
@@ -337,7 +336,7 @@ test("foreground, hold, move mode and visibility suppress immediately and return
     h.advance(100);
     h.live({ hud: { gameForeground: false } });
     assertCleared(h, "not foreground");
-    // Gemeinsamer W2-Livekontext: ohne gültige gameId gilt die Evidenz nicht.
+    // Shared live context: without a valid gameId the evidence does not count.
     h.advance(100);
     h.live({ gameId: null });
     assertCleared(h, "invalid W2 live context");
@@ -379,7 +378,7 @@ test("mapNumber/mapId matrix: only numeric 11 with mapId === mapNumber requests 
       assertCleared(h, label);
     } finally { h.close(); }
   }
-  // Konsistente Map11 nach Konflikt startet normal.
+  // A consistent map 11 after a conflict starts normally.
   const h = boot(on());
   try {
     await settle();
@@ -389,7 +388,7 @@ test("mapNumber/mapId matrix: only numeric 11 with mapId === mapNumber requests 
     assert.equal(h.count("get_jungle_route"), 1);
     await h.answer(0, okBlue(h.fx));
     assert.ok(h.shown());
-    // Späterer Konflikt in derselben Session verbirgt Request und Darstellung.
+    // A later conflict in the same session hides the request and the display.
     h.advance(100);
     h.live({ mapNumber: "11" });
     assertCleared(h, "later conflict");
@@ -418,14 +417,14 @@ test("geometry: formula, user profile override, DPI and negative origin each app
       const close = (a, b) => a.forEach((p, i) => p.forEach((n, j) => assert.ok(Math.abs(n - b[i][j]) < 1e-6, `${dpr}: ${n} vs ${b[i][j]}`)));
       assert.equal(h.w.MinimapGeometry.resolveGeometry(payload, {}, { dpi: dpr }).source, "formula");
       close(actual(), expect({}));
-      // Nutzerprofil (T1.2-Key mit mapId, unverändert) hat Vorrang inklusive Anker.
+      // A user profile under the layout key takes precedence, anchors included.
       const key = h.w.MinimapGeometry.layoutKey(payload);
       assert.match(key, /^11:Default:/);
       const calibration = { [key]: { rect: { x: 2100, y: 1000, width: 400, height: 400 }, anchors: { "jungle:OrderRedBuff1": { x: 0.25, y: 0.75 } } } };
       h.setValue("minimapCalibration_v1", JSON.stringify(calibration));
       close(actual(), expect(calibration));
       assert.equal(h.$("#jungle-route .jungle-route__note"), null);
-      // Ungültiges Nutzerprofil blockiert jeden Fallback: nur Liste + ehrlicher Hinweis.
+      // An invalid user profile blocks every fallback: only the list and an honest note remain.
       h.setValue("minimapCalibration_v1", JSON.stringify({ [key]: { rect: { x: -1, y: 0, width: 10, height: 10 }, anchors: {} } }));
       assert.deepEqual(h.rows(), [4, 3, 13]);
       assert.equal(h.layer().hidden, true); assert.equal(h.dots().length, 0);
@@ -464,14 +463,14 @@ test("pagehide disposes the single controller; a pending answer stays silent aft
   pending.resolve(okBlue(h.fx));
   await settle();
   assertCleared(h, "after pagehide");
-  // Die eine Instanz ist entsorgt: späte Commits und neue Beobachtungen bleiben wirkungslos.
+  // The one instance is disposed: late commits and new observations have no effect.
   assert.equal(h.run("jungleRoute.get().status"), "disabled");
   h.live();
   assert.equal(h.count("get_jungle_route"), 1, "a disposed controller never requests again");
   h.w.close();
 });
 
-// ---- Mocks: gleiche Antwortsemantik wie jungle_route.rs ---------------------
+// Mocks answer with the same semantics as jungle_route.rs.
 function previewMock() {
   const dom = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only", url: "http://localhost/overlay.html?preview=ingame-jungle-route&liveFrozen" });
   const w = dom.window;
@@ -505,19 +504,19 @@ for (const [name, make] of [["preview", previewMock], ["standalone", standaloneM
     for (const championKey of ["leesin", "Lee Sin", "Lee-Sin", "", "A".repeat(65), "Diana"]) {
       assert.deepEqual(plain(await mock.invoke("get_jungle_route", { championKey, side: "blue" })), unavailable, String(championKey));
     }
-    // Wie die Tauri-Argumentdeserialisierung (champion_key: String): Nicht-Strings scheitern.
+    // As with Tauri's argument deserialization (champion_key: String), non-strings fail.
     for (const championKey of [7, null, undefined]) {
       await assert.rejects(Promise.resolve().then(() => mock.invoke("get_jungle_route", { championKey, side: "blue" })), /championKey/, String(championKey));
     }
     for (const side of ["Blue", "ORDER", "100", "", null, undefined]) {
       await assert.rejects(Promise.resolve().then(() => mock.invoke("get_jungle_route", { championKey: "LeeSin", side })), String(side));
     }
-    // Unabhängige Kopie: Mutation einer Antwort ändert keine spätere.
+    // Each answer is an independent copy: mutating one does not change the next.
     const first = await mock.invoke("get_jungle_route", { championKey: "LeeSin", side: "blue" });
     first.steps.length = 0;
     assert.equal((await mock.invoke("get_jungle_route", { championKey: "LeeSin", side: "blue" })).steps.length, 3);
     if (mock.network) assert.equal(mock.network(), 0, "mock transport never fetches");
-    // Fullscreen-Commands behalten ihre Semantik (keine pauschalen Erfolge).
+    // Fullscreen commands keep their semantics and do not report blanket success.
     assert.equal(await mock.invoke("check_game_config"), false);
     assert.equal(await mock.invoke("get_game_window_mode"), 2);
     assert.equal(await mock.invoke("set_borderless_windowed"), false);

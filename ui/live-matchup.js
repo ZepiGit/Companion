@@ -1,21 +1,17 @@
-// Automatisches Live-Matchup — ersetzt die frühere "Quick Compare"-Page
-// (#tab-champion). Reine, top-level Funktionen (resolve, key) sind bewusst
-// ohne DOM-/LolData-Abhängigkeit gehalten, damit ui/tests/live-matchup.test.mjs
-// sie per vm direkt testen kann (gleicher Muster wie compare.js zuvor).
+// Automatic live matchup. It replaces the former "Quick Compare" page
+// (#tab-champion). The pure top-level functions (resolve, key) have no DOM or
+// LolData dependency, so ui/tests/live-matchup.test.mjs can run them directly
+// through vm, the same pattern compare.js used.
 //
-// `live` ist das Payload des "live"-Events (poll_live_client in
+// `live` is the payload of the "live" event (poll_live_client in
 // src-tauri/src/live_client.rs):
 //   { inGame, champion, team, position, players: [{champion, team, position, …}] }
-// `resolveChampId(name)` bildet einen Champion-Namen auf seine Id ab
-// (normalerweise LolData.champId). Bei ARAM/Arena/Custom fehlt `position`
-// auf den Spieler-Objekten → das ganze gegnerische Team wird als Auswahl
-// angeboten, damit die Live-Integration nicht komplett ausfällt.
+// `resolveChampId(name)` maps a champion name to its id (normally
+// LolData.champId). In ARAM, Arena and custom games the players have no
+// `position`, so the whole enemy team is offered as the choice instead.
 
 const LiveMatchup = (() => {
-  // ---- Reine Logik ---------------------------------------------------------
-
-  // Lanes, die als Duo (Bot) zusammengefasst werden: ADC + Support teilen
-  // sich die Bottom-Lane und werden im Matchup als Paar geführt.
+  // Bot-lane roles. ADC and support share the bottom lane and are treated as a pair.
   const BOT_ROLES = new Set(["ADC", "SUPPORT", "BOTTOM", "UTILITY"]);
 
   function partnerRole(role) {
@@ -24,12 +20,12 @@ const LiveMatchup = (() => {
     return null;
   }
 
-  // Erkennt den Lane-Gegner (oder das Bot-Duo) aus dem Live-Event.
-  //   hasLane=true  → position auf beiden Teams vorhanden: EIN klarer
-  //                  Lane-Gegner (Solo-Lane) ODER das gegnerische Bot-Duo.
-  //   hasLane=false → keine Positionsdaten (ARAM/Arena/Custom): gesamtes
-  //                  gegnerisches Team als Auswahl.
-  // Rückgabe null, wenn kein laufendes Spiel / eigener Champion unbekannt.
+  // Finds the lane opponent (or the enemy bot duo) from the live event.
+  //   hasLane=true:  position is set on both teams. Either one clear lane
+  //                  opponent (solo lane) or the enemy bot duo.
+  //   hasLane=false: no position data (ARAM, Arena, custom). The whole enemy
+  //                  team is the choice.
+  // Returns null when no game is running or the own champion is unknown.
   function resolve(live, resolveChampId) {
     if (!live || !live.inGame || !live.champion || typeof resolveChampId !== "function") return null;
     const ownId = resolveChampId(live.champion);
@@ -38,13 +34,13 @@ const LiveMatchup = (() => {
     const myTeam = live.team;
     const role = String(live.position || "");
 
-    // Spieler pro Team/Position gruppieren (Namen → Id, unbekannte überspringen).
+    // Group the players by team and position. Names map to ids; unknown ones are skipped.
     const idOf = (pl) => (pl && pl.champion ? resolveChampId(pl.champion) : null);
     const enemies = players.filter((pl) => pl && pl.team && pl.team !== myTeam);
     const allies = players.filter((pl) => pl && pl.team && pl.team === myTeam);
 
     if (!role) {
-      // Keine Lane-Info → gegnerisches Team als Auswahl, Partner unbekannt.
+      // No lane info: the enemy team is the choice, and the partner is unknown.
       const oppIds = enemies.map(idOf).filter((id) => id != null);
       if (!oppIds.length) return null;
       return {
@@ -56,8 +52,8 @@ const LiveMatchup = (() => {
       };
     }
 
-    // Bot-Duo: ADC ↔ Support. Gegner = beide gegnerischen Bot-Spieler,
-    // eigener Partner = der passende Bot-Verbündete.
+    // Bot duo: ADC and support. The opponents are both enemy bot players, and
+    // the own partner is the matching ally bot player.
     const partner = partnerRole(role);
     if (partner) {
       const allyPartner = allies.find((pl) => pl.position === partner);
@@ -75,7 +71,7 @@ const LiveMatchup = (() => {
       };
     }
 
-    // Solo-Lane: genau der gegnerische Spieler derselben Position.
+    // Solo lane: the enemy player in the same position.
     const opp = enemies.find((pl) => pl.position === role);
     const oppId = idOf(opp);
     return {
@@ -87,8 +83,8 @@ const LiveMatchup = (() => {
     };
   }
 
-  // Stabiler Schlüssel für "ist das noch dasselbe erkannte Match". Wechselt
-  // bei neuem eigenen Pick oder neuer Gegnerkonstellation.
+  // Stable key for "still the same detected match". It changes when the own
+  // pick or the enemy lineup changes.
   function key(match) {
     if (!match) return null;
     const ally = (match.allies || []).map((a) => a.id).sort((x, y) => x - y).join(",");
@@ -96,10 +92,9 @@ const LiveMatchup = (() => {
     return `${match.ownId}|${ally}|${opp}|${match.hasLane ? "lane" : "team"}`;
   }
 
-  // ---- DOM-Rendering -------------------------------------------------------
-  // Baut die kompakte Matchup-Reihe (eigene Auswahl [+ Partner] VS Gegner).
-  // `winRates` = { championId -> winRate[0..1] } (aus op.gg-Countern). Ohne
-  // Gegner → Block verbergen (kein dauerhaft leeres "ENEMIES –").
+  // Builds the compact matchup row: own pick [+ partner] VS opponents.
+  // `winRates` maps championId to winRate in [0..1] (from op.gg counters).
+  // With no opponents the block is hidden, so it never stays empty.
 
   function roleLabel(role) {
     if (!role) return "";
@@ -137,7 +132,7 @@ const LiveMatchup = (() => {
     winRates = winRates || {};
     container.hidden = false;
 
-    // Eigene Seite: ich [+ Partner].
+    // Own side: the player [+ partner].
     const own = el("div", "mu-side");
     own.appendChild(champChip({ id: spec.ownId, role: spec.role }, true));
     const partners = (spec.allies || []).filter((a) => a.id !== spec.ownId);
@@ -149,8 +144,8 @@ const LiveMatchup = (() => {
 
     container.appendChild(el("span", "mu-vs", I18N.t("compare.vs") || "VS"));
 
-    // Gegner-Seite: ein oder mehrere Chips (Lane-Gegner bzw. Bot-Duo bzw.
-    // gesamtes gegnerisches Team bei fehlender Lane-Info).
+    // Opponent side: one or more chips (lane opponent, bot duo, or the whole
+    // enemy team when there is no lane info).
     const opp = el("div", "mu-side");
     for (const o of spec.opponents) {
       opp.appendChild(champChip(o, !spec.hasLane, winRates[o.id]));
@@ -161,5 +156,5 @@ const LiveMatchup = (() => {
   return { resolve, key, renderBanner };
 })();
 
-// Klassisches Skript (gemeinsamer Scope, kein Modul-System, siehe storage.js):
-// LiveMatchup als Top-Level-Global für main.js bereitgestellt.
+// Classic script in the shared scope (no module system, see storage.js).
+// LiveMatchup is exposed as a top-level global for main.js.

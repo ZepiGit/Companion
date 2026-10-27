@@ -1,5 +1,5 @@
-// Alle Fenster beziehen dieselbe native Freigabe. Vor dem ersten belegten
-// Snapshot bleibt sie unbekannt; ältere IPC-Antworten dürfen Events nicht kippen.
+// Every window shares the same native enable state. It stays unknown until the
+// first snapshot arrives; older IPC replies must not override newer events.
 (function () {
   "use strict";
   function create() {

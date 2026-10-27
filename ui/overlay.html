@@ -9,25 +9,24 @@
   <link rel="stylesheet" href="item-diff.css" />
   <link rel="stylesheet" href="jungle-route.css" />
   <style>
-    /* AA-Kontrast im Overlay (Live-Suite-Gate): auf dem transluzenten Panel
-       (komponiert ≈ #525257) liegen die Token-Farben unter 4.5:1. Nur in diesem
-       Overlay-Fenster werden Akzent/Akzent2/OK/Danger heller gesetzt — das
-       Hauptfenster bleibt unverändert. Bewusst leicht hellere statt rein schwarze
-       Töne: müßte reines Rot hier AA erreichen, wäre es nicht mehr lesbar rot. */
+    /* AA contrast in the overlay (live suite gate): on the translucent panel
+       (composited ≈ #525257) the token colours fall below 4.5:1. Only this overlay
+       window sets accent, accent2, ok and danger lighter; the main window is unchanged.
+       The tones are slightly lighter rather than pure black: pure red would not reach AA here. */
     :root {
-      --accent2: #cfc0ff;   /* Titel/Akzent (4.67:1)  */
-      --ok: #52e39c;        /* Alle-/positiv-Werte  (4.74:1) */
-      --danger: #ffb3b3;    /* Gegner-/negativ-Werte (4.57:1) */
+      --accent2: #cfc0ff;   /* Title / accent (4.67:1)  */
+      --ok: #52e39c;        /* All / positive values (4.74:1) */
+      --danger: #ffb3b3;    /* Opponent / negative values (4.57:1) */
     }
 
-    /* Sichtbarkeit strikt über das hidden-Attribut: overlay.js togglet .hidden
-       auf den Panels. Diese Regel muss die author-display-Regeln unten schlagen
-       (eigener Style-Scope — die [hidden]-Regel aus style.css gilt hier nicht). */
+    /* Visibility is controlled strictly by the hidden attribute: overlay.js toggles .hidden
+       on the panels. This rule must win over the author display rules below
+       (own style scope: the [hidden] rule from style.css does not apply here). */
     [hidden] { display: none !important; }
     html[data-overlay-enabled="false"] body { visibility: hidden; }
-    /* Hold-to-Show: zweite Ausblend-Schicht ÜBER der hidden-Logik der Renderer.
-       overlay.js togglet data-holdhidden je nach gedrückter Taste, ohne die
-       Renderer anzufassen (die besitzen weiterhin allein das hidden-Attribut). */
+    /* Hold-to-show: a second hide layer above the renderers' hidden logic.
+       overlay.js toggles data-holdhidden depending on the held key without touching
+       the renderers, which still own the hidden attribute alone. */
     [data-holdhidden] { display: none !important; }
 
     html, body {
@@ -37,10 +36,10 @@
       user-select: none;
       -webkit-font-smoothing: antialiased;
     }
-    /* Overlay ist ingame eine vollflächige, transparente Klick-durch-Fläche.
-       Jedes Panel ist einzeln frei verschiebbar → absolut positioniert; das
-       alte flex-Stapeln entfällt. overlay.js setzt left/top (gespeicherte oder
-       verankerte Default-Position, siehe PANEL_ANCHOR in overlay.js). */
+    /* In game, the overlay is a full-size transparent click-through surface.
+       Each panel can be moved on its own, so it is absolutely positioned; the old
+       flex stacking is gone. overlay.js sets left/top (the saved or anchored default
+       position, see PANEL_ANCHOR in overlay.js). */
     body { position: relative; width: 100vw; height: 100vh; }
     html[data-preview] body { background: #070a10; }
     #panel, #skills, #itemdiff, #wards, #timers { position: absolute; }
@@ -49,17 +48,13 @@
       white-space: normal;
     }
 
-    /* ═══════════════════════════════════════════════════════════════════════
-       Terminal (Konzept 2d) — Erscheinungsbild aller Overlay-Panels.
-       Kontrast statt Transluzenz — unter dem Overlay läuft ein bewegtes Bild.
-       Rot ist reserviert für Dringlichkeit (unter 30 s, Gegner), nie für
-       Dekoration. --ov-plate setzt overlay.js aus dem Deckkraft-Regler.
-       Struktur (Flex/Position) und Look stehen hier in EINER Schicht: der
-       alte Glas-Look (runde Ecken, Gradient-Hairline, Token-Glas) ist
-       ersetzt, nicht überlagert. Bewusst keine Token-Graustufen: die
-       Terminal-Platte ist bewusst dunkler als jede Kartenfläche, damit sie
-       über jedem Spielfondo AA hält (gemessen ≥ 6:1).
-       ═══════════════════════════════════════════════════════════════════════ */
+    /* Terminal look: the appearance of all overlay panels. Contrast instead of translucency,
+       because a moving image runs under the overlay. Red is reserved for urgency (under 30 s,
+       enemies), never decoration. overlay.js sets --ov-plate from the opacity slider. Structure
+       (flex/position) and look live in ONE layer here: the old glass look (rounded corners,
+       gradient hairline, token glass) is replaced, not layered over. The terminal plate is
+       deliberately darker than any card surface so it keeps AA over every game background
+       (measured ≥ 6:1). */
     #panel, #timers, .opanel {
       display: inline-block;
       border-radius: 0;
@@ -73,10 +68,9 @@
       white-space: nowrap;
     }
 
-    /* Move-Modus: JEDES Panel greifbar machen (auch leere), gestrichelte
-       Kontur + Verschiebe-Cursor. Erzwingt Sichtbarkeit über hidden- UND
-       hold-Gating hinweg (höhere Spezifität als [hidden]/[data-holdhidden]
-       plus !important). */
+    /* Move mode: EVERY panel is grabbable (even empty ones), with a dashed outline and a move
+       cursor. Forces visibility past both hidden and hold gating (higher specificity than
+       [hidden]/[data-holdhidden] plus !important). */
     body.moving #panel, body.moving #skills, body.moving #itemdiff,
     body.moving #wards, body.moving #timers, body.moving #jungle-route {
       display: inline-block !important;
@@ -85,7 +79,7 @@
       min-width: 90px;
       min-height: 22px;
     }
-    /* Platzhalter-Zeile mit Panel-Namen für leere Panels im Move-Modus. */
+    /* Placeholder row with the panel name, for empty panels in move mode. */
     .op-move-hint {
       font-size: var(--fs-xs, 11px);
       font-weight: 700;
@@ -94,7 +88,7 @@
       white-space: nowrap;
     }
 
-    /* ── Panel-Titel (Item-Gold / Skill-Order) ──────────────────── */
+    /* Panel title (item gold / skill order) */
     .op-title {
       font-size: 10px;
       font-weight: 500;
@@ -106,8 +100,7 @@
       border-bottom: 1px solid #1c1c1c;
     }
 
-    /* ── Item-Fortschritt (#panel): das ganze Rezept, jede Zeile mit
-       eigenem Gold-Balken (Ziel-Item + alle offenen Komponenten). ────────── */
+    /* Item progress (#panel): the full recipe, each row with its state. */
     .orow {
       display: flex;
       align-items: center;
@@ -123,7 +116,7 @@
       text-overflow: ellipsis;
       color: #ffffff;
     }
-    /* Komponenten sind der Kontext unter dem Ziel-Item → leiser, eingerückt. */
+    /* Components are the context under the target item: quieter and indented. */
     .orow.comp { font-size: 11px; font-weight: 500; }
     .orow.comp .name { padding-left: 12px; color: #8c8c8c; }
     .orow .icon {
@@ -149,8 +142,8 @@
       background: #e6e6e6;
       transition: width var(--dur-micro, 150ms) var(--ease-out, ease);
     }
-    /* Restgold ist Währung → Weiß + Monospace, damit die Ziffern ruhig stehen
-       (der alte Gold-Ton ging im Terminal-Monochrom unter). */
+    /* Remaining gold is currency: white and monospace so the digits stay still
+       (the old gold tone got lost in terminal monochrome). */
     .orow .gold {
       flex: 0 0 64px;
       text-align: right;
@@ -162,10 +155,10 @@
     .orow.ready { color: #e6e6e6; }
     .orow.ready .fill { background: #e6e6e6; }
     .orow.ready .gold { color: #e6e6e6; font-size: 10px; letter-spacing: 0.06em; }
-    /* Besessene/kaufbare Komponente: weiße Kontur statt grünem Ring. */
+    /* Owned or buyable component: white outline instead of a green ring. */
     .orow.comp.ready .icon { border-color: #ffffff; }
 
-    /* ── Skill-Order (#skills): quadratische, monochrome Tasten ─────────── */
+    /* Skill order (#skills): square, monochrome keys. */
     .sk-keys { display: flex; gap: 5px; }
     .sk-key {
       width: 22px;
@@ -185,13 +178,10 @@
     .sk-next { margin-top: 5px; font-size: 10px; color: #8c8c8c; }
     .sk-next b { color: #ffffff; font-weight: 600; }
 
-    /* ── Item-Wert-Vergleich (#itemdiff) und Kontrollaugen (#wards) ───────
-       Beide Module zeichnen ihre eigene Terminal-Platte (.item-diff aus
-       item-diff.css, .ward-counter unten). Der Host bleibt nur Position,
-       Drag und Hold-Ziel — keine zweite Platte, kein zweiter Rahmen. */
+    /* Item value comparison (#itemdiff) and control wards (#wards) */
     #itemdiff, #wards { background: none; border: 0; padding: 0; min-width: 0; white-space: normal; }
 
-    /* Kontrollaugen-Zähler: Stilvertrag T2.3 Schritt 5, unverändert übernommen. */
+    /* Control ward counter: style contract step 5, carried over unchanged. */
     .ward-counter { width:140px; box-sizing:border-box; padding:8px;
       border:1px solid var(--line); border-radius:0; background:var(--bg2);
       color:var(--text); font-family:var(--font-mono); }
@@ -207,12 +197,10 @@
       background:var(--bg); color:var(--text); font-size:11px; line-height:14px; }
     .ward-counter__cell.is-untrackable, .ward-counter__cell.is-unknown { color:var(--muted); }
 
-    /* ── Zeitachse (#timers) ───────────────────────────────────────────────
-       Ruhezustand ist ein 1-px-Strich mit Marken: unten "jetzt", nach oben die
-       Zukunft. Eine Marke klappt nur bei einem Ereignis zu einer Zeile auf
-       (Objektiv unter 30 s, Todes-Timer) — deshalb trägt #timers hier weder
-       Platte noch Rahmen. Bewegt wird nichts: der globale Reduced-Motion-Guard
-       aus tokens.css greift auch hier (Balken-Width-Transition). */
+    /* Timeline (#timers). The idle state is a 1 px line with markers: "now" at the bottom, the future upwards.
+       A marker expands into a row only on an event (objective under 30 s, death timer), so #timers carries
+       neither a plate nor a border here. Nothing moves: the global reduced-motion guard from tokens.css
+       applies here too (bar width transition). */
     #timers {
       background: none;
       border: 0;
@@ -230,9 +218,9 @@
     }
     .tmx-mark { position: absolute; left: 0; width: 11px; height: 1px; background: #6a6a6a; }
     .tmx-mark.ally { background: #b4b4b4; }
-    /* Rot ist Dringlichkeit vorbehalten: Objektiv unter 30 s, Gegner-Timer. */
+    /* Red is reserved for urgency: objective under 30 s, enemy timer. */
     .tmx-mark.soon, .tmx-mark.enemy { background: #FF4444; width: 12px; }
-    /* Ruhige Marke: Zeit + Name klein neben dem Tick, kein Plattenrand. */
+    /* Quiet label: time and name small next to the tick, no plate border. */
     .tmx-quiet {
       position: absolute; left: 18px;
       transform: translateY(-50%);
@@ -240,11 +228,10 @@
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    /* Aufgeklappte Zeile (Ereignis). */
+    /* Expanded row (event). */
     .tmx-row {
-      /* border-box + feste Höhe aus overlay.js: die Zeile muss genau der
-         Stapel-Schrittweite entsprechen, sonst überlappen die Zeilen bei
-         kleiner Fensterhöhe (Padding und Rahmen kamen sonst obendrauf). */
+      /* border-box with a fixed height from overlay.js: the row must be exactly this
+       height, or on a small window padding and border would add on top. */
       box-sizing: border-box;
       position: absolute; left: 12px;
       display: flex; align-items: center; gap: 9px;
@@ -257,11 +244,7 @@
     .tmx-row .tmx-val { font-size: 12px; font-weight: 600; color: #ffffff; font-variant-numeric: tabular-nums; }
     .tmx-row.soon .tmx-val, .tmx-row.enemy .tmx-val { color: #FF4444; }
 
-    /* ── Augment-Tiers über den Auswahlkarten ────────────────────────────
-       Eigene Ebene über dem ganzen Monitor, nie Tab-gated, nie greifbar.
-       augment-selection.js (`renderBadge`) setzt left/top/max-width und die
-       --aug-*-Maße; die Platte sitzt an der Unterkante des
-       Beschreibungsbereichs (Annahme A-3). */
+    /* Augment tiers above the choice cards */
     #augment-badges { position: absolute; inset: 0; pointer-events: none; }
     #augment-badges * { pointer-events: none; }
     .aug-badge {
@@ -270,26 +253,24 @@
       box-sizing: border-box;
       display: flex;
       align-items: center;
-      /* width: max-content ist Pflicht: sonst würde die absolut positionierte
-         Box am rechten Rand auf „Viewport − left“ shrink-to-fit gedrückt und
-         der PR-Wert abgeschnitten (die Klemme arbeitet mit max-width). */
+      /* width: max-content is required: otherwise the absolutely positioned PR value
+       is cut off (the clamp works with max-width). */
       width: max-content;
       gap: var(--aug-gap);
       padding: var(--aug-pad);
       background: color-mix(in srgb, var(--card) 96%, transparent);
       border: 1px solid var(--line-strong);
       border-left: 2px solid var(--aug-tone, var(--line-strong));
-      /* Blitz Legacy zeichnet Radius 10; Companion bleibt bewusst beim eckigen
-         Terminal-Design (dokumentierte Abweichung, D3). */
+      /* Blitz Legacy draws a radius of 10. Companion deliberately keeps the square
+         terminal design (documented deviation, D3). */
       border-radius: 0;
       font-family: var(--font-mono);
       color: var(--text);
       white-space: nowrap;
       overflow: hidden;
     }
-    /* Keine Fallback-Werte und keine zweiten Größenkonstanten im Stylesheet:
-       renderBadge ist der einzige Produzent dieser Knoten und setzt alle acht
-       --aug-*-Variablen immer. */
+    /* No fallback values and no second size constants in the stylesheet: the
+       overlay size comes from overlay.js only. */
     .aug-badge .tier-badge { flex: 0 0 var(--aug-icon); min-width: var(--aug-icon); height: var(--aug-icon); padding: 0; display: grid; place-items: center; font-size: var(--aug-tier-font); font-weight: 800; line-height: 1; background: transparent; color: var(--text); border: 0; border-radius: 0; box-shadow: none; }
     .aug-badge-copy { display: flex; flex-direction: column; justify-content: center; min-width: 0; overflow: hidden; }
     .aug-badge-context { overflow: hidden; text-overflow: ellipsis; font-size: var(--aug-context-font); font-weight: 600; line-height: var(--aug-context-line); }
@@ -310,9 +291,9 @@
     .minimap-timer { position: absolute; transform: translate(-50%, -50%); background: #050607;
       border: 1px solid #8c8c8c; color: #fff; font: 600 12px/1.4 Consolas, monospace; padding: 1px 4px; white-space: nowrap; pointer-events: none; }
     .minimap-timer[data-source="manual"] { border-color: var(--state-warning, #d9bd7c); }
-    /* Beobachtete Inhibitor-/Heilreliktzahlen: eigene Fensterlayer, nur
-       Desktoptranslation des Spielclients; Stil kommt vollständig aus den
-       Modulen (inhibitor-timers.js, aram-heal-timers.js). Durchklickbar. */
+    /* Observed inhibitor and heal-relic numbers: their own window layers, only the desktop
+       translation of the game client. All styling comes from the modules
+       (inhibitor-timers.js, aram-heal-timers.js). Click-through. */
     #inhibitor-timers, #aram-heal-timers { position: absolute; pointer-events: none; overflow: visible; }
     #inhibitor-timers *, #aram-heal-timers * { pointer-events: none; }
     #minimap-tool { position: absolute; left: 18px; top: 18px; width: 340px; padding: 14px;
@@ -343,8 +324,7 @@
   <div id="wards" class="opanel" hidden></div>
   <div id="timers" hidden></div>
   <div id="jungler" hidden></div>
-  <!-- Eigene statische Jungle-Route (T3.2-Renderer): verschiebbares Panel und
-       durchklickbarer Minimaplayer (z16 über der Heatmap, unter der Kalibrierung). -->
+  <!-- Static jungle route: a movable panel and a click-through minimap layer (z16, above the heatmap and below calibration). -->
   <div id="jungle-route" hidden></div>
   <div id="jungle-route-minimap" hidden aria-hidden="true"></div>
   <div id="minimap-timers" hidden aria-hidden="true"></div>

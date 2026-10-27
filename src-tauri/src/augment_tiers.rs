@@ -1,4 +1,4 @@
-//! Reiner, gebundener HTML-Parser für champion-spezifische Blitz-Tiers.
+//! Pure, bounded HTML parser for champion-specific Blitz tiers.
 
 use serde_json::{json, Value};
 
@@ -17,8 +17,8 @@ struct Block {
     content_end: usize,
 }
 
-/// Parst nur die für den Champion-Grundbestand erlaubten Blitz-Karten.
-/// Netzwerk, Runtime-Zustand, IDs, Patchdaten und WR/PR sind absichtlich nicht beteiligt.
+/// Parses only the Blitz cards allowed in the champion base set. Network access,
+/// runtime state, IDs, patch data, and WR/PR are intentionally not used.
 pub fn parse_champion_tiers(html: &str, mode: &str) -> Result<Vec<Value>, String> {
     let parsed = match mode.trim().to_ascii_lowercase().as_str() {
         "mayhem" | "aram-mayhem" => parse_mayhem(html),
@@ -29,9 +29,9 @@ pub fn parse_champion_tiers(html: &str, mode: &str) -> Result<Vec<Value>, String
     Ok(parsed
         .into_iter()
         .filter(|entry| {
-            // Dedup über (Name, Tier) statt dem ganzen Entry-JSON: die neuen
-            // Beiwerk-Felder (id/description/topChampions) dürfen gleich-
-            // namige Karten nicht mehr als „verschieden" durchlassen.
+            // Dedupe on (name, tier), not the whole entry JSON. The extra fields
+            // (id, description, topChampions) must not let same-named cards through
+            // as distinct.
             seen.insert((
                 entry["name"].as_str().unwrap_or("").to_owned(),
                 entry["tier"].as_str().map(str::to_owned),
@@ -40,8 +40,8 @@ pub fn parse_champion_tiers(html: &str, mode: &str) -> Result<Vec<Value>, String
         .collect())
 }
 
-/// Allgemeine Modusliste: dieselben gebundenen Karten-/Tierregeln wie beim
-/// Champion. Nachfolgende Karten und Navigation liefern keine Ersatztiers.
+/// Mode-wide list: the same bounded card and tier rules as for champions.
+/// Following cards and navigation do not supply fallback tiers.
 pub fn parse_mode_tiers(source: &str) -> Vec<Value> {
     let html = mask_decoys(source);
     balanced_blocks(&html, 0, html.len(), "div", |tag| {
@@ -146,8 +146,7 @@ fn make_entry(html: &str, block: Block, arena: bool) -> Option<Value> {
     };
     let tier = find_tier(content);
     let icon = find_icon(content);
-    // Karten-ID ist optional: Arena-Karten tragen keine numerische ID und
-    // dürfen nicht daran scheitern.
+    // The card ID is optional. Arena cards have no numeric ID and must not fail because of it.
     let id = attr(&html[block.opening_start..block.content_start], "id")
         .and_then(|id| id.parse::<i64>().ok())
         .filter(|id| *id > 0);
@@ -212,11 +211,10 @@ fn find_icon(fragment: &str) -> String {
     String::new()
 }
 
-/// Augment-Beschreibung als reiner Klartext aus dem ersten Beschreibungs-
-/// Absatz INNERHALB des Kartenblocks. `<br>` wird zum Zeilenumbruch; das
-/// übrige Spiel-Keyword-Markup (<healing> etc.) fällt weg und behält nur
-/// seinen Text. Entities decodiert, Leerraum je Zeile normalisiert — es
-/// verlässt den Parser nie HTML-Markup.
+/// Plain-text augment description from the first description paragraph inside the
+/// card block. `<br>` becomes a line break. Other in-game keyword markup (such as
+/// `<healing>`) is dropped and only its text is kept. Entities are decoded and
+/// whitespace is normalized per line. No HTML markup leaves the parser.
 fn find_description(fragment: &str) -> Option<String> {
     let mut cursor = 0;
     while let Some(tag) = next_tag(fragment, cursor) {
@@ -240,14 +238,13 @@ fn description_text(fragment: &str) -> String {
     let mut cursor = 0;
     while let Some(relative) = fragment[cursor..].find('<') {
         let start = cursor + relative;
-        // Rohe Umbrüche des formatierten Quell-HTML sind KEINE Zeilenumbrüche
-        // — nur <br> bricht die Zeile, sonst würde jede Quellformatierung als
-        // sichtbarer Umbruch landen.
+        // Raw line breaks in the formatted source HTML are not line breaks. Only <br>
+        // breaks the line, otherwise every source newline would show up as a break.
         text.push_str(&fragment[cursor..start].replace(['\r', '\n'], " "));
         let Some(end) = fragment[start..].find('>').map(|index| start + index + 1) else {
             break;
         };
-        // Nur der Zeilenumbruch überlebt das Tag-Markup, kein HTML-Fragment.
+        // Only the line break survives the tag markup. No HTML fragment does.
         if tag_name_is(&fragment[start..end], "br") {
             text.push('\n');
         }
@@ -265,9 +262,8 @@ fn description_text(fragment: &str) -> String {
     lines.join("\n")
 }
 
-/// Bis zu fünf eindeutige Champion-Namen aus dem Top-Champions-Block
-/// derselben Karte (img-alt). Der Block ist balancen-gebunden — Inhalte
-/// nachfolgender Karten werden nie betrachtet.
+/// Up to five unique champion names (img alt) from the top-champions block of the
+/// same card. The block is bounded by balanced matching, so later cards are never read.
 fn find_top_champions(fragment: &str) -> Vec<String> {
     let mut cursor = 0;
     while let Some(tag) = next_tag(fragment, cursor) {
@@ -679,14 +675,14 @@ mod tests {
             entries[0]["description"],
             json!("Gain Healing & Ability Haste, but you cannot use your Ultimate.\nWhen you die, deal true damage.")
         );
-        // Kein Markup-Leck in irgendeinem Textfeld.
+        // No markup may leak into any text field.
         assert!(!entries[0]["description"].as_str().unwrap().contains('<'));
     }
 
     #[test]
     fn source_formatting_newlines_do_not_become_line_breaks() {
-        // Formatiertes Quell-HTML mit Umbrüchen und Einrückung zwischen den
-        // Tags — nur <br> darf einen sichtbaren Umbruch erzeugen.
+        // Formatted source HTML with line breaks and indentation between tags.
+        // Only <br> may produce a visible line break.
         let html = "<div class=\"augment\"><span class=\"name\">Wrapped</span>\n  <img class=\"tier-icon\" src=\"/tier-s.svg\">\n  <p class=\"rich-description\">\n    Gain <healing>Healing</healing>\n    over time.\n    <br>\n    Second line\n  </p>\n</div>";
         let entries = parse_champion_tiers(html, "mayhem").unwrap();
         assert_eq!(
@@ -697,7 +693,7 @@ mod tests {
 
     #[test]
     fn identical_augments_with_different_bywork_deduplicate() {
-        // Gleiches (Name, Tier), unterschiedliche Beiwerk-Felder → ein Entry.
+        // Same (name, tier) with different extra fields yields one entry.
         let html = r#"
           <div class="augment"><span class="name">Twin</span><img class="tier-icon" src="/tier-a.svg"><p class="rich-description">First variant.</p></div>
           <div class="augment"><span class="name">Twin</span><img class="tier-icon" src="/tier-a.svg"><p class="rich-description">Second variant.</p><div class="top-champions"><img class="champ-img" alt="Ahri"></div></div>
@@ -709,8 +705,8 @@ mod tests {
 
     #[test]
     fn section_headers_are_not_card_descriptions() {
-        // Der Absatz "Tierlist of the best…" steht AUSERHALB der Karten und
-        // darf nie als Kartenbeschreibung landen.
+        // The "Tierlist of the best..." paragraph sits OUTSIDE the cards and must
+        // never become a card description.
         let html = r#"<p class="description type-subtitle--semi">Tierlist of the best augments.</p><div class="augment"><span class="name">Real</span><img class="tier-icon" src="/tier-b.svg"></div>"#;
         let entries = parse_champion_tiers(html, "mayhem").unwrap();
         assert_eq!(entries.len(), 1);
@@ -737,7 +733,7 @@ mod tests {
         let entries = parse_mode_tiers(html);
         assert_eq!(entries[0]["id"], 1004);
         assert_eq!(entries[0]["description"], "Gain increased Ability Damage.");
-        // Arena-/Champion-Karten ohne numerische ID scheitern nicht.
+        // Arena and champion cards without a numeric ID must not fail.
         let arena = r#"<section id="augments"><div class="item"><img class="augment-img" alt="No Id" src="https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/n.webp"><img class="tier-icon" src="/tier-s.svg"></div></section>"#;
         let entries = parse_champion_tiers(arena, "arena").unwrap();
         assert!(entries[0]["id"].is_null());

@@ -1,14 +1,14 @@
-//! Globale Tastenstatusabfrage für Overlay-Hold und optionale Companion-
-//! Itemziel-Hotkeys. Das Spiel besitzt den Fokus, nicht die WebViews; deshalb
-//! fragen wir den globalen Tastenzustand read-only ab (GetAsyncKeyState) und
-//! melden ausschließlich FLANKEN (down/up) je überwachter Taste ans Frontend.
+//! Polls the global key state for the overlay hold and the optional companion
+//! item-target hotkeys. The game owns keyboard focus, not the WebViews, so this
+//! reads the global key state read-only (GetAsyncKeyState) and reports only
+//! edges (down/up) for each monitored key to the frontend.
 //!
-//! Sicherheits-Leitplanke (identisch zur Haltung in win_overlay.rs): nur
-//! Eingabestatus-ABFRAGE. GetAsyncKeyState liest den globalen Tastaturzustand —
-//! KEIN Tastatur-Hook (SetWindowsHookEx), KEINE Injection (SendInput/
-//! keybd_event), KEIN Kontakt zum LoL-Prozess (kein OpenProcess/ReadProcess-
-//! Memory). Exakt das, was Streaming-/Overlay-Tools zum Anzeigen gedrückter
-//! Tasten ebenfalls tun. Read-only, Vanguard-safe.
+//! Safety rule, same stance as win_overlay.rs: input-state query only.
+//! GetAsyncKeyState reads the global keyboard state. This module installs no
+//! keyboard hook (SetWindowsHookEx), injects no input, and never touches the
+//! League process (no OpenProcess, no process memory reads). Streaming and
+//! overlay tools make the same call to display pressed keys. Read-only,
+//! Vanguard-safe.
 
 use crate::lock_ext::LockExt;
 use crate::state::AppState;
@@ -16,19 +16,17 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 
-/// Poll-Intervall bei laufender Partie mit aktiven Tasten (schnell genug, dass
-/// sich das Halten flüssig anfühlt).
+/// Poll interval while a match runs with keys monitored. Fast enough that
+/// holding a key feels smooth.
 const POLL_FAST_MS: u64 = 30;
-/// Poll-Intervall im Leerlauf (kein Spiel oder keine Taste überwacht) — bewusst
-/// träge, damit die Schleife die CPU nicht belastet, wenn ohnehin nichts passiert.
+/// Idle poll interval, used when no match runs or no key is monitored. Kept
+/// slow so the loop does not load the CPU.
 const POLL_IDLE_MS: u64 = 250;
 
-// ─── Reine, testbare Logik (kein Win32-Aufruf) ──────────────────────────────
-
-/// Einen unterstützten Tastennamen auf seinen Windows-Virtual-Key-Code abbilden.
-/// Rein und testbar. Unbekannte Namen ⇒ None (der Aufrufer ignoriert sie). Der
-/// Vertrag mit dem Frontend liegt hier: Tab/Shift/Ctrl/Alt/Space/CapsLock,
-/// Einzelbuchstaben A–Z (0x41..) und Funktionstasten F1–F12 (VK_F1 0x70 ..).
+/// Maps a supported key name to its Windows virtual-key code. Pure, so it can be
+/// tested without Win32. Unknown names return None and the caller ignores them.
+/// The frontend contract is defined here: Tab, Shift, Ctrl, Alt, Space,
+/// CapsLock, single letters A–Z (0x41..), and function keys F1–F12 (VK_F1 0x70..).
 pub fn key_name_to_vk(name: &str) -> Option<u16> {
     match name {
         "Tab" => return Some(0x09),      // VK_TAB
@@ -39,16 +37,16 @@ pub fn key_name_to_vk(name: &str) -> Option<u16> {
         "CapsLock" => return Some(0x14), // VK_CAPITAL
         _ => {}
     }
-    // Einzelbuchstabe A–Z: der VK-Code ist der ASCII-Großbuchstabe (0x41..0x5A).
-    // Klein-/Großschreibung tolerant, damit die UI nicht zwingend "A" senden muss.
+    // Single letters A–Z: the VK code is the uppercase ASCII value (0x41..0x5A).
+    // Case-insensitive, so the UI does not have to send uppercase.
     if name.len() == 1 {
         let b = name.as_bytes()[0];
         if b.is_ascii_alphabetic() {
             return Some(b.to_ascii_uppercase() as u16);
         }
     }
-    // Funktionstasten F1–F12 → VK_F1 (0x70) .. VK_F12 (0x7B). "F" allein bzw.
-    // F0/F13+ fallen durch (None). "F" als Einzelbuchstabe fängt schon oben.
+    // Function keys F1–F12 map to VK_F1 (0x70) through VK_F12 (0x7B). F0 and F13
+    // and up fall through to None. A bare "F" is the letter and is handled above.
     if let Some(rest) = name.strip_prefix('F') {
         if let Ok(n) = rest.parse::<u16>() {
             if (1..=12).contains(&n) {
@@ -59,12 +57,11 @@ pub fn key_name_to_vk(name: &str) -> Option<u16> {
     None
 }
 
-/// Aus vorherigem (`prev`) und aktuellem (`now`) Gedrückt-Zustand je Taste die
-/// Flanken-Events ableiten. `names`, `prev` und `now` sind namensparallel (gleiche
-/// Reihenfolge, gleiche Länge wie die konfigurierte Tastenliste). Ein Event
-/// entsteht NUR, wenn sich der Zustand einer Taste ändert — Rückgabe (name, down)
-/// je Flanke, in Tastenreihenfolge. Rein und testbar (kein Win32-Read). Fehlende
-/// Indizes gelten als „nicht gedrückt" (defensive Längentoleranz).
+/// Derives edge events from the previous (`prev`) and current (`now`) pressed
+/// state of each key. `names`, `prev` and `now` are index-aligned. An edge is
+/// emitted only when a key's state changes. Returns `(name, down)` pairs in key
+/// order. Missing indices count as not pressed, so a length mismatch after a
+/// reconfiguration does not panic.
 pub fn key_edges(names: &[String], prev: &[bool], now: &[bool]) -> Vec<(String, bool)> {
     let mut out = Vec::new();
     for (i, name) in names.iter().enumerate() {
@@ -77,9 +74,8 @@ pub fn key_edges(names: &[String], prev: &[bool], now: &[bool]) -> Vec<(String, 
     out
 }
 
-/// Poll-Intervall (ms): schnell (~30 ms) NUR, solange eine Partie läuft UND
-/// mindestens eine Taste überwacht wird; sonst billiges Idle (~250 ms). Rein
-/// und testbar.
+/// Returns the poll interval in ms. Fast only while a match runs and at least
+/// one key is monitored.
 pub fn poll_interval_ms(in_game: bool, has_keys: bool) -> u64 {
     if in_game && has_keys {
         POLL_FAST_MS
@@ -88,24 +84,18 @@ pub fn poll_interval_ms(in_game: bool, has_keys: bool) -> u64 {
     }
 }
 
-// ─── Win32-Anbindung + Zustand (Eingabestatus-Read, kein Prozesskontakt) ─────
-
-/// Überwachte Tasten (Name + VK) samt zuletzt gesehenem Gedrückt-Zustand
-/// (`down`, namensparallel zu `keys`). Leere `keys` ⇒ Polling ausgesetzt. Vom
-/// Command geschrieben, von der Poll-Schleife gelesen/aktualisiert.
-/// Ist die Taste mit VK-Code `vk` gerade gedrückt? GetAsyncKeyState liefert im
-/// höchstwertigen Bit (0x8000) den aktuellen Gedrückt-Zustand. Reiner
-/// Eingabestatus-Read — kein Hook, keine Injection.
+/// Whether the key with virtual-key code `vk` is down right now. GetAsyncKeyState
+/// reports that in the high bit (0x8000). This is a plain input-state read: no
+/// hook, no injection.
 fn key_is_down(vk: u16) -> bool {
     (unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000) != 0
 }
 
-/// Tauri-Command: die überwachten Tasten (setzen/ersetzen). Distinkte Namen aus
-/// der UI; unbekannte werden verworfen, Duplikate (gleicher VK) zusammengefasst.
-/// Die Liste versorgt sowohl Overlay-Hold als auch Companion-Itemziel-Hotkeys.
-/// Leerer Vektor ⇒ Polling stoppt. Beim Rekonfigurieren wird der Vorzustand auf
-/// „alle losgelassen" zurückgesetzt (Baseline = alle Tasten up) — hält die
-/// nächste Taste bereits gedrückt, feuert dadurch sauber eine frische down-Flanke.
+/// Tauri command that replaces the monitored keys. Unknown names are dropped and
+/// duplicate virtual keys are merged. The list serves both the overlay hold and
+/// the companion item-target hotkeys. An empty list stops polling. Reconfiguring
+/// resets the previous state to all keys up, so a key that is already held
+/// produces a clean down edge.
 #[tauri::command]
 pub fn set_monitored_keys(state: State<'_, AppState>, keys: Vec<String>) {
     let mut mapped: Vec<(String, u16)> = Vec::new();
@@ -121,23 +111,21 @@ pub fn set_monitored_keys(state: State<'_, AppState>, keys: Vec<String>) {
     h.keys = mapped;
 }
 
-/// Ist gerade mindestens eine Taste konfiguriert (Polling „aktiv")?
 fn has_keys(state: &AppState) -> bool {
     !state.hold.lock_recover().keys.is_empty()
 }
 
-/// Einen Poll-Durchlauf machen: aktuellen Zustand aller überwachten Tasten lesen,
-/// gegen den Vorzustand die Flanken bilden, Vorzustand fortschreiben. Der Lock
-/// wird nur kurz (kein await) gehalten; GetAsyncKeyState ist ein billiger
-/// Statusabruf.
+/// One poll pass: read every monitored key, derive edges against the previous
+/// state, and store the new state. The lock is held only for this pass.
+/// GetAsyncKeyState is cheap.
 fn poll_once(state: &AppState) -> Vec<(String, bool)> {
     let mut h = state.hold.lock_recover();
     if h.keys.is_empty() {
         return Vec::new();
     }
     let now: Vec<bool> = h.keys.iter().map(|(_, vk)| key_is_down(*vk)).collect();
-    // Unveränderter Zustand (der Normalfall bei 30 ms Takt): keine Flanken,
-    // also auch keine Namenskopien.
+    // Unchanged state is the common case at a 30 ms tick. Return before copying
+    // any names.
     if h.down == now {
         return Vec::new();
     }
@@ -147,16 +135,15 @@ fn poll_once(state: &AppState) -> Vec<(String, bool)> {
     edges
 }
 
-/// Poll-Schleife EINMAL beim App-Start starten (eigener OS-Thread, damit die
-/// 30-ms-Sleeps die Tauri-Async-Runtime nicht belasten). Emittiert das Event
-/// `global-key` mit `{ "key": <name>, "down": <bool> }` an alle Fenster, nur bei
-/// Flanken. Läuft die gesamte Prozesslaufzeit; Windows räumt den Thread beim
-/// Prozessende ab.
+/// Starts the poll loop once at app start, on its own OS thread so the 30 ms
+/// sleeps do not block the Tauri async runtime. Emits `global-key` with
+/// `{ "key": <name>, "down": <bool> }` to all windows, on edges only. The thread
+/// runs for the life of the process.
 pub fn spawn_poll(app: AppHandle) {
     std::thread::spawn(move || loop {
-        // State je Durchlauf frisch greifen: der AppHandle ist über die
-        // Prozesslaufzeit gültig, das State-Handle wird nicht über den Sleep
-        // gehalten (und damit auch kein Lock).
+        // Fetch the state on every pass. The AppHandle lives for the whole
+        // process, but the state handle is not held across the sleep, so no
+        // lock is held either.
         let state = app.state::<AppState>();
         for (key, down) in poll_once(&state) {
             let _ = app.emit(
@@ -187,7 +174,7 @@ mod tests {
     fn key_name_maps_letters_case_insensitive() {
         assert_eq!(key_name_to_vk("A"), Some(0x41));
         assert_eq!(key_name_to_vk("Z"), Some(0x5A));
-        // Klein geschrieben ⇒ derselbe VK (Großbuchstabe).
+        // Lowercase maps to the same uppercase VK.
         assert_eq!(key_name_to_vk("a"), Some(0x41));
         assert_eq!(key_name_to_vk("z"), Some(0x5A));
     }
@@ -196,7 +183,7 @@ mod tests {
     fn key_name_maps_function_keys() {
         assert_eq!(key_name_to_vk("F1"), Some(0x70));
         assert_eq!(key_name_to_vk("F12"), Some(0x7B));
-        // "F" allein ist der Buchstabe F, keine Funktionstaste.
+        // A bare "F" is the letter F, not a function key.
         assert_eq!(key_name_to_vk("F"), Some(0x46));
     }
 
@@ -214,7 +201,6 @@ mod tests {
     #[test]
     fn key_edges_only_on_transitions() {
         let names = vec!["Tab".to_string(), "Shift".to_string()];
-        // Keine Änderung → keine Events.
         assert!(key_edges(&names, &[false, false], &[false, false]).is_empty());
         assert!(key_edges(&names, &[true, true], &[true, true]).is_empty());
     }
@@ -222,17 +208,15 @@ mod tests {
     #[test]
     fn key_edges_reports_down_and_up() {
         let names = vec!["Tab".to_string(), "Shift".to_string()];
-        // Tab geht runter, Shift bleibt oben.
         assert_eq!(
             key_edges(&names, &[false, false], &[true, false]),
             vec![("Tab".to_string(), true)]
         );
-        // Tab geht wieder hoch.
         assert_eq!(
             key_edges(&names, &[true, false], &[false, false]),
             vec![("Tab".to_string(), false)]
         );
-        // Beide wechseln gleichzeitig (Tab down, Shift down) — beide Flanken.
+        // Both keys change in the same pass, so both edges are reported.
         assert_eq!(
             key_edges(&names, &[false, false], &[true, true]),
             vec![("Tab".to_string(), true), ("Shift".to_string(), true)]
@@ -241,9 +225,8 @@ mod tests {
 
     #[test]
     fn key_edges_tolerates_length_mismatch() {
-        // Nach einer Rekonfiguration kann prev kürzer sein als names/now; fehlende
-        // Indizes zählen als „nicht gedrückt", ergeben also bei now=true eine
-        // saubere down-Flanke statt eines Panics.
+        // After a reconfiguration, prev can be shorter than names or now. Missing
+        // indices count as not pressed, so now=true yields a clean down edge.
         let names = vec!["Tab".to_string()];
         assert_eq!(
             key_edges(&names, &[], &[true]),

@@ -4,18 +4,15 @@
   <meta charset="utf-8" />
   <title>Loadingscreen</title>
   <style>
-    /* Terminal-Spur (Konzept 2a „Spindel"): pro Client-Karte eine 52-px-
-       Datenspur an der linken Artwork-Kante — kein Banner, keine Kachel. Die
-       Zahlen liegen im Ladebild selbst. Was der Client schon zeigt (Champion,
-       Zauber, Emblem, Runen, Beschwörername, Titel, Ladefortschritt), wieder-
-       holt die Spur nicht; auch die eigene Karte bleibt unmarkiert (grüne
-       Raute + goldener Name sind Client). Eigener Style-Scope — konsumiert
-       NICHT die App-Tokens.
+    /* Terminal track (concept 2a, spindle): one 52 px data track per client
+       card, on the left artwork edge. The client already shows the champion,
+       spells, runes, summoner name and load progress, so the track does not
+       repeat them. The own card gets no marker of its own, since the client
+       already marks it. This style scope does not use the app tokens.
 
-       Geometrie ausgemessen auf 2560 × 1440; loadscreen.js setzt --s auf
-       Viewport-Höhe / 1440 und positioniert die Spuren auf das Kartenraster.
-       Produktion: transparenter Hintergrund (der echte Client liegt darun-
-       ter), keine Preview-Hintergrundgrafik, keine Dev-Skripte. */
+       Geometry measured at 2560 × 1440. loadscreen.js sets --s to viewport
+       height / 1440 and places the tracks on the card grid. The background is
+       transparent, so the real client shows through. */
     @font-face {
       font-family: "JetBrains Mono";
       src: url("assets/fonts/JetBrainsMono-Regular.ttf") format("truetype");
@@ -27,18 +24,18 @@
       font-weight: 600 700; font-style: normal; font-display: swap;
     }
     :root {
-      --s: 1;            /* Skalierung, von loadscreen.js gesetzt */
-      --ink: #ffffff;    /* Wert */
+      --s: 1;            /* Scale, set by loadscreen.js */
+      --ink: #ffffff;    /* Value */
       --ink2: #e6e6e6;
       --ink3: #b4b4b4;
       --run: #a8a8a8;
       --dim: #8c8c8c;    /* Label */
-      --rule: #4a4a4a;   /* Trennstrich zwischen den Feldern */
-      --edge: #5a5a5a;   /* Kante der Spur */
-      --hot: #FF4444;    /* genau eine Marke: Lane-Gegner */
+      --rule: #4a4a4a;   /* Divider between fields */
+      --edge: #5a5a5a;   /* Track edge */
+      --hot: #FF4444;    /* Lane opponent marker only */
     }
-    /* Sichtbarkeit strikt über das hidden-Attribut (loadscreen.js togglet
-       stage.hidden). Eigener Style-Scope → eigene [hidden]-Regel nötig. */
+    /* Visibility is controlled only by the hidden attribute (loadscreen.js
+       toggles stage.hidden), so this style scope needs its own rule. */
     [hidden] { display: none !important; }
 
     html, body {
@@ -53,16 +50,15 @@
     }
     #stage { position: relative; width: 100%; height: 100%; }
 
-    /* ── Eine Spur = eine Karte ─────────────────────────────────────────── */
     .trk {
       position: absolute;
       display: flex;
       flex-direction: column;
       align-items: center;
-      /* border-box, weil loadscreen.js die Artwork-Höhe direkt als height
-         setzt: mit content-box käme das Padding oben drauf und die Spur
-         würde genau um diesen Betrag in die Client-Platte laufen. Dieser
-         Style-Scope lädt style.css nicht, hat also keinen globalen Reset. */
+      /* border-box, because loadscreen.js sets the artwork height directly as
+         height. With content-box, the padding would be added on top and the
+         track would run that far into the client plate. This style scope does
+         not load style.css, so it has no global reset. */
       box-sizing: border-box;
       width: calc(52px * var(--s));
       padding: calc(18px * var(--s)) 0 calc(20px * var(--s));
@@ -75,8 +71,8 @@
       to { opacity: 1; transform: none; }
     }
 
-    /* Dunkle Leiste: nach rechts auslaufend, unten auf den letzten 5 % weg —
-       damit sie nicht hart auf die Client-Platte stößt. */
+    /* Dark bar. It fades out to the right and over the last 5 % at the bottom,
+       so it does not end abruptly on the client plate. */
     .trk > .trk-bg {
       position: absolute;
       inset: 0;
@@ -84,7 +80,7 @@
       -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 95%, rgba(0, 0, 0, 0) 100%);
       mask-image: linear-gradient(180deg, #000 0%, #000 95%, rgba(0, 0, 0, 0) 100%);
     }
-    /* Kante: fadet ab 58 % aus, kein harter Abschluss, keine Überschneidung. */
+    /* Edge fades out from 58 %, with no hard end. */
     .trk > .trk-edge {
       position: absolute;
       top: 0; bottom: 0; right: 0;
@@ -94,7 +90,7 @@
     .trk.lane > .trk-edge {
       background: linear-gradient(180deg, var(--hot) 0%, var(--hot) 58%, rgba(255, 68, 68, 0) 100%);
     }
-    /* Eck-Marke nur oben — unten steht kein Strich. */
+    /* Corner tick at the top only, no line at the bottom. */
     .trk > .trk-tick {
       position: absolute;
       top: 0; left: 0;
@@ -104,8 +100,8 @@
       border-left: 1px solid var(--hot);
     }
 
-    /* Felder liegen über der Leiste. Reihenfolge = Feldname:
-       Rolle · Rang · WR auf Champion · Form · KDA · L10 */
+    /* Fields sit above the bar, in this order: role, rank, champion WR, form,
+       KDA, L10. */
     .f { position: relative; }
     .f-role { font-size: calc(15px * var(--s)); font-weight: 600; letter-spacing: 0.06em; color: var(--dim); }
     .trk.lane .f-role { color: var(--hot); }
@@ -125,7 +121,7 @@
       letter-spacing: calc(2.5px * var(--s));
       color: var(--run);
     }
-    /* Nach .trk, damit deren Animation diese Präferenz nicht überschreibt. */
+    /* After .trk, so its animation does not override this preference. */
     @media (prefers-reduced-motion: reduce) {
       .trk { animation: none; opacity: 1; transform: none; }
     }

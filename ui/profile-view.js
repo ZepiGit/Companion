@@ -1,18 +1,14 @@
-// ---- Profil-Übersicht (eigener Account) ----------------------------------
-// Der Account wird vom Backend auto-erkannt und per "summoner"-Event gemeldet.
-// Der Header-Chip öffnet ein op.gg-artiges Overlay (Rang, Mastery, Matches),
-// das bei jedem Öffnen frisch über get_profile geladen wird (kein Cache).
+// The backend detects the account and reports it through the "summoner" event.
 
-let summonerInfo = null; // zuletzt gemeldeter eigener Account
-// Profil ist jetzt ein Tab (kein Overlay mehr). profileView steuert, was der Tab
-// zeigt: "none" = leer/Hinweis, "own" = eigenes Profil, "foreign" = gesuchtes
-// Fremdprofil. Ein Tab-Wechsel lädt nur bei "own"/"none" frisch; ein Fremdprofil
-// bleibt beim Wechseln stehen (bis „zurück" gedrückt oder der Chip geklickt wird).
+let summonerInfo = null; // last reported own account
+// profileView selects what the profile tab shows: "none" (empty hint), "own"
+// (own profile) or "foreign" (searched profile). Switching tabs reloads only
+// "own" and "none"; a foreign profile stays until the back button or the chip is used.
 let profileView = "none"; // "none" | "own" | "foreign"
-let profileSession = 0; // steigt bei jedem (Neu-)Laden — entwertet In-Flight-Fetches
-let profileRenderSeq = 0; // auch i18n-/Sidebar-Neuaufbau entwertet alte Subviews
-let ownProfileData = null; // gecachtes eigenes Profil (für „zurück", kein Re-Fetch)
-let profileSearchBusy = false; // laufende Beschwörer-Suche — Doppel-Submit ignorieren
+let profileSession = 0; // bumped on every (re)load; invalidates in-flight fetches
+let profileRenderSeq = 0; // also bumped by i18n and sidebar rebuilds; invalidates old subviews
+let ownProfileData = null; // cached own profile, used by the back button without refetching
+let profileSearchBusy = false; // summoner search in progress; ignore double submits
 let displayedProfileData = null;
 let displayedProfileForeign = false;
 const RECENT_PROFILE_ACCOUNTS_KEY = "profile_recent_accounts_v1";
@@ -180,9 +176,9 @@ function writeRecentProfileAccounts(accounts) {
   }
 }
 
-// Speichert ausschließlich Accounts, die der Nutzer lokal im LCU gesehen oder
-// bewusst geöffnet hat. Die PUUID verhindert falsche Zusammenführungen nach
-// Riot-ID-Änderungen; die Liste ist LRU-begrenzt und räumt alte Snapshots mit auf.
+// Stores only accounts the user has seen in the local LCU or opened on purpose.
+// The PUUID prevents wrong merges after a Riot ID change. The list is LRU-capped
+// and drops old snapshots along the way.
 function rememberProfileAccount(data, cachedAt = null) {
   const puuid = validPuuid(data?.puuid);
   if (!puuid) return null;
@@ -200,7 +196,7 @@ function rememberProfileAccount(data, cachedAt = null) {
   const evicted = accounts.slice(MAX_RECENT_PROFILE_ACCOUNTS);
   writeRecentProfileAccounts(accounts.slice(0, MAX_RECENT_PROFILE_ACCOUNTS));
   for (const removed of evicted) {
-    // Favoriten und eigene Identität haben eine andere Lebensdauer als Recents.
+    // Favorites and the own identity outlive the recents list.
     if (isFavoriteProfile(removed.puuid) || ownProfileAccount()?.puuid === removed.puuid) continue;
     try { AppStorage.removeItem(cachedProfileKey(removed.puuid)); } catch { /* best effort */ }
   }
@@ -214,9 +210,8 @@ function cacheProfile(data) {
   const snapshot = { ...data, puuid, cachedAt };
   try {
     const serialized = JSON.stringify(snapshot);
-    // Der SQLite-Store begrenzt Einzelwerte. Ein ungewöhnlich großes oder
-    // beschädigtes Profil bleibt in der Recent-Liste, wird aber nicht halb
-    // gespeichert und kann später live erneut geöffnet werden.
+    // The SQLite store caps single values. An oversized or corrupt profile stays
+    // in the recents list but is not saved partially; it can be reopened live later.
     if (serialized.length > MAX_CACHED_PROFILE_BYTES) {
       console.warn("Profil-Snapshot ist zu groß und wird nicht zwischengespeichert.");
       rememberProfileAccount(data);
@@ -274,9 +269,9 @@ function showCachedProfileNotice(profile) {
   $("profile-body").prepend(notice);
 }
 
-// Eine Quelle für Event-, Eigen-, Fremd- und Zurück-Pfad. Seit dem Redesign
-// 2026 lebt der Account als Beschwörer-Icon im Rail-Profil-Eintrag; der Name
-// steht im Profil-Header selbst. Der Button-Titel trägt den Namen als Tooltip.
+// Single source for the event, own, foreign and back paths. The account lives as
+// the summoner icon on the rail profile entry; the name is in the profile header.
+// The button title carries the name as a tooltip.
 function updateProfileChip(d) {
   if (!d) return;
   const icon = $("profile-chip-icon");
@@ -292,7 +287,7 @@ function updateProfileChip(d) {
   if (railBtn) railBtn.title = profileDisplayName(d);
 }
 
-// Profil-Icon-URL (Data Dragon). Braucht den geladenen Patch (LolData.version).
+// Profile icon URL on Data Dragon. Needs the loaded patch (LolData.version).
 function profileIconUrl(id) {
   const iconId = Number(id);
   return Number.isInteger(iconId) && iconId > 0 && LolData.version
@@ -300,9 +295,9 @@ function profileIconUrl(id) {
     : null;
 }
 
-// Neue Profilicons koennen Data Dragon um einen Patch voraus sein. Der
-// vorhersehbare CDragon-Metadatenpfad ist deshalb nur Bild-Fallback; Identitaet
-// und Icon-ID stammen weiterhin ausschliesslich aus dem lokalen LCU-Vertrag.
+// New profile icons can be a patch ahead of Data Dragon. The predictable CDragon
+// metadata path is therefore only an image fallback. Identity and icon ID still
+// come solely from the local LCU contract.
 function profileIconFallbackUrl(id) {
   const iconId = Number(id);
   return Number.isInteger(iconId) && iconId > 0
@@ -314,13 +309,12 @@ function profileIconImage(id, cls, title = "") {
   return imgEl(profileIconUrl(id), cls, title, profileIconFallbackUrl(id));
 }
 
-// Vom Summoner im League-Client gewähltes Profil-Hintergrundbild (Bild 6).
-// backgroundSkinId codiert championId*1000 + skinNum; die Splash-URL folgt dem
-// Data-Dragon-Schema (derselbe Host, der schon in der CSP img-src erlaubt ist).
-// Lässt sich kein Champion zur Id auflösen (z. B. Id ≤ 0 oder unbekannt),
-// liefert die Funktion null → Frontend zeigt neutralen Fallback ohne kaputtes
-// Bild. Der Dateiname nutzt Riots `id`/Slug (MonkeyKing), niemals den
-// lokalisierten Anzeigenamen (Wukong).
+// Profile background chosen by the summoner in the League client.
+// backgroundSkinId encodes championId*1000 + skinNum. The splash URL follows the
+// Data Dragon scheme on the host already allowed in the CSP img-src. If the ID
+// does not resolve to a champion, this returns null and the frontend shows a
+// neutral fallback. The file name uses Riot's `id`/slug (MonkeyKing), never the
+// localized display name (Wukong).
 function profileBackgroundUrl(d) {
   const id = Number(d?.backgroundSkinId);
   if (!Number.isInteger(id) || id <= 0) return null;
@@ -331,14 +325,13 @@ function profileBackgroundUrl(d) {
   return `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${champ.slug}_${skinNum}.jpg`;
 }
 
-// Token-Ersetzung ({key} → Wert) für i18n-Vorlagen. Geteilt mit main.js
-// (klassischer Skript-Scope) — früher im Rangverlauf-Block definiert, hier
-// erneut bereitgestellt, da main.js replaceTokens vielfach nutzt.
+// Replaces {key} placeholders in an i18n template. main.js uses this too, through
+// the shared classic-script scope.
 function replaceTokens(template, values) {
   return Object.entries(values).reduce((out, [key, value]) => out.replaceAll(`{${key}}`, String(value)), template);
 }
 
-// Zahl kompakt + lokalisiert (250000 → "250K"/"250 k" je nach Sprache).
+// Compact, localized number format (250000 becomes "250K" or "250 k" depending on the language).
 function fmtCompact(n) {
   const v = Number(n) || 0;
   try {
@@ -351,7 +344,7 @@ function fmtCompact(n) {
   }
 }
 
-// Nur kompatible Queues tragen Detailnamen; UNKNOWN bleibt explizit unbekannt.
+// Only known queues get a detail label. UNKNOWN stays explicitly unknown.
 const QUEUE_KEYS = {
   420: "queue.solo", 440: "queue.flex", 450: "queue.aram",
   400: "queue.normal", 430: "queue.normal", 490: "queue.normal",
@@ -365,10 +358,10 @@ function queueLabel(m) {
   return key ? I18N.t(key) : LolData.modeLabel(context.mode);
 }
 
-// profile-view.js is loaded before main.js, which declares the shared `listen`
-// binding. Register these two boot-time listeners through Tauri directly so an
-// early ReferenceError cannot abort this entire script before the profile-chip
-// handler and match-detail cache are initialized.
+// This file loads before main.js, which declares the shared `listen` binding.
+// The two boot-time listeners go through Tauri directly, so an early
+// ReferenceError cannot stop the script before the chip handler and the
+// match-detail cache are set up.
 window.__TAURI__.event.listen("summoner", (e) => {
   const incoming = e.payload;
   if (!validPuuid(incoming?.puuid)) return;
@@ -381,33 +374,30 @@ window.__TAURI__.event.listen("summoner", (e) => {
   profileClientConnected = true;
   rememberOwnProfile(incoming);
   if (changed && profileView === "own") loadOwnProfile();
-  // Der LCU-Connect ist eine lokale, vom Nutzer ausgelöste Account-Erkennung.
-  // Auch wenn der Profil-Fetch später scheitert, bleibt der Account transparent
-  // in den Recents sichtbar; ein Offline-Snapshot entsteht erst nach Erfolg.
+  // The LCU connect is a local account detection the user triggers. The account
+  // shows in recents even if the profile fetch fails later; an offline snapshot
+  // is only written after a successful fetch.
   rememberProfileAccount(summonerInfo);
-  // Ein später eigener Account-Tick darf ein bewusst geöffnetes Fremdprofil
-  // nicht im Header überschreiben.
+  // A later own-account tick must not overwrite a foreign profile the user opened.
   if (profileView !== "foreign") updateProfileChip(summonerInfo);
   log(`Account erkannt: ${summonerInfo.gameName} #${summonerInfo.tagLine}`);
-  // refreshProfileForQuickPick() wird bereits in main.js aufgerufen
+  // refreshProfileForQuickPick() is already called from main.js.
 });
 
-// Das Backend synchronisiert die Historie von sich aus: beim Verbinden mit dem
-// Client und nach Spielende (EndOfGame). Kam dabei etwas dazu, zieht die
-// sichtbare Liste nach — aber nur im eigenen Profil. Ein gerade geöffnetes
-// fremdes Profil würde sonst mitten im Hinsehen zurückspringen.
+// The backend syncs match history on its own: when the client connects and after
+// a game ends (EndOfGame). New matches then update the visible list, but only on
+// the own profile. A foreign profile the user is viewing would otherwise jump back
+// in the middle of reading.
 window.__TAURI__.event.listen("match-history", () => {
   if (profileView !== "own") return;
   const host = $("profile-history");
   if (host) renderHistory(host, ownProfileData?.matches || []);
 });
 
-// Eigenes Profil in den Profil-Tab laden. Session-Guard entwertet ein noch
-// laufendes Fetch, falls inzwischen neu geladen/gesucht wurde.
-// CDN-Metadaten sind optionales Enrichment; lokale LCU-/Cache-Daten bleiben
-// bei fehlenden/abgelehnten Asset-Antworten weiterhin lesbar. Späte Assets
-// ergänzen nur LolData: der nächste reguläre Render nutzt sie. Kein kompletter
-// Profil-Neuaufbau aus einem CDN-Callback, der Tab, Eingabe und Fokus verwirft.
+// CDN metadata is optional enrichment. Local LCU and cache data stay readable
+// when asset requests fail or are refused. Late assets only update LolData, and
+// the next normal render picks them up. A CDN callback never rebuilds the whole
+// profile, because that would discard the tab, input and focus.
 async function loadProfileMeta() {
   try {
     await LolData.loadMeta();
@@ -416,22 +406,23 @@ async function loadProfileMeta() {
   }
 }
 
+// Loads the own profile into the profile tab. The session guard drops a fetch
+// that was superseded by a newer load or search.
 async function loadOwnProfile() {
   const session = ++profileSession;
-  // Sofort lesbar, auch wenn Client/Metadaten gerade nicht antworten.
+  // Show the cached copy right away, even if the client or metadata do not answer.
   const restored = restoreOwnProfile();
   if (!restored) renderProfileSkeleton();
   try {
     void loadProfileMeta();
     const data = await invoke("get_profile");
-    if (session !== profileSession) return; // inzwischen neu geladen/gesucht
+    if (session !== profileSession) return; // superseded by a newer load or search
     if (!data) {
       if (!restoreOwnProfile()) renderProfileWelcome();
       return;
     }
-    // Die Backend-Antwort ist der aktuelle Client-Account — eine ältere
-    // summoner-Identität darf sie nicht verwerfen, sonst bliebe der
-    // Ladezustand stehen.
+    // The backend response is the current client account. An older summoner
+    // identity must not discard it, or the page would stay in the loading state.
     summonerInfo = data;
     profileClientConnected = true;
     rememberOwnProfile(data);
@@ -447,7 +438,7 @@ async function loadOwnProfile() {
   }
 }
 
-// Ein Disconnect entwertet Requests, niemals die bestätigte lokale Identität.
+// A disconnect invalidates pending requests, never the confirmed local identity.
 function resetProfileTab() {
   profileSession++;
   if (profileView === "foreign" && displayedProfileData) {
@@ -459,11 +450,10 @@ function resetProfileTab() {
   }
 }
 
-// Rail-Profil erneut geklickt, während ein Fremdprofil offen ist → zurück zum
-// eigenen Profil. Der tab-router-Handler (läuft zuerst, Skriptreihenfolge)
-// hat switchTab("profile") bereits ausgeführt und lädt bei "foreign" bewusst
-// NICHT — genau diesen Fall holt dieser Zweig nach. So bleibt es bei genau
-// einem get_profile pro Klick.
+// Clicking the rail profile entry while a foreign profile is open returns to the
+// own profile. The tab-router handler runs first and calls switchTab("profile")
+// without loading for "foreign", so this branch does the load. That keeps it to
+// exactly one get_profile per click.
 document.querySelector('.tab[data-tab="profile"]')?.addEventListener("click", () => {
   if (profileView !== "foreign") return;
   profileView = "none";
@@ -472,8 +462,7 @@ document.querySelector('.tab[data-tab="profile"]')?.addEventListener("click", ()
   loadOwnProfile();
 });
 
-// Ladezustand als stateCard in der .profile-state-Fläche (Design Z. 1419;
-// stateCard trägt role=status + aria-live selbst).
+// Loading state: a stateCard inside .profile-state. stateCard sets role=status and aria-live itself.
 function renderProfileSkeleton() {
   const body = $("profile-body");
   body.innerHTML = "";
@@ -482,8 +471,7 @@ function renderProfileSkeleton() {
   body.appendChild(state);
 }
 
-// Fehlerzustand mit Retry-Aktion (Design Z. 1420: role=alert + „Erneut
-// versuchen" — stateCard setzt die Rolle, die Action ist der Ausweg).
+// Error state with a retry action. stateCard sets role=alert; the action is the way out.
 function renderProfileError(detail) {
   const body = $("profile-body");
   body.innerHTML = "";
@@ -508,8 +496,7 @@ function profileSection(title) {
   return sec;
 }
 
-// rankCard (Rang-Karte v2 mit Emblem + LP-Verlauf) ist weiter unten im
-// Overview-v2-Block definiert — Fremdprofile rufen sie ohne Verlauf auf.
+// rankCard is defined further down in the overview v2 block. Foreign profiles call it without history.
 
 function masteryCell(m) {
   const cell = el("div", "mastery-cell");
@@ -520,12 +507,11 @@ function masteryCell(m) {
   return cell;
 }
 
-// Session-Cache der Match-Details (gameId → Detaildaten vom Backend). Ein
-// einmal geladenes Match wird beim erneuten Aufklappen nicht neu geholt.
+// Session cache of match details (gameId to backend detail). A match is not fetched again when reopened.
 const matchDetailCache = new Map();
 
-// W3: Lane eines History-Matchs auf ein i18n-Label abbilden. Position fehlt bei
-// ARAM/Arena/älteren Spielen bzw. der Live-Liste der LCU — dann leer.
+// Maps a history match's lane to an i18n label. ARAM, Arena, older games and the
+// LCU live list have no position, so the result is empty.
 function matchLaneLabel(position) {
   if (!position) return "";
   const map = {
@@ -536,12 +522,11 @@ function matchLaneLabel(position) {
   return key ? I18N.t(key) : position;
 }
 
-// Runen-Vertrag normalisieren. Das Backend liefert die volle Form
-// (keystone/primary/secondary/primaryStyle/secondaryStyle/shards, siehe
-// parse_participant_runes); ältere/gespiegelte Quellen kennen nur die kompakte
-// Legacy-Form (primaryStyle/subStyle/perks = Keystone + 3 Primär + 2 Sekundär).
-// Beide werden hier auf EINE interne Form gebracht, damit alle Renderer
-// (Zeilen-Vorschau, Detail-Board, Spieler-Minis) denselben Code nutzen.
+// Normalizes the rune contract. The backend sends the full form (keystone, primary,
+// secondary, primaryStyle, secondaryStyle, shards; see parse_participant_runes).
+// Older or mirrored sources only send the compact legacy form (primaryStyle,
+// subStyle, perks = keystone + 3 primary + 2 secondary). Both map to one internal
+// form, so every renderer shares the same code.
 function normalizeRunes(runes) {
   if (!runes || typeof runes !== "object") return null;
   const arr = (v) => (Array.isArray(v) ? v.map(Number).filter((x) => Number.isInteger(x) && x > 0) : []);
@@ -550,8 +535,7 @@ function normalizeRunes(runes) {
   const shards = arr(runes.shards).filter((id) => id >= 5000 && id < 6000);
   let keystone = Number(runes.keystone) || primary[0] || null;
   if (!primary.length && Array.isArray(runes.perks)) {
-    // Legacy: perks = [Keystone, 3× Primär, 2× Sekundär] — gleiche positionale
-    // Trennung wie im Backend.
+    // Legacy: perks = [keystone, 3 primary, 2 secondary], split by position as in the backend.
     const perks = arr(runes.perks).filter((id) => !(id >= 5000 && id < 6000));
     keystone = perks[0] ?? null;
     primary.push(...perks.slice(0, 4));
@@ -568,11 +552,11 @@ function normalizeRunes(runes) {
   };
 }
 
-// Runen-Vorschau für die Match-Zeile (OpenDesign v2): Keystone-Icon mit Akzent-
-// Ring, daneben Name + Mini-Reihe (3 Primär-Runen | 2 Sekundär-Runen | 3
-// Shards). Der Tooltip des Blocks listet ALLE Runennamen — die Minis selbst
-// sind zu klein zum Lesen. Fehlt die Auflösung (kein LolData.runes / keine
-// Daten), liefert die Funktion null und die Zeile zeigt nur Spells/Items.
+// Rune preview for the match row: keystone icon with an accent ring, next to the
+// name and a row of mini icons (3 primary | 2 secondary | 3 shards). The tooltip
+// lists every rune name because the minis are too small to read. Without a
+// resolved keystone icon (no LolData.runes data), this returns null and the row
+// shows only spells and items.
 function matchRunesPreview(runes) {
   const r = normalizeRunes(runes);
   if (!r || r.keystone == null) return null;
@@ -615,8 +599,8 @@ function matchRunesPreview(runes) {
   return box;
 }
 
-// Unbekannt bleibt unbekannt: Number(null), leere Strings und negative
-// Messwerte sind keine Statistik. Dauern außerhalb 1 min–3 h tragen keine Rate.
+// Unknown stays unknown: Number(null), empty strings and negative values are not stats.
+// Durations outside 1 min to 3 h carry no rate.
 function profileNumber(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
@@ -651,18 +635,16 @@ function profileMatchResult(m, context = LolData.normalizeContext(m)) {
 }
 
 function matchRow(m) {
-  // Wrapper: Zeile + (lazy) Detailpanel stapeln sich untereinander. Die
-  // win/loss-Klasse färbt auch den linken Rand des Detailpanels durch.
+  // Wrapper: the row and its lazily built detail panel stack vertically. The
+  // win/loss class also tints the left edge of the detail panel.
   const context = LolData.normalizeContext(m);
   const result = profileMatchResult(m, context);
   const entry = el("div", "match-entry " + result.state);
   const row = el("div", "match-row " + result.state);
-  // Spalten-Reihenfolge (OpenDesign v2, Grid in profile.css): Champ | Meta |
-  // Build-Fokus (Runen+Zauber+Items) | Stats | KDA+Details — die DOM-Reihen-
-  // folge der Appends MUSS zur Grid-Spur passen, sonst springen die Spalten.
+  // Column order (grid in profile.css): champ, meta, build focus (runes, spells,
+  // items), stats, KDA and details. The append order must match the grid tracks.
   const champ = LolData.champById(m.championId);
-  // Champ-Icon mit Level-Plakette. Das Level kennt nur die lokale Historie —
-  // die Live-Liste der LCU liefert es nicht, dann bleibt die Plakette weg.
+  // Champion icon with a level badge. Only the local history has the level; the LCU live list does not, so no badge.
   const champBox = el("div", "match-champbox");
   champBox.appendChild(imgEl(LolData.champIconUrl(m.championId), "match-champ", champ?.name));
   if (m.level != null) champBox.appendChild(el("span", "match-level", String(m.level)));
@@ -674,13 +656,11 @@ function matchRow(m) {
     el("span", "match-result", result.label),
     el("span", "match-time", profileTimeAgo(m.createdAt)),
   ];
-  // W3: Lane-Chip nur, wenn die Historie eine Position mitbringt; sonst keine
-  // Zeile (kein leerer Platzhalter, kein Layout-Sprung bei ARAM/älteren Spielen).
+  // The lane chip appears only when the history has a position. No empty placeholder, so no layout jump for ARAM or older games.
   if (context.role) metaChildren.push(el("span", "match-lane", matchLaneLabel(context.role)));
   meta.append(...metaChildren);
 
-  // Lokal berechnete Auszeichnungs-Chips (max. 2) unter Queue/Zeit — reine
-  // Eigenwert-Heuristiken, Definition in matchBadges().
+  // Up to two badges under queue and time, computed locally from the match's own values. Defined in matchBadges().
   const badges = matchBadges(m);
   if (badges.length) {
     const strip = el("div", "match-badges");
@@ -693,9 +673,9 @@ function matchRow(m) {
   }
   row.appendChild(meta);
 
-  // Build-Fokus der Zeile: Runen-Vorschau + Beschwörerzauber + Items. Runen
-  // kommen nur aus der LCU-Historie (neuer Vertrag); Spells/Items kennt nur
-  // die lokale Historie. Fehlt alles, entfällt der Block ersatzlos.
+  // Build focus: rune preview, summoner spells and items. Runes come only from
+  // the LCU history (new contract); spells and items come only from the local
+  // history. The block is omitted when all three are missing.
   const runesPreview = context.runesApplicable ? matchRunesPreview(m.runes) : null;
   const spells = spellNodes(m.spells);
   const items = itemNodes(m.items);
@@ -715,11 +695,9 @@ function matchRow(m) {
     row.appendChild(build);
   }
 
-  // Stats (CS/Gold/Dauer) rechtsbündig VOR der KDA — die KDA-Box ist die
-  // Primärzahl, Stats liefern den Kontext dahinter (Nutzerfeedback v2).
+  // Stats (CS, gold, duration) sit right-aligned before the KDA. The KDA box is the primary number; stats give the context.
   const stats = el("div", "match-stats");
-  // CS mit CS/min dahinter — ohne Spieldauer (oder bei 0) nur der Rohwert,
-  // statt eine Rate zu erfinden.
+  // CS with CS/min after it. Without a duration (or at 0), only the raw value is shown; no rate is invented.
   const mins = profileDurationMinutes(m.durationSec);
   const cs = profileNumber(m.cs);
   const gold = profileNumber(m.gold);
@@ -754,8 +732,8 @@ function matchRow(m) {
   row.appendChild(kdaBox);
   entry.appendChild(row);
 
-  // Aufklappbare Detailansicht — nur mit gameId möglich (Backend-Contract).
-  // Ohne gameId bleibt die Zeile reine Anzeige (keine Klick-Affordanz).
+  // Expandable detail view, possible only with a gameId (backend contract).
+  // Without a gameId the row is display-only and has no click affordance.
   if (m.gameId != null) {
     row.classList.add("expandable");
     row.tabIndex = 0;
@@ -765,8 +743,8 @@ function matchRow(m) {
     const caret = el("span", "match-caret");
     caret.append(el("span", "match-chevron", "▾"), document.createTextNode(` ${I18N.t("profile.detail.chip")}`));
     caret.setAttribute("aria-hidden", "true");
-    // Caret IN die KDA-Spur (letzte Grid-Spur) — als eigenes Grid-Kind würde
-    // es eine sechste Spalte aufreißen und das Fünf-Spalten-Raster brechen.
+    // The caret goes inside the KDA track (last grid track). As its own grid child
+    // it would open a sixth column and break the five-column grid.
     kdaBox.appendChild(caret);
 
     const toggle = () => toggleMatchDetail(entry, row, m);
@@ -782,10 +760,11 @@ function matchRow(m) {
   return entry;
 }
 
-// Match-Zeile auf-/zuklappen. Erstes Öffnen baut das Panel + lädt die Details;
-// Panel bleibt danach im DOM (nur ein-/ausgeblendet) — kein erneuter Fetch.
-// Die open-Klasse sitzt auf ZEILE und ENTRY: die Zeile trägt die Hover-Fläche,
-// der Entry die Caret-Rotation (`.match-entry.open .match-caret` in profile.css).
+// Expands or collapses a match row. The first open builds the panel and loads
+// the details. The panel then stays in the DOM and is only shown or hidden, so
+// there is no second fetch. The open class goes on both the row and the entry:
+// the row carries the hover area, the entry carries the caret rotation
+// (`.match-entry.open .match-caret` in profile.css).
 function toggleMatchDetail(entry, row, m) {
   const isOpen = row.getAttribute("aria-expanded") === "true";
   if (isOpen) {
@@ -804,7 +783,7 @@ function toggleMatchDetail(entry, row, m) {
 
   let panel = entry.querySelector(".match-detail");
   if (panel) {
-    // Bereits aufgebaut — nur wieder einblenden (Doppel-Fetch-Schutz).
+    // Already built. Show it again; this avoids a double fetch.
     panel.hidden = false;
     return;
   }
@@ -824,11 +803,11 @@ function toggleMatchDetail(entry, row, m) {
 
 async function loadMatchDetail(panel, m) {
   try {
-    // Runen-/Spell-/Champion-Namen für die Details (lazy, dedupliziert).
+    // Rune, spell and champion names for the details. Loaded lazily and deduplicated.
     void loadProfileMeta();
-    // Erst die LCU, dann die lokale Spiegelung. Seit Schema v10 bleiben auch
-    // beobachtete Runen offline erhalten; ältere fehlende Runen sind ein
-    // eigener Datenzustand, kein Beleg für einen Modus ohne Runen.
+    // LCU first, then the local mirror. Since schema v10, observed runes stay
+    // available offline. Older rows with missing runes are a separate data state,
+    // not evidence that the mode has no runes.
     let detail = await invoke("get_match_detail", { gameId: m.gameId });
     if (detail == null) {
       detail = await invoke("get_match_details", { gameId: m.gameId }).catch(() => null);
@@ -838,19 +817,19 @@ async function loadMatchDetail(panel, m) {
       panel.appendChild(el("div", "match-detail-note", I18N.t("profile.detail.notAvailable")));
       return;
     }
-    // RAM-Deckel wie timelineCache in main.js (Cap 50, Insertion-Order-
-    // Eviction) — die Details einzelner Spiele sammeln sich sonst unbegrenzt.
+    // RAM cap, same approach as timelineCache in main.js: 50 entries, evicted in insertion order.
+    // Without it, match details would pile up without limit.
     if (matchDetailCache.size >= 50 && !matchDetailCache.has(m.gameId)) {
       const oldest = matchDetailCache.keys().next().value;
       if (oldest !== undefined) matchDetailCache.delete(oldest);
     }
     matchDetailCache.set(m.gameId, detail);
-    // Das Panel kann während der Fetches verworfen worden sein (match-history-
-    // Refresh baut die History-Liste neu auf, Profil-Neuladen leert #profile-
-    // body). Ohne Guard feuert renderMatchDetail die Folge-Fetches
-    // (get_match_timeline + V5-Timeline = Riot-Rate-Budget) und baut DOM für
-    // eine Fläche, die niemand mehr sieht. Das Cache-Set bleibt bewusst davor:
-    // ein Wiederöffnen trifft sofort auf den Cache statt neu zu fetchen.
+    // The panel may have been discarded during the fetches. A match-history
+    // refresh rebuilds the list, and a profile reload empties #profile-body.
+    // Without this guard, renderMatchDetail would fire the follow-up fetches
+    // (get_match_timeline plus the V5 timeline, which uses the Riot rate budget)
+    // and build DOM nobody can see. The cache write stays above the guard on
+    // purpose, so reopening the match hits the cache.
     if (!panel.isConnected) return;
     renderMatchDetail(panel, detail, m);
   } catch (err) {
@@ -863,13 +842,13 @@ async function loadMatchDetail(panel, m) {
   }
 }
 
-// Detailpanel füllen (OpenDesign-Endstand f87cb27d): ZWEI Spalten —
-//   .md-main  = eigenes Runen-Board (alle Optionen, gewählte markiert) und
-//               darunter das Skill-Panel (Max-Priorität + 18-Level-Raster),
-//   .md-side  = tatsächliche Teams/Subteams mit Loadout-Minis je Spieler; das Champ-Icon
-//               klappt die kompakte Runen-Leiste (pd-*) auf, der Name öffnet
-//               das Fremdprofil (Contract V2/V6).
-// Jedes Contract-Feld darf fehlen → defensiv rendern, nie crashen.
+// Fills the detail panel in two columns:
+//   .md-main  = the player's own rune board (all options, chosen ones marked),
+//               with the skill panel (max priority and the 18-level grid) below it,
+//   .md-side  = the actual teams and subteams, with a loadout mini per player.
+//               The champion icon expands the compact rune strip (pd-*), and the
+//               name opens the foreign profile.
+// Any field may be missing, so render defensively and never throw.
 function renderMatchDetail(panel, detail, m) {
   panel.innerHTML = "";
   const parts = Array.isArray(detail.participants) ? detail.participants : [];
@@ -878,8 +857,8 @@ function renderMatchDetail(panel, detail, m) {
     return;
   }
   const me = findSelfParticipant(parts, m);
-  // Öffnungs-Zustand der Spieler-Details: pro Panel ist nur EIN Spieler
-  // gleichzeitig aufgeklappt (Closure lebt mit dem Panel-DOM).
+  // Open state of the player details. Only one player per panel is expanded at a
+  // time. The closure lives as long as the panel DOM.
   const openState = { entry: null, btn: null };
 
   const context = LolData.normalizeContext({ ...m, ...detail });
@@ -896,13 +875,11 @@ function renderMatchDetail(panel, detail, m) {
   panel.append(main, mdSideTeams(parts, me, m.gameId, openState, context));
 }
 
-// ---- md-main: eigenes Runen-Board -----------------------------------------
-
-// Board im Client-Stil (Design-Klassen md-tree/md-ks/md-well/md-shard): je
-// Slot-Reihe ALLE Optionen, die gewählten mit .on-Glow, der Rest abgedunkelt.
-// Links der Primärbaum (Baumzeile + Keystone-Reihe + 3 Well-Reihen), rechts
-// Sekundärbaum (ohne Primärbaum in der Baumzeile) + Stat-Shard-Board.
-// Ohne runesReforged-Bäume kompakte Nur-Auswahl-Reihen — Daten nie verlieren.
+// Client-style rune board (classes md-tree, md-ks, md-well, md-shard). Each slot
+// row lists ALL options. Chosen ones get the .on glow and the rest are dimmed.
+// Primary tree on the left (tree row, keystone row, 3 well rows). Secondary tree
+// on the right, without the primary tree in its tree row, plus the stat shard
+// board. Without runesReforged trees, fall back to compact rows of chosen runes only.
 function mdRuneBoardV2(runes) {
   const r = normalizeRunes(runes);
   if (!r || (r.keystone == null && !r.primary.length && !r.secondary.length)) return null;
@@ -943,7 +920,7 @@ function mdRuneBoardV2(runes) {
   const secTree = trees.find((t) => t.id === secTreeId) || null;
 
   if (trees.length && (primTree || secTree)) {
-    // Baumzeile links: alle Bäume, aktiver markiert.
+    // Tree row on the left: all trees, with the active one marked.
     const pTrees = rowline("trees");
     for (const t of trees) {
       pTrees.appendChild(imgEl(LolData.runeIconUrl(t.id), "md-tree" + (t.id === primTreeId ? " on" : ""), t.name));
@@ -964,7 +941,7 @@ function mdRuneBoardV2(runes) {
       primCol.appendChild(row);
     }
 
-    // Baumzeile rechts: ohne den Primärbaum (Design matchTreeRow).
+    // Tree row on the right, without the primary tree (design matchTreeRow).
     const sTrees = rowline("trees");
     for (const t of trees.filter((t) => t.id !== primTreeId)) {
       sTrees.appendChild(imgEl(LolData.runeIconUrl(t.id), "md-tree" + (t.id === secTreeId ? " on" : ""), t.name));
@@ -984,7 +961,7 @@ function mdRuneBoardV2(runes) {
       secCol.appendChild(row);
     }
   } else {
-    // Fallback ohne Baum-Metadaten: kompakte Nur-Auswahl-Reihen.
+    // No tree metadata: compact rows of chosen runes only.
     if (r.keystone != null) {
       const row = rowline("keys");
       row.appendChild(optionImg(r.keystone, "md-ks", true));
@@ -1002,7 +979,7 @@ function mdRuneBoardV2(runes) {
     }
   }
 
-  // Stat-Shard-Board unter dem Sekundärbaum: je Zeile alle Optionen.
+  // Stat shard board below the secondary tree: every option in each row.
   if (r.shards.length) {
     const shards = el("div", "md-rune-shards");
     LolData.SHARD_ROWS.forEach((rowIds, rowIndex) => {
@@ -1031,18 +1008,16 @@ function mdRuneBoardV2(runes) {
   return board.childElementCount ? board : null;
 }
 
-// Die Stat-Shard-Reihen leben zentral in LolData.SHARD_ROWS, damit Match-
-// Detail und Empfehlungsboard dieselben 3×3 Optionen darstellen.
+// The stat shard rows live in LolData.SHARD_ROWS, so match details and the
+// recommendation board show the same 3x3 options.
 
-// ---- md-main: Skill-Panel (B) ----------------------------------------------
-
-// Slot 1..4 → Skill-Buchstabe (Timeline-Contract). Lokal definiert statt
-// SKILL_SLOT aus main.js zu teilen: top-level-const ist ein globales Lexical
-// Binding — ein eigener Name vermeidet jede Reihenfolge-/Redeclare-Falle.
+// Maps slot 1-4 to its skill letter (timeline contract). Defined here instead of
+// sharing SKILL_SLOT from main.js: a top-level const is a global lexical binding,
+// so a local name avoids any ordering or redeclaration trap.
 const PART_SKILL_SLOT = { 1: "Q", 2: "W", 3: "E", 4: "R" };
 
-// Ability-Kachel: echtes championFull-Bild als <img> (inkl. zentralem Retry)
-// plus sichtbarer Buchstabe als permanenter Fallback/Key-Hinweis.
+// Ability tile: the real championFull image as an <img> (with the central retry),
+// plus the visible letter as a permanent fallback and key hint.
 function mdAbilityTile(champ, key, small) {
   const tile = el("span", "md-abil" + (small ? " sm" : ""));
   tile.style.setProperty("--ac", `var(--sk-${key.toLowerCase()})`);
@@ -1053,11 +1028,11 @@ function mdAbilityTile(champ, key, small) {
   return tile;
 }
 
-// Skill-Panel einfügen und (asynchron) füllen: Max-Priorität als Kachelkette,
-// Untertitel mit den ECHTEN R-Leveln, rechts das 18-Level-Raster. Priorität =
-// Reihenfolge der Skills nach vergebenen Punkten (Tie: früherer erster Punkt) —
-// aus der Match-Timeline, keine Provider-Statistik (Contract V8). Ohne
-// Timeline-Daten wird das Panel wieder entfernt.
+// Inserts the skill panel and fills it asynchronously. It shows max priority as a
+// tile chain, a subtitle with the actual R levels, and the 18-level grid on the
+// right. Priority is the order of skill points spent, with ties going to the skill
+// picked first. It comes from the match timeline, not a provider statistic.
+// Without timeline data the panel is removed.
 function appendSkillPanel(host, m, me) {
   if (m.gameId == null || me?.participantId == null) return;
   const panel = el("div", "md-skill-panel");
@@ -1099,7 +1074,7 @@ function appendSkillPanel(host, m, me) {
           replaceTokens(I18N.t("profile.skill.sub"), { levels: rLevels.join(" / ") })));
       }
       const prioRow = el("div", "md-skill-prio");
-      prioRow.setAttribute("aria-hidden", "true"); // Dublette zum Grid-Label
+      prioRow.setAttribute("aria-hidden", "true"); // duplicates the grid label
       prio.forEach((k, i) => {
         prioRow.appendChild(mdAbilityTile(champ, k, false));
         if (i < prio.length - 1) prioRow.appendChild(el("span", "md-skill-arrow", "›"));
@@ -1130,10 +1105,10 @@ function appendSkillPanel(host, m, me) {
     });
 }
 
-// Gold-Kurven-Panel (Phase 2, Riot-V5-Timeline): SVG-Liniendiagramm der eigenen
-// Gold-Entwicklung mit Kill-Markern — selbst gezeichnet (wie perfChartV2, keine
-// Chart.js-Dependency). Nur mit V5-Daten sichtbar: ohne Riot-Key/Backfill gibt
-// es keine Gold-Frames, dann bleibt das Panel komplett weg (kein Fake).
+// Gold curve panel, built from the Riot V5 timeline. An SVG line chart of the
+// player's gold over time, with kill markers. Hand-drawn like perfChartV2, with
+// no Chart.js dependency. It appears only with V5 data. Without a Riot key or
+// backfill there are no gold frames, and the panel is omitted entirely.
 function appendGoldPanel(host, m, me) {
   if (m.gameId == null || me?.participantId == null) return;
   const gameId = m.gameId;
@@ -1141,11 +1116,10 @@ function appendGoldPanel(host, m, me) {
   const render = (tl) => {
     const gold = tl?.participants?.[pid]?.gold;
     if (!Array.isArray(gold) || gold.length < 2 || !host.isConnected) return;
-    // Dedup-Guard: wiederholtes Öffnen desselben Match-Details (matchDetailCache-
-    // Hit) oder ein spät resolvierendes loadTimelineV5 darf keine ZWEITE Kurve
-    // in denselben md-main hängen — existiert hier schon ein Gold-Panel, gehört
-    // das vorhandene genau zu diesem Host und bleibt stehen (Idempotenz des
-    // asynchronen Appends statt Verlass auf die heutigen Einzelaufruf-Pfade).
+    // Dedup guard: reopening the same match detail (a matchDetailCache hit), or a
+    // loadTimelineV5 that resolves late, must not add a second curve to the same
+    // md-main. If a gold panel already exists, keep it. The append is idempotent
+    // and does not rely on today's single-call paths.
     if (host.querySelector(".md-gold-panel")) return;
     const events = tl.participants[pid].events || [];
 
@@ -1169,7 +1143,7 @@ function appendGoldPanel(host, m, me) {
         "stroke-linecap": "round", "stroke-linejoin": "round",
       } },
     ];
-    // Kill-Marker: Kreise auf der Kurve zum Event-Zeitpunkt (Gold interpoliert).
+    // Kill markers: circles on the curve at the event time, with gold interpolated.
     for (const event of events) {
       if (event?.type !== "kill" || event.victimId == null) continue;
       const t = event.t || 0;
@@ -1195,8 +1169,8 @@ function appendGoldPanel(host, m, me) {
   loadTimelineV5(gameId).then(render);
 }
 
-// Gold-Stand zum Zeitpunkt t aus der Kurve interpolieren (Frames sind
-// Minuten-Raster; Kills liegen dazwischen). Vor dem ersten Frame: null.
+// Interpolates the gold value at time t from the curve. Frames are on a one-minute
+// grid and kills fall between them. Returns null before the first frame.
 function goldAt(gold, t) {
   let prev = null;
   for (const point of gold) {
@@ -1217,10 +1191,8 @@ function fmtMinutes(seconds) {
   return `${mins} min`;
 }
 
-// ---- md-side: Teams mit Loadout + pd-Leiste (C/D) --------------------------
-
-// Historische Formate haben unterschiedlich viele Teams. Arena benutzt nur
-// belegte Subteam-IDs, niemals die zwei LCU-Transportteams als vermeintliches Duo.
+// Older formats have different team counts. Arena uses only populated subteam IDs,
+// never the two LCU transport teams as if they were a duo.
 function mdSideTeams(parts, me, gameId, openState, context) {
   const side = el("div", "md-side");
   const arena = context.mode === "ARENA";
@@ -1274,9 +1246,9 @@ function mdSideTeams(parts, me, gameId, openState, context) {
   return side;
 }
 
-// Loadout-Minis einer Spielerzeile: Keystone + Sekundär-Symbol | 2 Spells |
-// alle belegten historischen Item-Slots. Sekundär bevorzugt die erste Sekundärrune (Design Z. 2816),
-// sonst das Baum-Icon aus secondaryStyle. Ohne Daten entfällt der Block.
+// Loadout minis for a player row: keystone and secondary icon | 2 spells | every
+// filled historical item slot. The secondary icon prefers the first secondary rune,
+// otherwise the tree icon from secondaryStyle. Without data the block is omitted.
 function mdPlayerLoadout(p, context) {
   const box = el("span", "md-player-loadout");
   box.setAttribute("aria-label", I18N.t("profile.loadout.aria"));
@@ -1288,7 +1260,7 @@ function mdPlayerLoadout(p, context) {
     const secUrl = secId != null ? LolData.runeIconUrl(secId) : null;
     if (secUrl) {
       const img = imgEl(secUrl, "lo-rune", LolData.runes?.[secId]?.name);
-      img.alt = ""; // dekorativ neben dem Keystone (Design Z. 1735)
+      img.alt = ""; // decorative, next to the keystone
       box.appendChild(img);
     }
   }
@@ -1317,10 +1289,10 @@ function sepEl(cls) {
   return sep;
 }
 
-// Eine Spielerzeile: Champ-Icon (BUTTON → pd-Leiste) | Name (BUTTON →
-// Fremdprofil; eigener Name = „Du") | Loadout-Minis | KDA | Schaden.
-// Legacy-Zweitklassen (md-champbtn, detail-part) bleiben für bestehende
-// Tests/Contract-Scans erhalten.
+// One player row: champ icon (button that opens the pd strip) | name (button that
+// opens the foreign profile; "You" for yourself) | loadout minis | KDA | damage.
+// The legacy classes md-champbtn and detail-part stay for the existing test and
+// contract scans.
 function mdPlayerEntry(p, isMe, gameId, openState, context) {
   const entry = el("div", "md-player-wrap");
   entry.setAttribute("role", "listitem");
@@ -1378,9 +1350,8 @@ function mdPlayerEntry(p, isMe, gameId, openState, context) {
   return entry;
 }
 
-// Spieler-Detail (pd-Leiste) auf-/zuklappen. Pro Match-Detail-Panel ist nur
-// EIN Spieler gleichzeitig offen (openState); jedes Match führt seinen
-// eigenen Zustand.
+// Expands or collapses a player's detail strip. Only one player per match panel
+// is open at a time (openState). Each match keeps its own state.
 function mdTogglePlayerDetail(entry, btn, p, gameId, openState, context) {
   const isOpen = btn.getAttribute("aria-expanded") === "true";
   if (isOpen) {
@@ -1393,7 +1364,7 @@ function mdTogglePlayerDetail(entry, btn, p, gameId, openState, context) {
     }
     return;
   }
-  // Vorher geöffneten Spieler zuklappen (Exklusiv-Öffnung pro Panel).
+  // Collapse the previously opened player. Only one can be open per panel.
   if (openState.btn && openState.btn !== btn && openState.entry) {
     openState.btn.setAttribute("aria-expanded", "false");
     const prev = openState.entry.querySelector(".md-player-detail");
@@ -1404,7 +1375,7 @@ function mdTogglePlayerDetail(entry, btn, p, gameId, openState, context) {
   openState.btn = btn;
   let panel = entry.querySelector(".md-player-detail");
   if (panel) {
-    panel.hidden = false; // bereits aufgebaut — nur wieder einblenden
+    panel.hidden = false; // already built; show it again
     return;
   }
   panel = mdPlayerDetailStrip(p, context);
@@ -1412,11 +1383,11 @@ function mdTogglePlayerDetail(entry, btn, p, gameId, openState, context) {
   entry.appendChild(panel);
 }
 
-// Erweiterte Runen-Leiste: Keystone · restliche Runen · Shards.
-// Spells und Items bleiben ausschließlich in der Spielerzeile.
+// Expanded rune strip: keystone, remaining runes, shards. Spells and items appear
+// only in the player row.
 function mdPlayerDetailStrip(p, context) {
   const strip = el("div", "md-player-detail");
-  // Der Champion steht bereits im Teilnehmerkopf; hier bleiben nur Details.
+  // The champion is already in the row header, so this strip shows details only.
   const runes = context?.runesApplicable ? normalizeRunes(p.runes) : null;
   if (runes?.keystone != null) {
     const keyUrl = LolData.runeIconUrl(runes.keystone);
@@ -1441,8 +1412,8 @@ function mdPlayerDetailStrip(p, context) {
   return strip;
 }
 
-// Der angezeigte Account ist nicht zwangsläufig der eingeloggte Account.
-// PUUID/participantId sind stärker als Namen; Champion-Fallback nur eindeutig.
+// The displayed account is not necessarily the logged-in account. PUUID and
+// participantId outrank names. The champion fallback applies only when unambiguous.
 function findSelfParticipant(parts, m) {
   const account = typeof displayedProfileData === "object" ? displayedProfileData : null;
   const puuid = m.puuid || account?.puuid;
@@ -1465,9 +1436,8 @@ function findSelfParticipant(parts, m) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
-// Beschwörerzauber-/Item-Icon-Ketten (Kleinbausteine der Zeilen und Spieler-
-// Minis). Runen werden über normalizeRunes + matchRunesPreview/mdRuneBoardV2
-// gerendert — die alte runeNodes-Kompaktansicht ist mit dem v2-Detail ersetzt.
+// Spell and item icon chains used by the match rows and player minis. Runes go
+// through normalizeRunes, matchRunesPreview and mdRuneBoardV2.
 function spellNodes(spells) {
   const out = [];
   for (const id of spells || []) {
@@ -1478,8 +1448,8 @@ function spellNodes(spells) {
   return out;
 }
 
-// Items in Slot-Reihenfolge; leere Slots (0) überspringen. itemIconUrl braucht
-// nur den Patch, nicht die volle Item-DB (Namen sind ggf. leer → alt="").
+// Items in slot order; empty slots (0) are skipped. itemIconUrl needs only the
+// patch, not the full item DB. Names may be empty, which leaves alt empty.
 function itemNodes(items) {
   const out = [];
   for (const id of items || []) {
@@ -1490,13 +1460,12 @@ function itemNodes(items) {
   return out;
 }
 
-// ---- Beschwörer-Suche im Profil-Tab --------------------------------------
-// Klick auf den eigenen Namen blendet eine kompakte Suchleiste ein. Ein Treffer
-// (search_summoner → openForeignProfile) rendert das fremde Profil im selben
-// Tab; ein „zurück"-Button stellt das gecachte eigene Profil wieder her.
+// Clicking your own name shows a compact search bar. A hit (search_summoner, then
+// openForeignProfile) renders the foreign profile in the same tab. A back button
+// restores the cached own profile.
 
-// Die (anfangs versteckte) Suchleiste: Eingabefeld + Button + Hinweiszeile.
-// nameLine wird für das Schließen per Escape (Fokus zurück, aria) durchgereicht.
+// The search bar, hidden at first: input, button and note line. nameLine is passed
+// on so Escape can close the bar and restore focus.
 function renderProfileSearchRow(nameLine) {
   const row = el("div", "profile-search");
   row.id = "profile-search-row";
@@ -1514,16 +1483,16 @@ function renderProfileSearchRow(nameLine) {
   bar.append(input, btn);
   row.appendChild(bar);
 
-  // Inline-Hinweis (nicht gefunden / nicht verfügbar / lädt) unter der Leiste.
+  // Inline note (not found, unavailable, loading) below the bar.
   const note = el("div", "profile-search-note");
-  note.setAttribute("role", "status"); // Screenreader: Lade-/Fehlerwechsel ansagen
+  note.setAttribute("role", "status"); // screen readers announce loading and error changes
   note.setAttribute("aria-live", "polite");
   note.hidden = true;
   row.appendChild(note);
 
-  // Zuletzt lokal erkannte oder bewusst geöffnete Accounts. Die Einträge sind
-  // keine Riot-Login-Switches: sie öffnen bei vorhandenem LCU frisch und fallen
-  // sonst auf den explizit gekennzeichneten lokalen Snapshot zurück.
+  // Recently seen or deliberately opened accounts. They are not Riot login switches.
+  // With the LCU running they reload fresh; otherwise they fall back to the local
+  // snapshot, which is marked as such.
   const accounts = el("div", "profile-recent-accounts");
   accounts.setAttribute("aria-label", I18N.t("profile.recent.title"));
   row.appendChild(accounts);
@@ -1533,8 +1502,8 @@ function renderProfileSearchRow(nameLine) {
   input.addEventListener("keydown", (ev) => {
     if (ev.repeat) return;
     if (ev.key === "Escape") {
-      // Nur die Suchleiste schließen (nicht bis zu evtl. übergeordneten
-      // Escape-Handlern durchreichen) — der Profil-Tab bleibt sichtbar.
+      // Close only the search bar, without passing Escape on to parent handlers.
+      // The profile tab stays visible.
       ev.stopPropagation();
       closeProfileSearch(nameLine, row);
     } else if (ev.key === "Enter") {
@@ -1590,7 +1559,7 @@ function populateRecentProfileAccounts(container) {
   container.appendChild(list);
 }
 
-// Suchleiste auf-/zuklappen (Trigger = eigener Name).
+// Toggles the search bar. The trigger is the player's own name line.
 function toggleProfileSearch(nameLine, searchRow) {
   if (nameLine.getAttribute("aria-expanded") === "true") {
     closeProfileSearch(nameLine, searchRow);
@@ -1606,13 +1575,11 @@ function toggleProfileSearch(nameLine, searchRow) {
 function closeProfileSearch(nameLine, searchRow) {
   nameLine.setAttribute("aria-expanded", "false");
   searchRow.hidden = true;
-  if (nameLine.isConnected) nameLine.focus(); // Fokus zurück auf den Namen (A11y)
+  if (nameLine.isConnected) nameLine.focus(); // Return focus to the name line
 }
 
-// Fremdprofil in den Profil-Tab laden — aus der Beschwörer-Suche ODER per Klick
-// auf einen Match-Teilnehmer. profileView zuerst auf "foreign" setzen, damit der
-// switchTab-Aufruf nicht stattdessen das eigene Profil nachlädt. Eigener
-// Session-Guard entwertet ein noch laufendes Fetch bei erneuter Navigation.
+// Loads another player's profile into the profile tab, from the search or a click on a match participant.
+// profileView is set to "foreign" first, so switchTab does not reload the own profile.
 async function openForeignProfile(puuid) {
   puuid = validPuuid(puuid);
   if (!puuid) return;
@@ -1623,7 +1590,7 @@ async function openForeignProfile(puuid) {
   try {
     void loadProfileMeta();
     const prof = await invoke("get_profile_for", { puuid });
-    if (session !== profileSession) return; // inzwischen neu geladen/gewechselt
+    if (session !== profileSession) return; // Superseded by a reload or tab switch
     if (!prof) {
       const cached = getCachedProfile(puuid);
       if (cached) {
@@ -1635,7 +1602,7 @@ async function openForeignProfile(puuid) {
       return;
     }
     cacheProfile(prof);
-    renderProfile(prof, true); // fremdes Profil im Profil-Tab
+    renderProfile(prof, true);
 
   } catch (err) {
     if (session !== profileSession) return;
@@ -1650,10 +1617,9 @@ async function openForeignProfile(puuid) {
   }
 }
 
-// Suche absenden: search_summoner → openForeignProfile. Fehler-/Leerfälle der
-// reinen Suche (kein Treffer) bleiben mit Inline-Hinweis in der Suchleiste.
+// Submits the search (search_summoner, then openForeignProfile). Errors and empty results stay as an inline note in the search bar.
 async function submitProfileSearch(input, note) {
-  if (profileSearchBusy) return; // laufende Suche — Doppel-Submit ignorieren
+  if (profileSearchBusy) return; // Ignore a second submit while a search runs
   const query = input.value.trim();
   if (!query) {
     input.focus();
@@ -1661,18 +1627,18 @@ async function submitProfileSearch(input, note) {
   }
 
   profileSearchBusy = true;
-  // Session merken: ein Neuladen/Wechsel des Profil-Tabs entwertet dieses
-  // Ergebnis, sonst überschreibt eine späte Antwort das aktuelle Profil.
+  // Remember the session: a reload or tab switch invalidates this result,
+  // so a late response cannot overwrite the current profile.
   const session = profileSession;
   showSearchNote(note, I18N.t("profile.search.loading"));
   try {
     const hit = await invoke("search_summoner", { query });
-    if (session !== profileSession) return; // Tab neu geladen/gewechselt
+    if (session !== profileSession) return; // Profile tab was reloaded or switched
     if (!hit || !hit.puuid) {
       showSearchNote(note, I18N.t("profile.search.notFound"));
       return;
     }
-    await openForeignProfile(hit.puuid); // Treffer → Fremdprofil im Profil-Tab
+    await openForeignProfile(hit.puuid);
   } catch (err) {
     if (session !== profileSession) return;
     note.replaceChildren(stateCard("error", "profile.search.notAvailable"), providerDiagnostic(err));
@@ -1688,7 +1654,7 @@ function showSearchNote(note, text) {
   note.hidden = false;
 }
 
-// „← Zurück zu meinem Profil" — rendert das gecachte eigene Profil neu.
+// "Back to my profile" re-renders the cached own profile.
 function profileBackRow() {
   const row = el("div", "profile-back");
   const btn = el("button", "profile-back-btn", `← ${I18N.t("profile.search.back")}`);
@@ -1703,23 +1669,17 @@ function profileBackRow() {
   return row;
 }
 
-// ============================================================================
-// ---- Blitz-artige Profil-Sidebar + Unteransichten (Overview/Pool/LP) ------
-// Datenquellen: get_profile_stats (SQLite-Aggregate) + get_rank_history
-// (Rang-Snapshots, Migration v6). Alles defensiv: fehlende/leere Abschnitte
-// rendern einen stateCard-Leerzustand oder fallen ersatzlos weg — nichts wird
-// erfunden. Verdrahtung (Fetch + Tab-Wechsel) übernimmt renderProfile in
-// main.js; hier leben nur reine DOM-Bausteine.
-// ============================================================================
+// Sidebar and sub-view building blocks, fed by get_profile_stats and get_rank_history.
+// Missing or empty sections render an empty state or are dropped; nothing is invented.
 
-// Prozent-Winrate, gerundet; null wenn keine Spiele (Anzeige fällt dann weg).
+// Win rate in percent, rounded. Returns null without games, so the display is dropped.
 function statsWinrate(wins, games) {
   if (!Number.isInteger(games) || games <= 0 || !Number.isInteger(wins) || wins < 0 || wins > games) return null;
   return Math.round((wins / games) * 100);
 }
 
-// Winrate-Farbklasse über die semantischen Zustands-Token (nie Rohfarben):
-// ≥55 % success, ≤45 % danger, dazwischen neutral.
+// Win rate color class, using the semantic state tokens and never raw colors:
+// 55% and above is success, 45% and below is danger, anything between is neutral.
 function winrateClass(wr) {
   if (wr == null) return "";
   if (wr >= 55) return " wr-good";
@@ -1727,13 +1687,13 @@ function winrateClass(wr) {
   return "";
 }
 
-// Kleine "W - L"-Bilanz, überall in der Sidebar gleich formatiert.
+// Compact "W - L" record, formatted the same way across the sidebar.
 function recordSpan(wins, games, cls = "side-record") {
   if (statsWinrate(wins, games) == null) return el("span", cls, "–");
   return el("span", cls, `${wins}${I18N.t("profile.wins")} - ${games - wins}${I18N.t("profile.losses")}`);
 }
 
-// Karte mit Titelzeile — Grundbaustein aller Sidebar-Sektionen.
+// Card with a title row. Base block for every sidebar section.
 function sideCard(titleKey, extraClass = "") {
   const card = el("section", `card side-card${extraClass ? " " + extraClass : ""}`);
   const h = el("h3", "side-card-title", I18N.t(titleKey));
@@ -1742,12 +1702,8 @@ function sideCard(titleKey, extraClass = "") {
   return card;
 }
 
-// ---- LP-Sparkline v2 (OpenDesign f87cb27d) ---------------------------------
-// Verlauf der letzten Snapshots einer Queue: gefüllte Fläche + Linie + Punkt
-// am jüngsten Wert (Design Z. 1440–1444). LP ist nur innerhalb eines Tiers
-// monoton vergleichbar — die Kurve zeigt bewusst den Roh-LP-Verlauf, das
-// Delta-Chip erscheint NUR, wenn erster und letzter sichtbarer Snapshot im
-// selben Tier liegen (Contract, Zeile „LP-Delta-Chip").
+// LP sparkline of the last queue snapshots. The curve shows raw LP, which is only comparable within one tier,
+// so the delta chip appears only when the first and last visible snapshots share a tier.
 function lpSparklineV2(entries) {
   const rows = (entries || [])
     .filter((e) => typeof e?.lp === "number" && Number.isFinite(e.lp))
@@ -1773,8 +1729,7 @@ function lpSparklineV2(entries) {
   ], "lp-sparkline");
   svg.setAttribute("preserveAspectRatio", "none");
 
-  // Delta über das sichtbare Fenster — nur tiervergleichbar (gleiches Tier
-  // an beiden Enden), sonst kein Chip.
+  // Delta over the visible window. Only shown when both ends are in the same tier.
   const first = rows[0];
   const last = rows[rows.length - 1];
   const comparable = first?.tier && last?.tier && first.tier === last.tier;
@@ -1782,19 +1737,16 @@ function lpSparklineV2(entries) {
   return { svg, delta, count: rows.length };
 }
 
-// ---- Rang-Karten v2 (E): Emblem + Tier-Text + LP-Verlauf -------------------
-
-// Nur für diese Tiers liegen eigene Embleme in ui/assets/ranks/ (Contract V10);
-// fehlende Tiers zeigen kein Bild — der Tier-Text trägt die Information.
+// Only these tiers have their own emblem images (Contract V10).
+// Other tiers show no image; the tier text carries the information.
 const RANK_EMBLEM_TIERS = new Set(["GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"]);
 function rankTierIconUrl(tier) {
   const t = String(tier || "").toUpperCase();
   return RANK_EMBLEM_TIERS.has(t) ? `assets/ranks/${t.toLowerCase()}.svg` : null;
 }
 
-// Eine Rang-Karte (Solo/Duo oder Flex): Emblem + Queue/Tier/LP/Bilanz, darunter
-// der LP-Verlauf der Queue mit Delta-Chip. Fehlt der Eintrag → „Unranked" ohne
-// Verlauf (kein erfundener Pfad).
+// One rank card (Solo/Duo or Flex): emblem, queue, tier, LP and record, with the LP history and delta chip below.
+// A missing entry renders "Unranked" without a history.
 function rankCard(label, r, historyEntries) {
   const card = el("div", "rank-card");
   const main = el("div", "rank-card-main");
@@ -1852,10 +1804,8 @@ function rankCard(label, r, historyEntries) {
   return card;
 }
 
-// ---- Meistgespielte Champions (F) ------------------------------------------
-// Frontend-Aggregation über das lokale Match-Fenster, je Queue-Tab (Solo=420 /
-// Flex=440) UNABHÄNGIG vom globalen Queue-Filter (Design Z. 2894). Regeln
-// Top 5 nach Spielen, Tie: bekannte Siege, dann Champion-ID; KDA = (Σk+Σa)/max(1,Σd).
+// Most-played champions, aggregated per queue tab (Solo=420, Flex=440) over the local match window,
+// independent of the global queue filter. Top 5 by games; ties go to known wins, then champion ID. KDA = (Σk+Σa)/max(1,Σd).
 function championSummaryFromMatches(rows) {
   const grouped = new Map();
   const seen = new Set();
@@ -1880,8 +1830,7 @@ function profileMetricSample(count, total) {
     ? " · " + replaceTokens(I18N.t("profile.stats.sample"), { n: count, total }) : "";
 }
 
-// Kurze Queue-Labels wie im Design (Z. 3453: „Solo/Duo" / „Flex") — die
-// langen queue.*-Labels („Ranked Solo/Duo") sprengen das Segment.
+// Short queue labels ("Solo/Duo", "Flex"), because the long queue.* labels overflow the segment control.
 const MOST_PLAYED_QUEUES = [
   { id: 420, key: "profile.solo" },
   { id: 440, key: "profile.flex" },
@@ -1924,7 +1873,7 @@ function mostPlayedCard(matches, windowLabel) {
         `${kda} ${I18N.t("profile.kda")}${profileMetricSample(c.kdaGames, c.games)} · ${I18N.t("profile.games").replace("{n}", String(c.games))}`));
       row.appendChild(copy);
       const wr = statsWinrate(c.wins, c.games);
-      // Schwelle wie im Design (Z. 2896): ≥50 % ok, sonst danger.
+      // Wins at 50% or more count as good; anything below is shown as bad.
       row.appendChild(el("span", `most-played-wr ${wr == null ? "" : wr >= 50 ? "wr-up" : "wr-down"}`,
         wr != null ? `${wr}%` : "–"));
       listHost.appendChild(list);
@@ -1967,11 +1916,8 @@ function mostPlayedCard(matches, windowLabel) {
   return card;
 }
 
-// ---- Kürzlich zusammengespielt (G) -----------------------------------------
-// Datenquelle: get_profile_stats(limit:100).recentlyPlayedWith — gleiches Team,
-// ≥2 gemeinsame Spiele, ohne selbst (Backend). Sortierung hier: Spiele desc,
-// Tie letzter Spielzeitpunkt, dann stabile Identität; Top 4. Ein fehlendes
-// beobachtetes Profilicon bleibt ein Monogramm, niemals ein erfundenes Icon.
+// Recently played with, from get_profile_stats(limit:100).recentlyPlayedWith (same team, at least 2 shared games, never the player itself).
+// Sorted by games, then last played, then a stable identity; top 4. A missing profile icon falls back to a monogram.
 function teammatesCard(recentlyPlayedWith, windowLabel) {
   const identity = (p) => p.puuid && !String(p.puuid).startsWith("#")
     ? "p:" + p.puuid : "n:" + (p.name || "") + "#" + (p.tagLine || "");
@@ -2036,9 +1982,8 @@ function teammatesCard(recentlyPlayedWith, windowLabel) {
   return card;
 }
 
-// ---- Performance-Chart: rohe KDA links, Championschaden rechts ------------
-// Jeder Nullwert trennt die Linie. Keine relative Achse, kein Clamping und
-// kein Nullpunkt für unbekannte Werte; auch ein tatsächlich gemessener 0-Wert zählt.
+// Performance chart: raw KDA on the left axis, champion damage on the right. Each null value breaks the line.
+// No relative axis, no clamping, and no zero baseline for unknown values; a measured 0 still counts.
 function perfChartV2(matches) {
   const games = [...(matches || [])].slice(0, 50).reverse();
   const n = games.length;
@@ -2116,12 +2061,8 @@ function sepSwatch(cls) {
   return s;
 }
 
-// ---- Champion Pool (eigener Untertab) ---------------------------------------
-// Volle Liste der Champion-Performance — ungekürzt und mit CS/min + Schaden/
-// min, sofern das Backend sie liefert. Jede Zeile ist eine Schaltfläche
-// (role=button, Enter/Space) und klappt ein Detailpanel auf (Release 195):
-// Mastery, Schnitt-Kennzahlen mit Winrate-Balken, die letzten Partien auf
-// genau diesem Champion und ein Schnellbutton zu Empfehlungen/Builds.
+// Champion pool sub-tab: the full list with CS/min and damage/min when the backend provides them.
+// Each row is a button (role=button, Enter or Space) that expands mastery, average stats, recent games and a builds shortcut.
 function championPoolView(stats) {
   const all = (stats?.championPerformance || []).filter((c) => (Number(c?.games) || 0) > 0);
   if (!all.length) {
@@ -2153,7 +2094,7 @@ function championPoolView(stats) {
     if (wr != null) right.appendChild(el("span", `side-wr${winrateClass(wr)}`, `${wr}%`));
     right.appendChild(recordSpan(c.wins, c.games));
     row.appendChild(right);
-    // Caret als Aufklapp-Affordanz (rein dekorativ, Zustand trägt aria-expanded).
+    // Decorative caret. The expanded state is carried by aria-expanded.
     const caret = el("span", "champ-pool-caret", "▾");
     caret.setAttribute("aria-hidden", "true");
     right.appendChild(caret);
@@ -2183,14 +2124,12 @@ function championPoolView(stats) {
   return wrap;
 }
 
-// Detailpanel eines Champions aus dem Pool. Alle Werte kommen aus bereits
-// geladenen Daten (stats-Aggregat, Profil-Mastery, Profil-Matchliste) — kein
-// zusätzlicher Fetch; fehlt etwas, bleibt die Fläche einfach weg.
+// Detail panel for one pool champion. All values come from data already loaded
+// (stats aggregate, profile mastery, profile match list). No extra fetch. Missing values are left out.
 function championPoolDetail(c, champ) {
   const panel = el("div", "champ-pool-detail");
   panel.hidden = true;
 
-  // ── Kennzahlen-Kopf: Mastery-Badge + Winrate-Balken ──
   const mastery = (displayedProfileData?.mastery || []).find(
     (m) => Number(m.championId) === Number(c.championId)
   );
@@ -2218,7 +2157,6 @@ function championPoolDetail(c, champ) {
   }
   if (head.childNodes.length) panel.appendChild(head);
 
-  // ── Durchschnitts-Kennzahlen: KDA, CS/min, DPM, Gold/min ──
   const kdaRatio = profileAggregateKda(c);
   const stats = el("div", "cp-stats");
   stats.appendChild(el("span", "cp-stat-label", I18N.t("profile.pool.stats")));
@@ -2235,7 +2173,6 @@ function championPoolDetail(c, champ) {
   }
   panel.appendChild(stats);
 
-  // ── Letzte Partien auf genau diesem Champion (lokale Historie) ──
   const onChamp = (displayedProfileData?.matches || [])
     .filter((m) => Number(m.championId) === Number(c.championId)
       && ![1700, 1710, 1740, 2400, 3270].includes(m.queueId)
@@ -2268,9 +2205,8 @@ function championPoolDetail(c, champ) {
   }
   panel.appendChild(list);
 
-  // ── Schnellbutton: Empfehlungen/Builds für diesen Champion öffnen ──
-  // selectChampion/switchTab sind Globals aus main.js/tab-router.js (klassische
-  // Scripts, gemeinsamer Scope) — typeof-Guard hält Node-Tests ohne UI lauffähig.
+  // selectChampion and switchTab are globals from main.js and tab-router.js (classic scripts,
+  // shared scope). The typeof guard keeps the node tests running without a UI.
   const openBuilds = el("button", "cp-builds-btn");
   openBuilds.type = "button";
   openBuilds.textContent = I18N.t("profile.pool.openBuilds");
@@ -2279,7 +2215,7 @@ function championPoolDetail(c, champ) {
     `${I18N.t("profile.pool.openBuilds")}: ${champ?.name || ""}`.trim()
   );
   openBuilds.addEventListener("click", (ev) => {
-    ev.stopPropagation(); // nicht die Zeile erneut togglen
+    ev.stopPropagation(); // Do not toggle the row again
     if (typeof selectChampion !== "function" || typeof switchTab !== "function") return;
     selectChampion(Number(c.championId), champ?.name || LolData.champById(c.championId)?.name || "");
     switchTab("recs");
@@ -2288,8 +2224,8 @@ function championPoolDetail(c, champ) {
   return panel;
 }
 
-// Aktuellen LCU-Rang in die Snapshot-Reihe mischen, ohne LP zu erfinden.
-// Fehlt die Historie komplett, ist der Jetzt-Stand trotzdem sichtbar.
+// Merges the current LCU rank into the snapshot series without inventing LP.
+// If there is no history at all, the current rank is still shown.
 function seedRankHistoryFromRanked(history, ranked) {
   const out = {
     solo: Array.isArray(history?.solo) ? history.solo.slice() : [],
@@ -2318,12 +2254,8 @@ function seedRankHistoryFromRanked(history, ranked) {
 }
 
 
-// ---- Profil-Untertabs --------------------------------------------------------
-// Overview / Champion Pool / LP History als echtes tablist-Muster mit Roving
-// Focus (gleiches Tastaturverhalten wie die Settings-Untertabs; der
-// Interaction-Contract-Test prüft das Muster).
-// Drei Untertabs (OpenDesign f87cb27d, Contract V4): der LP-Tab ist entfallen —
-// der LP-Verlauf lebt als Sparkline+Delta direkt in den Rang-Karten.
+// Profile sub-tabs as a tablist with roving focus, using the same keyboard behaviour as the settings sub-tabs.
+// The LP history tab was removed; LP history now lives as a sparkline and delta in the rank cards.
 const PROFILE_SUBTABS = [
   { id: "overview", key: "profile.tabs.overview" },
   { id: "pool", key: "profile.tabs.pool" },
@@ -2364,14 +2296,12 @@ function profileSubTabs(active, onSwitch) {
   return nav;
 }
 
-// ---- Match-Zeilen-Badges ------------------------------------------------------
-// Lokal berechnete Auszeichnungen aus den EIGENEN Zeilenwerten (keine
-// Team-Vergleiche — Teamdaten lädt erst das Detail-Panel). Schwellen bewusst
-// konservativ; max. 2 Chips pro Zeile, damit die Zeile ruhig bleibt.
+// Match row badges, computed from the player's own row values. No team comparisons, since team data
+// only loads with the detail panel. Thresholds are deliberately conservative, with at most 2 chips per row.
 function matchBadges(m) {
   const context = LolData.normalizeContext(m);
   const mins = profileDurationMinutes(m?.durationSec);
-  // Keine Rift-Schwellen auf Arena-/Mayhem-Ökonomie oder kurze Remakes anwenden.
+  // Rift thresholds do not apply to Arena or Mayhem economies, or to short remakes.
   if (!["RIFT", "ARAM"].includes(context.mode) || mins == null || mins < 5) return [];
   const badges = [];
   const kda = profileKda(m);
@@ -2384,16 +2314,11 @@ function matchBadges(m) {
   return badges.slice(0, 2);
 }
 
-// ============================================================================
-// ---- Saison-Aufreihung im Profil-Kopf + Sammlung (Profil v2) --------------
-// Beides sind DOM-Bausteine, die renderProfile in main.js einhängt: der
-// Season-Stripe direkt unter Name/Level im Hero (OP.GG-Stil, keine eigene
-// Sidebar-Karte), die Sammlung als vierter Untertab. Daten kommen aus den
-// Tauri-Commands get_season_ranks/get_collection (game_watcher.rs).
-// ============================================================================
+// Season stripe in the profile hero and the collection sub-tab. Both are DOM building blocks
+// that renderProfile in main.js mounts. Data comes from the Tauri commands get_season_ranks and get_collection (game_watcher.rs).
 
-// Vergangene Jahre im Hero: höchster belegter Rang über beide Queues und
-// Splits. Unbekannte LP sind kein Nullwert und entscheiden keinen Gleichstand.
+// Past seasons in the hero: the highest rank reached in any queue or split.
+// Unknown LP is not zero and does not decide a tie.
 function seasonRankStripe(ranks) {
   const tiers = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"];
   const divisions = { I: 4, II: 3, III: 2, IV: 1, "1": 4, "2": 3, "3": 2, "4": 1 };
@@ -2436,14 +2361,10 @@ function seasonRankStripe(ranks) {
   return stripe;
 }
 
-// rankTierIconUrl (eigene Embleme aus ui/assets/ranks/, Contract V10) ist im
-// Overview-v2-Block definiert und wird hier für den Season-Stripe mitgenutzt.
+// rankTierIconUrl (Contract V10) is defined in the overview v2 block and reused by the season stripe.
 
-// ---- Sammlung: Skins / Icons / Ward-Skins / Emotes -------------------------
-// Lazy pro Öffnen; Cache pro Session (Modul-Map) — die Sammlung ändert sich
-// praktisch nie innerhalb einer Sitzung, ein erneutes Öffnen ist sofort da.
-// Der Katalog („Alle Skins anzeigen") ist ein eigener Cache-Schlüssel: er wird
-// erst beim ersten Umschalten geholt (größerer Payload, gleicher Command).
+// Collection (skins, icons, ward skins, emotes), loaded on each open and cached per session in a module-level map.
+// The full catalog has its own cache key and is fetched on the first "show all" toggle, because the payload is larger.
 const collectionCache = new Map(); // `${puuid|"me"}|${catalog}` -> {data, error}
 
 async function fetchCollection(puuid, withCatalog = false) {
@@ -2462,11 +2383,8 @@ async function fetchCollection(puuid, withCatalog = false) {
   return entry;
 }
 
-// Skin-Art-URLs (Data Dragon): Karten tragen laut Handoff §7 das SPLASH-Art
-// im 308/508-Beschnitt (top center), die Lightbox ebenfalls Splash in voller
-// Breite. skinLoadingUrl bleibt als Fallback-Helfer erhalten. Slug aus der
-// geladenen Champion-Meta; ohne Meta bleibt das Bild weg, die Karte zeigt
-// Name/Rarity weiter.
+// Skin art URLs (Data Dragon). Cards use the splash cropped to 308/508, the lightbox the full-width splash.
+// The slug comes from the loaded champion metadata; without it the image is omitted and name and rarity remain.
 function skinLoadingUrl(championId, num) {
   const champ = LolData.champs?.[Number(championId)];
   if (!champ) return null;
@@ -2479,31 +2397,19 @@ function skinSplashUrl(championId, num) {
   return `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${champ.slug}_${num}.jpg`;
 }
 
-// Rarity-Reihenfolge = Wertigkeit absteigend (Nutzerentscheid 2026-09-01,
-// belegt durch Riot „Skins 101" und die Dignitas-Tierliste). `mythic` steht zuerst,
-// weil `rarity_class` `kMythic`, `kExalted` und `kTranscendent` in diesen Bucket
-// faltet: Sanctum-/Hall-of-Legends-Skins sind nicht für RP kaufbar und die
-// seltensten. Danach folgen `ultimate` (3250 RP, transformativ), `prestige`
-// (nur Mythic Essence / Battle Pass), `legendary` (1820 RP), `epic` (1350 RP)
-// und `rare` (Standard ≤ 975 RP). Die Konstante steuert Rail-Zellen UND
-// Gruppenfolge.
+// Rarity order, highest value first (decided 2026-09-01). `mythic` leads because kMythic, kExalted and kTranscendent fold into it:
+// Sanctum and Hall of Legends skins, not buyable with RP. Then ultimate (3250 RP), prestige (Mythic Essence or Battle Pass only), legendary (1820 RP), epic (1350 RP), rare (up to 975 RP).
 const COL_RARITY_ORDER = ["mythic", "ultimate", "prestige", "legendary", "epic", "rare"];
 
-// Seltenheits-Bucket einer Skin-Zeile. Das Backend liefert die CDragon-Klassen
-// (rare/epic/legendary/ultimate/mythic); Prestige-Skins tragen dort kMythic —
-// die Anzeige-Referenz führt sie als eigene Stufe. Die Zuordnung ist eine
-// deterministische Ableitung aus dem ECHTEN Namen (Präfix „Prestige"), keine
-// geratene Zahl.
+// Rarity bucket for a skin row. Prestige skins arrive as kMythic from the backend, so they are detected by their real name prefix.
 function collectionRarityBucket(s) {
   if (/^Prestige\b/i.test(String(s?.name || ""))) return "prestige";
-  // Unbekannte künftige CDragon-Stufen bleiben sichtbar in der Standard-Gruppe,
-  // statt ohne i18n-/Gruppenschlüssel lautlos aus der Sammlung zu verschwinden.
+  // Unknown future CDragon tiers stay visible in the default group instead of disappearing from the collection without an i18n group key.
   return COL_RARITY_ORDER.includes(s?.rarity) ? s.rarity : "rare";
 }
 
-// Ward-Emblem als data-URI nachziehen — Fallback, wenn die Metadaten keinen
-// raw-CDN-Pfad liefern (der cdn-Host ist in der CSP für <img> nicht erlaubt,
-// get_collection_asset whitelistet ihn serverseitig).
+// Fetches the ward emblem as a data URI. This is the fallback when the metadata has no raw CDN path.
+// The CDN host is not allowed for img in the CSP, so get_collection_asset whitelists it on the server.
 function hydrateWardImage(host, wardId) {
   invoke("get_collection_asset", { url: `https://cdn.communitydragon.org/latest/ward/${wardId}` })
     .then((dataUri) => {
@@ -2511,26 +2417,22 @@ function hydrateWardImage(host, wardId) {
         host.insertBefore(imgEl(dataUri, "", ""), host.firstChild);
       }
     })
-    .catch(() => {}); // best-effort: Karte bleibt beim Monogramm
+    .catch(() => {}); // Best effort: the card keeps its monogram
 }
 
-// ---- Sammlung v2 (OpenDesign-Endstand f87cb27d) -----------------------------
-// Zweispaltiger Aufbau: links die Schiene (Bestand, Seltenheits-Zähler, Suche,
-// Champion-Wähler), rechts der nach Champion bzw. Seltenheit gruppierte
-// Katalog mit Sticky-Kopf, „Alle Skins anzeigen"-Schalter und Splash-Lightbox.
-// Kategorie/Filter sind Closure-State — kein AppStorage (flüchtig by design).
+// Two-column collection view: the left rail holds counts, search and the champion picker; the right column lists the catalog.
+// Category and filters live in closure state, not AppStorage, so they reset on each open.
 function collectionView(puuid) {
   const wrap = el("section", "col-page");
   wrap.setAttribute("aria-label", I18N.t("profile.tabs.collection"));
 
-  // ---- Zustand (pro geöffnetem Tab) ----
   let cat = "skins"; // skins | icons | wards | emotes
-  let group = "champ"; // champ | rarity (nur Skins)
+  let group = "champ"; // champ | rarity (skins only)
   let champ = "all"; // "all" | championId
   let query = "";
   let showAll = false;
-  let data = null; // Besitz (get_collection)
-  let catalogRows = null; // Gesamtkatalog (erst beim ersten Umschalten geholt)
+  let data = null; // Owned items (get_collection)
+  let catalogRows = null; // Full catalog, fetched on the first toggle
   let catalogLoading = false;
 
   const topbar = el("div", "col-topbar");
@@ -2541,7 +2443,6 @@ function collectionView(puuid) {
   body.append(rail, content);
   wrap.append(topbar, body);
 
-  // ---- abgeleitete Daten ----
   const ownedSkins = () => (Array.isArray(data?.skins) ? data.skins : []);
   const ownedChampIds = () => {
     const set = new Set();
@@ -2561,8 +2462,8 @@ function collectionView(puuid) {
     || String(a || "").toLowerCase().includes(q())
     || String(b || "").toLowerCase().includes(q());
 
-  // Beide Wege erzeugen neue Zeilen; nur diese Auswahl wird sortiert, damit
-  // Inventar und Katalog in ihrer Backend-Reihenfolge unverändert bleiben.
+  // Both paths build new rows. Only this selection is sorted, so the inventory
+  // and the catalog keep their backend order.
   const normalizedSkinNum = (s) => {
     const num = Number(s?.num);
     return Number.isFinite(num) ? num : 0;
@@ -2575,9 +2476,7 @@ function collectionView(puuid) {
     return String(a.name || "").localeCompare(String(b.name || ""));
   };
 
-  // Skin-Zeilen der aktuellen Auswahl. Schalter aus: nur Besitz. Schalter an:
-  // der volle CDragon-Katalog, Besessenes markiert (echte Rarity in BEIDEN
-  // Fällen — das Backend kennt sie aus den Skin-Metadaten).
+  // Skin rows for the selection. Switch off: owned skins only. Switch on: the full CDragon catalog with owned skins marked.
   const skinRows = () => {
     const champIds = champ === "all" ? null : new Set([Number(champ)]);
     const inChamp = (s) => !champIds || champIds.has(Number(s.championId));
@@ -2596,7 +2495,6 @@ function collectionView(puuid) {
       .sort(compareSkinRows);
   };
 
-  // ---- Karten ----
   const rarityLabel = (r) => I18N.t(`profile.collection.rarity.${r || "rare"}`);
 
   function skinCard(s) {
@@ -2665,10 +2563,8 @@ function collectionView(puuid) {
     return card;
   }
 
-  // Icon-Einträge kommen angereichert ({id, img?}) oder als nackte ID (ältere
-  // Fixtures/Offline-Pfad). Bevorzugt der CDragon-„latest"-Pfad des Backends —
-  // Data Dragon kennt neue Icons oft erst Patches später. Namen führt keine
-  // v1-Pfad-Quelle (nur der LCU-Store-Katalog) — deshalb bewusst ohne Titel.
+  // Icon entries are enriched ({id, img?}) or a bare ID (older fixtures, offline path). The backend's CDragon "latest" path
+  // is preferred, because Data Dragon gets new icons a patch later. Only the LCU store catalog has names, so cards have no title.
   function iconCard(entry) {
     const id = typeof entry === "object" ? entry.id : entry;
     const url = (typeof entry === "object" && entry.img) || profileIconUrl(id);
@@ -2697,11 +2593,10 @@ function collectionView(puuid) {
     );
   }
 
-  // Einheiten-Label mit Singular/Plural („1 Skin" / „2 Skins").
+  // Unit label with singular and plural ("1 skin" / "2 skins").
   const unitLabel = (n, unitKey) => `${n} ${I18N.t(n === 1 ? `${unitKey}.one` : unitKey)}`;
 
-  // ---- Gruppierung (Design Z. 2947–2960): frei wählbarer Schlüssel, feste
-  // Reihenfolge optional, jede Gruppe mit Titel + Zähler ----
+  // Groups rows by any key. A fixed order is optional. Each group has a title and a count.
   function groupBy(rows, keyOf, order, toCard, unitKey, gridMod) {
     const bucket = new Map();
     const seen = [];
@@ -2731,8 +2626,8 @@ function collectionView(puuid) {
       });
   }
 
-  // ---- Lightbox (Splash-Vorschau): Fokus-Falle, ESC, Backdrop-Klick, Rück-
-  // fokus auf den Auslöser (Auftrag §4-A + Design-Critique) ----
+  // Splash lightbox. Focus is trapped inside it. Escape and a backdrop click close it,
+  // and focus returns to the element that opened it.
   function openLightbox(s, bucket, trigger) {
     const overlay = el("div", "col-lightbox");
     overlay.setAttribute("role", "dialog");
@@ -2764,21 +2659,19 @@ function collectionView(puuid) {
         ev.stopPropagation();
         dispose();
       } else if (ev.key === "Tab") {
-        // Einziges fokussierbares Element — Fokus bleibt auf „Schließen".
+        // The close button is the only focusable element, so focus stays on it.
         ev.preventDefault();
         close.focus();
       }
     };
     close.addEventListener("click", dispose);
-    // Handoff §7: „click anywhere or Close dismisses" — jeder Klick schließt,
-    // auch auf Bild und Rarity-Leiste (Audit P41).
+    // Any click closes the lightbox, including on the image and the rarity strip.
     overlay.addEventListener("click", dispose);
     document.addEventListener("keydown", onKey, true);
     document.body.appendChild(overlay);
     close.focus();
   }
 
-  // ---- Kopfleiste: Kategorie-Segment + Gruppierung ----
   function renderTopbar() {
     topbar.textContent = "";
     const seg = el("div", "col-seg");
@@ -2827,7 +2720,6 @@ function collectionView(puuid) {
     }
   }
 
-  // ---- Linke Schiene ----
   let champGridHost = null;
   function renderRail() {
     rail.textContent = "";
@@ -2852,8 +2744,8 @@ function collectionView(puuid) {
     rail.appendChild(sum);
 
     if (cat === "skins") {
-      // Seltenheits-Zähler: echte Verteilung des BESTANDS (bewusst ungefiltert —
-      // eine feste Kennzahl der Schiene, kein Suchergebnis).
+      // Rarity counts: the real distribution of owned skins. These are unfiltered on purpose,
+      // a fixed figure for the rail rather than a search result.
       const grid = el("div", "col-rarity-grid");
       grid.setAttribute("role", "list");
       grid.setAttribute("aria-label", I18N.t("profile.col.rarityAria"));
@@ -2881,8 +2773,8 @@ function collectionView(puuid) {
       clearTimeout(debounce);
       debounce = setTimeout(() => {
         query = search.value;
-        // Suche berührt NUR Champion-Wähler + Katalog — die Suchleiste selbst
-        // bleibt im DOM stehen (kein Fokusverlust beim Tippen).
+        // Search only updates the champion picker and the catalog. The search input stays in the DOM,
+        // so typing does not lose focus.
         renderChampGrid();
         renderContent();
       }, 150);
@@ -2901,8 +2793,8 @@ function collectionView(puuid) {
     }
   }
 
-  // Champion-Wähler: „Alle" + vollständige Liste (Besitzlose gedämpft, Portraits
-  // lazy). Die Suche filtert die Liste; ohne Treffer bleibt sie komplett.
+  // Champion picker: "All" plus the full list. Champions the player does not own are dimmed, and portraits load lazily.
+  // The search filters the list. With no matches, the full list stays visible.
   function renderChampGrid() {
     if (!champGridHost) return;
     champGridHost.textContent = "";
@@ -2954,7 +2846,6 @@ function collectionView(puuid) {
     return catList().filter((e) => hit(e?.name)).length;
   }
 
-  // ---- Rechte Spalte: Sticky-Kopf + Gruppen ----
   function renderContent() {
     content.textContent = "";
     const head = el("div", "col-content-head");
@@ -2987,7 +2878,7 @@ function collectionView(puuid) {
         ids.sort((a, b) => champName(a).localeCompare(champName(b)));
         groups = groupBy(rows, (s) => champName(s.championId), ids.map(champName), toCard, "profile.col.unit.skins");
       }
-      // „Alle Skins anzeigen" nur bei Skins — Schalter im Sticky-Kopf.
+      // The "show all skins" switch appears only for skins, in the sticky header.
       const sw = el("button", "col-switch");
       sw.type = "button";
       sw.setAttribute("aria-pressed", showAll ? "true" : "false");
@@ -3029,7 +2920,7 @@ function collectionView(puuid) {
           render();
         },
       });
-      empty.classList.add("profile-state"); // Handoff §7: Leerzustand als .profile-state
+      empty.classList.add("profile-state");
       content.appendChild(empty);
       return;
     }
@@ -3064,7 +2955,7 @@ function collectionView(puuid) {
     return section;
   }
 
-  // Katalog erst beim ersten Umschalten holen; danach aus dem Session-Cache.
+  // The catalog is fetched on the first toggle, then served from the session cache.
   function toggleShowAll() {
     showAll = !showAll;
     if (showAll && catalogRows == null && !catalogLoading) {
@@ -3074,7 +2965,7 @@ function collectionView(puuid) {
         catalogLoading = false;
         if (!wrap.isConnected) return;
         if (!error && Array.isArray(full?.catalog)) catalogRows = full.catalog;
-        else catalogRows = []; // Katalog nicht verfügbar → Besitz bleibt sichtbar
+        else catalogRows = []; // Catalog unavailable: the owned items stay visible
         renderContent();
       });
       return;
@@ -3088,8 +2979,8 @@ function collectionView(puuid) {
     renderContent();
   }
 
-  // Erst Laden-Zustand, dann Daten. Abbruch-Guards über wrap.isConnected —
-  // ein Subtab-Wechsel wirft die ganze View weg (kein Seq-Zähler nötig).
+  // Loading state first, then the data. Abort guards use wrap.isConnected:
+  // a sub-tab switch removes the whole view, so no sequence counter is needed.
   content.appendChild(stateCard("loading", "profile.tabs.collection", "profile.collection.loading"));
   fetchCollection(puuid).then(({ data: d, error }) => {
     if (!wrap.isConnected) return;

@@ -6,7 +6,7 @@ CHANGELOG. D-66–D-68 und D-70 dokumentieren den aktuellen Overlay-Auftragsumfa
 keine neue native/live Abnahme; D-69 bleibt ausschließlich proposed im Ult-Plan.
 Kompakte ADR-Sammlung, konsolidiert aus `docs/REFACTOR-ENTSCHEIDUNGEN.md`,
 `docs/UEBERGABE-REFACTORING.md`, `docs/FULLSCREEN_OVERLAY_SOLUTION.md`,
-`docs/DIRECTX_OVERLAY_IMPLEMENTATION.md`, `docs/TECHNICAL_DEBT_AUDIT.md`, `AUDIT.md`, `REVIEW.md`,
+`docs/DIRECTX_OVERLAY_IMPLEMENTATION.md`, `docs/TECHNICAL_DEBT_AUDIT.md`, `docs/archive/audits/AUDIT.md`, `REVIEW.md`,
 `docs/TESTING_STRATEGY.md`, `docs/LIVE_SUITE.md`, `docs/ACCESSIBILITY_AUDIT.md`, README, CLAUDE.md,
 den Agent-Handoffs ab 2026-08-14 und `.agents/TASKS.md`. Jede Entscheidung: Kontext / Entscheidung /
 Grund / Datum. Wo Code und Dokument auseinanderlaufen, steht „Widerspruch".

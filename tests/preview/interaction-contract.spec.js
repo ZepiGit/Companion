@@ -2,10 +2,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./live-suite.fixture.js";
 import { interactionManifest } from "./interaction-manifest.js";
 
-// Der Boot-Loader (#app-loading-screen, storage.js) blendet 600 ms nach dem
-// letzten Entrypoint-Skript aus. Scannt Axe währenddessen, komponiert es die
-// halbtransparente Loader-Fläche in JEDEN Hintergrund und meldet dadurch
-// scheinbare Kontrastfehler. Erst warten, dann messen.
+// The boot loader (#app-loading-screen, storage.js) fades out 600 ms after the last
+// entry script. If axe scans during that window, it composites the half-transparent loader
+// over every background and reports false contrast failures. Wait first, then measure.
 async function waitForBoot(page) {
   await page.waitForFunction(() => !document.getElementById("app-loading-screen"));
 }
@@ -92,17 +91,15 @@ test("customize drawer traps focus, closes with Escape, and restores focus", asy
   await expect(trigger).toBeFocused();
 });
 
-// Regression: der Customize-Drawer ist ein Bottom-Sheet. Der frühere
-// Seiten-Drawer (320px, margin-right auf main) quetschte den Inhalt des
-// (Historie: 477px-Portrait) schmaler Fenster auf ~150px — Karten unlesbar, Werkzeugknöpfe
-// überlappten die Action-Row der Live-Empfehlung.
+// Guards the bottom-sheet layout: the customize drawer must not become a side panel that
+// squeezes the cards or lets the tool buttons overlap the live recommendation's action row.
 test("customize drawer docks at the bottom and keeps cards full-width", async ({ page }) => {
   await page.goto("/?preview=ingame-early");
   await expect(page.locator("#live-rec")).toBeVisible();
   await page.locator("#customize-btn").click();
   await expect(page.locator("#customize-drawer")).toBeVisible();
-  // Das Sheet fährt mit einer transform-Transition ein — erst messen, wenn die
-  // Position zwei Frames in Folge stabil ist (sonst flackert der Bottom-Wert).
+  // The sheet slides in with a transform transition. Measure only after its position has
+  // been stable for two frames in a row, or the bottom value flickers.
   await page.waitForFunction(() => {
     const el = document.querySelector("#customize-drawer");
     const top = el.getBoundingClientRect().top;
@@ -130,13 +127,10 @@ test("customize drawer docks at the bottom and keeps cards full-width", async ({
     };
   });
 
-  // Sheet: volle Breite, am unteren Rand angedockt, obere Fensterhälfte frei.
   expect(geo.drawerWidth).toBeGreaterThanOrEqual(geo.vw - 1);
   expect(Math.abs(geo.drawerBottom - geo.vh)).toBeLessThanOrEqual(1);
   expect(geo.drawerTop).toBeGreaterThan(geo.vh / 2);
-  // Karten behalten die volle Inhaltsbreite (kein Seitenpanel-Squeeze) …
   expect(geo.cardWidth).toBeGreaterThan(geo.vw * 0.8);
-  // … und die Edit-Werkzeuge überdecken die Karten-Action-Row nicht.
   expect(geo.toolsOverlapActions).toBe(false);
   expect(geo.hScroll).toBe(false);
 });
@@ -148,8 +142,6 @@ test("Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape", async
   await page.locator('.mode-btn[data-mode="mayhem"]').click();
   await expect(page.locator(".aug-card")).toHaveCount(12);
 
-  // Scroll-Cap: nur 10 Karten passen in den Port, der Rest bleibt per
-  // Scroll erreichbar (Nutzerbefund 2026-09-25).
   const overflows = await page
     .locator("#mayhem-augment-grid")
     .evaluate((el) => el.scrollHeight > el.clientHeight);
@@ -158,8 +150,8 @@ test("Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape", async
   const drawer = page.locator("#deep-dive-drawer");
   const cards = page.locator(".aug-card");
 
-  // Öffnen mit Beschreibung + Top-Champions; die Kopfzeile sitzt unter der
-  // Titelbar (Close-Knopf nimmt echte Pointer-Klicks an — z-index-Contract).
+  // Opening shows the description and the top champions. The header sits below the titlebar,
+  // and the close button takes real pointer clicks (z-index contract).
   await cards.nth(0).click();
   await expect(drawer).toBeVisible();
   await expect(page.locator("#deep-dive-title")).toHaveText("Augment details");
@@ -171,7 +163,6 @@ test("Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape", async
   await page.locator("#close-deep-dive").click();
   await expect(drawer).toBeHidden();
 
-  // Dieselbe Karte togglet zu; eine andere Karte ersetzt den Inhalt.
   await cards.nth(3).click();
   await expect(drawer).toBeVisible();
   await cards.nth(3).click();
@@ -180,8 +171,8 @@ test("Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape", async
   await expect(drawer).toBeVisible();
   await expect(page.locator("#deep-dive-content .deep-dive-name")).toHaveText("Blunt Force");
 
-  // A11y der NEUEN Oberfläche: MAYHEM-Ansicht mit offenen Drawer und
-  // Tier-Scroll-Port durch axe scannen (deckte der Default-Lauf nicht ab).
+  // Scan the new surface with axe: the MAYHEM view with the drawer open and the tier scroll
+  // port. The default run does not cover this state.
   const violations = await axeViolations(page);
   for (const v of violations) {
     console.log(`VIOLATION: ${v.id}:`);
@@ -189,7 +180,6 @@ test("Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape", async
   }
   expect(violations, "mayhem view with open drawer").toEqual([]);
 
-  // Escape schließt und gibt den Fokus auf die auslösende Karte zurück.
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect(cards.nth(4)).toBeFocused();
@@ -204,9 +194,9 @@ test("main, loadscreen, and overlay previews have no WCAG A or AA axe violations
     "/loadscreen.html?preview=loadscreen",
     "/overlay.html?preview=overlay-visible",
   ];
-  // Terminal ist das feste Design des Hauptfensters (data-theme im Markup,
-  // data-tight="1"); Overlay und Ladebildschirm tragen ihren eigenen
-  // Terminal-Style-Scope ohne Theme-Attribut. Es gibt keine andere Palette.
+  // Terminal is the fixed design of the main window (data-theme in the markup,
+  // data-tight="1"). The overlay and the loading screen carry their own terminal style scope
+  // without a theme attribute. There is no other palette.
   for (const route of routes) {
     await page.goto(route);
     if (route.startsWith("/?")) {

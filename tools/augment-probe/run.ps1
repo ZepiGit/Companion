@@ -6,8 +6,8 @@ param(
     [string] $Fixtures,
     [switch] $ObserveLeague
 )
-# Diagnose mit genau dem Erkennungscode des Augment-Overlays
-# (src-tauri/examples/augment_probe.rs). Keine Eingaben, keine Uploads.
+# Diagnostic that runs the same recognition code as the augment overlay
+# (src-tauri/examples/augment_probe.rs). It sends no input and uploads nothing.
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $count = [int][bool]$Image + [int][bool]$FixtureRoot + [int][bool]$ObserveLeague

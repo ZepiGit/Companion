@@ -1,8 +1,8 @@
-// Synchrones Frontend-Abbild der SQLite-Persistenz.
+// Synchronous frontend mirror of the SQLite persistence.
 //
-// Alle App-Skripte werden erst nach init() geladen. Dadurch behalten bestehende
-// Renderpfade synchrone getItem/setItem-Aufrufe, waehrend SQLite im Tauri-
-// Backend die dauerhafte Single Source of Truth ist.
+// All app scripts load only after init(). Existing render paths keep their
+// synchronous getItem/setItem calls, while SQLite in the Tauri backend stays
+// the durable single source of truth.
 (function () {
   "use strict";
 
@@ -43,7 +43,7 @@
   function legacyEntries() {
     const entries = {};
     try {
-      // Einziger Zugriff auf den alten Browser-Speicher: einmalige Migration.
+      // The only access to the old browser storage, read once for the migration.
       const legacy = window.localStorage;
       for (let index = 0; index < legacy.length; index += 1) {
         const key = legacy.key(index);
@@ -62,8 +62,8 @@
       const legacy = window.localStorage;
       for (const key of keys) legacy.removeItem(key);
     } catch (error) {
-      // Die SQLite-Uebernahme war bereits erfolgreich; ein blockiertes Loeschen
-      // darf den App-Start nicht verhindern. Beim naechsten Start gewinnt SQLite.
+      // The SQLite import already succeeded. A blocked delete must not stop
+      // app startup. SQLite wins on the next start.
       console.warn("Migrierter localStorage konnte nicht geleert werden:", error);
     }
   }
@@ -86,8 +86,8 @@
       if (!pending?.length) pendingByKey.delete(change.key);
       return;
     }
-    // Ein lokaler Write ist bereits optimistisch sichtbar und wird nach diesem
-    // fremden Event seriell im Backend ausgefuehrt. Sein Wert gewinnt daher.
+    // A local write is already visible optimistically and runs serially in the
+    // backend after this foreign event, so its value wins.
     if (pending?.length) return;
     const oldValue = values.has(change.key) ? values.get(change.key) : null;
     const newValue = change.value == null ? null : String(change.value);
@@ -112,7 +112,7 @@
     });
     changes.dispatchEvent(event);
 
-    // Der Fehler muss auch ohne geoeffnete Entwicklerkonsole sichtbar sein.
+    // The error must be visible even when the developer console is closed.
     if (!document?.body || typeof document.createElement !== "function") return;
     let banner = document.getElementById("app-storage-error");
     if (!banner) {
@@ -140,8 +140,8 @@
         const hasNewerOperation = index >= 0 && index < current.length - 1;
         removePending(operation);
 
-        // Nur zurueckrollen, wenn dieser fehlgeschlagene Write noch der lokal
-        // sichtbare Wunsch ist. Ein bereits eingereihter neuerer Write gewinnt.
+        // Roll back only if this failed write is still the locally visible value.
+        // A newer write that is already queued wins.
         const visible = values.has(operation.key) ? values.get(operation.key) : null;
         if (!hasNewerOperation && visible === operation.desiredValue) {
           if (operation.oldValue == null) values.delete(operation.key);
@@ -155,8 +155,8 @@
         showPersistenceError(operation, error);
       }
     });
-    // Die Ausfuehrungskette bleibt nach einem Fehler benutzbar; flush() liest
-    // die separat gesammelten Fehler und verwirft sie nicht stillschweigend.
+    // The write chain stays usable after a failure. flush() reads the collected
+    // errors and never drops them silently.
     writeQueue = run.catch(() => {});
   }
 
@@ -167,9 +167,9 @@
       const legacy = legacyEntries();
       const bufferedChanges = [];
       let snapshotLoaded = false;
-      // boot() bricht per Timeout in den Degraded-Modus ab — ohne abortInit
-      // bliebe der Listener als Waise hängen und ein späteres Vollenden würde
-      // den bereits ersetzten Store weiter befüllen.
+      // boot() falls back to degraded mode on timeout. Without abortInit the
+      // listener would stay orphaned, and a later completion would keep filling
+      // the store that was already replaced.
       let unlisten = null;
       let aborted = false;
       AppStorage.abortInit = () => {
@@ -185,9 +185,8 @@
         legacyEntries: legacy.entries,
         legacyReadSucceeded: legacy.readSucceeded,
       });
-      // Boot-Timeout WÄHREND des Invokes: auch dann sofort aufhören, bevor
-      // der verwaiste Store befüllt oder der Legacy-Bestand geleert wird
-      // (Review Wave 3).
+      // A boot timeout during the invoke also stops here, before the orphaned
+      // store is filled or the legacy entries are cleared.
       if (aborted) return false;
       values.clear();
       for (const [key, value] of Object.entries(snapshot || {})) {
@@ -269,8 +268,8 @@
       await Promise.race([AppStorage.init(), timeoutPromise]);
     } catch (error) {
       console.error("SQLite-Initialisierung fehlgeschlagen:", error);
-      // Wartende init() abmelden: verwaister Listener + verspätetes Vollenden
-      // sterben hier, der Degraded-Modus bleibt davon unberührt.
+      // Detach the pending init(): the orphaned listener and a late completion
+      // both end here. Degraded mode is not affected.
       AppStorage.abortInit?.();
       const degraded = createDegradedStorage();
       for (const key of Object.keys(window.AppStorage)) {
@@ -285,10 +284,10 @@
     
     for (const source of ENTRYPOINTS[entrypoint] || []) {
       await loadScript(source);
-      // Die Loading-Kalibrierung (loading-view.js) bindet einmalig auf bereits
-      // existierende IDs und kehrt sonst still zurück. Darum entstehen alle
-      // Main-Karten samt Details synchron direkt nach overlay-cards.js, vor dem
-      // nächsten Skript – nicht erst bei DOMContentLoaded oder im Main-Bind.
+      // loading-view.js binds once to IDs that already exist and otherwise
+      // returns silently. So the main cards and their details must be created
+      // right after overlay-cards.js, before the next script, not later at
+      // DOMContentLoaded or in the main bind.
       if (entrypoint === "main" && source === "overlay-cards.js") {
         window.OverlayCards.mount(document.getElementById("overlay-cards-host"));
       }

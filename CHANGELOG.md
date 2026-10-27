@@ -1,5 +1,221 @@
 # CHANGELOG
 
+## [Build 35 — Overlay-Vorschaubilder verständlich gemacht] - 2026-10-20
+
+- Lokaler Build 35 (`npm run live:build`, `%OUT%\build-35`, SHA-256 `40b5a54af0ed7e5a…`): Live-, Archiv- und Quell-Exe sind bytegleich, `WebView2Loader.dll` (`8427b1fc58ec7078…`) liegt in Live- und Archivordner, die Latest-Verknüpfung zeigt auf die Live-Exe. Isolierter WebView2-CDP-Smoke der Release-Exe ohne League: Produkt-URL `http://tauri.localhost/`, keine Preview-Laufzeit, 12 Gridkinder, 12 Vorschau-SVGs mit `overlay-card-illustration`, `aria-hidden`/`focusable="false"`, 12 Anker- und 12 SAMPLE-Labels in en, keine Rohschlüssel, kein Jungler-Positionspunkt, keine `preview-line`. Live-Ingame-Abnahme nicht durchgeführt.
+
+- **Was:** Alle 12 Vorschauen in Einstellungen › Overlay (11 Karten plus Vollbild-Infokarte) folgen jetzt einer gemeinsamen Bildsprache. Links zeigt eine Bildschirm-Miniatur mit Markierung, **wo** das Overlay im Spiel erscheint (Werte aus `PANEL_ANCHOR` bzw. der Minimap-Geometrie). Rechts vergrößert eine Lupe, **wie** das echte Element aussieht (Aufbau nach `ui/overlay.html`/`overlay.js`). Darunter erklärt eine Legende Farben und Symbole. Die Kopfzeile nennt den Ort und trägt den Hinweis „SAMPLE“. Die Captions beschreiben in en/de/es/ko Ort und Inhalt und behalten die Kennzeichnung „Illustrative Vorschau“.
+- **Warum:** Die alten Linien-Skizzen hatten keinen Positionsanker, keine Legende und keinen erkennbaren Bezug zum echten Overlay. Zudem war `preview-line` (`--line`) auf der Kartenfläche praktisch unsichtbar, und die Vollbild-Vorschau trug die Klasse `overlay-card-illustration` nicht und blieb deshalb ungestylt.
+- **Ehrlichkeit:** Gezeigt wird nur, was das echte Overlay kann. Jungler nur als gestrichelte Schätzfläche, kein Sichtungspunkt (die Heatmap malt nur Wahrscheinlichkeitszellen). Die Timer-Caption sagt, dass nur Drache und Baron auch auf der Minimap erscheinen. Augments ohne Prozentwerte. Wards als Inventarrückgänge. Relikt-Timer nur nach beobachtetem Aufheben.
+- **Technik:** `ui/overlay-cards.js` (`illustration()` mit gemeinsamem Skelett, Legende und Lupe; neuer Typ `fullscreen`, den `mountFullscreenInfo()` nutzt). `ui/overlay-cards.css`: neue Rollen `preview-frame`, `preview-guide`, `preview-estimate`, `preview-value-fill`, `preview-window` und `preview-label`; die toten Regeln `preview-line`, `preview-tier-{s,a}-outline` und `preview-tier-{b,c,d}` sind entfernt. `ui/i18n.js`: neue Schlüssel `settings.preview.{sampleTag,jungleRoute,anchor.*,legend.*}`; die unbenutzten Schlüssel `settings.preview.{team,dragon,baron,augment}` sind entfernt. Spec: `docs/research/overlays/2026-10-19/PREVIEW-DESIGN.md`. Kein Rust, keine Änderung am echten Overlay, keine neue Abhängigkeit; Manifestzähler unverändert.
+- **Tests:** Assertions, die nur die alten Skizzen festschrieben, folgen jetzt der Spec. Neu geprüft werden: Kopfknoten Anker und SAMPLE je Karte, genau eine `preview-`-Klasse je Knoten und keine Inline-Farben über alle 12 SVGs, Sicherheitsrand, Jungler ohne Positionspunkt sowie Legendenbudget ≤ 11 Zeichen in en/de/es.
+- **Gates:** `npm run verify` mit Node 711/711, HMR-Smoke und Standalone grün. Playwright lief 181/183; die 2 Fehlschläge waren die beabsichtigten Screenshot-Diffs `settings-graphics-{1080,1568}`. Danach wurden genau diese beiden Baselines per `--update-snapshots` neu erzeugt und visuell geprüft. Der zweite volle `npm run test:ui`-Lauf endete mit Exit 0: 181 Tests direkt grün, 2 erst im Retry. Beide Retry-Fälle betrafen fremde Specs (`champ-detail.spec.js:399` WCAG und `minimap-timers.spec.js:34` Relikt), ausgelöst durch den Windows-Netzwerkfehler `net::ERR_NO_BUFFER_SPACE`; einzeln mit `--retries=0` liefen beide 2/2 grün. Alle `settings-previews`-Tests einschließlich beider Screenshots waren im zweiten Lauf stabil. Kein Commit, kein Push.
+
+## [Build 34 — Welle 5: Inhibitor-Karte und Augment-Parität] - 2026-10-19
+
+- Lokaler Build 34 (`npm run live:build`, `%OUT%\build-34`, SHA-256 `f56ff5e8e1195883…`); Build 33 (`983804d2369b1ba5…`) war der Zwischenstand vor dem Fix aus dem finalen Gesamtreview. Gates: `npm run verify` (Node 708/708, HMR, Playwright 183/183, Standalone), cargo fmt/clippy/test grün (133 + 494, 19 ignored). Isolierter WebView2-CDP-Smoke der Release-Exe ohne League: Produkt-URL, kein Preview-Runtime, 12 Gridkinder (Fullscreen zuletzt), 11 Karten, 8 Holds, 11 Disclosures, Inhibitor-Schalter vorhanden, kein `#inhibitors`-Panel, Relikt `off`, Jungle-Route `unavailable`/Rejection, Augment-Snapshot unveränderte Form. Live-Abnahmen bleiben offen (README).
+- Reviews: T5.1/T5.2 Gate A und Verifikation PASS, E2E nach Welle 5 ACCEPT-WITH-OPEN-ITEMS, finales Gesamtreview GO nach Fix der Kartenidentität bei wiederholtem Kartenverlust.
+
+- T5.1 (L-27/F3): eigene Overlay-Karte „Inhibitor-Timer“ mit Schalter `inhibitors_v1` und Hold `inhibitors`; Minimaplayer und Zeitachsenzeilen folgen nicht mehr `timers_v1`. Fehlende Inhibitor-Einstellungen leitet das Backend aus `timers_v1` und `overlayHold_v1.timers` ab (SQLite-Migration v11 sowie Legacy- und JSON-Import); die Zeitachse blendet Timer- und Inhibitorzeilen je eigenem Hold ein. Timer-Karte ohne Inhibitor-Text/-Zeile. Zahlen: 11 CardDefs, 12 Gridkinder, 8 Holdzeilen, 11 Disclosures; Manifest overlay-settings 30, disclosures 11, neu inhibitors-settings 1.
+- T5.2 (L-27): Augment-Platte an der Unterkante des Beschreibungsbereichs verankert (20 %/80 %, Kartenrect-Ableitung 85 % als Annahme), auflösungsskaliert nach der belegten Blitz-Formel `clamp(0.5*(W/3840 + H/2400), 0.4, 1.0)` (Icon `trunc(50*s)`, Padding/Gap aus der Texthöhe, uiScale 1.0, Lesbarkeitsgrenze 10 px), Radius 0 als dokumentierte Abweichung; Ausblenden beim ersten Frame mit weniger als drei gültigen Karten statt Zwei-Miss-Hysterese, wobei ein Kartenverlust die OCR-Identität behält (kein 250–500-ms-Neu-OCR-Blink); ab dem zweiten aufeinanderfolgenden Frame ohne Karten verfällt die Identität, sodass die nächste sichtbare Karte frische stabile OCR verlangt. Keine neuen Datenquellen, Events oder Commands.
+
+## [Build 32 — Overlay-Auftrag: Abschlussintegration T4.1] - 2026-10-17
+
+- Lokaler Build 32 (`npm run live:build`, `%OUT%\build-32`, SHA-256 `c200411021472747…`). Gates: `npm run verify` (Node 696/696, HMR, Playwright 183/183, Standalone), cargo fmt/check/clippy/test grün (133 + 473, 19 ignored). Isolierter WebView2-CDP-Smoke der Release-Exe ohne League: Produkt-URL statt devUrl, kein Preview-Runtime, 11 Gridkinder/10 Karten, Relikt-Snapshot `off`, Jungle-Route `unavailable`/Rejections wie Tauri-Argumentvertrag. Live-Spielabnahmen bleiben offen (siehe README).
+- Testinfrastruktur: Settings-Kartenscreenshots nehmen das Grid jetzt über Dokument-Scroll auf; die alten 1568-Baselines waren durch ungerasterte Kacheln im inneren Scrollcontainer zu großen Teilen schwarz. `boundaries.spec.js` scannt `ui/tests/` (node:test, kein Entrypoint) nicht mehr.
+
+- Finaler Umfang nach abgenommenem T3.5: 10 schaltbare CardDefs, 11 Gridkinder inklusive letzter Fullscreen-Information ohne Schalter, 7 Holdzeilen und 10 Disclosures; en/de/es/ko, FR weiterhin EN-Baguette. Bestehende Modul-/Masterpräferenzen bleiben getrennt. Manifest: overlay-settings 28, disclosures 10, wards 1, relic 2, jungle-route-settings 1, fullscreen-actions 3, general-settings 5; MAIN_TABS unverändert.
+- Dokumentation auf tatsächliche Quellen korrigiert: Inventarwert statt aktuellem Teamgold; Wards als beobachtete 2055-Nettorückgänge statt Platzierungsbeweis; Inhibitoren EventTime+300 s; Heilrelikte nur sichtbares present→absent, 90 s plus explizite Wiki-2.5-s-Annahme, keine manuellen/Erstspawn-Healstarts. Arena-Champion-PR nullable als Anteil, UI mit zwei Prozentdezimalen; unbewertete Angebote ohne Badge. Statische eigene Jungle-Route mit Sollzeiten bleibt vom Gegnertracker getrennt, kein Campfortschrittsbeweis.
+- Neue Commands/Events, vollständige Live-/Loading-/Ratingformen, Persistenzbesitz und Preview-/Testmatrix dokumentiert. Bereits korrekte Bootketten/Registrierung/Typen/i18n/Manifest erhalten. Browser-Loading-Fixtures führen nun lifecycle/presentation/reason und inaktiv players:[] wie der echte Producer; beide Mockdispatcher liefern vollständige Idle-Augment-Snapshots. Globale funktionale Browser-/Standalone-Mockprüfungen ergänzen Relic-Rejection/Revision/Eventreihenfolge, Routeargumente/Kopien/Nullability und Payloadformen; dynamische Overlaytexte werden in allen vier Dictionaries geprüft.
+- ADR D-66/D-67/D-68 und D-70 nach Kollisionsprüfung ergänzt; D-64/D-65 unverändert historisch. Ult bleibt L-15-Planung/proposed D-69 ohne Karte, Memory-Read, WGC-Ersatz oder Implementierungsfreigabe. Fullscreen bedeutet in diesem Auftrag nur Fensteroverlay + ehrlichen Borderless-Hinweis über bestehende explizite Nutzeraktionen, kein nativer Ausbau.
+- Automatisch ausgeführt: `npm test` — JavaScript-Syntaxprüfung 93 Dateien, 697/697 Node-Tests bestanden, 0 fehlgeschlagen/übersprungen. Ausgabe `artifact://1709`; Modulformat-Warnung und absichtlich erzeugte Fehlerpfadlogs sind kein Testfehler. Vorwellen-PASS bis T3.5 und Gate B GO siehe `docs/research/overlays/2026-10-16/VERIFY-LOG.md`; diese ersetzen keine weiteren Endstand-Gates. Keine neue Buildnummer, kein Release-/Native-CDP-Smoke behauptet. Koordinator übernimmt `npm run verify`, MSVC-cargo-Gates, shippable Release und read-only CDP. WebView2-UserData trennt nicht Tauri-Settings/SQLite; APPDATA-Overrides sind kein Isolationsbeleg.
+- Live offen: WGC-Aufnahme/Klassifikation (Fog/Colorblind/HUD), Map12-Anker, Wiki-2.5-s-Annahme, InhibRespawned-Auslieferung, Pixelparität, Win32-/Loadscreen-Timing, Augment-Reroll-Latenz und echte Route. Kein League-Start/-Fokus/-Input, keine Snapshotupdates, kein Commit/Push.
+
+## [Unveröffentlicht — Performance: Jungle Tracker ingame entlastet] - 2026-10-16
+
+Gleiches Verhalten (Sichtungen, Wahrscheinlichkeitszellen, TTLs, Callouts, Gates); Ausnahmen nur M3b und M6. Weiterhin strikt read-only gegenüber dem Spiel.
+
+- **Ringsuche exakt beschleunigt (`jungle_vision.rs`):** Die Ring-Korrelation überspringt Kacheln aus 32 Antwortspalten, deren umschließendes Rechteck keine Rotpixel enthält (bitgleich) oder deren Rotpixel-Obergrenze unter `SKIP_BOUND` (≈ 0,448) liegt; keine Entscheidungsstufe liest solche Zellen (Beweis am Code, Compile-Zeit-Assert gegen Schwellenänderungen). Rotpixelzahlen kommen aus einer wiederverwendeten Summed-Area-Table der Maske nach der Morphologie.
+- **Rot-Vorfilter und Leerexit:** `build_mask` prüft vor der HSV-Umrechnung exakt `r >= 150 && r >= g && r >= b` (für alle 2^24 BGR-Werte gleich `is_red`, harter Test); ist die Rohmaske leer, gibt `detect` sofort eine leere Liste zurück.
+- **Differential-Orakel:** Der Vorher-Algorithmus von Maske und Ringsuche ist als `#[cfg(test)]`-Referenz eingefroren; Fixtures (Rauschen, 2/8 Ringe mit Portraits, Randringe, 31 rote Störungen, Zufallsmasken, ROI 280/340/420) liefern identische Zentren, `detect()`-Ergebnisse (inkl. Confidence-Bits) und Antwortraster, soweit nicht auf 0 gekappt.
+- **Heatmap-Fade (`jungle-tracker.js`):** Position, Radius und Farbe der Blobs werden je Fadeziel und Größe einmal vorberechnet, im Schritt wirkt nur der zeitabhängige Faktor in unveränderter Multiplikationsreihenfolge (identische Zeichenbefehle, per Fake-Canvas-Referenz geprüft). Begründete Taktänderung: Zwischenbilder höchstens mit 30 Hz auf phasenstabilen Terminen `k·(1000/30) ms` ab Fade-Start; erster Callback und der erste Callback mit `progress ≥ 1` zeichnen immer. Fortschritt, Fade-Dauer (350 ms), Neustartschutz und Reduced Motion unverändert.
+- **Hauptfenster:** Jungler-Statuskarte und -Einstellungen bauen ihr DOM nur bei aktivem Tab und sichtbarem Fenster neu auf und holen beim Tabwechsel bzw. Sichtbarwerden genau einmal nach (`window.jungleUi.refresh()` aus `tab-router.js`). Die Kalibrier-Kontextprüfung samt Invalidierung veralteter Vorschläge läuft weiter immer; der doppelte Settings-Render über den äußeren `controller.onChange` entfällt.
+- **Live-JSON einmal besitzen:** Der Live-Client dekodiert die Antwort als `Arc<Value>`; `on_live`/`prepare_live` und `Live.raw` teilen sie per `Arc::clone` statt das Gesamt-JSON pro Tick zu kopieren.
+- **MIA-Puls compositor-freundlich (begründete Darstellungsausnahme):** `jungle-pulse` animiert nur noch die Deckkraft von `.ov-jungler--danger::after` mit festem Schatten statt `box-shadow` des Panels; Takt (1 s, alternate), Farbe und Maximalglow sind gleich, nur die Interpolationskurve des Glows unterscheidet sich minimal. Grundwert `opacity: 0` hält `.no-anim` und Reduced Motion glühfrei. Neu: `tests/preview/jungle-pulse.spec.js`.
+- Messmethode und Probes: `docs/DEVELOPMENT.md` → „Performance-Messung Jungle Tracker“.
+
+## [Lokaler Build 30 — Jungle-Tracker-Audit, Profil-Scroll, Mayhem-Items, Augment-Diagnose] - 2026-10-15
+
+- Mit `npm run tauri:build` gebaut und nach `%OUT%\lol-companion.exe` sowie `%OUT%\build-30\` synchronisiert (WebView2Loader.dll und Latest-Verknüpfung vorhanden). Quell-, Live- und Archiv-Exe bytegleich, SHA-256 `fcc48ecd56e32737999e415363b74840294f53e1fdc130725021139e6e9236b3`.
+- Geprüft: `cargo fmt --check`, `clippy -D warnings`, 96 Library- + 373 Binary-Tests; `npm run verify` mit 427 JS-Tests, HMR-Smoke, 148/148 Playwright ohne Wiederholung und Standalone. Kein Live-Ingame-Test, keine Veröffentlichung, kein Push.
+
+- Jungle Tracker gegen die Scoutr-Artefakte nachauditiert. Schätzer: 61 Orte, 88 Kanten, 3721 Laufzeiten und 43 Differenzspuren (4759 Schritte) gegen `ref_port.py` exakt gleich (max. Abweichung 0,0). Nicht-endliche Eingaben werden jetzt am Schätzerrand verworfen, CS-/Gold-Deltas sättigen statt überzulaufen, der interne Zustand ist privat.
+- Bildanalyse an OpenCV 4.13 angeglichen: `INTER_LINEAR`-Festkommaarithmetik (1452 Größenfälle, 25,4 Mio. Kanäle bytegleich), BGR→Grau-Koeffizienten (falsche Kalibrierkanten an der Canny-Schwelle), Python-`round(x, 2)` für Ring-/Halogeometrie, Alpha bei Graustufen-PNGs und Histogrammpuffer ohne Allokation je Kandidat. Das Portrait-Orakel stimmt jetzt exakt; neue Vision-/Capture-Tests halten diese Werte fest.
+- Laufzeit: Ein einzelner fehlgeschlagener Live-Poll macht eine seit 15 s stehende Spieluhr nicht mehr wieder gültig. Jeder Rückschritt der Systemuhr verwirft die Beobachtung. Ungültige optionale HUD-/Kayn-Referenzen werden übersprungen, beschädigte Cache-PNGs gelöscht. Ein Aufnahme-Timeout löscht auch alte Sichtungen. Die Konfiguration wird außerhalb des Tracker-Locks gespeichert und an AppStorage gespiegelt. Fakten werden je Live-Antwort einmal abgeleitet.
+- Overlay-Darstellung wie Scoutr: Heatmap mit normaler Überblendung statt additiv, kein Neustart einer laufenden 350-ms-Überblendung, Sichtungs- und Wahrscheinlichkeitsframes zählen ab lokalem Eingang. Keine Hintergrund-Timer bei Hold/Move/geschlossenen Gates. Die Standalone-Demo zeigt die Heatmap.
+- Profil: Die Match History ist ein eigener begrenzter Scrollbereich wie die Listen im Champs-Tab. Die Seite bleibt kurz, „Zuletzt gespielt mit“ ist ohne Durchscrollen aller Partien erreichbar.
+- Champs › ARAM & Mayhem: Die veröffentlichten Item-Tiers zeigen die Items je Tier als kompaktes Icon-Raster statt untereinander; Details bleiben über Tooltip/Fokus erreichbar.
+- Augment-Overlay (Mayhem-Partie ohne Anzeige gemeldet; genaue Ursache mangels Logs nicht belegbar): Die Augment-Sitzung prüft jetzt zuerst die gebundene Queue (2400/3270 → Mayhem), bevor ein abweichender Rohmodus wie `ARAM` sie beendet; normales ARAM bleibt ausgeschlossen. Eine Aufnahme, die still keine Bilder mehr liefert, wird nach 3 s neu aufgebaut, statt für den Rest der Partie stumm zu bleiben.
+- Testinfrastruktur: Playwright startet immer einen eigenen Vite-Server mit `LOLCOMPANION_E2E=1` (ohne HMR und Dateibeobachtung), damit Quelltextänderungen laufende UI-Tests nicht mehr auf den Startbildschirm zurücksetzen. Das war die Ursache des sporadisch fehlschlagenden `pet-bond`-Tests; `npm run test:hmr` behält HMR.
+- Persistente Diagnose: Die App schreibt jetzt `%LOCALAPPDATA%\dev.miche.lolcompanion\logs\companion.JJJJ-MM-TT.log` (täglich rotiert, 5 Dateien, nicht blockierend, ohne Riot-IDs/Namen). Protokolliert werden einmal je Übergang: Sitzungszulassung mit Modus/Queue/Map, Aufnahmestart/-fehler, Erkennung des Auswahlbildschirms, OCR-/Katalogtreffer, Provider-Patch/Schema und Ein-/Ausblenden des Overlays mit Grund.
+
+## [Lokaler Build 29 — Jungle Tracker] - 2026-10-14
+
+- Aktuellen Stand mit `npm run tauri:build` als shippable Release neu gebaut und nach `%OUT%\lol-companion.exe` sowie `%OUT%\build-29\` synchronisiert; WebView2Loader.dll und Latest-Verknüpfung vorhanden.
+- Quell-, Live- und Archiv-Exe bytegleich (SHA-256 `50904f79f54046028064b0a8de08b866306f9dd9830b3a76091bdc9410cbd473`). Native Live-Exe gestartet: Hauptfenster lädt `http://tauri.localhost/`, Jungle-Tracker-Einstellungen rendern und Snapshot-Command liefert den deaktivierten Zustand. Live-Ingame-Abnahme weiterhin nicht durchgeführt.
+- Keine Veröffentlichung und kein Push.
+
+## [Unveröffentlicht — Gegnerischer Jungle Tracker] - 2026-10-14
+
+- Jungle Tracker anhand der tatsächlich installierten Scoutr-Artefakte mit REA untersucht und als eigenes Companion-Feature integriert: sichtbare Minimap-Erkennung mit konkurrierenden Gegner-/HUD-/Kayn-Referenzen, 61-Orte-Positionsfilter, letzte Sichtung, MIA, Respawn und getrennte Schätz-Heatmap.
+- Aufnahmen bleiben lokales Opt-in im verifizierten League-Vordergrundfenster. Sitzung, Masterrevision, Live-Frische, Spieluhr, Kalibrierung und Fenstergeometrie begrenzen die Lebensdauer. Fehlende Voraussetzungen liefern einen sichtbaren Status statt erfundener Positionen. Kein Speicherlesen, keine neuen Spiel-/Client-Schreibzugriffe und keine zusätzliche Injection.
+- Einstellungen, manueller Minimaprahmen und explizit bestätigte Kantenerkennungs-Vorschläge integriert; lokale Ansagen nur bei neuer Erscheinung, nicht bei Bewegung. Native Commands und Vorschau-/Standalone-Verträge ergänzt.
+- Verifiziert: 12 rekonstruierte Referenzabläufe mit 233 Aufrufen samt vollständigem Posterior, 16 Objective- und 8 Ortsfällen (maximale Abweichung ca. 1,11e-16); echte Rust-Pixel-Smokes mit synthetischen und öffentlichen Championbildern; Kalibrierungsrechteck und Konfidenz stimmen mit OpenCV 4.13 überein. Native Release-Commands für Opt-in, deaktivierten/leeren Zustand, Validierungsfehler, Master und SQLite-Persistenz ausgeführt.
+- Frontend: 420 Node-Tests, HMR-Smoke und 144 Browserfälle bestanden. Rust: Check/Clippy ohne Warnungen, 450 Tests bestanden, 19 vorhandene Tests explizit ignoriert. Das ist keine Live-Ingame-Abnahme des neuen Jungle Trackers und keine Behauptung über Erkennungsgenauigkeit in allen HUD-/DPI-/Fullscreen-Konfigurationen.
+- Shippable Tauri-Build lokal als Build 28 unter `%OUT%\lol-companion.exe` und `%OUT%\build-28\` abgelegt, jeweils mit WebView2Loader.dll; Quell-, Live- und Archiv-Exe sind bytegleich (SHA-256 `eb024292bbdf07713612a9acf42ae8c85cfb6a31d67fbf491ec25ae4fbadc001`).
+- Keine Veröffentlichung, kein Commit oder Push.
+
+## [Lokaler Build 27 — DX11-Adapter geprüft, League-Zugriff blockiert] - 2026-10-10
+
+- Separaten DX11-Adapter für ausdrücklich gestartete native Ausgabe ergänzt.
+  Der Produktpfad zeichnet nur bei tatsächlichem DXGI-Fullscreen und passendem
+  Vordergrundfenster. Der eigene Fullscreen-Harness mit PID 64220 zeigte drei
+  Badges und einen Timer vor und nach echter Device-/Swapchain-Neuerstellung;
+  die zweite Generation wurde bei 2560×1440 gleichzeitig auf dem Bildschirm
+  aufgenommen. Fullscreen in League ist derzeit nicht nutzbar: Der einzige
+  normale APIversuch endete bei einer Modulaufzählung mit WinError 5.
+- Grafikzustand und Lebensdauer abgesichert: temporäre Backbufferreferenzen,
+  Resize-/Present-Koordination, Predication und Shader-Klasseninstanzen,
+  begrenzter UAV-Scope sowie an Cookie und Requestticket gebundene Devicefehler.
+  Font-/Shaderinitialisierung erfolgt im Worker. Ein reproduzierbarer Patch des
+  MIT-Backends behandelt Font-GPUfehler und gibt beim Indexbuffer-Mapfehler den
+  bereits gemappten Vertexbuffer frei. Stop wartet auf eigene Arbeit und lässt
+  die deaktivierte DLL resident.
+- Die lokale Benutzer-Pipe liefert Livekarten und Timer nur bei passender
+  League-Fenster-PID. Unbekannte oder andere Clients erhalten Idle/null.
+  Timer bleiben an die konkrete Live-Beobachtung, Sitzung, Fenstergeometrie
+  und 1,2-s-Frist gebunden. Die Hauptapp führt keine automatische Injection aus.
+- Native Build-26-Belege ergänzt: Olaf-Auswahl mit eigenen B/C/A-Badges und
+  manueller Amumu-Minimaptimer in Custom-Queue 3270, sichtbar M 1:28 → M 1:25.
+
+Geprüft: `npm run verify` mit 387 Node-Tests, HMR, 144 Browserfällen und
+Standalone-Erzeugung; `cargo check`, 416 bestandene Rust-Tests (52 Library-,
+364 Binarytests; 19 explizit ignoriert), Clippy für alle Targets/Features mit
+`-D warnings`, Formatprüfung. Nativer MSVC-Build mit `/W4 /WX`: 47 Modell-,
+13 Grafik-/Identitäts-/Concurrencychecks und vier echte Fehler-/Recoverychecks
+bestanden. Die geprüfte Produkt-DLL hat SHA-256
+`2DF56AB5AC8DA56843C5967FB980B535C2D0CC815250966815A17E260E5F08A4`.
+`npm run live:build` bestanden; Release-Target, Live-Exe und Build-27-Archiv
+haben SHA-256
+`008EA6480A8C409C95CFF39BE8EDFFEC3E5A116E18D07D714A4BE7BFD1284F15`.
+Am 10.10.2026 um 18:33:55 UTC wurde eine frische Solo-Custom-Partie (Queue 3270,
+Zac) genau einmal normal geprüft. `OpenProcess` gelang; die anschließende
+Modulaufzählung wurde mit WinError 5 verweigert, Exit 4. Das wiederverwendete
+Stage-Label erlaubt keine sichere Zuordnung zu einem einzelnen Modulabruf
+vor oder nach dem DLL-Laden. Hookstart und native Ausgabe wurden nicht
+bestätigt. Kein erneuter Versuch und keine Rechteausweitung. Die Ursache ist
+nicht bewiesen; Riots
+aktuelle Regel für unbekannte Tools passt zum Befund, ersetzt die Diagnose
+aber nicht. Das externe Build-27-Overlay zeigte weiterhin eigene B/C/S-Badges.
+Der Harnessbeleg ist keine Riot-/Vanguard-Freigabe. Einzelheiten im
+[Abnahmebericht](docs/research/overlays/augment-implementation-validation.md).
+Kein Commit, Push oder Release.
+
+## [Lokaler Build 26 — Augment-Design und Minimap-Timer] - 2026-10-10
+
+- Augment-Badges neu gestaltet: großer Tierbuchstabe, kurzer Championbezug oder
+  „Allgemein“, dezente Quelle. Die kompakten Platten sitzen innerhalb der
+  Kartenoberkante. Karten- und Viewportgrenzen begrenzen ihre Breite; unbekannte
+  Bewertungen bleiben neutral und ohne Quellenlogo.
+- Minimapebene für bestehende Objektiv-/Inhibitortimer ergänzt. Kartenkontext,
+  Terrain, Drachenhistorie und Teamzuordnung begrenzen die automatische Anzeige.
+  Sonderqueues erhalten keine ungeprüften Standardmarker.
+- Manuelle Jungle- und Heilreliktimer mit ausdrücklicher Dauereingabe und
+  M-Kennzeichnung. Position und Minimaprahmen lassen sich im eigenen
+  Verschiebemodus kalibrieren; Kontexte werden getrennt gespeichert. Starts
+  bleiben auf die aktuelle Partie begrenzt. Master, Hold und Frischefrist gelten
+  auch für die neue Ebene.
+- Die Hauptapp gibt typisierte Auswahl- und Timer-Snapshots über eine lokale
+  Benutzer-Pipe aus. Epoch, Sequenz, Quellenalter, Spiel-/Fensterbindung und
+  Größenlimits schützen die getrennte native Ausgabe. Diese Verbindung führt
+  selbst keine Injection aus.
+- Separater DirectX-11-Renderer in `native-overlay/`: eigener Present-Hook,
+  getestete MRT-Zustandserhaltung und konservative UAV-Grenze. Der eigene
+  Testprozess belegt sichtbare Vollbildausgabe mit drei Badges und einem Timer.
+  Die League-Anbindung wird separat geprüft; der Harnessbeleg ist keine
+  Behauptung über eine Freigabe durch Riot oder Vanguard. Game Bar wurde auf
+  Nutzerwunsch vollständig als Lösungsweg verworfen und zurückgebaut.
+
+Geprüft: `npm run verify` mit 387 Node-Tests, HMR, 144 Browserfällen und
+Standalone-Erzeugung; 414 Rust-Tests (19 explizit ignoriert), `cargo check`,
+Clippy für alle Targets/Features mit `-D warnings`, Formatprüfung.
+Build 26 wurde über Tauri erzeugt; Release-Target, Live-Exe und Buildarchiv
+haben SHA-256 `169306d06e6798a12eb9561b7bb21bd969d9f038b1266f0b1e93f6e140112bf0`.
+Weitere native Abnahme und Renderergrenzen stehen in den Forschungsberichten.
+Echte Mayhem-Customs zeigen die eigenen Olaf-Badges B/C/A und einen manuellen
+Amumu-Minimapmarker mit Countdown M 1:28 → M 1:25; die lokalen Screenshots sind
+im Abnahmebericht einzeln zugeordnet.
+Kein Commit, Push oder Release.
+
+## [Lokaler Build 25 — Champion-Augment-Tiers und Rerolls] - 2026-10-10
+
+- Blitz, OP.GG und Hexgate bis zu Quellenvertrag, Tier-Skala,
+  Kartenidentifikation und Renderer untersucht. Hexgate berechnet Mayhem-Tiers
+  selbst aus OP.GG-Daten; Arena zeigt dort Pickraten. Die Protokollbefunde sind
+  dokumentiert, fremde Implementierungen oder Ressourcen wurden nicht übernommen.
+- Auswahl-Badges und Live-Liste verwenden jetzt die öffentlichen Blitz-JSON-Daten
+  für den tatsächlichen Champion und Modus. Allgemeine Moduswerte sind ein
+  beschrifteter Rückfall; unbekannte Spieler-Varianten blockieren keine
+  Champion-Basisdaten mehr. Explizit unbewertete Champion-Einträge bleiben ohne Tier.
+- Modus-/Patch-Metadaten ersetzen die falsche ID-Grenze bei 1000. Quelle,
+  Erzeugungszeit und Abrufalter werden getrennt geprüft. Die LCU-Spielversion
+  wird bei fehlender Live-Client-Version ausschließlich lesend ergänzt.
+- Ein echter Custom-Reroll belegte gleiche grobe Bildsignaturen trotz neuer
+  Karte. Die exakte OCR wird nach einer Sekunde erneut geprüft; Nulltreffer und
+  Fehler erhalten 500 ms Pause ab Abschluss. Replays mit Originalbildern prüfen
+  den Wechsel von Infinity Edge zu Ravenous Hydra ohne veraltete Identität.
+- Fenstermodi korrigiert: 0 Vollbild, 1 Fenster, 2 Randlos. Der vorhandene
+  Datei-Opt-in setzt jetzt 2; sein Test schreibt ausschließlich temporäre Dateien.
+  Fehlende Werte ergeben einen Fehler. Die mögliche Vollbildwarnung wird erst
+  nach ausgeführter Fensteranhebung geprüft und behauptet keine sichere
+  Unsichtbarkeit mehr.
+
+Rust-Gates bestanden: `cargo check`, 400 Tests (19 explizit ignoriert),
+Clippy für alle Targets/Features mit `-D warnings`, Formatprüfung. Historische
+Originalbilder: 6/6 erkannt; echte Rerollbilder mit Windows OCR korrekt zugeordnet.
+Die vollständige Frontend-Prüfung, Exe-Hash und native Build-25-Abnahme werden
+im [Abnahmebericht](docs/research/overlays/augment-implementation-validation.md)
+festgehalten. Kein Commit, Push oder Release.
+
+## [Lokaler Build 23 — Overlay-Steuerung und Aktualisierung] - 2026-10-10
+
+- Ein persistenter Hauptschalter schaltet Spielpanels, Augment-Badges und den
+  nativen Ladebildschirm gemeinsam ab. Einzelmodule bleiben gespeichert;
+  Live-Tab-Ansichten bleiben nutzbar. Vorschau und Verschieben enden beim
+  Abschalten. Revisionierte Zustände verhindern verspätetes Wiedereinschalten.
+- Skill-Empfehlungen aktualisieren sich bei geändertem Build-/Providerergebnis
+  sofort, auch ohne neuen Skillpunkt. Der Rendercache berücksichtigt jetzt die
+  Reihenfolge und reagiert auf deren gespeicherte Aktualisierung.
+- Augment-Tiers können sich innerhalb einer Partie nach einem Abruffehler
+  erholen. Begrenzte, generationgebundene Wiederholungen nutzen den vorhandenen
+  Cache. Abbruch und neue Startidentitäten verhindern die Wiederverwendung
+  älterer Aufnahme-/Auswahlzustände nach Aus/An.
+- Lokale Overlay-Forschung zu Blitz, OP.GG und U.GG mit Featurevergleich,
+  Architekturbelegen und getrennten UI-/Code-/Testnachweisen. Keine fremden
+  Ressourcen, neuen Dependencies oder zusätzlichen League-Zugriffswege.
+- Standalone-Ausgaben binden die Auswahl- und Master-Consumer ein und bilden
+  den neuen Schaltervertrag im ausdrücklich simulierten Backend ab.
+
+Geprüft: `npm run verify` mit 368 Node-Tests, HMR, 135 Browserfällen und
+Standalone-Erzeugung; Standalone-Frischeprüfung; `cargo check`, 388 Rust-Tests
+(18 explizit ignoriert), Clippy mit allen Targets/Features und `-D warnings`,
+Formatprüfung. Unabhängiger Nachreview ohne offene relevante Befunde.
+Tauri-Build 23 liegt bytegleich in Release-Target, `%OUT%` und Buildarchiv.
+Native Exe: Start, gespeichertes Aus nach Neustart, Vorschau-/Verschiebeabbruch,
+Click-through und wiederhergestellter An-Zustand geprüft. Keine laufende
+Partie getestet. Einzelheiten und Beobachtungsgrenzen:
+`docs/research/overlays/validation.md`. Kein Commit, Push oder Release.
+
 ## [Unreleased — Ponytail-Bereinigung] - 2026-09-27
 
 - Ungenutztes `ui/index.css` samt Einbindungen, sechs alte Settings-Klassen,
@@ -123,7 +339,7 @@ Kein Commit, Push, Merge oder Release für dieses Changeset.
 
 ## [Lokaler Build 20 — Performance-/Stabilitäts-Batch nach AUDIT.md] - 2026-09-25
 
-Umsetzung der Audit-Befunde (AUDIT.md, Stand e859d4d) in vier Wellen — ohne
+Umsetzung der Audit-Befunde (docs/archive/audits/AUDIT.md, Stand e859d4d) in vier Wellen — ohne
 Änderung von Funktionalität, UI, Datenqualität oder Aktualität. Bewusst nicht
 umgesetzt (Audit P2-3, P3-3, P3-7, P3-8, P3-12, P3-15, TTL-/Negativcache):
 P2-3 braucht eine Fenstermodus-Matrix auf Spielhardware; P3-3 und P3-15
@@ -217,7 +433,7 @@ Gates auf diesem Stand: `npm test` 355/355; `cargo fmt --all -- --check`,
 `cargo clippy --all-targets --all-features -- -D warnings`,
 `cargo test --all-targets --all-features` (362 bestanden, 18 ignoriert).
 Der Arbeitsbaum enthält außerdem die (separat verfolgten) Umsetzungen der
-Performance-Audit-P1-Fixes aus `AUDIT.md` (RecCache-Persist-Koaleszierung,
+Performance-Audit-P1-Fixes aus `docs/archive/audits/AUDIT.md` (RecCache-Persist-Koaleszierung,
 Single-Flight-Locks); sie sind Teil dieses Builds.
 
 ## [Lokaler Build 18 — Profil- und Patchkorrekturen; Live-Exe noch gesperrt] - 2026-09-24
@@ -420,7 +636,7 @@ die finalen Opus-Reviews auf demselben Stand stehen aus.
   `profile-history-focused.log`, `cargo-check-final.log`, `clippy-final.log`,
   `cargo-test-final.log`, `cargo-fmt-central-check.log`, `augment-eog-2.log`,
   `rune-renderer-coverage-2.log`, `augment-null-variant-green.log` und die
-  `runtime-*-final.log`-Dateien unter `.repair-evidence/`.
+  `runtime-*-final.log`-Dateien unter `archive/repair-evidence/`.
 - **Offen/rot:** letzter vollständiger Frontend-Gate-Lauf: 29 fehlgeschlagen,
   67 bestanden und ein instabiler Fall; danach wurden mehrere Fehler fokussiert
   korrigiert. Kaltstart-Manifest-/Post-await-Korrekturen sind fokussiert grün;

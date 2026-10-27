@@ -1,7 +1,6 @@
-// ---- Eigenes Fenster-Chrome ----------------------------------------------
-// Die drei Controls verwenden ausschließlich Tauri-Fensterfunktionen. close()
-// löst denselben CloseRequested-Pfad aus wie das frühere native X und bewahrt
-// damit die bestehende Tray-/Exit-Semantik des Backends.
+// Minimize, maximize and close use only Tauri window APIs. close() takes the
+// same CloseRequested path as the native X button, so the backend keeps its
+// tray and exit behavior.
 function setupWindowChrome() {
   const api = window.__TAURI__?.window;
   if (!api?.getCurrentWindow) return;
@@ -12,9 +11,8 @@ function setupWindowChrome() {
   if (!minBtn || !maxBtn || !closeBtn) return;
 
   const report = (err) => log(`${I18N.t("window.actionFailed")}: ${err}`);
-  // Der Maximieren-Button bleibt fokussierbar (aria-disabled statt disabled),
-  // damit Screenreader die Begründung im Label überhaupt erreichen. Gesperrt
-  // ist damit nur die Aktion, nicht die Ansage.
+  // Maximize stays focusable (aria-disabled, not disabled) so screen readers
+  // can still reach its label. Only the action is locked.
   const maximizeLocked = () => maxBtn.getAttribute("aria-disabled") === "true";
   const syncMaximized = async () => {
     if (maximizeLocked()) return;
@@ -50,10 +48,3 @@ function setupWindowChrome() {
 }
 
 setupWindowChrome();
-
-// ---- Fenster-Skalierung ---------------------------------------------------
-// Bis Build 211 skalierte hier ein CSS-Zoom auf <body> ab 1440 px Breite
-// (D-11, Audit P53). Seit dem Design-Handoff 2026-09-04 (D-48) übernimmt das
-// Inline-Skript in index.html (zoom am <html>, Faktor aus Breite UND Höhe,
-// Einstellung uiAutoscale_v1). Beide zugleich multiplizierten sich (1568×1029:
-// 1.44 × 1.089 = 1.57 → Profil-Überlauf) — deshalb gibt es hier keinen Zoom mehr.

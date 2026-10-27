@@ -1,5 +1,5 @@
-// DOM-Helfer-Regressionen: Bildfehler dürfen weder die aktuelle Seite erneut
-// anfragen (`src=""`) noch als Browser-Broken-Image-Glyph sichtbar bleiben.
+// Regression tests for the DOM image helpers. A failed image must neither
+// reload the current page (`src=""`) nor show the browser's broken-image glyph.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

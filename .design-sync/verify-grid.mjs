@@ -1,14 +1,14 @@
 /**
- * Render-Check für das Grid-Overlay.
+ * Render check for the grid overlay.
  *
- * Warum überhaupt: color-mix() innerhalb von repeating-linear-gradient() ist
- * die Art Konstrukt, die still nichts zeichnet statt zu fehlschlagen. Ein
- * Overlay, das im DS nicht rendert, fällt niemandem auf — es sieht aus wie
- * "Grid halt ausgeschaltet". Deshalb hier geprüft statt angenommen.
+ * color-mix() inside repeating-linear-gradient() is a construct that silently
+ * draws nothing instead of failing. An overlay that does not render looks the
+ * same as "grid is off", so nobody notices. That is why this checks rendering
+ * instead of assuming it.
  *
- * Geprüft wird der *berechnete* ::after-Hintergrund im echten Chromium:
- * er muss Gradients enthalten UND aufgelöste rgb()-Farben (kein unaufgelöstes
- * color-mix, keine leere Zeichenkette).
+ * It reads the computed ::after background in real Chromium. The background
+ * must contain gradients and resolved rgb() colors, with no unresolved
+ * color-mix() and no empty string.
  */
 import { chromium } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'ds-bundle');
 
-// Prüfseite liegt dot-prefixed im Bundle → wird laut Skill nie hochgeladen.
+// The check page is dot-prefixed in the bundle, so the skill never uploads it.
 const page = `<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="styles.css"></head>
 <body style="padding:var(--s-4)">
@@ -38,7 +38,7 @@ p.on('pageerror', e => errs.push(String(e)));
 
 await p.goto(pathToFileURL(join(out, '.grid-check.html')).href);
 
-/** Liest den berechneten ::after-Hintergrund für einen data-grid-Wert. */
+/** Returns the computed ::after background for one data-grid value. */
 async function probe(value) {
   await p.evaluate(v => {
     if (v === null) document.documentElement.removeAttribute('data-grid');
@@ -61,18 +61,18 @@ for (const [name, bg] of Object.entries(results)) {
   if (!/rgba?\(/.test(bg)) fails.push(`${name}: keine aufgelöste Farbe im Gradient`);
   console.log(`  data-grid="${name}": ${gradients} Gradients, Farben aufgelöst`);
 }
-// Ausgeschaltet muss wirklich aus sein — sonst klebt das Raster in Entwürfen.
+// With the attribute removed, nothing may be drawn. Otherwise the grid sticks to designs.
 if (/gradient/.test(off)) fails.push(`ohne data-grid wird trotzdem gezeichnet: ${off.slice(0, 80)}`);
 else console.log('  ohne data-grid: kein Overlay (korrekt)');
 
-// Karte muss sichtbar gestylt sein — beweist, dass die @import-Hülle trägt.
+// The card must be styled. This shows that the @import list loads its stylesheets.
 const cardBg = await p.evaluate(() =>
   getComputedStyle(document.querySelector('.card')).backgroundColor);
 if (cardBg === 'rgba(0, 0, 0, 0)') fails.push('.card ist ungestylt — styles.css trägt nicht');
 else console.log(`  .card background: ${cardBg}`);
 
-// Beleg-Screenshot MIT eingeschaltetem Raster (der Ausschalt-Test oben hat
-// das Attribut entfernt — ohne dieses Zurücksetzen zeigt das Bild kein Grid).
+// Evidence screenshot with the grid on. The off-state check above removed the
+// attribute, so it must be restored first or the image shows no grid.
 await probe('');
 await p.screenshot({ path: join(out, '.grid-check.png') });
 await browser.close();

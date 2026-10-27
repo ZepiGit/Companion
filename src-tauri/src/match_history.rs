@@ -1,26 +1,23 @@
-//! Persistente Match-Historie (SQLite) für den Profil-Tab.
+//! Persistent match history (SQLite) for the profile tab.
 //!
-//! Die LCU liefert immer nur ein gleitendes Fenster der letzten Partien
-//! (`begIndex`/`endIndex`) — wer 30 Spiele zurückschauen will, bekommt vom
-//! Client nichts mehr. Dieses Modul spiegelt die Partien in die vorhandene
-//! `state.sqlite3` und beantwortet Profil-Abfragen danach aus der DB statt aus
-//! dem Client. Damit wächst die Historie mit jedem gespielten Spiel weiter,
-//! statt hinten abzufallen.
+//! The LCU only returns a sliding window of recent games (`begIndex`/`endIndex`).
+//! Anything older is gone from the client. This module copies games into the
+//! existing `state.sqlite3`, and profile queries read from the DB instead of the
+//! client. History therefore keeps growing with every game played.
 //!
-//! Datenbank und Verbindung gehören `storage.rs`: die beiden Tabellen liegen
-//! als Migrationen v2/v3 im dortigen `MIGRATIONS`-Array, gelesen und geschrieben
-//! wird über `Storage::with_connection`. Eine zweite Connection auf dieselbe
-//! Datei würde an der Versionierung (`PRAGMA user_version`) vorbeilaufen und
-//! sich mit deren WAL-/busy_timeout-Einstellungen beißen.
+//! The database and connection belong to `storage.rs`. The two tables are
+//! migrations v2 and v3 in its `MIGRATIONS` array, and reads and writes go
+//! through `Storage::with_connection`. A second connection to the same file would
+//! bypass the versioning (`PRAGMA user_version`) and conflict with its WAL and
+//! busy_timeout settings.
 //!
-//! Schreibrichtung ist strikt einseitig: gelesen wird read-only aus der LCU,
-//! geschrieben ausschließlich in die eigene lokale DB. In den League-Client
-//! schreibt hier nichts (Vanguard-Regel des Projekts).
+//! Data flows one way. The LCU is read-only, and writes go only to the local DB.
+//! Nothing is written to the League client (project Vanguard rule).
 //!
-//! Aufteilung wie im Rest des Projekts: die `parse_*`-Funktionen sind rein und
-//! testbar (kein I/O, kein DB-Handle), der Netz- und DB-Teil sitzt darüber.
-//! Degradationsregel durchgängig: fehlt ein Feld, wird es WEGGELASSEN bzw. als
-//! NULL gespeichert — nie erfunden.
+//! As elsewhere in the project, the `parse_*` functions are pure and testable
+//! (no I/O, no DB handle). The network and DB layers sit on top of them. The
+//! degradation rule applies throughout: a missing field is omitted or stored as
+//! NULL, never made up.
 
 use crate::lock_ext::LockExt;
 use crate::state::AppState;
@@ -32,19 +29,18 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tauri::State;
 
-/// Seitengröße der LCU-Match-History-Abfrage. Der Endpunkt nimmt begIndex/
-/// endIndex; 20 ist die Größe, die der Client selbst verwendet.
+/// Page size for the LCU match-history query. The endpoint takes begIndex and
+/// endIndex. 20 is the size the client itself uses.
 const PAGE: i64 = 20;
 
-/// Obergrenze für einen Sync-Lauf (10 Seiten × 20 = 200 Partien). Der erste
-/// Sync einer leeren DB läuft bis hierhin durch, damit die Statistiken sofort
-/// belastbar sind; jeder Folge-Sync bricht viel früher ab (siehe `sync`), weil
-/// er stoppt, sobald eine Seite nichts Neues mehr beiträgt.
+/// Upper bound for one sync run (10 pages × 20 = 200 games). The first sync of an
+/// empty DB runs up to this limit, so statistics are usable right away. Later syncs
+/// stop much earlier (see `sync`), once a page brings nothing new.
 const MAX_PAGES: i64 = 10;
 
-/// LCU-Details alter Partien bleiben dauerhaft unavailable; ohne Beobachtung
-/// fragt jeder Sync dieselben bis zu 25 game_ids erneut an (Audit P2-2).
-/// Prozesslokal bewusst: nach einem Neustart ist ein erneuter Versuch gewollt.
+/// Details of old games can stay unavailable in the LCU. Without a cooldown, each
+/// sync would query the same up to 25 game IDs again. The cooldown is
+/// per process on purpose, so a restart allows a retry.
 static DETAIL_FAILURES: LazyLock<Mutex<HashMap<i64, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 const DETAIL_RETRY_COOLDOWN: Duration = Duration::from_secs(24 * 60 * 60);
@@ -57,8 +53,8 @@ fn detail_recently_failed(game_id: i64) -> bool {
         .is_some_and(|at| cooling_elapsed(*at, Instant::now()))
 }
 
-/// Elapsed-Vergleich des Cooldowns als pure fn — ohne konstruierbare Instants
-/// wäre der 24-h-Zeitraum im Test nicht belegbar.
+/// Pure elapsed check for the cooldown. Without it, the 24-hour window could not
+/// be tested, because the tests cannot build arbitrary `Instant`s.
 fn cooling_elapsed(at: Instant, now: Instant) -> bool {
     now.duration_since(at) < DETAIL_RETRY_COOLDOWN
 }
@@ -77,12 +73,10 @@ fn note_detail_failure(game_id: i64) {
     failures.insert(game_id, Instant::now());
 }
 
-// ---- Reine Parser (kein I/O, testbar) ------------------------------------
-
-/// Den eigenen Teilnehmer eines LCU-Spielobjekts über
-/// `participantIdentities` → `participantId` auflösen (gleiche Auflösung wie
-/// `parse_profile_matches` im game_watcher). `None`, wenn die puuid nicht im
-/// Spiel vorkommt — dann gehört die Partie nicht zu diesem Account.
+/// Resolves the account's own participant in an LCU game object, via
+/// `participantIdentities`, then `participantId`. This matches `parse_profile_matches`
+/// in game_watcher. Returns `None` if the puuid is not in the game, which means the
+/// game belongs to a different account.
 fn own_participant<'a>(game: &'a Value, puuid: &str) -> Option<&'a Value> {
     let pid = game["participantIdentities"]
         .as_array()?
@@ -95,9 +89,9 @@ fn own_participant<'a>(game: &'a Value, puuid: &str) -> Option<&'a Value> {
         .find(|p| p["participantId"].as_i64() == Some(pid))
 }
 
-/// Item-Slots 0..6 eines `stats`-Objekts als feste Sieben. Anders als in der
-/// Detailansicht werden leere Slots hier NICHT herausgefiltert, sondern als 0
-/// gespeichert — die Spalte `item3` soll auch wirklich Slot 3 sein.
+/// Item slots 0..6 of a `stats` object, always seven entries. Unlike the detail
+/// view, empty slots are NOT filtered out. They are stored as 0, so column `item3`
+/// really holds slot 3.
 fn item_slots(stats: &Value) -> [Option<i64>; 7] {
     let mut out = [None; 7];
     for (i, slot) in out.iter_mut().enumerate() {
@@ -106,7 +100,7 @@ fn item_slots(stats: &Value) -> [Option<i64>; 7] {
     out
 }
 
-/// Eine Zeile der Tabelle `matches` (eigener Teilnehmer einer Partie).
+/// One row of the `matches` table: the account's own participant in a game.
 struct MatchRow {
     game_id: i64,
     game_creation: Option<i64>,
@@ -137,7 +131,7 @@ struct MatchRow {
     runes_json: Option<String>,
 }
 
-/// Eine Zeile der Tabelle `match_participants` (ein Spieler einer Partie).
+/// One row of the `match_participants` table: a single player in a game.
 struct ParticipantRow {
     game_id: i64,
     puuid: String,
@@ -164,9 +158,9 @@ struct ParticipantRow {
     runes_json: Option<String>,
 }
 
-/// Eine Zeile der Tabelle `matches` aus einem LCU-Spielobjekt. `None`, wenn das
-/// Spiel keine `gameId` trägt oder der eigene Teilnehmer nicht auffindbar ist —
-/// beides macht die Zeile wertlos (kein Schlüssel bzw. keine eigenen Stats).
+/// Builds one `matches` row from an LCU game object. Returns `None` if the game has
+/// no `gameId` or the account's own participant cannot be found. Either case makes
+/// the row useless, since there is no key and no own stats.
 fn parse_match_row(game: &Value, puuid: &str) -> Option<MatchRow> {
     let game_id = game["gameId"].as_i64()?;
     let part = own_participant(game, puuid)?;
@@ -196,7 +190,7 @@ fn parse_match_row(game: &Value, puuid: &str) -> Option<MatchRow> {
         assists: stats["assists"].as_i64(),
         champ_level: stats["champLevel"].as_i64(),
         items: item_slots(stats),
-        // spell1Id/spell2Id sitzen am Teilnehmer, NICHT in stats.
+        // spell1Id and spell2Id are on the participant, NOT in stats.
         spell1_id: part["spell1Id"].as_i64(),
         spell2_id: part["spell2Id"].as_i64(),
         total_damage_dealt: stats["totalDamageDealt"].as_i64(),
@@ -206,8 +200,8 @@ fn parse_match_row(game: &Value, puuid: &str) -> Option<MatchRow> {
         minions_killed: stats["totalMinionsKilled"].as_i64(),
         neutral_minions_killed: stats["neutralMinionsKilled"].as_i64(),
         vision_score: stats["visionScore"].as_i64(),
-        // Rolle/Lane liegen in der timeline des Teilnehmers. "NONE"/leer wird
-        // verworfen statt als Pseudo-Rolle gespeichert.
+        // Role and lane come from the participant's timeline. "NONE" and empty
+        // values are dropped rather than stored as a fake role.
         role: timeline["role"]
             .as_str()
             .filter(|s| !s.is_empty() && *s != "NONE")
@@ -219,13 +213,12 @@ fn parse_match_row(game: &Value, puuid: &str) -> Option<MatchRow> {
     })
 }
 
-/// Alle Teilnehmerzeilen (beide Teams) eines LCU-Spielobjekts.
+/// All participant rows (both teams) of an LCU game object.
 ///
-/// Der Schlüssel ist die puuid des Teilnehmers. Ältere Partien und manche
-/// Warteschlangen liefern sie nicht mit — damit zwei namenlose Teilnehmer sich
-/// nicht gegenseitig überschreiben, tritt dann `#<participantId>` an ihre
-/// Stelle. Der Wert ist als Ersatzschlüssel erkennbar (führendes `#`) und wird
-/// vom Frontend nie als echte puuid verwendet.
+/// The key is the participant's puuid. Older games and some queues do not include
+/// it. So that two unnamed participants do not overwrite each other, the key falls
+/// back to `#<participantId>`. A leading `#` marks it as a substitute key. The
+/// frontend never treats it as a real puuid.
 fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
     let identities = game["participantIdentities"].as_array();
     let Some(parts) = game["participants"].as_array() else {
@@ -246,8 +239,8 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
                 .filter(|s| !s.is_empty())
                 .map(String::from)
                 .or_else(|| pid.map(|id| format!("#{id}")))?;
-            // Name: gameName bevorzugt, summonerName als Rückfall (ältere
-            // Clients kennen nur den kombinierten Anzeigenamen).
+            // Prefer gameName. Fall back to summonerName, since older clients only
+            // know the combined display name.
             let summoner_name = player.and_then(|pl| {
                 pl["gameName"]
                     .as_str()
@@ -268,9 +261,9 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
                 puuid,
                 summoner_name,
                 tag_line,
-                // Legacy-LCU-PlayerDTO nennt das Feld `profileIcon`; einige
-                // Clientrevisionen spiegeln `profileIconId`; Match-V5 liefert
-                // optional ebenfalls `profileIcon`. Fehlende IDs bleiben NULL.
+                // The legacy LCU PlayerDTO calls the field `profileIcon`. Some client
+                // revisions mirror it as `profileIconId`. Match-V5 may also send
+                // `profileIcon`. Missing IDs stay NULL.
                 profile_icon_id: player
                     .and_then(|pl| {
                         pl["profileIcon"]
@@ -307,9 +300,7 @@ fn parse_participant_rows(game: &Value, game_id: i64) -> Vec<ParticipantRow> {
         .collect()
 }
 
-// ---- Schreiben ------------------------------------------------------------
-
-/// Aktuelle Unix-Zeit in Sekunden; bei kaputter Systemuhr 0 statt Panic.
+/// Current Unix time in seconds. Returns 0 if the system clock is broken, instead of panicking.
 fn now_secs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -324,12 +315,11 @@ pub enum UpsertOutcome {
     Rejected,
 }
 
-/// Eine Partie (eigene Zeile + alle Teilnehmer) anreichern. Fehlende Felder
-/// einer späteren knappen Antwort löschen niemals schon beobachtete Details.
-/// Gibt `Inserted` zurück, wenn die Partie vorher NICHT in `matches` stand — der
-/// Sync zählt darüber, ob eine Seite noch Neues beigetragen hat.
-/// Pub für riot_api (Match-V5-Backfill schreibt über denselben Pfad, damit
-/// Statistiken/Profil/Advisor sofort profitieren).
+/// Upserts one game (the account's row plus all participants). Fields missing from a
+/// later, sparser response never erase details already seen. Returns `Inserted` if
+/// the game was NOT already in `matches`, and sync uses that to tell whether a page
+/// brought anything new. Public for riot_api: the Match-V5 backfill writes through
+/// this same path, so stats, profile, and advisor pick up its data immediately.
 pub fn upsert_game(
     conn: &Connection,
     puuid: &str,
@@ -427,8 +417,8 @@ pub fn upsert_game(
     )?;
 
     for mut p in parse_participant_rows(game, row.game_id) {
-        // Ein späteres Detail ergänzt die echte Identität derselben Person.
-        // Umgekehrt darf eine knappe Antwort keine zweite #pid-Zeile erzeugen.
+        // A later detail record adds the real identity of the same person. The
+        // reverse must not happen: a sparse response must not create a second #pid row.
         if let Some(pid) = p.participant_id {
             if p.puuid.starts_with('#') {
                 if let Some(real) = conn.query_row(
@@ -554,17 +544,15 @@ pub fn upsert_game(
     })
 }
 
-// ---- Lesen ----------------------------------------------------------------
-
-/// Optionale Zahl in den JSON-Vertrag übernehmen — `None` lässt den Schlüssel
-/// weg (Degradationsregel), statt `null` zu schreiben.
+/// Writes an optional number into the JSON contract. `None` omits the key (degradation
+/// rule) instead of writing `null`.
 fn put(map: &mut serde_json::Map<String, Value>, key: &str, v: Option<i64>) {
     if let Some(v) = v {
         map.insert(key.into(), json!(v));
     }
 }
 
-/// item0..item6 einer Zeile als Liste ohne leere Slots.
+/// Returns item0..item6 of a row as a list, with empty slots removed.
 fn row_items(r: &rusqlite::Row) -> rusqlite::Result<Vec<i64>> {
     let mut out = Vec::new();
     for i in 0..=6 {
@@ -577,7 +565,7 @@ fn row_items(r: &rusqlite::Row) -> rusqlite::Result<Vec<i64>> {
     Ok(out)
 }
 
-/// spell1_id/spell2_id einer Zeile als Liste ohne leere Slots.
+/// Returns spell1_id and spell2_id of a row as a list, with empty slots removed.
 fn row_spells(r: &rusqlite::Row) -> rusqlite::Result<Vec<i64>> {
     let mut out = Vec::new();
     for col in ["spell1_id", "spell2_id"] {
@@ -590,14 +578,13 @@ fn row_spells(r: &rusqlite::Row) -> rusqlite::Result<Vec<i64>> {
     Ok(out)
 }
 
-/// Leitet die Spielposition aus Riots `role`/`lane`-Paar ab (W3).
+/// Derives the in-game position from Riot's `role` and `lane` pair (W3).
 ///
-/// Riot liefert zwei getrennte, teils widerspruechliche Felder: `lane`
-/// (TOP/JUNGLE/MIDDLE/BOTTOM/NONE) und `role` (SOLO/CARRY/SUPPORT/
-/// DUO_CARRY/DUO_SUPPORT/NONE). Erst die Kombination ergibt die Lane im
-/// heutigen Sinn — insbesondere trennt ausschliesslich `role` den
-/// Botlane-Carry vom Support. Steht `lane` auf NONE (aeltere Spiele,
-/// Remakes), traegt nur noch `role` Information.
+/// Riot sends two separate fields that sometimes contradict each other: `lane`
+/// (TOP/JUNGLE/MIDDLE/BOTTOM/NONE) and `role` (SOLO/CARRY/SUPPORT/DUO_CARRY/
+/// DUO_SUPPORT/NONE). Only the combination gives the lane in the current sense.
+/// In particular, only `role` separates the bot-lane carry from the support. If
+/// `lane` is NONE (older games, remakes), only `role` carries information.
 fn roleid_position(lane: &str, role: &str) -> Option<&'static str> {
     let lane = lane.trim().to_ascii_uppercase();
     let role = role.trim().to_ascii_uppercase();
@@ -613,12 +600,11 @@ fn roleid_position(lane: &str, role: &str) -> Option<&'static str> {
     }
 }
 
-/// Eine `matches`-Zeile auf den Frontend-Vertrag abbilden. Der ist absichtlich
-/// feldgleich mit dem, was `parse_profile_matches` im game_watcher liefert
-/// (gameId/championId/queueId/win/kills/…/cs/gold/durationSec/createdAt) —
-/// damit rendert `matchRow` im Frontend beide Quellen ohne Sonderfall. Die
-/// zusätzlichen Felder (level, items, spells, damageDealt/-Taken, visionScore,
-/// role, lane) kommen obendrauf.
+/// Maps one `matches` row to the frontend contract. It intentionally uses the same
+/// fields as `parse_profile_matches` in game_watcher (gameId, championId, queueId,
+/// win, kills, …, cs, gold, durationSec, createdAt). That way `matchRow` renders
+/// both sources without a special case. The extra fields (level, items, spells,
+/// damageDealt and damageTaken, visionScore, role, lane) are added on top.
 fn match_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     let mut m = serde_json::Map::new();
     let game_id: i64 = r.get("game_id")?;
@@ -640,9 +626,9 @@ fn match_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     put(&mut m, "assists", r.get("assists")?);
     put(&mut m, "level", r.get("champ_level")?);
     put(&mut m, "gold", r.get("gold_earned")?);
-    // damageDealt = Schaden an CHAMPIONS (was der Client im Post-Game zeigt),
-    // nicht der Gesamtschaden inkl. Minions/Monster. Zeilen aus v2/v3 haben
-    // hier NULL — dann fehlt das Feld und es wird kein Balken gezeigt.
+    // damageDealt is damage to champions (what the post-game screen shows), not
+    // total damage including minions and monsters. Rows from schema v2/v3 have NULL
+    // here, so the field is omitted and no bar is shown.
     put(&mut m, "damageDealt", r.get("total_damage_to_champions")?);
     put(&mut m, "damageTaken", r.get("total_damage_taken")?);
     put(&mut m, "visionScore", r.get("vision_score")?);
@@ -656,8 +642,8 @@ fn match_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     if let Some(lane) = lane_raw.as_deref() {
         m.insert("lane".into(), json!(lane));
     }
-    // W3: `position` additiv aus dem role/lane-Paar ableiten. Die Rohwerte
-    // bleiben unveraendert erhalten, es gibt keine Schema-Migration.
+    // W3: derive `position` additively from the role and lane pair. The raw values
+    // stay as they are, and no schema migration is needed.
     if let Some(pos) = roleid_position(
         lane_raw.as_deref().unwrap_or(""),
         role_raw.as_deref().unwrap_or(""),
@@ -684,8 +670,8 @@ fn match_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
         m.remove("lane");
     }
 
-    // Items/Spells in Slot-Reihenfolge, leere Slots fallen raus — gleicher
-    // Vertrag wie parse_match_detail.
+    // Items and spells in slot order, with empty slots dropped. Same contract as
+    // parse_match_detail.
     if let Some(raw) = r.get::<_, Option<String>>("runes_json")? {
         if let Ok(runes) = serde_json::from_str::<Value>(&raw) {
             m.insert("runes".into(), runes);
@@ -696,10 +682,10 @@ fn match_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     Ok(Value::Object(m))
 }
 
-/// Eine `match_participants`-Zeile auf den Vertrag der Detailansicht abbilden
-/// (feldgleich mit `parse_match_detail` im game_watcher, plus `damageDealt`).
-/// Ersatzschlüssel (`#<participantId>`) werden NICHT als puuid ausgeliefert —
-/// das Frontend öffnet damit sonst ein Fremdprofil, das es nicht gibt.
+/// Maps one `match_participants` row to the detail-view contract. Fields match
+/// `parse_match_detail` in game_watcher, plus `damageDealt`. Substitute keys
+/// (`#<participantId>`) are NOT sent as a puuid. Otherwise the frontend would open
+/// a profile for a player who does not exist.
 fn participant_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     let mut m = serde_json::Map::new();
     put(&mut m, "participantId", r.get("participant_id")?);
@@ -711,7 +697,7 @@ fn participant_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     if !puuid.starts_with('#') {
         m.insert("puuid".into(), json!(puuid));
     }
-    // Name: "gameName #tagLine", wenn beides da ist, sonst der nackte Name.
+    // Name is "gameName #tagLine" when both are present, otherwise the bare name.
     let name: Option<String> = r.get("summoner_name")?;
     let tag: Option<String> = r.get("tag_line")?;
     let profile_icon_id: Option<i64> = r.get("profile_icon_id")?;
@@ -735,9 +721,8 @@ fn participant_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     put(&mut m, "assists", r.get("assists")?);
     put(&mut m, "gold", r.get("gold_earned")?);
     put(&mut m, "damageDealt", r.get("total_damage_to_champions")?);
-    // CS nur, wenn beide Minion-Spalten belegt sind.
-    // Zeilen aus Schema v2 kennen sie nicht — dort fehlt das Feld, und das
-    // Frontend zeigt "–" statt einer erfundenen 0.
+    // CS only when both minion columns are set. Schema v2 rows do not have them, so
+    // the field is omitted and the frontend shows "–" instead of an invented 0.
     let minions: Option<i64> = r.get("minions_killed")?;
     let neutral: Option<i64> = r.get("neutral_minions_killed")?;
     if let Some(cs) = minions
@@ -757,9 +742,7 @@ fn participant_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     Ok(Value::Object(m))
 }
 
-// ---- Commands -------------------------------------------------------------
-
-/// Die eigene puuid aus der LCU lesen. `None` ⇒ Client nicht verbunden.
+/// Reads the account's own puuid from the LCU. `None` means the client is not connected.
 async fn current_puuid(app_state: &AppState) -> Option<String> {
     crate::game_watcher::lcu_fetch(app_state, "/lol-summoner/v1/current-summoner").await?["puuid"]
         .as_str()
@@ -767,8 +750,8 @@ async fn current_puuid(app_state: &AppState) -> Option<String> {
         .map(String::from)
 }
 
-/// Anzahl gespeicherter Partien eines Accounts. 0 bei fehlender DB/Fehler —
-/// der Aufrufer behandelt beides gleich (dann eben tiefer Erstsync).
+/// Number of stored games for an account. Returns 0 if the DB is missing or on error.
+/// The caller treats both the same way, as a deep first sync.
 fn count_for(state: &Storage, puuid: &str) -> Result<i64, String> {
     state.with_connection(|conn| {
         conn.query_row(
@@ -780,11 +763,10 @@ fn count_for(state: &Storage, puuid: &str) -> Result<i64, String> {
     })
 }
 
-/// Der zuletzt SYNCHRONISIERTE Account — die App kennt zu jedem Zeitpunkt genau
-/// einen eingeloggten Spieler, und sync schreibt nur Zeilen des eingeloggten
-/// Accounts. Nach `created_at` (Schreibzeitpunkt) sortiert, NICHT nach
-/// `game_creation`: gefragt ist der zuletzt synchronisierte Account, nicht der
-/// mit der jüngsten Partie. `None`, wenn noch nie synchronisiert wurde.
+/// The most recently synced account. The app has exactly one logged-in player at a
+/// time, and sync writes only rows for that account. Ordered by `created_at` (write
+/// time), NOT by `game_creation`. The question is which account was synced last, not
+/// which one played most recently. Returns `None` if nothing has been synced yet.
 fn latest_puuid(conn: &Connection) -> Result<Option<String>, String> {
     conn.query_row(
         "SELECT puuid FROM matches ORDER BY created_at DESC LIMIT 1",
@@ -795,11 +777,10 @@ fn latest_puuid(conn: &Connection) -> Result<Option<String>, String> {
     .map_err(|e| e.to_string())
 }
 
-/// Gibt es Partien dieses Accounts ohne Champion-Schaden? Das sind Zeilen aus
-/// Schema v2/v3, die vor Migration v4 geschrieben wurden. Sie zeigen sonst
-/// dauerhaft keinen Schadensbalken, weil ein Nachtrag-Sync nur die erste Seite
-/// anfasst. Trifft das zu, läuft der nächste Sync einmalig wieder tief und
-/// schreibt die alten Partien mit dem neuen Feld neu (INSERT OR REPLACE).
+/// Does this account have games without champion damage? Those are rows from schema
+/// v2/v3, written before migration v4. Without a fix they would never show a damage
+/// bar, because a catch-up sync only touches the first page. If so, the next sync
+/// runs deep once more and rewrites the old games with the new field (INSERT OR REPLACE).
 fn needs_damage_backfill(state: &Storage, puuid: &str) -> Result<bool, String> {
     state.with_connection(|conn| {
         conn.query_row(
@@ -840,10 +821,10 @@ fn write_page_transaction(conn: &Connection, puuid: &str, games: &[Value]) -> Re
     write_page_transaction_with(conn, puuid, games, |_| Ok(()))
 }
 
-/// Partien, deren Team-Detail oder Profilicons noch fehlen. `profile_icon_id=0`
-/// bedeutet: Detail wurde bereits geprüft, der historische LCU-Payload trug
-/// kein Icon. So laufen dieselben 25 vollständigen Partien nicht bei jedem
-/// Sync erneut durch den lokalen Detail-Endpunkt.
+/// Games whose team detail or profile icons are still missing. `profile_icon_id=0`
+/// means the detail was already checked and the historical LCU payload had no icon.
+/// This keeps the same 25 complete games from going through the local detail
+/// endpoint again on every sync.
 fn detail_backfill_candidates(
     conn: &Connection,
     puuid: &str,
@@ -874,31 +855,28 @@ fn detail_backfill_candidates(
         .map_err(|e| e.to_string())
 }
 
-/// Neue Partien aus der LCU in die lokale DB spiegeln.
+/// Mirrors new games from the LCU into the local DB.
 ///
-/// Seitenweise über `begIndex`/`endIndex`. Abbruch, sobald eine Seite leer ist
-/// oder — wenn für diesen Account schon etwas in der DB steht — nichts Neues
-/// mehr beiträgt. Bei leerer DB läuft der Lauf bis `MAX_PAGES` durch (200
-/// Partien), damit die Statistiken ab dem ersten Start belastbar sind.
+/// Pages through `begIndex`/`endIndex`. Stops when a page is empty, or, once the
+/// account already has rows in the DB, when a page adds nothing new. An empty DB
+/// runs up to `MAX_PAGES` (200 games), so statistics are usable from the first start.
 ///
-/// Rückgabe: `{ "synced": n, "total": m }`, oder `{ "error": "..." }` wenn der
-/// Client getrennt ist bzw. die DB nicht bereit ist. Nie ein Panic — ein
-/// fehlgeschlagener Sync darf die App nicht mitreißen. Der DB-Lock wird nie
-/// über ein await gehalten (gleiche Regel wie bei den LCU-Locks im
-/// game_watcher).
+/// Returns `{ "synced": n, "total": m }`, or `{ "error": "..." }` if the client is
+/// disconnected or the DB is not ready. Never panics, because a failed sync must not
+/// take the app down. The DB lock is never held across an await. This is the same
+/// rule as the LCU locks in game_watcher.
 pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String> {
     let Some(puuid) = current_puuid(app_state).await else {
         return Err("disconnected".into());
     };
-    // Die Storage-Initialisierung läuft beim Start in einem Blocking-Task; ist
-    // sie noch nicht durch, brechen wir sauber ab statt zu warten. Der nächste
-    // Auslöser (Verbinden, EndOfGame, Sync-Button) holt es nach.
+    // Storage initialization runs in a blocking task at startup. If it has not
+    // finished, abort cleanly instead of waiting. The next trigger (connect,
+    // EndOfGame, sync button) retries.
     state.with_connection(|_| Ok(()))?;
 
-    // Ist für diesen Account schon etwas da? Entscheidet zwischen tiefem
-    // Erstsync und kurzem Nachtragen.
-    // Tief läuft der Sync bei leerer DB und einmalig nach Migration v4, damit
-    // vorhandene Partien den Champion-Schaden nachtragen.
+    // Is anything stored for this account yet? This decides between a deep first
+    // sync and a short catch-up. A deep sync runs for an empty DB, and once after
+    // migration v4 so that existing games get their champion damage filled in.
     let deep = count_for(state, &puuid)? == 0 || needs_damage_backfill(state, &puuid)?;
 
     let mut synced = 0i64;
@@ -914,26 +892,26 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
             .ok_or_else(|| "LCU-Match-History-Abfrage fehlgeschlagen".to_string())?;
         let games: &[Value] = match mh["games"]["games"].as_array() {
             Some(g) if !g.is_empty() => g,
-            Some(_) => break, // leere Seite ⇒ Ende der Historie
+            Some(_) => break, // An empty page marks the end of history.
             None => return Err("LCU lieferte kein gueltiges Match-History-Format".into()),
         };
 
         let fresh = state.with_connection(|conn| write_page_transaction(conn, &puuid, games))?;
         synced += fresh;
 
-        // Nachtrag-Sync: sobald eine Seite nichts Neues brachte, ist alles
-        // Ältere schon da (die LCU liefert absteigend nach Spielzeit).
+        // Catch-up sync: once a page brings nothing new, everything older is already
+        // stored. The LCU returns games newest first.
         if !deep && fresh == 0 {
             break;
         }
     }
 
-    // Detail-Backfill: der Listen-Endpunkt liefert pro Partie nur die eigene
-    // Identität. Mitspieler und ihre Profilicons stehen ausschließlich im
-    // Einzelspiel-Endpunkt /lol-match-history/v1/games/{id}. Fehlende Details
-    // ODER nach Migration v8 noch leere Icon-Spalten werden nachgezogen —
-    // gedeckelt auf 25 Partien pro Lauf, damit ein frischer Account den Client
-    // nicht flutet. Konvergenz über Connect, EndOfGame und Sync-Button.
+    // Detail backfill: the list endpoint returns only the account's own identity per
+    // game. Teammates and their profile icons appear only in the single-game endpoint
+    // /lol-match-history/v1/games/{id}. Missing details, or icon columns still empty
+    // after migration v8, are fetched. The run is capped at 25 games so a fresh
+    // account does not flood the client. The backfill converges across connect,
+    // EndOfGame, and the sync button.
     let mut detail_backfilled = 0i64;
     let candidates = state.with_connection(|conn| detail_backfill_candidates(conn, &puuid, 25))?;
 
@@ -941,11 +919,10 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
         if detail_recently_failed(game_id) {
             continue;
         }
-        // Klassifikation statt blindem Cooling: nur ein antwortender
-        // Endpunkt (404) belegt die 24-h-Sperre — Transport-/Server-/JSON-
-        // Fehler sind transient und bleiben in der Kandidatenliste, sonst
-        // würde ein Verbindungsabbruch mitten im Backfill alle restlichen
-        // Partien sperren (Review Gesamtsicht).
+        // Classify the error instead of cooling down every failure. Only an endpoint
+        // that answers (404) earns the 24-hour cooldown. Transport, server, and JSON
+        // errors are transient and stay in the candidate list. Otherwise a dropped
+        // connection in the middle of the backfill would lock out all remaining games.
         let detail = match crate::game_watcher::lcu_detail_fetch(
             app_state,
             &format!("/lol-match-history/v1/games/{game_id}"),
@@ -966,15 +943,15 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
             note_detail_failure(game_id);
             continue;
         }
-        // INSERT OR REPLACE ergänzt die fehlenden Mitspieler; die eigene Zeile
-        // bleibt bestehen (Dedupe-Verhalten durch die Tests belegt). Ein
-        // Fehlschlag darf den Gesamt-Sync nicht kippen — weiter im Lauf.
+        // INSERT OR REPLACE adds the missing teammates. The account's own row stays
+        // (the tests cover this dedupe behavior). A failure must not fail the whole
+        // sync, so the loop continues.
         if state
             .with_connection(|conn| {
                 write_page_transaction(conn, &puuid, &[detail])?;
-                // Null nach einem erfolgreichen Detailabruf heißt „Quelle
-                // kannte das Icon nicht". Sentinel 0 verhindert Endlossync;
-                // ein später beobachteter positiver Wert ersetzt ihn normal.
+                // NULL after a successful detail fetch means the source did not know the
+                // icon. Sentinel 0 prevents an endless sync loop. A positive value seen
+                // later replaces it as usual.
                 conn.execute(
                     "UPDATE match_participants
                         SET profile_icon_id = 0
@@ -987,8 +964,8 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
             .is_ok()
         {
             detail_backfilled += 1;
-            // Erfolgreicher Detailabruf: Cooldown-Eintrag wieder lösen, damit
-            // spätere Icon-Nullen (Sentinel-Pfad) erneut geprüft werden können.
+            // A successful detail fetch clears the cooldown entry, so later icon NULLs
+            // (the sentinel path) can be checked again.
             DETAIL_FAILURES.lock_recover().remove(&game_id);
         }
     }
@@ -998,7 +975,7 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
     )
 }
 
-/// Tauri-Command: Match-Historie aus der LCU nachziehen.
+/// Tauri command: pulls match history from the LCU.
 #[tauri::command]
 pub async fn sync_match_history(
     state: State<'_, Storage>,
@@ -1007,13 +984,11 @@ pub async fn sync_match_history(
     sync(&state, &app_state).await
 }
 
-/// Tauri-Command: gefilterte Historie aus der DB lesen (neueste zuerst).
-/// `queue_id = None` ⇒ alle Warteschlangen. `limit` wird auf 200 gedeckelt,
-/// damit ein versehentlich großes Limit das Frontend nicht flutet. Eine leere
-/// Liste heißt „noch nichts synchronisiert" — das Frontend zeigt dann weiter
-/// die Live-Liste aus dem Profil-Fetch.
-/// Tauri camelCased die Argumente — das Frontend ruft
-/// invoke("get_match_history", { limit, offset, queueId }).
+/// Tauri command: reads filtered history from the DB, newest first. `queue_id = None`
+/// means all queues. `limit` is capped at 200, so an accidentally large limit does
+/// not flood the frontend. An empty list means nothing has been synced yet. The
+/// frontend then keeps showing the live list from the profile fetch. Tauri camelCases
+/// the arguments, so the frontend calls invoke("get_match_history", { limit, offset, queueId }).
 #[tauri::command]
 pub fn get_match_history(
     state: State<'_, Storage>,
@@ -1023,7 +998,7 @@ pub fn get_match_history(
 ) -> Result<Value, String> {
     state.with_connection(|conn| {
         let Some(puuid) = latest_puuid(conn)? else {
-            return Ok(json!([])); // noch nie synchronisiert
+            return Ok(json!([])); // Never synced.
         };
         let limit = limit.min(200) as i64;
 
@@ -1049,9 +1024,9 @@ pub fn get_match_history(
     })
 }
 
-/// Tauri-Command: Teilnehmer beider Teams einer Partie aus der DB.
-/// Liefert `null`, wenn zu der gameId nichts gespeichert ist — das Frontend
-/// fällt dann auf `get_match_detail` (LCU) zurück.
+/// Tauri command: participants of both teams for one game, from the DB. Returns
+/// `null` if nothing is stored for that gameId. The frontend then falls back to
+/// `get_match_detail` (LCU).
 #[tauri::command]
 pub fn get_match_details(state: State<'_, Storage>, game_id: i64) -> Result<Value, String> {
     state.with_connection(|conn| {
@@ -1082,28 +1057,26 @@ pub fn get_match_details(state: State<'_, Storage>, game_id: i64) -> Result<Valu
     })
 }
 
-// ---- Profil-Aggregate (Blitz-artige Kennzahlen) --------------------------
-//
-// Die vier Abschnitte werden in je EINER SQL-Aggregation über matches bzw.
-// match_participants berechnet — bewusst kein N+1, damit das Profil auch bei
-// voller 200-Partien-Historie sofort rendert. Alle Commands lesen die
-// bestehende DB read-only über `State<Storage>`.
+// Profile aggregates. Each of the four sections is one SQL aggregation over
+// `matches` or `match_participants`. This avoids N+1 queries, so the profile renders
+// right away even with a full 200-game history. All commands read the existing DB
+// read-only through `State<Storage>`.
 
-/// Rundung auf zwei Nachkommastellen für Durchschnitts- und Ratenwerte. Ganz-
-/// zahlige Verhältnisse (z. B. exakt 3.0) bleiben damit trotz f64 sichtbar
-/// stabil und identisch, was die Aggregationstabellen im Frontend suchbar hält.
+/// Rounds averages and rates to two decimals. Whole ratios (for example exactly 3.0)
+/// stay stable and identical despite f64, which keeps the frontend aggregation tables
+/// searchable.
 fn round2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
 
-/// Champion-Performance: pro Champion über alle Queues außer Arena/Mayhem.
-/// Absteigend nach Spielanzahl; keine einzelne Queue repräsentiert das Aggregat.
+/// Champion performance: per champion, across all queues except Arena and Mayhem.
+/// Sorted by game count, descending. No single queue represents the aggregate.
 ///
-/// `kills`/`deaths`/`assists` sind Schnittwerte pro Spiel (KDA), `csPerMin`,
-/// `damagePerMin` und `goldPerMin` Raten — alle auf 2 Nachkommastellen. Zeilen
-/// ohne Spieldauer (`game_duration` NULL/0) können keine Minutenwerte liefern;
-/// sie zählen zwar für Spiele/KDA, gehen aber nicht in den Raten-Nenner ein
-/// (Degradationsregel: fehlende Werte werden weggelassen, nie erfunden).
+/// `kills`, `deaths`, and `assists` are per-game averages (KDA). `csPerMin`,
+/// `damagePerMin`, and `goldPerMin` are rates, all rounded to two decimals. Rows
+/// without a game duration (`game_duration` NULL or 0) cannot give per-minute values.
+/// They count toward games and KDA but are left out of the rate denominator, per the
+/// degradation rule: missing values are omitted, never made up.
 pub(crate) fn champion_performance(
     conn: &Connection,
     puuid: &str,
@@ -1112,7 +1085,7 @@ pub(crate) fn champion_performance(
     champion_performance_rows(conn, puuid, cap, false)
 }
 
-/// Der Rift-Advisor nutzt nur seine unterstützten Rift-Queues, nicht den Profil-Pool.
+/// The Rift advisor uses only its supported Rift queues, not the profile pool.
 pub(crate) fn rift_champion_performance(
     conn: &Connection,
     puuid: &str,
@@ -1127,8 +1100,8 @@ fn champion_performance_rows(
     cap: i64,
     rift_only: bool,
 ) -> Result<Vec<Value>, String> {
-    // Jede Kennzahl benutzt nur ihre vollständigen Messungen. Fehlende Daten
-    // sind weder Niederlagen noch Nullwerte; die Stichprobe reist mit.
+    // Each metric uses only its complete measurements. Missing data is neither a loss
+    // nor a zero. The sample size goes along with the result.
     const SQL: &str = "
         WITH measured AS (
             SELECT *,
@@ -1194,18 +1167,17 @@ fn champion_performance_rows(
     result
 }
 
-/// Mitspieler im letzten 100-Spiele-Fenster, gruppiert nach stabiler Identität.
-/// Der eigene Spieler ist über `p.puuid <> ?1` UND
-/// `own.participant_id IS NOT p.participant_id` ausgeschlossen — Letzteres
-/// fängt die eigene Zeile auch dann, wenn sie ohne echte PUUID mit dem
-/// Ersatzschlüssel `#<participantId>` gespeichert wurde. Genau deshalb darf
-/// der Ersatzschlüssel-Präfix KEIN Ausschlusskriterium sein: Er trifft auch
-/// legitime Mitspieler, denen die LCU keine PUUID geliefert hat. `IS NOT`
-/// (statt `<>`) ist NULL-sicher für Altsynchronisate ohne participant_id.
-/// Mindestens zwei verschiedene Partien innerhalb der letzten 100 Spiele
-/// des Profilaccounts. Echte PUUIDs überleben Namenswechsel; nur Altdaten ohne
-/// PUUID benutzen Name+Tag. Arena erfordert belegte Subteams, nie team_id.
-/// Sortierung: gemeinsame Spiele, letzter Zeitpunkt, stabile Identität.
+/// Teammates in the last 100-game window, grouped by stable identity. The account's
+/// own player is excluded by `p.puuid <> ?1` AND `own.participant_id IS NOT
+/// p.participant_id`. The second check also catches the own row when it was stored
+/// without a real PUUID, under the substitute key `#<participantId>`. That is also why
+/// the `#` prefix must NOT be an exclusion criterion: it matches legitimate teammates
+/// whom the LCU sent no PUUID for. `IS NOT` (instead of `<>`) is NULL-safe for older
+/// syncs without participant_id.
+/// At least two different games within the last 100 games, for this profile account.
+/// Real PUUIDs survive name changes. Only old data without a PUUID falls back to
+/// name and tag. Arena requires filled subteams, never team_id.
+/// Sorted by shared games, last played time, then stable identity.
 fn recently_played_with(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<Value>, String> {
     const SQL: &str = "
         WITH recent AS (
@@ -1296,8 +1268,8 @@ fn recently_played_with(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<
         if let Some(ts) = last_played_at {
             m.insert("lastPlayedAt".into(), json!(ts));
         }
-        // Echte PUUID nur, wenn sie tatsächlich gespeichert ist — der
-        // Ersatzschlüssel '#<participantId>' ist niemals klickbare Identität.
+        // Expose the PUUID only when it is actually stored. The substitute key
+        // '#<participantId>' is never a clickable identity.
         if let Some(p) = real_puuid.filter(|p| !p.is_empty() && !p.starts_with('#')) {
             m.insert("puuid".into(), json!(p));
         }
@@ -1306,9 +1278,9 @@ fn recently_played_with(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<
     Ok(out)
 }
 
-/// Queue-Bilanzen: pro Warteschlange Spiele/Siege plus die (innerhalb einer
-/// Queue konstante) Spielart. `gameMode` wird weggelassen, wenn die Zeilen der
-/// Queue sie nicht tragen (z. B. uralte Synchronisate).
+/// Queue records: games and wins per queue, plus the game mode (constant within a
+/// queue). `gameMode` is omitted when the queue's rows do not carry it, as in very
+/// old syncs.
 fn queue_records(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<Value>, String> {
     const SQL: &str = "
         SELECT queue_id,
@@ -1350,11 +1322,10 @@ fn queue_records(conn: &Connection, puuid: &str, cap: i64) -> Result<Vec<Value>,
     Ok(out)
 }
 
-/// Die letzten 8 Spiele je Queue (`{championId, win}`), neueste zuerst.
-/// Liefert EINEN Eintrag pro vorhandener Queue — das Frontend pickt sich daraus
-/// je nach Tab den gewünschten (z. B. die zuletzt gespielte Nicht-Classic-Queue
-/// für Blitz-artige Recent-Reihen). Ein Fenster-`ROW_NUMBER` über die ganze
-/// Historie erspart die N-fache Einzelabfrage pro Queue.
+/// The last 8 games per queue (`{championId, win}`), newest first. Returns ONE entry
+/// per queue that has games. The frontend picks the one it needs for each tab, for
+/// example the most recent non-Classic queue for Blitz-style recent rows. A windowed
+/// `ROW_NUMBER` over the whole history avoids one query per queue.
 fn recent_by_queue(
     conn: &Connection,
     puuid: &str,
@@ -1397,11 +1368,11 @@ fn recent_by_queue(
     Ok(map)
 }
 
-/// Reine DB-Rechnung für `get_profile_stats` — als eigene Funktion ausgelagert,
-/// damit die Unit-Tests sie direkt gegen eine In-Memory-DB prüfen können.
+/// Pure DB calculation for `get_profile_stats`. It is a separate function so the
+/// unit tests can run it directly against an in-memory DB.
 fn profile_stats_impl(conn: &Connection, puuid: &str, limit: u32) -> Result<Value, String> {
-    // Blitz zeigt ~20 Champions; ein versehentlich großes Limit soll das
-    // Frontend nicht fluten. Die anderen Abschnitte teilen sich dasselbe Cap.
+    // Blitz shows about 20 champions. An accidentally large limit must not flood the
+    // frontend. The other sections share the same cap.
     let cap = limit.min(20) as i64;
     Ok(json!({
         "championPerformance": champion_performance(conn, puuid, cap)?,
@@ -1415,23 +1386,23 @@ fn profile_stats_impl(conn: &Connection, puuid: &str, limit: u32) -> Result<Valu
     }))
 }
 
-/// Tauri-Command: Blitz-artige Profilkennzahlen aus der lokalen DB.
+/// Tauri command: Blitz-style profile stats from the local DB.
 ///
-/// `puuid = None` (oder leer) auflösen zum zuletzt synchronisierten Account —
-/// dasselbe Gerät wie `get_match_history`, damit das Frontend die puuid nicht
-/// kennen muss. Rückgabe (camelCase):
+/// `puuid = None` (or empty) resolves to the most recently synced account, the same
+/// as `get_match_history`, so the frontend does not need to know the puuid. Returns
+/// (camelCase):
 /// ```
 /// {
 ///   "championPerformance": [{ championId, games, wins, kills, deaths, assists,
-///                             csPerMin, damagePerMin, goldPerMin }…], // absteigend nach games, max 20
-///   "recentlyPlayedWith":  [{ name, tagLine, games, wins }…], // gleiche Team, >=2 Spiele, ohne selbst
+///                             csPerMin, damagePerMin, goldPerMin }…], // sorted by games, max 20
+///   "recentlyPlayedWith":  [{ name, tagLine, games, wins }…], // same team, >= 2 games, excluding self
 ///   "queueRecords":        [{ queueId, gameMode, games, wins }…],
-///   "recentByQueue":       { "<queueId>": [{ championId, win }…bis 8], … } // je vorhandener Queue
+///   "recentByQueue":       { "<queueId>": [{ championId, win }…up to 8], … } // one per queue present
 /// }
 /// ```
-/// `kills/deaths/assists` sind Schnitte pro Spiel (KDA); `csPerMin`/
-/// `damagePerMin`/`goldPerMin` Raten (letztere nur, wenn die Zeilen Gold
-/// tragen — Altsynchronisate haben keins); `win` immer als bool.
+/// `kills`, `deaths`, and `assists` are per-game averages (KDA). `csPerMin`,
+/// `damagePerMin`, and `goldPerMin` are rates. `goldPerMin` appears only when the rows
+/// carry gold, since old syncs have none. `win` is always a bool.
 #[tauri::command]
 pub fn get_profile_stats(
     state: State<'_, Storage>,
@@ -1447,13 +1418,10 @@ pub fn get_profile_stats(
     })
 }
 
-// ---- Rang-Snapshot-Historie ----------------------------------------------
-
-/// Reine DB-Rechnung für `record_rank_snapshot`: schreibt nur, wenn sich
-/// (tier, division, lp) gegenüber dem letzten Snapshot derselben Queue
-/// unterscheidet. `None`-Werte (Platzierungsspiele ohne Rang) vergleichen
-/// dabei sauber — NULL == NULL ist in SQL kein Vergleich, deshalb hier in Rust.
-#[allow(clippy::too_many_arguments)] // fester Tauri-Command-Vertrag (7 Datenfelder)
+/// Pure DB logic for `record_rank_snapshot`. It writes only when (tier, division, lp)
+/// differs from the last snapshot of the same queue. `None` values (placement games
+/// without a rank) are compared in Rust, because NULL == NULL is not a match in SQL.
+#[allow(clippy::too_many_arguments)] // Fixed Tauri command contract (7 data fields)
 fn record_rank_snapshot_impl(
     conn: &Connection,
     puuid: &str,
@@ -1475,8 +1443,8 @@ fn record_rank_snapshot_impl(
         .optional()
         .map_err(|e| e.to_string())?;
 
-    // Gleicher Rangstand ⇒ kein neuer Snapshot (Dedup). wins/losses sind
-    // bewusst ausgenommen — nur die drei Rangfelder lösen einen Eintrag aus.
+    // Same rank means no new snapshot (dedup). wins and losses are excluded on
+    // purpose. Only the three rank fields trigger an entry.
     if last.as_ref() == Some(&(tier.clone(), division.clone(), lp)) {
         return Ok(json!({ "stored": false }));
     }
@@ -1491,10 +1459,10 @@ fn record_rank_snapshot_impl(
     Ok(json!({ "stored": true }))
 }
 
-/// Tauri-Command: Rang-Snapshot schreiben, wenn er sich geändert hat.
-/// `captured_at` = Unix-Sekunden (JETZT). Liefert `{ "stored": bool }` — das
-/// Frontend kann damit z. B. einen „Rang geändert"-Hinweis zeigen.
-#[allow(clippy::too_many_arguments)] // feste Tauri-Command-Signatur (7 Datenfelder + State)
+/// Tauri command: writes a rank snapshot if the rank changed. `captured_at` is the
+/// current Unix time in seconds. Returns `{ "stored": bool }`, which the frontend can
+/// use to show a "rank changed" hint.
+#[allow(clippy::too_many_arguments)] // Fixed Tauri command signature (7 data fields plus State)
 #[tauri::command]
 pub fn record_rank_snapshot(
     state: State<'_, Storage>,
@@ -1511,9 +1479,8 @@ pub fn record_rank_snapshot(
     })
 }
 
-/// Reine DB-Rechnung für `get_rank_history`: Snapshot-Reihe EINER Queue,
-/// aufsteigend nach Zeit (ältester zuerst — das Frontend zeichnet die
-/// LP-Sparkline von links nach rechts).
+/// Pure DB logic for `get_rank_history`: the snapshot series for ONE queue, oldest
+/// first. The frontend draws the LP sparkline from left to right.
 fn rank_history_impl(
     conn: &Connection,
     puuid: &str,
@@ -1547,8 +1514,8 @@ fn rank_history_impl(
     for row in rows {
         let (tier, division, lp, wins, losses, captured_at) = row.map_err(|e| e.to_string())?;
         let mut m = serde_json::Map::new();
-        // Degradationsregel: fehlende Werte (z. B. Platzierungen ohne Rang)
-        // weglassen statt null zu schreiben.
+        // Degradation rule: omit missing values (for example placements without a
+        // rank) instead of writing null.
         if let Some(tier) = tier {
             m.insert("tier".into(), json!(tier));
         }
@@ -1570,8 +1537,7 @@ fn rank_history_impl(
     Ok(json!(out))
 }
 
-/// Tauri-Command: Rang-Historie einer Queue, aufsteigend nach Zeit.
-/// `limit` wird auf 200 gedeckelt.
+/// Tauri command: rank history for one queue, oldest first. `limit` is capped at 200.
 #[tauri::command]
 pub fn get_rank_history(
     state: State<'_, Storage>,
@@ -1588,42 +1554,42 @@ mod tests {
 
     #[test]
     fn roleid_position_maps_lane_role_to_position() {
-        // Solo-Lanes: die Rolle ist irrelevant, die Lane entscheidet.
+        // Solo lanes: the role does not matter, the lane decides.
         assert_eq!(roleid_position("TOP", "SOLO"), Some("TOP"));
         assert_eq!(roleid_position("JUNGLE", "NONE"), Some("JUNGLE"));
         assert_eq!(roleid_position("MIDDLE", "SOLO"), Some("MIDDLE"));
 
-        // Botlane: ausschliesslich `role` trennt Carry und Support.
+        // Bot lane: only `role` separates carry from support.
         assert_eq!(roleid_position("BOTTOM", "DUO_CARRY"), Some("BOTTOM"));
         assert_eq!(roleid_position("BOTTOM", "DUO_SUPPORT"), Some("UTILITY"));
         assert_eq!(roleid_position("BOTTOM", "SUPPORT"), Some("UTILITY"));
 
-        // lane == NONE (aeltere Spiele/Remakes): nur die Rolle traegt Info.
+        // lane == NONE (older games and remakes): only the role carries information.
         assert_eq!(roleid_position("NONE", "DUO_SUPPORT"), Some("UTILITY"));
         assert_eq!(roleid_position("NONE", "DUO_CARRY"), Some("BOTTOM"));
 
-        // Gross-/Kleinschreibung und Rand-Whitespace duerfen nicht stoeren.
+        // Case and surrounding whitespace must not matter.
         assert_eq!(
             roleid_position(" bottom ", " duo_support "),
             Some("UTILITY")
         );
 
-        // Keine ableitbare Position -> None, statt etwas zu erfinden.
+        // No derivable position gives None. Nothing is invented.
         assert_eq!(roleid_position("NONE", "NONE"), None);
         assert_eq!(roleid_position("", ""), None);
     }
 
     #[test]
     fn detail_cooling_blocks_only_within_cooldown() {
-        // Frischer Fehlschlag: innerhalb des Cooldowns blockiert.
+        // A fresh failure is blocked within the cooldown.
         assert!(cooling_elapsed(Instant::now(), Instant::now()));
-        // Eintrag älter als der Cooldown: blockiert nicht mehr — der Sync darf
-        // die game_id erneut versuchen.
+        // An entry older than the cooldown no longer blocks, so sync may retry the
+        // game ID.
         let expired = Instant::now() - DETAIL_RETRY_COOLDOWN - Duration::from_secs(60);
         assert!(!cooling_elapsed(expired, Instant::now()));
     }
 
-    /// Minimal-Spiel im LCU-Match-History-Format mit zwei Teilnehmern.
+    /// Minimal game in the LCU match-history format, with two participants.
     fn game(game_id: i64, puuid: &str) -> Value {
         json!({
             "gameId": game_id,
@@ -1666,8 +1632,8 @@ mod tests {
         })
     }
 
-    /// Frisch migrierte In-Memory-DB — dasselbe Schema wie im Produktivpfad
-    /// (storage.rs MIGRATIONS), nicht eine handgepflegte Kopie davon.
+    /// Freshly migrated in-memory DB. It uses the same schema as production
+    /// (storage.rs MIGRATIONS), not a hand-maintained copy.
     fn open() -> Connection {
         crate::storage::test_connection()
     }
@@ -1867,20 +1833,20 @@ mod tests {
         assert_eq!(row.minions_killed, Some(42));
         assert_eq!(row.neutral_minions_killed, Some(88));
         assert_eq!(row.spell1_id, Some(11));
-        // Slot-Treue: item2..item5 sind leer, item6 (Trinket) ist belegt.
+        // Slot fidelity: item2 to item5 are empty, item6 (trinket) is filled.
         assert_eq!(row.items[0], Some(3153));
         assert_eq!(row.items[2], Some(0));
         assert_eq!(row.items[6], Some(3340));
-        // "NONE" ist keine Rolle — verworfen, nicht gespeichert.
+        // "NONE" is not a role. It is dropped, not stored.
         assert_eq!(row.role, None);
         assert_eq!(row.lane.as_deref(), Some("JUNGLE"));
     }
 
     #[test]
     fn parse_match_row_rejects_foreign_and_keyless_games() {
-        // puuid nicht im Spiel ⇒ gehört nicht zu diesem Account.
+        // puuid not in the game, so it does not belong to this account.
         assert!(parse_match_row(&game(1, "me"), "someone-else").is_none());
-        // ohne gameId fehlt der Schlüssel ⇒ Zeile wertlos.
+        // Without a gameId the key is missing, so the row is useless.
         let mut g = game(1, "me");
         g.as_object_mut().unwrap().remove("gameId");
         assert!(parse_match_row(&g, "me").is_none());
@@ -1893,7 +1859,7 @@ mod tests {
         assert_eq!(parts[0].summoner_name.as_deref(), Some("Ich"));
         assert_eq!(parts[0].tag_line.as_deref(), Some("EUW"));
         assert_eq!(parts[0].team_id, Some(100));
-        // Ohne gameName greift summonerName als Rückfall.
+        // Without gameName, summonerName is the fallback.
         assert_eq!(parts[1].summoner_name.as_deref(), Some("Gegner"));
         assert_eq!(parts[1].team_id, Some(200));
     }
@@ -1901,8 +1867,8 @@ mod tests {
     #[test]
     fn participants_without_puuid_get_distinct_surrogate_keys() {
         let mut g = game(3, "me");
-        // Beide Identitäten ohne puuid — ohne Ersatzschlüssel würde die zweite
-        // Zeile die erste überschreiben (PK game_id+puuid).
+        // Both identities have no puuid. Without the substitute key, the second row
+        // would overwrite the first (PK game_id+puuid).
         g["participantIdentities"][0]["player"]["puuid"] = json!("");
         g["participantIdentities"][1]["player"]["puuid"] = json!("");
         let parts = parse_participant_rows(&g, 3);
@@ -1960,8 +1926,8 @@ mod tests {
     fn page_transaction_reports_commit_failure_and_keeps_no_rows() {
         let conn = open();
         let result = write_page_transaction_with(&conn, "me", &[game(44, "me")], |tx| {
-            // Simuliert eine extern abgebrochene Transaktion unmittelbar vor
-            // dem Commit; commit() muss den Fehler propagieren.
+            // Simulates a transaction aborted externally just before commit.
+            // commit() must propagate the error.
             tx.execute_batch("ROLLBACK")
         });
         assert!(result.is_err());
@@ -1973,8 +1939,8 @@ mod tests {
 
     #[test]
     fn same_game_two_accounts_keeps_both_rows() {
-        // Der Grund für den zusammengesetzten Primärschlüssel: ein Duo-Spiel
-        // zweier eigener Accounts darf nicht eine der beiden Zeilen verlieren.
+        // This is why the primary key is composite. A duo game with two of the
+        // account's own players must not lose either row.
         let conn = open();
         let mut g = game(99, "acc-a");
         g["participantIdentities"][1]["player"]["puuid"] = json!("acc-b");
@@ -2005,20 +1971,19 @@ mod tests {
             "damageDealt ist der Schaden an CHAMPIONS, nicht der Gesamtschaden"
         );
         assert_eq!(v["durationSec"], json!(1732));
-        // Leere Item-Slots fallen in der Liste raus (Vertrag wie im Detail).
+        // Empty item slots are dropped from the list (same contract as the detail view).
         assert_eq!(v["items"], json!([3153, 3111, 3340]));
         assert_eq!(v["spells"], json!([11, 4]));
     }
 
     #[test]
     fn history_account_is_the_last_synced_one_not_the_last_played() {
-        // Regression: die Abfrage wählte den Account mit der jüngsten PARTIE.
-        // Loggt sich B ein, während A zuletzt später gespielt hat, bekäme B
-        // damit die Historie von A zu sehen — genau der Fall, für den der
-        // Primärschlüssel (game_id, puuid) existiert.
+        // Regression: the query picked the account with the most recent GAME. If B logs
+        // in while A's latest game was played later, B would see A's history. That is
+        // exactly the case the primary key (game_id, puuid) exists for.
         let conn = open();
-        // A: ältere Partie, aber später synchronisiert (= gerade eingeloggt).
-        // B: jüngere Partie, früher synchronisiert.
+        // A: older game, but synced later (currently logged in).
+        // B: newer game, synced earlier.
         conn.execute(
             "INSERT INTO matches (game_id, puuid, game_creation, created_at)
              VALUES (1, 'acc-a', 100, 500), (2, 'acc-b', 900, 400)",
@@ -2037,8 +2002,8 @@ mod tests {
 
     #[test]
     fn participant_json_omits_cs_when_the_row_predates_the_column() {
-        // Zeilen aus Schema v2 kennen die Minion-Spalten nicht. Dann darf das
-        // Feld FEHLEN — das Frontend zeigt "–". Eine 0 wäre erfunden.
+        // Schema v2 rows do not have the minion columns. In that case the field must be
+        // ABSENT, and the frontend shows "–". A 0 would be invented.
         let conn = open();
         upsert_game(&conn, "me", &game(11, "me")).unwrap();
         let v = conn
@@ -2080,15 +2045,13 @@ mod tests {
                 participant_json,
             )
             .unwrap();
-        // Ersatzschlüssel darf nicht als echte puuid ans Frontend gehen.
+        // A substitute key must not reach the frontend as a real puuid.
         assert!(v.get("puuid").is_none());
         assert_eq!(v["name"], json!("Gegner"));
     }
 
-    // ---- Profil-Aggregate + Rang-Historie --------------------------------
-
-    /// Seed-Spieler für die Profiltests. `name`/`tag` tragen die Anzeige-
-    /// Identität, `team` entscheidet über Mitspieler vs. Gegner.
+    /// Seed player for the profile tests. `name` and `tag` form the display identity.
+    /// `team` decides whether a player is a teammate or an opponent.
     struct SeedPart {
         name: &'static str,
         tag: Option<&'static str>,
@@ -2103,13 +2066,13 @@ mod tests {
         damage: i64,
     }
 
-    /// Eine Partie direkt in `matches` + `match_participants` säen. Bewusst
-    /// neben `upsert_game`: die Parse→Speicher-Kette ist oben abgedeckt, hier
-    /// zählt die Aggregations-Logik der neuen Commands. `own` ist der Profil-
-    /// Spieler und landet zusätzlich in `matches`; alle Teilnehmer (auch der
-    /// eigene) in `match_participants`, damit die Mitspieler-Abfrage das eigene
-    /// Team daraus lesen kann.
-    #[allow(clippy::too_many_arguments)] // Test-Fixture: trägt die 9 Felder eines Spiels
+    /// Seeds one game directly into `matches` and `match_participants`. This is
+    /// deliberately separate from `upsert_game`. The parse-to-store chain is covered
+    /// above, and this helper tests the aggregation logic of the new commands. `own`
+    /// is the profile player and is also written to `matches`. All participants,
+    /// including the own player, go into `match_participants`, so the teammate query
+    /// can read the own team from there.
+    #[allow(clippy::too_many_arguments)] // Test fixture: carries the nine fields of a game
     fn seed(
         conn: &Connection,
         game_id: i64,
@@ -2149,10 +2112,10 @@ mod tests {
         )
         .unwrap();
         let none: Option<i64> = None;
-        // participant_id wie die LCU: eigene Zeile = 1, Mitstreiter 2 ff.
-        // Ersatzschlüssel-Puuids '#<participantId>' tragen per Vertrag ihre
-        // echte participant_id — nur so testen Selbst-Ausschluss und die
-        // '#'-Mitspieler realistisch.
+        // participant_id matches the LCU: own row is 1, teammates are 2 and up.
+        // By contract, substitute puuids '#<participantId>' carry their real
+        // participant_id. Only that makes self-exclusion and the '#' teammates
+        // realistic to test.
         let insert_part = |p: &SeedPart, auto_pid: i64| {
             let pid = p
                 .puuid
@@ -2256,8 +2219,8 @@ mod tests {
     #[test]
     fn champion_performance_aggregates_and_orders_by_games() {
         let conn = open();
-        // Champion 64: 2 Spiele (1 Sieg), verschiedene Dauern ⇒ KDA-Schnitt und
-        // Raten über beide, Dauer geht in den Nenner ein.
+        // Champion 64: 2 games (1 win) with different durations. The KDA average and
+        // the rates cover both, and the duration enters the denominator.
         seed(
             &conn,
             1001,
@@ -2304,7 +2267,7 @@ mod tests {
             },
             &[],
         );
-        // Champion 17 mit NULL-Dauer ⇒ Spiele/KDA zählen, Raten fehlen.
+        // Champion 17 with NULL duration: games and KDA count, rates are missing.
         seed(
             &conn,
             1003,
@@ -2331,26 +2294,26 @@ mod tests {
 
         let perf = champion_performance(&conn, "me", 20).unwrap();
         assert_eq!(perf.len(), 2, "zwei verschiedene Champions");
-        // absteigend nach Spielanzahl: 64 (2) vor 17 (1).
+        // Sorted by game count, descending: 64 (2 games) before 17 (1 game).
         assert_eq!(perf[0]["championId"], json!(64));
         assert_eq!(perf[0]["games"], json!(2));
         assert_eq!(perf[0]["wins"], json!(1));
         assert_eq!(perf[0]["kills"], json!(6.0), "(8+4)/2");
         assert_eq!(perf[0]["deaths"], json!(6.0), "(3+9)/2");
         assert_eq!(perf[0]["assists"], json!(8.0), "(11+5)/2");
-        // Raten: cs_num = (130+60)*60, dmg_num = (31450+10000)*60, Dauer 2400.
+        // Rates: cs_num = (130+60)*60, dmg_num = (31450+10000)*60, duration 2400.
         assert_eq!(perf[0]["csPerMin"], json!(4.75));
         assert_eq!(perf[0]["damagePerMin"], json!(1036.25));
-        // Ohne gold_earned in der Historie bleibt goldPerMin weg statt 0.0.
+        // Without gold_earned in the history, goldPerMin is omitted rather than set to 0.0.
         assert!(perf[0].get("goldPerMin").is_none());
 
         assert_eq!(perf[1]["championId"], json!(17));
         assert_eq!(perf[1]["wins"], json!(1));
-        // keine Dauer ⇒ keine erfundenen Raten.
+        // No duration, so no invented rates.
         assert!(perf[1].get("csPerMin").is_none());
         assert!(perf[1].get("damagePerMin").is_none());
 
-        // Gold: Nur die Partie mit gemessenem Goldwert trägt ihren Nenner.
+        // Gold: only the game with a measured gold value contributes to its denominator.
         conn.execute(
             "UPDATE matches SET gold_earned = 12000 WHERE game_id = 1001",
             [],
@@ -2364,7 +2327,7 @@ mod tests {
         );
         assert_eq!(perf[0]["goldGames"], 1);
 
-        // Limit kappt: nur der meistgespielte Champion bleibt.
+        // The limit caps the result: only the most-played champion remains.
         let capped = champion_performance(&conn, "me", 1).unwrap();
         assert_eq!(capped.len(), 1);
         assert_eq!(capped[0]["championId"], json!(64));
@@ -2439,7 +2402,7 @@ mod tests {
         assert!(recently_played_with(&conn, "different-account", 20)
             .unwrap()
             .is_empty());
-        // Ein weiterer Mitspieler mit gleichem Namen, aber anderer PUUID wird nicht vereinigt.
+        // Another teammate with the same name but a different PUUID is not merged.
         let mut g = game(3, "me");
         g["participants"][1]["teamId"] = json!(100);
         g["participantIdentities"][1]["player"]["puuid"] = json!("namesake");
@@ -2529,7 +2492,7 @@ mod tests {
             game_two["participants"][1]["teamId"] = json!(100);
             game_two["participantIdentities"][1]["player"]["puuid"] =
                 json!(format!("buddy-{queue}-{mode}"));
-            // Identische Queue, andere gameMode-Population: eigener Game-ID-Raum.
+            // Same queue, different gameMode population: its own game ID range.
             let offset = if mode == "ARAM" { 100_000 } else { 0 };
             game_one["gameId"] = json!(queue * 10 + 1 + offset);
             game_two["gameId"] = json!(queue * 10 + 2 + offset);
@@ -2550,8 +2513,8 @@ mod tests {
     #[test]
     fn recently_played_with_filters_self_enemies_and_single_games() {
         let conn = open();
-        // Buddy (gleiche Team 100) in zwei Partien ⇒ kommt durch (>=2 Spiele).
-        // Enemy (Team 200) ebenfalls zweimal ⇒ fliegt raus (andere Team).
+        // Buddy (same team, 100) appears in two games, so is included (>= 2 games).
+        // Enemy (team 200) also appears twice, but is excluded (other team).
         let self_ = SeedPart {
             name: "Ich",
             tag: Some("EUW"),
@@ -2604,7 +2567,7 @@ mod tests {
             cs: 20,
             damage: 40,
         };
-        // OneOff nur einmal im Team 100 ⇒ unter dem 2-Spiele-Schwellwert.
+        // OneOff appears only once, on team 100, so it is below the 2-game threshold.
         let one_off = SeedPart {
             name: "OneOff",
             tag: None,
@@ -2618,9 +2581,9 @@ mod tests {
             cs: 0,
             damage: 0,
         };
-        // Ghost spielt zweimal im eigenen Team, hat aber KEINE echte PUUID —
-        // die LCU lieferte nur den Ersatzschlüssel '#<participantId>'. Der
-        // darf ihn nicht ausschließen (Regression: '#%'-Präfixfilter).
+        // Ghost plays twice on the own team but has NO real PUUID. The LCU sent only
+        // the substitute key '#<participantId>'. That key must not exclude them
+        // (regression: the '#%' prefix filter).
         let ghost_a = SeedPart {
             name: "Ghost",
             tag: Some("EUW"),
@@ -2647,9 +2610,9 @@ mod tests {
             cs: 10,
             damage: 60,
         };
-        // Eigenes Duplikat unter Ersatzschlüssel ('#1' = participant_id 1 wie
-        // die own-Zeile): der participant_id-Vergleich muss es rausfiltern,
-        // obwohl '#1' <> 'me' die puuid-Bedingung passiert.
+        // Own duplicate under a substitute key ('#1' = participant_id 1, the same as
+        // the own row). The participant_id comparison must filter it out, even though
+        // '#1' <> 'me' passes the puuid condition.
         let self_shadow = SeedPart {
             name: "Ich",
             tag: Some("EUW"),
@@ -2710,13 +2673,13 @@ mod tests {
             2,
             "Nur Buddy und Ghost haben mindestens zwei gemeinsame Spiele"
         );
-        // Gleichstand: n:Ghost vor p:b1 nach stabilem Identitätsschlüssel.
+        // Tie: n:Ghost comes before p:b1 by the stable identity key.
         assert_eq!(with[1]["name"], json!("Buddy"));
         assert_eq!(with[1]["tagLine"], json!("EUW"));
         assert_eq!(with[1]["games"], json!(2));
         assert_eq!(with[1]["wins"], json!(1), "Buddy gewann 1 von 2 Spielen");
         assert_eq!(with[1]["lastPlayedAt"], json!(9000));
-        // Ghost kam ohne echte PUUID durch — mit Namen und 2 Spielen.
+        // Ghost came through without a real PUUID, with a name and 2 games.
         assert_eq!(with[0]["name"], json!("Ghost"));
         assert_eq!(with[0]["games"], json!(2));
         assert_eq!(with[0]["wins"], json!(1), "Ghost gewann 1 von 2 Spielen");
@@ -2725,13 +2688,13 @@ mod tests {
             "Ersatzschlüssel werden nie als puuid geliefert"
         );
         assert!(with.iter().all(|w| w["name"] != json!("OneOff")));
-        // Selbst (auch die '#1'-Schattenzeile) und Gegner erscheinen nicht.
+        // Neither the own player (including the '#1' shadow row) nor opponents appear.
         assert!(with.iter().all(|w| w["name"] != json!("Ich")));
         assert!(with.iter().all(|w| w["name"] != json!("Enemy")));
     }
 
-    /// Listen-Format einer Partie mit nur der eigenen Identität — genau das,
-    /// was der Listen-Endpunkt pro Spiel liefert (1 Teilnehmerzeile).
+    /// List format for a game with only the own identity. This is exactly what the
+    /// list endpoint returns per game (one participant row).
     fn list_game_only_self(game_id: i64, puuid: &str) -> Value {
         json!({
             "gameId": game_id,
@@ -2762,10 +2725,9 @@ mod tests {
         })
     }
 
-    /// Detail-JSON derselben Partie mit 10 Teilnehmern (beide Teams) — das
-    /// Format von `/lol-match-history/v1/games/{id}`. Der Backfill schreibt es
-    /// erneut; `INSERT OR REPLACE` ergänzt die fehlenden Mitspieler, ohne die
-    /// eigene Zeile zu duplizieren.
+    /// Detail JSON for the same game with 10 participants (both teams), in the format
+    /// of `/lol-match-history/v1/games/{id}`. The backfill writes it again. `INSERT OR
+    /// REPLACE` adds the missing teammates without duplicating the own row.
     fn detail_game(game_id: i64, puuid: &str, teammate: &str) -> Value {
         let mut identities = Vec::new();
         let mut participants = Vec::new();
@@ -2784,8 +2746,8 @@ mod tests {
                     "puuid": player_puuid,
                     "gameName": name,
                     "tagLine": "EUW",
-                    // LCU-PlayerDTO-Feld (nicht Match-V5): zuletzt bekanntes
-                    // Beschwörer-Icon für die Mitspielerkarte.
+                    // LCU PlayerDTO field (not Match-V5): the last known summoner
+                    // icon for the teammate card.
                     "profileIcon": 5000 + i
                 }
             }));
@@ -2847,7 +2809,7 @@ mod tests {
             .unwrap()
             .is_empty());
 
-        // Ein späterer lokaler Detail-Payload mit echten IDs ersetzt Sentinel 0.
+        // A later local detail payload with real IDs replaces sentinel 0.
         write_page_transaction(&conn, "me", &[detail_game(4999, "me", "buddy")]).unwrap();
         let icon: Option<i64> = conn
             .query_row(
@@ -2863,7 +2825,7 @@ mod tests {
     #[test]
     fn detail_backfill_adds_teammates_without_duplicating_self() {
         let conn = open();
-        // Listen-Format: nur die eigene Identität → 1 Teilnehmerzeile.
+        // List format: only the own identity, so one participant row.
         write_page_transaction(&conn, "me", &[list_game_only_self(5001, "me")]).unwrap();
         assert_eq!(
             count_participants(&conn, 5001),
@@ -2871,13 +2833,12 @@ mod tests {
             "Listen-Sync kennt nur den eigenen Spieler"
         );
 
-        // Detail-JSON derselben Partie mit 10 Teilnehmern erneut schreiben:
-        // INSERT OR REPLACE ergänzt die 9 fehlenden Mitspieler, die eigene
-        // Zeile bleibt bestehen.
+        // Write the detail JSON for the same game with 10 participants again.
+        // INSERT OR REPLACE adds the 9 missing teammates, and the own row stays.
         write_page_transaction(&conn, "me", &[detail_game(5001, "me", "buddy")]).unwrap();
         assert_eq!(count_participants(&conn, 5001), 10);
 
-        // Zweite Partie mit demselben Mitspieler → recently_played_with liefert ihn.
+        // A second game with the same teammate, so recently_played_with returns them.
         write_page_transaction(&conn, "me", &[detail_game(5002, "me", "buddy")]).unwrap();
 
         let with = recently_played_with(&conn, "me", 20).unwrap();
@@ -2891,8 +2852,8 @@ mod tests {
             "LCU-Profilicon muss bis in den Profil-Aggregatvertrag durchlaufen"
         );
 
-        // Ein späteres Match-V5-/Listen-Upsert kennt kein profileIcon. Es darf
-        // den bereits lokal beobachteten Wert nicht per REPLACE auf NULL setzen.
+        // A later Match-V5 or list upsert has no profileIcon. It must not overwrite
+        // the value already observed locally with NULL through REPLACE.
         let mut without_icons = detail_game(5002, "me", "buddy");
         for identity in without_icons["participantIdentities"]
             .as_array_mut()
@@ -2925,8 +2886,8 @@ mod tests {
             cs: 50,
             damage: 100,
         };
-        // 10 Spiele in Queue 420 (neueste game_creation zuerst sichtbar) — die
-        // recentByQueue-Ausgabe muss auf die letzten 8 gedeckelt sein.
+        // 10 games in queue 420 (newest game_creation first). The recentByQueue output
+        // must be capped at the last 8.
         for i in 0..10 {
             let gm: i64 = 10_000 - i;
             seed(
@@ -2941,7 +2902,7 @@ mod tests {
                 &[],
             );
         }
-        // 2 Spiele in der Arena-Queue 1700 (nicht numeric-klassisch).
+        // 2 games in Arena queue 1700 (not a numeric classic queue).
         seed(
             &conn,
             5001,
@@ -2980,8 +2941,8 @@ mod tests {
         assert!(recent.contains_key("420") && recent.contains_key("1700"));
         let q420 = recent["420"].as_array().unwrap();
         assert_eq!(q420.len(), 8, "auf die letzten 8 gedeckelt");
-        // neueste Partie zuerst: game_creation 5010 (Spiel i=0) am Anfang.
-        // Alle Champions 64, alle Siege — Feldkontrakt prüfen.
+        // Newest game first: game_creation 5010 (game i=0) at the start.
+        // All champions are 64 and all are wins. Check the field contract.
         for entry in q420 {
             assert_eq!(entry["championId"], json!(64));
             assert_eq!(entry["win"], json!(true), "win ist ein bool");
@@ -3010,17 +2971,17 @@ mod tests {
             record(Some("DIAMOND"), Some("IV"), Some(26))["stored"],
             json!(true)
         );
-        // Gleicher Rangstand ⇒ kein zweiter Eintrag.
+        // Same rank, so no second entry.
         assert_eq!(
             record(Some("DIAMOND"), Some("IV"), Some(26))["stored"],
             json!(false)
         );
-        // LP-Änderung ⇒ neuer Snapshot.
+        // LP change, so a new snapshot.
         assert_eq!(
             record(Some("DIAMOND"), Some("IV"), Some(30))["stored"],
             json!(true)
         );
-        // Platzierung (kein Rang) nach einem Rang ⇒ neuer Eintrag (NULL != Rang).
+        // A placement (no rank) after a rank is a new entry (NULL != rank).
         assert_eq!(record(None, None, Some(0))["stored"], json!(true));
 
         let n: i64 = conn
@@ -3036,8 +2997,8 @@ mod tests {
     #[test]
     fn rank_history_returns_ascending_snapshots_per_queue() {
         let conn = open();
-        // Direkt mit gesetzten Zeitstempeln säen — so ist die Sortierung
-        // deterministisch, unabhängig von now_secs() im selben Testlauf.
+        // Seed directly with explicit timestamps. That keeps the ordering deterministic,
+        // independent of now_secs() in the same test run.
         conn.execute_batch(
             "INSERT INTO rank_history
                 (id, puuid, queue, tier, division, lp, wins, losses, captured_at)
@@ -3056,7 +3017,7 @@ mod tests {
             .unwrap()
             .clone();
         assert_eq!(hist.len(), 3, "nur die Queue des Accounts, nicht 'other'");
-        // aufsteigend nach captured_at: 100 → 200 → 300.
+        // Ascending by captured_at: 100, 200, 300.
         assert_eq!(hist[0]["capturedAt"], json!(100));
         assert_eq!(hist[0]["lp"], json!(26));
         assert_eq!(hist[0]["tier"], json!("DIAMOND"));
@@ -3066,7 +3027,7 @@ mod tests {
         assert_eq!(hist[1]["capturedAt"], json!(200), "200 vor 300");
         assert_eq!(hist[2]["capturedAt"], json!(300));
 
-        // Arena-Queue getrennt und aufsteigend.
+        // Arena queue kept separate and ascending.
         let arena: Vec<Value> = rank_history_impl(&conn, "me", "ARENA", 100)
             .unwrap()
             .as_array()
@@ -3074,7 +3035,7 @@ mod tests {
             .clone();
         assert_eq!(arena.len(), 1);
         assert_eq!(arena[0]["tier"], json!("CHALLENGER"));
-        // division NULL ⇒ Feld fehlt (kein null-Eintrag).
+        // division NULL, so the field is absent (no null entry).
         assert!(arena[0].get("division").is_none());
     }
 }

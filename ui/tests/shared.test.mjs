@@ -1,16 +1,16 @@
-// Unit tests für die reine Gold-/Build-Mathe aus ui/shared.js.
+// Unit tests for the pure gold and build math in ui/shared.js.
 //
-// shared.js ist ein Browser-Global-Skript (kein Modul, kein export): es
-// deklariert `const LolData = {…}` und greift NUR in Methoden auf AppStorage/
-// fetch/navigator zu (beim Laden läuft nichts davon). Wir laden die Datei daher
-// unverändert in einen node:vm-Kontext mit minimalen Stubs und hängen eine Zeile
-// an, die LolData nach draußen reicht — Null-Diff an shared.js.
+// shared.js is a browser global script (no module, no export). It declares
+// `const LolData = {…}` and touches AppStorage, fetch and navigator only inside
+// methods, and nothing runs at load time. The file is therefore loaded unchanged
+// into a node:vm context with minimal stubs. One extra line hands LolData out.
+// shared.js itself is not modified.
 //
-// Schwerpunkt: die in shared.js dokumentierte C3-Semantik (Audit 2026-07):
-//   netCost/componentDiscount rabattieren NUR physisches Inventar,
-//   creditTree/nextTargets/missingComponents sind Fortschritts-Semantik.
-// Dazu der Welle-2-Fall (Komponente in anderem fertigem Item verbaut → keine
-// falschen „owned"-Häkchen / kein falscher Rabatt).
+// Focus: the C3 semantics documented in shared.js (audit 2026-07).
+//   netCost and componentDiscount discount ONLY physical inventory.
+//   creditTree, nextTargets and missingComponents use progress semantics.
+// It also covers the wave-2 case. A component built into another finished item
+// must not produce a false "owned" check or a false discount.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -18,20 +18,20 @@ import { dirname, join } from "node:path";
 import vm from "node:vm";
 import test from "node:test";
 import assert from "node:assert/strict";
-// Werte aus dem vm-Kontext haben fremde Array/Object-Prototypen; deepStrictEqual
-// vergleicht Prototypen mit und schlägt realm-übergreifend fehl. Für reine
-// Struktur-Vergleiche nutzen wir das lockere deepEqual (nur Struktur/Werte).
+// Values from the vm context have foreign Array and Object prototypes.
+// deepStrictEqual compares prototypes too and fails across realms. For pure
+// structure checks, the loose deepEqual is used (structure and values only).
 import { deepEqual as deepEqualStruct } from "node:assert";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(join(__dirname, "..", "shared.js"), "utf8");
 
-// Kleine Fixture-Item-DB. gold = Gesamtkosten; from = Direkt-Komponenten.
+// Small fixture item DB. gold is the total cost. from lists the direct components.
 //   1 CompA (300) ─┐
 //   2 CompB (400) ─┤→ 10 ItemC (900, from [1,2], final)
 //   3 CompX (500) ─┤
 //   1 CompA        ─┴→ 11 ItemD (1000, from [1,3], final)
-// ItemC und ItemD teilen sich Komponente 1 (CompA) — der Welle-2-Fall.
+// ItemC and ItemD share component 1 (CompA). This is the wave-2 case.
 function fixtureItems() {
   return {
     1: { name: "CompA", gold: 300, from: [], final: false },
@@ -39,12 +39,11 @@ function fixtureItems() {
     3: { name: "CompX", gold: 500, from: [], final: false },
     10: { name: "ItemC", gold: 900, from: [1, 2], final: true },
     11: { name: "ItemD", gold: 1000, from: [1, 3], final: true },
-    // Modus-Items mit den ECHTEN Data-Dragon-Tags (16.17.1) — identisch zur
-    // Item-Tabelle des Browser-Preview-Bootstraps (Pfad hier bewusst nicht
-    // genannt: boundaries.spec.js verbietet solche Marker unter ui/), damit
-    // Node-Test und Live-Suite dieselben Labels erwarten; beide Tabellen immer
-    // gemeinsam anfassen. Gleichnamige IDs (773074/3074/223074, 773153/223153,
-    // …) sind verschiedene IDs; gleiche Namen belegen keine Modus-Legalität.
+    // Mode items with the real Data Dragon tags (16.17.1). They match the item table
+    // of the browser preview bootstrap, so the node test and the live suite expect
+    // the same labels. Change both tables together. IDs that share a name (for
+    // example 773074, 3074 and 223074) are different IDs. A shared name does not
+    // prove that an item is legal in a mode.
     773074: { name: "Ravenous Hydra", gold: 3300, from: [], final: true, tags: ["HealthRegen", "Damage", "LifeSteal", "OnHit"] },
     773153: { name: "Blade of The Ruined King", gold: 3200, from: [], final: true, tags: ["Damage", "AttackSpeed", "LifeSteal", "OnHit"] },
     773065: { name: "Spirit Visage", gold: 2750, from: [], final: true, tags: ["Health", "SpellBlock", "HealthRegen", "CooldownReduction"] },
@@ -65,8 +64,8 @@ function fixtureItems() {
   };
 }
 
-// Frische LolData-Instanz + eigener AppStorage-Store pro Test (Skips/Manual-
-// Modus liegen in SQLite — sonst würden Tests einander beeinflussen).
+// A fresh LolData instance and its own AppStorage store for each test. Skips
+// and manual mode live in SQLite, so tests would otherwise affect each other.
 function makeLolData(store = {}, overrides = {}) {
   const AppStorage = {
     getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
@@ -112,8 +111,6 @@ test("mapLocale deckt alle regulären UI-Sprachen ab", () => {
   assert.equal(LolData.mapLocale("en_GB"), "en_US");
 });
 
-// ---- Mayhem-Build-Profile ------------------------------------------------
-
 test("buildProfileKeys vergibt eindeutige Mayhem-Profile und fällt sauber zurück", () => {
   const { LolData } = makeLolData();
   const builds = [
@@ -129,8 +126,8 @@ test("buildProfileKeys vergibt eindeutige Mayhem-Profile und fällt sauber zurü
   deepEqualStruct(LolData.buildProfileKeys(builds), [null, null, null, null]);
 });
 
-// ARAM und Arena laufen durch dieselbe Labelregel; Arena nutzt eigene
-// 22xxxx-Item-IDs, die Data Dragon samt Tags kennt.
+// ARAM and Arena use the same label rule. Arena has its own 22xxxx item IDs,
+// which Data Dragon lists with tags.
 test("buildProfileKeys beschriftet ARAM- und Arena-Builds aus Data-Dragon-Tags", () => {
   const { LolData } = makeLolData();
 
@@ -155,50 +152,42 @@ test("buildProfileKeys beschriftet ARAM- und Arena-Builds aus Data-Dragon-Tags",
   );
 });
 
-// ---- ownedCounts ---------------------------------------------------------
-
 test("ownedCounts zählt physische Duplikate", () => {
   const { LolData } = makeLolData();
   deepEqualStruct(LolData.ownedCounts([1, 1, 2]), { 1: 2, 2: 1 });
   deepEqualStruct(LolData.ownedCounts([]), {});
 });
 
-// ---- creditTree (Fortschritts-Semantik) ----------------------------------
-
 test("creditTree schreibt den Rezeptbaum gut, nicht das Item selbst", () => {
   const { LolData } = makeLolData();
   const counts = {};
-  LolData.creditTree(10, counts); // ItemC aus [1,2]
+  LolData.creditTree(10, counts); // ItemC from [1,2]
   assert.equal(counts[1], 1);
   assert.equal(counts[2], 1);
-  assert.equal(counts[10], undefined); // das fertige Item selbst wird NICHT gutgeschrieben
+  assert.equal(counts[10], undefined); // The finished item itself is NOT credited.
 });
-
-// ---- componentDiscount (physische Kosten-Semantik) -----------------------
 
 test("componentDiscount rabattiert besessene Komponenten", () => {
   const { LolData } = makeLolData();
-  // ItemC (from [1,2]): nur CompA besessen → 300 Rabatt
+  // ItemC (from [1,2]): only CompA owned, so 300 discount
   assert.equal(LolData.componentDiscount(10, LolData.ownedCounts([1])), 300);
-  // beide Komponenten besessen → 700 Rabatt
+  // Both components owned, so 700 discount
   assert.equal(LolData.componentDiscount(10, LolData.ownedCounts([1, 2])), 700);
-  // nichts besessen → 0
+  // Nothing owned, so 0
   assert.equal(LolData.componentDiscount(10, LolData.ownedCounts([])), 0);
 });
 
 test("componentDiscount verbraucht jede Komponente höchstens einmal", () => {
   const { LolData } = makeLolData();
-  // Zwei CompA im Inventar, ItemC braucht nur eine → nur 300 (nicht 600)
+  // Two CompA in the inventory, but ItemC needs only one, so 300 (not 600)
   assert.equal(LolData.componentDiscount(10, LolData.ownedCounts([1, 1])), 300);
 });
 
-// ---- netCost (physisch) --------------------------------------------------
-
 test("netCost zieht nur physisch besessene Komponenten ab", () => {
   const { LolData } = makeLolData();
-  assert.equal(LolData.netCost(10, []), 900); // nichts besessen
-  assert.equal(LolData.netCost(10, [1]), 600); // CompA besessen
-  assert.equal(LolData.netCost(10, [1, 2]), 200); // beide besessen
+  assert.equal(LolData.netCost(10, []), 900); // Nothing owned
+  assert.equal(LolData.netCost(10, [1]), 600); // CompA owned
+  assert.equal(LolData.netCost(10, [1, 2]), 200); // Both owned
 });
 
 test("netCost eines unbekannten Items ist 0 (kein Crash)", () => {
@@ -206,23 +195,23 @@ test("netCost eines unbekannten Items ist 0 (kein Crash)", () => {
   assert.equal(LolData.netCost(999, [1]), 0);
 });
 
-// ---- C3 / Welle-2: physisch vs. Fortschritt ------------------------------
-// Kernfall: Komponente CompA(1) ist in ItemC(10) verbaut. Ziel ist ItemD(11),
-// das CompA ebenfalls braucht. Physisch ist CompA weg (im Shop neu zu kaufen),
-// als Fortschritt gilt der CompA-Schritt aber als erledigt.
+// C3 and wave 2: physical versus progress. Core case: component CompA(1) is built
+// into ItemC(10). The target is ItemD(11), which also needs CompA. Physically
+// CompA is gone and must be bought again in the shop. As progress, the CompA
+// step still counts as done.
 
 test("C3: netCost gibt KEINEN Rabatt für eine in anderem Item verbaute Komponente", () => {
   const { LolData } = makeLolData();
-  // ItemC besessen (enthält CompA+CompB). netCost(ItemD) darf CompA NICHT abziehen.
+  // ItemC is owned (it contains CompA and CompB). netCost(ItemD) must not subtract CompA.
   assert.equal(LolData.netCost(11, [10]), 1000);
 });
 
 test("C3: ownedCounts (Häkchen-Basis) enthält verbaute Komponenten NICHT", () => {
   const { LolData } = makeLolData();
-  const physical = LolData.ownedCounts([10]); // nur ItemC im Inventar
-  assert.equal(physical[1], undefined); // CompA physisch nicht verfügbar → kein falsches ✓
-  // Zum Kontrast: creditTree WÜRDE CompA gutschreiben (genau der Overlay-Bug,
-  // den Welle 2 gefixt hat — Häkchen dürfen creditTree nicht nutzen).
+  const physical = LolData.ownedCounts([10]); // Only ItemC in the inventory
+  assert.equal(physical[1], undefined); // CompA is not physically available, so no false check mark
+  // For contrast, creditTree WOULD credit CompA. This is the overlay bug that
+  // wave 2 fixed. Check marks must not use creditTree.
   const progress = LolData.ownedCounts([10]);
   LolData.creditTree(10, progress);
   assert.equal(progress[1], 1);
@@ -230,24 +219,22 @@ test("C3: ownedCounts (Häkchen-Basis) enthält verbaute Komponenten NICHT", () 
 
 test("C3: missingComponents nutzt Fortschritts-Semantik (verbaute Komponente gilt als erledigt)", () => {
   const { LolData } = makeLolData();
-  // Ziel ItemD (from [1,3]), ItemC besessen: CompA(1) als erledigt gutgeschrieben,
-  // nur CompX(3) fehlt noch.
+  // Target ItemD (from [1,3]) with ItemC owned: CompA(1) counts as done, and only
+  // CompX(3) is still missing.
   deepEqualStruct(LolData.missingComponents(11, [10]), [3]);
 });
 
-// ---- nextTargets ---------------------------------------------------------
-
 test("nextTargets liefert nächsten Schritt UND nächstes ganzes Item", () => {
   const { LolData } = makeLolData();
-  // Build: erst CompA (Teilitem), dann ItemC (ganzes Item). Nichts besessen.
+  // Build: first CompA (a component), then ItemC (a finished item). Nothing owned.
   const t = LolData.nextTargets([1, 10], []);
-  assert.equal(t.step, 1); // nächster offener Schritt (Teilitem)
-  assert.equal(t.final, 10); // nächstes ganzes Item
+  assert.equal(t.step, 1); // Next open step (a component)
+  assert.equal(t.final, 10); // Next finished item
 });
 
 test("nextTargets überspringt via creditTree bereits erledigte Schritte", () => {
   const { LolData } = makeLolData();
-  // Build [ItemC, ItemD], ItemC besessen → Schritt ItemC erledigt, nächstes ItemD.
+  // Build [ItemC, ItemD] with ItemC owned. The ItemC step is done, so the next is ItemD.
   const t = LolData.nextTargets([10, 11], [10]);
   assert.equal(t.step, 11);
   assert.equal(t.final, 11);
@@ -260,20 +247,16 @@ test("nextTargets: kompletter Build → keine offenen Schritte", () => {
   assert.equal(t.final, null);
 });
 
-// ---- effectiveBuild (Skips) ----------------------------------------------
-
 test("effectiveBuild entfernt pro Skip genau ein Vorkommen", () => {
   const store = { skips_v1: JSON.stringify([1]) };
   const { LolData } = makeLolData(store);
-  // Build [CompA, CompA, ItemC], ein Skip auf CompA → ein CompA fällt weg
+  // Build [CompA, CompA, ItemC] with one skip on CompA removes one CompA
   deepEqualStruct(LolData.effectiveBuild([1, 1, 10]), [1, 10]);
 });
 
-// ---- resolveTarget (Build- vs. Manual-Modus) -----------------------------
-
 test("resolveTarget (build-Modus) folgt der Build-Reihenfolge", () => {
   const { LolData } = makeLolData(); // Default targetMode = "build"
-  // final ?? step: nächstes ganzes Item wird bevorzugt
+  // final ?? step: the next finished item is preferred
   assert.equal(LolData.resolveTarget([1, 10], []), 10);
 });
 
@@ -284,18 +267,16 @@ test("resolveTarget (manual-Modus) liefert das noch unbesessene Wunsch-Item", ()
 });
 
 test("resolveTarget (manual-Modus) fällt auf Build zurück, wenn Ziel erledigt ist", () => {
-  // Manuelles Ziel CompA(1); ItemC besessen → CompA per creditTree erledigt →
-  // zurück zur Build-Reihenfolge (nächstes offenes Item = ItemD).
+  // Manual target CompA(1) with ItemC owned. creditTree marks CompA done, so the
+  // build order takes over again. The next open item is ItemD.
   const store = { targetMode_v1: "manual", flexTarget_v1: JSON.stringify(1) };
   const { LolData } = makeLolData(store);
   assert.equal(LolData.resolveTarget([11], [10]), 11);
 });
 
-// ---- cycleBuildTarget (read-only In-Game-Hotkeys) -----------------------
-
 test("remainingBuildTargets entfernt erledigte Rezeptschritte und Duplikate", () => {
   const { LolData } = makeLolData();
-  // ItemC ist physisch vorhanden und schreibt CompA/CompB gut; übrig bleibt D.
+  // ItemC is physically owned and credits CompA and CompB. Only D remains.
   deepEqualStruct(LolData.remainingBuildTargets([1, 2, 10, 11, 11], [10]), [11]);
 });
 
@@ -322,27 +303,21 @@ test("Build-Hotkeys sind standardmäßig unbelegt und Richtungen eindeutig", () 
   deepEqualStruct(LolData.getBuildHotkeys(), { previous: "X", next: "" });
 });
 
-// ---- missingGold ---------------------------------------------------------
-
 test("missingGold = Netto-Kosten minus aktuelles Gold", () => {
   const { LolData } = makeLolData();
-  // netCost(ItemC, [CompA]) = 600; 250 Gold → 350 fehlen
+  // netCost(ItemC, [CompA]) = 600. With 250 gold, 350 is missing.
   assert.equal(LolData.missingGold(10, [1], 250), 350);
-  // genug Gold → negativ (Aufrufer interpretiert <=0 als „kaufbar")
+  // Enough gold gives a negative value. Callers treat <= 0 as "affordable".
   assert.ok(LolData.missingGold(10, [1], 600) <= 0);
 });
-
-// ---- readJSON (robustes SQLite-JSON-Lesen, H3-Fix) -----------------------
 
 test("readJSON gibt bei korruptem Wert den Fallback und räumt den Key auf", () => {
   const store = { bad: "{nicht json" };
   const { LolData } = makeLolData(store);
   assert.deepEqual(LolData.readJSON("bad", []), []);
-  assert.equal(store.bad, undefined); // korrupter Key wurde entfernt
+  assert.equal(store.bad, undefined); // The corrupt key was removed.
   assert.deepEqual(LolData.readJSON("fehlt", { x: 1 }), { x: 1 });
 });
-
-// ---- clampPanelPos (Overlay-Panel-Position in den Viewport klemmen) -------
 
 test("clampPanelPos lässt eine Position im Viewport unverändert", () => {
   const { LolData } = makeLolData();
@@ -351,7 +326,7 @@ test("clampPanelPos lässt eine Position im Viewport unverändert", () => {
 
 test("clampPanelPos klemmt über den rechten/unteren Rand hinaus", () => {
   const { LolData } = makeLolData();
-  // Panel 200×60 bei 1900/1060 → max x=1720, max y=1020
+  // Panel 200×60 at 1900/1060. Max x=1720, max y=1020.
   deepEqualStruct(LolData.clampPanelPos(1900, 1060, 200, 60, 1920, 1080), { x: 1720, y: 1020 });
 });
 
@@ -364,8 +339,6 @@ test("clampPanelPos: Panel größer als Viewport → 0 (max wird nicht negativ)"
   const { LolData } = makeLolData();
   deepEqualStruct(LolData.clampPanelPos(50, 50, 300, 200, 200, 100), { x: 0, y: 0 });
 });
-
-// ---- holdConfigFor (Hold-to-Show-Default = Tab-gated) --------------------
 
 test("holdConfigFor: fehlender Eintrag → Default Tab-gated", () => {
   const { LolData } = makeLolData();
@@ -382,11 +355,9 @@ test("holdConfigFor liest gespeicherten Modus + Taste", () => {
 
 test("holdConfigFor: kaputter Eintrag fällt auf Defaults zurück", () => {
   const { LolData } = makeLolData();
-  // ungültiger Modus → hold; fehlende Taste → Tab
+  // Invalid mode gives hold. Missing key gives Tab.
   deepEqualStruct(LolData.holdConfigFor({ panel: { mode: "weird" } }, "panel"), { mode: "hold", key: "Tab" });
 });
-
-// ---- panelHoldVisible (Sichtbarkeits-Gate) -------------------------------
 
 test("panelHoldVisible: always ist immer sichtbar", () => {
   const { LolData } = makeLolData();
@@ -399,8 +370,6 @@ test("panelHoldVisible: hold nur wenn die Taste gedrückt ist", () => {
   assert.equal(LolData.panelHoldVisible({ mode: "hold", key: "Tab" }, new Set(["Tab"])), true);
   assert.equal(LolData.panelHoldVisible({ mode: "hold", key: "Tab" }, new Set(["Shift"])), false);
 });
-
-// ---- Eigene statische Jungle-Route (T3.5) ---------------------------------
 
 test("jungleRoute_v1: Default aus, nur exakt \"1\" ist an, eigener Key statt jungleTracker_v1", () => {
   const { LolData, store } = makeLolData();
@@ -429,21 +398,19 @@ test("OVERLAY_PANELS: genau ein jungle-route-Eintrag nach den W2-Panels, Hold-De
   deepEqualStruct(LolData.holdConfigFor({}, "jungle-route"), { mode: "hold", key: "Tab" });
   deepEqualStruct(LolData.holdConfigFor({ "jungle-route": { mode: "always", key: "X" } }, "jungle-route"), { mode: "always", key: "X" });
   deepEqualStruct(LolData.distinctHoldKeys({ "jungle-route": { mode: "hold", key: "F9" } }, ids), ["Tab", "F9"]);
-  // T5.1: Inhibitor ist ein reiner Hold-Eintrag (kein verschiebbares DOM-Panel).
+  // The inhibitor is a hold-only entry, not a movable DOM panel.
   deepEqualStruct({ ...LolData.OVERLAY_PANELS.find((p) => p.id === "inhibitors") }, { id: "inhibitors", nameKey: "overlay.panel.inhibitors", movable: false });
   deepEqualStruct(LolData.OVERLAY_PANELS.filter((p) => p.movable === false).map((p) => p.id), ["inhibitors"]);
   deepEqualStruct(LolData.holdConfigFor({}, "inhibitors"), { mode: "hold", key: "Tab" });
   deepEqualStruct(LolData.holdConfigFor({ inhibitors: { mode: "always", key: "X" } }, "inhibitors"), { mode: "always", key: "X" });
 });
 
-// ---- distinctHoldKeys (Teilmenge der global überwachten Tasten) ----------
-
 test("distinctHoldKeys sammelt nur Hold-Panel-Tasten, dedupliziert", () => {
   const { LolData } = makeLolData();
   const all = {
     panel: { mode: "hold", key: "Tab" },
-    skills: { mode: "hold", key: "Tab" }, // Duplikat
-    itemdiff: { mode: "always", key: "Shift" }, // always → zählt nicht
+    skills: { mode: "hold", key: "Tab" }, // Duplicate
+    itemdiff: { mode: "always", key: "Shift" }, // "always" does not count
     timers: { mode: "hold", key: "X" },
   };
   const keys = LolData.distinctHoldKeys(all, ["panel", "skills", "itemdiff", "timers"]);
@@ -465,8 +432,6 @@ test("distinctMonitoredKeys vereinigt Hold- und Build-Hotkeys ohne Duplikate", (
   );
   deepEqualStruct(keys, ["Tab", "F8", "F7"]);
 });
-
-// ---- Rollenfilter für Counter und ADC-Synergien -------------------------
 
 test("scopeMatchups filtert Hardest Matchups strikt auf die aktive Rolle", () => {
   const { LolData } = makeLolData();
@@ -512,28 +477,26 @@ test("scopeMatchups ignoriert Rollen in ARAM und Arena", () => {
   deepEqualStruct(LolData.scopeMatchups({ counters }, "ARENA").counters, counters);
 });
 
-// ---- Draft-Board: Lane-Gegner, WR-Nachschlagewerk, Trait-Vergleich ---------
-
 test("matchupWinRates bevorzugt die volle Lane-Liste und fällt auf favored/counters zurück", () => {
   const { LolData } = makeLolData();
   const wr = LolData.matchupWinRates({
     position: "MID",
-    // Yasuo (157) steht NUR in der vollen Liste — der typische Lane-Gegner.
+    // Yasuo (157) appears ONLY in the full list. He is the typical lane opponent.
     matchups: [
       { championId: 157, position: "MID", winRate: 0.482, games: 1204 },
       { championId: 1, position: "MID", winRate: 0.61, games: 300 },
-      { championId: 7, position: "TOP", winRate: 0.9, games: 10 }, // fremde Lane fliegt raus
+      { championId: 7, position: "TOP", winRate: 0.9, games: 10 }, // Wrong lane, so it is dropped
     ],
     favored: [{ championId: 1, position: "MID", winRate: 0.6, games: 300 }],
     counters: [{ championId: 55, position: "MID", winRate: 0.44, games: 800 }],
   }, "MID");
   deepEqualStruct(wr[157], { winRate: 0.482, games: 1204 });
-  // Erste Fundstelle gewinnt: matchups (0.61) vor favored (0.6).
+  // The first match wins: matchups (0.61) before favored (0.6).
   assert.equal(wr[1].winRate, 0.61);
-  // Rückfall: Katarina nur in counters.
+  // Fallback: Katarina appears only in counters.
   assert.equal(wr[55].winRate, 0.44);
   assert.equal(wr[7], undefined);
-  // Ohne Antwort (Cache leer / Provider down): leeres Objekt, kein Crash.
+  // No answer (empty cache or provider down) gives an empty object, not a crash.
   deepEqualStruct(LolData.matchupWinRates(null, "MID"), {});
 });
 
@@ -555,7 +518,7 @@ test("laneOpponents: Solo-Lane liefert den Gegner derselben Lane", () => {
     { championId: 51, name: "Caitlyn", position: "bottom" },
   ];
   deepEqualStruct(LolData.laneOpponents("MID", positions), [{ championId: 157, name: "Yasuo", role: "MID" }]);
-  // LCU-Schreibweisen (middle/MIDDLE) und kanonische Rollen sind gleichwertig.
+  // LCU spellings (middle, MIDDLE) and canonical roles are equivalent.
   assert.equal(LolData.laneOpponents("MIDDLE", positions)[0].championId, 157);
   deepEqualStruct(LolData.laneOpponents("TOP", positions), []);
 });
@@ -570,7 +533,7 @@ test("laneOpponents: ADC und Support bekommen das gegnerische Bot-Duo, Carry zue
   const duo = LolData.laneOpponents("ADC", positions).map((p) => p.championId);
   deepEqualStruct(duo, [51, 117]);
   deepEqualStruct(LolData.laneOpponents("SUPPORT", positions).map((p) => p.championId), [51, 117]);
-  // Nur ein Bot-Gegner bekannt → nur der, keine Platzhalter.
+  // Only one bot opponent is known, so only that one is returned. No placeholders.
   deepEqualStruct(LolData.laneOpponents("ADC", positions.slice(0, 1)).map((p) => p.championId), [117]);
 });
 
@@ -596,7 +559,7 @@ test("draftTraitCompare liefert je Trait beide Zähler und das Vorzeichen des Vo
     ["scaling", 1, 1, 0],
     ["burst", 3, 0, 1],
   ]);
-  // Fehlt ein Team ganz → null (Block bleibt aus, nichts erfinden).
+  // If a whole team is missing, return null. The block stays hidden and nothing is invented.
   assert.equal(LolData.draftTraitCompare(null, { engage: 1 }), null);
   assert.equal(LolData.draftTraitCompare({ engage: 1 }, undefined), null);
 });
@@ -626,10 +589,10 @@ test("deriveBotDuo toleriert BOT/UTILITY ohne _TOM und fehlende Rolle", () => {
   assert.equal(LolData.deriveBotDuo(null), null);
 });
 
-// ---- champById: Sondermodus-Offset (JADE, Queue 4310) ----------------------
-// Matches aus dem JADE-Modus tragen championIds mit Offset +60000 (belegt in
-// der Nutzer-DB: 60015 = Sivir, 60081 = Ezreal). champById normalisiert das;
-// champIconUrl baut darauf auf, damit auch dort Icons erscheinen.
+// champById: special-mode offset (JADE, queue 4310). Matches from JADE mode carry
+// championIds with a +60000 offset (seen in the user DB: 60015 is Sivir, 60081 is
+// Ezreal). champById normalizes this, and champIconUrl builds on it, so icons
+// show up there too.
 
 function withChamps(LolData) {
   LolData.champs = {
@@ -674,9 +637,9 @@ test("champIconUrl nutzt die normalisierte ID (60015 → Sivir-Icon)", () => {
   assert.equal(LolData.champIconUrl(424242), null);
 });
 
-// Ability-Dateinamen sind KEIN `{Champion}{Taste}`-Vertrag. Nautilus ist der
-// reale Gegenbeleg: Q heißt im Data-Dragon-Manifest NautilusAnchorDrag.png.
-// Der URL-Builder muss deshalb die championFull-Metadaten verwenden.
+// Ability file names are NOT a `{Champion}{Key}` contract. Nautilus is the real
+// counterexample: his Q is NautilusAnchorDrag.png in the Data Dragon manifest.
+// The URL builder must therefore use the championFull metadata.
 test("abilityIconUrl verwendet den manifestierten Data-Dragon-Dateinamen", () => {
   const { LolData } = makeLolData();
   LolData.version = "16.17.1";
@@ -692,9 +655,9 @@ test("abilityIconUrl verwendet den manifestierten Data-Dragon-Dateinamen", () =>
   assert.equal(LolData.abilityIconUrl(nautilus, "W"), null);
 });
 
-// Seit Patch 14.2 zeigt der Client drei Stat-Shard-Reihen mit je drei
-// Optionen. Doppelte IDs sind korrekt: Adaptive Kraft bzw. HP-Skalierung sind
-// in mehreren Reihen auswählbar. Alle Bilder liegen auf Data Dragon selbst.
+// Since patch 14.2 the client shows three stat shard rows with three options each.
+// Duplicate IDs are correct: adaptive force and HP scaling can be picked in more
+// than one row. All images are served by Data Dragon itself.
 test("augmentMode trennt die aufgezeichneten Live-Modi und ihre Pools", () => {
   const { LolData } = makeLolData();
   assert.equal(LolData.augmentMode("KIWI"), "mayhem");
@@ -703,7 +666,7 @@ test("augmentMode trennt die aufgezeichneten Live-Modi und ihre Pools", () => {
   assert.equal(LolData.augmentMode("CLASSIC"), null);
   assert.equal(LolData.mayhemMode("KIWI"), true);
   assert.equal(LolData.mayhemMode("CLASSIC"), false);
-  // Die alte manuelle Listen-/Wegklick-Logik existiert nicht mehr.
+  // The old manual list and dismiss logic no longer exists.
 });
 
 test("Stat-Shard-Katalog bildet drei Reihen à drei Optionen ab", () => {
@@ -720,7 +683,7 @@ test("Stat-Shard-Katalog bildet drei Reihen à drei Optionen ab", () => {
 });
 
 
-// Reale, patchgebundene DD/CDragon-Felder; Änderungen unten simulieren Drift.
+// Real patch-bound DD and CDragon fields. The changes below simulate drift.
 const ITEM_METADATA = JSON.parse(readFileSync(join(__dirname, "fixtures/items-16.18.1.json"), "utf8"));
 function withItemMetadata(store = {}) {
   const env = makeLolData(store);
@@ -755,7 +718,7 @@ test("Classic-Metadaten statt Namens- oder CLASSIC-Blacklist trennen JADE von Ma
   assert.equal(LolData.itemAllowed(3074, rift), true);
   assert.equal(LolData.itemAllowed(3074, { ...itemContext("MAYHEM"), modeVariant: "aram_mayhem_classic" }), true);
   for (const mode of ["RIFT", "ARAM", "MAYHEM", "ARENA"]) assert.equal(LolData.itemAllowed(773074, itemContext(mode)), false);
-  // Selbst ohne DD-jadeUnique-Markup beweist das reale project_jade-Icon den Ausschluss.
+  // Even without the DD jadeUnique markup, the real project_jade icon proves the exclusion.
   const data = structuredClone(ITEM_METADATA.dataDragon);
   data.data[773074].description = "";
   Object.assign(LolData, LolData.normalizeItemData(data, ITEM_METADATA.evidence, "16.18.1", "en_US"));

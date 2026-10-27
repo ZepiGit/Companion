@@ -1,22 +1,22 @@
-//! Riot-Web-API-Integration (Match-V5 + Timeline) mit nutzer-eigenem Key.
+//! Riot Web API integration (Match-V5 and timeline) using a user-supplied key.
 //!
-//! Bewusste Abweichung von der früheren Design-Prämisse „kein Riot-Web-API-Key"
-//! (dokumentiert im README): Der LCU-Match-History-Endpunkt liefert nur ~50
-//! Partien und die LCU-Timeline keine Gold-Daten. Mit einem persönlichen
-//! Riot-Dev-Key (developer.riotgames.com) füllt `riot_backfill` die komplette
-//! Historie in die bestehende `matches`-Tabelle und `get_match_v5_timeline`
-//! liefert echte Gold-Kurven/Kill-Events für das Match-Detail.
+//! This departs from the earlier design premise of "no Riot web API key"
+//! (documented in the README). The LCU match-history endpoint returns only about
+//! 50 games, and the LCU timeline has no gold data. With a personal Riot dev key
+//! (developer.riotgames.com), `riot_backfill` fills the full history into the
+//! existing `matches` table, and `get_match_v5_timeline` returns real gold curves
+//! and kill events for the match detail.
 //!
-//! Architektur:
-//! - Reine Parser (`parse_match_v5_row`, `parse_v5_timeline`) ohne I/O —
-//!   gegen eingebettete Fixtures getestet.
-//! - Netz-Teil mit eigenem GET (X-Riot-Token pro Request, niemals am
-//!   geteilten Builder — das Secret ist request-scoped).
-//! - Key + Region leben im AppStorage (`riotApiKey_v1`/`recRegion_v1`); das
-//!   Frontend schreibt sie über die normalen storage_set/remove-Commands, hier
-//!   wird nur gelesen.
+//! Architecture:
+//! - Pure parsers (`parse_match_v5_row`, `parse_v5_timeline`) do no I/O and are
+//!   tested against embedded fixtures.
+//! - The network part makes its own GET. The X-Riot-Token is set per request and
+//!   never on the shared builder, because the secret is request-scoped.
+//! - The key and region live in AppStorage (`riotApiKey_v1` / `recRegion_v1`). The
+//!   frontend writes them through the normal storage_set/remove commands. This
+//!   module only reads them.
 //!
-//! Read-only gegenüber Riot — die App schreibt niemals in Richtung Riot-API.
+//! Read-only toward Riot. The app never writes to the Riot API.
 
 use crate::lock_ext::LockExt;
 use crate::state::AppState;
@@ -25,33 +25,32 @@ use serde_json::{json, Value};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
-/// AppStorage-Schlüssel für den Riot-API-Key (Frontend schreibt via storage_set).
+/// AppStorage key for the Riot API key. The frontend writes it through storage_set.
 const RIOT_KEY_STORAGE: &str = "riotApiKey_v1";
 
-/// Obergrenze an Match-IDs pro Backfill-Lauf. Riot Dev-Keys erlauben
-/// 20 req/s / 100 req/120s — 100 IDs + zugehörige Match-Fetches bleiben in
-/// einem gemächlichen Rahmen, ein Abbruch (Partialsync) ist immer sichtbar.
+/// Default number of match IDs per backfill run when the caller passes no count. Riot dev
+/// keys allow 20 req/s and 100 req per 120 s. 100 IDs plus their match fetches stay well
+/// within that. An abort leaves a partial sync, which is always visible.
 const BACKFILL_BATCH: usize = 100;
 
-/// Riot-Routing-Cluster je Region (Riot-Doku: Regional Endpoints). GLOBAL (nur
-/// ein OP.GG-Konzept) ist hier ungültig und fällt auf europe zurück — das UI
-/// blendet den Backfill-Button bei GLOBAL aus, dieser Fallback ist nur
-/// defensive. Warum der volle Host: Die früheren Mapping-Funktionen lieferten
-/// nur den Cluster-Namen („europe"), die URL-Bauer klebten ihn direkt hinter
-/// „https://…" — Ergebnis war der kaputte Host „https://europe/…". Account-
-/// (by-riot-id) und Match-V5-APIs laufen auf denselben Cluster-Hosts.
+/// Riot routing cluster for each region (Riot's regional endpoints). GLOBAL is an
+/// OP.GG concept and is not valid here, so it falls back to europe. The UI hides
+/// the backfill button for GLOBAL, so this fallback is only defensive. The mapping
+/// must return the full host. Returning the bare cluster name made the URL builders
+/// produce "https://europe/...". The account (by-riot-id) and Match-V5 APIs use the
+/// same cluster hosts.
 fn riot_cluster_host(region: &str) -> &'static str {
     match region.to_ascii_uppercase().as_str() {
         "NA" | "BR" | "LAN" | "LAS" | "OCE" => "americas.api.riotgames.com",
         "KR" | "JP" | "SG" => "asia.api.riotgames.com",
-        _ => "europe.api.riotgames.com", // EUW, EUNE, TR, RU, GLOBAL-Fallback
+        _ => "europe.api.riotgames.com", // EUW, EUNE, TR, RU, and the GLOBAL fallback
     }
 }
 
-/// Plattform-Code für vollständige Match-V5-IDs: Die v5-API adressiert Matches
-/// ausschließlich als <code>_<numerische-id> (z. B. EUW1_1234567890). Die
-/// lokale matches-Tabelle speichert nur den numerischen Teil — der Code wird
-/// für den Timeline-Live-Fetch aus der gewählten Region rekonstruiert.
+/// Platform code for full Match-V5 IDs. The v5 API addresses matches only as
+/// `<code>_<numeric id>` (for example EUW1_1234567890). The local matches table
+/// stores only the numeric part, so the code is rebuilt from the selected region
+/// for the live timeline fetch.
 fn riot_platform_code(region: &str) -> &'static str {
     match region.to_ascii_uppercase().as_str() {
         "NA" => "NA1",
@@ -59,28 +58,27 @@ fn riot_platform_code(region: &str) -> &'static str {
         "LAN" => "LA1",
         "LAS" => "LA2",
         "OCE" => "OC1",
-        "KR" => "KR", // historisch ohne Suffix
+        "KR" => "KR", // no numeric suffix
         "JP" => "JP1",
         "SG" => "SG2",
         "EUNE" => "EUN1",
         "TR" => "TR1",
         "RU" => "RU",
-        _ => "EUW1", // EUW, GLOBAL-Fallback
+        _ => "EUW1", // EUW, and the GLOBAL fallback
     }
 }
 
-/// Vollständige Match-V5-ID („EUW1_123…"): Nur dieses Format kennt die v5-API
-/// — der frühere Bau „europe/123" war immer 404. Rein, damit das ID-Format
-/// als eigener Test pinnbar ist.
+/// Full Match-V5 ID ("EUW1_123..."). This is the only format the v5 API accepts.
+/// Keep it pure so the ID format can be pinned by its own test.
 fn riot_v5_match_id(platform_code: &str, game_id: i64) -> String {
     format!("{platform_code}_{game_id}")
 }
 
-/// Pfad-Suffix für by-riot-id: gameName und tagLine sind ZWEI getrennte
-/// Pfadsegmente — jedes wird einzeln %XX-kodiert (RFC 3986), der Separator
-/// „/" bleibt literal. Warum: Gemeinsames url_encode("name/tag") kodierte
-/// auch den Separator zu %2F, die zwei Segmente kollabierten zu einem und
-/// Riot antwortete 404 — der stille puuid-Fallback maskierte den toten Zweig.
+/// Path suffix for by-riot-id. gameName and tagLine are two separate path segments.
+/// Each is percent-encoded on its own (RFC 3986), and the "/" separator stays
+/// literal. Encoding "name/tag" as one string would turn the separator into %2F,
+/// merge the two segments, and Riot would return 404. The silent puuid fallback
+/// used to hide that dead branch.
 fn riot_by_riot_id_path(game_name: &str, tag_line: &str) -> String {
     format!(
         "{}/{}",
@@ -89,8 +87,8 @@ fn riot_by_riot_id_path(game_name: &str, tag_line: &str) -> String {
     )
 }
 
-/// Den gespeicherten Riot-Key aus dem AppStorage lesen. `None` ⇒ kein Key
-/// gesetzt (UI zeigt den Key-Status entsprechend an).
+/// Reads the saved Riot key from AppStorage. `None` means no key is set. The UI
+/// shows the key status accordingly.
 fn riot_key(storage: &Storage) -> Option<String> {
     storage
         .with_connection(|conn| {
@@ -108,9 +106,9 @@ fn riot_key(storage: &Storage) -> Option<String> {
         .filter(|key| !key.trim().is_empty())
 }
 
-/// GET gegen die Riot-Web-API mit X-Riot-Token. 404 wird als `Ok(None)`
-/// weitergereicht (bewusst wie lcu_get: fehlende Ressource ist kein Fehler),
-/// 403/429 und alle anderen Fehler als Klartext-Err für die UI.
+/// GET against the Riot web API with X-Riot-Token. A 404 returns `Ok(None)`, the
+/// same as lcu_get: a missing resource is not an error. 403, 429, and other
+/// failures return a plain-text error for the UI.
 async fn riot_get(url: &str, key: &str) -> Result<Option<Value>, String> {
     let response = crate::recommendations::http()
         .get(url)
@@ -134,21 +132,18 @@ async fn riot_get(url: &str, key: &str) -> Result<Option<Value>, String> {
     }
 }
 
-// ---- Reine Parser (kein I/O) ---------------------------------------------
-
-/// Obergrenze einer plausiblen Spieldauer in Sekunden (3 h). Längere Werte
-/// kann nur die Millisekunden-Variante liefern — die längste je gemessene
-/// Profipartie liegt weit darunter.
+/// Upper bound for a plausible game duration in seconds (3 h). Longer values can
+/// only come from the millisecond variant. The longest recorded pro game is far below this.
 const MAX_PLAUSIBLE_GAME_SECS: i64 = 3 * 60 * 60;
 
-/// `info.gameDuration` auf SEKUNDEN normalisieren. Riot hat die Einheit mit
-/// Patch 11.20 gewechselt: davor Millisekunden, seither Sekunden — und der
-/// Backfill holt bewusst ALTE Partien, bei denen eine 1000-fach zu große Dauer
-/// still jede Rate im Profil verfälscht (DPM/GPM/CS pro Minute).
+/// Normalizes `info.gameDuration` to seconds. Riot changed the unit at patch 11.20:
+/// before it was milliseconds, after it seconds. The backfill fetches old games on
+/// purpose, and a duration 1000 times too large would silently skew every per-minute
+/// rate in the profile (DPM, GPM, CS).
 ///
-/// Vor Patch 11.20 war gameDuration in Millisekunden. Nur belegte alte
-/// Versionen werden umgerechnet; ein übergroßer moderner/undatierter Wert
-/// darf nicht plötzlich als kurze Partie in die Statistik eingehen.
+/// Before patch 11.20, gameDuration was in milliseconds. Only old versions that are
+/// confirmed by gameVersion are converted. An oversized modern or undated value must
+/// not enter the stats as a short game.
 fn v5_game_duration_secs(info: &Value) -> Option<i64> {
     let raw = info["gameDuration"].as_i64()?;
     let old_units = info["gameVersion"]
@@ -167,13 +162,13 @@ fn v5_game_duration_secs(info: &Value) -> Option<i64> {
         .then_some(seconds)
 }
 
-/// Ein Match-V5-Detail (`/lol/match/v5/matches/{id}`) in das LCU-Match-Format
-/// überführen, das `match_history::upsert_game` bereits kennt. So profitiert
-/// die komplette Bestands-Logik (matches/match_participants, Statistiken,
-/// Profil, Pick-Advisor) ohne zweite Tabellen-Struktur.
+/// Converts a Match-V5 detail (`/lol/match/v5/matches/{id}`) into the LCU match
+/// format that `match_history::upsert_game` already accepts. The existing logic
+/// (matches, match_participants, stats, profile, pick advisor) then works without a
+/// second table layout.
 ///
-/// Alle tatsächlich gelieferten Teilnehmer bleiben erhalten. Die Account-Zuordnung
-/// erfolgt erst beim Upsert über ihre echte PUUID; keine synthetische Eigenzeile.
+/// Every participant the API returns is kept. Accounts are matched only during the
+/// upsert, by their real PUUID. No synthetic row is added.
 pub(crate) fn parse_match_v5_row(match_detail: &Value) -> Value {
     let info = &match_detail["info"];
     let game_id = match_detail["metadata"]["matchId"]
@@ -260,10 +255,10 @@ pub(crate) fn parse_match_v5_row(match_detail: &Value) -> Value {
     })
 }
 
-/// Eine V5-Timeline (`/lol/match/v5/matches/{id}/timeline`) auf den
-/// Frontend-Vertrag reduzieren: pro participantId eine Gold-Kurve
-/// (`gold: [{t, g}]`, Sekunden → Gold-Bestand) plus Kill-Events mit Killer/
-/// Victim/Assists. Bewusst schlank — nur was die Gold-Kurven-Ansicht malt.
+/// Reduces a V5 timeline (`/lol/match/v5/matches/{id}/timeline`) to the frontend
+/// contract: one gold curve per participantId (`gold: [{t, g}]`, seconds to gold
+/// total) plus kill events with killer, victim, and assists. It is kept minimal and
+/// includes only what the gold curve view draws.
 pub(crate) fn parse_v5_timeline(timeline: &Value) -> Value {
     use std::collections::BTreeMap;
 
@@ -276,8 +271,8 @@ pub(crate) fn parse_v5_timeline(timeline: &Value) -> Value {
 
     for frame in &frames {
         let timestamp = frame["timestamp"].as_i64().unwrap_or(0);
-        // Millisekunden → Sekunden runden (nicht truncieren: Frame-Grenzen
-        // sonst sichtbar verrutscht gegenüber der Riot-Anzeige).
+        // Round milliseconds to seconds rather than truncating. Truncation would shift
+        // the frame boundaries visibly against Riot's own display.
         let secs = (timestamp + 500) / 1000;
         if let Some(participants) = frame["participantFrames"].as_object() {
             for (pid, data) in participants {
@@ -309,8 +304,8 @@ pub(crate) fn parse_v5_timeline(timeline: &Value) -> Value {
         }
     }
 
-    // Kill-Events dem KILLER zuordnen (die Kurve markiert eigene Kills auf der
-    // eigenen Linie) — oben wurden sie dem Victim zugeordnet, hier umschlüsseln.
+    // Attribute kill events to the killer, since the curve marks kills on the killer's
+    // own line. They were first attributed to the victim above, so re-key them here.
     let mut kills_by_participant: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for victim_events in events.values() {
         for event in victim_events {
@@ -350,12 +345,10 @@ pub(crate) fn parse_v5_timeline(timeline: &Value) -> Value {
     json!({ "participants": Value::Object(participants) })
 }
 
-// ---- Commands -------------------------------------------------------------
-
-/// Match-V5-Backfill: Historie über die Riot-Web-API in die lokale DB ziehen.
-/// Nutzt die eigene Riot-ID (gameName#tagLine aus dem Summoner-Event) und die
-/// aktuell gewählte Region. Schreibt über das bestehende `upsert_game` in die
-/// `matches`-Tabelle — Statistiken/Profil/Pick-Advisor profitieren sofort.
+/// Match-V5 backfill: pulls the match history from the Riot web API into the local
+/// DB. It uses the player's Riot ID (gameName#tagLine from the summoner event) and the
+/// currently selected region. Writes go through the existing `upsert_game` into the
+/// `matches` table, so the stats, profile, and pick advisor pick them up right away.
 #[tauri::command]
 pub async fn riot_backfill(
     app: AppHandle,
@@ -368,7 +361,7 @@ pub async fn riot_backfill(
         return Err("Kein Riot-API-Key gesetzt (Settings → App)".into());
     };
 
-    // Identität: puuid + Riot-ID aus dem letzten summoner-Event.
+    // Identity: puuid and Riot ID from the last summoner event.
     let (puuid, game_name, tag_line) = {
         let runtime = app_state.runtime.lock_recover();
         let summoner = runtime.summoner.clone().unwrap_or(Value::Null);
@@ -382,16 +375,15 @@ pub async fn riot_backfill(
         return Err("Kein eingeloggter Account bekannt (Client verbinden)".into());
     }
 
-    // Account- (by-riot-id) und Match-V5-APIs laufen auf denselben Cluster-Hosts
-    // — ein Host für alle Backfill-Rufe.
+    // The account (by-riot-id) and Match-V5 APIs share the same cluster hosts, so one
+    // host serves all backfill calls.
     let cluster = riot_cluster_host(&region);
 
-    // Account-PUUID via Riot-ID auflösen (die Match-Liste ist puuid-keyed).
-    // Schlägt das fehl, fällt die bekannte LCU-puuid als Fallback ein — die
-    // ist auf demselben Account-Vorschub systemgleich. gameName und tagLine
-    // sind zwei getrennte Pfadsegmente: jedes wird einzeln %XX-kodiert
-    // (RFC 3986, über das lokale url_encode), der Separator „/" bleibt
-    // literal (riot_by_riot_id_path).
+    // Resolve the account PUUID from the Riot ID, since the match list is keyed by PUUID.
+    // If that fails, the known LCU puuid is the fallback, which refers to the same
+    // account. gameName and tagLine are two separate path segments. Each is
+    // percent-encoded on its own (RFC 3986, via the local url_encode), and the "/"
+    // separator stays literal (riot_by_riot_id_path).
     let account_puuid = match riot_get(
         &format!(
             "https://{cluster}/riot/account/v1/accounts/by-riot-id/{}",
@@ -405,7 +397,7 @@ pub async fn riot_backfill(
         _ => puuid.clone(),
     };
 
-    // Match-ID-Liste abrufen (100er-Page; Dev-Key-Ratenlimits locker).
+    // Fetch the match ID list in pages of 100. The dev key rate limits are loose here.
     let want = count.unwrap_or(BACKFILL_BATCH as u32).min(500);
     let mut match_ids: Vec<String> = Vec::new();
     let mut start = 0usize;
@@ -425,8 +417,8 @@ pub async fn riot_backfill(
                 }
                 match_ids.extend(ids);
                 start += 100;
-                // Ratenlimit-Rücksicht (Dev-Key: 100 req/2 min) — zwischen den
-                // Listen-Seiten kurz atmen.
+                // Respect the rate limit (dev key: 100 req per 2 min). Pause briefly
+                // between list pages.
                 tokio::time::sleep(Duration::from_millis(120)).await;
             }
             _ => break,
@@ -437,8 +429,8 @@ pub async fn riot_backfill(
         return Ok(json!({ "synced": 0, "total": 0, "stoppedAt": 0 }));
     }
 
-    // Details ziehen und über upsert_game in die DB schreiben — Transaktion
-    // pro Match (Partialsync bleibt bei Abbruch konsistent).
+    // Fetch the details and write them through upsert_game, one transaction per match.
+    // A partial sync stays consistent when it is aborted.
     let mut synced = 0i64;
     for (index, match_id) in match_ids.iter().enumerate() {
         let url = format!("https://{cluster}/lol/match/v5/matches/{match_id}");
@@ -454,8 +446,8 @@ pub async fn riot_backfill(
                 }
             }
             Err(error) => {
-                // Abbruch mit Partial-Erfolg: schon Geschriebenes bleibt, der
-                // Nutzer kann fortsetzen (Idempotenz über upsert_game).
+                // On error, return the partial result. Rows already written stay, and the
+                // user can resume because upsert_game is idempotent.
                 return Ok(json!({
                     "synced": synced,
                     "total": match_ids.len(),
@@ -465,7 +457,7 @@ pub async fn riot_backfill(
             }
             Ok(None) => continue,
         }
-        // Dev-Key-Rücksicht: 20 req/s Deckel — 60 ms Pause hält locker darunter.
+        // Dev key limit: 20 req/s. A 60 ms pause keeps the rate well below that.
         tokio::time::sleep(Duration::from_millis(60)).await;
     }
 
@@ -483,26 +475,26 @@ pub async fn riot_backfill(
     Ok(json!({ "synced": synced, "total": total, "stoppedAt": match_ids.len() }))
 }
 
-/// V5-Timeline eines Matches für die Gold-Kurven-Ansicht. Läuft über den
-/// v5-Cache in der eigenen Tabelle (Migration v7) — ein Live-Fetch nur bei
-/// Cache-Miss und vorhandenem Key.
+/// V5 timeline of a match for the gold curve view. It reads through the v5 cache in
+/// its own table (migration v7). The live fetch runs only on a cache miss, and only
+/// when a key is set.
 #[tauri::command]
 pub async fn get_match_v5_timeline(app: AppHandle, game_id: i64) -> Result<Option<Value>, String> {
     let storage = app.state::<Storage>();
 
-    // Cache-Hit: reduzierter Frontend-Vertrag liegt bereits vor.
+    // Cache hit: the reduced frontend contract is already stored.
     if let Ok(Some(cached)) = storage.cached_v5_timeline(game_id) {
         return Ok(Some(cached));
     }
 
-    // Kein Key ⇒ bewusst None (UI blendet das Gold-Panel aus, nichts bricht).
+    // No key means None on purpose. The UI hides the gold panel and nothing breaks.
     let Some(key) = riot_key(&storage) else {
         return Ok(None);
     };
 
-    // Region aus dem AppStorage (recRegion_v1 — das Frontend schreibt es beim
-    // Region-Select). GLOBAL ist kein Riot-Konzept → europe-Fallback, das UI
-    // zeigt den Hint „Region wählen".
+    // Region comes from AppStorage (recRegion_v1). The frontend writes it when the
+    // region is selected. GLOBAL is not a Riot concept, so it falls back to europe. The
+    // UI shows a "choose region" hint.
     let region = storage
         .with_connection(|conn| {
             let value: Option<String> = conn
@@ -520,14 +512,13 @@ pub async fn get_match_v5_timeline(app: AppHandle, game_id: i64) -> Result<Optio
     let cluster = riot_cluster_host(&region);
     let platform_code = riot_platform_code(&region);
 
-    // Match-ID mit Region-Präfix rekonstruieren: die v5-API braucht die volle
-    // ID im Format <code>_<nummer> (z. B. EUW1_1234567890). Die lokale Tabelle
-    // speichert nur den numerischen Teil; Region-Host und Zeitstempel reichen
-    // zur Auflösung über die Match-Listen-Abfrage nicht aus — deshalb wird die
-    // full match id über die Riot-Region aus game_id gebaut (Annahme: platform
-    // des lokalen Spielers == region des Spiels). Der frühere Bau
-    // „matches/{cluster}/{game_id}" („europe/123") war kein gültiges ID-Format
-    // und lieferte immer 404.
+    // Rebuild the match ID with its region prefix. The v5 API needs the full ID in the
+    // form `<code>_<number>` (for example EUW1_1234567890). The local table stores only
+    // the numeric part. The region host and timestamp are not enough to resolve it
+    // through the match list query. So the full ID is built from game_id and the Riot
+    // platform of the region. This assumes the local player's platform matches the
+    // game's region. Building it as "matches/{cluster}/{game_id}" produced an invalid
+    // ID and always returned 404.
     let url = format!(
         "https://{cluster}/lol/match/v5/matches/{}/timeline",
         riot_v5_match_id(platform_code, game_id)
@@ -542,8 +533,6 @@ pub async fn get_match_v5_timeline(app: AppHandle, game_id: i64) -> Result<Optio
         Err(error) => Err(error),
     }
 }
-
-// ---- Tests (reine Parser gegen Fixtures) ----------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -620,24 +609,24 @@ mod tests {
 
     #[test]
     fn v5_game_duration_is_normalized_to_seconds() {
-        // Post-11.20 bzw. ohne Versionsbeleg: plausible Sekunden unverändert.
+        // Post-11.20, or without a version: plausible seconds stay unchanged.
         assert_eq!(
             v5_game_duration_secs(&json!({ "gameDuration": 1845 })),
             Some(1845)
         );
-        // Pre-11.20-Antwort: Millisekunden werden zu Sekunden. Ohne das würde
-        // eine 30-Minuten-Partie als 1_845_000 s in die Raten des Profils
-        // eingehen (DPM/GPM/CS pro Minute praktisch null).
+        // Pre-11.20 response: milliseconds become seconds. Without this, a 30-minute game
+        // would enter the profile rates as 1_845_000 s, which makes DPM, GPM, and CS per
+        // minute nearly zero.
         assert_eq!(
             v5_game_duration_secs(&json!({ "gameDuration": 1_845_000, "gameVersion": "11.19.1" })),
             Some(1845)
         );
-        // Grenzwert selbst gilt noch als Sekunden (3 h Marathon-Partie).
+        // The limit itself still counts as seconds (a 3 h marathon game).
         assert_eq!(
             v5_game_duration_secs(&json!({ "gameDuration": MAX_PLAUSIBLE_GAME_SECS })),
             Some(MAX_PLAUSIBLE_GAME_SECS)
         );
-        // Fehlt das Feld, wird nichts erfunden.
+        // A missing field produces no value. Nothing is invented.
         assert_eq!(v5_game_duration_secs(&json!({})), None);
     }
 
@@ -645,7 +634,7 @@ mod tests {
     fn parse_match_v5_row_maps_own_participant_into_lcu_shape() {
         let detail: Value = serde_json::from_str(V5_MATCH_FIXTURE).unwrap();
         let shaped = parse_match_v5_row(&detail);
-        // gameId aus dem numerischen Suffix der Match-ID.
+        // gameId comes from the numeric suffix of the match ID.
         assert_eq!(shaped["gameId"].as_i64(), Some(1234567890));
         assert_eq!(shaped["gameDuration"].as_i64(), Some(1845));
         assert_eq!(shaped["queueId"].as_i64(), Some(420));
@@ -751,19 +740,19 @@ mod tests {
         let p1 = &parsed["participants"]["1"];
         let gold = p1["gold"].as_array().unwrap();
         assert_eq!(gold.len(), 2);
-        // Sekunden gerundet (60s/120s Frames), Gold wächst monoton.
+        // Seconds are rounded (60 s and 120 s frames), and gold grows monotonically.
         assert_eq!(gold[0]["t"].as_i64(), Some(60));
         assert_eq!(gold[0]["g"].as_i64(), Some(1500));
         assert_eq!(gold[1]["t"].as_i64(), Some(120));
         assert_eq!(gold[1]["g"].as_i64(), Some(3200));
-        // Kill-Event landet beim KILLER (participant 1), nicht beim Victim.
+        // The kill event lands on the KILLER (participant 1), not the victim.
         let kills = p1["events"].as_array().unwrap();
         assert_eq!(kills.len(), 1);
         assert_eq!(kills[0]["type"].as_str(), Some("kill"));
         assert_eq!(kills[0]["killerId"].as_i64(), Some(1));
         assert_eq!(kills[0]["victimId"].as_i64(), Some(2));
         assert_eq!(kills[0]["assists"].as_array().unwrap().len(), 1);
-        // Participant 2 hat Gold, aber KEINE Kill-Events (war Victim).
+        // Participant 2 has gold but NO kill events, because they were the victim.
         assert!(
             parsed["participants"]["2"]["gold"]
                 .as_array()
@@ -809,12 +798,12 @@ mod tests {
 
     #[test]
     fn riot_region_routing_is_stable() {
-        // Cluster-Hosts je Regionsgruppe — der frühere Bug lieferte nur den
-        // nackten Cluster-Namen („europe"), die URLs wurden zu „https://europe/…".
+        // Cluster hosts per region group. An earlier version returned only the bare
+        // cluster name ("europe"), which made the URLs "https://europe/...".
         assert_eq!(riot_cluster_host("EUW"), "europe.api.riotgames.com");
         assert_eq!(riot_cluster_host("na"), "americas.api.riotgames.com");
         assert_eq!(riot_cluster_host("KR"), "asia.api.riotgames.com");
-        // GLOBAL ist kein Riot-Konzept → defensiver europe-Fallback.
+        // GLOBAL is not a Riot concept, so it falls back to europe defensively.
         assert_eq!(riot_cluster_host("GLOBAL"), "europe.api.riotgames.com");
         assert_eq!(riot_cluster_host("EUNE"), "europe.api.riotgames.com");
         assert_eq!(riot_cluster_host("LAN"), "americas.api.riotgames.com");
@@ -836,30 +825,30 @@ mod tests {
         assert_eq!(riot_platform_code("SG"), "SG2");
         assert_eq!(riot_platform_code("TR"), "TR1");
         assert_eq!(riot_platform_code("RU"), "RU");
-        // GLOBAL-Fallback: EUW-Plattform ist die EU-Annahme wie beim Host.
+        // GLOBAL fallback: the EUW platform is the EU assumption, as for the host.
         assert_eq!(riot_platform_code("GLOBAL"), "EUW1");
-        // Groß-/Kleinschreibung ist irrelevant (to_ascii_uppercase).
+        // Case does not matter (to_ascii_uppercase).
         assert_eq!(riot_platform_code("euw"), "EUW1");
     }
 
     #[test]
     fn riot_v5_match_id_is_code_underscore_numeric() {
-        // v5-IDs sind ausschließlich <code>_<nummer> — „europe/123" war 404.
+        // v5 IDs are only ever `<code>_<number>`. "europe/123" returned 404.
         assert_eq!(riot_v5_match_id("EUW1", 1234567890), "EUW1_1234567890");
         assert_eq!(riot_v5_match_id("NA1", 42), "NA1_42");
     }
 
     #[test]
     fn riot_by_riot_id_path_keeps_literal_separator_and_encodes_segments() {
-        // Zwei getrennte Segmente: Sonderzeichen werden je Segment %XX-kodiert
-        // („R GAPI" → „R%20GAPI"), der Separator bleibt ein LITERALER Slash —
-        // gemeinsames url_encode kodierte ihn zu %2F und kollabierte die
-        // Segmente zu einem (Riot: 404), was der puuid-Fallback still maskierte.
+        // Two separate segments: special characters are percent-encoded per segment
+        // ("R GAPI" becomes "R%20GAPI"), and the separator stays a LITERAL slash. A
+        // shared url_encode would turn it into %2F and merge the segments into one
+        // (Riot: 404). The puuid fallback used to hide that.
         assert_eq!(riot_by_riot_id_path("R GAPI", "EUW"), "R%20GAPI/EUW");
-        // Punkte/Leerzeichen auch im gameName; tagLine bleibt auch bei
-        // Sonderzeichen kodiert, Separator wiederum literal.
+        // Dots and spaces in gameName too. tagLine stays encoded for special
+        // characters, and the separator is again literal.
         assert_eq!(riot_by_riot_id_path("Mr. Smith", "1x9"), "Mr.%20Smith/1x9");
-        // Unreservierte Zeichen bleiben unberührt.
+        // Unreserved characters are left as they are.
         assert_eq!(riot_by_riot_id_path("Faker", "KR1"), "Faker/KR1");
     }
 }

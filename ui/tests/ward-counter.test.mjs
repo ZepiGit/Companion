@@ -1,8 +1,8 @@
-// Tests für ui/ward-counter.js (Kontrollaugen-Verbrauchszähler, T2.3).
-// Das Modul ist ein klassisches IIFE-Skript. Es läuft hier zusammen mit
-// ui/dom.js (el/imgEl) in einem JSDOM-Fenster; LolData/I18N sind Testdoubles.
-// Alle Zustände werden tief eingefroren, damit jede Mutation von Eingaben
-// sofort als TypeError (strict mode) auffällt.
+// Tests for ui/ward-counter.js (control ward usage counter).
+// The module is a classic IIFE script. Here it runs together with ui/dom.js
+// (el/imgEl) in a JSDOM window. LolData and I18N are test doubles.
+// All states are deep-frozen, so any mutation of an input fails at once with a
+// TypeError (strict mode).
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,8 +16,6 @@ const DOM_SRC = readFileSync(join(__dirname, "..", "dom.js"), "utf8");
 const WARD_SRC = readFileSync(join(__dirname, "..", "ward-counter.js"), "utf8");
 
 const SUPPORT_IDS = [3865, 3866, 3867, 3869, 3870, 3871, 3876, 3877];
-
-// ---- Harness ---------------------------------------------------------------
 
 function load({ withDom = true } = {}) {
   const dom = new JSDOM("<!doctype html><body><div id=host></div></body>", {
@@ -38,7 +36,7 @@ function deepFreeze(value) {
   return value;
 }
 
-// Reihenfolge-stabile Klartext-Sicht (Nullprototyp-Dictionary, __proto__-sicher).
+// Plain view with stable key order (null-prototype dictionary, safe for __proto__).
 function plain(state) {
   return {
     sessionKey: state.sessionKey,
@@ -61,7 +59,7 @@ function live(players, extra = {}) {
   return { inGame: true, sessionKey: "S1", team: "ORDER", players, ...extra };
 }
 
-// Führt eine Folge von Live-Snapshots aus; jeder Zustand wird eingefroren.
+// Applies a sequence of live snapshots. Each resulting state is frozen.
 function run(WardCounter, snapshots, start) {
   let state = start;
   for (const snapshot of snapshots) {
@@ -69,8 +67,6 @@ function run(WardCounter, snapshots, start) {
   }
   return state;
 }
-
-// ---- Exporte / Reinheit ------------------------------------------------------
 
 test("exportiert exakt update und render, eingefroren", () => {
   const { WardCounter } = load();
@@ -95,8 +91,6 @@ test("Laden, update und render brauchen keine Uhr, Timer, Netz, Storage oder Lis
   WardCounter.render(host, next);
   assert.equal(next.players.a.used, 1);
 });
-
-// ---- Startzustand / ungültige Snapshots --------------------------------------
 
 test("update(undefined, live) erzeugt Nullprototyp-Startzustand und baselinet", () => {
   const { WardCounter } = load();
@@ -137,12 +131,10 @@ test("ungültige Snapshots und inGame:false geben den bestehenden State identisc
   for (const snapshot of bad) {
     assert.equal(WardCounter.update(state, snapshot), state, JSON.stringify(snapshot));
   }
-  // inGame:false ist KEIN Reset: derselbe Spieler setzt danach am Bestand fort.
+  // inGame:false is not a reset: the same player continues from the stored count.
   const resumed = run(WardCounter, [{ inGame: false }, live([row("a", [ward(1)])])], state);
   assert.equal(resumed.players.a.used, 2);
 });
-
-// ---- Verbrauchszählung ---------------------------------------------------------
 
 test("Erstbestand 2 ist Baseline, keine historischen Nutzungen", () => {
   const { WardCounter } = load();
@@ -159,7 +151,7 @@ test("Nettorückgänge 2→1, 1→2, 2→0 zählen max(0, previous-current)", ()
   assert.equal(state.players.a.used, 1);
   state = run(WardCounter, [feed(2)], state);
   assert.equal(state.players.a.used, 1, "Kauf erhöht nichts");
-  state = run(WardCounter, [feed(null)], state); // [] = echter Bestand 0
+  state = run(WardCounter, [feed(null)], state); // [] is a real count of 0
   assert.equal(state.players.a.used, 3);
   assert.equal(state.players.a.previousCount, 0);
 });
@@ -181,16 +173,14 @@ test("mehrere 2055-Stacks werden summiert; andere Items und Slotanzahl zählen n
   assert.equal(state.players.a.previousCount, 2);
   state = run(WardCounter, [stacks(1, 0)], state);
   assert.equal(state.players.a.used, 1);
-  // Stack verschiebt sich in anderen Slot, Summe gleich → kein Verbrauch.
+  // The stack moves to another slot with the same total, so nothing was used.
   state = run(WardCounter, [live([row("a", [item(1055, 9, 1), ward(1, 2)])])], state);
   assert.equal(state.players.a.used, 1);
-  // Ein 2055-Eintrag mit count 0 beeinflusst die Summe nicht.
+  // A 2055 entry with count 0 does not change the total.
   state = run(WardCounter, [live([row("a", [ward(0, 0)])])], state);
   assert.equal(state.players.a.used, 2);
   assert.equal(state.players.a.previousCount, 0);
 });
-
-// ---- Unbekannte Inventare ------------------------------------------------------
 
 test("items:null erzeugt weder Verbrauch noch überschreibt es Vorbestand", () => {
   const { WardCounter } = load();
@@ -199,7 +189,7 @@ test("items:null erzeugt weder Verbrauch noch überschreibt es Vorbestand", () =
   assert.equal(state.players.a.inventoryKnown, false);
   assert.equal(state.players.a.previousCount, 3);
   assert.equal(state.players.a.used, 0);
-  // Nettoabfall über die Lücke zählt allein gegen den letzten bekannten Bestand.
+  // The net drop across the gap counts only against the last known count.
   state = run(WardCounter, [live([row("a", [ward(1)])])], state);
   assert.equal(state.players.a.inventoryKnown, true);
   assert.equal(state.players.a.used, 2);
@@ -231,17 +221,17 @@ test("verletzter Inventarvertrag wird komplett wie null behandelt", () => {
   const { WardCounter } = load();
   const base = live([row("a", [ward(3)])]);
   const violations = [
-    [ward(0), item(1055, 1, 0)], // doppelter Slot
-    [ward(0, 7)], // Slot außerhalb 0..6
+    [ward(0), item(1055, 1, 0)], // duplicate slot
+    [ward(0, 7)], // slot outside 0..6
     [ward(0, -1)],
     [item(2055, -1, 0)],
     [item(2055, 1.5, 0)],
     [item(2055, "2", 0)],
-    [item(0, 1, 0), ward(0, 1)], // ID 0 / ungültige ID
+    [item(0, 1, 0), ward(0, 1)], // ID 0 / invalid ID
     [item(-5, 1, 0)],
     [null],
-    [{ id: 2055, count: 1 }], // slot fehlt
-    { 0: ward(0) }, // kein Array
+    [{ id: 2055, count: 1 }], // slot missing
+    { 0: ward(0) }, // not an array
     "2055",
   ];
   for (const items of violations) {
@@ -250,12 +240,10 @@ test("verletzter Inventarvertrag wird komplett wie null behandelt", () => {
     assert.equal(state.players.a.used, 0, JSON.stringify(items));
     assert.equal(state.players.a.previousCount, 3, JSON.stringify(items));
   }
-  // Auch ein Support-Item im verworfenen Inventar schließt nicht aus.
+  // A support item in the discarded inventory does not exclude the player either.
   const state = run(WardCounter, [base, live([row("a", [item(3865, 1, 0), item(1, 1, 0)])])]);
   assert.equal(state.players.a.trackable, true);
 });
-
-// ---- Supportausschluss ---------------------------------------------------------
 
 test("genau die acht Support-IDs schließen aus, 3868 und Nachbarn nicht", () => {
   const { WardCounter } = load();
@@ -271,10 +259,10 @@ test("genau die acht Support-IDs schließen aus, 3868 und Nachbarn nicht", () =>
 
 test("Supportausschluss ist sticky, unabhängig vom count und zählt Deltas weiter", () => {
   const { WardCounter } = load();
-  // count 0 genügt (reine Membership), auch bei Erstbeobachtung.
+  // count 0 is enough (pure membership), even on first observation.
   let state = run(WardCounter, [live([row("a", [item(3870, 0, 0), ward(3, 1)])])]);
   assert.equal(state.players.a.trackable, false);
-  state = run(WardCounter, [live([row("a", [ward(1, 1)])])], state); // Item verkauft
+  state = run(WardCounter, [live([row("a", [ward(1, 1)])])], state); // item sold
   assert.equal(state.players.a.trackable, false);
   assert.equal(state.players.a.used, 2, "Delta läuft intern weiter");
   state = run(WardCounter, [live([row("a", [])])], state);
@@ -289,8 +277,6 @@ test("Support später im Spiel: Zähler bleibt, trackable fällt ab da", () => {
   assert.equal(state.players.a.trackable, false);
   assert.equal(state.players.a.used, 1);
 });
-
-// ---- Session / Team ------------------------------------------------------------
 
 test("neuer sessionKey löscht Zähler, Ausschlüsse, Reihenfolge; derselbe Key erbt nichts", () => {
   const { WardCounter } = load();
@@ -322,8 +308,6 @@ test("Teamwechsel in derselben Session wird ignoriert (State identisch), mit neu
   assert.deepEqual([...fresh.order], ["x"]);
   assert.equal(fresh.players.a, undefined);
 });
-
-// ---- Roster ---------------------------------------------------------------------
 
 test("CHAOS als eigenes Team; Gegner und unbekannte Teamcodes werden ignoriert", () => {
   const { WardCounter } = load();
@@ -406,7 +390,7 @@ test("doppelter oder fehlender eigener Key verwirft den ganzen Tick atomar", () 
     const next = WardCounter.update(start, deepFreeze(live(players)));
     assert.deepEqual(plain(next), plain(start));
   }
-  // Doppelte oder fehlende Keys im GEGNERTEAM stören nicht.
+  // Duplicate or missing keys on the ENEMY team do not matter.
   const enemyNoise = live([
     row("a", [ward(2)]),
     row("e", [ward(0)], { team: "CHAOS" }),
@@ -428,7 +412,7 @@ test("kaputtes Roster beim Spielwechsel gibt leeren Sessionstate zurück, keine 
   assert.equal(next.team, "CHAOS");
   assert.deepEqual([...next.order], []);
   assert.deepEqual(Object.keys(next.players), []);
-  // Erst das nächste gültige Roster baselinet.
+  // Only the next valid roster sets the baseline.
   const after = run(WardCounter, [live([row("a", [ward(5)], { team: "CHAOS" })], { sessionKey: "S2", team: "CHAOS" })], next);
   assert.equal(after.players.a.used, 0);
   assert.equal(after.players.a.previousCount, 5);
@@ -466,8 +450,6 @@ test("Eingaben bleiben unmutiert und zweiter update desselben Inputs ist wertgle
   assert.notEqual(second.players.a, first.players.a);
   assert.notEqual(second.order, first.order);
 });
-
-// ---- Renderer -------------------------------------------------------------------
 
 function stubs(window, { champs, itemUrl = "https://cdn.test/item/2055.png", i18n } = {}) {
   const calls = { champIcon: [], item: [] };
@@ -571,7 +553,7 @@ test("render: used 0 ist ein leeres Feld ohne Icon und ohne sichtbare 0", () => 
 test("render: used>0 zeigt Control-Ward-Icon (2055) und Badge, aber nie den Bestand", () => {
   const { window, WardCounter, host } = load();
   const calls = stubs(window, { itemUrl: "https://cdn.test/item/2055.png" });
-  // Bestand 7 → 4: used 3. Die 7 und die 4 dürfen nirgends sichtbar sein.
+  // Count 7 to 4: used 3. Neither the 7 nor the 4 may appear anywhere.
   rendered(WardCounter, host, [
     live([row("a", [ward(7)], { champion: "Ahri", championKey: "Ahri" })]),
     live([row("a", [ward(4)], { champion: "Ahri", championKey: "Ahri" })]),
@@ -655,7 +637,7 @@ test("render: Portrait über exakten Slug-Treffer im Katalog, nie über den Cham
   rendered(WardCounter, host, [
     live([
       row("a", [ward(1)], { champion: "Aatrox", championKey: "Aatrox" }),
-      row("b", [ward(1)], { champion: "Aatrox", championKey: "aatrox" }), // Slug nicht exakt
+      row("b", [ward(1)], { champion: "Aatrox", championKey: "aatrox" }), // Slug not exact
       row("c", [ward(1)], { champion: "Ahri", championKey: null }),
       row("d", [ward(1)], { champion: "Ahri", championKey: "Unbekannt" }),
     ]),
@@ -713,7 +695,7 @@ test("render: HTML-ähnliche Championnamen und Keys bleiben Text", () => {
   assert.equal(host.querySelector("b"), null);
   assert.equal(host.querySelector("script"), null);
   assert.equal(window.__pwn, undefined);
-  // Nur Portrait + Item-Icon sind Bilder; kein <img src=x> aus dem Namen.
+  // Only the portrait and the item icon are images. No <img src=x> comes from the name.
   assert.equal(host.querySelector("img[src='x']"), null);
   const playerRow = host.querySelector(".ward-counter__row");
   assert.equal(playerRow.getAttribute("data-player-key"), 'k"><script>');
@@ -734,7 +716,7 @@ test("render: ohne I18N und ohne DOM-Wörterbuch greift der EN-Fallback, Keys er
 test("render: I18N, das den Key zurückgibt, fällt auf EN zurück; lexikalisches I18N (const) wird erkannt", () => {
   const { window, WardCounter, host } = load();
   stubs(window);
-  // Lexikalische Deklaration wie in i18n.js: nicht auf window.* sichtbar.
+  // Lexical declaration as in i18n.js: not visible on window.*.
   window.eval("const I18N = { t(key) { return key; } };");
   assert.equal(window.I18N, undefined);
   rendered(WardCounter, host, [live([row("a", [ward(2)])])]);

@@ -1,16 +1,16 @@
-# LoL Companion — Live-Build-Ordner + Launcher.
-# Fester Pfad der immer-aktuellen Exe:
+# LoL Companion: live build folder and launcher.
+# Fixed path of the always-current exe:
 #   <repo>\%OUT%\lol-companion.exe
-# plus WebView2Loader.dll (Pflicht-Sibling) und %OUT%\LoL Companion (latest).lnk
+# plus WebView2Loader.dll (required sibling) and %OUT%\LoL Companion (latest).lnk
 #
-# Shippable Exe: npx tauri build --no-bundle  (NICHT cargo build --release —
-# das behält cfg(dev) und lädt http://127.0.0.1:5173).
+# Shippable exe: npx tauri build --no-bundle  (NOT cargo build --release, which
+# keeps cfg(dev) and loads http://127.0.0.1:5173).
 #
-# -Sync              kopiert die neueste gefundene Exe in den Live-Ordner
-#                    (Build-Nummer, Versionierte Kopie, DLL, Shortcut)
-# -RecreateShortcut  legt die .lnk auf die Live-Exe (stabiler Pfad)
-# -ResolveOnly       zeigt Quelle + Live-Pfad, startet nichts
-# ohne Flags         -Sync, dann Live-Exe starten
+# -Sync              copies the newest exe found into the live folder
+#                    (build number, versioned copy, DLL, shortcut)
+# -RecreateShortcut  recreates the .lnk pointing at the live exe (stable path)
+# -ResolveOnly       shows source and live path, starts nothing
+# no flags           -Sync, then starts the live exe
 param(
     [switch]$Sync,
     [switch]$RecreateShortcut,
@@ -40,7 +40,7 @@ function Find-AllCompanionExes {
 }
 
 function Find-NewestSource {
-    # Live-Kopie selbst nie als Quelle — sonst rotiert der Sync sich selbst.
+    # Never use the live copy as a source, or the sync would feed itself.
     Find-AllCompanionExes |
         Where-Object { $_.FullName -ne $liveExe } |
         Sort-Object LastWriteTime -Descending |
@@ -171,13 +171,13 @@ if ($ResolveOnly) {
     exit 0
 }
 
-# Default und -Sync: Live-Ordner aktualisieren.
+# Default and -Sync: update the live folder.
 if ($Sync -or -not $RecreateShortcut) {
     try {
         Sync-LiveBuild
     } catch {
         if ($Sync) { throw }
-        # Launch ohne frische Quelle: vorhandene Live-Exe nutzen.
+        # Launch without a fresh source: use the existing live exe.
         if (-not (Test-Path $liveExe)) {
             Add-Type -AssemblyName System.Windows.Forms
             [System.Windows.Forms.MessageBox]::Show(

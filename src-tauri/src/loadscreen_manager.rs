@@ -1,7 +1,8 @@
-//! Eine Ladegeneration lebt unabhängig von Profilantworten und Fenstersichtbarkeit.
-//! Nur gebundene RAW-Live-Events entscheiden Spielstart; LCU-Endphasen,
-//! vollständiger Opt-out und bestätigte Fensterabwesenheit sind getrennte Endgründe.
-//! Keine Mindest-/Maximaldauer und keine positive Spieluhr als Ersatzbeweis.
+//! A loading generation lives independently of profile replies and window
+//! visibility. Only bound RAW live events decide that a match has started. An LCU
+//! end phase, a full opt-out and a confirmed window absence are separate end
+//! reasons. There is no minimum or maximum duration, and no positive game clock
+//! stands in as proof.
 
 use crate::lcu_client::lcu_get;
 use crate::local_http::url_encode;
@@ -20,7 +21,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Listener, Manager};
 
-// PLAN L8: absolute Zeitpunkte, nicht die kumulativen 150+400 ms der Fremdquelle
+// Absolute timestamps, not the cumulative 150 + 400 ms of the external sources
 // (OP.GG 3.1.4 main.js:54575-54601; Blitz liveClient.js:168-176, Spec spec-loadscreen.md).
 const LOADSCREEN_TOPMOST_PULSE_MS: [u64; 2] = [150, 400];
 const PLAYER_JOB_LIMIT: usize = 4;
@@ -155,7 +156,7 @@ fn finish_matching(
     emit_and_sync(app, value);
 }
 
-// Der bestehende Settingscaller bleibt unverändert; Master aus + Live an ist kein Opt-out.
+// The existing settings caller is unchanged. Master off with live on is not an opt-out.
 pub(crate) fn finish_loading(app: &AppHandle) {
     if !enabled(&app.state::<AppState>()) {
         finish_matching(app, None, LoadingEndCause::UserOptOut);
@@ -237,7 +238,7 @@ pub(crate) fn observe_loading_start(app: &AppHandle, evidence: LoadingStartEvide
         {
             return false;
         }
-        // Ausschließlich Spiegel dieses erfolgreich gebundenen Evententscheids.
+        // Mirrors only this successfully bound event decision.
         state.game_started.store(true, Ordering::Release);
         payload(&loading)
     };
@@ -468,8 +469,8 @@ pub(crate) fn start_loading(app: &AppHandle, lcu: &Lcu) {
                     && loading.end_cause != Some(LoadingEndCause::UserOptOut)
                     && (known_id == 0 || known_id == loading.game_id)))
         {
-            // Transportrevision gilt auch für die terminal gebundene Partie,
-            // ohne sie wieder zu aktivieren oder einen Worker zu erzeugen.
+            // The transport revision also applies to the match that is already bound
+            // to a terminal, without reactivating it or spawning a worker.
             if loading.lcu_port != lcu.port || loading.lcu_token != lcu.token {
                 loading.lcu_port = lcu.port;
                 loading.lcu_token.clone_from(&lcu.token);
@@ -510,7 +511,7 @@ pub(crate) fn start_loading(app: &AppHandle, lcu: &Lcu) {
     if let Some(value) = old_terminal {
         let _ = app.emit("loading-screen", value);
     }
-    // Keine Netz-/DB-/Profilantwort liegt vor diesem ersten Envelope und UI-Auftrag.
+    // No network, database or profile reply is ahead of this first envelope and UI command.
     emit_and_sync(app, value);
     if start_worker {
         initialize_calibration(app);
@@ -620,8 +621,8 @@ fn row_key(loading: &LoadingState, index: usize) -> Option<LoadingPlayerKey> {
     )
 }
 
-// Teams stammen ausschließlich aus Gameflow. Draft-Reihenfolge allein belegt
-// keine blaue/rote Seite; lokale Zelle liefert nur die eigene Identität.
+// Teams come only from gameflow. Draft order alone does not fix a blue or red side.
+// The local cell supplies only the local player's identity.
 fn roster_rows(session: &Value, own: Option<&str>) -> (Vec<Value>, Vec<Option<String>>) {
     let capacity = ["teamOne", "teamTwo"]
         .into_iter()
@@ -680,8 +681,8 @@ fn merge_roster(loading: &mut LoadingState, session: &Value, own: Option<String>
                     .cloned()
                     .unwrap_or_default();
                 merged.extend(row.as_object().cloned().unwrap_or_default());
-                // Ein unveränderter Spieler behält die angereicherte Riot-ID;
-                // der 500-ms-Rosterrefresh darf sie nicht wieder zurücksetzen.
+                // An unchanged player keeps the enriched Riot ID. The 500 ms roster
+                // refresh must not reset it.
                 if let Some(name) = loading.players[previous]
                     .get("name")
                     .filter(|n| n.as_str().is_some_and(|n| !n.is_empty()))
@@ -691,9 +692,9 @@ fn merge_roster(loading: &mut LoadingState, session: &Value, own: Option<String>
                 *row = Value::Object(merged);
             }
         }
-        // Teilantworten ergänzen Slots; fehlende Zeilen widerlegen keinen
-        // bereits belegten Spieler. Ein belegter Slotwechsel ersetzt dagegen
-        // Schlüssel und Stats, statt den alten Arrayindex weiterzuverwenden.
+        // Partial replies fill slots. A missing row does not disprove a player who
+        // already holds a slot. A filled slot that changes owner replaces the key
+        // and stats, rather than reusing the old array index.
         for (index, previous) in loading.players.iter().enumerate() {
             if !rows
                 .iter()
@@ -706,8 +707,8 @@ fn merge_roster(loading: &mut LoadingState, session: &Value, own: Option<String>
                 ids.push(id);
             }
         }
-        // Append-Recovery bleibt in der belegten Team-/Slotreihenfolge; dadurch
-        // erzeugt eine unveränderte Teilantwort keine künstlichen Revisionen.
+        // Append recovery stays in the filled team and slot order. An unchanged
+        // partial reply therefore creates no artificial revisions.
         for index in 1..rows.len() {
             let mut cursor = index;
             while cursor > 0
@@ -846,7 +847,7 @@ async fn collect_roster(app: &AppHandle, generation: u64) {
         }
         if let Some(session) = response {
             let phase = loading_phase(session["phase"].as_str().unwrap_or(""));
-            // Eine alte REST-ChampSelect-Antwort überschreibt keinen WS-Laufstand.
+            // A stale REST champ-select reply never overwrites a newer WebSocket state.
             if phase == LoadingPhase::End {
                 finish_matching(app, Some(expected), LoadingEndCause::PhaseEnded);
                 return;
@@ -1016,8 +1017,8 @@ fn profile_field(value: &Value, numeric: bool) -> bool {
     }
 }
 
-// Kleine Request-/Commit-Naht für kontrollierte Tests, dieselbe sequentielle
-// Endpunktfolge wie im Runtimejob; Parallelität bleibt beim Rosterexecutor.
+// A small request and commit seam for controlled tests. It runs the same sequential
+// endpoint order as the runtime job. Parallelism stays in the roster executor.
 async fn stream_player_stats<F, Fut, P, C>(
     player: &Value,
     key: &LoadingPlayerKey,
@@ -1227,13 +1228,13 @@ async fn enrich_roster(app: &AppHandle, generation: u64) {
     }
 }
 
-// `async fn` würde die Auto-Trait-Inferenz zyklisch machen (run_loading →
-// observe_loading_session → start_loading → spawn(run_loading)); die explizite
-// Send-Grenze erlaubt den belegten Partiewechsel aus dem Worker.
+// An `async fn` would make auto-trait inference cyclic (run_loading →
+// observe_loading_session → start_loading → spawn(run_loading)). The explicit Send
+// bound allows the match change from the worker.
 #[allow(clippy::manual_async_fn)]
 fn run_loading(app: AppHandle, generation: u64) -> impl Future<Output = ()> + Send {
     async move {
-        // Kein Session-/Identitätsawait liegt vor dem unabhängigen Supervisor.
+        // No session or identity await runs before the independent supervisor.
         let work = async {
             futures_util::join!(
                 collect_roster(&app, generation),
@@ -1247,9 +1248,9 @@ fn run_loading(app: AppHandle, generation: u64) -> impl Future<Output = ()> + Se
     }
 }
 
-/// Zählt sichere Abwesenheitsproben. Ohne gemerktes Ziel (`bound == false`)
-/// ist ein fehlendes Fenster nur "noch nicht gefunden" (Spec 4.3 AwaitTarget)
-/// und nie ein Prozessende.
+/// Counts safe absence probes. Without a remembered target (`bound == false`), a
+/// missing window only means "not found yet" (Spec 4.3, AwaitTarget). It is never
+/// a process exit.
 fn next_missing_process_checks(previous: u8, bound: bool, probe: &LoadingTargetProbe) -> u8 {
     if bound && matches!(probe, LoadingTargetProbe::Absent) {
         previous.saturating_add(1)
@@ -1306,7 +1307,7 @@ async fn supervise(app: &AppHandle, generation: u64) {
                     return;
                 }
                 Some(LoadingPhase::Running) => {
-                    // Ein Credential-Rebind wird erst durch die Sessionantwort bestätigt.
+                    // A credential rebind is confirmed only by the session reply.
                     commit(app, expected, |loading| {
                         if loading.lifecycle == LoadingLifecycle::Reconnecting {
                             return false;
@@ -1598,7 +1599,7 @@ pub(crate) fn sync_window(app: &AppHandle) {
             let token = target.filter(|_| trigger).map(|target| PulseToken { generation: loading.generation, epoch: loading.pulse_epoch, target });
             (changed.then(|| payload(&loading)), token, bounds, presentation)
         };
-        // Präsentationscommit emittiert, queued aber absichtlich keinen weiteren Sync.
+        // The presentation commit emits, but deliberately queues no further sync.
         if let Some(value) = value { let _ = handle.emit("loading-screen", value); }
         if presentation == LoadingPresentation::Visible {
             let still_visible = {
@@ -1661,7 +1662,7 @@ fn show_at_bounds(app: &AppHandle, bounds: RectPx) -> Result<bool, String> {
     if shown {
         w.show().map_err(|e| e.to_string())?;
     }
-    // Geometrie-No-op ist niemals Z-Order-No-op. Kein false/true-Toggle.
+    // A geometry no-op is never a z-order no-op. There is no false/true toggle.
     crate::win_overlay::reassert_loading_topmost(app);
     crate::win_overlay::reassert_hardening(app);
     Ok(position_changed || size_changed || shown)

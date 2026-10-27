@@ -60,7 +60,7 @@ test('source freshness uses provider generation and retrieval rather than a rene
 test('pick rate and numeric tier id never replace missing provenance, freshness, population or patch', () => {
   const binding = model(), context = { championId: 103, mode: 'mayhem', gamePatch: '16.20.1' };
   const extras = { tierId: 1, pickRate: 0.09594457988939763 };
-  // Zusatzfelder aus T2.7 ändern die Quellenprüfung nicht.
+  // Extra fields do not change the source check.
   assert.equal(binding.sourceMatches(envelope(extras), context, 1000), true);
   for (const override of [{ sourcePopulation: null }, { sourcePatch: '16.19' }, { sourcePatch: null }, { championId: 222 },
     { metadataSchema: 2 }, { source: 'op.gg' }, { status: 'stale' }, { ttlSeconds: 0 }, { sourceGeneratedAtUnixSeconds: 1001 },
@@ -68,7 +68,7 @@ test('pick rate and numeric tier id never replace missing provenance, freshness,
     assert.equal(binding.sourceMatches(envelope({ ...extras, ...override }), context, 1000), false, JSON.stringify(override));
   }
   assert.equal(binding.sourceMatches(envelope(extras), context, 1000 + 3601), false);
-  // Die Tier-ID wird nie aus entry.tier abgeleitet und ersetzt kein fehlendes Label.
+  // A tier ID is never derived from entry.tier and never replaces a missing label.
   const entry = { id: 1038, name: 'From Beginning To End', tier: 'S' };
   assert.equal(binding.tierLabel(entry, envelope(extras), context, 1000), 'S');
   assert.equal('tierId' in entry, false);

@@ -1,4 +1,4 @@
-// T1.1: structure only until the settings owner explicitly calls mount(), then bind().
+// Structure only until the settings owner calls mount(), then bind().
 // JungleTracker and loading-view keep exclusive ownership of their calibration controls.
 (function () {
   "use strict";
@@ -24,8 +24,8 @@
   let previewOn = false, moveOn = false, masterBusy = false, actionBusy = false;
   let actionError = false, globalError = false, actionSequence = 0, masterRevision = -1;
   const structuralDisposers = [];
-  // Heilrelikt-Opt-in gehört dem Backend (relicTracker_v1, backend-owned).
-  // Bestätigt ist nur ein gültiger Snapshot; bis dahin bleibt der Schalter Unknown.
+  // The heal relic opt-in belongs to the backend (relicTracker_v1, backend-owned).
+  // Only a valid snapshot counts as confirmed; until then the switch stays unknown.
   const RELIC_STATUSES = ["off", "waiting", "needs_calibration", "tracking", "unavailable"];
   const RELIC_REASONS = { unsupported_context: "context", calibration_read_failed: "calibrationRead", missing_geometry: "geometry",
     not_foreground: "foreground", capture_error: "capture", stale_live: "stale", stale_frame: "stale", clock_stalled: "clock",
@@ -114,8 +114,8 @@
         && nullableNumber(row.pickupGameTime) && nullableNumber(row.nextSpawnGameTime)
         && (row.assumption === null || row.assumption === "wiki-beam-2.5s"));
   }
-  // Eine Annahmefunktion für Event, Getter und Setterantwort: nur eine größere
-  // Revision ersetzt den Stand, eine ältere Antwort rollt nichts zurück.
+  // One accept function for the event, the getter and the setter reply. Only a higher
+  // revision replaces the state; an older reply rolls nothing back.
   function acceptRelic(s) {
     if (!validRelicSnapshot(s) || s.revision <= relic.highwater) return false;
     relic.highwater = s.revision; relic.snapshot = s;
@@ -125,10 +125,10 @@
   function relicEnabled() {
     return relic.snapshot ? relic.snapshot.status !== "off" : null;
   }
-  // Status + übersetzte Ursache; technische Reasoncodes werden nie roh gezeigt.
-  // Schreibt weder checked noch disabled (das bleibt paintCard vorbehalten).
-  // Kein eigener Timer (Kartenmodul bleibt timerfrei): neu gemalt wird bei
-  // jedem Relic-/Live-Ereignis, Refresh und Sprachwechsel.
+  // Status and translated cause. Raw reason codes are never shown.
+  // Writes neither checked nor disabled (paintCard keeps that).
+  // No timer of its own (the card module stays timer-free). It repaints on every
+  // relic or live event, on refresh, and on language change.
   function paintRelicStatus() {
     const target = host?.querySelector("#relic-status");
     if (!target) return;
@@ -136,7 +136,7 @@
     if (!s) { target.textContent = t(PREFIX + "unknown"); return; }
     let reason = s.reason === null ? null : `relic.reason.${RELIC_REASONS[s.reason] || "unknown"}`;
     if (s.status === "tracking") {
-      // Nach lokaler TTL nur der Statustext „abgelaufen“; der Opt-in bleibt.
+      // After the local TTL only the status text changes to expired; the opt-in stays.
       const age = typeof s.observedAtUnixMs === "number" ? Date.now() - s.observedAtUnixMs : Infinity;
       if (!(age >= 0 && age <= 1200)) reason = "relic.reason.stale";
     }
@@ -148,104 +148,262 @@
   }
 
   // Each preview builds only local SVG nodes. Its only input is the translator.
+  // Every preview answers the same three questions in the same order: where it
+  // appears (screen miniature on the left), what it looks like (magnifier on the
+  // right) and what the colors mean (legend bottom left). Color and weight come
+  // only from the preview-* classes, never from attributes.
   function illustration(kind, target, helpers) {
     const shapes = [];
     const shape = (tag, attrs) => shapes.push({ tag, attrs });
-    const rect = (x, y, width, height, cls = "preview-line") => shape("rect", { x, y, width, height, class: cls });
-    const line = (x1, y1, x2, y2, cls = "preview-line") => shape("line", { x1, y1, x2, y2, class: cls });
-    const circle = (cx, cy, r, cls = "preview-line") => shape("circle", { cx, cy, r, class: cls });
+    const rect = (x, y, width, height, cls) => shape("rect", { x, y, width, height, class: cls });
+    const line = (x1, y1, x2, y2, cls) => shape("line", { x1, y1, x2, y2, class: cls });
+    const circle = (cx, cy, r, cls) => shape("circle", { cx, cy, r, class: cls });
+    const path = (d, cls) => shape("path", { d, class: cls });
     const labels = [];
     const label = (x, y, value, cls = "preview-text", key = null, anchor = "start") => {
       shape("text", { x, y, class: cls, "text-anchor": anchor });
       labels.push({ index: shapes.length - 1, value, key });
     };
+    const keyed = (x, y, key, anchor = "start", cls = "preview-label") => label(x, y, "", cls, key, anchor);
+    // Header row, screen miniature and the two in-game HUD landmarks. Loading screen
+    // and fullscreen are not in-game HUDs, so they skip the landmarks. The minimap
+    // landmark takes the class that tells whether the minimap is the main location.
+    const skeleton = (anchorId, hud = true, minimapClass = "preview-outline") => {
+      keyed(4, 11, "settings.preview.anchor." + anchorId);
+      keyed(276, 11, "settings.preview.sampleTag", "end");
+      rect(4, 18, 72, 40, "preview-frame");
+      if (hud) { rect(26, 53, 20, 5, "preview-outline"); rect(65, 47, 11, 11, minimapClass); }
+    };
+    const magnifier = () => rect(88, 18, 188, 98, "preview-guide");
+    // Legend row i sits on baseline 74 + 12 * i. The swatch shape follows the shape it
+    // explains: "bar" is a line drawn as a fill so the timeline keeps its line count.
+    const legend = (i, key, cls, form = "rect") => {
+      const baseline = 74 + 12 * i;
+      if (form === "circle") circle(7, baseline - 3, 3, cls);
+      else if (form === "bar") rect(4, baseline - 5, 7, 1.5, cls);
+      else rect(4, baseline - 7, 7, 7, cls);
+      keyed(14, baseline, "settings.preview.legend." + key);
+    };
     if (kind === "items") {
-      rect(24, 24, 232, 72); rect(36, 36, 28, 28, "preview-outline");
-      rect(76, 36, 108, 1, "preview-muted-fill"); rect(76, 43, 76, 1, "preview-muted-fill");
-      label(244, 43, "842 g", "preview-text", null, "end");
-      rect(76, 54, 168, 6); rect(76, 54, 100.8, 6, "preview-accent-fill");
-      for (const x of [76, 104, 132]) rect(x, 74, 18, 18);
+      skeleton("items");
+      rect(44, 43, 16, 8, "preview-accent-fill");
+      magnifier();
+      rect(100, 28, 164, 76, "preview-frame");
+      rect(108, 36, 16, 16, "preview-outline");
+      rect(130, 37, 60, 4, "preview-muted-fill");
+      rect(130, 46, 80, 4, "preview-outline"); rect(130, 46, 48, 4, "preview-value-fill");
+      label(256, 50, "\u2212842 g", "preview-text", null, "end");
+      rect(120, 60, 12, 12, "preview-outline");
+      rect(138, 61, 44, 3, "preview-muted-fill");
+      rect(138, 67, 72, 3, "preview-outline"); rect(138, 67, 72, 3, "preview-value-fill");
+      label(256, 71, "\u2713", "preview-text", null, "end");
+      rect(120, 80, 12, 12, "preview-outline");
+      rect(138, 81, 36, 3, "preview-muted-fill");
+      rect(138, 87, 72, 3, "preview-outline"); rect(138, 87, 29, 3, "preview-value-fill");
+      label(256, 91, "\u2212575 g", "preview-text", null, "end");
+      legend(0, "location", "preview-accent-fill");
+      legend(1, "progress", "preview-value-fill");
     } else if (kind === "skills") {
-      rect(52, 24, 176, 72);
+      skeleton("skills");
+      rect(28, 46, 18, 5, "preview-accent-fill");
+      magnifier();
+      rect(112, 30, 140, 72, "preview-frame");
+      keyed(122, 44, "overlay.panel.skills");
       ["Q", "W", "E", "R"].forEach((value, i) => {
-        const x = 68 + i * 36;
-        rect(x, 42, 28, 28, value === "E" ? "preview-accent" : "preview-outline");
-        label(x + 14, 61, value, "preview-text", null, "middle");
+        const x = 122 + i * 32, next = value === "E";
+        rect(x, 52, 24, 22, next ? "preview-accent" : "preview-outline");
+        label(x + 12, 67, value, next ? "preview-text" : "preview-muted-text", null, "middle");
       });
-      rect(150, 78, 8, 3, "preview-accent-fill");
+      keyed(122, 92, "settings.preview.next");
+      legend(0, "location", "preview-accent-fill");
+      legend(1, "next", "preview-accent");
     } else if (kind === "itemdiff") {
-      rect(20, 28, 240, 64);
-      label(64, 45, "", "preview-muted-text", "settings.preview.team", "middle");
-      label(140, 45, "", "preview-muted-text", "settings.preview.team", "middle");
-      ["12.4k", "10.1k", "+2.3k"].forEach((value, i) => label(64 + i * 76, 67, value, "preview-text", null, "middle"));
-      rect(36, 76, 56, 3, "preview-muted-fill"); rect(118, 76, 44, 3, "preview-muted-fill");
-      rect(194, 76, 44, 2, "preview-accent-fill");
-    } else if (kind === "timers") {
-      const keys = ["dragon", "baron", null];
-      ["1:24", "3:10", "0:18"].forEach((value, i) => {
-        const y = 30 + i * 26;
-        if (i === 2) circle(29, y + 5, 6, "preview-outline");
-        else rect(23, y - 1, 12, 12, "preview-outline");
-        if (keys[i]) label(46, y + 9, "", "preview-muted-text", `settings.preview.${keys[i]}`);
-        line(20, y + 17, 260, y + 17);
-        label(254, y + 9, value, i === 2 ? "preview-accent-text" : "preview-text", null, "end");
-      });
-    } else if (kind === "inhibitors") {
-      // Schematische Minimap, je Basis drei Inhibitor-Quadrate; ein zerstörter
-      // Mid-Inhibitor (Akzent, unter 30 s) und ein Top-Inhibitor mit Restzeit.
-      rect(70, 14, 140, 92);
-      for (const [x, y] of [[78, 74], [90, 80], [96, 92]]) rect(x, y, 6, 6, x === 90 ? "preview-accent" : "preview-outline");
-      for (const [x, y] of [[178, 22], [184, 34], [196, 40]]) rect(x, y, 6, 6, x === 178 ? "preview-line" : "preview-outline");
-      label(93, 72, "0:28", "preview-accent-text", null, "middle");
-      label(170, 28, "4:12", "preview-text", null, "end");
-    } else if (kind === "augments") {
-      ["S", "S", "A"].forEach((tier, i) => {
-        const x = 34 + i * 76;
-        rect(x, 44, 60, 54); rect(x + 16, 20, 28, 18, `preview-tier-${tier.toLowerCase()}-outline`);
-        label(x + 30, 33, tier, `preview-tier-${tier.toLowerCase()}`, null, "middle");
-        line(x + 10, 64, x + 50, 64); line(x + 10, 76, x + 42, 76);
-      });
-    } else if (kind === "loadscreen") {
-      for (const start of [16, 148]) for (let i = 0; i < 5; i++) {
-        const x = start + i * 24;
-        rect(x, 28, 20, 64); circle(x + 10, 42, 6, "preview-outline");
-        line(x + 4, 64, x + 16, 64, "preview-outline"); line(x + 4, 75, x + 13, 75, "preview-outline");
+      skeleton("itemdiff");
+      rect(6, 22, 16, 8, "preview-accent-fill");
+      magnifier();
+      rect(94, 22, 176, 90, "preview-frame");
+      keyed(100, 33, "overlay.panel.itemdiff");
+      label(100, 49, "12400", "preview-text");
+      path("M160 46L166 42L166 50Z", "preview-accent-fill");
+      label(172, 49, "+2300", "preview-accent-text");
+      label(264, 49, "10100", "preview-text", null, "end");
+      keyed(100, 61, "overlay.itemdiff.ally");
+      keyed(264, 61, "overlay.itemdiff.enemy", "end");
+      label(100, 74, "7", "preview-text");
+      keyed(182, 74, "overlay.itemdiff.kills", "middle");
+      label(264, 74, "5", "preview-text", null, "end");
+      // Five pair rows: portrait and item slots per side, placeholders only.
+      for (let row = 0; row < 5; row++) {
+        const y = 80 + row * 6;
+        rect(100, y, 5, 5, "preview-outline"); rect(108, y + 1, 50, 3, "preview-muted-fill");
+        rect(206, y + 1, 50, 3, "preview-muted-fill"); rect(259, y, 5, 5, "preview-outline");
       }
-      shape("path", { d: "M16 36V28H24 M28 28H36V36 M16 84V92H24 M28 92H36V84", class: "preview-accent" });
-      line(16, 104, 264, 104); line(16, 104, 62, 104, "preview-accent");
-    } else if (kind === "wards") {
-      // Neutrale Beispielzeilen ohne echte Spielernamen: Portraitfläche links,
-      // Kontrollaugen-Zelle rechts mit illustrativen Zählwerten 0/1/2.
-      [0, 1, 2].forEach((value, i) => {
-        const y = 28 + i * 28;
-        rect(36, y, 32, 24, "preview-outline");
-        rect(96, y, 24, 24);
-        label(116, y + 20, String(value), "preview-text", null, "end");
+      legend(0, "location", "preview-accent-fill");
+      legend(1, "difference", "preview-accent-fill");
+    } else if (kind === "timers") {
+      skeleton("timers", true, "preview-accent");
+      rect(6, 26, 4, 21, "preview-accent-fill");
+      magnifier();
+      line(104, 26, 104, 96, "preview-frame");
+      line(98, 96, 112, 96, "preview-frame");
+      rect(104, 79, 11, 1, "preview-outline");
+      label(122, 83, "1:24", "preview-label"); keyed(150, 83, "minimap.dragon");
+      rect(104, 59, 11, 1, "preview-outline");
+      label(122, 63, "3:10", "preview-label"); keyed(150, 63, "minimap.baron");
+      line(104, 93, 116, 93, "preview-accent");
+      rect(116, 86, 150, 14, "preview-frame");
+      rect(122, 91, 56, 4, "preview-muted-fill");
+      label(260, 97, "0:18", "preview-accent-text", null, "end");
+      keyed(104, 108, "overlay.timers.now");
+      legend(0, "location", "preview-accent-fill");
+      legend(1, "alsoHere", "preview-accent");
+      legend(2, "enemy", "preview-accent-fill", "bar");
+    } else if (kind === "inhibitors") {
+      // The overlay draws only the number on the minimap, so there are no building
+      // or destroyed symbols. Both times stay neutral because only the timeline row
+      // is colored in the real overlay.
+      skeleton("inhibitors", true, "preview-accent-fill");
+      rect(6, 26, 4, 21, "preview-accent");
+      magnifier();
+      rect(140, 24, 84, 84, "preview-outline");
+      rect(142, 96, 10, 10, "preview-outline");
+      rect(212, 26, 10, 10, "preview-outline");
+      label(160, 94, "0:28", "preview-text", null, "middle");
+      // x 198 instead of the label anchor 200 keeps the time clear of the red base square.
+      label(198, 40, "4:12", "preview-text", null, "middle");
+      legend(0, "location", "preview-accent-fill");
+      legend(1, "alsoHere", "preview-accent");
+    } else if (kind === "augments") {
+      skeleton("augments");
+      for (const x of [25, 33, 41]) rect(x, 26, 6, 14, "preview-accent-fill");
+      magnifier();
+      for (const x of [100, 158, 216]) {
+        rect(x, 24, 50, 86, "preview-outline");
+        circle(x + 25, 46, 10, "preview-outline");
+        rect(x + 8, 64, 34, 3, "preview-muted-fill");
+      }
+      // The tier edge is a filled 2-unit rect like the real left border, so no
+      // outline class is needed for the badges.
+      ["S", "S", "A"].forEach((tier, i) => {
+        const x = 104 + i * 58, tone = "preview-tier-" + tier.toLowerCase();
+        rect(x, 88, 42, 14, "preview-frame");
+        rect(x, 88, 2, 14, tone);
+        label(x + 10, 99, tier, tone, null, "middle");
+        rect(x + 18, 93, 20, 3, "preview-muted-fill");
       });
+      legend(0, "location", "preview-accent-fill");
+      legend(1, "tier", "preview-tier-s");
+    } else if (kind === "loadscreen") {
+      // Own window over the loading screen, so there is no HUD. Card grid follows the
+      // real card geometry; own team is always the top row.
+      skeleton("loadscreen", false);
+      const columns = [13, 24, 35, 46, 57];
+      for (const y of [20.5, 40]) for (const x of columns) rect(x, y, 9.5, 14, "preview-outline");
+      for (const y1 of [21.5, 41]) for (const x of columns) line(x + 1, y1, x + 1, y1 + 12, "preview-accent");
+      magnifier();
+      rect(150, 24, 64, 86, "preview-outline");
+      circle(198, 52, 12, "preview-outline");
+      rect(188, 96, 20, 3, "preview-muted-fill");
+      rect(150, 24, 32, 86, "preview-frame");
+      label(166, 38, "M", "preview-text", null, "middle");
+      label(166, 52, "E2", "preview-text", null, "middle");
+      label(166, 66, "54%", "preview-text", null, "middle");
+      label(166, 80, "3/5", "preview-text", null, "middle");
+      label(166, 94, "3.4", "preview-text", null, "middle");
+      label(166, 106, "+.++.", "preview-label", null, "middle");
+      legend(0, "location", "preview-accent-fill");
+    } else if (kind === "jungler") {
+      skeleton("jungler", true, "preview-accent");
+      rect(31, 24, 16, 6, "preview-accent-fill");
+      magnifier();
+      // The title is a full-width heading above the panel/minimap split, so the long
+      // German title cannot run from the panel into the minimap.
+      keyed(94, 30, "jungle.panel.title");
+      rect(94, 34, 104, 40, "preview-frame");
+      rect(100, 40, 14, 14, "preview-outline");
+      rect(120, 43, 36, 4, "preview-muted-fill");
+      rect(160, 41, 32, 10, "preview-outline");
+      label(176, 49, "24s", "preview-label", null, "middle");
+      rect(100, 61, 70, 3, "preview-muted-fill");
+      rect(206, 34, 64, 64, "preview-outline");
+      // Dashed outline marks an estimate. The real heatmap layer paints only
+      // probability cells, so there is no discrete observed position on the minimap.
+      path("M214 62L232 50L252 58L254 76L236 88L216 80Z", "preview-estimate");
+      legend(0, "location", "preview-accent-fill");
+      legend(1, "alsoHere", "preview-accent");
+      legend(2, "estimate", "preview-estimate");
+    } else if (kind === "wards") {
+      skeleton("wards");
+      rect(12, 40, 8, 12, "preview-accent-fill");
+      magnifier();
+      rect(120, 22, 140, 90, "preview-frame");
+      rect(128, 29, 72, 4, "preview-muted-fill");
+      rect(128, 40, 100, 3, "preview-muted-fill");
+      // A zero count is an empty cell in the real panel, so only 2 and the dash show.
+      rect(160, 52, 16, 16, "preview-outline"); rect(182, 52, 16, 16, "preview-outline");
+      label(197, 66, "2", "preview-text", null, "end");
+      rect(160, 72, 16, 16, "preview-outline"); rect(182, 72, 16, 16, "preview-outline");
+      rect(160, 92, 16, 16, "preview-outline"); rect(182, 92, 16, 16, "preview-outline");
+      label(190, 104, "\u2014", "preview-muted-text", null, "middle");
+      legend(0, "location", "preview-accent-fill");
+      legend(1, "decreases", "preview-outline");
     } else if (kind === "aram-heal") {
-      // Minimapartiger Rahmen, vier neutrale Reliktpunkte, zwei Beispielzeiten.
-      rect(70, 14, 140, 92);
-      for (const [cx, cy] of [[96, 82], [120, 64], [152, 48], [178, 31]]) circle(cx, cy, 3, "preview-outline");
-      label(96, 100, "1:33", "preview-text", null, "middle");
-      label(178, 25, "29", "preview-accent-text", null, "middle");
+      skeleton("aramHeal", true, "preview-accent-fill");
+      magnifier();
+      rect(140, 24, 84, 84, "preview-outline");
+      line(146, 102, 194, 54, "preview-outline");
+      // Relic points follow the measured ARAM profile; the accent ones have an observed pickup.
+      circle(171, 82, 3, "preview-outline");
+      circle(179, 74, 3, "preview-accent");
+      circle(189, 63, 3, "preview-outline");
+      circle(198, 56, 3, "preview-accent");
+      label(160, 72, "29", "preview-text", null, "end");
+      label(222, 50, "1:12", "preview-text", null, "end");
+      legend(0, "location", "preview-accent-fill");
+      legend(1, "relic", "preview-accent", "circle");
     } else if (kind === "jungle-route") {
-      // Statisches Schema: Minimaprahmen, zwei Verbindungen und drei nummerierte
-      // Kreise (erster im Terminal-Akzent, weitere neutral). Keine Uhr, Quelle,
-      // Prozent- oder Erledigt-Werte.
-      rect(70, 14, 140, 92);
-      const points = [[104, 80], [138, 62], [118, 34]];
-      line(...points[0], ...points[1]); line(...points[1], ...points[2]);
-      points.forEach(([cx, cy], i) => {
-        shape("circle", { cx, cy, r: 9, class: i === 0 ? "preview-accent" : "preview-outline" });
+      // Static schema: no clock, source, percent or done values, so camp names and
+      // expected times stay placeholders.
+      skeleton("jungleRoute", true, "preview-accent-fill");
+      rect(49, 19, 14, 6, "preview-accent-fill");
+      magnifier();
+      rect(94, 24, 82, 82, "preview-frame");
+      rect(100, 31, 56, 4, "preview-muted-fill");
+      [[52, 46, 40, 51], [70, 64, 34, 69], [88, 82, 30, 87]].forEach(([textY, nameY, nameWidth, timeY], i) => {
+        label(104, textY, String(i + 1), "preview-text", null, "middle");
+        rect(114, nameY, nameWidth, 3, "preview-muted-fill");
+        rect(114, timeY, 24, 2, "preview-muted-fill");
+      });
+      rect(100, 97, 64, 2, "preview-muted-fill");
+      rect(182, 24, 88, 88, "preview-outline");
+      line(210, 69, 217, 75, "preview-outline");
+      line(225, 84, 229, 91, "preview-outline");
+      [[205, 65], [222, 79], [232, 96]].forEach(([cx, cy], i) => {
+        circle(cx, cy, 6, i === 0 ? "preview-accent" : "preview-outline");
         label(cx, cy + 4, String(i + 1), "preview-text", null, "middle");
       });
-    } else if (kind === "jungler") {
-      rect(20, 16, 88, 88);
-      shape("path", { d: "M24 96L100 24 M28 36L84 92 M30 28L96 84", class: "preview-line" });
-      for (const [x, y] of [[58, 48], [74, 48], [74, 64]]) shape("rect", { x, y, width: 12, height: 12, class: "preview-outline", "stroke-dasharray": "3 4" });
-      rect(132, 76, 36, 12, "preview-outline");
-      circle(55, 72, 4, "preview-accent-fill");
-      rect(132, 39, 108, 2, "preview-muted-fill"); rect(132, 59, 76, 2, "preview-muted-fill");
+      legend(0, "location", "preview-accent-fill");
+      legend(1, "start", "preview-accent");
+    } else if (kind === "fullscreen") {
+      // Own windows on top of the game, not part of it. Dashed means not guaranteed.
+      skeleton("fullscreen", false);
+      line(40, 58, 40, 62, "preview-outline");
+      rect(8, 22, 64, 32, "preview-outline");
+      rect(40, 26, 28, 18, "preview-window");
+      rect(40, 26, 28, 4, "preview-accent-fill");
+      magnifier();
+      keyed(94, 30, "settings.windowMode.borderless");
+      rect(94, 36, 84, 52, "preview-outline");
+      rect(132, 44, 40, 26, "preview-window");
+      rect(132, 44, 40, 5, "preview-accent-fill");
+      keyed(270, 30, "settings.windowMode.fullscreen", "end");
+      rect(186, 36, 84, 52, "preview-frame");
+      rect(224, 44, 40, 26, "preview-estimate");
+      label(136, 104, "\u2713", "preview-text", null, "middle");
+      label(228, 104, "?", "preview-muted-text", null, "middle");
+      legend(0, "ownWindow", "preview-window");
+      legend(1, "game", "preview-outline");
+      legend(2, "mayHide", "preview-estimate");
     }
     const svg = helpers.svgEl("0 0 280 120", shapes, "overlay-card-illustration");
     svg.setAttribute("focusable", "false");
@@ -379,9 +537,9 @@
     host.appendChild(globals);
   }
 
-  // L-13 (DECISION-LOG.md:38), spec-fullscreen.md:5-10: eigene Fenster,
-  // kein nativer League-Renderer. L-19: Infoartefakt, daher weder Definition
-  // im Modulcount/Preflight noch eigener Opt-in oder Holdzustand.
+  // The fullscreen card is its own window, not a native League renderer. It is an
+  // informational item only: no entry in the module count or preflight, and no
+  // opt-in or hold state of its own.
   function mountFullscreenInfo(grid) {
     if (fullscreenInfo) return;
     fullscreenInfo = node("section", "card overlay-card", "overlay-card-fullscreen");
@@ -390,18 +548,12 @@
     fullscreenInfo.setAttribute("aria-labelledby", "overlay-card-fullscreen-title");
     const figure = node("figure", "settings-preview");
     figure.setAttribute("aria-labelledby", "fullscreen-preview-caption");
-    const svg = svgEl("0 0 280 120", [
-      { tag: "rect", attrs: { x: 24, y: 12, width: 232, height: 84, class: "preview-outline" } },
-      { tag: "line", attrs: { x1: 140, y1: 96, x2: 140, y2: 108, class: "preview-line" } },
-      { tag: "line", attrs: { x1: 104, y1: 108, x2: 176, y2: 108, class: "preview-line" } },
-      { tag: "rect", attrs: { x: 44, y: 28, width: 192, height: 52, class: "preview-line" } },
-      { tag: "rect", attrs: { x: 164, y: 20, width: 80, height: 36, class: "preview-accent" } },
-      { tag: "line", attrs: { x1: 164, y1: 30, x2: 244, y2: 30, class: "preview-accent" } },
-    ]);
-    svg.setAttribute("focusable", "false");
+    // Same builder as the module cards, so the SVG gets the illustration class
+    // (the preview-* rules are scoped to it) and focusable="false" from one place.
+    illustration("fullscreen", figure, { svgEl, t });
     const caption = node("figcaption", "", "fullscreen-preview-caption");
     caption.append(text("span", "settings.preview.illustrative"), document.createTextNode(" — "), text("span", "fullscreen.preview"));
-    figure.append(svg, caption);
+    figure.appendChild(caption);
     const actions = node("div", "settings-actions settings-control-block");
     for (const [id, , label, cls] of fullscreenActions) {
       const proxy = button(id, `settings.overlay.${label}`, `btn ${cls}`);
@@ -432,7 +584,7 @@
   function bindFullscreenInfo(owner) {
     for (const [id, targetId] of fullscreenActions) on(document.getElementById(id), "click", () => {
       if (!owner.active) return;
-      // Auch vor Zustellung des Observers ist allein der Mainbutton maßgeblich.
+      // Even before the observer delivers its callback, the real button decides.
       const target = document.getElementById(targetId);
       paintFullscreenInfo();
       if (target && !target.disabled) target.click();
@@ -476,7 +628,7 @@
     root.append(figure, text("h2", def.titleKey, "", titleId), description, actions);
     const record = { def, root, input, status: state, confirmed: null, busy: false, error: false, liveError: false, details: null, customize: null };
     if (meta.external) root.append(text("p", "jungle.enableHint", "settings-hint", "jungle-enabled-hint"), status("jungle-status"));
-    // Einwilligungshinweis sichtbar außerhalb der verborgenen Details.
+    // The consent hint stays visible outside the hidden details.
     if (meta.hint) root.append(text("p", meta.hint.key, "settings-hint", meta.hint.id));
     if (def.renderDetails) {
       record.customize = button(`overlay-card-${def.id}-customize`, PREFIX + "customize", "overlay-card-customize");
@@ -570,8 +722,8 @@
         record.error = true; report(error);
       } finally {
         record.busy = false;
-        // Ein Remote-Update während des Schreibens ist bestätigt, auch wenn der
-        // eigene Schreibversuch scheitert. Fehlerhinweis bleibt davon getrennt.
+        // A remote update that arrives during the write counts as confirmed, even if
+        // this write fails. The error flag stays separate.
         if (record.pendingConfirmation) record.confirmed = safeRead(record.def);
         record.pendingConfirmation = false;
         if (owner.active && binding === owner) { paintCard(record); paintPreflight(); owner.ctx.onControlStateChanged(); }
@@ -782,8 +934,8 @@
       state.busy = true; paint();
       try {
         await owner.ctx.invoke(parent ? "set_loadscreen_live_enabled" : "set_loadscreen_live_only_enabled", { enable: desired });
-        // Ein entsorgter Owner bestätigt nichts; disposeBinding() hat die
-        // Rehydration des Nachfolgers bereits angestoßen.
+        // A disposed owner confirms nothing. disposeBinding() has already started
+        // the successor's rehydration.
         if (!current()) return;
         if (parent) { state.enabled = desired; if (!desired) state.exclusive = false; }
         else state.exclusive = desired;
@@ -819,11 +971,11 @@
   function disposeBinding() {
     if (!binding) return;
     binding.active = false;
-    // Nicht gestartete Arbeit gehört dem alten Kontext und darf die Hydration
-    // des unmittelbar folgenden bind() nicht durch globale Latches sperren.
+    // Work that never started belongs to the old context. It must not block the
+    // hydration of the next bind() through global latches.
     if (!binding.monitoringStarted) monitoringSignature = null;
     loadscreenHydration++; loadscreenRequest = null;
-    // Ein laufender Live-Write des alten Owners lässt die Werte unbestätigt.
+    // A live write still running from the old owner leaves the values unconfirmed.
     if (liveSettings.write) liveSettings.hydrated = false;
     liveSettings.request = null; liveSettings.write = null; liveSettings.busy = false;
     augmentSync = null;
@@ -852,8 +1004,8 @@
       }
     }, owner.disposers);
     for (const [id, kind] of [["ov-preview", "preview"], ["ov-move", "move"], ["minimap-mode", "move"]]) on(byId(id), "click", () => changeAction(kind), owner.disposers);
-    // Kalibrier-Proxy der Heilkarte: dieselbe Move-Aktion wie minimap-mode.
-    // Ist Move schon an, bleibt das vorhandene Werkzeug einfach sichtbar.
+    // Calibration proxy for the heal card: same move action as minimap-mode.
+    // If move is already on, the existing tool stays visible.
     on(byId("relic-open-minimap"), "click", () => { if (!moveOn) changeAction("move"); }, owner.disposers);
     Promise.resolve(owner.ctx.listen("move-mode", event => {
       if (!owner.active || typeof event.payload?.on !== "boolean") return;
@@ -912,13 +1064,13 @@
         const previous = LolData[getter]();
         LolData[setter](enabled); await AppStorage.flush();
         if (ctx) {
-          // Jede spätere Änderung des Schlüssels (auch auf denselben Wert) ist
-          // fremd bestätigt und darf durch den Rollback nicht überschrieben werden.
+          // Any later change to the key, even to the same value, is confirmed by
+          // someone else and must not be overwritten by the rollback.
           let superseded = false;
           const dispose = storageSubscription(key, () => { superseded = true; });
           try { await ctx.invoke("set_augment_overlay_enabled", { enabled: LolData[getter]() }); }
           catch (error) {
-            // Die Speicheränderung allein bestätigt noch keine native Aufnahme.
+            // A storage change alone does not confirm the native write.
             if (!superseded) { LolData[setter](previous); await AppStorage.flush(); }
             throw error;
           } finally { dispose(); }
@@ -973,7 +1125,7 @@
   const aramHeal = {
     id: "aram-heal", titleKey: "overlay.panel.aramHeal", descriptionKey: PREFIX + "relicDescription", toggleId: "relic-enabled",
     renderPreview: (target, helpers) => illustration("aram-heal", target, helpers),
-    // Kein zweites Holdpaar: die Zahlen nutzen den timers-Hold.
+    // No second hold pair: the numbers use the timers hold.
     renderDetails: target => {
       const calibrate = button("relic-open-minimap", "relic.calibrate");
       calibrate.disabled = true;
@@ -986,8 +1138,8 @@
       acceptRelic(snapshot);
       return relicEnabled();
     },
-    // Listener zuerst, dann Getter; dieselbe Annahmefunktion. Der Disposer
-    // gehört dem Bind-Kontext (Wiederbind/Pagehide), späte Antworten bleiben stumm.
+    // Listener first, then getter, both through the same accept function. The
+    // disposer belongs to the bind context (rebind or pagehide); late replies stay silent.
     subscribe: callback => {
       const ctx = requireBinding();
       let active = true;
@@ -998,7 +1150,7 @@
         keep(dispose);
         return active ? ctx.invoke("get_relic_timers_snapshot") : null;
       }).then(snapshot => { if (snapshot !== null) deliver(snapshot); }).catch(error => { if (active) report(error); });
-      // Live-Takt nur für den Statustext (TTL-Ablauf), ohne Zustand zu ändern.
+      // Live ticks only refresh the status text (TTL expiry) and leave the state untouched.
       Promise.resolve(ctx.listen("live", () => { if (active) paintRelicStatus(); })).then(keep).catch(error => { if (active) report(error); });
       return () => { active = false; for (const dispose of disposers.splice(0)) dispose(); };
     },
@@ -1006,10 +1158,10 @@
   metadata.set(aramHeal, { captionId: "relic-preview-caption", captionKey: PREFIX + "relicIllustration", switchKey: "relic.enable",
     hint: { id: "relic-enabled-hint", key: "relic.enableHint" } });
   define(aramHeal);
-  // Eigene statische Jungle-Route (T3.5). Frontend-owned Opt-in jungleRoute_v1,
-  // Default aus; die Karte selbst ruft nie den Provider (kein Fetch/Live beim
-  // Mount/Preview/Lesen). Das Overlay sieht den neuen Wert erst über das
-  // bestätigte app-storage-changed nach dem SQLite-Commit (flush).
+  // Static jungle route card. The frontend owns the jungleRoute_v1 opt-in, which is
+  // off by default. The card never calls the provider (no fetch or live data on
+  // mount, preview or read). The overlay sees the new value only after the confirmed
+  // app-storage-changed event that follows the SQLite commit (flush).
   const jungleRouteCard = {
     id: "jungle-route", titleKey: "jungleRoute.title", descriptionKey: "jungleRoute.description", toggleId: "jungle-route-toggle",
     renderPreview: (target, helpers) => illustration("jungle-route", target, helpers),
@@ -1021,7 +1173,7 @@
     },
     subscribe: callback => storageSubscription("jungleRoute_v1", callback),
   };
-  metadata.set(jungleRouteCard, { captionId: "jungle-route-preview-caption", captionKey: "jungleRoute.static" });
+  metadata.set(jungleRouteCard, { captionId: "jungle-route-preview-caption", captionKey: "settings.preview.jungleRoute" });
   define(jungleRouteCard);
   window.OverlayCards = Object.freeze({ define, mount, bind, refresh, list: () => definitions.slice() });
 })();

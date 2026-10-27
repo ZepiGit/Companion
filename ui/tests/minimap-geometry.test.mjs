@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
-// Quelle zwingend laden (kein Fallback): fehlt das Modul, muss der Test laut scheitern.
+// Always load the source, with no fallback: if the module is missing, the test must fail loudly.
 const source = readFileSync(new URL('../minimap-geometry.js', import.meta.url), 'utf8');
 function load() {
   const context = vm.createContext({ window: {} });
@@ -11,7 +11,7 @@ function load() {
   return context.window.MinimapGeometry;
 }
 const G = load();
-// Cross-Realm-Objekte vor deepEqual in Plain-Objekte der Test-Realm überführen.
+// Copy cross-realm objects into plain objects of the test realm before deepEqual.
 const plain = x => JSON.parse(JSON.stringify(x));
 const near = (actual, expected, label = '') => {
   assert.ok(Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-9, `${label} ${actual} != ${expected}`);
@@ -61,7 +61,7 @@ test('1 purity: frozen inputs are accepted, results are fresh objects detached f
     G.projectWorld(deepFreeze({ x: 0, y: 0, width: 280, height: 280 }), deepFreeze({ x: 1, z: 1 }), 11);
     G.layoutKey(l); G.validReference(cal[MEASURED_KEY], l); G.resolveGeometry(l, cal, deepFreeze({ dpi: 1 }));
   });
-  // Mutation der Rückgabe darf weder Tabellen noch spätere Aufrufe beeinflussen.
+  // Mutating the returned value must affect neither the tables nor later calls.
   const a = G.resolveGeometry(live12(), {}, { dpi: 1 });
   a.physical.x = -1; a.css.width = -1; a.anchors['heal:1'].x = 99; delete a.anchors['inhib:T1:C'];
   const b = G.resolveGeometry(live12(), {}, { dpi: 1 });
@@ -177,16 +177,16 @@ test('7 measured profile: exact non-square rect, six anchors with fractional hea
   const h2 = point(g2.css, 'heal:2'); near(h2.x, 1169.5); near(h2.y, 633.75);
   assert.deepEqual(plain(G.MAP12_MEASURED_PROFILE).key, MEASURED_KEY);
   assert.deepEqual(plain(G.MAP12_MEASURED_PROFILE).rect, { x: 2164, y: 1042, width: 381, height: 383 });
-  // Heal-Rohreferenz getrennt, nur left/bottom, keine erfundenen Felder.
+  // Raw heal reference kept separate: only left and bottom, no invented fields.
   assert.deepEqual(plain(G.OPGG_ARAM_HEAL_ANCHORS_280), { 'blue:front': { left: 118, bottom: 97 }, 'blue:back': { left: 96, bottom: 72 },
     'red:front': { left: 152, bottom: 129 }, 'red:back': { left: 177, bottom: 151 } });
   for (const v of Object.values(G.OPGG_ARAM_HEAL_ANCHORS_280)) assert.deepEqual(Object.keys(v).sort(), ['bottom', 'left']);
-  // Kein Profiltransfer in andere Kontexte.
+  // No profile transfer to other contexts.
   for (const other of [live12({ flipMinimap: true }), live12({ minimapScaleMilli: 1000 }), live12({ globalScaleMilli: 700 }),
     live12({ gameClientRectPx: { x: 0, y: 0, width: 1920, height: 1080 } }), live12({}, { mapTerrain: 'Other' })]) {
     assert.equal(G.resolveGeometry(other, {}, { dpi: 1 }), null);
   }
-  // Fensterbewegung verliert das Profil nicht.
+  // Moving the window keeps the profile.
   const moved = G.resolveGeometry(live12({ gameClientRectPx: { x: -2560, y: 30, width: 2560, height: 1440 } }), {}, { dpi: 1 });
   assert.equal(moved.source, 'measured');
 });
@@ -203,27 +203,27 @@ test('8 user profile wins, damaged entries block fallbacks, inherited entries ar
   const g2 = G.resolveGeometry(live12(), { [MEASURED_KEY]: entry }, { dpi: 2 });
   rectIs(g2.css, [50, 50, 100, 100]);
   near(pt(g2.css).x, 75); near(pt(g2.css).y, 125);
-  // Rückgabe ist Kopie der Eingabe.
+  // The return value is a copy of the input.
   g.anchors['heal:1'].x = 0.9; assert.equal(entry.anchors['heal:1'].x, 0.25);
-  // Vorhandene ungültige Einträge: null, kein Fallback auf Messung oder Formel.
+  // Existing invalid entries give null, with no fallback to measurement or formula.
   for (const bad of [null, undefined, 'x', [], {}, { rect: { x: 0, y: 0, width: 63, height: 100 } }]) {
     assert.equal(G.resolveGeometry(live12(), { [MEASURED_KEY]: bad }, { dpi: 1 }), null);
     assert.equal(G.resolveGeometry(live(), { '11:Default:1920:1080:1000:550:0': bad }, { dpi: 1 }), null);
   }
-  // Ein ungültiger Anker entfernt nur diesen Anker.
+  // An invalid anchor removes only that anchor.
   const partial = G.validReference({ rect: entry.rect, anchors: { a: { x: 1.01, y: 0.5 }, b: { x: 0, y: 1 }, c: { x: 0.5, y: -0.01 },
     d: { x: NaN, y: 0 }, e: null, f: 'x', g: { x: '0.5', y: 0.5 }, h: [0.5, 0.5], i: { x: 0.5, y: 0.5 } } }, live12());
   assert.deepEqual(plain(partial.anchors), { b: { x: 0, y: 1 }, i: { x: 0.5, y: 0.5 } });
-  // Fehlende, null, nichtobjektartige und Array-Anker gelten als leer.
+  // Missing, null, non-object and array anchors count as empty.
   for (const anchors of [undefined, null, 'x', 5, [{ x: 0.5, y: 0.5 }]]) {
     assert.deepEqual(plain(G.validReference({ rect: entry.rect, anchors }, live12()).anchors), {});
   }
-  // Geerbter Eintrag wird ignoriert -> Messprofil bzw. Formel.
+  // An inherited entry is ignored, so the measured profile or the formula applies.
   const inherited = Object.create({ [MEASURED_KEY]: entry });
   assert.equal(G.resolveGeometry(live12(), inherited, { dpi: 1 }).source, 'measured');
   assert.equal(G.resolveGeometry(live12(), 'kaputt', { dpi: 1 }).source, 'measured');
   assert.equal(G.resolveGeometry(live12(), null, { dpi: 1 }).source, 'measured');
-  // Grenzen: 64/1200 gültig, 63/1201 ungültig, außerhalb des Clients ungültig, normiert 0/1 gültig.
+  // Bounds: 64 and 1200 are valid, 63 and 1201 are not. Outside the client is invalid. Normalized 0 and 1 are valid.
   const ref = (rect) => G.validReference({ rect, anchors: {} }, live12());
   assert.ok(ref({ x: 0, y: 0, width: 64, height: 64 }));
   assert.ok(ref({ x: 0, y: 0, width: 1200, height: 1200 }));
@@ -254,7 +254,7 @@ test('9 automatic map 11 formula, priority and fail-closed inputs', () => {
   assert.equal(g.source, 'formula'); rectIs(g.physical, [1640, 800, 280, 280]);
   g = f(live({ mapTerrain: null }));
   assert.equal(g.source, 'formula'); assert.equal(g.key, null);
-  // GlobalScale ändert nur den Key.
+  // GlobalScale changes only the key.
   g = f(live({}, { globalScaleMilli: 700 }));
   assert.equal(g.key, '11:Default:1920:1080:1000:700:0'); rectIs(g.physical, [1640, 800, 280, 280]);
   g = f(live({}, { globalScaleMilli: null }));
@@ -263,10 +263,10 @@ test('9 automatic map 11 formula, priority and fail-closed inputs', () => {
   assert.equal(g.source, 'formula'); assert.equal(g.key, null); rectIs(g.physical, [1640 / 3, 800 / 3, 280 / 3, 280 / 3]);
   g = f(live({}, { minimapScaleMilli: 0 }));
   assert.equal(g.source, 'formula'); assert.equal(g.key, null); rectIs(g.physical, [1710, 870, 210, 210]);
-  // dpi einmal, Clientursprung nicht addiert.
+  // dpi applied once, client origin not added.
   g = f(live({}, { gameClientRectPx: { x: -1920, y: 5, width: 1920, height: 1080 } }), {}, 2);
   rectIs(g.physical, [1640, 800, 280, 280]); rectIs(g.css, [820, 400, 140, 140]);
-  // Fehlende Formeleingaben -> null, kein Null->0-Cast.
+  // Missing formula inputs give null, with no null-to-0 cast.
   for (const bad of [live({ hud: null }), live({ hud: undefined }), live({}, { gameClientRectPx: null }), live({}, { gameClientRectPx: undefined }),
     live({}, { gameClientRectPx: { x: 0, y: 0, width: 0, height: 1080 } }), live({}, { gameClientRectPx: { x: 0, y: 0, width: 1920, height: -1 } }),
     live({}, { gameClientRectPx: { x: NaN, y: 0, width: 1920, height: 1080 } }), live({}, { gameClientRectPx: { x: 0, y: 0, width: '1920', height: 1080 } }),
@@ -275,21 +275,21 @@ test('9 automatic map 11 formula, priority and fail-closed inputs', () => {
     live({}, { flipMinimap: 'false' }), live({}, { minimapScaleMilli: 1e9 })]) {
     assert.equal(f(bad), null, JSON.stringify(bad));
   }
-  // Map12 und fremde Maps: kein Formelfallback.
+  // Map 12 and other maps: no formula fallback.
   assert.equal(f(live12({ minimapScaleMilli: 1000 })), null);
   assert.equal(f(live({ mapId: 14 })), null);
   assert.equal(f(live({ mapId: '11' })), null);
   assert.equal(f(live({ mapId: null })), null);
-  // Priorität: Nutzerprofil > Formel; Nutzerprofil auf Map12 gültig, ungültiges blockiert die Formel.
+  // Priority: user profile over formula. A valid user profile on Map 12 applies, and an invalid one blocks the formula.
   const entry = { rect: { x: 100, y: 100, width: 200, height: 200 }, anchors: {} };
   g = f(live(), { '11:Default:1920:1080:1000:550:0': entry });
   assert.equal(g.source, 'user'); rectIs(g.physical, [100, 100, 200, 200]);
   assert.equal(f(live(), { '11:Default:1920:1080:1000:550:0': { rect: { x: 0, y: 0, width: 10, height: 10 } } }), null);
   g = f(live12({ flipMinimap: true }), { '12:Default:2560:1440:1470:550:1': entry });
   assert.equal(g.source, 'user');
-  // Ohne Profil-Key (GlobalScale fehlt) kann ein Nutzerprofil nicht gewählt werden; die Formel bleibt.
+  // Without a profile key (GlobalScale missing), a user profile cannot be selected and the formula stays.
   assert.equal(f(live({}, { globalScaleMilli: null }), { '11:Default:1920:1080:1000:null:0': entry }).source, 'formula');
-  // Quelle ist immer eines der drei Literale; keine Bestätigungsoption.
+  // The source is always one of the three literals. There is no confirmation option.
   assert.ok(['user', 'measured', 'formula'].includes(g.source));
   assert.deepEqual(Object.keys(f(live())).sort(), ['anchors', 'css', 'key', 'physical', 'source']);
   assert.equal(G.resolveGeometry(live(), {}, { dpi: 1, confirmedFormulaKey: 'x' }).source, 'formula');
@@ -314,7 +314,7 @@ test('10 fail-closed table for all functions', () => {
   assert.ok(G.minimapRect({ ...base, clientRect: { x: -5000, y: -5000, width: 1920, height: 1080 } }));
   const { dpi: _dpi, ...noDpi } = base;
   assert.equal(G.minimapRect(noDpi), null);
-  // Quadrat größer als Client (breiter als hoch ist ok, hoch und schmal nicht).
+  // A square larger than the client. Wider than tall is fine, taller or narrower is not.
   assert.equal(G.minimapRect({ ...base, clientRect: { x: 0, y: 0, width: 200, height: 1080 } }), null);
 
   const rect = { x: 0, y: 0, width: 280, height: 280 }, anchor = { left: 21, top: 202, width: 24 };
@@ -349,15 +349,15 @@ test('10 fail-closed table for all functions', () => {
   assert.equal(G.resolveGeometry(live12(), {}, null), null);
   assert.equal(G.resolveGeometry(live12()), null);
   for (const l of [undefined, null, [], 'x', {}]) assert.equal(G.resolveGeometry(l, {}, { dpi: 1 }), null);
-  // Kein globaler Zustand: ein gültiger Aufruf davor ändert das Ergebnis des ungültigen danach nicht.
+  // No global state: a valid call before does not change the result of the invalid call after it.
   assert.ok(G.resolveGeometry(live12(), {}, { dpi: 1 }));
   assert.equal(G.resolveGeometry(live12({ flipMinimap: true }), {}, { dpi: 1 }), null);
   assert.ok(G.minimapRect(base));
   assert.equal(G.minimapRect({ ...base, dpi: 0 }), null);
 });
 
-// T1.2-F1: parametrisierte Fail-closed-Matrix. Jedes Zahlenfeld einzeln mit NaN, +/-Infinity und
-// numerischem String belegen; der unveränderte Basisfall muss gültig bleiben (sonst wäre null trivial).
+// Parameterized fail-closed matrix. Each numeric field is set on its own to NaN, +/-Infinity and a numeric string.
+// The unchanged base case must stay valid, otherwise null would be trivially true.
 const BAD_NUMBERS = [['NaN', NaN], ['Infinity', Infinity], ['-Infinity', -Infinity], ['"1" string', '1']];
 const withField = (obj, field, value) => ({ ...obj, [field]: value });
 
@@ -425,20 +425,20 @@ test('11 fail-closed matrix: validReference rect, client and anchor fields', () 
   const rect = { x: 100, y: 100, width: 200, height: 200 };
   const anchors = { keep: { x: 0.25, y: 0.75 }, other: { x: 0, y: 1 } };
   assert.deepEqual(plain(G.validReference({ rect, anchors }, live12())), { rect, anchors });
-  // Ungültiges Rect-Feld verwirft die ganze Referenz.
+  // An invalid rect field discards the whole reference.
   for (const field of ['x', 'y', 'width', 'height']) {
     for (const [label, bad] of BAD_NUMBERS) {
       assert.equal(G.validReference({ rect: withField(rect, field, bad), anchors }, live12()), null, `rect.${field}=${label}`);
     }
   }
-  // Ungültige Clientmaße (Gegenstück der Grenzprüfung) verwerfen ebenfalls.
+  // Invalid client sizes (the counterpart of the bounds check) are discarded too.
   for (const field of ['width', 'height']) {
     for (const [label, bad] of BAD_NUMBERS) {
       const l = live12({ gameClientRectPx: withField({ x: 0, y: 0, width: 2560, height: 1440 }, field, bad) });
       assert.equal(G.validReference({ rect, anchors }, l), null, `client.${field}=${label}`);
     }
   }
-  // Ein ungültiger einzelner Anker wird verworfen; übrige Anker und Rect bleiben erhalten.
+  // A single invalid anchor is discarded. The other anchors and the rect stay.
   for (const field of ['x', 'y']) {
     for (const [label, bad] of BAD_NUMBERS) {
       const got = G.validReference({ rect, anchors: { ...anchors, broken: withField({ x: 0.5, y: 0.5 }, field, bad) } }, live12());
@@ -462,7 +462,7 @@ test('11 fail-closed matrix: resolveGeometry dpi on user, measured and formula b
 test('11 dpi overflow: css result that is not finite fails closed', () => {
   const client = { x: 0, y: 0, width: 1920, height: 1080 };
   assert.ok(G.minimapRect({ clientRect: client, minimapScale: 1, flip: false, dpi: 1 }));
-  // Number.MIN_VALUE ist > 0 und endlich, aber physical / dpi läuft nach Infinity über.
+  // Number.MIN_VALUE is greater than 0 and finite, but physical / dpi overflows to Infinity.
   for (const flip of [false, true]) {
     assert.equal(G.minimapRect({ clientRect: client, minimapScale: 1, flip, dpi: Number.MIN_VALUE }), null, `minimapRect flip=${flip}`);
   }

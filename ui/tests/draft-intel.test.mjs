@@ -1,9 +1,9 @@
-// Unit tests für die reine Draft-Intel-Logik aus ui/shared.js
-// (draftTraitRows / matchupVerdictClass / normalizeDraftIntel + Helfer).
+// Unit tests for the pure draft-intel logic in ui/shared.js
+// (draftTraitRows / matchupVerdictClass / normalizeDraftIntel and helpers).
 //
-// Wie shared.test.mjs: shared.js ist ein Browser-Global-Skript ohne export.
-// Wir laden es in einen node:vm-Kontext mit minimalen Stubs und reichen LolData
-// nach draußen (Null-Diff an shared.js).
+// As in shared.test.mjs: shared.js is a browser global script with no export.
+// It is loaded into a node:vm context with minimal stubs, and LolData is handed
+// out of it. shared.js itself stays unchanged.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -29,8 +29,6 @@ function makeLolData() {
   return sandbox.__LolData;
 }
 
-// ---- draftTraitRows -------------------------------------------------------
-
 test("draftTraitRows liefert alle 5 Traits in fester Reihenfolge", () => {
   const LolData = makeLolData();
   const rows = LolData.draftTraitRows({ engage: 2, frontline: 1, peel: 1, scaling: 3, burst: 2 });
@@ -53,8 +51,8 @@ test("draftTraitRows: fehlende Trait-Felder werden zu 0 (echte Info, kein Verste
 test("draftTraitRows: nicht-numerische Werte fallen auf 0", () => {
   const LolData = makeLolData();
   const rows = LolData.draftTraitRows({ engage: "x", burst: null });
-  assert.equal(rows[0].count, 0); // engage "x" → 0
-  assert.equal(rows[4].count, 0); // burst null → 0
+  assert.equal(rows[0].count, 0); // engage "x" gives 0
+  assert.equal(rows[4].count, 0); // burst null gives 0
 });
 
 test("draftTraitRows: kein/ungültiges Team-Objekt → null (Spalte ausblenden)", () => {
@@ -64,8 +62,6 @@ test("draftTraitRows: kein/ungültiges Team-Objekt → null (Spalte ausblenden)"
   assert.equal(LolData.draftTraitRows("nope"), null);
 });
 
-// ---- draftTeamKnown / draftTeamUnknown ------------------------------------
-
 test("draftTeamKnown/Unknown sind defensiv gegen fehlende Felder", () => {
   const LolData = makeLolData();
   assert.equal(LolData.draftTeamKnown({ known: 5 }), 5);
@@ -74,8 +70,6 @@ test("draftTeamKnown/Unknown sind defensiv gegen fehlende Felder", () => {
   assert.equal(LolData.draftTeamUnknown({ unknown: 2 }), 2);
   assert.equal(LolData.draftTeamUnknown(undefined), 0);
 });
-
-// ---- matchupVerdictClass --------------------------------------------------
 
 test("matchupVerdictClass bildet Verdikte auf CSS-Klassen ab", () => {
   const LolData = makeLolData();
@@ -89,8 +83,6 @@ test("matchupVerdictClass: unbekanntes/fehlendes Verdikt → neutral", () => {
   assert.equal(LolData.matchupVerdictClass("HUH"), "verdict-even");
   assert.equal(LolData.matchupVerdictClass(undefined), "verdict-even");
 });
-
-// ---- normalizeDraftIntel --------------------------------------------------
 
 test("normalizeDraftIntel: vollständige Antwort bleibt erhalten", () => {
   const LolData = makeLolData();
@@ -147,7 +139,7 @@ test("normalizeDraftIntel: nur bekannte Teams (leere Matchups) bleibt erhalten",
   assert.notEqual(norm, null);
   assert.equal(norm.allyKnown, 3);
   assert.equal(norm.matchups.length, 0);
-  assert.equal(norm.heuristic, false); // fehlendes heuristic-Flag → false
+  assert.equal(norm.heuristic, false); // missing heuristic flag gives false
 });
 
 test("normalizeDraftIntel: nur Matchups (Teams 0 bekannt) bleibt erhalten", () => {
@@ -168,9 +160,9 @@ test("normalizeDraftIntel: ungültige Matchups (fehlende id/verdict) fliegen rau
     enemy: { known: 5 },
     matchups: [
       { championId: 238, name: "Zed", verdict: "FAVORED" }, // ok
-      { name: "NoId", verdict: "EVEN" }, // keine championId → raus
-      { championId: 99, name: "NoVerdict" }, // kein verdict → raus
-      null, // → raus
+      { name: "NoId", verdict: "EVEN" }, // no championId, dropped
+      { championId: 99, name: "NoVerdict" }, // no verdict, dropped
+      null, // dropped
     ],
   });
   assert.equal(norm.matchups.length, 1);
@@ -193,8 +185,6 @@ test("normalizeDraftIntel: fehlende Team-Objekte → null-Felder, aber Matchups 
   assert.equal(norm.allyKnown, 0);
   assert.equal(norm.matchups.length, 1);
 });
-
-// ---- trinketAdvice --------------------------------------------------------
 
 test("trinketAdvice: utility → Sweeper (Vision-Kontrolle)", () => {
   const LolData = makeLolData();
@@ -236,7 +226,7 @@ test("trinketAdvice: Lane gegen viel Burst (≥2) → Sweeper-Swap", () => {
 
 test("trinketAdvice: utility/jungle ignorieren die Burst-Bedingung", () => {
   const LolData = makeLolData();
-  // Bleiben bei ihrer eigenen Begründung, auch bei hohem Burst.
+  // They keep their own reason, even at high burst.
   assert.equal(LolData.trinketAdvice("utility", { burst: 5 }).reasonKey, "draft.trinket.reason.visionControl");
   assert.equal(LolData.trinketAdvice("jungle", { burst: 5 }).reasonKey, "draft.trinket.reason.jungleTracking");
 });
@@ -271,8 +261,6 @@ test("trinketAdvice: null/fehlende enemyTraits werden als 0 gewertet", () => {
   });
 });
 
-// ---- wardTips -------------------------------------------------------------
-
 test("wardTips: je Rolle 3 statische Tipps ohne Engage", () => {
   const LolData = makeLolData();
   for (const pos of ["top", "jungle", "middle", "bottom", "utility"]) {
@@ -287,7 +275,7 @@ test("wardTips: Engage ≥ 2 fügt genau EINEN defensiven Tipp hinzu (max 4)", (
   const tips = LolData.wardTips("top", { engage: 2 });
   assert.equal(tips.length, 4);
   assert.equal(tips[tips.length - 1], "draft.ward.engage.defensive");
-  // Cap: auch bei sehr hohem Engage nicht mehr als 4.
+  // Capped at 4, even at very high engage.
   assert.equal(LolData.wardTips("bottom", { engage: 9 }).length, 4);
 });
 
@@ -328,7 +316,7 @@ test("canonical MID/ADC/SUPPORT preserve advice and ward locations from LCU alia
   ];
   for (const { role, alias, trinket, reason, tips } of cases) {
     const advice = { trinket, reasonKey: "draft.trinket.reason." + reason };
-    // Beide Formen gegen den Rollenvertrag prüfen: null == null wäre kein Beweis.
+    // Check both forms against the role contract. null == null would prove nothing.
     deepEqualStruct(LolData.trinketAdvice(role, { burst: 1 }), advice, role);
     deepEqualStruct(LolData.trinketAdvice(alias, { burst: 1 }), advice, alias);
     deepEqualStruct(LolData.wardTips(role, { engage: 1 }), tips, role);
@@ -336,8 +324,6 @@ test("canonical MID/ADC/SUPPORT preserve advice and ward locations from LCU alia
     deepEqualStruct(LolData.wardTips(role, { engage: 2 }), [...tips, "draft.ward.engage.defensive"], role);
   }
 });
-
-// ---- gamePrediction --------------------------------------------------------
 
 test("gamePrediction: early-stark vs late-stark → endEarly", () => {
   const LolData = makeLolData();

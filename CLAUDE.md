@@ -15,6 +15,14 @@ nicht zeigt. Diese Grenze ist nicht verhandelbar; Änderungen an `src-tauri/src/
 Bekannte Spannung: `import_runes`/`import_spells` (LCU-Write) und `set_borderless_windowed`
 (schreibt `game.cfg`) existieren als nutzerausgelöste Opt-ins — siehe `docs/DECISIONS.md` D-01.
 
+**Auftragsbezogene Ausnahme vom 2026-10-10:** Michel hat für Fullscreen-Overlays
+ausdrücklich „injections und änderungen“ freigegeben und Game Bar als Lösung
+verworfen. Die native DirectX-Ausgabe wird zuerst ausschließlich im eigenen
+Testprogramm geprüft. League-Versuche bleiben auf die autorisierten Custom Games
+beschränkt; Vanguard, Signaturprüfungen und sonstige Schutzmechanismen werden
+nicht umgangen oder verändert. Diese Freigabe betrifft die Overlaydarstellung,
+keine zusätzlichen verborgenen Spieldaten. Siehe D-65.
+
 Kostenlos, Open Source (MIT), keine Werbung, keine Paywall — Grundprinzip, kein Versprechen auf Zeit.
 
 ## Befehle
@@ -153,7 +161,7 @@ in Tauri UND als Browser-Seite unter Vite laufen — Tests decken bewusst die Br
 
 ## Konventionen
 
-- **Kommentare deutsch**, erklären das *Warum* (Bug-Historie, Contract).
+- **Kommentare englisch**, erklären das *Warum* (Invarianten, Contract, Workarounds); keine Banner, keine Ticket- oder Build-Nummern.
 - **DOM nur über Helfer** `el()/imgEl()/svgEl()/stateCard()` aus `ui/dom.js`; nie `innerHTML` mit
   Daten (`innerHTML = ""` nur zum Leeren). `stateCard(kind, titleKey, bodyKey, action?)` ist DAS
   Muster für Lade-/Leer-/Fehler-Zustände.
@@ -204,7 +212,7 @@ lädt die Vite-devUrl. Die Live Suite testet den Browser-Preview, nicht die nati
 | `docs/RESEARCH-SUMMARY.md` | Konkurrenz-/Produktrecherche, bewertete Feature-Ideen |
 | `docs/DEVELOPMENT.md` | Preview-Szenarien, Ports, Test-Kommandos, Troubleshooting |
 | `docs/LIVE_SUITE.md` | Architektur und Gate-Regeln der Live Suite |
-| `docs/reference/` | Technische Referenzen (Overlays, Fullscreen, DirectX-Plan [verworfen], A11y-Audit, Teststrategie) |
+| `docs/reference/`, `docs/archive/reference/` | Technische Referenzen (Overlays, Fullscreen, DirectX-Plan [verworfen], A11y-Audit, Teststrategie) |
 | `docs/architecture/` | Runtime-Architekturdiagramm + UI-Architektur-Annotationen (HTML) |
 | `docs/archive/handoffs/` | Rohtext der Agent-Handoffs 2026-08-14 bis 2026-09-02 |
 | `docs/mockups/` | Design-Referenzbilder |
@@ -212,7 +220,23 @@ lädt die Vite-devUrl. Die Live Suite testet den Browser-Preview, nicht die nati
 
 ## Arbeitsweise
 
-Seit 2026-09-03 arbeitet ein Agent allein in diesem Ordner. Es gibt kein Task-Board, keine Claims,
-keine Handoff-Pflicht mehr. Ersatz: aussagekräftige Commits, `CHANGELOG.md`-Eintrag je Build und
-bei Architekturentscheidungen ein Eintrag in `docs/DECISIONS.md`. Offene Arbeit steht in
-`docs/DECISIONS.md` Abschnitt D.
+Seit 2026-09-03 arbeitet ein Agent allein in diesem Ordner. Es gibt keine allgemeine
+Handoff-Pflicht. Aussagekräftige Commits und ein `CHANGELOG.md`-Eintrag je Build bleiben
+die Arbeitsdokumentation. Die Engineering-Skills verwalten offene Arbeit als lokale
+Markdown-Tickets gemäß `docs/agents/issue-tracker.md`; Claims erfolgen nur in Workflows,
+die sie ausdrücklich verlangen. Bestehende Architekturentscheidungen und offene Punkte
+in `docs/DECISIONS.md` bleiben relevant; neue Domain-ADRs folgen `docs/agents/domain.md`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues und Specs werden lokal unter `.scratch/<feature>/` verwaltet. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Die fünf Standardrollen werden unverändert als Ticket-Status verwendet. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` und `docs/adr/` an der Repo-Wurzel; bestehende Entscheidungen in `docs/DECISIONS.md` mitlesen. See `docs/agents/domain.md`.

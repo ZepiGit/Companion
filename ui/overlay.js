@@ -1,6 +1,6 @@
-// Overlay: nächstes ganzes Item plus dessen offene Komponenten, jeweils mit
-// Fortschrittsbalken gegen das aktuelle Gold — für die Backport-Planung.
-// Click-through, kein Fokus — rendert ausschließlich auf "live"-Events.
+// Overlay: the next full item and its open components, each with a gold
+// progress bar against current gold. Used to plan backports.
+// Click-through, no focus. Renders only on "live" events.
 
 /** @type {import('@tauri-apps/api/event').listen} */
 const { listen } = window.__TAURI__.event;
@@ -9,31 +9,32 @@ const { invoke } = window.__TAURI__.core;
 const panel = document.getElementById("panel");
 const overlaysAllowed = () => window.overlayControl?.isEnabled() === true;
 document.documentElement.dataset.overlayEnabled = String(overlaysAllowed());
-let nextItemCheck = 0; // Live-Tick prüft frühestens wieder nach dem Backoff.
-// Katalog-Callbacks können vor dem Ende dieser Datei feuern (Stub/Cache).
-// Bis dahin nichts zeichnen; der Abschluss unten holt den Stand nach.
+let nextItemCheck = 0; // Next live tick checks again only after the backoff.
+// Catalog callbacks can fire before the end of this file (stub or cache), so
+// draw nothing until overlayReady is set. The code at the bottom catches up.
 let overlayReady = false;
-// Evidenzzustand der neuen Fensterlayer (Inhibitor/Heilrelikt). Oben deklariert,
-// weil Live-/Relic-Callbacks vor dem Rest der Datei feuern können.
+// Evidence state for the inhibitor and relic layers. Declared at the top
+// because live and relic callbacks can fire before the rest of the file runs.
 const EVIDENCE_TTL_MS = 1200;
-let lastLiveAt = -Infinity;      // performance.now() beim letzten Live-Eingang
-let liveClockBackwards = false;  // Spieluhr derselben Session lief rückwärts
-let evidenceTimer = null;        // ein privater Ablauf-Scheduler für beide Ströme
-let relicSnapshot = null;        // zuletzt angenommener autoritativer Snapshot
-let relicAt = -Infinity;         // performance.now() bei Annahme einer NEUEN Revision
-let relicHighwater = -1;         // höchste angenommene Revision über alle Sessions
+let lastLiveAt = -Infinity;      // performance.now() at the last live event
+let liveClockBackwards = false;  // The game clock of this session ran backwards
+let evidenceTimer = null;        // One expiry scheduler for both streams
+let relicSnapshot = null;        // Last accepted authoritative snapshot
+let relicAt = -Infinity;         // performance.now() when a NEW revision was accepted
+let relicHighwater = -1;         // Highest accepted revision across all sessions
 let relicHydration = 0, relicUnlisten = null, relicDisposed = false;
 const minimapController = window.MinimapTimers.create();
-// Eigene statische Jungle-Route (jungle-route.js, T3.2; Verdrahtung T3.5).
-// Warum hier oben: genau eine Instanz samt Hosts existiert, bevor ein
-// replayfähiger Live-/Masterlistener feuern kann. Die Route ist eine öffentliche
-// EMPFEHLUNG mit Sollzeiten (Blitz junglePaths) — kein Campfortschritt, nie
-// „erledigt/aktuell“; es gibt dafür bewusst keine Spiel-/Nativequelle.
+// Static jungle route (jungle-route.js). It is created here so that exactly one
+// instance and its hosts exist before a replayable live or master listener can
+// fire. The route is a public recommendation with target times (Blitz
+// junglePaths). It is not camp progress and never shows "done" or "current".
+// There is deliberately no game or native data source for it.
 const jungleRoute = window.JungleRoute.create({ fetchRoute: (args) => invoke("get_jungle_route", args) });
 const jungleRouteHost = document.getElementById("jungle-route");
 const jungleRouteLayer = document.getElementById("jungle-route-minimap");
-// Session/Off/Master/Reset auch unsichtbar verarbeiten: vor jedem hidden-Return
-// und synchron vor dem Rendern bei Master-/Opt-in-Änderung aufrufen.
+// Session, off, master and reset must also be handled while the overlay is
+// hidden. Call this before every hidden return, and synchronously before render
+// when the master or opt-in setting changes.
 function observeJungleRoute() {
   jungleRoute.observe(lastLive, { enabled: LolData.getJungleRouteEnabled(), masterEnabled: overlaysAllowed() });
 }
@@ -43,17 +44,17 @@ function renderMinimapTimers() {
   minimapView?.render();
   renderObservedMinimapLayers();
 }
-// Jungler-Tracker (jungle-tracker.js): Panel + Heatmap + einziger Sprach-Konsument.
+// Jungle tracker (jungle-tracker.js): panel and heatmap. It is the only consumer of the language.
 let junglePanel = null;
 let jungleHeat = null;
 function renderJungle() { junglePanel?.render(); jungleHeat?.render(); }
 
-// Der einmalige Startabruf kann bei CDN-/CDragon-Ausfall ohne Itembeleg enden.
-// Im Spiel erst nach dem belegten Version-/Item-Cooldown erneut prüfen;
-// load() dedupliziert und verhindert Netzabrufe je Tick.
+// The one-time startup fetch can end without item data when the CDN or
+// CDragon is down. In game, retry only after the version and item cooldown has
+// passed. load() deduplicates and prevents network calls on every tick.
 LolData.load(onCatalogReady);
 
-// Item-Katalog (neu) geladen: alle katalogabhängigen Panels neu zeichnen.
+// Item catalog (re)loaded: redraw every panel that depends on it.
 function onCatalogReady() {
   if (!overlayReady) return;
   render(lastLive);
@@ -61,32 +62,32 @@ function onCatalogReady() {
   renderWards(lastLive);
 }
 
-// Spielsprache vom Backend (LCU) — DB bei Wechsel neu laden.
+// Game language from the backend (LCU). Reload the DB when it changes.
 listen("locale", (e) => LolData.setLocale(e.payload.locale, onCatalogReady));
 
-// Deckkraft aus den Einstellungen (Hauptfenster-Schieberegler).
+// Opacity from the settings slider in the main window.
 function applyOpacity() {
   const pct = Number(AppStorage.getItem("overlayOpacity_v1") || 55);
-  // Terminal-Plate (Konzept 2d): dunkler Grund statt Glas — der Regler
-  // steuert nur die Deckkraft. Als CSS-Variable, damit alle vier Panels
-  // gleich aussehen (früher lag hier ein Inline-Background nur auf #panel).
+  // The terminal plate is a dark background, not glass. The slider only sets
+  // opacity. It is a CSS variable so all four panels match. The background used
+  // to be an inline style on #panel only.
   const alpha = Math.min(0.96, Math.max(0.5, 0.55 + (pct / 100) * 0.4));
   document.documentElement.style.setProperty("--ov-plate", `rgba(2, 3, 5, ${alpha.toFixed(2)})`);
 }
 applyOpacity();
 AppStorage.addEventListener("change", applyOpacity);
 
-// ---- Panel-Positionen (jedes Panel einzeln frei verschiebbar) -------------
-// Overlay ist ingame eine vollflächige Klick-durch-Fläche; die Panels liegen
-// absolut positioniert darin. Positionen (CSS-px) je Panel in SQLite.
-// Nur echte DOM-Panels sind verschieb- und hold-attributierbar; reine
-// Hold-Einträge (movable:false, z. B. inhibitors) haben kein eigenes Element.
+// Panel positions. Each panel can be moved on its own. During a game the
+// overlay is a full-size click-through surface, and the panels sit absolutely
+// positioned inside it. Positions (CSS px) are stored per panel in SQLite. Only
+// real DOM panels can be moved or get hold attributes. Hold-only entries
+// (movable:false, for example inhibitors) have no element of their own.
 const MOVABLE_PANELS = LolData.OVERLAY_PANELS.filter((p) => p.movable !== false);
 const PANEL_IDS = MOVABLE_PANELS.map((p) => p.id);
 const POS_KEY = "overlayPanelPos_v1";
-const PANEL_GAP = 4; // alter Stapel-Abstand (var(--s-1))
-// Move-Modus aktiv? Von den Pointer-Handlern und dem Hold-Gating gelesen,
-// deshalb vor beiden deklariert (gesetzt vom "move-mode"-Listener unten).
+const PANEL_GAP = 4; // Old stack gap (var(--s-1))
+// Move mode is on. Read by the pointer handlers and the hold gating, so it is
+// declared before both. The "move-mode" listener below sets it.
 let moving = false;
 
 function readPanelPos() {
@@ -96,24 +97,23 @@ function savePanelPos(pos) {
   AppStorage.setItem(POS_KEY, JSON.stringify(pos));
 }
 
-// Positionen anwenden: gespeicherte (in den Viewport geklemmt, weil sich
-// Monitor/Auflösung geändert haben kann) oder — für noch nie gezogene Panels —
-// ein Default-Stapel ab 62% Breite / 8px oben mit dem alten 4px-Abstand.
-// Die Default-Höhe kommt aus der real gemessenen Panel-Höhe; unsichtbare
-// Panels bekommen eine Nominalhöhe, damit der Stapel nicht überlappt.
-// Anker je Panel (Konzept 2d): jedes Panel steht an der HUD-Quelle, zu der
-// es gehört — als Anteil der 1920x1080-Referenz, damit es auf jeder
-// Auflösung sitzt. Gilt nur für nie gezogene Panels; gespeicherte
-// Positionen gewinnen weiterhin.
+// Apply positions. A saved position is clamped to the viewport, because the
+// monitor or resolution may have changed. A panel that was never moved gets a
+// default stack: starts at 62 % width and 8 px from the top, with the old 4 px
+// gap. The default height is the measured panel height. Hidden panels get a
+// nominal height so the stack does not overlap.
+// Each panel has an anchor at its HUD source. Anchors are fractions of the
+// 1920x1080 reference, so they fit any resolution. They apply only to panels
+// that were never moved. Saved positions still win.
 const PANEL_ANCHOR = {
-  timers: { fx: 40 / 1920, fy: 240 / 1080 },     // Zeitachse, linke Kante
-  itemdiff: { fx: 62 / 1920, fy: 168 / 1080 },   // unter dem Scoreboard
-  // Eigener Companion-Defaultanker links unten neben dem Chat; keine
-  // übernommene Fremdpixelposition.
+  timers: { fx: 40 / 1920, fy: 240 / 1080 },     // Timeline, left edge
+  itemdiff: { fx: 62 / 1920, fy: 168 / 1080 },   // Below the scoreboard
+  // Companion's own default anchor, bottom left next to the chat. It is not a
+  // pixel position copied from another overlay.
   wards: { fx: 220 / 1920, fy: 684 / 1080 },
-  skills: { fx: 640 / 1920, fy: 846 / 1080 },    // über der Fähigkeitenleiste
-  panel: { fx: 1054 / 1920, fy: 766 / 1080 },    // über den Item-Slots
-  jungler: { fx: 0.37, fy: 0.2 },                // Gegner-Jungler, oben mittig
+  skills: { fx: 640 / 1920, fy: 846 / 1080 },    // Above the skill bar
+  panel: { fx: 1054 / 1920, fy: 766 / 1080 },    // Above the item slots
+  jungler: { fx: 0.37, fy: 0.2 },                // Enemy jungler, top center
 };
 
 function applyPanelPositions() {
@@ -142,11 +142,11 @@ function applyPanelPositions() {
   }
 }
 
-// Klemmen kann Panels verschieben, wenn das Fenster kleiner wird.
+// Clamping can move panels when the window gets smaller.
 window.addEventListener("resize", applyPanelPositions);
 
-// Pointer-Drag je Panel (nur im Move-Modus aktiv). setPointerCapture hält den
-// Zeiger auch dann am Panel, wenn er kurz das Panel verlässt.
+// Pointer drag per panel, active only in move mode. setPointerCapture keeps the
+// pointer on the panel even when it briefly leaves the panel.
 for (const p of MOVABLE_PANELS) {
   const el = document.getElementById(p.id);
   let drag = null;
@@ -174,7 +174,7 @@ for (const p of MOVABLE_PANELS) {
     if (!drag) return;
     drag = null;
     try { el.releasePointerCapture(ev.pointerId); } catch {}
-    // Position beim Loslassen sichern (px aus dem Style).
+    // Save the position on release, in px from the style.
     const pos = readPanelPos();
     pos[p.id] = { x: parseFloat(el.style.left) || 0, y: parseFloat(el.style.top) || 0 };
     savePanelPos(pos);
@@ -183,22 +183,21 @@ for (const p of MOVABLE_PANELS) {
   el.addEventListener("pointercancel", endDrag);
 }
 
-// ---- Hold-to-Show ("Nur anzeigen wenn Taste gedrückt") --------------------
-// Baseline: alle Tasten los (Backend meldet nur Flanken, nach (Neu-)Konfig
-// ist der Zustand "alle oben"). Sichtbarkeit je Panel = datengetriebene
-// Sichtbarkeit (hidden, von den Renderern) UND (Modus "always" ODER Taste
-// gedrückt). Zweiteres gaten wir über data-holdhidden, ohne die Renderer
-// anzufassen.
+// Hold to show: a panel is visible only while its key is held. The baseline is
+// no keys held, because the backend reports only edges and after a config
+// change everything is up. A panel is visible when the data allows it (hidden,
+// set by the renderers) AND (mode "always" OR the key is held). The second
+// condition is applied with data-holdhidden, so the renderers stay untouched.
 const downKeys = new Set();
 function applyHoldVisibility() {
-  if (moving) return; // im Move-Modus ist das Gating egal (alles sichtbar)
+  if (moving) return; // In move mode the gating does not matter. Everything is visible.
   const cfg = LolData.readJSON("overlayHold_v1", {});
   for (const p of MOVABLE_PANELS) {
     const el = document.getElementById(p.id);
-    // #timers trägt zwei Zeilengruppen mit eigenem Hold (timers: Drache/Baron/
-    // Respawns, inhibitors: Inhibitorzeilen). Das Panel darf erscheinen, sobald
-    // einer der beiden Holds offen ist; welche Zeilen es zeigt, entscheidet
-    // timerRowsData() je Gruppe. Alle anderen Panels: eigener Hold wie bisher.
+    // #timers has two row groups with their own hold: timers (dragon, baron,
+    // respawns) and inhibitors (inhibitor rows). The panel may appear as soon as
+    // either hold is open. timerRowsData() decides which rows each group shows.
+    // All other panels use their own hold.
     const show = p.id === "timers"
       ? LolData.panelHoldVisible(LolData.holdConfigFor(cfg, "timers"), downKeys)
         || LolData.panelHoldVisible(LolData.holdConfigFor(cfg, "inhibitors"), downKeys)
@@ -206,9 +205,9 @@ function applyHoldVisibility() {
     if (show) el.removeAttribute("data-holdhidden");
     else el.setAttribute("data-holdhidden", "");
   }
-  renderTimers(lastLive); // Zeilengruppen folgen sofort ihrem Hold (Key-down/-up)
+  renderTimers(lastLive); // Row groups follow their hold key immediately (key-down/up)
   renderMinimapTimers();
-  junglePanel?.render(); // Hold-versteckt: Sekundentakt anhalten
+  junglePanel?.render(); // When hold-hidden, stop the one-second refresh.
 }
 listen("global-key", (e) => {
   const { key, down } = e.payload || {};
@@ -217,10 +216,10 @@ listen("global-key", (e) => {
   else downKeys.delete(key);
   applyHoldVisibility();
 });
-// Hold-Einstellung im Hauptfenster geändert → sofort spiegeln. Das Backend
-// setzt seine globale Tastenabfrage bei set_monitored_keys neu auf und meldet die
-// Baseline "alle Tasten los"; unseren Down-Set entsprechend leeren, sonst
-// bliebe eine gerade gedrückte Taste hängen (kein Down/Up mehr dafür).
+// Mirror a hold setting change from the main window at once. The backend resets
+// its global key polling on set_monitored_keys and reports the baseline "no keys
+// held". Clear our down set to match. Otherwise a key that is held now would
+// stay stuck, because no further down or up event will arrive for it.
 AppStorage.addEventListener("change", (e) => {
   if (e.key === "overlayHold_v1") {
     downKeys.clear();
@@ -229,16 +228,16 @@ AppStorage.addEventListener("change", (e) => {
   renderMinimapTimers();
 });
 
-// Drag-Modus: das Hauptfenster togglt "move-mode". Anders als früher ziehen
-// wir nicht mehr das Fenster (das ist jetzt vollflächig), sondern die Panels
-// einzeln (siehe Pointer-Handler oben). Leere Panels bekommen einen
-// benannten Platzhalter, damit sie greifbar sind.
+// Drag mode: the main window toggles "move-mode". The window itself is no
+// longer dragged, because it covers the whole screen. Each panel is moved on
+// its own (see the pointer handlers above). Empty panels get a named placeholder,
+// so there is something to grab.
 listen("move-mode", (e) => {
   moving = overlaysAllowed() && !!e.payload.on;
   document.body.classList.toggle("moving", moving);
   if (moving) {
-    // Echte Route vor dem Platzhalter leeren; der Platzhalter gehört danach
-    // dem gemeinsamen Positioniersystem (T3.2-Renderer lässt ihn stehen).
+    // Clear the real route before the placeholder is added. The placeholder then
+    // belongs to the shared positioning system, and the route renderer leaves it alone.
     renderJungleRoute();
     for (const p of MOVABLE_PANELS) {
       const el = document.getElementById(p.id);
@@ -251,10 +250,10 @@ listen("move-mode", (e) => {
       }
     }
     applyPanelPositions();
-    renderJungle(); // Edit blendet die Heatmap sofort aus
-    renderMinimapTimers(); // keine beobachteten Zahlen im Move-Modus
+    renderJungle(); // Edit mode hides the heatmap at once
+    renderMinimapTimers(); // No observed numbers in move mode
   } else {
-    // Platzhalter wieder entfernen, damit die Renderer sauber übernehmen …
+    // Remove the placeholders so the renderers can take over cleanly.
     for (const p of MOVABLE_PANELS) {
       const el = document.getElementById(p.id);
       if (el.dataset.placeholder) {
@@ -262,30 +261,29 @@ listen("move-mode", (e) => {
         el.innerHTML = "";
       }
     }
-    // … und den echten Inhalt + das Hold-Gating neu herstellen (die Renderer
-    // waren im Move-Modus deaktiviert).
+    // Then restore the real content and the hold gating. The renderers were
+    // disabled in move mode.
     renderAllPanels(lastLive);
     applyHoldVisibility();
   }
 });
 
-// Eine Zeile: Item (Name oder Icon, je nach Einstellung), Balken
-// (Gold-Fortschritt Richtung Netto-Kosten), Restgold.
-// done = Komponente bereits besessen/verbaut.
-// row() baut eine neue Zeile; updateRowContent() aktualisiert eine bestehende
-// (gleiche Zeile, gleiches Item) in-place. Das Gold läuft praktisch jeden
-// Tick weiter hoch — nur Balkenbreite + Gold-Text + "ready"-Klasse ändern
-// sich dabei, das DOM-Grundgerüst (Icon/Name, Balken) bleibt gleich. render()
-// unten entscheidet anhand der Item-Zusammensetzung, ob updateRowContent()
-// reicht oder ein echter Neubau nötig ist (Layout-Thrash vermeiden — das
-// Overlay liegt über dem laufenden Spiel).
+// One row: the item (name or icon, depending on the setting), a bar for gold
+// progress toward the net cost, and the remaining gold.
+// done means the component is already owned or built into an item.
+// row() builds a new row. updateRowContent() updates an existing row in place
+// (same row, same item). Gold rises almost every tick, so only the bar width,
+// the gold text and the "ready" class change. The DOM skeleton (icon or name,
+// bar) stays the same. render() below decides whether updateRowContent() is
+// enough or a full rebuild is needed. This avoids layout thrash, since the
+// overlay sits on top of the running game.
 function updateRowContent(div, cost, currentGold, done) {
   const missing = cost - currentGold;
   const ready = done || missing <= 0;
   const frac = done ? 1 : cost > 0 ? Math.max(0, Math.min(1, currentGold / cost)) : 1;
   div.classList.toggle("ready", ready);
   div.querySelector(".fill").style.width = `${Math.round(frac * 100)}%`;
-  // Handoff §9: Delta-Format wie in Live-Karte/Preview: „−201 g".
+  // Delta format, as in the live card and preview, for example "−201 g".
   div.querySelector(".gold").textContent = done
     ? "✓"
     : ready
@@ -340,22 +338,22 @@ function row(id, name, cost, currentGold, isComp, done) {
 }
 
 let lastLive = null;
-// Struktur-Schlüssel der zuletzt gerenderten Zeilen (Ziel-Item + Komponenten
-// + Icon/Name-Modus). Bleibt er zwischen zwei Ticks gleich, reicht ein
-// In-Place-Update der bestehenden Zeilen statt panel.innerHTML komplett neu
-// aufzubauen (Spec: Änderungs-Check vor Re-Render).
+// Shape key of the last rendered rows: target item, components and the
+// icon or name mode. If it is unchanged between two ticks, the rows are updated
+// in place instead of rebuilding panel.innerHTML. This is the change check
+// before a re-render.
 let lastRowShape = null;
 
 function render(p) {
-  if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
+  if (moving) return; // Move mode shows placeholders. Do not render over them.
   if (!overlaysAllowed() || !p || !p.inGame || !LolData.items) {
     panel.hidden = true;
     lastRowShape = null;
     return;
   }
-  // Item-Progress-Modul nur anzeigen, wenn aktiviert (Settings → Overlay →
-  // Module). Früher hatte #panel als einziges Panel keinen Enable-Schalter
-  // und wurde bedingungslos gerendert — Bild 2 State-Flow-Bug.
+  // Show the item progress module only when it is enabled (Settings > Overlay >
+  // Modules). It used to be the only panel without an enable switch, so it
+  // always rendered.
   if (!LolData.getItemProgressEnabled()) {
     panel.hidden = true;
     lastRowShape = null;
@@ -369,8 +367,8 @@ function render(p) {
 
   if (target == null) {
     if (build.length === 0) {
-      // Ein gespeicherter Build kann durch einen unbekannten Modus oder fehlende
-      // Item-Metadaten nur unverifiziert sein — nicht verschwunden.
+      // A saved build can be only unverified, not gone, when the mode is unknown
+      // or item metadata is missing.
       const hasSavedBuild = LolData.activeBuildSource(p.champion).list.length > 0;
       const reason = context.mode === "UNKNOWN" ? "live.buildContextUnknown"
         : hasSavedBuild ? "live.buildUnverified" : "live.noBuild";
@@ -387,7 +385,7 @@ function render(p) {
         lastRowShape = reason;
       }
     } else {
-      // Build komplett gekauft
+      // The build is fully bought
       panel.innerHTML = "";
       panel.hidden = true;
       lastRowShape = null;
@@ -396,22 +394,22 @@ function render(p) {
   }
 
   panel.hidden = false;
-  // Alle Direkt-Komponenten zeigen — besessene mit Haken, damit das Rezept
-  // als Ganzes lesbar bleibt
-  // Nur physisch vorhandene Items zählen: eine Komponente, die bereits in
-  // einem ANDEREN fertigen Item verbaut ist, steht für dieses Ziel nicht zur
-  // Verfügung (der Shop verlangt einen Neukauf). creditTree() zeigte hier
-  // fälschlich ✓, während die Zielzeile die Komponente korrekt einpreist.
-  // Handoff §9: Komponenten über die geteilte Geldbeutel-Logik (shared.js) —
-  // billigste-zuerst, kaufbare verbrauchen den Geldbeutel, jede Zeile zeigt
-  // ihr eigenes Defizit (statt jede Komponente gegen das volle Gold).
+  // Show every direct component. Owned ones get a check mark, so the recipe
+  // reads as a whole.
+  // Count only items the player physically has. A component already built into
+  // a DIFFERENT finished item is not available for this target, because the shop
+  // requires buying it again. creditTree() used to show a check mark here, while
+  // the target row prices the component correctly.
+  // Components use the shared gold-budget logic in shared.js. The cheapest
+  // comes first, affordable ones consume the budget, and each row shows its own
+  // shortfall instead of being checked against the full gold.
   const compRows = LolData.componentGoldRows(target, owned, p.gold, context);
   const iconMode = LolData.getOverlayItemMode() === "icon";
   const shape = `${target}|${compRows.map((r) => r.id).join(",")}|${iconMode ? 1 : 0}`;
 
   if (shape === lastRowShape && panel.children.length === compRows.length + 1) {
-    // Gleiches Ziel + gleiche Komponenten wie im letzten Tick — nur Zahlen/
-    // Balken der bestehenden Zeilen anfassen, kein DOM-Neubau.
+    // Same target and components as the last tick. Update only the numbers and
+    // bars of the existing rows. No DOM rebuild.
     updateRowContent(panel.children[0], LolData.netCost(target, owned, context), p.gold, false);
     compRows.forEach((r, i) => {
       updateRowContent(panel.children[i + 1], r.owned ? 0 : r.cost, r.goldBefore, r.owned);
@@ -431,32 +429,33 @@ function render(p) {
   lastRowShape = shape;
 }
 
-// ---- Objektiv- & Death-Timer (read-only) ----------------------------------
-// Quelle: allgamedata-Events (Drache/Baron/Inhibitor) + allPlayers.respawnTimer.
-// Die Restzeit wird live gegen gameTime gerechnet (fixe Respawn-Dauern) — es
-// wird nichts geschätzt: ohne Event/ohne respawnTimer keine Zeile.
-// Nur Modi mit klarer 2-Team-/Objektiv-Semantik (Summoner's Rift + ARAM).
-// Arena (CHERRY, 4 Teams/Runden) und Sondermodi würden Death-Timer-Farben und
-// Objektiv-Logik verfälschen → Overlay dort aus.
+// Objective and death timers (read-only).
+// Source: allgamedata events (dragon, baron, inhibitors) and allPlayers.respawnTimer.
+// Remaining time is computed live against gameTime, using fixed respawn durations.
+// Nothing is estimated. Without an event or a respawnTimer there is no row.
+// Only modes with a clear two-team objective model (Summoner's Rift and ARAM).
+// Arena (CHERRY, four teams per round) and special modes would distort the
+// death-timer colors and the objective logic, so the overlay is off there.
 const TIMER_MODES = new Set(["CLASSIC", "ARAM", "KIWI"]);
 
-// Zeilen-Daten berechnen, OHNE das DOM anzufassen. `key` identifiziert eine
-// Zeile über mehrere Ticks hinweg (Objektiv bzw. toter Spieler), damit
-// renderTimers() unterscheiden kann: ändert sich nur die Restzeit (jede
-// Sekunde, per Definition eines Countdowns) oder die ganze Zusammensetzung
-// (neuer Tod, Respawn, Objektiv-Kill) — nur Letzteres braucht einen DOM-Neubau.
-// Die Zeitachse #timers ist ein gemeinsames Panel (Position/Drag = `timers`);
-// jede Zeilengruppe hängt nur an ihrem eigenen Schalter und Hold — Inhibitor-
-// zeilen brauchen weder timers_v1 noch den Timer-Hold, Timerzeilen weder
-// inhibitors_v1 noch den Inhibitor-Hold.
+// Compute row data without touching the DOM. `key` identifies a row across
+// ticks (an objective or a dead player). renderTimers() uses it to tell two
+// cases apart. If only the remaining time changes (every second, as a
+// countdown does), the DOM stays. If the set of rows changes (a new death, a
+// respawn, an objective kill), the DOM is rebuilt.
+// The #timers axis is one shared panel (position and drag belong to `timers`).
+// Each row group depends only on its own switch and hold. Inhibitor rows need
+// neither timers_v1 nor the timer hold, and timer rows need neither
+// inhibitors_v1 nor the inhibitor hold.
 function timerRowsData(p) {
   const legacy = LolData.getTimersEnabled() && timersHoldVisible()
     ? window.MinimapTimers.timerRowsData(p)
     : [];
   const objectives = legacy.filter((r) => !r.sep && r.kind !== "death");
   const deaths = legacy.filter((r) => r.kind === "death");
-  // Inhibitor-Restzeit ausschließlich aus dem T2.4-Modell (Deadline + ceil
-  // dort); hier nur Darstellung. Map-/Session-/Frische-Gates wie der Layer.
+  // Inhibitor remaining time comes only from the inhibitor model (deadline and
+  // ceil are applied there). Here it is only displayed. Map, session and
+  // freshness gates are the same as for the layer.
   const team = (t) => I18N.t(t === "ORDER" ? "minimap.blue" : "minimap.red");
   const inhibitors = (LolData.getInhibitorsEnabled() && inhibitorsHoldVisible() ? inhibitorTimers(p) : []).map((timer) => ({
     key: "inhib:" + timer.key, anchorKey: timer.anchorKey, source: "live",
@@ -470,12 +469,11 @@ function timerRowsData(p) {
   return [...rows, ...deaths];
 }
 
-// ---- Objektiv-/Death-Timer als Zeitachse (Konzept 2d) ---------------------
-// Ruhezustand: ein 1-px-Strich mit Marken — unten "jetzt", nach oben die
-// Zukunft. Eine Marke klappt nur bei einem Ereignis zu einer Zeile auf
-// (Objektiv unter 30 s oder ein Todes-Timer); alles andere bleibt ein Tick mit
-// kleiner Zeitangabe. Es wird weiterhin nichts geschätzt: die Zeilen-Daten
-// kommen unverändert aus timerRowsData().
+// Objective and death timers as a time axis.
+// At rest, a 1 px line with markers: "now" at the bottom, the future above.
+// A marker opens into a row only for an event (an objective under 30 s, or a
+// death timer). Everything else stays a marker with a short time label. Nothing
+// is estimated: the row data comes unchanged from timerRowsData().
 const AXIS = { refH: 1080, h: 561, horizon: 360, rowH: 26 };
 
 function axisGeom() {
@@ -486,12 +484,12 @@ function axisGeom() {
     gap: Math.max(3, Math.round(4 * s)),
   };
 }
-// Restzeit → y auf der Achse: 0 s unten, horizon (Baron-Respawn) oben.
+// Remaining time to y on the axis: 0 s at the bottom, horizon (baron respawn) at the top.
 function axisY(rem, h) {
   const t = Math.min(Math.max(rem || 0, 0), AXIS.horizon) / AXIS.horizon;
   return Math.round(h * (1 - t));
 }
-// Ereignis = jetzt entscheidungsrelevant. Alles andere ist Zustand.
+// An event needs a decision now. Everything else is state.
 function isEvent(r) {
   return r.kind === "death" || (r.rem != null && r.rem <= 30);
 }
@@ -505,26 +503,26 @@ function mkEl(tag, cls, text) {
   return n;
 }
 
-// Ereignis-Zeilen stapeln von unten nach oben, damit sie sich bei mehreren
-// Toten nicht überlagern; die Marke bleibt auf Zeilenmitte.
+// Event rows stack from the bottom up, so several deaths do not overlap. The
+// marker stays at the middle of the row.
 function placeEvents(events, g) {
   let floor = g.h;
   return events.map((r) => {
     const y = Math.max(0, Math.min(axisY(r.rem, g.h), floor - g.rowH));
-    // Abstand erst zwischen zwei Zeilen — die unterste darf auf der
-    // "jetzt"-Marke aufsitzen, sonst stößen die Ränder aneinander.
+    // The gap applies between two rows only. The lowest row may sit on the
+    // "now" marker, otherwise the edges would touch.
     floor = y - g.gap;
     return { r, y };
   });
 }
 
-// Knoten des letzten Aufbaus — der Sekunden-Tick fasst nur Text und top an,
-// kein DOM-Neubau über dem laufenden Spiel.
+// Nodes from the last build. The one-second tick only changes text and top,
+// with no DOM rebuild during the game.
 let lastTimerKeys = null;
 let lastAxis = null;
 
 function renderTimers(p) {
-  if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
+  if (moving) return; // Move mode shows placeholders. Do not render over them.
   const box = document.getElementById("timers");
   const clear = () => {
     box.hidden = true;
@@ -540,8 +538,8 @@ function renderTimers(p) {
   const g = axisGeom();
   const events = rows.filter(isEvent).sort(byRem);
   const quiets = rows.filter((r) => !isEvent(r)).sort(byRem);
-  // Der Schlüssel trägt auch den Zustand (Tick oder Zeile) — klappt eine Marke
-  // auf, ist das ein Struktur-Wechsel und kein reines Zahlen-Update.
+  // The key also encodes the state (tick or row). If a marker opens, the
+  // structure changes, which is more than a number update.
   const keys = rows.map((r) => `${r.key}:${isEvent(r) ? "e" : "q"}`);
   const sameShape =
     lastTimerKeys &&
@@ -582,7 +580,7 @@ function renderTimers(p) {
     ax.appendChild(t);
   }
   ax.appendChild(mkEl("span", "tmx-now"));
-  // Fixe Skalen-Marke, kein Panel-Titel: die Achse hat keinen Kopf.
+  // Fixed scale marker, not a panel title. The axis has no header.
   ax.appendChild(mkEl("span", "tmx-nowlbl", I18N.t("overlay.timers.now")));
 
   const built = { events: [], quiets: [] };
@@ -601,8 +599,8 @@ function renderTimers(p) {
     mark.style.top = `${y + Math.round(g.rowH / 2)}px`;
     const row = mkEl("div", "tmx-row" + (r.cls ? " " + r.cls : ""));
     row.style.top = `${y}px`;
-    // Höhe == Stapel-Schrittweite: die Zeile darf nicht intrinsisch wachsen,
-    // sonst kollidieren die Ränder und die Marke sitzt nicht auf Zeilenmitte.
+    // Height equals the stack step. The row must not grow on its own, or the
+    // edges collide and the marker is no longer centered on the row.
     row.style.height = `${g.rowH}px`;
     row.appendChild(mkEl("span", "tmx-lbl", r.lbl));
     const val = mkEl("span", "tmx-val", r.val);
@@ -618,16 +616,15 @@ function renderTimers(p) {
   lastAxis = built;
 }
 
-// ---- Skill-Order (read-only) ----------------------------------------------
-// Welcher Skill als Nächstes? Eigene Q/W/E/R-Level (aus allgamedata) gegen die
-// im Hauptfenster persistierte volle Reihenfolge. Ohne gespeicherte Order keine
-// Anzeige — es wird nichts geraten.
+// Skill order (read-only). Which skill comes next? Compares the player's own
+// Q/W/E/R levels (from allgamedata) with the full order saved in the main window.
+// Without a saved order nothing is shown, because nothing is guessed.
 const SK_CAP = { Q: 5, W: 5, E: 5, R: 3 };
-// Nur renderrelevante Daten: eine neue Empfehlung muss auch ohne Level-up
-// sofort sichtbar werden; Gold und andere Live-Werte bauen keine Skills neu.
+// Only data that affects the render. A new recommendation must show up at once,
+// even without a level-up. Gold and other live values do not rebuild the skills.
 let lastSkillsSig = null;
 function renderSkills(p) {
-  if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
+  if (moving) return; // Move mode shows placeholders. Do not render over them.
   const box = document.getElementById("skills");
   const champId = p && p.inGame && LolData.champs ? LolData.champId(p.champion) : null;
   const so = champId != null ? LolData.getSkillOrder(champId, LolData.normalizeContext(p)) : null;
@@ -639,10 +636,10 @@ function renderSkills(p) {
   }
   const a = p.abilities;
   const spent = (a.Q || 0) + (a.W || 0) + (a.E || 0) + (a.R || 0);
-  // Bei Level 18 (alle Punkte vergeben) gibt es keinen nächsten Skill mehr.
+  // At level 18 (all points spent) there is no next skill.
   const maxedOut = spent >= so.order.length;
   const next = maxedOut ? null : so.order[spent];
-  // Ungültiger/leerer Eintrag (lückenhafte Order) → nicht raten, ausblenden.
+  // Invalid or empty entry (gap in the order): do not guess, hide the panel.
   if (!maxedOut && !"QWER".includes(next)) {
     box.hidden = true;
     box.innerHTML = "";
@@ -683,13 +680,13 @@ function renderSkills(p) {
   box.hidden = false;
 }
 
-// ---- Item-Wert-Vergleich (read-only, item-diff.js) ------------------------
-// Inventarwerte, Teamsummen, Kills und Paarzeilen rechnet und zeichnet das
-// Modul vollständig neu; kein Summencache davor, damit Slot-/Kill-/Sprach-
-// und Katalogwechsel bei gleicher Summe sichtbar werden.
-// Bisheriger Aufrufname bleibt; nur noch Adapter um ItemDiff.
+// Item value comparison (read-only, item-diff.js). The module recomputes and
+// redraws everything: inventory values, team totals, kills and pair rows. There
+// is no sum cache in front of it, so a slot, kill, language or catalog change is
+// visible even when the sum stays the same. The function keeps its old name and
+// is now only an adapter around ItemDiff.
 function renderItemValue(p) {
-  if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
+  if (moving) return; // Move mode shows placeholders. Do not render over them.
   const box = document.getElementById("itemdiff");
   if (!overlaysAllowed() || !p || !p.inGame || !LolData.getItemDiffEnabled() || !TIMER_MODES.has(p.gameMode)) {
     box.hidden = true;
@@ -698,16 +695,16 @@ function renderItemValue(p) {
   }
   const wasHidden = box.hidden;
   window.ItemDiff.render(box, window.ItemDiff.compute(p, LolData.items));
-  if (wasHidden && !box.hidden) applyPanelPositions(); // feste Breite neu klemmen
+  if (wasHidden && !box.hidden) applyPanelPositions(); // Re-clamp the fixed width
 }
 
-// ---- Kontrollaugen (read-only, ward-counter.js) ---------------------------
-// Beobachtung läuft unabhängig von Darstellung weiter: wardState schreibt der
-// Live-Listener auf JEDEM Event fort (auch verborgen/aus/Move/Master aus).
-// Dieser Renderer liest den Zustand nur und ändert ihn nie.
+// Control wards (read-only, ward-counter.js). Observation runs independently of
+// the display. The live listener updates wardState on EVERY event, including
+// when the panel is hidden, off, in move mode or the master switch is off. This
+// renderer only reads the state and never changes it.
 let wardState = null;
 function renderWards(p) {
-  if (moving) return; // Move-Modus zeigt Platzhalter — Renderer nicht dazwischenfunken
+  if (moving) return; // Move mode shows placeholders. Do not render over them.
   const box = document.getElementById("wards");
   if (!overlaysAllowed() || !p || p.inGame !== true || !LolData.getWardsEnabled()) {
     box.hidden = true;
@@ -719,9 +716,9 @@ function renderWards(p) {
   if (wasHidden && !box.hidden) applyPanelPositions();
 }
 
-// Alle vier Panels neu auswerten (Backend-Tick oder Rückkehr aus dem
-// Hintergrund) — jede Funktion entscheidet selbst per Änderungs-Check, ob ein
-// DOM-Update überhaupt nötig ist.
+// Re-evaluate all four panels, on a backend tick or when the window comes back
+// from the background. Each function runs its own change check to decide
+// whether a DOM update is needed at all.
 function renderAllPanels(p) {
   render(p);
   renderSkills(p);
@@ -736,13 +733,13 @@ listen("live", (e) => {
   const previous = lastLive;
   lastLive = e.payload;
   lastLiveAt = performance.now();
-  // Rückwärtslaufende Spieluhr derselben Session ist keine gültige Evidenz.
+  // A game clock that runs backwards within one session is not valid evidence.
   liveClockBackwards = !!(previous && lastLive && previous.sessionKey === lastLive.sessionKey
     && Number.isFinite(previous.gameTime) && Number.isFinite(lastLive.gameTime) && lastLive.gameTime < previous.gameTime);
-  // Beobachtung läuft unabhängig von Darstellung weiter (vor jedem Gate).
+  // Observation runs independently of the display, before any gate.
   wardState = window.WardCounter.update(wardState, lastLive);
   minimapController.observe(lastLive);
-  observeJungleRoute(); // Session/Off/Reset auch verborgen verarbeiten
+  observeJungleRoute(); // Session, off and reset are handled even when hidden.
   scheduleEvidenceExpiry();
   const needsEvidence = !LolData.items || ["partial", "unavailable", "stale"].includes(LolData.itemStatus?.state);
   const nextAttempt = Math.max(
@@ -754,21 +751,21 @@ listen("live", (e) => {
     nextItemCheck = Date.now() + LolData.REVALIDATE_BACKOFF_MS;
     LolData.load(onCatalogReady);
   }
-  // Fenster gerade nicht sichtbar (z. B. minimiert) → kein Render-Aufwand;
-  // der nächste Tick nach dem Sichtbarwerden (oder visibilitychange unten)
-  // holt den aktuellen Stand nach.
+  // The window is hidden (for example minimized), so skip the render work. The
+  // next tick after it becomes visible, or the visibilitychange handler below,
+  // catches up.
   if (document.hidden) return;
   renderAllPanels(lastLive);
 });
 
-// Fenster wird wieder sichtbar — sofort aktuellen Stand zeigen statt bis zum
-// nächsten Backend-Tick (max. 1 s) zu warten.
+// The window is visible again. Show the current state now, instead of waiting up
+// to 1 s for the next backend tick.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) renderAllPanels(lastLive);
-  else renderJungleRoute(); // verborgen: Route sofort leeren, nicht erst nach dem Ursprungsrefresh
+  else renderJungleRoute(); // Hidden: clear the route at once, not after the origin refresh.
 });
 
-// Overlay-Schalter im Hauptfenster geändert → sofort spiegeln
+// An overlay switch changed in the main window. Mirror it at once.
 AppStorage.addEventListener("change", (e) => {
   if (e.key === "timers_v1") { renderTimers(lastLive); renderMinimapTimers(); }
   if (e.key === "inhibitors_v1") { renderTimers(lastLive); renderMinimapTimers(); }
@@ -776,26 +773,27 @@ AppStorage.addEventListener("change", (e) => {
   if (e.key === "skills_v1" || e.key === "skillOrder_v1") renderSkills(lastLive);
   if (e.key === "itemdiff_v1") renderItemValue(lastLive);
   if (e.key === "wards_v1") renderWards(lastLive);
-  // Bestätigter Opt-in aus dem Hauptfenster: erst beobachten, dann zeichnen.
+  // The opt-in was confirmed in the main window. Observe first, then draw.
   if (e.key === "jungleRoute_v1") { observeJungleRoute(); renderMinimapTimers(); }
-  // Backend-owned: nur Signal, den autoritativen Snapshot neu zu holen.
+  // The backend owns this value. The event only signals to fetch the
+  // authoritative snapshot again.
   if (e.key === "relicTracker_v1") refreshRelicSnapshot();
-  // Sprachwechsel im Hauptfenster: data-i18n-Knoten und dynamische Texte.
+  // Language change in the main window: data-i18n nodes and dynamic text.
   if (e.key === "uiLang_v1") I18N.apply();
   if (e.key === "itemProgress_v1") render(lastLive);
 });
 
-// Anzeige-Einstellung (Name/Icon) im Hauptfenster geändert → sofort neu zeichnen
+// The display setting (name or icon) changed in the main window. Redraw at once.
 AppStorage.addEventListener("change", (e) => {
   if (e.key === "overlayItemMode_v1") render(lastLive);
 });
 
-// ---- Augment-Tiers über den Auswahlkarten ---------------------------------
-// Das Backend (augment_overlay.rs) misst die drei Karten im Spielfenster und
-// liefert Kartenrahmen in Client-Pixeln plus die Bildschirmposition des
-// Clientbereichs. Hier wird nur positioniert: Bildschirmpixel minus Ursprung
-// dieses Overlay-Fensters, geteilt durch dessen Skalierung. Frische, Generation
-// und Revision prüft AugmentSelection; ein veralteter Snapshot blendet aus.
+// Augment tiers over the selection cards. The backend (augment_overlay.rs)
+// measures the three cards in the game window and returns their frames in client
+// pixels, plus the screen position of the client area. This code only places
+// them: screen pixels minus the origin of this overlay window, divided by its
+// scale. AugmentSelection checks freshness, generation and revision. A stale
+// snapshot is hidden.
 const augmentBadges = document.getElementById("augment-badges");
 const augmentSelection = window.AugmentSelection.create({ enabled: overlaysAllowed() });
 let overlayOrigin = null;
@@ -805,8 +803,8 @@ async function refreshOverlayOrigin() {
   const seq = ++originSequence;
   const win = window.__TAURI__.window?.getCurrentWindow?.();
   try {
-    // Client-Ursprung statt Fensterrahmen; CSS-Pixel folgen der Webview-DPI,
-    // niemals dem Zoom des Hauptfensters oder einer HUD-Schriftgröße.
+    // Use the client origin, not the window frame. CSS pixels follow the webview
+    // DPI, never the zoom of the main window or a HUD font size.
     const [position, scale] = await Promise.all([win?.innerPosition?.(), win?.scaleFactor?.()]);
     if (seq !== originSequence) return;
     const cssScale = window.devicePixelRatio || scale;
@@ -830,10 +828,10 @@ function renderAugmentBadges() {
     return;
   }
 
-  // Das Backend meldet mit 4 Hz; derselbe Stand wird nicht neu gebaut.
+  // The backend reports at 4 Hz. An unchanged state is not rebuilt.
   const viewport = { width: window.innerWidth, height: window.innerHeight };
-  // Modus, numerische Tier-ID und Pickrate gehören zur Signatur: PR-only-/
-  // TierID-only-/Modus-Änderungen müssen auch bei gleichem Label neu zeichnen.
+  // Mode, numeric tier id and pick rate belong to the signature. A change in any
+  // of them must redraw, even when the label stays the same.
   const sig = JSON.stringify([
     overlayOrigin,
     viewport,
@@ -844,8 +842,8 @@ function renderAugmentBadges() {
   ]);
   if (sig !== lastBadgeSig) {
     lastBadgeSig = sig;
-    // Einzige Badgequelle ist das geprüfte Modul (augment-selection.js); ein
-    // unbewerteter Slot liefert null und erhält keine Platte.
+    // The only badge source is the checked module (augment-selection.js). An
+    // unrated slot returns null and gets no plate.
     const options = { origin: overlayOrigin, viewport, ratingLabel: (choice) => augmentSelection.rating(choice), t: (key) => I18N.t(key) };
     augmentBadges.replaceChildren(...snapshot.choices.map((choice) => window.AugmentSelection.renderBadge(snapshot, choice, options)).filter(Boolean));
   }
@@ -855,15 +853,15 @@ function renderAugmentBadges() {
   augmentBadges.hidden = augmentBadges.childElementCount === 0;
 }
 
-// Sprachwechsel: Texte neu zeichnen, nie Zustände zurücksetzen (Ward-Verlauf,
-// Relic-Snapshot, Kalibrier-Draft bleiben).
+// Language change: redraw the text. Never reset state (ward history, relic
+// snapshot and calibration draft are kept).
 function onI18nApply() {
   lastBadgeSig = null;
   renderAugmentBadges();
   if (!overlayReady) return;
   renderItemValue(lastLive);
   renderWards(lastLive);
-  // Der Zeitachsen-Strukturcache darf keine alten Labels behalten.
+  // The axis structure cache must not keep old labels.
   lastTimerKeys = null;
   lastAxis = null;
   renderTimers(lastLive);
@@ -871,8 +869,8 @@ function onI18nApply() {
 }
 
 augmentSelection.onChange(() => {
-  // Bei abgelaufener Evidenz sofort verbergen. Frische, unveränderte Karten
-  // bleiben beim asynchronen Positions-/DPI-Refresh sichtbar statt 4 Hz zu blinken.
+  // Hide at once when the evidence has expired. Fresh, unchanged cards stay
+  // visible during the async position or DPI refresh, instead of flickering at 4 Hz.
   const snapshot = augmentSelection.get();
   const previousSession = augmentBadges.dataset.session;
   const previousGeometry = augmentBadges.dataset.clientRect;
@@ -885,9 +883,9 @@ augmentSelection.onChange(() => {
     augmentBadges.replaceChildren();
     lastBadgeSig = null;
   }
-  // Bei bekanntem Ursprung genügt das Badge-Re-Render — die zwei asynchronen
-  // Fenster-IPC (innerPosition/scaleFactor) pro 4-Hz-Snapshot entfallen;
-  // Geometrie-/DPI-Änderungen kommen jetzt ereignisgetrieben (unten).
+  // With a known origin, re-rendering the badges is enough. The two async window
+  // IPC calls (innerPosition and scaleFactor) are skipped for each 4 Hz snapshot.
+  // Geometry and DPI changes now arrive as events (see below).
   if (overlayOrigin) renderAugmentBadges();
   else refreshOverlayOrigin();
 });
@@ -913,24 +911,24 @@ window.overlayControl?.onChange((snapshot) => {
     }
   }
   augmentSelection.setEnabled(allowed, snapshot !== null);
-  observeJungleRoute(); // Master aus löscht Route/Generation sofort, an startet ohne Live-Tick
+  observeJungleRoute(); // Master off clears the route and generation at once. Master on starts without a live tick.
   renderAllPanels(lastLive);
   applyHoldVisibility();
   renderAugmentBadges();
 });
 listen("move-mode", refreshOverlayOrigin);
-// Fenster-Geometrie/DPI ereignisgetrieben nachziehen (Tauri 2 Window-API):
-// ersetzt den Ursprungspoll pro Snapshot durch echte Move-/Scale-Events.
+// Track window geometry and DPI through events (Tauri 2 window API). Real move
+// and scale events replace the origin poll on each snapshot.
 const overlayWindow = window.__TAURI__?.window?.getCurrentWindow?.();
 overlayWindow?.onMoved?.(() => refreshOverlayOrigin());
 overlayWindow?.onScaleChanged?.(() => refreshOverlayOrigin());
 window.addEventListener("pagehide", () => { originSequence++; augmentSelection.dispose(); });
 refreshOverlayOrigin();
 
-// ---- Beobachtete Minimap-Layer: Inhibitoren (Live) und Heilrelikte (Capture) -
-// Neue Inhibitor-/Reliktzahlen bleiben im Fensterlayer; keine falsche
-// Native-Provenienz. Der Native-Frame unten enthält weiterhin nur die
-// Legacy-Objective-/manuellen Jungle-Marker.
+// Observed minimap layers: inhibitors (live) and heal relics (capture). New
+// inhibitor and relic values stay in the window layer, so they do not get the
+// wrong native provenance. The native frame below still holds only the legacy
+// objective and manual jungle markers.
 const inhibHost = document.getElementById("inhibitor-timers");
 const healHost = document.getElementById("aram-heal-timers");
 const RELIC_STATUSES = new Set(["off", "waiting", "needs_calibration", "tracking", "unavailable"]);
@@ -938,22 +936,24 @@ const RELIC_STATES = new Set(["present", "absent", "unknown"]);
 const RELIC_KEYS = ["schemaVersion", "sessionKey", "revision", "status", "reason", "relics", "observedAtUnixMs"].sort().join();
 const RELIC_ROW_KEYS = ["id", "state", "pickupGameTime", "nextSpawnGameTime", "assumption"].sort().join();
 
-// Restlaufzeit (ms) einer Evidenz oder null. Frisch nur bei monotonem Alter
-// UND Unixalter jeweils 0..1200 ms; Zukunft/null/NaN ist ungültig. Es wird
-// nie lokal hochgezählt, ein späterer Timeout erneuert nichts.
+// Remaining lifetime (ms) of an evidence value, or null. The value is fresh only
+// when both the monotonic age and the Unix age are between 0 and 1200 ms. A
+// future time, null or NaN is invalid. It is never counted up locally, and a
+// later timeout does not renew it.
 function evidenceRemainingMs(receivedAt, observedAtUnixMs) {
   if (typeof observedAtUnixMs !== "number" || !Number.isFinite(observedAtUnixMs)) return null;
   const monotonic = performance.now() - receivedAt, unix = Date.now() - observedAtUnixMs;
   if (!(monotonic >= 0 && monotonic <= EVIDENCE_TTL_MS && unix >= 0 && unix <= EVIDENCE_TTL_MS)) return null;
   return Math.min(EVIDENCE_TTL_MS - monotonic, EVIDENCE_TTL_MS - unix);
 }
-// Funktionsdeklarationen (gehoisted): renderTimers kann über frühe
-// Master-/Hold-Callbacks vor diesem Abschnitt laufen.
+// Function declarations are hoisted. renderTimers can run from early master or
+// hold callbacks, before this section.
 function liveRemainingMs() { return lastLive ? evidenceRemainingMs(lastLiveAt, lastLive.observedAtUnixMs) : null; }
 function relicRemainingMs() { return relicSnapshot ? evidenceRemainingMs(relicAt, relicSnapshot.observedAtUnixMs) : null; }
 
-// Ein Scheduler für beide Ströme: frühesten Ablauf der noch frischen Evidenz
-// planen; danach nur den nächsten späteren, nie im 1-ms-Takt.
+// One scheduler for both streams. It plans the earliest expiry of the evidence
+// that is still fresh, then only the next later one. It never runs on a 1 ms
+// interval.
 function scheduleEvidenceExpiry() {
   clearTimeout(evidenceTimer);
   evidenceTimer = null;
@@ -962,13 +962,13 @@ function scheduleEvidenceExpiry() {
   if (!pending.length) return;
   evidenceTimer = setTimeout(() => {
     evidenceTimer = null;
-    renderTimers(lastLive); // neue Inhibitor-Zeitachsenzeilen verschwinden mit
-    renderMinimapTimers();  // plant den nächsten späteren Ablauf selbst
+    renderTimers(lastLive); // New inhibitor axis rows disappear with their expiry.
+    renderMinimapTimers();  // This schedules the next later expiry itself.
   }, Math.floor(Math.min(...pending)) + 1);
 }
 
-// mapNumber ist rohe fachliche Zulassung, der Geometriekey bleibt unverändert.
-// Kein Numbercoercion, kein String "12", kein mapId-Fallback.
+// mapNumber is the raw map gate. The geometry key stays unchanged. No number
+// coercion, no string "12" and no mapId fallback.
 function liveMapAllowed(p, map) {
   return typeof p?.mapNumber === "number" && p.mapNumber === map && p.mapId === p.mapNumber;
 }
@@ -982,7 +982,7 @@ function inhibContextAllowed(p) {
   }
   return healContextAllowed(p);
 }
-// Gemeinsame Live-Gates beider neuer Pfade (Zeitachse und Layer).
+// Shared live gates for both new paths: the timeline and the layer.
 function liveEvidenceAllowed(p) {
   return !!p && p === lastLive && p.inGame === true && overlaysAllowed()
     && typeof p.sessionKey === "string" && p.sessionKey !== ""
@@ -990,7 +990,7 @@ function liveEvidenceAllowed(p) {
     && typeof p.gameTime === "number" && Number.isFinite(p.gameTime) && p.gameTime >= 0
     && p.hud?.gameForeground === true && !liveClockBackwards && liveRemainingMs() !== null;
 }
-// Einziger Aufruf des T2.4-Modells; Zeitachse und Layer teilen dasselbe Ergebnis.
+// The only call to the inhibitor model. The timeline and the layer share the result.
 function inhibitorTimers(p) {
   if (!liveEvidenceAllowed(p) || !inhibContextAllowed(p)) return [];
   return window.InhibitorTimers.model(p, p.gameTime);
@@ -1007,8 +1007,9 @@ function validRelicSnapshot(s) {
     && nullableNumber(row.pickupGameTime) && nullableNumber(row.nextSpawnGameTime)
     && (row.assumption === null || row.assumption === "wiki-beam-2.5s"));
 }
-// Eine Annahmefunktion für Event und Getter: nur eine größere Revision ersetzt
-// den Stand; Duplikat/ältere Antwort erneuert kein Eingangsalter.
+// One accept function for both the event and the getter. Only a higher revision
+// replaces the state. A duplicate or an older response does not renew the
+// arrival age.
 function acceptRelicSnapshot(s) {
   if (relicDisposed || !validRelicSnapshot(s) || s.revision <= relicHighwater) return false;
   relicHighwater = s.revision;
@@ -1017,13 +1018,14 @@ function acceptRelicSnapshot(s) {
   renderMinimapTimers();
   return true;
 }
-// Listener zuerst, dann Getter. Auch Signal aus relicTracker_v1 (backend-owned).
+// Listener first, then getter. This also handles the signal from relicTracker_v1
+// (backend-owned).
 function refreshRelicSnapshot() {
   if (relicDisposed || !relicUnlisten) return;
   const hydration = ++relicHydration;
   Promise.resolve().then(() => invoke("get_relic_timers_snapshot")).then((snapshot) => {
     if (!relicDisposed && hydration === relicHydration) acceptRelicSnapshot(snapshot);
-  }).catch(() => {}); // Fehler: Unknown bleibt Unknown, kein Opt-in geraten.
+  }).catch(() => {}); // On error the state stays unknown. Never guess the opt-in.
 }
 (async () => {
   try {
@@ -1042,8 +1044,9 @@ function inhibitorsHoldVisible() {
   return LolData.panelHoldVisible(LolData.holdConfigFor(LolData.readJSON("overlayHold_v1", {}), "inhibitors"), downKeys);
 }
 
-// DPI genau einmal; Host enthält nur Desktoptranslation. Geometrie/Features
-// liefern clientlokale CSS-Pixel, deshalb kein zweites Teilen und kein +12.
+// Apply DPI exactly once. The host carries only the desktop translation.
+// Geometry and features return client-local CSS pixels, so do not divide again
+// and do not add 12.
 function placeMinimapHost(host, p) {
   const client = p.hud?.gameClientRectPx, o = overlayOrigin;
   if (!client || ![client.x, client.y, client.width, client.height].every(Number.isFinite)) return false;
@@ -1054,20 +1057,20 @@ function placeMinimapHost(host, p) {
   return true;
 }
 
-// Privater Erweiterungspunkt (W3 ergänzt hier weitere Layer).
+// Extension point for further layers.
 function renderObservedMinimapLayers() {
   if (!overlayReady) return;
   const p = lastLive, o = overlayOrigin;
   const base = !moving && !document.hidden && !!o && Number.isFinite(o.x) && Number.isFinite(o.y)
     && Number.isFinite(o.scale) && o.scale > 0 && liveEvidenceAllowed(p);
   const geometry = () => window.MinimapGeometry.resolveGeometry(p, LolData.readJSON("minimapCalibration_v1", {}), { dpi: o.scale });
-  // Inhibitor folgt inhibitors_v1 und dem Hold `inhibitors` (T5.1), nicht timers_v1.
+  // The inhibitor layer follows inhibitors_v1 and the `inhibitors` hold, not timers_v1.
   let inhibGeometry = null;
   if (base && inhibitorsHoldVisible() && LolData.getInhibitorsEnabled() && inhibContextAllowed(p) && placeMinimapHost(inhibHost, p)) inhibGeometry = geometry();
   if (inhibGeometry) window.InhibitorTimers.render(inhibHost, inhibitorTimers(p), inhibGeometry);
   else window.InhibitorTimers.render(inhibHost, [], null);
-  // Heilrelikt folgt nur dem bestätigten Backendstatus (Opt-in), nicht
-  // timers_v1, nutzt aber denselben timers-Hold.
+  // The heal relic follows only the confirmed backend status (opt-in), not
+  // timers_v1. It does use the same timers hold.
   let healGeometry = null;
   if (base && timersHoldVisible() && healContextAllowed(p) && relicRemainingMs() !== null && placeMinimapHost(healHost, p)) healGeometry = geometry();
   if (healGeometry) window.AramHealTimers.render(healHost, window.AramHealTimers.model(relicSnapshot, p), healGeometry);
@@ -1076,12 +1079,13 @@ function renderObservedMinimapLayers() {
   scheduleEvidenceExpiry();
 }
 
-// Eigene Route: Panel + Minimaplayer. Sichtbar nur mit bestätigtem Master und
-// Opt-in, sichtbarem Fenster, frischem W2-Livekontext auf numerisch konsistenter
-// Map11, Spiel im Vordergrund, ohne Move-Modus und mit erfülltem Route-Hold.
-// Die 1200-ms-Frische leert über scheduleEvidenceExpiry mit; der Controller
-// prüft zusätzlich Quellen- und Ankunftsalter. Kein eigener Timer/rAF, keine
-// Sollzeitfortschreibung und keine Routenmarker im Native-Frame (onFrame unten).
+// The route has its own panel and minimap layer. It is visible only when the
+// master switch and the opt-in are confirmed, the window is visible, live
+// context is fresh on a numerically consistent Map11, the game is in the
+// foreground, move mode is off, and the route hold is satisfied. The 1200 ms
+// freshness is cleared by scheduleEvidenceExpiry. The controller also checks
+// the source and arrival ages. There is no own timer or rAF, no target-time
+// update, and no route markers in the native frame (see onFrame below).
 function renderJungleRoute() {
   if (!overlayReady) return;
   const p = lastLive, o = overlayOrigin;
@@ -1089,8 +1093,8 @@ function renderJungleRoute() {
     && liveEvidenceAllowed(p) && liveMapAllowed(p, 11)
     && LolData.panelHoldVisible(LolData.holdConfigFor(LolData.readJSON("overlayHold_v1", {}), "jungle-route"), downKeys);
   const originValid = !!o && Number.isFinite(o.x) && Number.isFinite(o.y) && Number.isFinite(o.scale) && o.scale > 0;
-  // Gate vor Geometrie: nur echte Zahl 11 mit mapId === mapNumber; der T1.2-
-  // Profilkey bleibt mapId. Geometrie bleibt clientlokal, Umrechnung in T3.2.
+  // The gate runs before geometry. Only the real number 11 with mapId equal to
+  // mapNumber passes. The profile key stays mapId. Geometry stays client-local.
   let geometry = null;
   if (visible && originValid && typeof p.mapNumber === "number" && p.mapNumber === 11 && p.mapId === p.mapNumber) {
     geometry = window.MinimapGeometry.resolveGeometry(p, LolData.readJSON("minimapCalibration_v1", {}), { dpi: o.scale });
@@ -1099,7 +1103,7 @@ function renderJungleRoute() {
   window.JungleRoute.render(jungleRouteHost, jungleRouteLayer, jungleRoute.get(), {
     live: p, geometry, origin: originValid ? o : null, visible, moving, t: (key) => I18N.t(key),
   });
-  if (wasHidden && !jungleRouteHost.hidden) applyPanelPositions(); // gemessene Höhe neu klemmen
+  if (wasHidden && !jungleRouteHost.hidden) applyPanelPositions(); // Clamp again with the measured height.
 }
 
 minimapView = window.MinimapTimers.createView({
@@ -1108,13 +1112,13 @@ minimapView = window.MinimapTimers.createView({
   getLive: () => lastLive, getOrigin: () => overlayOrigin,
   isMoving: () => moving,
   isEnabled: () => overlaysAllowed() && LolData.getTimersEnabled(),
-  // Bewusste Kalibrierung im Move-Modus auch ohne Timer-/Capture-Opt-in.
+  // Calibration in move mode is allowed on purpose, even without the timer or capture opt-in.
   isCalibrationEnabled: () => overlaysAllowed(),
   holdVisible: timersHoldVisible,
   finish: () => invoke("set_overlay_move_mode", { enable: false }).catch(error => log(String(error))),
   onFrame: frame => {
-    // Nur die vom Backend ausgegebene Evidenz weiterreichen. Die Ausgabe-
-    // verbindung darf keinen Zeitstempel oder Spielkontext selbst erneuern.
+    // Pass on only the evidence the backend issued. The output path must not
+    // renew a timestamp or game context on its own.
     const evidenceBinding = lastLive?.evidenceBinding;
     if (!evidenceBinding) { lastNativeMinimapFrame = null; return; }
     const payload = { evidenceBinding, markers: frame.markers.map(({ xPx, yPx, text, remainingSeconds, source, kind }) =>
@@ -1127,7 +1131,7 @@ minimapView = window.MinimapTimers.createView({
 });
 renderMinimapTimers();
 window.addEventListener("pagehide", () => {
-  // Eigene Ressourcen räumen; verspätete Listener/Getter bleiben stumm.
+  // Release our own resources. Late listeners and getters stay silent.
   relicDisposed = true;
   relicHydration++;
   relicUnlisten?.();
@@ -1135,15 +1139,15 @@ window.addEventListener("pagehide", () => {
   clearTimeout(evidenceTimer);
   evidenceTimer = null;
   minimapController.observe(null);
-  // Generation zuerst entwerten: späte get_jungle_route-Antworten bleiben stumm.
+  // Invalidate the generation first, so late get_jungle_route responses stay silent.
   jungleRouteUnsubscribe();
   jungleRoute.dispose();
 });
 
-// ---- Gegnerischer Jungler ---------------------------------------------------
-// Sichtbarkeit: Master-Schalter, Tracker-Opt-in, Hold-Gating des Panels und
-// Move-Modus (Edit blendet die Heatmap aus). Gesprochen wird NUR hier (einziger
-// Konsument) und nur bei reason "appeared"; das Hauptfenster spricht nie.
+// Enemy jungler. Visible when the master switch and tracker opt-in are on, the
+// panel's hold allows it, and move mode is off (edit mode hides the heatmap).
+// Speech happens only here (the single consumer), and only for reason
+// "appeared". The main window never speaks.
 if (window.JungleTracker && window.jungleTracker) {
   const tracker = window.JungleTracker, controller = window.jungleTracker;
   const speech = tracker.createSpeech({
@@ -1154,7 +1158,7 @@ if (window.JungleTracker && window.jungleTracker) {
   junglePanel = tracker.createPanelView({
     node: document.getElementById("jungler"),
     controller, speech,
-    // Hold-versteckt zählt wie nicht erlaubt: kein Sekundentakt im Verborgenen.
+    // Hold-hidden counts as not allowed. No one-second refresh while hidden.
     isAllowed: () => overlaysAllowed() && !document.getElementById("jungler").hasAttribute("data-holdhidden"),
     isMoving: () => moving,
     iconUrl: (id) => LolData.champIconUrl?.(id) ?? null,
@@ -1181,16 +1185,15 @@ if (window.JungleTracker && window.jungleTracker) {
   renderJungle();
 }
 
-// Startzustand herstellen: Panels an ihre (gespeicherte oder Default-)Position
-// setzen und das Hold-Gating anwenden (Default: alle Panels Tab-gated, also bis
-// Tab gedrückt wird ausgeblendet).
+// Set the initial state. Place each panel at its saved or default position, and
+// apply the hold gating. By default every panel is hidden until its key is held.
 applyPanelPositions();
 applyHoldVisibility();
-// Ab hier sind alle Hosts/Zustände initialisiert; ein früher gefeuerter
-// Katalog-Callback wird nachgeholt.
+// All hosts and state are initialized from here on. A catalog callback that fired
+// early is replayed now.
 overlayReady = true;
-// Routenänderungen (Antwort, Reset, Timeout) zeichnen über den zentralen
-// Minimappfad; erst jetzt abonniert, weil alle Hosts/Zustände existieren.
+// Route changes (response, reset, timeout) are drawn through the shared minimap
+// path. They are subscribed only now, because all hosts and state exist.
 const jungleRouteUnsubscribe = jungleRoute.onChange(renderObservedMinimapLayers);
 if (LolData.items) onCatalogReady();
 renderMinimapTimers();

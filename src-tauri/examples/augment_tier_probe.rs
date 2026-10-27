@@ -1,4 +1,4 @@
-//! Prüft bereits lokal vorhandenes Provider-HTML, ohne Netzwerk/Spielzugriff.
+//! Checks provider HTML that is already on disk. No network or game access.
 use lol_companion::augment_tiers::parse_champion_tiers;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();

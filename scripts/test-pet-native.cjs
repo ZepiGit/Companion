@@ -39,7 +39,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const source = fs.readFileSync(path.join(root, 'ui', 'pet.js'), 'utf8');
   const hash = (text) => crypto.createHash('sha256').update(text).digest('hex');
   assert.equal(hash(embedded), hash(source), 'release embeds the same pet source as preview');
-  // Nur der Test ersetzt diese Schlüssel im Frontend-Abbild. SQLite bleibt unverändert.
+  // Only the test overrides these keys in the frontend snapshot. SQLite is left unchanged.
   await page.evaluate(() => {
     const originalGet = AppStorage.getItem.bind(AppStorage), originalSet = AppStorage.setItem.bind(AppStorage);
     const values = new Map([

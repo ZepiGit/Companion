@@ -1,7 +1,6 @@
-// Profil v2 (OpenDesign-Endstand f87cb27d): Interaktions-Contract, A11y und
-// Überlauf-Gates für Overview, Match-Detail und Sammlung. Ergänzt den
-// Dashboard-Scan aus interaction-contract.spec.js — der Profil-Inhalt rendert
-// erst nach Navigation und braucht deshalb eigene, exakt gezählte Schritte.
+// Interaction contract, accessibility and overflow gates for the profile overview,
+// match detail and collection. The profile renders only after navigation, so it uses
+// its own exact counts; interaction-contract.spec.js scans the dashboard.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./live-suite.fixture.js";
 import { profileInteractionManifest } from "./interaction-manifest.js";
@@ -10,8 +9,7 @@ async function openProfile(page) {
   await page.goto("/?preview=dashboard");
   await page.locator('.tab[data-tab="profile"]').click();
   await expect(page.locator(".profile-overview-grid")).toBeVisible();
-  // Aggregate (Mitspieler-Karte) laden nach — erst mit ihnen ist der
-  // Overview-Zustand vollständig und zählstabil.
+  // Teammate aggregates load late. The overview is only complete and count-stable after they arrive.
   await expect(page.locator(".teammate-row").first()).toBeVisible();
 }
 
@@ -27,19 +25,16 @@ test("profile overview v2 classifies every touchpoint with exact counts", async 
   await openProfile(page);
   await expectCounts(page, profileInteractionManifest.overview);
 
-  // Karten-Anatomie der Fixture: 2 Rang-Karten (Solo mit Sparkline+Delta),
-  // 3 Meistgespielt-Zeilen (Solo-Tab), 3 Mitspieler-Zeilen.
   await expect(page.locator(".rank-card")).toHaveCount(2);
   await expect(page.locator(".rank-card-spark")).toHaveCount(1);
   await expect(page.locator(".lp-delta")).toHaveCount(1);
   await expect(page.locator(".most-played-row")).toHaveCount(3);
   await expect(page.locator(".teammate-row")).toHaveCount(3);
-  // Der Backend-Vertrag trägt die zuletzt bekannte LCU-Profilicon-ID. Ein
-  // Monogramm bleibt nur der ehrliche Fallback für Altdaten ohne Icon.
+  // The backend sends the last known LCU profile icon ID. The monogram is only the
+  // fallback for older data without an icon.
   await expect(page.locator(".teammate-avatar img")).toHaveCount(3);
   await expect(page.locator(".teammate-avatar-fallback")).toHaveCount(0);
 
-  // Meistgespielt: Flex-Tab wechselt die Liste (2 Flex-Partien, 1 Champion).
   const flexTab = page.locator(".profile-segment-btn").nth(1);
   await flexTab.click();
   await expect(flexTab).toHaveAttribute("aria-selected", "true");
@@ -79,7 +74,7 @@ test("profile skin background uses the Data-Dragon slug, not the localized name"
 
 test("match detail v2 renders board, skill panel, and both teams", async ({ page }) => {
   await openProfile(page);
-  // Zweite Zeile = gameId 9_000_001 — dafür liefern die Fixtures Detail+Timeline.
+  // Second row is gameId 9_000_001. The fixtures provide its detail and timeline.
   const row = page.locator(".match-row.expandable").nth(1);
   await row.click();
   await expect(row).toHaveAttribute("aria-expanded", "true");
@@ -90,7 +85,7 @@ test("match detail v2 renders board, skill panel, and both teams", async ({ page
   await expect(detail.locator(".md-rune-shards .md-shard")).toHaveCount(9);
   await expect(detail.locator(".md-team")).toHaveCount(2);
   await expect(detail.locator(".md-team-result")).toHaveCount(1);
-  // Skill-Panel füllt sich asynchron aus der Timeline (18 Level-Spalten).
+  // The skill panel fills asynchronously from the timeline (18 level columns).
   await expect(detail.locator(".md-skill-grid .lv")).toHaveCount(18);
   await expect(detail.locator(".md-skill-prio .md-abil")).toHaveCount(3);
   await expect(detail.locator(".md-skill-panel .md-abil-image")).toHaveCount(7);
@@ -99,7 +94,6 @@ test("match detail v2 renders board, skill panel, and both teams", async ({ page
   )).toBe(true);
   await expectCounts(detail, profileInteractionManifest.matchDetail);
 
-  // Icon-Toggle: pd-Leiste exklusiv pro Panel, aria-expanded wandert mit.
   const firstIcon = detail.locator(".md-player-icon-btn").first();
   await firstIcon.click();
   await expect(firstIcon).toHaveAttribute("aria-expanded", "true");
@@ -110,7 +104,6 @@ test("match detail v2 renders board, skill panel, and both teams", async ({ page
   await expect(secondIcon).toHaveAttribute("aria-expanded", "true");
   await expect(detail.locator(".md-player-detail:visible")).toHaveCount(1);
 
-  // Gold-Kurven-Panel (Phase 2): V5-Fixture liefert 8 Gold-Punkte + 1 Kill.
   await expect(detail.locator(".md-gold-panel")).toHaveCount(1);
   const goldPolyline = detail.locator(".md-gold-svg polyline");
   await expect(goldPolyline).toHaveCount(1);
@@ -126,12 +119,11 @@ test("collection v2 classifies filters, groups by rarity, and shows the catalog"
   await expectCounts(page, profileInteractionManifest.collection);
   await expect(page.locator(".col-rarity-cell")).toHaveCount(6);
 
-  // Gruppierung Champion → Seltenheit wechselt die Gruppentitel.
   await page.locator(".col-seg.right button").nth(1).click();
   await expect(page.locator(".col-group-title").first()).not.toHaveText(/Ahri/);
 
-  // Die Vitrine zeigt erst die seltensten Stufen; Karten bleiben je Stufe
-  // nach Champion und danach nach Skin-Nummer deterministisch geordnet.
+  // The showcase lists the rarest tiers first. Within each tier, cards sort by champion,
+  // then by skin number.
   await expect(page.locator(".col-rarity-cell > span:not(.col-gem)")).toHaveText([
     "Mythic",
     "Ultimate",
@@ -150,13 +142,11 @@ test("collection v2 classifies filters, groups by rarity, and shows the catalog"
     "Star Guardian Jinx",
   ]);
 
-  // „Alle Skins anzeigen": Katalog-Fixture bringt 5 nicht besessene Karten.
   const sw = page.locator(".col-switch");
   await sw.click();
   await expect(sw).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".col-card.not-owned")).toHaveCount(5);
 
-  // Suche filtert Champion-Schiene und Katalog; Reset über den Leerzustand.
   await page.locator(".col-search").fill("Pulsefire");
   await expect(page.locator(".col-card:not(.not-owned)")).toHaveCount(1);
 });
@@ -171,7 +161,7 @@ test("collection lightbox traps focus, closes with Escape, and restores focus", 
   await expect(dialog).toHaveAttribute("aria-modal", "true");
   await expectCounts(page, profileInteractionManifest.lightbox);
   await expect(page.locator(".col-lb-close")).toBeFocused();
-  // Tab bleibt in der Falle (einziges fokussierbares Element).
+  // Tab stays trapped. The close button is the only focusable element.
   await page.keyboard.press("Tab");
   await expect(page.locator(".col-lb-close")).toBeFocused();
   await page.keyboard.press("Escape");
@@ -181,36 +171,30 @@ test("collection lightbox traps focus, closes with Escape, and restores focus", 
 
 test("champion pool rows expand to detail panels with mastery, stats, matches, and builds", async ({ page }) => {
   await openProfile(page);
-  // Frühere Ränge stehen dezent im Hero, einmal je Jahr; der aktuelle Rang
-  // bleibt in der Rangansicht und wird nicht als Vergangenheit wiederholt.
+  // Past ranks appear quietly in the hero, one per year. The current rank stays in the
+  // rank view and is not repeated as history.
   await expect(page.locator(".profile-hero .season-stripe")).toBeVisible();
   const years = await page.locator(".season-badge .season-year").allTextContents();
   expect(years).toEqual(["2025", "2024"]);
 
-  // Vier Champions: Sivirs Solo- und Flex-Partien ergeben eine gemeinsame Zeile.
   await page.locator(".profile-subtab").nth(1).click();
   await expect(page.locator(".champ-pool")).toBeVisible();
   await expectCounts(page, profileInteractionManifest.pool);
   expect(await page.locator(".champ-pool-row").evaluateAll((rows) => rows.map((row) => row.id)))
     .toEqual(["champ-pool-row-15", "champ-pool-row-222", "champ-pool-row-40", "champ-pool-row-51"]);
 
-  // Jinx (drei Spiele) aufklappen: Panel sichtbar, Zeile offen.
   const row = page.locator("#champ-pool-row-222");
   await row.click();
   await expect(row).toHaveAttribute("aria-expanded", "true");
   const detail = page.locator("#champ-pool-detail-222");
   await expect(detail).toBeVisible();
-  // Mastery-Badge (M7 aus ownProfile), WR-Balken für drei echte Solo-Siege, Kennzahlen
-  // inkl. Gold/min und Build-Sprungbutton.
   await expect(detail.locator(".cp-mastery")).toHaveText("M7");
   await expect(detail.locator(".cp-wr-value")).toHaveText("100%");
   await expect(detail.locator(".cp-wr-record")).toHaveText("3W 0L");
   await expect(detail.locator(".cp-stat").first()).toContainText("KDA");
   await expect(detail.locator(".cp-builds-btn")).toHaveCount(1);
-  // Letzte Partien auf Jinx: 3 der 8 Fixture-Matches laufen auf Champion 222.
   await expect(detail.locator(".cp-match")).toHaveCount(3);
 
-  // Sivirs gemischte Queues: ein Solo-Verlust plus Flex-Sieg und -Verlust.
   const row2 = page.locator("#champ-pool-row-15");
   await row2.click();
   await expect(row2).toHaveAttribute("aria-expanded", "true");
@@ -219,7 +203,6 @@ test("champion pool rows expand to detail panels with mastery, stats, matches, a
   await expect(sivirDetail.locator(".cp-wr-record")).toHaveText("1W 2L");
   await expect(sivirDetail.locator(".cp-match")).toHaveCount(3);
 
-  // Build-Sprungbutton wechselt auf den Champions-Tab und wählt Jinx aus.
   await detail.locator(".cp-builds-btn").click();
   await expect(page.locator(".tab.active")).toHaveAttribute("data-tab", "recs");
   await expect(page.locator("#rec-champ")).toHaveValue("Jinx");
@@ -231,9 +214,8 @@ test("collection grid holds 5–8 skin card tracks per row on both viewports", a
     await openProfile(page);
     await page.locator(".profile-subtab").nth(2).click();
     await expect(page.locator(".col-page")).toBeVisible();
-    // Gemessen werden die SPUREN des auto-fill-Grids (Kapazität), nicht die
-    // Karten der kleinen Fixture — die Gruppierung teilt die 6 Skins je
-    // Champion in kleine Raster, die Spurzahl bleibt davon unberührt.
+    // Measures the tracks of the auto-fill grid (its capacity), not the cards of the small
+    // fixture. Grouping splits the 6 skins per champion into small grids, which does not change the track count.
     const tracks = await page.evaluate(() => {
       const grid = document.querySelector(".col-grid:not(.tiles)");
       return grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length : 0;
@@ -243,8 +225,8 @@ test("collection grid holds 5–8 skin card tracks per row on both viewports", a
   }
 });
 
-// Überlauf-Gate (§6 Beleg 2): kein horizontaler Überlauf in Overview,
-// aufgeklapptem Detail und Sammlung — auf Basis- UND Referenz-Viewport.
+// Overflow gate: no horizontal overflow in the overview, the open detail or the
+// collection, at both the base and the reference viewport.
 for (const vp of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
   test(`profile v2 has no horizontal overflow at ${vp.width}x${vp.height}`, async ({ page }) => {
     await page.setViewportSize(vp);
@@ -286,8 +268,8 @@ for (const vp of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) 
   });
 }
 
-// A11y-Gate (§6 Beleg 3-nah): keine WCAG-A/AA-Verstöße im Profil v2 —
-// Overview mit geöffnetem Detail sowie Sammlung.
+// Accessibility gate: no WCAG A/AA violations in the overview with an open detail,
+// or in the collection.
 test("profile v2 overview and collection have no axe violations", async ({ page }) => {
   await openProfile(page);
   await page.locator(".match-row.expandable").nth(1).click();

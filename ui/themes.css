@@ -1,6 +1,5 @@
-/* Festes Terminal-Design: keine Paletten- oder Variantenwahl. */
+/* Fixed terminal theme: no palette or variant choice. */
 
-/* ═══════════════ 5) Terminal (vormals EL Weather) — Rot, fast flach, terminalklar ══════════════ */
 /* Der erste Block bleibt absichtlich parser-flach: theme-tokens.test.mjs liest
    genau diese Deklarationen. OLED-Schwarz statt #0A0A0A, damit das Punkt-Grid
    nicht auf einer grauen Platte sitzt; --muted/--off bleiben AA-sicher. */
@@ -20,8 +19,7 @@
   --sh-pop: 0 0 0 1px var(--line-strong);
   --sh-glow: 0 0 0 1px var(--accent);
 }
-/* Folgeregeln außerhalb des Parser-Blocks: Karten/Chrome nehmen --bg, damit
-   das Terminal-Raster durchscheint statt grauer Stufen. Kein Button-Fill. */
+/* Cards and chrome take --bg, so the terminal grid shows through instead of grey steps. No button fill. */
 :root[data-theme="terminal"] .card,
 :root[data-theme="terminal"] .nav-rail,
 :root[data-theme="terminal"] .app-topbar,

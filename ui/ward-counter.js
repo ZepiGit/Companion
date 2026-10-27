@@ -1,36 +1,36 @@
-// Kontrollaugen-Verbrauchszähler des eigenen Teams (Overlay-Panel „wards“).
+// Control ward usage counter for the player's own team (overlay panel "wards").
 //
-// Klassisches Skript (kein ES-Modul, kein Build-Step), geladen vor overlay.js.
-// Exportiert genau zwei Funktionen:
-//   - update(state, live): reine, synchrone Fortschreibung des Zählzustands.
-//   - render(host, state): reines DOM-Zeichnen, ohne den Zustand zu verändern.
-// Beobachtung (update) und Sichtbarkeit (render) sind bewusst getrennt: die
-// Integration ruft update bei JEDEM passenden Live-Event, auch bei verstecktem
-// Dokument, ausgeschaltetem Feature oder Hold/Move; render folgt der Sichtbarkeit.
+// Classic script (not an ES module, no build step), loaded before overlay.js.
+// It exports exactly two functions:
+//   - update(state, live): pure, synchronous advance of the counter state.
+//   - render(host, state): pure DOM drawing that does not change the state.
+// Observation (update) and visibility (render) are deliberately separate: the
+// integration calls update on EVERY matching live event, even with a hidden
+// document, the feature turned off, or hold/move; render follows visibility.
 //
-// Ehrliche Semantik: gezählt werden Inventarrückgänge des Kontrollauges (ID 2055)
-// zwischen zwei Polls — kein Platzierungsnachweis. Verkäufe können mitzählen;
-// Kauf plus Einsatz zwischen zwei Polls mit gleichem Nettobestand bleiben
-// ungezählt. Darum heißt die Anzeige „Kontrollaugen verbraucht“, nie „gesetzt“.
+// Honest semantics: what is counted is inventory decreases of the control ward
+// (ID 2055) between two polls, not proof of placement. Sales can count too; a
+// purchase plus a use between two polls with the same net inventory stays
+// uncounted. So the display says "Kontrollaugen verbraucht" (control wards
+// used), never "gesetzt" (placed).
 //
-// 2055-Inventarrückgänge und Support-Ausschluss nach OP.GG 3.1.4 (LoL-Bundle
-// 4431, 4490–4557); Sessionreset, unbekannte Inventare und vollständige
-// Spielerkeys sind Companion-Vertrag.
+// The 2055 inventory decreases and the support exclusion follow OP.GG 3.1.4
+// (LoL bundle 4431, 4490–4557). The session reset, unknown inventories and
+// complete player keys are part of the Companion contract.
 (() => {
   "use strict";
 
   const CONTROL_WARD_ID = 2055;
-  // Exakt diese acht Supportitems (OP.GG-Liste); 3868 gehört bewusst NICHT dazu.
-  // Einmalig als Set gebaut, nicht pro Spieler/Tick.
+  // The eight support items from the OP.GG list. 3868 is deliberately not included.
+  // Built once as a set, not per player or per tick.
   const SUPPORT_ITEM_IDS = [3865, 3866, 3867, 3869, 3870, 3871, 3876, 3877];
   const SUPPORT_SET = new Set(SUPPORT_ITEM_IDS);
   const TEAMS = new Set(["ORDER", "CHAOS"]);
   const MAX_SLOT = 6;
   const DASH = "—";
 
-  // EN-Fallback, damit das Modul auch ohne I18N-Wörterbucheintrag lesbar bleibt.
-  // Die vier Sprachen pflegt die Integration (i18n.js); hier keine zweite
-  // Übersetzungsverwaltung.
+  // English fallback, so the module still reads without an I18N dictionary entry.
+  // The integration maintains the translations in i18n.js; there is no second store here.
   const FALLBACK_TEXT = Object.freeze({
     "overlay.panel.wards": "Control wards used",
     "overlay.wards.hint": "Since observation began",
@@ -39,8 +39,6 @@
     "overlay.wards.unknown": "Inventory unavailable",
     "overlay.wards.used": "Control wards used",
   });
-
-  // ---- update ---------------------------------------------------------------
 
   function emptyState() {
     return { sessionKey: null, team: null, players: Object.create(null), order: [] };
@@ -61,9 +59,9 @@
     );
   }
 
-  // Kontrollaugenbestand = Summe der count aller 2055-Einträge. null = Inventar
-  // unbekannt (null, kein Array oder verletzter T2.1-Vertrag). Bei Vertragsbruch
-  // wird das GANZE Inventar verworfen statt teilweise gezählt.
+  // Control ward count: the sum of count over all 2055 entries. null means the
+  // inventory is unknown (null, not an array, or a broken contract). On a contract
+  // violation the whole inventory is discarded rather than counted in part.
   function readInventory(items) {
     if (!Array.isArray(items)) return null;
     const slots = new Set();
@@ -77,7 +75,7 @@
       if (!Number.isInteger(slot) || slot < 0 || slot > MAX_SLOT || slots.has(slot)) return null;
       slots.add(slot);
       if (id === CONTROL_WARD_ID) controlWards += count;
-      // Vorhandene Support-ID genügt, unabhängig vom count (Membership-Test).
+      // Any support id counts, regardless of its count (membership test).
       if (SUPPORT_SET.has(id)) hasSupport = true;
     }
     return { controlWards, hasSupport };
@@ -87,13 +85,13 @@
     const player = previous
       ? { ...previous }
       : { key: row.key, champion: "", championKey: null, previousCount: null, used: 0, trackable: true, inventoryKnown: false };
-    // Metadaten aus dem aktuellen gültigen Roster; Identität bleibt der Key.
+    // Metadata comes from the current valid roster; identity stays the key.
     if (typeof row.champion === "string") player.champion = row.champion;
     player.championKey = typeof row.championKey === "string" && row.championKey !== "" ? row.championKey : null;
 
     const inventory = readInventory(row.items);
     if (!inventory) {
-      // Unbekannt ist kein Verkauf: Vorbestand, Zähler und Ausschluss bleiben.
+      // Unknown is not a sale: the previous count, the counter and the exclusion stay.
       player.inventoryKnown = false;
       return player;
     }
@@ -102,7 +100,7 @@
     }
     player.previousCount = inventory.controlWards;
     player.inventoryKnown = true;
-    // Sticky bis zum Sessionreset: auch Verkauf des Supportitems reaktiviert nicht.
+    // Sticky until the session resets: selling the support item does not re-enable tracking.
     player.trackable = player.trackable && !inventory.hasSupport;
     return player;
   }
@@ -111,12 +109,12 @@
     const current = isUsableState(state) ? state : null;
     if (!isValidLive(live)) return current || emptyState();
 
-    // Neue Partie: zuerst ALLES verwerfen, dann erst das neue Roster baselinen.
+    // New game: discard everything first, then baseline the new roster.
     let base;
     if (!current || current.sessionKey !== live.sessionKey) {
       base = { sessionKey: live.sessionKey, team: live.team, players: Object.create(null), order: [] };
     } else if (current.team !== live.team) {
-      // Teamwechsel innerhalb derselben Session ist mehrdeutig: nichts umhängen.
+      // A team change within the same session is ambiguous, so nothing is reattached.
       return current;
     } else {
       base = current;
@@ -126,13 +124,13 @@
     const seen = new Set();
     for (const row of live.players) {
       if (!row || typeof row !== "object" || row.team !== live.team) continue;
-      // Fehlender oder doppelter eigener Key macht den gesamten Rostertick ungültig.
+      // A missing or duplicate own key invalidates the whole roster tick.
       if (typeof row.key !== "string" || row.key === "" || seen.has(row.key)) return base;
       seen.add(row.key);
       rows.push(row);
     }
 
-    // Nullprototyp-Dictionary: Keys wie "__proto__" sind normale Spielerkeys.
+    // Null-prototype dictionary: keys such as "__proto__" are ordinary player keys.
     const players = Object.create(null);
     for (const key of Object.keys(base.players)) players[key] = base.players[key];
     const order = [];
@@ -140,11 +138,9 @@
       players[row.key] = foldPlayer(players[row.key], row);
       order.push(row.key);
     }
-    // Fehlende Spieler bleiben intern erhalten (players), verschwinden nur aus order.
+    // Missing players stay in players and drop out only of order.
     return { sessionKey: base.sessionKey, team: base.team, players, order };
   }
-
-  // ---- render ---------------------------------------------------------------
 
   function tr(key) {
     let value;
@@ -158,8 +154,8 @@
     return typeof value === "string" && value !== "" && value !== key ? value : FALLBACK_TEXT[key] || key;
   }
 
-  // Slug aus dem Roster → ID über den Katalog; nie ein geratener Slug aus dem
-  // Championnamen. Der Katalog ist nach numerischer ID indiziert.
+  // The roster slug is looked up in the catalogue to get the ID. Never guess a slug
+  // from the champion name. The catalogue is indexed by numeric ID.
   function portraitUrl(championKey) {
     if (!championKey || typeof LolData === "undefined" || !LolData || !LolData.champs) return null;
     if (typeof LolData.champIconUrl !== "function") return null;
@@ -183,12 +179,12 @@
     const cell = el("div", "ward-counter__cell");
     let meaning;
     if (!player.trackable) {
-      // Vorrang vor „unbekannt“: ausgeschlossen bleibt ausgeschlossen.
+      // Untrackable takes precedence over unknown: excluded stays excluded.
       cell.classList.add("is-untrackable");
       cell.append(el("span", "", DASH));
       meaning = tr("overlay.wards.untrackable");
     } else if (!player.inventoryKnown) {
-      // Historischer Zähler bleibt im State, wird aber nicht als aktuell ausgegeben.
+      // The historical counter stays in the state but is not reported as current.
       cell.classList.add("is-unknown");
       cell.append(el("span", "", DASH));
       meaning = tr("overlay.wards.unknown");
@@ -204,10 +200,10 @@
         }
         cell.append(el("span", "ward-counter__count", used));
       }
-      // used === 0: bewusst leeres Feld, weder Icon noch sichtbare 0.
+      // used === 0: the cell is empty on purpose, with no icon and no visible 0.
     }
     const label = name ? `${name}, ${meaning}` : meaning;
-    // Das Feld trägt die vollständige Bedeutung; Kinder sind dekorativ.
+    // The cell carries the full meaning; its children are decorative.
     cell.setAttribute("role", "img");
     cell.setAttribute("aria-label", label);
     cell.title = label;
@@ -220,7 +216,7 @@
     if (url) {
       portrait = imgEl(url, "ward-counter__portrait", "");
     } else {
-      // Leere Fläche statt src="" oder Raten; der Name steht am Wardfeld.
+      // An empty box instead of src="" or a guess. The name is on the ward cell.
       portrait = el("div", "ward-counter__portrait");
     }
     portrait.setAttribute("aria-hidden", "true");

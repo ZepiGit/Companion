@@ -1,7 +1,6 @@
-// Build 201-Reparatur: Champs-Detailseite als Continuous Scroll, ProBuilds-
-// Listen-Toggle, zweistufiger Mode-Selektor, Alt-Modus-Varianten + Overview-Refresh
-// und variantensichere Dropdowns. Jede Spec deckt genau einen der im Plan
-// (local://build-201-champs-repair-plan.md) benannten Nutzer-Bugs ab.
+// Champs detail page: continuous scroll, the ProBuilds list toggle, the two-step
+// mode selector, alternate-mode variants, the overview refresh, and dropdowns
+// that stay usable with variants.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./live-suite.fixture.js";
 
@@ -16,8 +15,8 @@ async function expectStableScreenshot(page, name) {
   await expect(page).toHaveScreenshot(name, { animations: "disabled", fullPage: true });
 }
 
-// Live-Erkennung befüllt den Browse-Scope nicht. Die echte Suche setzt den
-// gewünschten Champion genauso wie eine bewusste Nutzer-Auswahl.
+// Live detection does not fill the browse scope. The real search sets the
+// champion the same way a deliberate user selection does.
 async function browseChampion(page, name) {
   await page.locator('.tab[data-tab="recs"]').click();
   await page.locator("#rec-champ").fill(name);
@@ -32,11 +31,10 @@ async function openChampsDetail(page) {
   await browseChampion(page, "Ahri");
 }
 
-// Vier Karten mit vier Namen beweisen NOCH KEINE vier Builds: buildProfileKeys
-// vergibt jedes Profil höchstens einmal, also bekämen auch vier Permutationen
-// desselben Itembilds vier verschiedene Namen. Erst die Item-Mengen je Karte
-// belegen echte Vielfalt — sortiert verglichen, damit eine reine
-// Reihenfolge-Änderung als dasselbe Itembild zählt.
+// Four cards with four names do not prove four builds. buildProfileKeys gives
+// each profile at most one name, so four permutations of the same item build
+// would still get four names. Only the item sets per card show real variety.
+// They are compared sorted, so a pure reordering counts as the same build.
 async function expectDistinctVariantItemSets(page, expected) {
   const sets = await page.locator("#rec-variants-list .build-variant").evaluateAll((cards) =>
     cards.map((card) => [...card.querySelectorAll("img.rec-item-icon")]
@@ -49,8 +47,8 @@ async function expectDistinctVariantItemSets(page, expected) {
   expect(new Set(sets).size).toBe(expected);
 }
 
-// Wartet, bis das Ziel (teilweise) im Viewport steht — scrollIntoView läuft
-// ohne reduced-motion smooth, deshalb pollen statt einmal messen.
+// Waits until the target is at least partly in the viewport. scrollIntoView
+// scrolls smoothly without reduced motion, so poll instead of measuring once.
 async function expectInViewport(page, selector) {
   await expect
     .poll(async () => {
@@ -65,13 +63,13 @@ async function expectInViewport(page, selector) {
 test("Champs-Detailseite ist eine durchgehende Seite mit Scroll-Shortcuts", async ({ page }) => {
   await openChampsDetail(page);
 
-  // Alle Sektionen gleichzeitig sichtbar — kein exklusiver View-Gate mehr.
+  // All sections are visible at once. There is no exclusive view gate anymore.
   for (const selector of ["#sec-runes", "#rec-spells", "#rec-variants-sec", "#rec-starter", "#rec-completed", "#rec-probuilds", "#sec-matchups"]) {
     await expect(page.locator(selector)).toBeVisible();
   }
 
-  // Alle Koordinaten im selben Layout lesen: die asynchrone Detail-Navigation
-  // verschiebt die Karten gemeinsam und darf keine gemischten Messstände liefern.
+  // Read all coordinates in one layout pass. Async detail navigation moves the
+  // cards together, and the reads must not mix two different layout states.
   const [runesY, probuildsY, matchupsY] = await page.evaluate(() =>
     ["sec-runes", "rec-probuilds", "sec-matchups"].map((id) =>
       document.getElementById(id).getBoundingClientRect().y),
@@ -79,7 +77,6 @@ test("Champs-Detailseite ist eine durchgehende Seite mit Scroll-Shortcuts", asyn
   expect(runesY).toBeLessThan(probuildsY);
   expect(probuildsY).toBeLessThan(matchupsY);
 
-  // Jeder Nav-Button bringt sein Ziel in den Viewport.
   await page.locator("#champion-view-matchups").click();
   await expectInViewport(page, "#sec-matchups");
   await expect(page.locator("#champion-view-matchups")).toHaveAttribute("aria-current", "page");
@@ -88,19 +85,17 @@ test("Champs-Detailseite ist eine durchgehende Seite mit Scroll-Shortcuts", asyn
   await page.locator("#champion-view-build").click();
   await expectInViewport(page, "#champion-build-panel");
 
-  // Nur Trends bleibt eine exklusive Ansicht (Panel-Tausch) …
+  // Only Trends is still an exclusive view that swaps the panel.
   await page.locator("#champion-view-trends").click();
   await expect(page.locator("#champion-build-panel")).toBeHidden();
   await expect(page.locator("#champion-trends-panel")).toBeVisible();
 
-  // … und Build stellt die Continuous-Seite wieder her.
   await page.locator("#champion-view-build").click();
   await expect(page.locator("#champion-build-panel")).toBeVisible();
   await expect(page.locator("#champion-trends-panel")).toBeHidden();
   await expect(page.locator("#sec-runes")).toBeVisible();
   await expect(page.locator("#sec-matchups")).toBeVisible();
 
-  // Bewusste neue Baseline der Continuous-Seite.
   await expectStableScreenshot(page, "champs-continuous-ahri.png");
 });
 
@@ -113,7 +108,7 @@ test("Runen-Board zeigt Primär-, Sekundär- und Stat-Auswahl vollständig und e
   await expect(board.locator(".rune-shards .rune-shard-row")).toHaveCount(3);
   await expect(board.locator(".rune-shards .rune-shard-option")).toHaveCount(9);
   await expect(board.locator(".rune-shards .rune-shard-option.is-selected")).toHaveCount(3);
-  // Haken/Marker ist zusätzlich zur Farbe sichtbar (kein Color-only-State).
+  // The check mark is shown in addition to the color, so color is not the only state cue.
   await expect(board.locator(".rune-option.is-selected .rune-selected-mark")).toHaveCount(6);
   await expect(board.locator(".rune-shard-option.is-selected .rune-selected-mark")).toHaveCount(3);
 });
@@ -198,7 +193,6 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
           if (width > 2 && height > 2) sectionIntersections.push({ width, height });
         }
       });
-      // Jedes Item-Icon bleibt innerhalb seiner eigenen Sektion.
       const escapedItems = items.filter((item) => {
         const section = item.closest(".rec-section")?.getBoundingClientRect();
         if (!section) return true;
@@ -241,7 +235,6 @@ test("ProBuilds zeigen 6 Zeilen und expandieren per Toggle auf alle 15", async (
   expect(scroll.overflowY).toBe("auto");
   expect(scroll.scrollable).toBe(true);
 
-  // Collapse: zurück auf 6, Scrollposition zurückgesetzt.
   await page.locator("#rec-probuilds").evaluate((node) => { node.scrollTop = 120; });
   await toggle.click();
   await expect(rows).toHaveCount(6);
@@ -277,14 +270,12 @@ test("Mode-Selektor: Rift + Obergruppe, Untermodi erst nach Auswahl", async ({ p
   await expect.poll(() => page.evaluate(() => typeof window.onAppModeChange)).toBe("function");
   await page.locator('.tab[data-tab="recs"]').click();
 
-  // Initial: nur Rift + Obergruppe sichtbar, die drei Untermodi hidden.
   await expect(page.locator('.mode-btn[data-mode="rift"]')).toBeVisible();
   await expect(page.locator("#mode-alt-toggle")).toBeVisible();
   for (const mode of ["aram", "mayhem", "arena"]) {
     await expect(page.locator(`.mode-btn[data-mode="${mode}"]`)).toBeHidden();
   }
 
-  // Obergruppe wählt ARAM und öffnet die Gruppe.
   await page.locator("#mode-alt-toggle").click();
   await expect(page.locator("body")).toHaveAttribute("data-mode", "aram");
   await expect(page.locator("#mode-alt-options")).toBeVisible();
@@ -294,13 +285,11 @@ test("Mode-Selektor: Rift + Obergruppe, Untermodi erst nach Auswahl", async ({ p
   await expect(page.locator('.rec-section[data-elem="probuilds"]')).toBeHidden();
   await expect(page.locator("#rec-probuilds")).toBeEmpty();
 
-  // Mayhem: Gruppe bleibt offen, Overview wechselt auf den Augment-Hub.
   await page.locator('.mode-btn[data-mode="mayhem"]').click();
   await expect(page.locator("body")).toHaveAttribute("data-mode", "mayhem");
   await expect(page.locator("#mode-alt-options")).toBeVisible();
   await expect(page.locator("#ov-mayhem-host")).toBeVisible();
 
-  // Rift schließt die Gruppe, Tier-Liste kehrt zurück.
   await page.locator('.mode-btn[data-mode="rift"]').click();
   await expect(page.locator("#mode-alt-options")).toBeHidden();
   await expect(page.locator("#ov-tiers-host")).toBeVisible();
@@ -309,7 +298,7 @@ test("Mode-Selektor: Rift + Obergruppe, Untermodi erst nach Auswahl", async ({ p
 test("Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine Builds", async ({ page }) => {
   await openChampsDetail(page);
 
-  // Rift: Runen-Board UND Varianten (Mock: zwei Core-Zeilen); die erste ist gewählt.
+  // The mock has two core rows, and the first one is selected by default.
   await expect(page.locator("#rec-runes .rune-page").first()).toBeVisible();
   const variants = page.locator("#rec-variants-list .build-variant");
   await expect(variants).toHaveCount(2);
@@ -317,13 +306,11 @@ test("Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine 
   await expect(variants.first()).toHaveAttribute("aria-pressed", "true");
   await expect(variants.nth(1)).toHaveAttribute("aria-pressed", "false");
 
-  // Klick wählt eine andere Variante — genau eine ist gedrückt.
   await variants.nth(1).click();
   await expect(variants.nth(1)).toHaveAttribute("aria-pressed", "true");
   await expect(variants.first()).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator('#rec-variants-list .build-variant[aria-pressed="true"]')).toHaveCount(1);
 
-  // Nutzerentscheid 2026-09-01: ARAM zeigt keine Runensektion, die Varianten bleiben.
   await page.locator("#mode-alt-toggle").click();
   await expect(page.locator("body")).toHaveAttribute("data-mode", "aram");
   await expect(page.locator("#sec-runes")).toBeHidden();
@@ -336,16 +323,15 @@ test("Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine 
   await expect(page.locator("#champion-view-runes")).toHaveText("Variants");
   await expect(page.locator("#champion-view-runes")).toHaveAttribute("aria-controls", "rec-variants-sec");
   await expect(page.locator(".tier-list-meta")).toContainText("ARAM");
-  // Der gebrowste ARAM-Modus verändert nicht die erkannte Rift-Partie.
+  // Browsing ARAM does not change the detected Rift match.
   await page.locator('.tab[data-tab="live"]').click();
   await expect(page.locator("#live-runes-card")).toBeVisible();
   await page.locator('.tab[data-tab="recs"]').click();
 
-  // Mayhem liefert hier nur Item-Tiers: kein Classic-Fallback und keine
-  // erfundene Build-Reihenfolge, während die belegte Teilsektion nutzbar bleibt.
-  // Strukturell quellenlose Sektionen werden versteckt (Nutzerbefund
-  // 2026-09-24/25) statt „No Data Yet“-Karten zu malen; die Herkunft bleibt
-  // im aufklappbaren „Data status“.
+  // Mayhem only provides item tiers here. There is no classic fallback and no
+  // invented build order, while the populated subsection stays usable. Sections
+  // with no structural source are hidden instead of showing "No Data Yet" cards.
+  // The source stays visible in the collapsible "Data status".
   await page.locator('.mode-btn[data-mode="mayhem"]').click();
   await expect(variants).toHaveCount(0);
   await expect(page.locator("#sec-runes")).toBeHidden();
@@ -355,7 +341,6 @@ test("Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine 
   for (const selector of ["#rec-variants-list", "#rec-starter", "#rec-spells", "#rec-skills"]) {
     await expect(page.locator(selector)).toBeEmpty();
   }
-  // Published Item Tiers behalten Tier-Sortierung und denselben Scroll-Port.
   await expect(page.locator("#rec-completed .rec-item-tiers-scroll")).toBeVisible();
   await expect(page.locator("#rec-completed .rec-item-tier-heading .tier-badge")).toHaveText(["S", "B"]);
   await expect(page.locator("#rec-completed .rec-item-tier-group .item-line")).toHaveCount(2);
@@ -370,12 +355,12 @@ test("Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine 
   await expect(page.locator("#rec-variants-list .build-variant-name")).toHaveText(["Build 1", "Build 2", "Build 3", "Build 4"]);
   await expectDistinctVariantItemSets(page, 4);
   await expect(page.locator("#rec-variants-list .arrow")).not.toHaveCount(0);
-  // Arena: Prismatic-Items laufen in der Completed-Sektion mit (Fixture 447100).
+  // Arena: Prismatic items appear in the completed section (fixture 447100).
   await expect(page.locator('#rec-completed img[src*="447100"]')).toHaveCount(1);
 });
 
-// Layout-Gates der neuen Oberflächen in beiden verbindlichen Fenstergrößen
-// (AGENTS.md: Untergrenze 1080×720, OP.GG-Referenz 1568×1029).
+// Layout gates for the new surfaces at both required window sizes: the minimum
+// of 1080×720 and the OP.GG reference of 1568×1029.
 for (const viewport of [
   { name: "minimum", width: 1080, height: 720 },
   { name: "native", width: 1568, height: 1029 },
@@ -401,9 +386,9 @@ for (const viewport of [
 
 test("Champs-Continuous-Seite bleibt frei von WCAG-Verstößen", async ({ page }) => {
   await openChampsDetail(page);
-  // Auf das Champs-Panel gescoped: der verlassene Live-Tab bleibt während
-  // seiner display-Transition (allow-discrete) kurz im Renderbaum und würde
-  // sonst mitgescannt.
+  // Scoped to the champs panel. The live tab that was just left stays in the
+  // render tree for a moment during its display transition (allow-discrete),
+  // and would otherwise be scanned too.
   const results = await new AxeBuilder({ page })
     .include("#tab-recs")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
@@ -422,82 +407,78 @@ test("Live-Board bleibt frei von WCAG-Verstößen", async ({ page }) => {
   expect(results.violations).toEqual([]);
 });
 
-// Phase 5: Erststart-Onboarding — Overlay mit Sprache/Region, Fokus
-// gefangen, Escape und beide Knöpfe setzen onboarded_v1 und schließen endgültig.
+// First-launch onboarding: an overlay with language and region, focus trapped
+// inside it. Escape and both buttons set onboarded_v1 and close it for good.
 test("Erststart-Onboarding erscheint einmalig und merkt sich den Abschluss", async ({ page }) => {
   await page.goto("/?preview=onboarding");
   const overlay = page.locator("#onboarding-overlay");
   await expect(overlay).toBeVisible();
   await expect(overlay).toHaveAttribute("aria-modal", "true");
 
-  // Zwei Entscheidungen: Sprache und Region — Terminal ist das feste Design.
   await expect(page.locator("#onboarding-lang")).toBeVisible();
   await expect(page.locator(".onboarding-theme")).toHaveCount(0);
   await expect(page.locator("#onboarding-region")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "terminal");
 
-  // Region-Auswahl landet im Storage und in der Settings-Auswahl.
+  // The region choice is saved to storage and shown in the settings picker.
   await page.locator("#onboarding-region").selectOption("EUW");
   await expect(page.locator("#rec-region")).toHaveValue("EUW");
 
-  // Abschluss setzt den Key; das Overlay verschwindet dauerhaft.
+  // Finishing sets the key, and the overlay is gone for good.
   await page.locator("#onboarding-done").click();
   await expect(overlay).toHaveCount(0);
   const stored = await page.evaluate(() => AppStorage.getItem("onboarded_v1"));
   expect(stored).toBe("1");
 
-  // Alle anderen Szenarien zeigen es nie.
   await page.goto("/?preview=dashboard");
   await expect(page.locator("#onboarding-overlay")).toHaveCount(0);
 });
 
-// Phase 4: Vor dem eigenen Pick zeigt der Live-Tab den Pick-Advisor mit
-// gereihten Vorschlägen; Klick auf eine Zeile lädt den Champion und wechselt
-// in die Champions-Ansicht. Nach dem Pick verschwindet der Advisor.
+// Before our own pick, the live tab shows the pick advisor with ranked
+// suggestions. Clicking a row loads that champion and switches to the Champions
+// view. The advisor disappears after the pick.
 test("Pick-Advisor erscheint vor dem eigenen Pick und lädt den Klick-Champion", async ({ page }) => {
   await page.goto("/?preview=champ-select-prepick");
   const advisor = page.locator("#sec-pick-advisor");
   await expect(advisor).toBeVisible();
 
-  // Drei Fixture-Vorschläge, absteigend — Ahri führt mit vollem Balken.
+  // Three fixture suggestions in descending order. Ahri leads with a full bar.
   const rows = page.locator(".pick-advisor-row");
   await expect(rows).toHaveCount(3);
   await expect(rows.first().locator(".pick-advisor-name")).toHaveText("Ahri");
   const firstFill = await rows.first().locator(".pick-advisor-fill").evaluate((el) => el.style.width);
   expect(firstFill).toBe("100%");
-  // Heuristik-Chips: FAVORED (Zeile 1) und UNFAVORED (Zeile 3).
   await expect(rows.first().locator(".state-chip")).toHaveText(/Favored|Im Vorteil/);
 
-  // Klick übernimmt den Vorschlag: Champions-Tab aktiv, Ahri geladen.
   await rows.first().click();
   await expect(page.locator("#tab-recs")).toBeVisible();
   await expect(page.locator("#rec-champ")).toHaveValue("Ahri");
 
-  // Nach eigenem Pick (Ahri-Szenario) ist der Advisor versteckt.
+  // After our own pick (Ahri scenario), the advisor is hidden.
   await page.goto("/?preview=champ-select-ahri");
   await expect(page.locator("#champ")).toHaveText("Ahri");
   await expect(page.locator("#sec-pick-advisor")).toBeHidden();
 });
 
-// P1-Slice 1: Das Draft-Board ist DIE Champ-Select-Fläche im Live-Tab. Vor dem
-// Pick trägt es Gegner-Leiste + Advisor, nach dem Pick die Lane-Zeile mit
-// op.gg-Winrate und Heuristik-Verdikt; Draft-Analyse und Lobby-Scout existieren
-// nirgends sonst mehr (kein zweiter Informationsort im Champions-Tab).
+// The draft board is the champ-select surface in the live tab. Before the pick
+// it shows the enemy bar and the advisor. After the pick it shows the lane row
+// with the op.gg win rate and the heuristic verdict. Draft analysis and the lobby
+// scout exist nowhere else, so the Champions tab has no second source for them.
 test("Draft-Board verdichtet Champ Select auf eine Fläche im Live-Tab", async ({ page }) => {
   await page.goto("/?preview=champ-select-prepick");
   const board = page.locator("#live-draft");
   await expect(board).toBeVisible();
   await expect(page.locator("#sec-pick-advisor")).toBeVisible();
-  // Vor dem Pick: beide bekannten Gegner als Kontext, ohne Winrate (kein
-  // eigener Pick → nichts erfinden), keine Lane-Zeile, kein „Keine Partie".
+  // Before the pick: both known enemies appear as context, without win rates
+  // (there is no own pick, so nothing is invented). No lane row, no "no match" text.
   await expect(page.locator("#draft-enemies .draft-enemy")).toHaveCount(2);
   await expect(page.locator("#draft-enemies .draft-wr")).toHaveCount(0);
   await expect(page.locator("#draft-lane")).toBeHidden();
   await expect(page.locator("#live-empty")).toBeHidden();
 
-  // Nach dem Pick: Lane-Zeile „Ahri vs Yasuo" mit Winrate + Spielen aus der
-  // op.gg-Antwort und dem Heuristik-Verdikt aus draft_intel; die Gegner-Leiste
-  // schweigt, weil sie nur die Lane-Zeile wiederholen würde.
+  // After the pick: the lane row "Ahri vs Yasuo" with win rate and games from the
+  // op.gg response, and the heuristic verdict from draft_intel. The enemy bar stays
+  // silent, since it would only repeat the lane row.
   await page.goto("/?preview=champ-select-ahri");
   await expect(page.locator("#champ")).toHaveText("Ahri");
   await expect(board).toBeVisible();
@@ -511,8 +492,8 @@ test("Draft-Board verdichtet Champ Select auf eine Fläche im Live-Tab", async (
   await expect(lane.locator(".draft-lane-side.opp .verdict-chip")).toHaveText(/Favored|Im Vorteil/);
   await expect(page.locator("#draft-enemies-wrap")).toBeHidden();
   await expect(page.locator("#draft-board-tag")).toHaveText("Mid · Emerald+");
-  // Team-Comp (Warnung aus dem Backend + Trait-Vergleich), Trinket und der
-  // 18-Level-Plan sitzen im selben Board — und das Live-Board (Runen) darunter.
+  // The team comp warning (from the backend and the trait comparison), the trinket,
+  // and the 18-level plan all sit on the same board. The live board (runes) is below it.
   await expect(page.locator("#draft-comp-warnings .comp-warning")).toHaveCount(1);
   await expect(page.locator("#draft-traits .draft-trait-cell")).toHaveCount(5);
   await expect(page.locator("#draft-trinket")).toBeVisible();
@@ -523,16 +504,15 @@ test("Draft-Board verdichtet Champ Select auf eine Fläche im Live-Tab", async (
   const boardBottom = await board.evaluate((el) => el.getBoundingClientRect().bottom);
   const runesTop = await page.locator("#live-runes-card").evaluate((el) => el.getBoundingClientRect().top);
   expect(runesTop).toBeGreaterThanOrEqual(boardBottom);
-  // Kein zweiter Informationsort: der Champions-Tab kennt weder Draft-Analyse
-  // noch Lobby-Scout noch „Deine Gegner" mehr.
+  // No second information source: the Champions tab has no draft analysis,
+  // no lobby scout, and no "your enemies" section.
   await expect(page.locator("#tab-recs #sec-draft-intel, #tab-recs #sec-lobby-scout, #tab-recs #col-enemies")).toHaveCount(0);
 });
 
-// Bot-Duo + Lobby-Scout: die Lane-Zeile zeigt beide Bot-Gegner; Lulus Winrate
-// steht in der Fixture NUR in der vollen Lane-Liste (matchups) — genau der
-// Fall, der vorher an der Top/Bottom-8-Kappung scheiterte. Der Scout rendert
-// den Fixture-Mitspieler mit Rang · Winrate und Top-Mastery (i18n, kein
-// Rohtext).
+// Bot duo and lobby scout. The lane row shows both bot enemies. Lulu's win rate
+// is in the fixture ONLY in the full lane list (matchups), which is the case that
+// used to fail at the top-8 and bottom-8 cutoff. The scout renders the fixture
+// teammate with rank, win rate, and top mastery, through i18n rather than raw text.
 test("Draft-Board zeigt Bot-Duo mit Winrate aus der vollen Lane-Liste und den Lobby-Scout", async ({ page }) => {
   await page.goto("/?preview=champ-select-jinx");
   await expect(page.locator("#champ")).toHaveText("Jinx");
@@ -555,8 +535,8 @@ test("Draft-Board zeigt Bot-Duo mit Winrate aus der vollen Lane-Liste und den Lo
   await expect(scout.locator(".scout-mastery")).toContainText("7");
 });
 
-// Phasengebunden: läuft ein Spiel, verschwindet das Draft-Board und das
-// Live-Board (Next buy) übernimmt; ohne Champ Select bleibt es aus.
+// Phase-bound: during a game the draft board disappears and the live board
+// (next buy) takes over. Outside champ select, the draft board never appears.
 test("Draft-Board bleibt außerhalb des Champ Selects unsichtbar", async ({ page }) => {
   await page.goto("/?preview=ingame-mid");
   await expect(page.locator("#live-card")).toBeVisible();
@@ -566,8 +546,8 @@ test("Draft-Board bleibt außerhalb des Champ Selects unsichtbar", async ({ page
   await expect(page.locator("#live-draft")).toBeHidden();
 });
 
-// Die Live-Karte zeigt genau die drei beobachteten SelectionState-Karten,
-// nicht eine zusätzlich erfundene globale/Champion-Angebotsliste.
+// The live card shows exactly the three observed SelectionState cards, not an
+// extra invented global or per-champion offer list.
 test("ARAM-Mayhem Live-Card zeigt beobachtete Karten und geschlossene Quellenherkunft", async ({ page }) => {
   await page.goto("/?preview=ingame-aram-mayhem");
   await expect(page.locator("#live-mayhem")).toBeVisible();

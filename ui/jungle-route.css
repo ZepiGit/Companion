@@ -1,6 +1,7 @@
-/* Statische eigene Jungle-Route (T3.2): Overlay-Panel #jungle-route und Minimap-Layer
-   #jungle-route-minimap. Nur Theme-Tokens; kein Eingriff in Tracker-/Heatmap-Klassen.
-   Das Panel wird vom gemeinsamen Positions-/Holdsystem bewegt, nicht von diesem Modul. */
+/* Static jungle route for the player: the overlay panel #jungle-route and the
+   minimap layer #jungle-route-minimap. Theme tokens only. Does not touch the
+   tracker or heatmap classes. The shared position and hold system moves the
+   panel, not this module. */
 
 #jungle-route {
   position: absolute;
@@ -17,7 +18,7 @@
   white-space: normal;
 }
 
-/* display:inline-block überstimmt sonst das hidden-Attribut. */
+/* Otherwise display:inline-block would override the hidden attribute. */
 #jungle-route[hidden],
 #jungle-route-minimap[hidden] { display: none; }
 
@@ -29,7 +30,7 @@
   color: #fff;
 }
 
-/* Deutlich als Empfehlung gekennzeichnet; Information steckt im Text, nicht in der Farbe. */
+/* Clearly marked as a recommendation. The information is in the text, not the color. */
 .jungle-route__static {
   margin-top: 2px;
   padding-bottom: 5px;
@@ -79,8 +80,8 @@
   color: var(--warn, #f5c451);
 }
 
-/* ── Minimap-Layer: ausschließlich Geometrie. z16 liegt über der Heatmap (z15,
-   ui/jungle-tracker.css) und unter dem Kalibrierwerkzeug (z20/21/30, overlay.html). ── */
+/* Minimap layer: geometry only. z16 sits above the heatmap (z15,
+   ui/jungle-tracker.css) and below the calibration tool (z20/21/30, overlay.html). */
 #jungle-route-minimap {
   position: absolute;
   inset: 0;
@@ -103,7 +104,7 @@
   pointer-events: none;
 }
 
-/* Erstes Ziel: ruhiger Ring (Endradius = Attribut r); Puls nur mit Animation. */
+/* First target: a calm ring. Its end radius is the r attribute. */
 .jungle-route__ring {
   animation: jungle-route-ring 1s ease-out infinite;
 }

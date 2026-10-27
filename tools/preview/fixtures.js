@@ -11,14 +11,13 @@
     }];
   }
 
-  // Nur deklarierte Preview-Rollen normalisieren; keine Aussage über echte Partien.
+  // Normalizes only the declared preview roles. Makes no claim about real matches.
   function fixtureRole(position) {
     return ({ TOP: "TOP", JUNGLE: "JUNGLE", MID: "MID", MIDDLE: "MID",
       ADC: "ADC", BOTTOM: "ADC", SUPPORT: "SUPPORT", UTILITY: "SUPPORT" })[String(position || "").toUpperCase()] || null;
   }
 
-  // allies: Mitspieler wie das Backend sie aus myTeam emittiert
-  // ({ championId, name, puuid }); der Lobby-Scout lädt je puuid ein Profil.
+  // Allies follow the myTeam shape the backend emits ({ championId, name, puuid }); the lobby scout loads one profile per puuid.
   function championSelect(championId, name, position, enemies, allies = []) {
     const mode = ["ARAM", "MAYHEM", "ARENA"].includes(position) ? position : "RIFT";
     const context = {
@@ -36,8 +35,7 @@
       ["champ-select", {
         ...player,
         enemies: enemies.map((enemy) => ({ championId: enemy.championId, name: enemy.name })),
-        // R1: Lane-Zuordnung der Gegner, wie das Backend sie aus
-        // theirTeam[].assignedPosition emittiert. Ohne Draft-Lane leer.
+        // Enemy lanes as the backend emits them from theirTeam[].assignedPosition. Null without a draft lane.
         enemyPositions: enemies.map((enemy) => ({
           championId: enemy.championId,
           name: enemy.name,
@@ -48,14 +46,13 @@
     ];
   }
 
-  // Rohe Spellkeys wie summonerSpells.*.rawDisplayName der Live Client API.
+  // Raw spell keys, as in summonerSpells.*.rawDisplayName of the Live Client API.
   function rawSpell(name) { return `GeneratedTip_SummonerSpell_Summoner${name}_DisplayName`; }
 
-  // Synthetischer Zehner-Roster (5 ORDER, 5 CHAOS) im Shape von
-  // ActiveLiveSnapshot.players (ui/tauri-types.d.ts); Rust: live_client.rs
-  // player_summary. Deterministisch, keine realen Spielerprofile. Das eigene
-  // Inventar entspricht exakt `items` (leer => []), Fremdinventare sind
-  // synthetisch; `itemGold` ist ein eigener Wert und wird nie aus Items gerechnet.
+  // Synthetic ten-player roster (5 ORDER, 5 CHAOS) in the ActiveLiveSnapshot.players
+  // shape (ui/tauri-types.d.ts; Rust: live_client.rs player_summary). Deterministic, with
+  // no real profiles. The own inventory mirrors `items`; other inventories are synthetic.
+  // itemGold is its own value and is never computed from items.
   const LIVE_ROLES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
   const LIVE_ROSTER = Object.freeze({
     ORDER: Object.freeze([
@@ -70,10 +67,10 @@
 
   function liveRoster({ champion, items, gameTime, rift, meRole, spells, mySpells }) {
     const level = Math.max(1, Math.min(18, Math.floor(gameTime / 60)));
-    // Eigener Platz im ORDER-Team folgt der übergebenen Rolle (Standard MID).
+    // Own slot follows the passed role; index 2 (MID) when the role is unknown.
     const meIndex = LIVE_ROLES.includes(meRole) ? LIVE_ROLES.indexOf(meRole) : 2;
-    // Nur IDs aus dem Preview-Katalog (ui/tests/fixtures/items-preview-16.18.1.json),
-    // damit der Itemvergleich vollständige Summen statt „unvollständig“ zeigt.
+    // Only IDs from the preview catalog (ui/tests/fixtures/items-preview-16.18.1.json),
+    // so the item comparison shows full totals instead of "incomplete".
     const baseItems = [1001, 3006, 6653, 3020];
     return ["ORDER", "CHAOS"].flatMap((team, teamIndex) => LIVE_ROSTER[team].map(([name, slug], slot) => {
       const index = teamIndex * 5 + slot;
@@ -82,7 +79,7 @@
         ? items.map((id, itemSlot) => ({ id, count: 1, slot: itemSlot }))
         : [
             ...baseItems.slice(0, 1 + (index % 4)).map((id, itemSlot) => ({ id, count: 1, slot: itemSlot })),
-            // Stapelbares Katalogitem (count > 1) statt Trank/Trinket, die dem Katalog fehlen.
+            // Stackable catalog item (count > 1); potions and trinkets are missing from the catalog.
             ...(index % 5 === 4 ? [{ id: 1036, count: 2, slot: 5 }] : []),
           ];
       return {
@@ -105,7 +102,7 @@
     }));
   }
 
-  // Skill-Level (Q/W/E/R) plausibel zum Championlevel; R erst ab 6/11/16.
+  // Ability ranks (Q/W/E/R) plausible for the champion level; R unlocks at 6/11/16.
   function liveAbilities(level) {
     const r = Math.min(3, Math.floor(level / 5));
     let rest = Math.max(0, level - r);
@@ -117,10 +114,10 @@
     return { ...out, level };
   }
 
-  // Events exakt in der Form, die minimap_events (live_client.rs) emittiert:
-  // {id,name,time,dragon,inhib,killerTeam,inhibTeam,inhibLane}. Dragon/Baron
-  // tragen inhib "" und null/null; inhibTeam ist das Gebäudeteam (nicht der
-  // Killer): Barracks_T1_C1 → ORDER/mid. Alle Zeiten <= gameTime.
+  // Events in the shape minimap_events (live_client.rs) emits:
+  // {id,name,time,dragon,inhib,killerTeam,inhibTeam,inhibLane}. Dragon and baron
+  // carry inhib "" and null/null. inhibTeam is the building's team, not the killer:
+  // Barracks_T1_C1 is ORDER/mid. All times are <= gameTime.
   function liveEvents(gameTime) {
     return [
       { id: 1, name: "DragonKill", time: Math.max(0, gameTime - 140), dragon: "Infernal", inhib: "", killerTeam: "ORDER", inhibTeam: null, inhibLane: null },
@@ -129,10 +126,9 @@
     ];
   }
 
-  // Ein einziger Rust-gleicher Live-Shape für alle aktiven Preview-Szenarien.
-  // Generische Szenarien sind explizite Rift-Fixtures; andere Modi übergeben
-  // `options` (mode/gameMode/queueId/mapId/gameId/Spells …), damit Roster,
-  // Positionen, eigene Spells und mapNumber (unabhängig von mapId) mitziehen.
+  // One live shape, matching Rust, for all active preview scenarios. Generic scenarios are
+  // explicit rift fixtures. Other modes pass `options` (mode/gameMode/queueId/mapId/gameId/spells),
+  // so the roster, positions, own spells and mapNumber (independent of mapId) follow along.
   function livePayload(championId, champion, gold, items, gameTime, options = {}) {
     const o = {
       mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, mapNumber: undefined,
@@ -144,7 +140,7 @@
     return {
       inGame: true,
       mode: o.mode, gameMode: o.gameMode, queueId: o.queueId, mapId: o.mapId,
-      // gameData.mapNumber der Live Client API; darf von mapId abweichen.
+      // gameData.mapNumber of the Live Client API; may differ from mapId.
       mapNumber: o.mapNumber === undefined ? o.mapId : o.mapNumber,
       mapTerrain: null, gameId: o.gameId, gamePatch: null, modeVariant: null, contextGeneration: 1,
       sessionKey: o.sessionKey,
@@ -161,35 +157,33 @@
       team: "ORDER",
       gameTime,
       players: liveRoster({ champion, items, gameTime, rift: o.mode === "RIFT", meRole: o.meRole, spells: o.spells, mySpells: o.mySpells }),
-      // Opt-in: Szenarien mit Overlay-Screenshots behalten bewusst `[]`
-      // (ticketkonform "oder []"), damit deren Basisbilder unverändert bleiben.
+      // Scenarios with overlay screenshots keep `[]` on purpose, so their base images stay unchanged.
       events: o.events ? liveEvents(gameTime) : [],
       timerHistoryComplete: false,
       abilities: liveAbilities(level),
       observedAtUnixMs: null,
       evidenceBinding: null,
       hud: null,
-      // Historische Preview-Extras (kein Rust-Feld), von Bestandstests genutzt.
+      // Legacy preview extras (not a Rust field), used by existing tests.
       summonerSpells: [4, 32],
       runes: [8112, 8126, 8137, 8135, 8009, 9104, 5005, 5008, 5011],
     };
   }
 
-  // Arena-Champion-Kontrollwert aus der aufgezeichneten Quelle (=9.59 %),
-  // unverändert als Anteil 0..1.
+  // Arena champion control value from the recorded source (9.59 %), kept as a 0..1 fraction.
   const ARENA_PICK_RATE = 0.09594457988939763;
 
-  // Reine Preview-Daten, keine Behauptung über echte Angebote oder Bewertungen.
-  // Drei Karten mit Performance-Basislabels; Seltenheit und WR spielen keine Rolle.
+  // Preview data only. Makes no claim about real offers or ratings.
+  // Three cards with performance base labels; rarity and win rate play no role.
   function augmentSelectionSnapshot(revision = 3, stage = "visible", mode = "arena", generation = 1) {
     const variant = "standard";
-    // tierId ist literale Quellrow-Fixture je Karte (Blitz 1..5), nie aus dem Label gerechnet.
+    // tierId is the literal source-row fixture per card (Blitz 1..5), never derived from the label.
     const card = (slot, x, key, name, tier, tierId, scope = "champion") => ({
       slot, key, rawSourceKey: null, localizedName: name, rarity: null, actionKind: "unknown",
       currentLevel: null, offeredLevel: null,
       cardRectPx: { x, y: 180, width: 323, height: 530 }, identityConfidence: key ? 1 : 0,
-      // Pickrate (Anteil 0..1) trägt wie im Producer nur die Arena-
-      // Championpopulation; Mayhem/allgemein echtes null.
+      // As in the producer, pick rate (0..1) only exists for the arena champion population;
+      // Mayhem and general scopes are a real null.
       rating: tier ? { metadataSchema: 3, status: "available", label: tier,
         tierId, pickRate: mode === "arena" && scope === "champion" ? ARENA_PICK_RATE : null,
         scale: "S/A/B/C/D", provider: "blitz.gg",
@@ -251,15 +245,15 @@
     return snapshot;
   }
 
-  // Einzelne Lebenszyklusereignisse im bestehenden Szenario abspielen:
+  // Play single lifecycle events in the existing scenario:
   // previewRuntime.emit(...fixtures.augmentSelectionEvents().hidden).
-  // Keine laufende Animation: Screenshots/Tests steuern Reihenfolge und Uhr selbst.
+  // No running animation: screenshots and tests control order and clock themselves.
   function augmentSelectionEvents(mode = "arena") {
     return Object.fromEntries(["visible", "unknown", "reroll", "hidden", "reopened", "resolved", "late", "upgrade", "alt-tab"]
       .map((stage, index) => [stage, ["augment-selection", augmentSelectionSnapshot(index + 3, stage, mode)]]));
   }
 
-  // Mayhem ist KIWI/2400, niemals normales ARAM; kein Rift-Rollen-/Runenrest.
+  // Mayhem is KIWI/2400, never regular ARAM; no rift role or rune leftovers.
   function liveMayhemPayload() {
     return {
       ...livePayload(103, "Ahri", 900, [], 360, {
@@ -270,12 +264,11 @@
     };
   }
 
-  // Loading-Screen-Spieler im Session-Envelope (Contract LifecycleBackend
-  // 2026-09-08, gespiegelt in ui/tauri-types.d.ts LoadingPlayer): flache
-  // Einträge mit team/slot/self — slot 0..4 INNERHALB jedes Teams, Array in
-  // exakter LCU-Ordnung (erst Team 1, dann Team 2). recentResults nur, wenn
-  // die Match-Historie Daten lieferte; Spieler 4 und 9 simulieren langsame
-  // Abfragen — ihr Feld fehlt ehrlich, statt erfunden zu werden.
+  // Loading-screen players in the session envelope (LifecycleBackend contract,
+  // mirrored in ui/tauri-types.d.ts LoadingPlayer): flat entries with team/slot/self.
+  // slot is 0..4 WITHIN each team; the array follows exact LCU order (team 1, then team 2).
+  // recentResults appears only when match history returned data. Players 4 and 9 simulate
+  // slow lookups, so their field is missing rather than invented.
   function loadingPlayers({ stats = true } = {}) {
     const roster = [
       { championId: 86, name: "TopLaner", mainRole: "TOP", tier: "PLATINUM", division: "I", lp: 88, masteryPoints: 320_000, masteryLevel: 7 },
@@ -310,8 +303,8 @@
       player.masteryLevel = base.masteryLevel;
       player.mainRole = base.mainRole;
       player.recentGames = 10;
-      // recentWinRate konsistent zu den fünf recentResults-Einträgen unten
-      // (gerade Indizes: W L W L W = 3/5, ungerade: 2/5).
+      // recentWinRate matches the five recentResults entries below
+      // (even indexes: W L W L W = 3/5; odd: 2/5).
       player.recentWinRate = index % 2 ? 0.4 : 0.6;
       player.champGames = 40 + index * 5;
       player.champWins = 22 + index * 3;
@@ -327,19 +320,17 @@
     });
   }
 
-  // Vollständiges T1.3-Envelope wie loadscreen_manager::payload. Ein Replay
-  // derselben Momentaufnahme verlängert weder Generation noch Revision.
+  // Full envelope as loadscreen_manager::payload builds it. Replaying the same
+  // snapshot changes neither generation nor revision.
   function loadingEnvelope(revision, players) {
     return { active: true, generation: 1, revision, lifecycle: "loading", presentation: "visible",
       reason: null, mode: "CLASSIC", mapId: 11, players };
   }
 
-  // Vollständiger Draft-Zustand (Final-Contract DraftUI 2026-09-08): myTeam/
-  // theirTeam als flache Zellen-Arrays (championId:null = ehrlich unbekannt),
-  // Timer {phase,isFinished,adjustedTimeLeftInPhase,timeInPhase}, actions
-  // verbatim aus der LCU-Session, bans je Team. Legacy-Felder (Top-level
-  // championId/name/position/enemies/enemyPositions/allies) bleiben parallel
-  // erhalten — alte Renderer laufen unverändert weiter.
+  // Full draft state (DraftUI contract): myTeam and theirTeam as flat cell arrays
+  // (championId:null means honestly unknown), timer {phase,isFinished,adjustedTimeLeftInPhase,timeInPhase},
+  // actions verbatim from the LCU session, and bans per team. Legacy top-level fields
+  // (championId/name/position/enemies/enemyPositions/allies) stay alongside, so older renderers still work.
   function draftActivePayload() {
     const roles = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
     const ally = (cellId, over = {}) => ({
@@ -356,7 +347,7 @@
       isLocal: false,
       ...over,
     });
-    // Gegner: LCU versteckt Spells/Hover im Draft — Felder entfallen komplett.
+    // Enemies: the LCU hides spells and hover in the draft, so those fields are omitted entirely.
     const enemy = (cellId, over = {}) => ({
       cellId,
       slot: cellId - 5,
@@ -391,7 +382,7 @@
       benchEnabled: false,
       mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, role: "MID",
       timer: { phase: "BAN_PICK", isFinished: false, adjustedTimeLeftInPhase: 22000, timeInPhase: 5000 },
-      // Legacy-Kontext parallel (Contract: LifecycleBackend hält sie bei)
+      // Legacy context kept in parallel (LifecycleBackend keeps it).
       championId: 103,
       name: "Ahri",
       position: "MID",
@@ -419,8 +410,8 @@
     };
   }
 
-  // Draft-Session ganz am Anfang: noch nichts gepickt, keine Bans, Timer in
-  // der BAN-Phase. Gegner-Namen bleiben null (bekannt erst mit Pick/LCU-Daten).
+  // Draft session at the very start: nothing picked, no bans, timer in the ban phase.
+  // Enemy names stay null until picks or LCU data reveal them.
   function draftEmptyPayload() {
     const roles = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
     const cell = (cellId, name) => ({
@@ -456,9 +447,9 @@
     };
   }
 
-  // Vollständiges Fremdprofil für Fixture-Identitäten (Contract ProfileExperience
-  // 2026-09-08): Form exakt wie get_profile — ranked solo+flex, mastery, matches.
-  // NUR für bekannte Fixture-Puuids; unbekannte bleiben null.
+  // Full foreign profile for fixture identities (ProfileExperience contract): same shape as
+  // get_profile, with ranked solo and flex, mastery, and matches. Only for known fixture puuids;
+  // unknown ones stay null.
   function foreignProfileFixture(puuid, gameName, tagLine, profileIconId, level, solo, flex, champs) {
     const runePages = [
       { keystone: 8005, primary: [8005, 8009, 9104, 8014], secondary: [8126, 8137], primaryStyle: 8000, secondaryStyle: 8100, shards: [5008, 5010, 5011] },
@@ -519,9 +510,9 @@
     };
   }
 
-  // Storage-Seeds für das saved-profile-Szenario: exakt die ProfileExperience-
-  // Keys (ui/profile-view.js) — eigene Identität, Favoriten, Profil-Cache mit
-  // festem cachedAt (Snapshots dürfen nicht an Date.now() hängen) und LRU.
+  // Storage seeds for the saved-profile scenario: exactly the ProfileExperience keys
+  // (ui/profile-view.js), covering own identity, favorites, and profile cache with a
+  // fixed cachedAt (snapshots must not depend on Date.now()), plus LRU.
   function savedProfileStorageFixture() {
     const cachedAt = 1_750_050_000_000;
     const profiles = foreignProfilesFixture();
@@ -557,10 +548,9 @@
     };
   }
 
-  // 25 deterministische Tier-Einträge (echte Data-Dragon-IDs, alle im Preview-
-  // Katalog von mock-bootstrap.js) — treibt den Top-20-Aufklapp-Contract: bis
-  // 20 sichtbar, Rest erst nach „alle anzeigen". Baseline-Szenarien behalten
-  // ihre 9-Eintrag-Liste (mock-bootstrap schaltet je Szenario).
+  // 25 deterministic tier entries (real Data Dragon IDs, all in the mock-bootstrap.js preview
+  // catalog). Drives the top-20 expand behavior: 20 visible, the rest only after "show all".
+  // Baseline scenarios keep their 9-entry list; mock-bootstrap switches per scenario.
   function tierListTop20Fixture() {
     const rows = [
       [103, "S"], [222, "S"], [157, "S"], [51, "S"], [238, "S"],
@@ -585,9 +575,9 @@
     };
   }
 
-  // Gegnerischer Jungler (Preview): reine Daten, keine echten Beobachtungen.
-  // Der Mock baut Snapshots zur Laufzeit (Frische hängt an der Uhr) mit diesem
-  // Builder; variant wählt den Anzeigezustand, alles andere sind Overrides.
+  // Enemy jungler (preview): plain data, no real observations.
+  // The mock builds snapshots at runtime (freshness depends on the clock) with this
+  // builder. variant picks the display state; everything else is an override.
   const JUNGLE_GEOMETRY = Object.freeze({
     gameClientRectPx: Object.freeze({ x: 0, y: 0, width: 1920, height: 1080 }),
     minimapRectPx: Object.freeze({ x: 1520, y: 680, width: 380, height: 380 }),
@@ -641,29 +631,26 @@
     confidence: 0.91,
   });
 
-  // ---- W2-Overlay-Fixtures (T2.9) -------------------------------------------
-  // Deterministische Draw-Fixtures für Itemdiff, Wards, Inhibitor- und
-  // Heilrelikt-Timer. Keine laufende Spieluhr: Tests bewegen den Zustand über
-  // die Builder in `w2` (exportiert als __LOLCOMPANION_PREVIEW_FIXTURES__.w2) und
-  // previewRuntime.emit/relic.set. Jeder Live-Builder liefert raw numerisches
-  // mapNumber === mapId, positive gameId, nichtleeren sessionKey,
-  // mapTerrain "Default", gültigen HUD und observedAtUnixMs. Wanduhrfrische:
-  // Szenarioeinträge sind Funktionen ({nowMs}) => payload, die der Mock erst
-  // beim Emit aufruft. Negativproben ändern genau eine Voraussetzung, z. B.
-  // w2.relicLive({ mapNumber: null }) oder w2.inhibSr({ hud: { gameForeground: false } }).
-  // Alle Relic-Snapshots sind ausdrücklich synthetisch: keine Aussage über echte
-  // Bildschirmerkennung (WGC).
+  // Deterministic draw fixtures for item diff, wards, inhibitor and relic timers. There is no
+  // running clock: tests drive state through the builders on `w2` (also exported as
+  // __LOLCOMPANION_PREVIEW_FIXTURES__.w2) and previewRuntime.emit / relic.set. Live builders
+  // always set mapNumber === mapId, a positive gameId, a non-empty sessionKey, mapTerrain
+  // "Default", a valid HUD and observedAtUnixMs. Scenario entries that are functions
+  // ({nowMs}) => payload are called by the mock at emit time, so timestamps stay fresh.
+  // Negative probes change one precondition, e.g. w2.relicLive({ mapNumber: null }) or
+  // w2.inhibSr({ hud: { gameForeground: false } }). All relic snapshots are synthetic and
+  // claim nothing about real screen recognition (WGC).
   const W2_HUD_MAP11 = Object.freeze({
     gameClientRectPx: Object.freeze({ x: 0, y: 0, width: 1920, height: 1080 }),
     gameForeground: true, flipMinimap: false, minimapScaleMilli: 1000, globalScaleMilli: 1000,
   });
-  // Vermessenes Map12-Profil (MinimapGeometry.MAP12_MEASURED_PROFILE,
-  // Key 12:Default:2560:1440:1470:550:0): Geometrie ohne Nutzerkalibrierung.
+  // Measured Map12 profile (MinimapGeometry.MAP12_MEASURED_PROFILE, key 12:Default:2560:1440:1470:550:0).
+  // Geometry without user calibration.
   const W2_HUD_MAP12_MEASURED = Object.freeze({
     gameClientRectPx: Object.freeze({ x: 0, y: 0, width: 2560, height: 1440 }),
     gameForeground: true, flipMinimap: false, minimapScaleMilli: 1470, globalScaleMilli: 550,
   });
-  // Explizit alte Epochzeit (2023-11-14T22:13:20Z) für Stale-Proben.
+  // Explicitly old epoch time (2023-11-14T22:13:20Z) for stale probes.
   const W2_STALE_OBSERVED_AT_UNIX_MS = 1700000000000;
   const W2_CONTEXT = Object.freeze({
     sr: Object.freeze({ mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, gameId: 900031, sessionKey: "preview-w2-sr-a", hud: W2_HUD_MAP11 }),
@@ -672,7 +659,7 @@
     aram: Object.freeze({ mode: "ARAM", gameMode: "ARAM", queueId: 450, mapId: 12, gameId: 900034, sessionKey: "preview-w2-aram-a", hud: W2_HUD_MAP12_MEASURED }),
     relic: Object.freeze({ mode: "ARAM", gameMode: "ARAM", queueId: 450, mapId: 12, gameId: 900035, sessionKey: "preview-w2-relic-a", hud: W2_HUD_MAP12_MEASURED }),
   });
-  // Stabile Spielerkeys je Team; eigener Spieler ist ORDER Slot 3 (Ahri, MID).
+  // Stable player keys per team. The own player is ORDER slot 3 (Ahri, MID).
   const W2_PLAYERS = Object.freeze({
     ORDER: Object.freeze([["W2Ally1#EUW", "Garen", "TOP"], ["W2Ally2#EUW", "LeeSin", "JUNGLE"], ["Zeptarus#EUW", "Ahri", "MID"],
       ["W2Ally4#EUW", "Ezreal", "ADC"], ["W2Ally5#EUW", "Janna", "SUPPORT"]]),
@@ -682,9 +669,9 @@
   const W2_ME_KEY = "Zeptarus#EUW";
   const inv = (...entries) => entries.map(([id, count, slot]) => ({ id, count, slot }));
 
-  // Zehn Spieler im ActiveLiveSnapshot.players-Shape. `items[key]` = Inventar
-  // oder null (unbekannt); `kills[key]` überschreibt Kills; `order` ist die
-  // Ausgabereihenfolge der Keys (Default ORDER 1..5, CHAOS 1..5).
+  // Ten players in the ActiveLiveSnapshot.players shape. `items[key]` is the inventory, or
+  // null when unknown. `kills[key]` overrides kills. `order` is the output order of the keys
+  // (default ORDER 1..5, then CHAOS 1..5).
   function w2Players({ items = {}, kills = {}, order = null, rift = true, gameTime = 900 } = {}) {
     const level = Math.max(1, Math.min(18, Math.floor(gameTime / 60)));
     const rows = ["ORDER", "CHAOS"].flatMap((team, teamIndex) => W2_PLAYERS[team].map(([key, champion, role], slot) => {
@@ -703,9 +690,9 @@
     return order.map((key) => rows.find((row) => row.key === key));
   }
 
-  // Gemeinsamer W2-Live-Shape: livePayload-Basis + W2-Kontext + HUD/Frische.
-  // Restliche Optionen überschreiben das Ergebnis zuletzt (Negativproben);
-  // `hud` wird feldweise über den Kontext-HUD gelegt, `hud: null` entfernt ihn.
+  // Shared live shape for the overlay draw fixtures: livePayload base, overlay context, HUD and freshness. Remaining options
+  // override the result last (negative probes). `hud` is merged field by field over the context
+  // HUD; `hud: null` removes it.
   function w2Live(context, { gameTime = 900, players = null, events = [], observedAtUnixMs = Date.now(), hud = undefined, ...overrides } = {}) {
     const roster = players || w2Players({ rift: context.mode === "RIFT", gameTime });
     const me = roster.find((row) => row && row.isMe);
@@ -728,9 +715,8 @@
     };
   }
 
-  // Itemdiff: Teamsummen bleiben in allen Varianten gleich (ORDER 16200,
-  // CHAOS 16100 nach DD-gold.total des Preview-Katalogs 16.18.1), während
-  // Slots, Items, Counts, Kills oder Reihenfolge wechseln.
+  // Item diff: team totals stay equal across all variants (ORDER 16200, CHAOS 16100 by DD
+  // gold.total of the 16.18.1 preview catalog) while slots, items, counts, kills or order change.
   const W2_ITEMS_BASE = Object.freeze({
     "W2Ally1#EUW": inv([3006, 1, 0], [1055, 1, 1]),
     "W2Ally2#EUW": inv([6653, 1, 0], [1029, 2, 1]),
@@ -745,18 +731,18 @@
   });
   const W2_ITEM_VARIANTS = Object.freeze({
     base: {},
-    // Gleiche Items, andere Slots.
+    // Same items, different slots.
     slots: { "W2Ally1#EUW": inv([1055, 1, 0], [3006, 1, 3]), "W2Enemy3#EUW": inv([3006, 1, 2], [3031, 1, 4]) },
-    // Gleichteures anderes Item (3006 → 3020, beide 1100).
+    // Different item at the same price (3006 → 3020, both 1100).
     swap: { "W2Ally1#EUW": inv([3020, 1, 0], [1055, 1, 1]), "W2Enemy3#EUW": inv([3031, 1, 0], [3020, 1, 1]) },
-    // Count statt Einzelstück (2×1029 ↔ 1×1018, beide 600).
+    // Count instead of a single piece (2×1029 ↔ 1×1018, both 600).
     count: { "W2Ally2#EUW": inv([6653, 1, 0], [1018, 1, 1]) },
   });
   const W2_KILLS_BASE = Object.freeze({ "W2Ally1#EUW": 3, "W2Ally2#EUW": 1, [W2_ME_KEY]: 4, "W2Ally4#EUW": 2, "W2Ally5#EUW": 0,
     "W2Enemy1#EUW": 2, "W2Enemy2#EUW": 3, "W2Enemy3#EUW": 1, "W2Enemy4#EUW": 4, "W2Enemy5#EUW": 0 });
   const W2_KILLS_ALT = Object.freeze({ ...W2_KILLS_BASE, "W2Ally1#EUW": 5, "W2Enemy4#EUW": 6 });
   // items({variant:'base'|'slots'|'swap'|'count', kills:'base'|'alt', order:'base'|'swapped',
-  //        unknownKey:<Spielerkey mit Inventar null>, ...w2Live-Optionen})
+  //        unknownKey:<player key with null inventory>, ...w2Live options})
   function w2Items({ variant = "base", kills = "base", order = "base", unknownKey = null, ...options } = {}) {
     if (!Object.prototype.hasOwnProperty.call(W2_ITEM_VARIANTS, variant)) throw new Error(`Unknown W2 item variant: ${variant}`);
     const items = { ...W2_ITEMS_BASE, ...W2_ITEM_VARIANTS[variant] };
@@ -764,16 +750,16 @@
     const keys = ["ORDER", "CHAOS"].flatMap((team) => W2_PLAYERS[team].map(([key]) => key));
     const players = w2Players({
       items, kills: kills === "alt" ? W2_KILLS_ALT : W2_KILLS_BASE, gameTime: 900,
-      // Vertauschte eigene Reihenfolge: Ally1/Ally2 tauschen die Zeilen.
+      // Swapped own order: Ally1 and Ally2 trade rows.
       order: order === "swapped" ? [keys[1], keys[0], ...keys.slice(2)] : null,
     });
     return w2Live(W2_CONTEXT.sr, { gameTime: 900, players, ...options });
   }
 
-  // Wards: Session A mit stabilen Keys. Eigener Spieler trägt 2055 mit
-  // `controlWards` (2→1→0) oder null (Inventar unbekannt). Ally1 hält 3868
-  // (KEIN Supportitem) und bleibt zählbar; Ally5 hält 3865 (Supportitem).
-  // wards({controlWards: 2|1|0|null, session: 'A'|'B', ...w2Live-Optionen})
+  // Wards: session A with stable keys. The own player carries 2055 with `controlWards`
+  // (2→1→0), or null when the inventory is unknown. Ally1 holds 3868 (NOT a support item) and
+  // stays countable; Ally5 holds 3865 (a support item).
+  // wards({controlWards: 2|1|0|null, session: 'A'|'B', ...w2Live options})
   function w2Wards({ controlWards = 2, session = "A", ...options } = {}) {
     const items = {
       "W2Ally1#EUW": inv([3868, 1, 0], [2055, 1, 1]),
@@ -787,10 +773,10 @@
     return w2Live(context, { gameTime: 600, players: w2Players({ items, gameTime: 600 }), ...options });
   }
 
-  // Normalisierte Inhibitor-Events wie live_client.rs minimap_events: inhibTeam
-  // ist das Gebäudeteam, inhibLane top|mid|bot. Bei gameTime 900:
-  // CHAOS top aktiv bis 1000, ORDER bot aktiv bis 950, CHAOS mid Kill+Respawn
-  // gleichzeitig (Respawn gewinnt), ORDER mid Kill 300 → Respawn 600.
+  // Normalized inhibitor events as live_client.rs minimap_events emits them: inhibTeam is the
+  // building's team, inhibLane top|mid|bot. At gameTime 900: CHAOS top is active until 1000,
+  // ORDER bot until 950, CHAOS mid kill and respawn at the same time (the respawn wins), ORDER
+  // mid killed at 300 and respawns at 600.
   function w2InhibSrEvents() {
     const ev = (id, name, time, inhib, killerTeam, inhibTeam, inhibLane) => ({ id, name, time, dragon: "", inhib, killerTeam, inhibTeam, inhibLane });
     return [
@@ -803,13 +789,13 @@
       ev(7, "InhibRespawned", 800, "Barracks_T2_C1", null, "CHAOS", "mid"),
     ];
   }
-  // inhibSr({gameTime, events, ...w2Live-Optionen})
+  // inhibSr({gameTime, events, ...w2Live options})
   function w2InhibSr({ gameTime = 900, events = w2InhibSrEvents(), ...options } = {}) {
     return w2Live(W2_CONTEXT.sr, { gameTime, events, players: w2Players({ items: W2_ITEMS_BASE, gameTime }), ...options });
   }
 
-  // ARAM/Mayhem: nur Mid-Inhibitoren. Bei gameTime 500 ist CHAOS mid aktiv
-  // bis 700; ORDER mid wurde gekillt und respawnt.
+  // ARAM/Mayhem: mid inhibitors only. At gameTime 500, CHAOS mid is active until 700;
+  // ORDER mid was killed and respawns.
   function w2InhibAramEvents() {
     const ev = (id, name, time, inhib, killerTeam, inhibTeam) => ({ id, name, time, dragon: "", inhib, killerTeam, inhibTeam, inhibLane: "mid" });
     return [
@@ -818,39 +804,38 @@
       ev(3, "InhibKilled", 400, "Barracks_T2_C1", "ORDER", "CHAOS"),
     ];
   }
-  // inhibAram({gameMode:'ARAM'|'KIWI', queueId:450|720|2400|3270, gameTime, events, ...w2Live-Optionen})
+  // inhibAram({gameMode:'ARAM'|'KIWI', queueId:450|720|2400|3270, gameTime, events, ...w2Live options})
   function w2InhibAram({ gameMode = "ARAM", queueId = gameMode === "KIWI" ? 2400 : 450, gameTime = 500, events = w2InhibAramEvents(), ...options } = {}) {
     const context = { ...W2_CONTEXT.aram, gameMode, queueId, mode: gameMode === "KIWI" ? "MAYHEM" : "ARAM" };
     return w2Live(context, { gameTime, events, players: w2Players({ rift: false, gameTime }), ...options });
   }
 
-  // Heilrelikt-Zeilen (relic_tracker.rs RelicTimer). countdown: heal:1
-  // beobachtete Present→Absent-Flanke bei 110 → nextSpawn 110+2.5+90 = 202.5;
-  // unknown: derselbe Platz ist unsicher geworden, die Zahl verschwindet.
+  // Heal relic rows (relic_tracker.rs RelicTimer). countdown: heal:1 has an observed
+  // present→absent edge at 110, so nextSpawn = 110 + 2.5 + 90 = 202.5. unknown: the same slot
+  // became uncertain and the number disappears.
   function w2RelicRows(variant = "countdown") {
     const row = (id, state, pickupGameTime = null, nextSpawnGameTime = null, assumption = null) => ({ id, state, pickupGameTime, nextSpawnGameTime, assumption });
     const first = variant === "unknown" ? row("heal:1", "unknown") : row("heal:1", "absent", 110, 202.5, "wiki-beam-2.5s");
     return [first, row("heal:2", "present"), row("heal:3", "present"), row("heal:4", "unknown")];
   }
   // relicSnapshot({revision, sessionKey, status, reason, relics, observedAtUnixMs})
-  // Exakter RelicTimersSnapshot-Shape, ohne zusätzliche Felder.
+  // Exact RelicTimersSnapshot shape, with no extra fields.
   function w2RelicSnapshot({ revision = 2, sessionKey = W2_CONTEXT.relic.sessionKey, status = "tracking", reason = null, relics = w2RelicRows("countdown"), observedAtUnixMs = Date.now() } = {}) {
     return { schemaVersion: 1, sessionKey, revision, status, reason, relics: relics.map((relic) => ({ ...relic })), observedAtUnixMs };
   }
-  // Default-Snapshot wie RelicTimersSnapshot::default (off, Revision 0).
+  // Default snapshot, as RelicTimersSnapshot::default (off, revision 0).
   function w2RelicDefault() {
     return w2RelicSnapshot({ revision: 0, sessionKey: null, status: "off", relics: w2RelicRows("unknown").map(({ id }) => ({ id, state: "unknown", pickupGameTime: null, nextSpawnGameTime: null, assumption: null })), observedAtUnixMs: null });
   }
-  // relicLive({gameTime, ...w2Live-Optionen}); gameTime 150 → heal:1 noch 52.5 s.
+  // relicLive({gameTime, ...w2Live options}); at gameTime 150, heal:1 is still 52.5 s away.
   function w2RelicLive({ gameTime = 150, ...options } = {}) {
     return w2Live(W2_CONTEXT.relic, { gameTime, players: w2Players({ rift: false, gameTime }), ...options });
   }
 
-  // ---- W3: eigene statische Jungle-Route (T3.5) -----------------------------
-  // get_jungle_route-Antworten exakt nach championKey/side (Rust-camelCase-Shape).
-  // Steps = öffentliches Blitz-junglePaths-Beispiel (spec-jungle-route.md:58-95).
-  // fetchedAtUnixMs ist eine ausdrücklich SYNTHETISCHE Fixturezeit, kein Lauf-,
-  // Patch- oder Frischenachweis. Kein realer HTTP-Abruf im Mock.
+  // get_jungle_route answers keyed exactly by championKey and side (Rust camelCase shape).
+  // Steps are the public Blitz junglePaths example (spec-jungle-route.md:58-95).
+  // fetchedAtUnixMs is an explicitly SYNTHETIC fixture time, not proof of a run, patch, or
+  // freshness. The mock makes no real HTTP request.
   const JUNGLE_ROUTE_FETCHED_AT_UNIX_MS = 1792108800000;
   const jungleRouteResponse = (steps) => Object.freeze({
     status: "ok", source: "blitz-junglePaths", fetchedAtUnixMs: JUNGLE_ROUTE_FETCHED_AT_UNIX_MS,
@@ -866,22 +851,22 @@
     blue: Object.freeze({ mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, gameId: 900041, sessionKey: "preview-jungle-route-blue", hud: W2_HUD_MAP11 }),
     red: Object.freeze({ mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, gameId: 900042, sessionKey: "preview-jungle-route-red", hud: W2_HUD_MAP11 }),
   });
-  // Zehn Spieler; genau ein isMe: eigener LeeSin im JUNGLE-Slot des Teams der
-  // Seite (ORDER = blue, CHAOS = red) mit rohen Spellkeys Flash + Smite.
+  // Ten players, exactly one isMe: the own LeeSin in the JUNGLE slot of the side's team
+  // (ORDER = blue, CHAOS = red), with raw spell keys Flash + Smite.
   function jungleRoutePlayers(side, gameTime) {
     const ownTeam = side === "red" ? "CHAOS" : "ORDER";
     return w2Players({ gameTime }).map((row) => {
       const own = row.team === ownTeam && row.position === "JUNGLE";
       if (row.isMe) return { ...row, isMe: false, key: "W2Ally3#EUW" };
-      // Rot: der blaue Bestandsjungler LeeSin tauscht mit Hecarim (kein Doppelpick).
+      // Red side: the blue-side jungler LeeSin swaps places with Hecarim, so no champion is picked twice.
       if (side === "red" && row.team === "ORDER" && row.position === "JUNGLE") return { ...row, champion: "Hecarim", championKey: "Hecarim" };
       if (!own) return row;
       return { ...row, key: W2_ME_KEY, isMe: true, champion: "LeeSin", championKey: "LeeSin",
         spells: [rawSpell("Flash"), rawSpell("Smite")] };
     });
   }
-  // routeLive({side:'blue'|'red', gameTime, ...w2Live-Optionen}); Negativproben
-  // ändern genau eine Voraussetzung, z. B. routeLive({ mapNumber: "11" }).
+  // routeLive({side:'blue'|'red', gameTime, ...w2Live options}). Negative probes change one
+  // precondition, e.g. routeLive({ mapNumber: "11" }).
   function jungleRouteLive({ side = "blue", gameTime = 100, ...options } = {}) {
     return w2Live(JUNGLE_ROUTE_CONTEXT[side], {
       gameTime, players: jungleRoutePlayers(side, gameTime),
@@ -920,18 +905,18 @@
       ["live", { inGame: false }],
     ],
     "champ-select-ahri": championSelect(103, "Ahri", "middle", [{ championId: 157, name: "Yasuo", position: "middle" }]),
-    // Ability-Asset-Regression: Nautilus nutzt vier interne Data-Dragon-
-    // Dateinamen statt NautilusQ/W/E/R.png.
+    // Ability asset regression: Nautilus uses four internal Data Dragon file names
+    // instead of NautilusQ/W/E/R.png.
     "champ-select-nautilus": championSelect(111, "Nautilus", "utility", [{ championId: 51, name: "Caitlyn", position: "bottom" }]),
-    // Phase 4: Champ Select VOR dem eigenen Pick (championId 0) mit bekannten
-    // Gegnern — genau das Fenster, in dem der Pick-Advisor sichtbar ist.
+    // Champ select before the own pick (championId 0) with known enemies. This is the window
+    // in which the pick advisor is visible.
     "champ-select-prepick": championSelect(0, null, "middle", [
       { championId: 157, name: "Yasuo", position: "middle" },
       { championId: 51, name: "Caitlyn", position: "bottom" },
     ]),
-    // Bot-Duo-Fall: Lane-Zeile zeigt Caitlyn + Lulu; Lulu-WR kommt NUR aus der
-    // vollen Lane-Liste des Mocks. Ein Mitspieler (Thresh) mit puuid deckt den
-    // Lobby-Scout ab (Profil im Mock-Bootstrap unter derselben puuid).
+    // Bot duo case: the lane row shows Caitlyn and Lulu, and Lulu's win rate comes ONLY from the
+    // mock's full lane list. A teammate (Thresh) with a puuid covers the lobby scout; the mock
+    // bootstrap holds the profile under the same puuid.
     "champ-select-jinx": championSelect(222, "Jinx", "bottom", [
       { championId: 51, name: "Caitlyn", position: "bottom" },
       { championId: 117, name: "Lulu", position: "utility" },
@@ -940,7 +925,7 @@
     ]),
     loadscreen: [
       zeptarusIdentity(),
-      // Terminal-Spur (Konzept 2a): Session-Envelope wie im Live-Tab-Szenario.
+      // Session envelope, as in the live-tab scenario.
       ["loading-screen", loadingEnvelope(2, loadingPlayers({ stats: true }))],
     ],
     "ingame-early": [
@@ -968,8 +953,8 @@
       ["live", livePayload(103, "Ahri", 900, [], 360)],
     ],
     "overlay-hidden": [["live", { inGame: false }]],
-    // Gegnerischer Jungler: Rift-Partie bei 15:00. Der Mock ersetzt den
-    // null-Platzhalter durch einen frischen Snapshot (variant per ?jungle=…).
+    // Enemy jungler: rift game at 15:00. The mock replaces the null placeholder with a fresh
+    // snapshot (variant via ?jungle=…).
     "ingame-jungler": [
       zeptarusIdentity(),
       ["live", { ...livePayload(103, "Ahri", 900, [], 900, {
@@ -980,10 +965,10 @@
         hud: { gameClientRectPx: { ...JUNGLE_GEOMETRY.gameClientRectPx }, minimapScaleMilli: 1000, globalScaleMilli: 1000, flipMinimap: false } }],
       ["jungle-tracker", null],
     ],
-    // W2-Draw-Szenarien (T2.9): Funktionseinträge baut der Mock erst beim Emit
-    // ({nowMs, revision}), damit observedAtUnixMs wanduhrfrisch ist und jede
-    // relic-timers-Zeile die nächste Mock-Revision trägt. Ereignisfolgen
-    // bewegen Tests über __LOLCOMPANION_PREVIEW_FIXTURES__.w2 + previewRuntime.
+    // Overlay draw scenarios: function entries are built by the mock only at emit time
+    // ({nowMs, revision}), so observedAtUnixMs is fresh against the wall clock and every
+    // relic-timers row carries the next mock revision. Tests move through event sequences
+    // with __LOLCOMPANION_PREVIEW_FIXTURES__.w2 and previewRuntime.
     "overlay-w2-items": [
       zeptarusIdentity(),
       ["live", ({ nowMs }) => w2Items({ observedAtUnixMs: nowMs })],
@@ -1000,30 +985,30 @@
       zeptarusIdentity(),
       ["live", ({ nowMs }) => w2InhibAram({ observedAtUnixMs: nowMs })],
     ],
-    // Synthetischer Tracking-Snapshot (keine echte WGC-Erkennung): heal:1
-    // Pickup 110, nächster Spawn 202.5 unter Wikiannahme; Live bei 150.
+    // Synthetic tracking snapshot (no real WGC detection): heal:1 picked up at 110, next spawn
+    // at 202.5 under the wiki assumption; live at 150.
     "overlay-w2-relic": [
       zeptarusIdentity(),
       ["live", ({ nowMs }) => w2RelicLive({ observedAtUnixMs: nowMs })],
       ["relic-timers", ({ nowMs, revision }) => w2RelicSnapshot({ revision, observedAtUnixMs: nowMs })],
     ],
-    // Voriger Countdown wird Unknown: erst Countdown, dann höhere Revision mit
-    // heal:1 unknown (revision vergibt der Mock aufsteigend).
+    // The earlier countdown turns unknown: first the countdown, then a higher revision with
+    // heal:1 unknown. The mock assigns revisions in ascending order.
     "overlay-w2-relic-unknown": [
       zeptarusIdentity(),
       ["live", ({ nowMs }) => w2RelicLive({ observedAtUnixMs: nowMs })],
       ["relic-timers", ({ nowMs, revision }) => w2RelicSnapshot({ revision, observedAtUnixMs: nowMs })],
       ["relic-timers", ({ nowMs, revision }) => w2RelicSnapshot({ revision, relics: w2RelicRows("unknown"), observedAtUnixMs: nowMs })],
     ],
-    // Höhere Revision, aber explizit alte Epochzeit: darf nichts zeichnen.
+    // Higher revision with an explicitly old epoch time: must draw nothing.
     "overlay-w2-relic-stale": [
       zeptarusIdentity(),
       ["live", ({ nowMs }) => w2RelicLive({ observedAtUnixMs: nowMs })],
       ["relic-timers", ({ revision }) => w2RelicSnapshot({ revision, observedAtUnixMs: W2_STALE_OBSERVED_AT_UNIX_MS })],
     ],
-    // W3: eigene Route (Opt-in nur per storageSeeds dieser zwei Szenarien). Der
-    // Mock tickt live im bestehenden 1-s-Pfad (gameTime+1, frische Beobachtung,
-    // stabile Session); ?liveFrozen hält ihn an (TTL-Probe).
+    // Jungle route: opt-in only through storageSeeds for these two scenarios. The mock ticks
+    // live on the existing 1 s path (gameTime+1, fresh observation, stable session); ?liveFrozen
+    // holds it still for the TTL probe.
     "ingame-jungle-route": [
       zeptarusIdentity(),
       ["live", ({ nowMs, gameTime }) => jungleRouteLive({ side: "blue", gameTime, observedAtUnixMs: nowMs })],
@@ -1048,9 +1033,8 @@
       }],
       ["augment-selection", augmentSelectionSnapshot()],
     ],
-    // Design-Handoff 2026-09-04, Referenz 01: In-Game (Rift) mit Jinx — der
-    // Champ-Select-Kontext bleibt (Bot-Lane vs. Caitlyn/Lulu), dazu eine
-    // laufende Partie im Mid-Game mit fertigem Kraken-Slot.
+    // Design reference 01: in-game rift with Jinx. The champ-select context stays (bot lane vs.
+    // Caitlyn/Lulu), plus a mid-game match with a completed Kraken slot.
     "ingame-jinx": [
       ...championSelect(222, "Jinx", "bottom", [
         { championId: 51, name: "Caitlyn", position: "bottom" },
@@ -1065,15 +1049,15 @@
         summonerSpells: [4, 7],
       }],
     ],
-    // Phase 5: Erststart — leerer onboarded_v1-Key lässt das Onboarding-
-    // Overlay erscheinen (alle anderen Szenarien seeden ihn als „gesehen").
+    // First start: an empty onboarded_v1 key makes the onboarding overlay appear. Every other
+    // scenario seeds it as already seen.
     onboarding: [
       ["status", { source: "lcu", state: "disconnected" }],
       ["gameflow", { phase: "None" }],
       ["live", { inGame: false }],
     ],
-    // Champion Select wie champ-select-ahri, aber die Empfehlungs-Backends
-    // schlagen fehl (siehe failures unten) — deckt den degradierten Pfad ab.
+    // Champion select like champ-select-ahri, but the recommendation backends fail (see failures
+    // below). Covers the degraded path.
     "degraded-backend": championSelect(103, "Ahri", "middle", [{ championId: 157, name: "Yasuo" }]),
     "matchmaking": [
       zeptarusIdentity(),
@@ -1093,9 +1077,9 @@
       ["gameflow", { phase: "GameComplete" }],
       ["live", { inGame: false }],
     ],
-    // Loading-Screen im Session-Envelope (Contract LifecycleBackend 2026-09-08):
-    // aktive Session, komplette Stats-Welle (Revision 2 — Roster war Revision 1)
-    // und Live-Tab-Umschalter an (mock-bootstrap schaltet ihn nur hier an).
+    // Loading screen in the session envelope (LifecycleBackend contract): active session, full
+    // stats wave (revision 2; the roster was revision 1), and the live-tab switch on. The mock
+    // bootstrap turns the switch on only for this scenario.
     "loading-live": [
       zeptarusIdentity(),
       ["status", { source: "lcu", state: "connected" }],
@@ -1103,47 +1087,47 @@
       ["live", { inGame: false }],
       ["loading-screen", loadingEnvelope(2, loadingPlayers({ stats: true }))],
     ],
-    // Roster-Commit direkt bei GameStart: Zellen bekannt, Stats-Welle noch nicht
-    // eingetroffen — Stats-Felder fehlen ehrlich statt als null erfunden.
+    // Roster commit at GameStart: cells are known, the stats wave has not arrived yet. Stats fields
+    // are missing rather than invented as null.
     "loading-roster": [
       ["loading-screen", loadingEnvelope(1, loadingPlayers({ stats: false }))],
     ],
-    // Terminale Session: gleicher Producervertrag, explizit leeres Roster.
+    // Terminal session: same producer contract, with an explicitly empty roster.
     "loading-ended": [
       ["loading-screen", { active: false, generation: 1, revision: 3, lifecycle: "ended", presentation: "hidden",
         reason: "sessionEnded", mode: "CLASSIC", mapId: 11, players: [] }],
     ],
-    // Vollständiger Draft (Final-Contract DraftUI): myTeam/theirTeam, Timer,
-    // Bans, actions — plus Legacy-Felder, damit bestehende Renderer laufen.
+    // Full draft (DraftUI contract): myTeam and theirTeam, timer, bans, and actions, plus the legacy
+    // fields so existing renderers keep working.
     "draft-active": [
       zeptarusIdentity(),
       ["status", { source: "lcu", state: "connected" }],
       ["gameflow", { phase: "ChampSelect" }],
       ["champ-select", draftActivePayload()],
     ],
-    // Draft-Session am Anfang: nichts gepickt, BAN-Phase, alle Zellen unbekannt.
+    // Draft session at the start: nothing picked, ban phase, all cells unknown.
     "draft-empty": [
       zeptarusIdentity(),
       ["status", { source: "lcu", state: "connected" }],
       ["gameflow", { phase: "ChampSelect" }],
       ["champ-select", draftEmptyPayload()],
     ],
-    // Beendete Draft-Session: nur seq/active (Rest entfällt, Contract).
+    // Ended draft session: only seq and active; the rest is omitted per the contract.
     "draft-ended": [
       zeptarusIdentity(),
       ["status", { source: "lcu", state: "connected" }],
       ["gameflow", { phase: "Lobby" }],
       ["champ-select", { seq: 9, active: false }],
     ],
-    // Profil-Tab ohne Client: Eigenes Profil + Favoriten kommen ausschließlich
-    // aus den AppStorage-Seeds (siehe storageSeeds unten), get_profile ist null.
+    // Profile tab without a client: the own profile and favorites come only from the AppStorage
+    // seeds (see storageSeeds below). get_profile returns null.
     "saved-profile": [
       ["status", { source: "lcu", state: "disconnected" }],
       ["gameflow", { phase: "None" }],
       ["live", { inGame: false }],
     ],
-    // Top-20-Aufklapp-Szenario: fetch_tier_list liefert hier die 25-Eintrag-
-    // Fixture (mock-bootstrap verzweigt auf den Szenario-Namen).
+    // Top-20 expand scenario: fetch_tier_list returns the 25-entry fixture here. The mock bootstrap
+    // branches on the scenario name.
     "tier-top20": [
       zeptarusIdentity(),
       ["status", { source: "lcu", state: "connected" }],
@@ -1152,13 +1136,12 @@
     ],
   });
 
-  // Blitz-artige Profilkennzahlen aus get_profile_stats — Formen exakt wie die
-  // Rust-Commands in match_history.rs (win als bool, kills/deaths/assists als
-  // Schnitte pro Spiel, csPerMin/damagePerMin als Raten, recentByQueue je
-  // Queue die letzten 8 Partien).
+  // Blitz-style profile stats from get_profile_stats. Shapes match the Rust commands in
+  // match_history.rs: win is a bool, kills/deaths/assists are per-game averages, csPerMin and
+  // damagePerMin are rates, and recentByQueue keeps the last 8 games per queue.
   function profileStatsFixture() {
-    // Dieselbe belegte Vorschaupopulation wie Profil/Matchliste: acht Spiele.
-    // Keine frei erfundenen Aggregate mit einer anderen Fenstergröße.
+    // Same populated preview set as the profile and match list: eight games. No invented aggregates
+    // over a different window size.
     const matches = ownProfileFixture().matches;
     const grouped = new Map();
     const queues = new Map();
@@ -1167,8 +1150,8 @@
     const excludedModes = new Set(["KIWI", "MAYHEM", "ARAM_MAYHEM", "CHERRY", "ARENA"]);
     const measured = (value) => Number.isFinite(value) && value >= 0;
     for (const m of matches) {
-      // Wie champion_performance: Queue-unabhängige Champions, aber keine
-      // Arena/Mayhem-Partien. Andere Profilkarten behalten sämtliche Queues.
+      // As in champion_performance: champions across queues, but no arena or Mayhem games. Other
+      // profile cards keep every queue.
       if (m.championId != null && !excludedQueues.has(m.queueId)
         && !excludedModes.has(String(m.gameMode || "").trim().toUpperCase())) {
         const row = grouped.get(m.championId) || {
@@ -1189,8 +1172,8 @@
           row.deaths += m.deaths;
           row.assists += m.assists;
         }
-        // Minutenwerte haben eigene Stichproben und Dauern: ein fehlender
-        // Messwert darf nicht als Null den gemeinsamen Nenner vergrößern.
+        // Per-minute values have their own samples and durations. A missing measurement must not
+        // count as zero and inflate the shared denominator.
         if (Number.isFinite(m.durationSec) && m.durationSec >= 60 && m.durationSec <= 10_800) {
           for (const [field, value] of [["cs", m.cs], ["damage", m.damageDealt], ["gold", m.gold]]) {
             if (!measured(value)) continue;
@@ -1228,8 +1211,8 @@
         }
         return result;
       });
-    // Deterministische gemeinsame Teilmengen desselben Fensters. Die Siege
-    // stammen aus dem Profilspieler-Ergebnis dieser Spiele, nicht einer zweiten Bilanz.
+    // Deterministic shared subsets of the same window. Wins come from the profile player's result in
+    // these games, not from a second record.
     const teammate = (name, tagLine, profileIconId, puuid, indexes) => {
       const shared = indexes.map((index) => matches[index]);
       return { name, tagLine, profileIconId, puuid,
@@ -1250,11 +1233,10 @@
     };
   }
 
-  // LP-Historie der Solo-Queue (~10 Einträge, aufsteigende Unix-Sekunden) aus
-  // get_rank_history — Feldkontrakt wie im Rust-Command: tier/division/lp/
-  // wins/losses/capturedAt (camelCase).
+  // Solo queue LP history (about 10 entries, ascending Unix seconds) from get_rank_history.
+  // Fields follow the Rust command: tier, division, lp, wins, losses, capturedAt (camelCase).
   function rankHistorySoloFixture() {
-    const base = 1_750_000_000; // ~Tag 0, +1 Tag pro Eintrag
+    const base = 1_750_000_000; // Day 0; one day per entry
     const lps = [42, 55, 48, 63, 58, 71, 66, 79, 74, 83];
     const wins = [101, 102, 102, 103, 103, 104, 104, 105, 105, 106];
     const losses = [80, 80, 81, 81, 82, 82, 83, 83, 84, 84];
@@ -1268,19 +1250,16 @@
     }));
   }
 
-  // Eigenes Profil aus get_profile — Form wie fetch_profile im game_watcher
-  // (Identität, ranked{solo,flex}, mastery, matches). Die Match-Zeilen tragen
-  // den Vertrag von match_row_to_json (cs, items, spells, damageDealt,
-  // durationSec, createdAt in ms) — damit rendern Badges, DPM/GPM und die
-  // aufklappbare Zeile im Preview exakt wie am echten Backend. Seit dem v2-
-  // Redesign tragen sie zusätzlich runes (volle Vertragsform aus
-  // parse_participant_runes) für die Runen-Vorschau in der Zeile.
+  // The own profile from get_profile, shaped like fetch_profile in game_watcher (identity,
+  // ranked solo and flex, mastery, matches). Match rows follow the match_row_to_json contract
+  // (cs, items, spells, damageDealt, durationSec, createdAt in ms), so badges, DPM/GPM and the
+  // expandable row render in the preview exactly as the real backend renders them. Rows also
+  // carry runes in the full parse_participant_runes shape, for the rune preview in each row.
   function ownProfileFixture() {
     const now = Date.now();
-    // Zwei Runenseiten im Preview-Katalog (mock-bootstrap kennt genau die
-    // Bäume 8000 Precision + 8100 Domination) — abwechselnd je Zeile, damit
-    // die Vorschau verschiedene Keystones/Minis zeigt. Shard-Reihenfolge im
-    // Vertrag: [offense, flex, defense].
+    // Two rune pages from the preview catalog (mock-bootstrap knows exactly the 8000 Precision and
+    // 8100 Domination trees), alternating per row so the preview shows different keystones and
+    // minor runes. Shard order in the contract: [offense, flex, defense].
     const runePages = [
       { keystone: 8005, primary: [8005, 8009, 9104, 8014], secondary: [8126, 8137], primaryStyle: 8000, secondaryStyle: 8100, shards: [5008, 5010, 5011] },
       { keystone: 8112, primary: [8112, 8126, 8137, 8135], secondary: [8009, 8014], primaryStyle: 8100, secondaryStyle: 8000, shards: [5005, 5001, 5013] },
@@ -1325,23 +1304,22 @@
         match(0, { queueId: 450, gameMode: "ARAM", championId: 40, position: null, cs: 24, damageDealt: 31_200 }),
         match(1), match(2), match(3, { championId: 15 }),
         match(4, { championId: 51 }), match(5),
-        // Zwei Flex-Partien, damit der Flex-Tab der Meistgespielt-Karte
-        // (Overview v2) echte Zeilen zeigt statt des Leerzustands.
+        // Two flex games, so the flex tab of the most-played card (overview v2) shows real rows
+        // instead of the empty state.
         match(6, { queueId: 440, championId: 15, win: true }),
         match(7, { queueId: 440, championId: 15, win: false }),
       ],
     };
   }
 
-  // Match-Detail aus get_match_detail (LCU-Pfad) für die jüngste Zeile des
-  // eigenen Profils (gameId 9_000_001, erste CLASSIC-Zeile): 10 Teilnehmer, Zeptarus in
-  // Team 100. JEDER Teilnehmer trägt runes (volle Vertragsform), spells, items,
-  // KDA und Schaden — anonyme Namen, deterministische Werte (Index-Arithmetik,
-  // keine Zufallsanteile, Snapshot-stabil). Champions/Items/Runen beschränken
-  // sich auf den Preview-Katalog des mock-bootstrap.
+  // Match detail from get_match_detail (LCU path) for the newest row of the own profile
+  // (gameId 9_000_001, the first CLASSIC row): 10 participants, with Zeptarus on team 100. Every
+  // participant carries runes (full contract shape), spells, items, KDA, and damage. Names are
+  // anonymous, and values are deterministic (index arithmetic, no random parts, stable across
+  // snapshots). Champions, items, and runes stay within the mock-bootstrap preview catalog.
   function matchDetailFixture() {
     const gameId = 9_000_001;
-    // (championId, keystone-Paket) — Patchwork aus den zwei verfügbaren Bäumen.
+    // (championId, keystone package): a patchwork of the two available trees.
     const runePages = [
       { keystone: 8005, primary: [8005, 8009, 9104, 8014], secondary: [8126, 8137], primaryStyle: 8000, secondaryStyle: 8100, shards: [5008, 5010, 5011] },
       { keystone: 8010, primary: [8010, 8009, 9103, 8017], secondary: [8126, 8141], primaryStyle: 8000, secondaryStyle: 8100, shards: [5005, 5001, 5013] },
@@ -1374,7 +1352,7 @@
       ][i % 5],
       runes: runePages[i % runePages.length],
     });
-    // Team 100 (Zeptarus' Team) gewinnt — Sieg/Niederlage-Chips beider Blöcke.
+    // Team 100 (Zeptarus' team) wins, so both blocks show win and loss chips.
     const blue = blueChamps.map((c, i) => participant(
       i, 100, c, true,
       i === 3 ? "Zeptarus#EUW" : `Blue ${["Top", "Jungle", "Mid", "ADC", "Support"][i]}`,
@@ -1394,16 +1372,15 @@
     };
   }
 
-  // Minimal-Timeline zu matchDetailFixture: je Teilnehmer eine deterministische
-  // Skill-Reihenfolge (erste ~12 Level-Ups; fullSkillOrder im Frontend füllt
-  // auf 18 auf) plus zwei Item-Käufe für den Itemverlauf. Form wie
-  // get_match_timeline (participants keyed by participantId als String).
+  // Minimal timeline for matchDetailFixture: each participant gets a deterministic skill order
+  // (the first ~12 level-ups; fullSkillOrder in the frontend fills up to 18) plus two item buys
+  // for the item history. Shaped like get_match_timeline, with participants keyed by
+  // participantId as a string.
   function matchTimelineFixture() {
     const participants = {};
     for (let i = 1; i <= 10; i++) {
-      // Drei einfache Muster (Q-first, W-first, E-first) im Kreis — R fehlt
-      // bewusst, damit der fullSkillOrder-Fallback (R auf 6/11/16) sichtbar
-      // geprüft wird.
+      // Three simple patterns (Q-first, W-first, E-first) cycle across players. R is left out on
+      // purpose, so the fullSkillOrder fallback (R at 6/11/16) gets exercised.
       const pattern = [["Q", "W", "E"], ["W", "E", "Q"], ["E", "Q", "W"]][(i - 1) % 3];
       const skills = [];
       for (let lvl = 0; lvl < 12; lvl++) {
@@ -1421,10 +1398,9 @@
     return { gameId: 9_000_001, participants };
   }
 
-  // V5-Timeline (Riot-Web-API-Vertrag aus riot_api.rs parse_v5_timeline): je
-  // participantId eine Gold-Kurve (Sekunden → Gold) plus Kill-Events beim
-  // Killer. Für die Profil-Gold-Kurven-Ansicht — bewusst überschaubar:
-  // 8 Punkte, 1 Kill. Der eigene Spieler (Zeptarus, ADC) ist participantId 4.
+  // V5 timeline (Riot Web API contract from riot_api.rs parse_v5_timeline): per participantId, a
+  // gold curve (seconds to gold) plus kill events on the killer. Feeds the profile gold-curve view.
+  // Kept small on purpose: 8 points and 1 kill. The own player (Zeptarus, ADC) is participantId 4.
   function matchTimelineV5Fixture() {
     const gold = [];
     for (let minute = 1; minute <= 8; minute++) {
@@ -1446,11 +1422,10 @@
     };
   }
 
-  // Saison-Ränge für den Profil-Kopf-Stripe: aktueller Solo-Stand plus zwei
-  // frühere Season-Endstände (Contract von get_season_ranks in game_watcher.rs).
-  // Ab dem Season-Stripe-Redesign zusätzlich FLEX je Jahr — Solo und Flex
-  // getrennt (Plan 2026-09-08, Michel bestätigt); `current` markiert die
-  // laufende Season, frühere Jahre sind END-Stände.
+  // Season ranks for the profile header stripe: the current solo standing plus two earlier
+  // season-end standings (get_season_ranks contract in game_watcher.rs). Each year also has a
+  // flex entry, with solo and flex kept separate. `current` marks the running season; earlier
+  // years are end-of-season standings.
   function seasonRanksFixture() {
     return [
       { queue: "solo", season: "2026", tier: "PLATINUM", division: "IV", wins: 142, losses: 110, current: true },
@@ -1461,9 +1436,9 @@
     ];
   }
 
-  // Anonyme Sammlungs-Fixture (Contract von get_collection): Skin-IDs folgen
-  // der DDragon-Regel championId*1000+num, Namen/Rarity wie der CDragon-Cache
-  // sie liefert; Splash-URLs baut das Frontend aus championId+num.
+  // Anonymous collection fixture (get_collection contract). Skin IDs follow the Data Dragon rule
+  // championId*1000+num, and names and rarities match what the CDragon cache returns. The
+  // frontend builds splash URLs from championId+num.
   function collectionFixture() {
     return {
       totalSkins: 1700,
@@ -1475,8 +1450,8 @@
         { skinId: 51011, championId: 51, num: 11, name: "Pulsefire Caitlyn", rarity: "epic" },
         { skinId: 86013, championId: 86, num: 13, name: "God-King Garen", rarity: "legendary" },
       ],
-      // „Alle Skins anzeigen": kleiner Gesamtkatalog (Contract V12) — Besitz
-      // plus einige NICHT besessene Einträge mit echter CDragon-Rarity.
+      // Show-all-skins view: a small full catalog. It includes owned skins plus some
+      // unowned entries with real CDragon rarities.
       catalog: [
         { skinId: 103014, championId: 103, num: 14, name: "Star Guardian Ahri", rarity: "epic", chromas: 8 },
         { skinId: 103027, championId: 103, num: 27, name: "Spirit Blossom Ahri", rarity: "legendary" },
@@ -1490,17 +1465,17 @@
         { skinId: 86013, championId: 86, num: 13, name: "God-King Garen", rarity: "legendary" },
         { skinId: 86014, championId: 86, num: 14, name: "Demacia Vice Garen", rarity: "epic" },
       ],
-      // Icons gemischt: angereicherte Form ({id, img} vom CDragon-latest-Pfad)
-      // UND nackte IDs (DDragon-Fallback) — beide Render-Pfade bleiben geprüft.
+      // Icons mix enriched entries ({id, img} from the CDragon latest path) and bare IDs (Data Dragon
+      // fallback), so both render paths stay covered.
       icons: [
         { id: 29, img: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/29.jpg" },
         { id: 10, img: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/10.jpg" },
         { id: 7, img: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/7.jpg" },
         23, 5062, 20,
       ],
-      // Ward-/Emote-Einträge in der angereicherten Backend-Form (Contract V13):
-      // group = CDragon-description (Gruppierung), img bleibt im Preview weg
-      // (Monogramm-/Hydrate-Pfad wird mitgeprüft).
+      // Ward and emote entries in the enriched backend shape. group is the CDragon description,
+      // used for grouping. img is left out in the preview, so the monogram and hydration path
+      // gets exercised.
       wards: [
         { id: 1, name: "Bat-o-lantern Ward", group: "Harrowing 2012" },
         { id: 6, name: "Deathbloom Ward", group: "Harrowing 2012" },
@@ -1531,21 +1506,21 @@
     seasonRanks: Object.freeze(seasonRanksFixture()),
     collection: Object.freeze(collectionFixture()),
     tierListTop20: Object.freeze(tierListTop20Fixture()),
-    // Frischer Arena-Auswahl-Snapshot für Overlay-Tests (previewRuntime.emit).
+    // Fresh arena selection snapshot for overlay tests (previewRuntime.emit).
     augmentSelectionSnapshot,
     augmentSelectionEvents,
-    // W2-Builder für Positiv-/Einzelvoraussetzungs-Negativproben (siehe oben).
+    // Builders for positive and single-precondition negative probes (see above).
     w2,
-    // W3-Route: Antworten je championKey/side und Live-Builder (siehe oben).
+    // Jungle route: answers per championKey and side, plus the live builder (see above).
     jungleRouteResponses,
     jungleRouteLive,
-    // AppStorage-Seeds je Szenario (mock-bootstrap spielt sie vor dem Boot ein).
-    // relicTracker_v1 ist backend-eigen; der Seed entspricht einem vorher
-    // gespeicherten Opt-in, den der Mock beim Start wie load_config liest.
+    // AppStorage seeds per scenario (the mock bootstrap plays them in before boot).
+    // relicTracker_v1 is backend-owned. The seed stands for an opt-in saved earlier, which the mock
+    // reads at startup the way load_config does.
     storageSeeds: Object.freeze({
       "saved-profile": Object.freeze(savedProfileStorageFixture()),
-      // Wards-Opt-in plus bestehende Always-Holdseeds (seedStorage) und wards
-      // ebenfalls always, damit das Panel ohne gehaltene Taste prüfbar ist.
+      // Wards opt-in, plus the existing always-hold seeds (seedStorage), with wards also set to
+      // always so the panel can be checked without holding a key.
       "overlay-w2-wards": Object.freeze({
         wards_v1: "1",
         overlayHold_v1: JSON.stringify({
@@ -1556,8 +1531,8 @@
           wards: { mode: "always", key: "Tab" },
         }),
       }),
-      // Route-Opt-in nur hier; dashboard und alle anderen Szenarien bleiben aus.
-      // Kein Tracker-Opt-in (jungleTracker_v1 bleibt unberührt).
+      // Route opt-in only here. The dashboard and all other scenarios stay off. No tracker opt-in:
+      // jungleTracker_v1 is left untouched.
       "ingame-jungle-route": Object.freeze(jungleRouteSeed()),
       "ingame-jungle-route-red": Object.freeze(jungleRouteSeed()),
       "overlay-w2-relic": Object.freeze({ relicTracker_v1: JSON.stringify({ enabled: true }) }),
@@ -1582,10 +1557,9 @@
       "overlay-w2-relic-unknown": { championId: 103, champion: "Ahri", items: [6653, 3020, 3089] },
       "overlay-w2-relic-stale": { championId: 103, champion: "Ahri", items: [6653, 3020, 3089] },
     }),
-    // Kommandos, die in diesem Szenario absichtlich fehlschlagen. Damit wird
-    // der Fehlerpfad der UI pruefbar, ohne den Mock global unzuverlaessig zu
-    // machen. Anders als unbekannte Kommandos ist das ein erwarteter Fehler
-    // und wird deshalb nicht als Mock-Luecke geloggt.
+    // Commands that fail on purpose in this scenario. This makes the UI's error path testable
+    // without making the mock unreliable everywhere. Unlike unknown commands, this is an expected
+    // error, so it is not logged as a mock gap.
     failures: Object.freeze({
       "degraded-backend": Object.freeze({
         fetch_recommendations: "preview backend unavailable (simulated)",

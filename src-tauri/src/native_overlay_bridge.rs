@@ -1,5 +1,5 @@
-//! Enger, ausschließlich ausgehender Snapshotkanal zum eigenen DX11-Renderer.
-//! Kein Attach-/Injectionkommando und kein zusätzlicher Spiel- oder Speicherzugriff.
+//! A narrow, outbound-only snapshot channel to our own DX11 renderer. It has no
+//! attach or injection command and adds no game or memory access.
 use crate::lock_ext::LockExt;
 use crate::state::{AppState, OverlayControl};
 use lol_companion::augment_selection::Snapshot;
@@ -315,7 +315,8 @@ fn active_rect(state: &AppState) -> Option<BoundRect> {
             .ok()?,
     })
 }
-/// Exakt dieselben Werte wie im vorhandenen `live`-Event; keine Ersatz-Partie.
+/// Uses exactly the values from the existing `live` event. It never substitutes
+/// a match.
 pub(crate) fn record_live(
     app: &AppHandle,
     requested_control: OverlayControl,

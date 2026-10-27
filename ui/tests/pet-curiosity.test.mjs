@@ -6,8 +6,7 @@ import { JSDOM } from "jsdom";
 
 const source = readFileSync(new URL("../pet.js", import.meta.url), "utf8");
 
-// Wie die bestehenden Browser-Skript-Tests: echte IIFE im jsdom-Kontext.
-// Nur Layout und Zeit sind synthetisch; Planer, Raster und Posen laufen unverändert.
+// Runs the real pet.js in jsdom. Only layout and time are synthetic; the planner, grid and poses run unchanged.
 function boot(t, { settings = {}, reduced = false, query = "", noAnim = false } = {}) {
   const dom = new JSDOM('<!doctype html><main id="main"><button id="control">Control</button></main>', {
     url: `https://tauri.localhost/?pethour=12${query}`, runScripts: "outside-only", pretendToBeVisual: true,
@@ -149,7 +148,7 @@ for (const [freq, target] of [["rare", 0.45], ["normal", 0.65], ["often", 0.8]])
     h.until(() => h.sprite() === "curious", 2);
     h.until(() => h.state().phase === "off", 70);
     assert.equal(h.frames.size, 0);
-    // Eintritt nutzt den kontrollierten Zufallswert 0.5: Ziel 47.5 s.
+    // Entry uses the controlled random value 0.5: target 47.5 s.
     const budget = h.state().budget;
     const elapsedOff = budget.off - 47.5 * (1 - target) / target *
       (1 + ((budget.vis + budget.behind) / (budget.vis + budget.behind + 1.5) - target) * 3);

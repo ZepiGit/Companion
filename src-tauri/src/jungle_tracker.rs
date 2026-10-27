@@ -162,8 +162,8 @@ struct Inner {
 }
 pub(crate) struct JungleTracker {
     inner: Mutex<Inner>,
-    /// Serialisiert Konfigurationsschreibvorgänge (SQLite + Laufzeit), ohne
-    /// den Tracker-Zustand während der Persistenz zu sperren.
+    /// Serializes config writes (SQLite and runtime) without holding the
+    /// tracker state during persistence.
     config_write: Mutex<()>,
     spawned: AtomicBool,
 }
@@ -262,10 +262,10 @@ pub(crate) fn set_jungle_tracker_config(
 ) -> Result<Snapshot, String> {
     config.validate()?;
     let tracker = app.state::<JungleTracker>();
-    // Eigener Schreib-Lock statt des Tracker-Mutex: SQLite (busy_timeout 5 s)
-    // darf den Beobachter nicht vor seiner Capture-Freigabe blockieren.
-    // Persistenz- und Laufzeitreihenfolge bleiben über diesen Lock gleich;
-    // `set_owned` spiegelt den Wert zusätzlich in jede AppStorage-Kopie.
+    // Dedicated write lock instead of the tracker mutex: SQLite (busy_timeout 5 s)
+    // must not block the observer before its capture is released.
+    // Persistence and runtime ordering stay the same under this lock;
+    // `set_owned` also mirrors the value into every AppStorage copy.
     let write = tracker.config_write.lock_recover();
     let text = serde_json::to_string(&config).map_err(|error| error.to_string())?;
     app.state::<Storage>().set_owned(&app, CONFIG_KEY, &text)?;
@@ -289,8 +289,8 @@ pub(crate) fn set_jungle_tracker_config(
     if snapshot.config.enabled {
         spawn_observer(app.clone());
     }
-    // Gespeichert und angewendet: die Antwort trägt den Stand ohnehin, ein
-    // fehlgeschlagenes Event darf den Befehl nicht als abgelehnt melden.
+    // Saved and applied. The response carries the state anyway, so a failed
+    // event must not report the command as rejected.
     if let Err(error) = app.emit(EVENT, &snapshot) {
         tracing::warn!("Jungle Tracker Event nicht gesendet: {error}");
     }
@@ -445,10 +445,10 @@ pub(crate) fn on_game_end(app: &AppHandle) {
     let snapshot = {
         let tracker = app.state::<JungleTracker>();
         let mut inner = tracker.inner.lock_recover();
-        // `clock` bleibt erhalten: Transport-/Decodefehler beweisen keinen
-        // Sitzungswechsel. Ein neuer Sitzungsschlüssel oder eine bewegte
-        // Spieluhr ersetzen ihn in `on_live` ohnehin; sonst würde ein einzelner
-        // Fehlpoll eine bereits 15 s stehende Uhr neu scharfschalten.
+        // `clock` is kept: transport or decode errors do not prove a session
+        // change. A new session key or a moving game clock replaces it in
+        // `on_live` anyway. Otherwise one failed poll would re-arm a clock that
+        // has already been stalled for 15 s.
         let status = if inner.snapshot.config.enabled {
             "waiting_game"
         } else {
@@ -969,8 +969,8 @@ async fn download_assets(
         let mut templates = Vec::with_capacity(portraits.len());
         for (identity, primary, variants) in portraits {
             let mut template = Template::from_png(identity.name, &primary, size)?;
-            // Wie Scoutr: fehlende/ungültige Zusatzvarianten werden übersprungen,
-            // nur eine ungültige Pflichtreferenz verhindert den Detektor.
+            // As in Scoutr: missing or invalid extra variants are skipped. Only an
+            // invalid required reference blocks the detector.
             for variant in variants {
                 if let Err(error) = template.add_variant_png(&variant) {
                     tracing::warn!("Jungle Tracker: Zusatzvariante übersprungen: {error}");
@@ -1108,15 +1108,15 @@ async fn fetch_optional_png(
         if bytes.len() <= 2_000_000 && png_decodes(&bytes) {
             return Ok(Some(bytes));
         }
-        // Beschädigter Cache-Eintrag: verwerfen, damit der Neuabruf greift.
+        // Corrupt cache entry: discard it so the refetch runs.
         let _ = tokio::fs::remove_file(&path).await;
     }
     let Some(bytes) = fetch_optional_bytes(http, url, 2_000_000).await? else {
         return Ok(None);
     };
-    // Nicht dekodierbar = nicht verfügbar (Scoutr überspringt ungültige
-    // Zusatzreferenzen); `fetch_png` macht daraus für Pflichtreferenzen
-    // weiterhin einen Fehler. Nichts davon wird gecacht.
+    // Undecodable means unavailable. Scoutr skips invalid extra references;
+    // `fetch_png` still turns that into an error for required references.
+    // Nothing from this path is cached.
     if !png_decodes(&bytes) {
         tracing::warn!("Jungle Tracker: ungültige PNG-Referenz ignoriert: {url}");
         return Ok(None);
@@ -1519,9 +1519,9 @@ fn observe_loop(app: AppHandle) {
             }
             let new_frame = view.capture.latest(view.roi, &mut view.pixels)?;
             let timestamp = unix_ms() as f64 / 1000.0;
-            // Jeder Rückschritt der Wanduhr gegenüber der vorigen Aufnahme
-            // (nicht nur vor die letzte Sichtung) würde Halte-/MIA-Alter
-            // verkürzen und eine alte Sichtung wieder als „gesehen“ zeigen.
+            // Any backward step of the wall clock against the previous frame (not
+            // only before the last sighting) would shorten the hold and MIA age and
+            // show an old sighting as seen again.
             if last_acquired.is_some_and(|last| timestamp < last) {
                 last_acquired = None;
                 return Err("Systemuhr rückwärts geändert; alte Sichtung verworfen".into());
@@ -1553,8 +1553,8 @@ fn observe_loop(app: AppHandle) {
                         });
                 }
             }
-            // Fakten hängen nur an der unveränderlichen Live-Antwort und dem
-            // Preiskatalog; nicht bei jedem ~6-Hz-Tick neu ableiten.
+            // Facts depend only on the immutable live response and the price
+            // catalog, so do not re-derive them on every ~6 Hz tick.
             if !facts_cache
                 .as_ref()
                 .is_some_and(|(cached, _)| Arc::ptr_eq(cached, &live))
@@ -1573,8 +1573,8 @@ fn observe_loop(app: AppHandle) {
             if frame_at.is_none_or(|frame| frame.elapsed() > FRAME_TTL) {
                 probability = None;
                 let _ = estimator.clear();
-                // Ohne frische Aufnahme keine alte Sichtung zurückbringen: sie
-                // käme sonst später als neuer Alarm (frischer Eingang) zurück.
+                // Without a fresh frame, do not bring back an old sighting. It
+                // would return later as a new alert.
                 observations = Observations::default();
                 set_status(
                     &app,

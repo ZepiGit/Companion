@@ -1,5 +1,5 @@
-// Konzept 2a „Spindel": Datenspur an der linken Artwork-Kante jeder
-// Client-Karte. Datenlebensdauer und native Fenstersichtbarkeit sind getrennt.
+// Terminal track (concept 2a, spindle): a data track on the left artwork edge
+// of each client card. Data lifetime and native window visibility are separate.
 (() => {
   const stage = document.getElementById("stage");
   if (!stage) return;
@@ -26,8 +26,8 @@
 
   function rankShort(p) {
     if (p.bot || typeof p.tier !== "string") return null;
-    // Unplatzierte bekommen den Gleitstrich des Referenzdesigns, sobald das
-    // Feld überaupt angeschaltet ist — nur unbekannte Tiers fallen weg.
+    // Unranked players show the dash from the reference design whenever the
+    // field is on. Only unknown tiers return null.
     if (p.tier === "NONE" || p.tier === "") return "–";
     if (!TIER[p.tier]) return null;
     return TIER[p.tier] + (APEX.includes(p.tier) ? "" : (DIV[p.division] ?? ""));
@@ -84,8 +84,8 @@
   }
 
   function layout(players) {
-    // Ein vermutetes Raster wäre gefährlicher als keine Spur. Nur die belegte
-    // 16:9-Geometrie verwenden; Rundung auf ganze Fensterpixel tolerieren.
+    // A guessed grid would be riskier than no track. Use only the verified 16:9
+    // geometry, and allow for rounding to whole window pixels.
     const { innerWidth: width, innerHeight: height } = window;
     const calibration = LolData.loadingCalibration();
     if (width <= 0 || height <= 0) return null;
@@ -94,7 +94,7 @@
     if (players.length !== 10 || players.some((p) => !p || ![1, 2].includes(p.team) || !Number.isInteger(p.slot) || p.slot < 0 || p.slot > 4)) return null;
     const teams = [1, 2].map((team) => players.filter((p) => p.team === team));
     if (teams.some((team) => team.length !== 5 || new Set(team.map((p) => p.slot)).size !== 5)) return null;
-    // Die Client-Karte des eigenen Teams steht oben, auch auf roter Seite.
+    // The own team's client card is always at the top, even on the red side.
     const self = players.find((p) => p.self === true);
     if (!self || players.filter((p) => p.self === true).length !== 1) return null;
     const scale = calibration.enabled ? Math.min(width / CARD.baseW, height / CARD.baseH) * calibration.scale / 100 : height / CARD.baseH;
@@ -123,8 +123,8 @@
         : players.filter((p) => p?.self === true).length === 0 ? "identityPending" : "unsupportedLayout";
       return clear();
     }
-    // Geometrie/Kalibrierung kann lokal früher korrigiert sein als der nächste
-    // Backend-Snapshot. Dieser Diagnosewert mutiert niemals die Session.
+    // Geometry or calibration can be corrected locally before the next backend
+    // snapshot. This diagnostic value never changes the session.
     if (snapshot.reason === "unsupportedLayout") stage.dataset.loadingReason = "";
     const me = players.find((p) => p.self === true);
     const myRole = ROLE[String(me.mainRole || "").toUpperCase()];
@@ -139,7 +139,7 @@
       trk.style.left = `${L.left + p.slot * L.pitch + L.scale}px`;
       trk.style.top = `${L.top + ([CARD.top1, CARD.top2][row] + 4) * L.scale}px`;
       trk.style.height = `${CARD.art * L.scale}px`;
-      // Inkrementelle Stats-Updates dürfen nicht jedes Mal erneut einfliegen.
+      // Incremental stats updates must not fly in again each time.
       if (hasRenderedGeneration) { trk.style.animation = "none"; trk.style.opacity = "1"; }
       else trk.style.animationDelay = `${(row * 5 + p.slot) * 45}ms`;
       nodes.push(trk);
@@ -173,8 +173,8 @@
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(render);
   });
-  // Replay erst NACH registriertem Listener: SQLite-Boot und ein bereits
-  // laufender Ladescreen dürfen kein initiales Event verschlucken.
+  // Replay only after the listener is registered. The SQLite boot and an
+  // already running loading screen must not lose the initial event.
   if (tauri?.event?.listen) {
     tauri.event.listen("loading-screen", (event) => receive(event.payload))
       .then(() => tauri.core?.invoke("replay_runtime_snapshot"))

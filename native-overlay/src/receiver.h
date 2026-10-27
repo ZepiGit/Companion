@@ -67,7 +67,7 @@ private:
             }
             if (pending.size() >= max_packet_bytes) break;
         }
-        // Eine unvollständige Zeile wird bei Reconnect nie übernommen.
+        // A partial line is never carried over on reconnect.
         CloseHandle(event);
     }
     std::mutex mutex_;

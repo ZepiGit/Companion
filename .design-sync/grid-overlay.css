@@ -1,56 +1,44 @@
-/* ══════════════════════════════════════════════════════════════════════════
-   Grid-Overlay — reine Ausrichtungshilfe
-   ══════════════════════════════════════════════════════════════════════════
-   Legt ein umschaltbares Raster über die Oberfläche, damit beim Entwerfen
-   prüfbar ist, ob Kanten fluchten. Ändert NICHTS am Layout: das Overlay ist
-   ein ::after auf dem Wurzelelement, liegt über allem und ist klick-durchlässig.
-
-   Diese Datei lebt bewusst NICHT in ui/. Sie gehört nur zum Design-System
-   (Claude-Design-Projekt "LoLCompanion Design System") und ist eine Sicht-
-   hilfe für die Design-Review — kein App-Feature. _ds_bundle.css ist eine
-   Kopie von ui/style.css und wird bei jedem Sync überschrieben; deshalb ist
-   das Grid hier separat abgelegt und wird vom Build eigenständig ins Bundle
-   kopiert. So überlebt es jeden Re-Sync.
-
-   Einschalten:  <html data-grid>            → Spalten + Zeilen (Standard)
-                 <html data-grid="columns">  → nur senkrechte Linien
-                 <html data-grid="baseline"> → nur waagerechte Linien
-   Ausschalten:  Attribut entfernen.
-
-   Rastermaß folgt der 4px-Basis der Spacing-Tokens (--s-1 … --s-6):
-   --grid-step 8px fein, jede 4. Linie kräftig = 32px grob (= --s-6).
-   ══════════════════════════════════════════════════════════════════════════ */
+/*
+ * Alignment grid for design review. It is off unless <html> has a data-grid
+ * attribute: data-grid turns on columns and rows, data-grid="columns" only
+ * vertical lines, data-grid="baseline" only horizontal lines. Remove the
+ * attribute to turn it off.
+ *
+ * The grid is a ::after on the root element. It sits above everything and
+ * ignores pointer events, so the UI underneath stays usable.
+ *
+ * This file lives outside ui/ on purpose. It belongs to the design system only.
+ * _ds_bundle.css is a copy of ui/style.css that every sync overwrites, so the
+ * build copies this file into the bundle separately and it survives re-syncs.
+ *
+ * Spacing follows the 4px base of the spacing tokens (--s-1 to --s-6): fine
+ * lines every 8px, and every fourth line is major (32px, = --s-6).
+ */
 
 :root {
-  /* Feines Rastermaß. 8px = --s-2; auf 4px stellen für maximale Strenge. */
+  /* Fine grid step. 8px = --s-2. Use 4px for a stricter grid. */
   --grid-step: 8px;
-  /* Jede N-te Linie wird kräftiger gezeichnet (4 × 8px = 32px = --s-6). */
+  /* Every Nth line is drawn heavier (4 × 8px = 32px = --s-6). */
   --grid-major-every: 4;
-  /* Keine Rohfarben: das Raster erbt den Akzent und zieht bei Theme-Wechsel
-     automatisch mit.
-     Deckkraft: bei 8px-Schritten liegen auf 1080px Breite ~135 senkrechte und
-     ~90 waagerechte Linien. Erste Fassung stand auf 20%/42% — im Render-Check
-     ergab das auf der fast-schwarzen --bg-Fläche eine flächige blaue Wand, in
-     der der Entwurf unlesbar wurde. Die feinen Linien tragen deshalb nur noch
-     7%; sie sollen beim Hinsehen auffallen, nicht beim Wegsehen. Die groben
-     Linien (jede 4. = 32px) übernehmen die eigentliche Orientierung. */
+  /* No raw colors: the grid inherits the accent and follows theme changes.
+     Fine lines use 7% opacity. At 20%/42% the near-black --bg turned into a
+     solid blue wall at 1080px width (about 135 vertical and 90 horizontal
+     fine lines), which made the design unreadable. */
   --grid-line: color-mix(in srgb, var(--accent) 7%, transparent);
   --grid-line-major: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
-/* (1) Grundzustand: beide Achsen.
-   z-index bewusst extrem hoch — über Overlays, Dropdowns und Tooltips, sonst
-   ist gerade das nicht prüfbar, was am ehesten verrutscht.
-   pointer-events:none ist nicht optional: ohne das wäre die Oberfläche unter
-   dem Raster nicht mehr bedienbar. */
+/* Both axes. The z-index is deliberately very high so the grid stays on top of
+   overlays, dropdowns and tooltips. pointer-events must stay none, otherwise
+   the UI under the grid stops responding. */
 [data-grid]::after {
   content: "";
   position: fixed;
   inset: 0;
   z-index: 2147483000;
   pointer-events: none;
-  /* Reihenfolge: grobe Linien zuerst (= oben), damit sie die feinen
-     überdecken statt sich mit ihnen zu mischen. */
+  /* Coarse lines come first (on top) so they cover the fine lines
+     instead of blending with them. */
   background-image:
     repeating-linear-gradient(to right,
       var(--grid-line-major) 0 1px,
@@ -66,7 +54,7 @@
       transparent 1px var(--grid-step));
 }
 
-/* (2) Nur Spalten — für horizontale Ausrichtung (Kartenkanten, Leisten). */
+/* Columns only: horizontal alignment (card edges, bars). */
 [data-grid="columns"]::after {
   background-image:
     repeating-linear-gradient(to right,
@@ -77,8 +65,8 @@
       transparent 1px var(--grid-step));
 }
 
-/* (3) Nur Zeilen — für vertikalen Rhythmus (Zeilenhöhen, Listenabstände).
-   Bei der dichten op.gg-Datenoptik ist das der häufigere Prüffall. */
+/* Rows only: vertical rhythm (line heights, list spacing). The dense op.gg
+   data layout makes this the more common check. */
 [data-grid="baseline"]::after {
   background-image:
     repeating-linear-gradient(to bottom,

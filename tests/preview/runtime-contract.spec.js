@@ -55,9 +55,9 @@ test("every listened event is emitted by a fixture or documented native-only", a
   expect(Object.values(NATIVE_ONLY_EVENTS).every((reason) => reason.length >= 30)).toBe(true);
 });
 
-// Beide unveränderten Backend-Ersatzskripte funktional ausführen, ohne HTML-
-// Generierung, Netzwerk, echte Fenster oder laufende Timer. Das prüft Shapes,
-// nicht WGC-/Win32-Wirkung oder die erzeugten Standalone-Artefakte.
+// Runs both unchanged backend stand-in scripts without HTML generation, network, real
+// windows or running timers. This checks shapes, not WGC or Win32 effects, and not the
+// generated standalone artifacts.
 async function mockRuntime(kind) {
   const scheduled = [];
   const sandbox = {
@@ -67,7 +67,7 @@ async function mockRuntime(kind) {
     document: { documentElement: { dataset: {} }, readyState: "loading", addEventListener() {} },
     addEventListener() {}, setTimeout: callback => { scheduled.push(callback); return scheduled.length; },
     setInterval: () => 0, clearTimeout() {},
-    // Der Browsermock bindet window.fetch beim Boot; die Sandbox hat kein Netz.
+    // The browser mock binds window.fetch at boot; the sandbox has no network.
     fetch: async () => { throw new Error("network disabled in runtime-contract sandbox"); },
     LolData: { version: "16.20.1", loadMeta() {} },
   };
@@ -116,14 +116,14 @@ test("all catalog live/loading fixtures and standalone payloads retain the compl
   expectLive(standalone.sandbox.__STANDALONE__.livePayload());
   const loading = [];
   await standalone.tauri.event.listen("loading-screen", event => loading.push(event.payload));
-  // Initialemit ist bereits erfolgt; Replay muss dieselbe Generation/Revision liefern.
+  // The initial emit has already happened; the replay must return the same generation and revision.
   await standalone.tauri.core.invoke("replay_runtime_snapshot");
   expectLoading(loading[0]);
   expect(loading[0]).toEqual(standalone.sandbox.__STANDALONE__.loadingSnapshot());
 });
 
-// Die Mocks laufen in einer vm-Realm: deren Promise/Error erkennt `expect().rejects` nicht.
-// Deshalb wird die Ablehnung hier explizit eingesammelt; Auflösung zählt als Fehler.
+// The mocks run in a vm realm, so `expect().rejects` does not recognize their Promise or Error.
+// The rejection is therefore collected by hand here, and a resolution counts as a failure.
 async function rejectionOf(promise) {
   try { await promise; } catch (error) { return String(error?.message ?? error); }
   throw new Error("expected the command to reject");
@@ -173,9 +173,9 @@ test("browser and standalone execute the same relic, route and idle selection co
   expect(outcomes[0]).toEqual(outcomes[1]);
 });
 
-// T3.5: beide Routenvorschauen laufen im echten Overlayentry gegen den Mockdispatcher.
-// Boot lädt jungle-route.js vor overlay.js, das aktive Livepayload hat die volle
-// W2-Form, get_jungle_route bekommt exakt championKey/side der eigenen Identität.
+// Both route previews run in the real overlay entry against the mock dispatcher.
+// Boot loads jungle-route.js before overlay.js, the active live payload has the full live
+// shape, and get_jungle_route receives exactly the championKey and side of the local player.
 for (const [scenario, side, camps] of [["ingame-jungle-route", "blue", ["4", "3", "13"]], ["ingame-jungle-route-red", "red", ["10", "9", "14"]]]) {
   test(`${scenario}: boot order, single route command and active live shape`, async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });

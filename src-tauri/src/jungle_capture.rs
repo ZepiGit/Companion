@@ -1,11 +1,11 @@
-//! Reine Geometrie und Kalibrier-Vorschlag für den Jungle-Tracker. Kein Spiel-,
-//! Prozess- oder Netzwerkzugriff: bekommt Rechtecke und fertige BGRA-Pixel.
-//! Die Aufnahme selbst (WGC) liegt in `augment_capture`.
+//! Pure geometry and calibration suggestion for the jungle tracker. No game,
+//! process, or network access: it receives rectangles and finished BGRA pixels.
+//! The capture itself (WGC) lives in `augment_capture`.
 //!
-//! Herkunft: Formeln und Konstanten aus `minimap_calibration/{config,lol,detect}`
-//! des Originals (statisch aus CPython-3.11-Bytecode gelesen, nichts ausgeführt).
-//! Das Ergebnis von [`detect_calibration`] ist ein Vorschlag, den der Nutzer
-//! bestätigt. `confidence` beschreibt Kantenbelege, nicht Genauigkeit.
+//! Origin: the formulas and constants come from `minimap_calibration/{config,lol,detect}`
+//! in the original project. They were read statically from CPython 3.11 bytecode,
+//! nothing was executed. The result of [`detect_calibration`] is a suggestion that
+//! the user confirms. `confidence` measures edge evidence, not accuracy.
 use crate::augment_vision::Rect;
 use serde::Serialize;
 
@@ -28,7 +28,7 @@ const LINE_REF_FRAC: f64 = 0.9;
 const ROI_EXPAND_FRAC: f64 = 2.2;
 const ROI_MIN_SHORT_EDGE_FRAC: f64 = 0.5;
 
-/// Größe der Referenzicons: `clamp(round(width * 0.088), 16, 64)`, ohne Breite 28.
+/// Reference icon size: `clamp(round(width * 0.088), 16, 64)`. Width 0 falls back to 28.
 pub fn derive_icon_size(width: u32) -> usize {
     if width == 0 {
         return ICON_SIZE_FALLBACK;
@@ -37,8 +37,8 @@ pub fn derive_icon_size(width: u32) -> usize {
     raw.clamp(ICON_SIZE_MIN, ICON_SIZE_MAX) as usize
 }
 
-/// Minimap-Rechteck (clientrelativ) in Capture-Koordinaten umrechnen. `None`, wenn
-/// es nicht vollständig im Client und im Capture-Rahmen liegt.
+/// Converts the minimap rectangle from client-relative to capture coordinates.
+/// Returns `None` if it does not lie fully inside both the client and the capture frame.
 pub fn capture_roi(frame: Rect, client: Rect, minimap: Rect) -> Option<Rect> {
     if minimap.width == 0 || minimap.height == 0 || minimap.x < 0 || minimap.y < 0 {
         return None;
@@ -62,7 +62,7 @@ pub fn capture_roi(frame: Rect, client: Rect, minimap: Rect) -> Option<Rect> {
     })
 }
 
-/// Kantenlänge der Minimap aus Clienthöhe und `MinimapScale` (game.cfg).
+/// Minimap edge length from the client height and `MinimapScale` (game.cfg).
 pub fn compute_side(client_height: u32, minimap_scale: Option<f64>) -> u32 {
     let scale = minimap_scale
         .unwrap_or(DEFAULT_SCALE)
@@ -75,8 +75,8 @@ pub fn compute_side(client_height: u32, minimap_scale: Option<f64>) -> u32 {
     }
 }
 
-/// Rechnerischer Kandidat (clientrelativ, Ursprung 0/0). `flip` setzt die Minimap
-/// links statt rechts. `None` bei leerem Client oder unbrauchbarem Scale.
+/// Computed candidate, client-relative with origin 0/0. `flip` puts the minimap on
+/// the left instead of the right. Returns `None` for an empty client or an unusable scale.
 pub fn compute_bounds(client: Rect, scale: Option<f64>, flip: bool) -> Option<Rect> {
     if client.width == 0 || client.height == 0 {
         return None;
@@ -100,7 +100,7 @@ pub fn compute_bounds(client: Rect, scale: Option<f64>, flip: bool) -> Option<Re
     })
 }
 
-/// Vorschlag der Kantensuche. Die Zuverlässigkeit ist ein Kantenmaß in 0..1.
+/// Result of the edge search. `confidence` is an edge score in 0..1.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Calibration {
@@ -108,12 +108,12 @@ pub struct Calibration {
     pub confidence: f64,
 }
 
-/// Kantensuche des Originals (`detect_corner_anchored_square`): Canny 40/120 im
-/// Eckbereich, starke Zeilen/Spalten, Rechteck an der besten Kante. `bgra` ist das
-/// lückenlose Client-Bild, `candidate` der clientrelative [`compute_bounds`]-Wert.
-/// Ohne Kantenbeleg kommt das vorgegebene Eckquadrat mit Konfidenz 0 zurück. Das
-/// Ergebnis kann (wie im Original) nichtquadratisch sein und ist nicht auf das Bild
-/// begrenzt; der Aufrufer prüft es vor dem Speichern.
+/// Edge search from the original (`detect_corner_anchored_square`): Canny 40/120 in
+/// the corner region, strong rows and columns, and a rectangle on the best edge.
+/// `bgra` is the full client image. `candidate` is the client-relative value from
+/// [`compute_bounds`]. Without edge evidence the given corner square comes back
+/// with confidence 0. As in the original, the result may be non-square and is not
+/// clamped to the image. The caller checks it before saving.
 pub fn detect_calibration(
     bgra: &[u8],
     width: usize,
@@ -134,7 +134,7 @@ pub fn detect_calibration(
     {
         return None;
     }
-    // Eckseite: links, wenn der Kandidat näher am linken als am rechten Rand liegt.
+    // Corner side: left when the candidate is closer to the left edge than the right.
     let flip = i64::from(candidate.x) < fw - i64::from(candidate.x) - i64::from(candidate.width);
     let short = fw.min(fh);
     let roi_side = short.min(
@@ -164,7 +164,7 @@ pub fn detect_calibration(
         }
     }
     let size_ref = (MIN_SIZE_FRAC * sub_min).max((size_prior as f64).min(sub_min));
-    let _ = NO_PRIOR_SIZE_FRAC; // Das Original ohne Prior; hier gibt es immer einen Prior.
+    let _ = NO_PRIOR_SIZE_FRAC; // The original runs without a prior. Here a prior always exists.
     let row_peak = row_mass.iter().copied().fold(0.0, f64::max);
     let col_peak = col_mass.iter().copied().fold(0.0, f64::max);
 
@@ -221,8 +221,8 @@ pub fn detect_calibration(
     rect_of(left, top, w, h, confidence)
 }
 
-/// Nächste starke Linie auf einer Seite von `limit` zum Ziel; fehlt sie, gilt der
-/// gerundete Zielwert (bei `beyond` mindestens `limit + 1`).
+/// Nearest strong line on one side of `limit` to the target. If none exists, the
+/// rounded target is used (at least `limit + 1` when `beyond`).
 fn nearest_strong(strong: &[i64], limit: i64, target: f64, beyond: bool) -> i64 {
     let t = target.max(0.0);
     let mut best: Option<(f64, i64)> = None;
@@ -240,7 +240,7 @@ fn nearest_strong(strong: &[i64], limit: i64, target: f64, beyond: bool) -> i64 
     }
 }
 
-/// `cv2.cvtColor(BGRA→GRAY)` auf einem Ausschnitt; OpenCV-8U-Festkomma (15 Bit).
+/// `cv2.cvtColor(BGRA→GRAY)` on a sub-image, using OpenCV 8U fixed point (15 bits).
 fn gray_sub(bgra: &[u8], stride_px: usize, x0: usize, y0: usize, w: usize, h: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(w * h);
     for y in 0..h {
@@ -253,9 +253,9 @@ fn gray_sub(bgra: &[u8], stride_px: usize, x0: usize, y0: usize, w: usize, h: us
     out
 }
 
-/// `cv2.Canny(gray, lo, hi, apertureSize=3)` mit L1-Norm: Sobel 3x3 (Rand
-/// repliziert), Non-Maximum-Suppression nach OpenCV (tan 22.5° in Q15), Hysterese
-/// über 8-Nachbarn.
+/// `cv2.Canny(gray, lo, hi, apertureSize=3)` with the L1 norm: 3x3 Sobel (border
+/// replicated), non-maximum suppression as in OpenCV (tan 22.5° in Q15), and
+/// hysteresis over the 8 neighbours.
 fn canny(gray: &[u8], w: usize, h: usize, lo: i32, hi: i32) -> Vec<bool> {
     const SHIFT: i32 = 15;
     const TG22: i32 = 13573;
@@ -290,7 +290,7 @@ fn canny(gray: &[u8], w: usize, h: usize, lo: i32, hi: i32) -> Vec<bool> {
             mag[y as usize * w + x as usize]
         }
     };
-    // 0 = kein Kandidat, 1 = schwacher Kandidat, 2 = starker Kandidat
+    // 0 = no candidate, 1 = weak candidate, 2 = strong candidate
     let mut cand = vec![0u8; w * h];
     for y in 0..h as isize {
         for x in 0..w as isize {
@@ -364,7 +364,7 @@ mod tests {
         assert_eq!(derive_icon_size(318), 28);
         assert_eq!(derive_icon_size(10), 16);
         assert_eq!(derive_icon_size(5000), 64);
-        // 0.088 * 125 = 11.0 -> Untergrenze; 0.088 * 250 = 22.0
+        // 0.088 * 125 = 11.0 clamps to the lower bound; 0.088 * 250 = 22.0
         assert_eq!(derive_icon_size(250), 22);
     }
 
@@ -383,7 +383,7 @@ mod tests {
         assert!(capture_roi(frame, client, rect(1600, 800, 400, 280)).is_none());
         assert!(capture_roi(frame, client, rect(-1, 0, 100, 100)).is_none());
         assert!(capture_roi(frame, client, rect(0, 0, 0, 100)).is_none());
-        // Client reicht über den Rahmen hinaus: Capture enthält die Fläche nicht.
+        // The client extends past the frame, so the capture does not contain the area.
         let shifted = rect(-10, 0, 1930, 1080);
         assert!(capture_roi(frame, shifted, rect(0, 0, 100, 100)).is_none());
         assert!(capture_roi(frame, rect(i32::MAX, 0, 10, 10), rect(0, 0, 5, 5)).is_none());
@@ -419,7 +419,7 @@ mod tests {
         assert_eq!((narrow.width, narrow.height), (50, 50));
     }
 
-    /// Dunkles Bild mit hellem Quadrat `square` (Kanten = Minimap-Rahmen).
+    /// Dark image with a bright square `square` whose edges act as the minimap frame.
     fn image_with_square(w: usize, h: usize, square: Rect) -> Vec<u8> {
         let mut px = vec![0u8; w * h * 4];
         for p in px.as_chunks_mut::<4>().0 {
@@ -438,7 +438,7 @@ mod tests {
     fn edge_snap_finds_a_minimap_box_near_the_formula_candidate() {
         let (w, h) = (640usize, 480usize);
         let candidate = compute_bounds(rect(0, 0, w as u32, h as u32), Some(1.0), false).unwrap();
-        // Tatsächliche Minimap ist etwas kleiner und um 3 px eingerückt.
+        // The real minimap is slightly smaller and inset by 3 px.
         let truth = rect(
             candidate.x + 6,
             candidate.y - 3,

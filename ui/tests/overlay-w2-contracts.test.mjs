@@ -1,6 +1,6 @@
-// T2.9: Boot-/Asset-/Registry-/I18N-/Transportverträge. Bootketten werden über
-// den echten Bootloader (storage.js im vm) und den echten Standalone-Generator
-// (Ausgabe abgefangen, keine Artefakte) geprüft; Mocks werden tatsächlich aufgerufen.
+// Boot, asset, registry, i18n and transport contracts. Boot chains run through the real
+// bootloader (storage.js in a vm) and the real standalone generator (output captured, no artifacts).
+// Mocks are actually invoked.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ const repo = fileURLToPath(new URL("../../", import.meta.url));
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 
-// Echtes storage.js: gibt die Reihenfolge geladener Skripte und den Mountpunkt zurück.
+// Real storage.js: returns the order of loaded scripts and the mount point.
 async function bootOrder(entry) {
   const events = [];
   let sandbox;
@@ -39,8 +39,8 @@ async function bootOrder(entry) {
   return events;
 }
 
-// Echter Standalone-Generator in einem Kindprozess. fs.writeFileSync wird dort
-// abgefangen: es entstehen keine Artefakte, die Ausgabe kommt als JSON zurück.
+// Real standalone generator in a child process. fs.writeFileSync is intercepted there,
+// so no artifacts are written and the output comes back as JSON.
 function standaloneOrder() {
   const generator = new URL("../../scripts/build-standalone.mjs", import.meta.url).href;
   const script = `
@@ -54,7 +54,7 @@ function standaloneOrder() {
   `;
   return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: repo, encoding: "utf8", maxBuffer: 512 * 1024 * 1024 }));
 }
-// Reihenfolge eindeutiger Kopfkommentare je ui/-Quelle in der Einzeldatei.
+// Order of the unique header comments per ui/ source in the single-file build.
 function inlineOrder(htmlText, names) {
   const at = names.map((name) => [name, htmlText.indexOf(read(`ui/${name}`).slice(0, 160))]);
   for (const [name, index] of at) assert.ok(index >= 0, `${name} inlined`);
@@ -63,7 +63,7 @@ function inlineOrder(htmlText, names) {
 
 const OVERLAY_TAIL = ["dom.js", "overlay-control.js", "augment-selection.js", "minimap-geometry.js", "minimap-timers.js",
   "item-diff.js", "ward-counter.js", "inhibitor-timers.js", "aram-heal-timers.js", "jungle-route.js", "jungle-tracker.js", "overlay.js"];
-// W3 (T3.5): jungle-route.js ist wie die W2-Renderer ausschließlich Overlay.
+// jungle-route.js is overlay-only, like the W2 renderers.
 const RENDERERS = ["item-diff.js", "ward-counter.js", "inhibitor-timers.js", "aram-heal-timers.js", "jungle-route.js"];
 
 test("real boot chains: overlay order, main keeps the synchronous card mount before loading-view, loadscreen unchanged", async () => {
@@ -90,14 +90,14 @@ test("standalone build inlines the same order, item-diff.css and exactly one car
   assert.equal(main.includes(read("ui/jungle-route.css").slice(0, 200)), false, "main draws no route");
   assert.deepEqual(inlineOrder(main, ["overlay-cards.js", "loading-view.js", "minimap-geometry.js", "minimap-timers.js", "main.js"]),
     ["overlay-cards.js", "loading-view.js", "minimap-geometry.js", "minimap-timers.js", "main.js"]);
-  // Genau ein eigener Inline-Mount-Tag (storage.js trägt den Aufruf nur in boot()).
+  // Exactly one inline mount tag (storage.js makes the call only inside boot()).
   const mountTag = '<' + 'script>\nwindow.OverlayCards.mount(document.getElementById("overlay-cards-host"));\n</' + 'script>';
   assert.equal(main.split(mountTag).length - 1, 1);
   const mountAt = main.indexOf(mountTag);
   assert.ok(main.indexOf(read("ui/overlay-cards.js").slice(0, 160)) < mountAt && mountAt < main.indexOf(read("ui/loading-view.js").slice(0, 160)));
   for (const renderer of RENDERERS) assert.equal(main.includes(read(`ui/${renderer}`).slice(0, 160)), false, renderer);
   assert.equal(loadscreen.includes(read("ui/minimap-geometry.js").slice(0, 160)), false);
-  // Der Quell-Hash deckt alle neuen Eingaben: jede Quelldatei ist inline enthalten.
+  // The source hash covers every new input: each source file is inlined.
   for (const name of ["minimap-geometry.js", ...RENDERERS]) assert.ok(overlay.includes(read(`ui/${name}`).slice(0, 160)), name);
 });
 
@@ -123,7 +123,7 @@ test("overlay.html: one host each, item-diff stylesheet, no dead unrated/ivrow C
   assert.equal((read("ui/overlay.html").match(/<script/g) || []).length, 1, "only the bootloader script tag");
 });
 
-// shared.js + i18n.js im JSDOM.
+// shared.js and i18n.js in JSDOM.
 function shared(values = new Map()) {
   const dom = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only" });
   const w = dom.window;
@@ -136,8 +136,7 @@ function shared(values = new Map()) {
 test("registry has exactly one wards entry after itemdiff; wards_v1 defaults off and broken values stay off", () => {
   const { w, values } = shared();
   const ids = w.LolData.OVERLAY_PANELS.map((p) => p.id);
-  // W3 (T3.5) hängt genau die eigene Route nach den W2-Panels an; T5.1 ergänzt den
-  // reinen Hold-Eintrag der Inhibitoren (acht Einträge).
+  // The jungle route is appended after the W2 panels. The inhibitor hold entry is added on its own (eight entries).
   assert.deepEqual([...ids], ["panel", "skills", "itemdiff", "wards", "timers", "inhibitors", "jungler", "jungle-route"]);
   assert.deepEqual({ ...w.LolData.OVERLAY_PANELS[3] }, { id: "wards", nameKey: "overlay.panel.wards" });
   assert.equal(w.LolData.getWardsEnabled(), false);
@@ -146,11 +145,11 @@ test("registry has exactly one wards entry after itemdiff; wards_v1 defaults off
   w.LolData.setWardsEnabled(false); assert.equal(values.get("wards_v1"), "0");
   assert.deepEqual({ ...w.LolData.holdConfigFor({}, "wards") }, { mode: "hold", key: "Tab" });
   assert.equal(ids.includes("aram-heal"), false, "heal has no panel, position or hold of its own");
-  // Inhibitor: Hold-Registry ohne verschiebbares DOM-Panel (movable:false).
+  // Inhibitor: hold registry entry without a movable DOM panel (movable:false).
   assert.deepEqual({ ...w.LolData.OVERLAY_PANELS[5] }, { id: "inhibitors", nameKey: "overlay.panel.inhibitors", movable: false });
   assert.deepEqual([...w.LolData.OVERLAY_PANELS.filter((p) => p.movable === false).map((p) => p.id)], ["inhibitors"]);
   assert.deepEqual({ ...w.LolData.holdConfigFor({}, "inhibitors") }, { mode: "hold", key: "Tab" });
-  // Der Getter liest nur inhibitors_v1 und fällt nie auf timers_v1 zurück.
+  // The getter reads only inhibitors_v1 and never falls back to timers_v1.
   values.clear();
   assert.equal(w.LolData.getInhibitorsEnabled(), true);
   values.set("timers_v1", "0");
@@ -178,13 +177,12 @@ test("every W2 i18n key exists in en/de/es/ko and reason codes never leak raw", 
   for (const key of keys) for (const lang of ["en", "de", "es", "ko"]) assert.ok(w.I18N.DICT[key]?.[lang]?.trim(), `${key}:${lang}`);
   assert.deepEqual(["en", "de", "es", "ko"].map((l) => w.I18N.DICT["overlay.augments.pickRate"][l]), ["Pick Rate", "Pickrate", "Selección", "선택률"]);
   assert.ok(w.I18N.DICT["overlay.augments.badgeUnrated"], "badgeUnrated stays for other views");
-  // Keine Anleitung zu manuellen Reliktstarts mehr: nur Jungle-Camps sind manuell.
+  // No manual relic start hint any more: only jungle camps are started manually.
   assert.match(w.I18N.DICT["minimap.help"].en, /Only jungle camps can be started manually/);
   assert.match(w.I18N.DICT["minimap.help"].de, /Nur Jungle-Camps lassen sich manuell starten/);
   for (const lang of ["en", "de", "es", "ko"]) assert.doesNotMatch(w.I18N.DICT["minimap.help"][lang], /click Start or their marker|mit Start oder/);
 });
 
-// ---- Mocks tatsächlich aufrufen -------------------------------------------
 function previewMock({ storage = {} } = {}) {
   const dom = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only", url: "http://localhost/overlay.html?preview=overlay-w2-items" });
   const w = dom.window;
@@ -247,7 +245,7 @@ test("preview relic failure/delay controls provoke reject, rollback and getter r
   assert.deepEqual(JSON.parse(JSON.stringify(await rt.invoke("get_relic_timers_snapshot"))), before, "rejected setter keeps the old state");
   assert.equal(events.length, 0);
   rt.setCommandFailure("set_relic_tracker_enabled", null);
-  // Getter mit Verzögerung: ein Event mit höherer Revision kann zuerst ankommen.
+  // Delayed getter: an event with a higher revision can arrive first.
   rt.setCommandDelay("get_relic_timers_snapshot", 5);
   const getter = rt.invoke("get_relic_timers_snapshot");
   const pushed = rt.relic.set(w.__LOLCOMPANION_PREVIEW_FIXTURES__.w2.relicSnapshot({ revision: before.revision + 5 }));
@@ -286,7 +284,6 @@ test("fixtures: W2 scenarios exist with raw numeric mapNumber, fresh observedAt 
   assert.ok(mayhem.choices.every((c) => c.rating === null || c.rating.pickRate === null));
 });
 
-// ---- Karten: elf eindeutige Definitionen ----------------------------------
 test("cards module defines eleven unique cards in order (W2 + W3 route + T5.1 inhibitors); wards/heal/route/inhibitor toggles and captions", () => {
   const dom = new JSDOM('<!doctype html><body><div id="overlay-cards-host"></div></body>', { runScripts: "outside-only" });
   const w = dom.window, values = new Map();

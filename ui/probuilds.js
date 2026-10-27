@@ -1,15 +1,14 @@
-// ProBuilds-Ansicht: letzte Profi-Matches eines Champions. In sich
-// geschlossen — liest nur das übergebene `pb`-Objekt + Globals (dom.js,
-// LolData). Klassisches Skript, vor main.js geladen.
+// ProBuilds view: the latest pro matches of a champion. Self-contained: it reads
+// only the passed `pb` object and the globals (dom.js, LolData). Classic script,
+// loaded before main.js.
 
 function renderProBuilds(pb, targetId) {
   const wrap = $(targetId || "rec-probuilds");
   if (!wrap) return;
   wrap.innerHTML = "";
-  // Escape schließt die aktuell offene Karte. Nur einmal registrieren (bei
-  // erneutem Render bleibt der Listener bestehen, er liest den DOM live).
-  // Reagiert ausschließlich, wenn wirklich eine Karte offen ist — so bleibt
-  // der Escape-Handler des Profil-Overlays (main.js) unberührt, ohne stopPropagation.
+  // Escape closes the open card. Register once: re-renders keep this listener,
+  // which reads the DOM live. It acts only when a card is open, so the profile
+  // overlay's Escape handler in main.js still runs, without stopPropagation.
   if (!renderProBuilds._escBound) {
     renderProBuilds._escBound = true;
     document.addEventListener("keydown", (ev) => {
@@ -18,14 +17,14 @@ function renderProBuilds(pb, targetId) {
       if (open && open._collapse) open._collapse();
     });
   }
-  // Alle gelieferten Profi-Matches rendern (Backend deckelt auf 15);
-  // initial sind nur 6 Zeilen sichtbar, der statische Listen-Toggle
-  // (#rec-probuilds-toggle / #builds-probuilds-toggle) expandiert auf alle.
+  // Render every pro match the backend sends (capped at 15). Only the first
+  // 6 rows show initially; the static list toggle (#rec-probuilds-toggle /
+  // #builds-probuilds-toggle) expands the rest.
   const rows = [];
   for (const m of (pb.matches || [])) {
     const row = el("div", `pb-row ${m.win ? "win" : "loss"}`);
 
-    // Kopfzeile: W/L, Pro, KDA, Gegner, Items, Zeit
+    // Header: W/L, pro, KDA, opponent, items, time
     const head = el("div", "pb-head");
     head.appendChild(el("span", `pb-badge ${m.win ? "win" : "loss"}`, m.win ? "S" : "N"));
 
@@ -58,9 +57,10 @@ function renderProBuilds(pb, targetId) {
     }
     head.appendChild(items);
     head.appendChild(el("span", "pb-time", timeAgo(m.timestamp)));
-    // Als Favorit speichern → aktiviert den Build automatisch im Live-Tab.
-    // Bewusst NEBEN der role="button"-Kopfzeile (nested-interactive, WCAG):
-    // ein fokussierbarer Button darf nicht in einem Widget-Role-Element liegen.
+    // Saving as favourite also activates the build in the Live tab.
+    // The button sits beside the role="button" header, not inside it: nested
+    // interactive controls are not allowed (WCAG), so a focusable button cannot
+    // live inside a widget-role element.
     const favBtn = el("button", "pb-fav", "★ Favorit");
     favBtn.title = "Diesen Build als Favorit speichern und im Live-Tab nutzen";
     favBtn.addEventListener("click", (ev) => {
@@ -71,23 +71,22 @@ function renderProBuilds(pb, targetId) {
     top.append(head, favBtn);
     row.appendChild(top);
 
-    // Detailbereich (Klick): Runen, Spells, Item-Pfad, Skill-Order
     const detail = el("div", "pb-detail");
     detail.hidden = true;
     row.appendChild(detail);
 
-    // Kopfzeile als Schaltfläche: per Tab fokussierbar, per Enter/Leertaste bedienbar
+    // Header as a button: focusable with Tab, activated with Enter or Space.
     head.tabIndex = 0;
     head.setAttribute("role", "button");
     head.setAttribute("aria-expanded", "false");
 
-    // Einklappen dieser Karte — auch von außen aufrufbar (Accordion, Escape)
+    // Collapses this card. Other code calls it too (accordion, Escape).
     row._collapse = () => {
       detail.hidden = true;
       row.classList.remove("open");
       head.setAttribute("aria-expanded", "false");
     };
-    // Auf-/Zuklappen; beim Öffnen alle anderen offenen Karten einklappen (Accordion)
+    // Toggles the detail. Opening one card collapses the others (accordion).
     const toggleDetail = () => {
       const open = detail.hidden;
       if (open) {
@@ -101,8 +100,8 @@ function renderProBuilds(pb, targetId) {
       head.setAttribute("aria-expanded", open ? "true" : "false");
     };
     head.addEventListener("click", toggleDetail);
-    // Tastatur: Enter/Leertaste klappt auf/zu — nur wenn die Kopfzeile selbst
-    // fokussiert ist, nicht der darin liegende Favorit-Button.
+    // Enter or Space toggles the card, but only when the header itself has focus,
+    // not the favourite button inside it.
     head.addEventListener("keydown", (ev) => {
       if (ev.target !== head) return;
       if (ev.key === "Enter" || ev.key === " ") {
@@ -110,18 +109,17 @@ function renderProBuilds(pb, targetId) {
         toggleDetail();
       }
     });
-    // Klick irgendwo in den ausgeklappten Details klappt ebenfalls wieder ein —
-    // die Kopfzeile ist nach dem Ausklappen oft aus dem Blickfeld gescrollt.
+    // A click anywhere in the expanded details collapses the card again. The
+    // header is often scrolled out of view once the card is open.
     detail.addEventListener("click", () => row._collapse());
 
-    // Ab Zeile 7 initial versteckt — der Toggle unten blendet sie ein.
+    // Rows from the 7th on start hidden; the toggle below reveals them.
     row.hidden = rows.length >= 6;
     rows.push(row);
     wrap.appendChild(row);
   }
-  // Statischen Listen-Toggle der Ziel-Oberfläche verdrahten. onclick als
-  // Zuweisung: jede Neu-Renderung ersetzt den alten Handler und setzt den
-  // Zustand auf eingeklappt zurück.
+  // Wire the static list toggle of the target surface. onclick is assigned, not
+  // added: each re-render replaces the old handler and resets the state to collapsed.
   const toggle = $(targetId === "builds-probuilds" ? "builds-probuilds-toggle" : "rec-probuilds-toggle");
   if (toggle) {
     let expanded = false;
@@ -147,7 +145,6 @@ function renderProBuilds(pb, targetId) {
 }
 
 function buildProDetail(detail, m) {
-  // Runen
   const runesSec = el("div", "pbd-block");
   runesSec.appendChild(el("div", "item-group-label", "Runen"));
   const page = el("div", "rune-page");
@@ -170,7 +167,6 @@ function buildProDetail(detail, m) {
   runesSec.appendChild(page);
   detail.appendChild(runesSec);
 
-  // Beschwörerzauber
   const spellsSec = el("div", "pbd-block");
   spellsSec.appendChild(el("div", "item-group-label", "Beschwörerzauber"));
   const sp = el("div", "spell-row");
@@ -180,7 +176,7 @@ function buildProDetail(detail, m) {
   spellsSec.appendChild(sp);
   detail.appendChild(spellsSec);
 
-  // Item-Pfad (chronologische Käufe)
+  // Item path: purchases in chronological order
   if (m.itemPath?.length) {
     const pathSec = el("div", "pbd-block");
     pathSec.appendChild(el("div", "item-group-label", "Item-Pfad"));
@@ -197,7 +193,6 @@ function buildProDetail(detail, m) {
     detail.appendChild(pathSec);
   }
 
-  // Skill-Order
   if (m.skillOrder?.length) {
     const skSec = el("div", "pbd-block");
     skSec.appendChild(el("div", "item-group-label", "Skill-Reihenfolge"));
@@ -205,7 +200,6 @@ function buildProDetail(detail, m) {
     detail.appendChild(skSec);
   }
 
-  // Match-Fakten
   const mins = Math.floor((m.durationSec || 0) / 60);
   detail.appendChild(
     el(

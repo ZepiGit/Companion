@@ -6,9 +6,9 @@ const repoRoot = process.cwd();
 const uiRoot = join(repoRoot, "ui");
 const previewRoot = join(repoRoot, "tools", "preview");
 
-// Alles, was den Mock-Runtime verraet. Taucht einer dieser Marker unter `ui/`
-// auf, kann Tauris Release-Bundle (frontendDist: ../ui) Preview-Code
-// mitliefern und im Produktivbetrieb echte Riot-/LCU-Daten ersetzen.
+// These markers reveal the mock runtime. If one shows up under `ui/`, Tauri's
+// release bundle (frontendDist: ../ui) can ship preview code and replace real
+// Riot/LCU data in production.
 const forbiddenInProduction = [
   "/dev/preview-runtime.js",
   "mock-bootstrap",
@@ -27,8 +27,8 @@ async function filesUnder(directory) {
 }
 
 test("shipped ui/ never references the preview runtime", async () => {
-  // ui/tests/ enthaelt node:test-Dateien, die kein HTML-Entrypoint laedt; sie
-  // duerfen die Preview-Fixtures fuer Vertragstests importieren.
+  // ui/tests/ holds node:test files that no HTML entry loads, so they may import
+  // the preview fixtures for contract tests.
   const testsRoot = join(uiRoot, "tests") + sep;
   const files = (await filesUnder(uiRoot)).filter((file) => !file.startsWith(testsRoot));
   expect(files.length, "expected ui/ to contain files").toBeGreaterThan(0);

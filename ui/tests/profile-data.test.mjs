@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { JSDOM } from "jsdom";
 
-// Execute production scripts, not copied formulas or source-text assertions.
+// Runs the production scripts instead of copied formulas or source-text assertions.
 function profileDom(t) {
   const dom = new JSDOM("<!doctype html><html><body></body></html>", {
     runScripts: "outside-only", url: "https://tauri.localhost/",
@@ -52,7 +52,7 @@ for (const language of ["en", "es", "ko"]) for (const surface of ["profile", "de
       input.value = "RealName#EUW";
       pending = w.submitProfileSearch(input, host);
     }
-    // Locale changes while the real request path is awaiting its backend.
+    // Change the locale while the real request is waiting on its backend.
     run('I18N.setLang("' + language + '")');
     if (surface === "profile") w.renderProfileError(raw);
     else { rejectRequest(raw); await pending; }

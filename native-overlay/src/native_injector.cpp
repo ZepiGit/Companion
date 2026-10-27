@@ -60,7 +60,7 @@ bool load_dll(HANDLE process, DWORD pid, const std::filesystem::path& dll) {
     const auto okay = WriteProcessMemory(process,memory,dll.c_str(),bytes,&written) && written == bytes
         && remote_call(process,remote + reinterpret_cast<std::uintptr_t>(load) - reinterpret_cast<std::uintptr_t>(containing),memory,result);
     if (okay) VirtualFreeEx(process,memory,0,MEM_RELEASE);
-    // Bei Timeout keine noch verwendeten Argumente freigeben; kein Stealth/Retry.
+    // On timeout, do not free arguments that may still be in use. No stealth, no retry.
     const auto identity = image_identity(dll);
     return okay && identity && module_base(pid,dll.filename().wstring(),&*identity);
 }
@@ -116,7 +116,7 @@ int wmain(int argc, wchar_t** argv) {
     const auto directory = module_path().parent_path(), dll = directory / L"CompanionNativeOverlay.dll";
     if (league) {
         if (!pid || image.empty() || !approved_sha || !harness_arguments.empty()) { std::cerr << "League requires explicit --pid --exe --sha256; no automatic target or privilege change\n"; return 2; }
-        // Kein Debugprivileg, keine Access-Denied-Umgehung und kein fremder Kill.
+        // No debug privilege, no workaround for access denied, and no kill of a foreign process.
         const auto process = OpenProcess(native_injection_access,FALSE,pid);
         if (!process) { std::cerr << "OpenProcess WinError=" << GetLastError() << '\n'; return 3; }
         const auto result = inject(process,pid,image,dll,TargetKind::League,approved_sha,false,stop); CloseHandle(process);
@@ -127,7 +127,7 @@ int wmain(int argc, wchar_t** argv) {
     STARTUPINFOW startup{sizeof(startup)}; PROCESS_INFORMATION child{};
     if (!CreateProcessW(image.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,directory.c_str(),&startup,&child)) return 3;
     CloseHandle(child.hThread); WaitForInputIdle(child.hProcess,5000);
-    // Genau dieselbe Anfangsmaske wie im Spielpfad, kein FullAccess-Blindspot.
+    // Same initial access mask as the game path. No FullAccess blind spot.
     const auto injection_handle = OpenProcess(native_injection_access,FALSE,child.dwProcessId);
     const auto result = injection_handle ? inject(injection_handle,child.dwProcessId,image,dll,TargetKind::Harness,{},fixture,false) : GetLastError();
     if (injection_handle) CloseHandle(injection_handle);

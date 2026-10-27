@@ -212,8 +212,6 @@ test("neuerer erfolgreicher Write gewinnt trotz Fehler des ersten", async () => 
 });
 
 
-// --- Watchdog and Degraded Mode Tests ---
-
 test("init rejects -> degraded storage is usable", async () => {
   const harness = makeStorage({
     snapshot: {},
@@ -298,7 +296,7 @@ test("init timeout -> watchdog fires and fallback activates", async () => {
   vm.createContext(sandbox);
   vm.runInContext(SRC, sandbox);
   
-  const timeoutMs = 100; // Short timeout for testing
+  const timeoutMs = 100;
   const timeoutPromise = new Promise((_, reject) => {
     setTimeout(() => reject(new Error(`storage_initialize timed out after ${timeoutMs}ms`)), timeoutMs);
   });
@@ -306,7 +304,6 @@ test("init timeout -> watchdog fires and fallback activates", async () => {
   const appStorage = sandbox.AppStorage;
   const initStartPromise = appStorage.init();
   
-  // Race between init and timeout
   try {
     await Promise.race([initStartPromise, timeoutPromise]);
     assert.fail("Expected timeout to fire");

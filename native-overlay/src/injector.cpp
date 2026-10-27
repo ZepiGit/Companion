@@ -36,7 +36,7 @@ bool inject_own_child(const PROCESS_INFORMATION& child, const std::filesystem::p
     SIZE_T written{}; DWORD status{};
     const bool loaded = WriteProcessMemory(child.hProcess,remote_path,dll.c_str(),bytes,&written) && written == bytes
         && call_remote(child.hProcess,reinterpret_cast<LPTHREAD_START_ROUTINE>(remote_load),remote_path,status);
-    // Bei einem Timeout darf ein noch laufender LoadLibrary-Aufruf den Pfad behalten.
+    // After a timeout, a LoadLibrary call may still be using the path, so it is not freed.
     if (loaded) VirtualFreeEx(child.hProcess,remote_path,0,MEM_RELEASE);
     if (!loaded) return false;
     const auto remote_dll = remote_module(child.dwProcessId,dll.filename().wstring());
@@ -49,7 +49,7 @@ bool inject_own_child(const PROCESS_INFORMATION& child, const std::filesystem::p
 }
 }
 int wmain(int argc, wchar_t** argv) {
-    // Kein PID-Argument: nur ein gerade von diesem Programm erzeugter Kindprozess.
+    // No PID argument: only a child process this program just created.
     std::wstring arguments;
     for (int i = 1; i < argc; ++i) {
         const std::wstring value(argv[i]);
@@ -66,7 +66,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!CreateProcessW(executable.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,directory.c_str(),&startup,&child)) return 4;
     CloseHandle(child.hThread);
     WaitForInputIdle(child.hProcess,5000);
-    // CreateProcess liefert direkt den eigenen Kindprozesshandle; kein fremdes OpenProcess.
+    // CreateProcess returns the child process handle directly; no foreign OpenProcess.
     const bool injected = inject_own_child(child,dll);
     std::cout << "ownHarnessPid=" << child.dwProcessId << " injection=" << (injected ? "success" : "failed") << '\n';
     if (!injected) { TerminateProcess(child.hProcess,5); WaitForSingleObject(child.hProcess,5000); CloseHandle(child.hProcess); return 5; }

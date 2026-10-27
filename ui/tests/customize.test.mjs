@@ -7,9 +7,8 @@ import vm from "node:vm";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const mainSource = readFileSync(join(here, "..", "main.js"), "utf8");
-// CRLF-fest: main.js trägt Windows-Zeilenenden — \n-Literale in der Regex
-// treffen auf \r\n nicht. Der Tier-Listen-Kommentar bleibt der stabile
-// Blockanker; \r? macht die Regex gegen beide Zeilenenden robust.
+// The tier-list comment is the stable block anchor. The \r? in the regex
+// keeps the match working with either line ending.
 const layoutSource = mainSource.match(
   /const LAYOUT_KEY = "liveLayout_v1";[\s\S]*?\n\}\r?\n\r?\n\/\/ ---- Echte Champion-Tier-Listen/
 )?.[0].replace(/\r?\n\/\/ ---- Echte Champion-Tier-Listen[\s\S]*$/, "");
@@ -218,7 +217,7 @@ function loadDashboard() {
         return value == null ? fallback : JSON.parse(value);
       },
     },
-    // i18n-Stub: t() liefert den Key selbst — Assertions prüfen gegen Keys.
+    // i18n stub: t() returns the key itself, so assertions compare against keys.
     I18N: { t: (key) => key },
     window: {
       addEventListener(type, handler) {
@@ -258,7 +257,7 @@ test("Customize-Zyklus öffnet, versteckt, fügt zurück, sortiert, schließt un
   assert.equal(page.drawer.classList.contains("open"), true);
   assert.equal(page.document.body.classList.contains("edit-mode"), true);
   assert.equal(page.document.activeElement, page.close);
-  // Edit-Modus-Status am Knopf (aria-pressed + Label-Key) — neu im Improvement-Run.
+  // Edit-mode state on the button (aria-pressed plus label key).
   assert.equal(page.customize.getAttribute("aria-pressed"), "true");
   assert.equal(page.customize.textContent, "customize.done");
 
@@ -288,8 +287,8 @@ test("Customize-Zyklus öffnet, versteckt, fügt zurück, sortiert, schließt un
   assert.equal(page.container.querySelectorAll("[data-reorder]")[0], movingCard);
   assert.equal(JSON.parse(page.storage.get("liveLayout_v1"))[0], movingCard.dataset.reorder);
 
-  // Tastatur-Reorder (▲/▼): ▲ auf der letzten Karte tauscht mit der Karte davor
-  // und persistiert die neue Reihenfolge (Drag-freier Pfad, UX-Audit P1).
+  // Keyboard reorder (up and down arrows): moving the last card up swaps it
+  // with the card before it and persists the new order.
   const lastCard = page.container.querySelectorAll("[data-reorder]")[5];
   const moveUp = lastCard.children.find(
     (child) => child.classList.contains("card-move-up")
@@ -306,7 +305,7 @@ test("Customize-Zyklus öffnet, versteckt, fügt zurück, sortiert, schließt un
   assert.equal(page.drawer.hidden, true);
   assert.equal(page.document.body.classList.contains("edit-mode"), false);
   assert.equal(page.document.activeElement, page.customize);
-  // Nach dem Schließen spiegelt der Knopf den Ruhezustand.
+  // After closing, the button shows the idle state.
   assert.equal(page.customize.getAttribute("aria-pressed"), "false");
   assert.equal(page.customize.textContent, "customize.button");
 

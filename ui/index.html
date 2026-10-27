@@ -16,34 +16,31 @@
   <link rel="stylesheet" href="jungle-tracker.css" />
   <link rel="stylesheet" href="overlay-cards.css" />
   <script>
-  // Läuft vor dem ersten Paint (kein Flash): Fensterskalierung (WP2) startet
-  // mit dem Standard „an". theme.js zieht nach dem Storage-Boot die gespeicherte
-  // Einstellung nach (uiAutoscale_v1). ?scale=0 bleibt als Preview-/Debug-Override
-  // wie im Prototyp — Tauri lädt ohne Query, dort gilt allein die Einstellung.
-  // Terminal ist das fixe Design: data-theme/data-variant/data-tight stehen
-  // statisch am <html> und werden nirgends mehr umgeschaltet.
+  // Runs before the first paint (no flash). Window scaling starts with the default "on".
+  // theme.js applies the saved setting (uiAutoscale_v1) after the storage boot. ?scale=0 stays as a
+  // preview/debug override, as in the prototype. Tauri loads without a query, so only the setting applies there.
+  // Terminal is the fixed design: data-theme, data-variant and data-tight are set statically on the root element and never switched.
   (function () {
     const q = new URLSearchParams(location.search);
     const root = document.documentElement;
-    // Fensterskalierung: die App ist für 1080×720 dimensioniert. Auf
-    // großen Fenstern skaliert das gesamte Layout proportional mit (WebView2/Chromium
-    // zoom), statt kleine Elemente in viel Leerfläche zu verteilen. Faktor 1 … 2.
-    // Nur das Hauptfenster — Overlay und Loadscreen bleiben unskaliert.
+    // Window scaling: the app is sized for 1080×720. On large windows the whole layout scales
+    // proportionally (WebView2/Chromium zoom), instead of spreading small elements over a lot of empty space. Factor 1 … 2.
+    // Main window only: the overlay and the loading screen stay unscaled.
     root.dataset.autoscale = q.get("scale") === "0" ? "0" : "1";
     function fit() {
       if (root.dataset.autoscale !== "1") { root.style.zoom = ""; return; }
-      // Referenz = Mindestfenster 1080×720. Höhe gewichtet stärker: dort
-      // entsteht die Leerfläche; die Breite bleibt durch die Spalten gefüllt.
+      // Reference: minimum window 1080×720. Height counts more, because that is where the empty space appears;
+      // the width stays filled by the columns.
       const w = window.innerWidth, hgt = window.innerHeight;
       const z = (w / 1080) * 0.4 + (hgt / 720) * 0.6;
-      // Deckel (Abweichung vom Handoff, DECISIONS D-48): die effektive Breite
-      // w / zoom fällt nie unter die 1080-px-Design-Basis — ein hohes, schmales
-      // Fenster (1080×1400 → z = 1.57) hätte das Layout sonst auf 688 px gequetscht.
+      // Cap (deviation from the handoff, DECISIONS D-48): the effective width
+      // w / zoom never drops below the 1080 px design base. A tall, narrow window (1080×1400 → z = 1.57)
+      // would otherwise squeeze the layout to 688 px.
       root.style.zoom = String(Math.max(1, Math.round(Math.min(2, w / 1080, z) * 100) / 100));
     }
     fit();
     addEventListener("resize", fit);
-    // theme.js ruft fit() nach dem Umschalten der Einstellung erneut auf.
+    // theme.js calls fit() again after the setting changes.
     window.LayoutScale = { fit };
   })();
   </script>
@@ -54,8 +51,7 @@
       <img class="window-titlebar-mark" src="assets/brand-mark.svg" alt="" data-tauri-drag-region aria-hidden="true" width="14" height="14" />
       <span class="window-titlebar-title" data-tauri-drag-region>LOL COMPANION</span>
     </div>
-    <!-- Patch-Pill lebt seit dem Redesign 2026 in der Titelleiste (Mockup:
-         rechts neben den Fensterknöpfen) — die Topbar gehört dem Kontext. -->
+    <!-- The patch pill sits in the titlebar, to the right of the window buttons. The top bar belongs to the context. -->
     <span id="patch-pill" class="patch-pill" hidden></span>
     <div class="window-controls">
       <button id="window-minimize" class="window-control" type="button"
@@ -66,9 +62,8 @@
           <path d="M2 6.5h8" />
         </svg>
       </button>
-      <!-- Maximieren ist wieder frei: das Backend erzwingt kein 9:16 mehr
-           (maximizable: true). window-chrome.js hält Label/Zustand synchron
-           (Maximize ↔ Restore). -->
+      <!-- Maximize is allowed again: the backend no longer forces 9:16 (maximizable: true).
+           window-chrome.js keeps the label and state in sync (Maximize / Restore). -->
       <button id="window-maximize" class="window-control" type="button"
         aria-label="Maximize" title="Maximize"
         data-i18n-aria="window.maximize" data-i18n-title="window.maximize">
@@ -101,16 +96,13 @@
     </div>
   </div>
 
-  <!-- App-Shell (Redesign 2026): links die 72px-Icon-Rail (ersetzt die
-       horizontale Tab-Leiste), rechts Kontextleiste + scrollender Inhalt.
-       Die frühere Profil-Leiste ist entfallen — der eigene Account lebt als
-       Beschwörer-Icon im Rail-Profil-Eintrag (#profile-chip-icon). -->
+  <!-- App shell: a 72 px icon rail on the left (it replaces the horizontal tab bar), and on the right the context bar and the scrolling content.
+       The former profile bar is gone: the own account lives as a summoner icon in the rail profile entry (#profile-chip-icon). -->
   <div class="app-shell">
     <nav class="tabs nav-rail" id="tabs-nav" aria-label="Main navigation">
-      <!-- tablist enthält NUR role="tab"-Kinder (axe aria-required-children);
-           Settings wird per margin-top:auto ans Rail-Ende gedrückt — kein
-           Spacer-Element nötig. data-i18n liegt auf .tab-label, damit ein
-           Sprachwechsel die SVG-Icons nicht wegschreibt (textContent). -->
+      <!-- The tablist contains ONLY role="tab" children (axe aria-required-children).
+           Settings is pushed to the end of the rail with margin-top:auto, so no spacer element is needed. data-i18n sits on .tab-label,
+           so a language change does not overwrite the SVG icons (textContent). -->
       <div class="tabs-inner" role="tablist" aria-label="Main navigation" aria-orientation="vertical">
         <button class="tab active" data-tab="live" data-mode="both" title="View live game data and recommendations" role="tab" aria-selected="true" aria-controls="tab-live" tabindex="0">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h4l2.5-7 4 14L16 12h5" /></svg>
@@ -139,9 +131,8 @@
     </nav>
 
     <div class="app-content">
-      <!-- Kontextleiste: Champion-Porträt + Name/Matchup + Karte/Uhr links,
-           Modus-Chips mittig, rechts Customize · Client · In-Game. Die
-           Gold-Anzeige ist entfallen; Customize nimmt ihren Platz ein. -->
+      <!-- Context bar: champion portrait, name and matchup, then map and clock on the left.
+           Mode chips in the middle; Customize, Client and In-Game on the right. The gold display is gone, and Customize takes its place. -->
       <header class="app-topbar">
         <div class="topbar-champ">
           <img id="banner-icon" class="banner-icon" hidden alt="" />
@@ -156,9 +147,8 @@
         </div>
         <nav class="mode-control topbar-modes" id="mode-control" aria-label="Game mode" data-i18n-aria="mode.label">
           <button type="button" class="mode-btn active" data-mode="rift" aria-pressed="true" data-i18n="mode.riftShort">Rift</button>
-          <!-- Zweistufiger Selektor (Build 201): Obergruppe wählt ARAM und
-               blendet die drei Untermodi ein; bewusst OHNE data-mode —
-               Wiring/Sync/Manifest filtern auf [data-mode]. -->
+          <!-- Two-level selector: the parent group picks ARAM and shows its three sub-modes. data-mode is deliberately NOT used here:
+               wiring, sync and the manifest filter on [data-mode]. -->
           <button type="button" class="mode-btn mode-alt-toggle" id="mode-alt-toggle" aria-controls="mode-alt-options" aria-expanded="false" aria-pressed="false" data-i18n="mode.alt">ARAM &amp; Arena</button>
           <div class="mode-alt-options" id="mode-alt-options" role="group" data-i18n-aria="mode.alt" hidden>
             <button type="button" class="mode-btn" data-mode="aram" aria-pressed="false" data-i18n="mode.aram">ARAM</button>
@@ -170,23 +160,20 @@
           <button id="customize-btn" class="mini" data-mode="both" data-i18n="customize.button" title="Customize dashboard layout - drag widgets to reorder, hide unwanted sections" aria-label="Customize dashboard layout" aria-pressed="false">Customize</button>
           <span id="badge-lcu" class="badge off" data-i18n="badge.client">Client</span>
           <span id="badge-live" class="badge off" data-i18n="badge.ingame">In-Game</span>
-          <!-- Update-Hinweis: nur sichtbar, wenn check_update ein neueres Release meldet -->
+          <!-- Update notice: only visible when check_update reports a newer release -->
           <button id="update-badge" class="badge update" hidden></button>
-          <!-- Vollbild-Hinweis: nur sichtbar, wenn das Backend echtes exklusives
-               Vollbild erkennt (Overlay kann DWM dann nicht mehr komponieren) -->
+          <!-- Fullscreen notice: only visible when the backend detects real exclusive fullscreen (the overlay can no longer be composed by DWM then). -->
           <button id="overlay-hint-badge" class="badge update" hidden></button>
         </div>
       </header>
 
       <main id="main">
-    <!-- ============ TAB: LIVE ============ -->
+    
     <div class="tab-panel active dashboard-grid" id="tab-live" role="tabpanel" aria-labelledby="tab-live-btn">
-      <!-- Loading-Spielerübersicht (parallele Aktivierung zum nativen
-           Loadscreen-Overlay): solange eine Ladephase läuft UND der eigene
-           Live-Schalter (#ls-live-toggle, get_loadscreen_live_enabled) an ist,
-           hat diese Karte Vorrang vor Draft-Board und Live-Board — loading-view.js
-           togglet dazu body.loading-stats-active (CSS versteckt #live-draft,
-           #live-rec, #live-empty). Ohne Tauri (Vite-Preview) bleibt sie hidden. -->
+      <!-- Loading player overview, active in parallel with the native loading-screen overlay. While a loading phase runs AND the
+           own live toggle (#ls-live-toggle, get_loadscreen_live_enabled) is on, this card takes precedence over the draft board and the live board.
+           loading-view.js toggles body.loading-stats-active for this (CSS hides #live-draft, #live-rec, #live-empty).
+           Without Tauri (Vite preview) it stays hidden. -->
       <section class="card full-width" id="live-loading" hidden></section>
       <section class="card full-width" id="jungle-live-card" aria-labelledby="jungle-live-title" hidden>
         <div class="jungle-live-head">
@@ -195,25 +182,20 @@
         </div>
         <div id="jungle-live-body"></div>
       </section>
-      <!-- Draft-Board (P1-Slice 1): DIE Champ-Select-Fläche. Sichtbar nur in
-           der Gameflow-Phase ChampSelect (syncDraftBoardVisibility in main.js),
-           in Lesereihenfolge je eine Entscheidung: Pick-Advisor (vor dem Pick)
-           → Lane-Matchup → Gegner-Leiste → Team-Comp (Warnungen, Prognose,
-           Trait-Vergleich) → Trinket/Wards → Level-Plan → Lobby-Scout. Jeder
-           Block blendet sich ohne Daten selbst aus — nie leere Platzhalter.
-           Kein Dashboard-Widget (nicht sortierbar): phasengebunden, voll breit. -->
+      <!-- Draft board: the champ-select area. Visible only in the ChampSelect gameflow phase (syncDraftBoardVisibility in main.js).
+           Blocks read top to bottom, one decision each: pick advisor (before the pick), lane matchup, enemy bar, team comp (warnings, forecast,
+           trait comparison), trinket and wards, level plan, lobby scout. Each block hides itself when it has no data, so there are no
+           empty placeholders. Not a dashboard widget (not sortable): phase-bound, full width. -->
       <section class="card full-width draft-board" id="live-draft" hidden>
         <div class="live-card-title-row">
           <h2><span data-i18n="draft.board">Draft</span> <span id="draft-board-tag" class="tag"></span></h2>
           <span id="draft-timer" class="draft-timer" hidden></span>
           <span id="draft-unknown" class="draft-unknown" hidden></span>
         </div>
-        <!-- Ehrlicher Wartend-Zustand: aktive Session, aber noch null bekannte
-             Picks/Bans — kein erfundener Inhalt (renderWaiting in draft.js). -->
+        <!-- Honest waiting state: an active session with no known picks or bans yet. No invented content (renderWaiting in draft.js). -->
         <div id="draft-waiting" hidden></div>
-        <!-- Dominante PICK-Karte (Referenz Gameflow §02): eigener Pick als
-             Schlüsselkarte mit rotem Ecken-Marker, Hover-Alternativen gedimmt,
-             Winrate gegen den Lane-Gegner, Spells + Bans als Kontext. -->
+        <!-- Dominant PICK card: the own pick as the key card with a red corner marker, hover alternatives dimmed,
+             win rate against the lane opponent, spells and bans as context. -->
         <div id="draft-pick-card" class="draft-block" hidden>
           <div class="draft-card-head">
             <span class="draft-card-head-prompt" aria-hidden="true">&gt;</span>
@@ -229,8 +211,7 @@
             <span class="draft-pick-wr-sub" id="draft-pick-wr-sub"></span>
           </div>
         </div>
-        <!-- Gegnerteam als neutrales Quadrat-Grid (Referenz: ENEMY TEAM-Karte);
-             unbekannte Slots ehrlich als unknown, nie aufgedeckt. -->
+        <!-- Enemy team as a neutral square grid. Unknown slots are shown honestly as unknown, never revealed. -->
         <div id="draft-their-team" class="draft-block" hidden>
           <div class="draft-card-head">
             <span class="draft-card-head-prompt" aria-hidden="true">&gt;</span>
@@ -238,8 +219,7 @@
           </div>
           <div class="draft-team-grid" id="draft-their-team-grid"></div>
         </div>
-        <!-- Eigenes Team kompakt (nicht dominant): Squad-Kontext + Lobby-Scout
-             darunter. isLocal-Slot ist hervorgehoben. -->
+        <!-- Own team, compact (not dominant): squad context, with the lobby scout below. The isLocal slot is highlighted. -->
         <div id="draft-my-team" class="draft-block" hidden>
           <div class="draft-card-head">
             <span class="draft-card-head-prompt" aria-hidden="true">&gt;</span>
@@ -247,7 +227,7 @@
           </div>
           <div class="draft-team-grid" id="draft-my-team-grid"></div>
         </div>
-        <!-- Bans: gedimmte Quadrat-Reihen je Team. -->
+        <!-- Bans: dimmed square rows per team. -->
         <div id="draft-bans" class="draft-block" hidden>
           <div class="draft-bans-row" id="draft-bans-mine">
             <span class="draft-bans-label" data-i18n="draft.bans.mine">Bans</span>
@@ -256,11 +236,10 @@
             <span class="draft-bans-label" data-i18n="draft.bans.theirs">Enemy bans</span>
           </div>
         </div>
-        <!-- Eigene Summoner-Spells (aus dem champ-select-Snapshot). -->
+        <!-- Own summoner spells (from the champ-select snapshot). -->
         <div id="draft-spells" class="draft-block" hidden></div>
-        <!-- Zustand A (vor dem eigenen Pick): Pick-Advisor (Phase 4) aus
-             eigener Winrate + Heuristik + op.gg-Konsens; Inhalt füllt
-             renderPickAdvisor, Klick auf eine Zeile lädt den Champion. -->
+        <!-- State A (before the own pick): pick advisor from own win rate, heuristic and the op.gg consensus. renderPickAdvisor fills the content;
+             clicking a row loads that champion. -->
         <div id="sec-pick-advisor" class="draft-block" hidden>
           <div class="draft-block-head">
             <span class="rec-sub" data-i18n="advisor.title">Pick advisor</span>
@@ -269,20 +248,17 @@
           <p class="settings-hint" data-i18n="advisor.hint">Ranked from your own winrate, matchup heuristics, and statistical matchup consensus against the known enemy picks.</p>
           <div id="pick-advisor-list" class="pick-advisor-list"></div>
         </div>
-        <!-- Zustand B (eigener Pick steht): Lane-Matchup = eigener Pick vs.
-             Lane-Gegner bzw. Bot-Duo mit op.gg-Winrate, Heuristik-Verdikt und
-             Early/Late; Inhalt füllt renderDraftLane. -->
+        <!-- State B (own pick made): lane matchup, own pick against the lane opponent or bot duo, with op.gg win rate, heuristic verdict and
+             early/late. renderDraftLane fills the content. -->
         <div id="draft-lane" class="draft-lane" hidden></div>
-        <!-- Alle bekannten Gegner-Picks mit Winrate gegen den eigenen Pick. -->
+        <!-- All known enemy picks with win rate against the own pick. -->
         <div id="draft-enemies-wrap" class="draft-block" hidden>
           <span class="rec-sub" data-i18n="rec.enemies">Your enemies</span>
           <div id="draft-enemies" class="draft-enemies"></div>
         </div>
-        <!-- Zweitrangige Analyse in zwei Spalten, damit Runen/Skills des
-             Live-Boards bei 1080×720 nicht unter die Falz rutschen. -->
+        <!-- Secondary analysis in two columns, so the runes and skills of the live board do not slip below the fold at 1080x720. -->
         <div class="draft-columns">
-          <!-- Team-Comp: Warnungen (nie erfunden, Schwellen im Backend),
-               Prognose (Early/Late-Teamvergleich + Tipp) und Trait-Vergleich. -->
+          <!-- Team comp: warnings (never invented, thresholds in the backend), forecast (early/late team comparison plus a tip) and trait comparison. -->
           <div id="draft-comp" class="draft-block" hidden>
             <div class="draft-block-head">
               <span class="rec-sub" data-i18n="draft.teamTraits">Team composition</span>
@@ -296,16 +272,13 @@
             <div id="draft-traits" class="draft-trait-compare"></div>
           </div>
           <div class="draft-column" id="draft-lane-plan-col" hidden>
-            <!-- Trinket-Empfehlung + Ward-Tipps. Braucht die Lane-Position;
-                 ohne Position (Blind Pick/ARAM) bleibt der Block aus. -->
+            <!-- Trinket recommendation and ward tips. Needs the lane position; without a position (blind pick, ARAM) the block stays out. -->
             <div id="draft-trinket" class="draft-block" hidden>
               <span class="rec-sub" data-i18n="draft.trinket.title">Trinket &amp; wards</span>
               <div id="draft-trinket-advice" class="draft-trinket-advice"></div>
               <ul id="draft-ward-tips" class="draft-ward-tips"></ul>
             </div>
-            <!-- Level-für-Level Lane-Plan (18 Level). Braucht Skill-Order
-                 (Empfehlung) UND das Early/Late-Aggregat; fehlt eines, bleibt
-                 der Block aus. -->
+            <!-- Level-by-level lane plan (18 levels). Needs the skill order (recommendation) AND the early/late aggregate; if either is missing, the block stays out. -->
             <div id="draft-level-plan" class="draft-block" hidden>
               <div class="draft-block-head">
                 <span class="rec-sub" data-i18n="draft.plan.title">Level-by-level plan</span>
@@ -315,7 +288,7 @@
             </div>
           </div>
         </div>
-        <!-- Lobby Scout: Rang/Winrate/Top-Mastery der Mitspieler (LCU). -->
+        <!-- Lobby scout: rank, win rate and top mastery of the other players (LCU). -->
         <div id="sec-lobby-scout" class="draft-block" hidden>
           <div class="draft-block-head">
             <span class="rec-sub" data-i18n="scout.title">Lobby Scout</span>
@@ -325,11 +298,9 @@
         </div>
       </section>
 
-      <!-- Redesign-2026-Live-Board: zwei unabhaengig wachsende Spalten.
-           Die Karten bleiben echte .card-Elemente; keine Card-Header-Klasse. -->
+      <!-- Live board: two independently growing columns. The cards stay real .card elements, with no card-header class. -->
       <div class="live-board" id="live-rec" hidden>
-        <!-- Kompatibilitaets-Hosts fuer bestehende Aktions-/Quellenlogik. Sie
-             bleiben unsichtbar; die sichtbare Empfehlung lebt in Einzelkarten. -->
+        <!-- Compatibility hosts for the existing action and source logic. They stay invisible; the visible recommendation lives in the individual cards. -->
         <div class="live-compat" hidden>
           <span id="live-rec-meta">–</span>
           <div id="live-source"></div>
@@ -371,8 +342,7 @@
                 <div id="live-counters"></div>
               </div>
             </div>
-            <!-- Bestehende Draft-Gegner-/Synergie-Hosts bleiben fuer die
-                 Draft-Renderer vorhanden, aber nicht als Matchup-Datenquelle. -->
+            <!-- Existing draft enemy and synergy hosts stay for the draft renderers, but are not a matchup data source. -->
             <div id="live-col-enemies" hidden><div id="live-enemies"></div></div>
             <div id="live-col-syn" hidden><div id="live-synergies"></div></div>
           </section>
@@ -384,8 +354,7 @@
               <h2><span data-i18n="live.nextBuy">Next buy</span> <span id="live-build-tag" class="tag"></span></h2>
               <button id="next-skip" class="mini" data-i18n="live.haveIt" title="Schritt als erledigt markieren">Have it</button>
             </div>
-            <!-- IDs live-champ/time/gold bleiben als Runtime-State-Hosts; Name,
-                 Karte/Uhr rendert die Kontextleiste statt einer Gold-Zeile. -->
+            <!-- The IDs live-champ, time and gold stay as runtime state hosts. The name and the map/clock are rendered by the context bar instead of a gold row. -->
             <span id="live-champ" hidden>–</span>
             <span id="live-time" hidden>–</span>
             <span id="live-gold" hidden>–</span>
@@ -421,13 +390,12 @@
           <section class="card live-power-card" id="live-power-card" data-reorder="live-power-card">
             <h2><span data-i18n="live.powerSpikes">Power spikes</span> <span id="live-power-meta" class="tag"></span></h2>
             <div id="live-power-spikes" class="live-power-spikes"></div>
-            <!-- Modus-spezifische Inhalte werden in Step 6 in dieselbe Karte
-                 eingeblendet; niemals als leere Karte. -->
+            <!-- Mode-specific content is shown in the same card. It is never an empty card. -->
             <div id="live-variants" hidden><div id="live-variants-list" class="build-variant-list"></div></div>
             <div id="live-augments" hidden><div id="live-augments-list" class="live-augment-list"></div></div>
           </section>
 
-          <!-- Mayhem-Renderer-Kompatibilitaet bis zur Mode-Matrix in Step 6. -->
+          <!-- Mayhem renderer compatibility until the mode matrix. -->
           <section class="card" id="live-mayhem" hidden>
             <h2><span data-i18n="live.mayhemTitle">Mayhem augments</span> <span id="live-mayhem-mode" class="tag">–</span></h2>
             <p class="settings-hint" data-i18n="live.augments.offer">Last observed choices</p>
@@ -446,14 +414,13 @@
 
     </div>
 
-    <!-- ============ TAB: CHAMPIONS ============ -->
+    
     <div class="tab-panel" id="tab-recs" role="tabpanel" aria-labelledby="tab-recs-btn">
       <section class="champs-split" id="rec-card">
         <div class="champs-left card">
         <div class="rec-controls">
-          <!-- Champion-Suche: Custom-Autocomplete (ersetzt <datalist>) — Lupe-Icon,
-               gefilterte Vorschlagsliste (#rec-champ-ac) mit Icon + Name, per
-               Tastatur bedienbar. ARIA-Attribute setzt attachChampAutocomplete. -->
+          <!-- Champion search: custom autocomplete (replaces the datalist). A magnifier icon and a filtered suggestion list (#rec-champ-ac) with icon and name,
+               usable by keyboard. attachChampAutocomplete sets the ARIA attributes. -->
           <div class="champ-search">
             <svg class="champ-search-icon" viewBox="0 0 24 24" aria-hidden="true"
               fill="none" stroke="currentColor" stroke-width="2"
@@ -465,11 +432,10 @@
               placeholder="Search champion…" data-i18n-ph="champions.search" />
             <div id="rec-champ-ac" class="champ-ac" hidden></div>
           </div>
-          <!-- Rang-Filter bleibt auf Champions (Rift). -->
+          <!-- The rank filter stays on champions (Rift). -->
           <div id="rec-tier" class="icon-dd"></div>
-          <!-- Customize: pro Empfehlungssektion ein/aus (unabhängig vom
-               Live-Tab-Customize). Knopf faltet das Raster ein/aus; Restore
-               je Element über den jeweiligen Schalter. -->
+          <!-- Customize: show or hide each recommendation section (independent of the live tab customize). The button folds the grid in or out;
+               restore each element with its own switch. -->
           <button type="button" id="champs-customize-btn" class="mini" aria-expanded="false" aria-controls="rec-toggles" data-i18n="champions.customize">Customize</button>
           <div class="toggle-grid" id="rec-toggles" hidden>
             <label class="switch-row"><input type="checkbox" role="switch" data-elem="runes" checked /> <span data-i18n="settings.elem.runes">Runes</span></label>
@@ -494,10 +460,8 @@
 
         </div>
 
-        <!-- Schnellauswahl: kompakte Champion-Kacheln (meistgespielt, zuletzt
-             gewählt, Mastery, Favoriten). Auf-/Einklappen zeigt ALLE Champions
-             (alphabetisch, Favoriten zuerst) mit Scrollbalken. Sichtbarkeit +
-             Inhalt steuert refreshQuickPick(); Panel bleibt hidden ohne Daten. -->
+        <!-- Quick pick: compact champion tiles (most played, recently chosen, mastery, favourites). Expanding or collapsing shows ALL champions
+             (alphabetical, favourites first) with a scrollbar. refreshQuickPick() controls visibility and content; the panel stays hidden without data. -->
         <div class="quick-pick" id="quick-pick" hidden>
           <div class="qp-head">
             <span class="qp-title" data-i18n="qp.title">Quick pick</span>
@@ -512,7 +476,7 @@
           </div>
         </div>
 
-          <!-- Die Tier-Liste bleibt neben jedem Champion-Detail sichtbar. -->
+          <!-- The tier list stays visible next to each champion detail. -->
         <section id="champion-overview-panel" role="region" aria-label="Champion overview" data-i18n-aria="champions.view.overview">
           <div id="ov-tiers-host">
             <div class="rec-head">
@@ -552,7 +516,7 @@
             <div id="mayhem-champ-bar" hidden></div>
             <div id="mayhem-scope-note" class="mayhem-scope-note" hidden></div>
             <div id="mayhem-augment-grid" class="augment-grid mayhem-augment-scroll">
-              <!-- Populated by JS -->
+              
             </div>
           </div>
         </section>
@@ -565,9 +529,8 @@
               <strong id="rec-champion-name"></strong>
               <span id="rec-champion-context"></span>
             </div>
-            <!-- Referenz-Fidelity: Save/Use-in-Live wandern als rechte Gruppe
-                 in den Champion-Header; IDs bleiben, damit die bestehenden
-                 Listener und der Manifest-Key rec-actions weiter greifen. -->
+            <!-- Save and use-in-live move into the champion header as a right-hand group. The IDs stay, so the existing listeners and
+                 the rec-actions manifest key keep working. -->
             <div class="rec-champion-actions">
               <button id="rec-act-save" class="adopt-primary" hidden data-i18n="rec.adopt"
                 title="Save start + best core + boots + situational items as a build">★ Save as build</button>
@@ -582,10 +545,8 @@
         </nav>
         <div id="rec-empty" class="rec-empty">Search a champion above or pick one in champ select — recommendations load automatically.</div>
         <div id="rec-content" hidden>
-          <!-- Aktionsleiste (UX-Audit P0): eine geladene Empfehlung → direkt
-               handeln, egal welcher Detail-Reiter aktiv ist. Meta-Zeile trägt
-               Provider · Patch · Lane als Evidenz-/Vertrauenskontext. Der
-               Save-Knopf proxied #rec-adopt (gleicher Handler, gewählter Core). -->
+          <!-- Action bar: once a recommendation is loaded, act on it directly, whatever detail tab is active. The meta line shows provider, patch and lane
+               as evidence and trust context. The save button proxies #rec-adopt (same handler, chosen core). -->
           <div class="rec-action-row" id="rec-action-row">
             <div class="rec-action-meta" id="rec-action-meta"></div>
             <div class="rec-action-btns">
@@ -601,8 +562,7 @@
             </div>
           </div>
           <div id="champion-build-panel">
-          <!-- Loadout-Split wie im Live-Tab (derselbe Renderer, dasselbe CSS).
-               ProBuilds und alles darunter bleiben AUSSERHALB des Splits. -->
+          <!-- Loadout split, as in the live tab (same renderer, same CSS). ProBuilds and everything below it stay OUTSIDE the split. -->
           <div class="loadout-split champion-loadout">
             <div class="champion-loadout-right">
               <section class="rec-section" id="rec-variants-sec" data-elem="variants">
@@ -631,17 +591,15 @@
                 <div id="rec-skills"></div>
               </section>
             </div>
-          </div><!-- /loadout-split -->
+          </div>
           <div class="rec-section" data-elem="probuilds">
             <h3><span data-i18n="rec.probuilds">Pro builds</span></h3>
             <div id="rec-probuilds"></div>
-            <!-- Listen-Toggle (Build 201): 6 Zeilen initial, expandiert auf
-                 alle Backend-Matches (max. 15) in einem Scrollcontainer.
-                 Zwei Spans statt dynamischem Label — der data-i18n-Apply-Lauf
-                 übersetzt beide, JS toggelt nur hidden. -->
+            <!-- List toggle: 6 rows at first, expands to all backend matches (max 15) in a scroll container.
+                 Two spans instead of a dynamic label: the data-i18n apply pass translates both, and JS only toggles hidden. -->
             <button type="button" id="rec-probuilds-toggle" class="mini pb-list-toggle" hidden aria-controls="rec-probuilds" aria-expanded="false"><span data-i18n="rec.probuildsExpand">Show more</span><span data-i18n="rec.probuildsCollapse" hidden>Show less</span></button>
           </div>
-          <!-- Matchups: dieselbe Favored|Counters-Karte wie im Live-Tab. -->
+          <!-- Matchups: the same favoured/counters card as in the live tab. -->
           <div class="rec-section" id="sec-matchups" data-elem="matchups" hidden>
             <div class="live-card-title-row">
               <h3 data-i18n="rec.matchups">Matchups</h3>
@@ -658,13 +616,11 @@
                 <div id="rec-counters"></div>
               </div>
             </div>
-            <!-- Versteckte Kompatibilitaets-Hosts fuer aeltere Synergie-Aufrufer. -->
+            <!-- Hidden compatibility hosts for older synergy callers. -->
             <div id="col-synergies" hidden><div id="rec-synergies"></div></div>
           </div>
-          <!-- Draft-Analyse (Team-Traits, Lane-Matchups, Prognose, Trinket,
-               Level-Plan) und Lobby-Scout leben seit dem Draft-Board NUR im
-               Live-Tab (#live-draft): sie sind Champ-Select-Kontext, kein
-               Champion-Wissen. Hier bleibt die champion-weite Matchup-Karte. -->
+          <!-- Draft analysis (team traits, lane matchups, forecast, trinket, level plan) and the lobby scout have lived ONLY in the live tab (#live-draft)
+               since the draft board. They are champ-select context, not champion knowledge. The champion-wide matchup card stays here. -->
           </div>
           <section id="champion-trends-panel" class="champion-trends" role="region" aria-labelledby="champion-view-trends" aria-busy="false" hidden>
             <div id="champion-trends-content"></div>
@@ -675,19 +631,16 @@
       </section>
     </div>
 
-<!-- ============ TAB: BUILDS ============ -->
+
     <div class="tab-panel" id="tab-builds" role="tabpanel" aria-labelledby="tab-builds-btn">
-      <!-- Referenz-Kopfzeile: Champion-Pill + Suche + Build-Chips + Aktionen
-           auf EINER Zeile (4-builds.png) — kein Seitentitel mehr. -->
+      <!-- Header: champion pill, search, build chips and actions on ONE row. No page title any more. -->
       <div class="builds-head card">
         <span id="build-champ-pill" class="build-champ-pill" hidden>
           <img id="build-champ-pill-icon" alt="" />
           <strong id="build-champ-pill-name"></strong>
         </span>
-        <!-- Champion-Suche: Builds sind champion-zentriert (kein Standard-Scope).
-             Custom-Autocomplete (ersetzt <datalist>) — Lupe-Icon, gefilterte
-             Vorschlagsliste (#build-champ-ac) mit Icon + Name, per Tastatur
-             bedienbar. ARIA-Attribute setzt attachChampAutocomplete. -->
+        <!-- Champion search: builds are champion-centred (no default scope). Custom autocomplete (replaces the datalist): magnifier icon, filtered
+             suggestion list (#build-champ-ac) with icon and name, usable by keyboard. attachChampAutocomplete sets the ARIA attributes. -->
         <div class="champ-search">
           <svg class="champ-search-icon" viewBox="0 0 24 24" aria-hidden="true"
             fill="none" stroke="currentColor" stroke-width="2"
@@ -700,8 +653,7 @@
           <div id="build-champ-ac" class="champ-ac" hidden></div>
         </div>
         <div class="build-chips" id="build-chips"></div>
-        <!-- Aktiv-Build-Marker: setzt den aktiven Build als Favorit (Live/Overlay
-             nutzen ihn). Nur setzen — abwählen weiterhin über den Chip-★. -->
+        <!-- Active-build marker: sets the active build as favourite (live and overlay use it). Setting only; to unset, use the chip star. -->
         <button type="button" id="build-set-live" class="build-live-btn" data-i18n="builds.setLive">Active in Live &amp; overlay</button>
         <div class="build-bar-actions">
           <span id="build-source" class="tag">–</span><span id="build-origin" class="tag origin" hidden></span>
@@ -716,8 +668,7 @@
         <p class="state-card-body" data-i18n="builds.empty">Choose a champion above — or pick one in champ select. Then create builds here and mark one as ★ favorite (used automatically in the Live tab).</p>
       </div>
 
-      <!-- Zwei-Spalten-Referenz: links die nummerierte Build-Reihenfolge mit
-           Gesamtgold, rechts Item-Suche/Quick-Pick und die Pro-Builds. -->
+      <!-- Two-column layout: the numbered build order with total gold on the left, item search and quick pick plus the pro builds on the right. -->
       <div id="build-manager" class="builds-split" hidden>
         <section class="card builds-order-card">
           <h2><span data-i18n="builds.orderTitle">Build order</span></h2>
@@ -760,14 +711,14 @@
               <button type="button" class="mini" id="builds-pro-import" data-i18n="builds.proImport">Import top build</button>
             </div>
             <div id="builds-probuilds"></div>
-            <!-- Gleicher Listen-Toggle-Contract wie #rec-probuilds-toggle. -->
+            <!-- Same list toggle contract as #rec-probuilds-toggle. -->
             <button type="button" id="builds-probuilds-toggle" class="mini pb-list-toggle" hidden aria-controls="builds-probuilds" aria-expanded="false"><span data-i18n="rec.probuildsExpand">Show more</span><span data-i18n="rec.probuildsCollapse" hidden>Show less</span></button>
           </section>
         </div>
       </div>
     </div>
 
-        <!-- ============ TAB: SETTINGS ============ -->
+        
     <div class="tab-panel" id="tab-settings" role="tabpanel" aria-labelledby="tab-settings-btn">
       <div class="settings-search" id="settings-search-block">
         <label class="settings-search-label" for="settings-search" data-i18n="settings.search.label">Filter current section</label>
@@ -831,9 +782,8 @@
         <section class="card">
           <h2 data-i18n="settings.gameConfig">Game config</h2>
           <p class="settings-hint" data-i18n="settings.gameConfigHint">League fullscreen blocks Vanguard-safe overlays. Check the current window mode or convert to borderless/windowed.</p>
-          <!-- Knopfreihe statt Label/Control-Raster: im .settings-grid landete
-               "Restore Original Settings" in der 110px-Spalte und wurde
-               unlesbar abgeschnitten (scrollWidth > clientWidth). -->
+          <!-- Button row instead of the label/control grid: in .settings-grid, "Restore Original Settings" landed in the 110 px column and was cut off
+               unreadably (scrollWidth > clientWidth). -->
           <div class="settings-actions settings-control-block">
             <button type="button" id="check-game-config" class="btn secondary" data-i18n="settings.overlay.checkConfig">Check Game Config</button>
             <button type="button" id="apply-borderless" class="btn primary" data-i18n="settings.overlay.applyBorderless">Apply Borderless Mode Now</button>
@@ -872,11 +822,9 @@
       </div>
     </div>
 
-    <!-- ============ TAB: PROFIL ============ -->
-    <!-- Op.gg-artige Übersicht (Rang, Mastery, Match-History) — als normaler
-         Tab statt des früheren Modal-Overlays. Inhalt wird von main.js beim
-         Tab-Wechsel frisch geladen (eigenes Profil) bzw. zeigt ein gesuchtes
-         Fremdprofil, bis „zurück" gedrückt wird. -->
+    
+    <!-- Op.gg-style overview (rank, mastery, match history). It is a normal tab, not the former modal overlay. main.js reloads the content on tab
+         change (own profile), or shows a searched foreign profile until "back" is pressed. -->
     <div class="tab-panel" id="tab-profile" role="tabpanel" aria-labelledby="tab-profile-btn">
       <section class="card profile-panel">
         <div id="profile-body"></div>
@@ -885,14 +833,13 @@
 
 
   </main>
-    </div><!-- /.app-content -->
-  </div><!-- /.app-shell -->
+    </div>
+  </div>
 
-  <!-- Toast (UX-Audit P1): sichtbare Rückmeldung für Layout-Änderungen mit
-       Undo. role=status + aria-live, damit Screenreader die Meldung ansagen. -->
+  <!-- Toast: visible feedback for layout changes, with undo. role=status and aria-live so screen readers announce the message. -->
   <div id="dashboard-toast" class="dashboard-toast" role="status" aria-live="polite" hidden></div>
 
-  <!-- ============ WIDGET DRAWER ============ -->
+  
   <div id="customize-drawer" class="customize-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
     <div class="drawer-header">
       <h3 id="drawer-title" data-i18n="customize.drawerTitle">Hidden Widgets</h3>
@@ -902,19 +849,19 @@
     <div id="drawer-widgets" class="drawer-widgets" role="list" aria-label="Hidden dashboard widgets"></div>
   </div>
 
-  <!-- ============ DEEP DIVE DRAWER ============ -->
+  
   <aside class="side-drawer" id="deep-dive-drawer" role="dialog" aria-labelledby="deep-dive-title" hidden>
     <div class="deep-dive-header">
       <h3 id="deep-dive-title" data-i18n="mayhem.detailsTitle">Augment details</h3>
       <button class="mini deep-dive-close" id="close-deep-dive" type="button" data-i18n="common.close" data-i18n-aria="mayhem.closeDetails">Close</button>
     </div>
     <div id="deep-dive-content" class="deep-dive-content">
-      <!-- Populated by JS -->
+      
     </div>
   </aside>
 
 
-  <!-- ============ FULLSCREEN WARNING MODAL ============ -->
+  
   <div id="fullscreen-warning-modal" class="modal-backdrop" hidden>
     <div class="modal-content">
       <div class="modal-header">

@@ -1,4 +1,4 @@
-// Konsole im Release-Build unterdrücken
+// Hide the console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod augment_catalog;
@@ -46,8 +46,8 @@ use tauri::{
     AppHandle, Emitter, Listener, Manager, State, WindowEvent,
 };
 
-/// Einziger Sink für Relic-Snapshots (Commands, Livehook, Worker). Aufrufer
-/// übergeben einen bereits geklonten Snapshot; hier wird nie ein Lock gehalten.
+/// Single sink for relic snapshots (commands, live hook, worker). Callers pass a
+/// cloned snapshot. No lock is held here.
 pub(crate) fn publish_relic_snapshot(
     app: &AppHandle,
     snapshot: &relic_tracker::RelicTimersSnapshot,
@@ -55,22 +55,21 @@ pub(crate) fn publish_relic_snapshot(
     let _ = app.emit(relic_tracker::EVENT, snapshot);
 }
 
-/// Lebenszyklus-Rücksetzungen, die Integratoren am Relic-Tracker auslösen.
+/// Lifecycle resets the relic tracker receives from its integrations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RelicReset {
-    /// Bestätigtes Spielende (terminale Gameflowphase) → waiting/off.
+    /// The game ended (terminal gameflow phase). Moves the tracker to waiting/off.
     GameEnd,
-    /// Aktuelle, aber ungültige Live-Evidenz → unavailable mit Ursache.
+    /// Live evidence is current but invalid. Moves the tracker to unavailable with this reason.
     Invalidate(&'static str),
 }
 
-/// Ein Reset ohne gebundene Sitzung, der nichts zu entwerten hat, ist
-/// überflüssig. Warum: Leerlaufpolls (kein Spiel, Uhr 0 im Ladebildschirm)
-/// liefern jede Sekunde dieselbe ungültige Evidenz; ohne diese Prüfung würde
-/// jeder Poll Revision und Generation hochzählen und ein inhaltsgleiches
-/// `relic-timers`-Event senden. Bereits `waiting|off` ohne Sitzung (z. B. nach
-/// bestätigtem Spielende) wird von späteren Transportfehlern nicht zu
-/// `unavailable` umgedeutet.
+/// A reset with no bound session has nothing to clear, so it is skipped. Idle
+/// polls (no game, clock at 0 on the loading screen) return the same invalid
+/// evidence every second. Without this check, each poll would bump the revision
+/// and generation and emit an identical `relic-timers` event. A tracker already at
+/// `waiting|off` without a session (for example after a confirmed game end) must
+/// not be turned into `unavailable` by later transport errors.
 fn relic_reset_settled(snapshot: &relic_tracker::RelicTimersSnapshot, reset: RelicReset) -> bool {
     use relic_tracker::RelicStatus;
     snapshot.session_key.is_none()
@@ -80,8 +79,8 @@ fn relic_reset_settled(snapshot: &relic_tracker::RelicTimersSnapshot, reset: Rel
                     && snapshot.reason.as_deref() == Some(reason)))
 }
 
-/// Führt einen Lebenszyklus-Reset aus und publiziert ihn erst nach Freigabe
-/// des Trackerlocks (`on_game_end`/`invalidate` geben einen Klon zurück).
+/// Runs a lifecycle reset. The snapshot is published only after the tracker lock
+/// is released (`on_game_end` and `invalidate` return a clone).
 pub(crate) fn reset_relic_tracker(app: &AppHandle, reset: RelicReset) {
     let tracker = app.state::<relic_tracker::RelicTracker>();
     if relic_reset_settled(&relic_tracker::get_snapshot(&tracker), reset) {
@@ -94,11 +93,10 @@ pub(crate) fn reset_relic_tracker(app: &AppHandle, reset: RelicReset) {
     publish_relic_snapshot(app, &snapshot);
 }
 
-/// Nur ein terminales Gameflowereignis, das noch dem aktuellen
-/// `AppState.runtime.gameflow` entspricht, beendet die Relic-Sitzung. Warum:
-/// Die LCU-Quelle speichert vor dem Emit; ein verzögertes oder per Replay
-/// wiederholtes altes Terminalereignis nach einem neuen aktiven Gameflow darf
-/// die neue Sitzung nicht löschen.
+/// Only a terminal gameflow event that still matches the current
+/// `AppState.runtime.gameflow` ends the relic session. The LCU source stores the
+/// state before it emits. A delayed or replayed old terminal event, arriving after
+/// a new gameflow became active, must not clear the new session.
 fn confirmed_terminal_gameflow(
     payload: &serde_json::Value,
     current: Option<&serde_json::Value>,
@@ -110,9 +108,9 @@ fn confirmed_terminal_gameflow(
     ) && current.and_then(|current| current["phase"].as_str()) == phase
 }
 
-/// Jungle- und Relic-Konfiguration nach erfolgreicher SQLite-Initialisierung
-/// unabhängig laden: ein Junglefehler darf den Relicload nicht überspringen.
-/// Liefert nur einen tatsächlich geladenen Relic-Snapshot zum Publizieren.
+/// Loads the jungle and relic configs after SQLite initialization. Each load is
+/// independent, so a jungle failure does not skip the relic load. Returns only a
+/// relic snapshot that was actually loaded, for publishing.
 fn load_tracker_configs(
     jungle: impl FnOnce() -> Result<(), String>,
     relic: impl FnOnce() -> Result<relic_tracker::RelicTimersSnapshot, String>,
@@ -132,8 +130,8 @@ fn get_relic_timers_snapshot(
     relic_tracker::get_snapshot(&tracker)
 }
 
-/// Persistiert den Opt-in über T2.5 und publiziert nur einen erfolgreichen
-/// Snapshot; ein Speicherfehler lässt Runtime und UI-Opt-in unverändert.
+/// Persists the opt-in and publishes only a successful snapshot. A storage error
+/// leaves the runtime and the UI opt-in unchanged.
 #[tauri::command]
 fn set_relic_tracker_enabled(
     app: AppHandle,
@@ -144,14 +142,14 @@ fn set_relic_tracker_enabled(
     Ok(snapshot)
 }
 
-/// Statische eigene Jungle-Route (T3.1-Provider, T3.5-Verdrahtung). Nur
-/// Champion/Seite, keine Spiel- oder Trackerquelle: Der Request läuft aus Rust
-/// über den geteilten HTTP-Client, das Frontend ist einziger Aufrufer. Der
-/// Prozesscache überlebt Partien; die gewählte Route bleibt frontend-sessiongebunden.
-/// Tauri 2 verlangt für async Commands mit `State<'_>`-Parameter einen
-/// `Result`-Rückgabetyp (E0277). Der Provider ist aber unfehlbar (Fehler enden
-/// als `unavailable`), deshalb wird der verwaltete Cache über das eigene
-/// `AppHandle` gelesen und die Antwort unverändert ohne Fehlerkanal geliefert.
+/// Returns the static jungle route for a champion and side. The only inputs are
+/// the champion and side. There is no game or tracker source. The request runs in
+/// Rust through the shared HTTP client, and the frontend is the only caller. The
+/// process cache survives across games. The chosen route stays bound to the
+/// frontend session. Tauri 2 requires async commands with a `State<'_>` parameter
+/// to return a `Result` (E0277). The provider cannot fail, since errors become
+/// `unavailable`. So the managed cache is read through the owned `AppHandle`, and
+/// the response is returned without an error channel.
 #[tauri::command]
 async fn get_jungle_route(
     app: AppHandle,
@@ -163,12 +161,11 @@ async fn get_jungle_route(
         .await
 }
 
-/// Drag-Modus: Overlay anzeigen und greifbar machen (Klicks fangen statt
-/// durchreichen), Click-through beim Beenden wiederherstellen. Die Position der
-/// einzelnen Panels lebt jetzt im Frontend (dort persistiert) — das Backend
-/// speichert KEINE Overlay-Fensterposition mehr; das Fenster ist eine
-/// bildschirmfüllende Leinwand. Hier wird nur Sichtbarkeit, Click-through und
-/// das move-mode-Event geschaltet.
+/// Drag mode. Shows the overlay and makes it interactive (captures clicks instead
+/// of passing them through). Restores click-through when it ends. Panel positions
+/// live in the frontend, which persists them. The backend stores no overlay window
+/// position. The window is a full-screen canvas. This command only toggles
+/// visibility, click-through, and the move-mode event.
 #[tauri::command]
 fn set_overlay_move_mode(app: AppHandle, enable: bool) {
     let state = app.state::<state::AppState>();
@@ -190,7 +187,7 @@ fn set_overlay_move_mode(app: AppHandle, enable: bool) {
     }
 }
 
-/// Overlay zum Positionieren ohne laufendes Spiel ein-/ausblenden.
+/// Shows or hides the overlay for positioning when no game is running.
 #[tauri::command]
 fn preview_overlay(app: AppHandle, show: bool) {
     let state = app.state::<state::AppState>();
@@ -211,10 +208,10 @@ fn get_overlay_control(app_state: State<state::AppState>) -> state::OverlayContr
     app_state.overlay_snapshot()
 }
 
-/// Masteraus entwertet den Relic-Tracker erst nach erfolgreicher Persistenz,
-/// aber noch innerhalb des serialisierten Wechsels. Ein Speicherfehler lässt
-/// Runtime und Tracker unverändert; Masteran schreibt den Relic-Opt-in nie um.
-/// Der zurückgegebene Snapshot wird erst nach Freigabe des Settingslocks publiziert.
+/// Persists the master switch first. The relic tracker is invalidated only after
+/// the save succeeds, and still inside the serialized change. A save error leaves
+/// the runtime and tracker unchanged. The master switch never rewrites the relic
+/// opt-in. The returned snapshot is published after the settings lock is released.
 fn persist_overlay_control(
     app_state: &state::AppState,
     relic: &relic_tracker::RelicTracker,
@@ -237,8 +234,8 @@ fn persist_overlay_control(
     Ok((control, relic))
 }
 
-/// Erst vollständig speichern, dann die einzige Laufzeitquelle fortschreiben.
-/// Ein Schreibfehler lässt Fenster, Revision und Schalter unverändert.
+/// Save first, then update the single runtime source. A write error leaves the
+/// window, revision, and switch unchanged.
 #[tauri::command]
 fn set_overlay_control(
     app: AppHandle,
@@ -254,8 +251,8 @@ fn set_overlay_control(
         enabled,
         |desired| settings::save(&app, desired),
     )?;
-    // Noch im serialisierten Wechsel entwerten: ein schnelles Aus/An darf
-    // nicht erst nach dem neuen Start die vorherige Sitzung beenden.
+    // Invalidate while the change is still serialized. A quick off/on must not
+    // end the previous session only after the new one has started.
     let selection = (!enabled)
         .then(|| app.state::<augment_overlay::AugmentOverlay>().stop())
         .flatten();
@@ -286,12 +283,11 @@ fn set_overlay_control(
     Ok(snapshot)
 }
 
-/// Ladebildschirm-Overlay an/aus (persistent).
+/// Turns the loading-screen overlay on or off (persisted).
 ///
-/// Der Laufzeitwert lebt in `AppState`, die Datei `settings.json` ist nur seine
-/// Persistenzform. Beide werden hier an EINER Stelle fortgeschrieben — vorher
-/// stand der abgelöste Static neben `settings.loadscreen`
-/// und wurden von Hand synchron gehalten.
+/// The runtime value lives in `AppState`. The `settings.json` file is only its
+/// persisted form. Both are updated in one place here. Previously a retired static
+/// sat next to `settings.loadscreen`, and the two were kept in sync by hand.
 #[tauri::command]
 fn set_loadscreen_enabled(
     app: AppHandle,
@@ -312,8 +308,8 @@ fn set_loadscreen_enabled(
     Ok(())
 }
 
-/// Aktuellen Loadscreen-Schalter fürs UI lesen — aus dem Laufzeitzustand, nicht
-/// aus der Persistenzform.
+/// Reads the current loading-screen switch for the UI from runtime state, not from
+/// the persisted form.
 #[tauri::command]
 fn get_loadscreen_enabled(app_state: State<state::AppState>) -> bool {
     app_state
@@ -401,8 +397,8 @@ fn set_loadscreen_live_only_enabled(
     desired.loadscreen_live_only = enable;
     settings::save(&app, desired)?;
     *guard = desired;
-    // Zusammen mit der Persistenz sperren: parallele Settings-Commands dürfen
-    // nach Freigabe der Sperre keinen älteren Laufzeitwert zurückschreiben.
+    // Store under the same lock as persistence. Parallel settings commands must not
+    // write back an older runtime value after the lock is released.
     app_state
         .loadscreen_live_only
         .store(enable, std::sync::atomic::Ordering::Release);
@@ -411,13 +407,13 @@ fn set_loadscreen_live_only_enabled(
     Ok(())
 }
 
-/// Prüft ob die LoL game.cfg gefunden werden kann
+/// Checks whether LoL's game.cfg can be found.
 #[tauri::command]
 fn check_game_config() -> Result<bool, String> {
     Ok(game_config::find_lol_config_path().is_ok())
 }
 
-/// Liest die aktuelle WindowMode Einstellung (0=Fullscreen, 1=Windowed, 2=Borderless)
+/// Reads the current WindowMode setting (0=Fullscreen, 1=Windowed, 2=Borderless).
 #[tauri::command]
 fn get_game_window_mode() -> Result<u8, String> {
     let path = game_config::find_lol_config_path().map_err(|e| e.to_string())?;
@@ -425,8 +421,8 @@ fn get_game_window_mode() -> Result<u8, String> {
     Ok(config.window_mode)
 }
 
-/// Setzt LoL auf Borderless Windowed Mode (WindowMode=2)
-/// Gibt Ok(true) zurück wenn geändert, Ok(false) wenn bereits Borderless
+/// Sets LoL to borderless windowed mode (WindowMode=2). Returns Ok(true) if the
+/// file changed, or Ok(false) if it was already borderless.
 #[tauri::command]
 async fn set_borderless_windowed() -> Result<bool, String> {
     game_config::set_borderless_windowed()
@@ -434,16 +430,16 @@ async fn set_borderless_windowed() -> Result<bool, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Stellt die originale game.cfg vom Backup wieder her
+/// Restores the original game.cfg from the backup.
 #[tauri::command]
 fn restore_game_config() -> Result<(), String> {
     game_config::restore_original_config().map_err(|e| e.to_string())
 }
 
-/// Liefert die während des verzögerten SQLite-Boots eventuell bereits
-/// emittierten LCU-Zustände erneut aus. Snapshot unter dem Runtime-Mutex
-/// klonen, `app.emit` erst nach dem Drop — sonst kann Tauri auf dem
-/// synchronen Command-Pfad denselben Mutex reentrant nachfordern.
+/// Re-emits LCU states that may already have been emitted during the delayed SQLite
+/// boot. Clone the snapshot under the runtime mutex, and call `app.emit` only after
+/// the guard is dropped. Otherwise Tauri can request the same mutex again,
+/// reentrantly, on the synchronous command path.
 #[tauri::command]
 fn replay_runtime_snapshot(
     app: AppHandle,
@@ -503,8 +499,8 @@ fn initialize_logging(app: &AppHandle) {
 
     let directory = app.path().app_log_dir().ok();
     let handle = app.clone();
-    // Defender/Datenträger dürfen die GUI-Initialisierung nicht aufhalten.
-    // Auch volle Logqueues verwerfen Zeilen statt einen Capture-Tick zu sperren.
+    // Slow disks or antivirus scans must not block GUI startup. A full log queue
+    // drops lines instead of blocking the capture tick.
     let spawned = std::thread::Builder::new()
         .name("diagnostics-init".into())
         .spawn(move || {
@@ -637,9 +633,9 @@ fn main() {
             initialize_logging(app.handle());
             let config_dir = app.path().app_config_dir()?;
 
-            // Storage init ins Tokio-Blocking-Feld auslagern, da Antivirenprogramme
-            // wie Windows Defender den ersten Dateizugriff synchron blockieren
-            // und dadurch die Haupt-Tauri-Eventloop einfrieren können (Keine Rückmeldung).
+            // Run storage init on the blocking pool. Antivirus scanners such as
+            // Windows Defender can block the first file access synchronously and
+            // freeze the main Tauri event loop.
             let db_path = config_dir.join("state.sqlite3");
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -655,16 +651,16 @@ fn main() {
                     || jungle_tracker::load_config(&app_handle),
                     || relic_tracker::load_config(&app_handle),
                 ) {
-                    // Nur der tatsächlich geladene Opt-in-Stand; der Worker
-                    // startet erst im gültigen Livepfad, nie im Setup.
+                    // Publish only the opt-in state that was actually loaded. The
+                    // worker starts on a valid live path, never during setup.
                     publish_relic_snapshot(&app_handle, &relic);
                 }
             });
 
-            // Bestätigtes Gameflowende beendet die Relic-Sitzung. Der Payload
-            // wird gegen den aktuellen Runtime-Stand geprüft (Lock nur kurz,
-            // Publish danach), damit verspätete Terminalereignisse nach einem
-            // neuen aktiven Gameflow keine neue Sitzung löschen.
+            // A confirmed game end closes the relic session. The payload is checked
+            // against the current runtime state. The lock is held only briefly, and
+            // publishing happens afterwards. A late terminal event after a new
+            // gameflow started must not clear the new session.
             let gameflow_app = app.handle().clone();
             app.listen("gameflow", move |event| {
                 let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload()) else {
@@ -701,7 +697,7 @@ fn main() {
                 std::sync::atomic::Ordering::Relaxed,
             );
 
-            // Empfehlungs-Cache + Mayhem-Augment-Tiers von Platte laden
+            // Load the recommendation cache and Mayhem augment tiers from disk.
             if let Ok(dir) = app.path().app_cache_dir() {
                 let _ = std::fs::create_dir_all(&dir);
                 app.state::<recommendations::RecCache>()
@@ -709,33 +705,31 @@ fn main() {
                 app.state::<mayhem::MayhemTiers>()
                     .init(dir.join("mayhem_tiers.json"));
             }
-            // Die Match-Historie braucht hier keine eigene Initialisierung: sie
-            // liegt als Migration v2 in derselben state.sqlite3 und wird vom
-            // storage_initialize-Lauf oben mit angelegt.
-
-            // Augment-Tiers beim Start einmalig vorladen (Cache/live)
+            // Match history needs no setup here. Its tables are migration v2 in the
+            // same state.sqlite3, created by the storage_initialize run above.
+            // Preload augment tiers once at startup (cache, then live).
             tauri::async_runtime::spawn(mayhem::preload(app.handle().clone()));
 
             let handle = app.handle().clone();
-            // Champion-Map als managed State teilen: der Watcher füllt sie beim
-            // Start (Data Dragon), der get_draft_intel-Command liest sie read-only.
+            // Share the champion map as managed state. The watcher fills it from
+            // Data Dragon at startup, and the get_draft_intel command reads it.
             let champs = app.state::<data_dragon::ChampMap>().inner().clone();
             tauri::async_runtime::spawn(crate::game_watcher::run(handle, champs));
 
-            // Globaler, rein lesender Tastenstatus für Overlay-Hold und optionale
-            // Companion-Itemziel-Hotkeys. Eigener Thread, einmalig gestartet;
-            // idlet, bis das Frontend per set_monitored_keys Tasten anmeldet.
+            // Global, read-only key state for overlay hold and optional item-target
+            // hotkeys. Runs on its own thread, started once. It stays idle until the
+            // frontend registers keys through set_monitored_keys.
             hold_keys::spawn_poll(app.handle().clone());
 
-            // Augment-Tiers über den Auswahlkarten: eigener Thread, der erst in
-            // einer Arena-/Mayhem-Partie mit eingeschalteten Augments aufnimmt.
+            // Augment tiers on the selection cards. A dedicated thread records only
+            // during an Arena or Mayhem game with augments enabled.
             augment_overlay::spawn_observer(app.handle().clone());
             native_overlay_bridge::start(app.handle().clone());
 
-            // Overlay-Fenster hart gegen Fokus-Diebstahl/Alt-Tab machen + auf
-            // Vordergrundwechsel zum LoL-Spielfenster reagieren (ereignisbasiertes
-            // Reassert statt reinem Polling). Muss auf demselben Thread laufen,
-            // der später die Tauri-Event-Loop pumpt (hier: setup()-Callback).
+            // Harden the overlay windows against focus stealing and Alt-Tab, and
+            // react to the League game window coming to the foreground. The
+            // reassert is event-driven rather than polled. It must run on the thread
+            // that pumps the Tauri event loop, which is the setup() callback here.
             if let Some(w) = app.get_webview_window("overlay") {
                 win_overlay::harden_overlay_window(&w);
             }
@@ -772,9 +766,9 @@ fn main() {
 
             Ok(())
         })
-        // Schließen des Hauptfensters (X) beendet die App vollständig — kein
-        // Weiterlaufen im Tray/Hintergrund (Watcher + Overlays werden mit
-        // beendet). app.exit(0) räumt alle Fenster und Tasks ab.
+        // Closing the main window (X) quits the app. It does not keep running in
+        // the tray. The watcher and overlays stop with it. app.exit(0) tears down
+        // all windows and tasks.
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { .. } = event {
@@ -861,7 +855,7 @@ mod window_tests {
         assert!(snapshot.session_key.is_none());
         assert_eq!(generation(&relic), 1);
 
-        // Masteran entwertet nicht und schreibt den Relic-Opt-in nicht um.
+        // The master switch does not invalidate and does not rewrite the relic opt-in.
         let (_, snapshot) =
             super::persist_overlay_control(&state, &relic, &mut persisted, true, |_| Ok(()))
                 .unwrap();
@@ -907,7 +901,7 @@ mod window_tests {
         for phase in ["PreEndOfGame", "EndOfGame", "TerminatedInError"] {
             let payload = json!({ "phase": phase });
             assert!(super::confirmed_terminal_gameflow(&payload, Some(&payload)));
-            // Verspätetes Terminalereignis nach neuem aktivem Gameflow.
+            // A late terminal event after a new active gameflow.
             assert!(!super::confirmed_terminal_gameflow(
                 &payload,
                 Some(&json!({ "phase": "ChampSelect" }))
@@ -933,7 +927,7 @@ mod window_tests {
         use super::{relic_reset_settled, RelicReset};
         use crate::relic_tracker::{invalidate, on_game_end, RelicStatus, RelicTracker};
         let mut snapshot = crate::relic_tracker::RelicTimersSnapshot::default();
-        // Default off: weder Spielende noch Entwertung ändern etwas.
+        // Default off: neither a game end nor an invalidation changes anything.
         assert!(relic_reset_settled(&snapshot, RelicReset::GameEnd));
         assert!(relic_reset_settled(
             &snapshot,
@@ -963,7 +957,7 @@ mod window_tests {
             RelicReset::Invalidate("invalid_live_clock")
         ));
         assert!(!relic_reset_settled(&snapshot, RelicReset::GameEnd));
-        // Eine gebundene Sitzung wird immer zurückgesetzt.
+        // A bound session is always reset.
         for status in [
             RelicStatus::Tracking,
             RelicStatus::Waiting,
@@ -977,7 +971,7 @@ mod window_tests {
                 RelicReset::Invalidate("live_unavailable")
             ));
         }
-        // Die echten T2.5-Resets erzeugen genau die als erledigt erkannten Zustände.
+        // The real reset paths produce exactly the states classified as settled.
         let tracker = RelicTracker::default();
         assert!(relic_reset_settled(
             &on_game_end(&tracker),
@@ -991,16 +985,13 @@ mod window_tests {
 
     const CONFIG: &str = include_str!("../tauri.conf.json");
 
-    /// Mindestgröße des Hauptfensters — muss mit `minWidth`/`minHeight` des
-    /// "main"-Fensters in `tauri.conf.json` übereinstimmen (Test
-    /// `config_minimum_matches_the_clamp_floor`). Seit b314a48 gilt die
-    /// 3:2-Basis 1080×720 (Zweitbildschirm-Szenario); die alten Portrait-
-    /// Werte 360×640 waren hier stehen geblieben.
+    /// Minimum main-window size. Must match `minWidth`/`minHeight` of the "main"
+    /// window in `tauri.conf.json` (checked by `config_minimum_matches_the_clamp_floor`).
     const MAIN_MIN_WIDTH: u32 = 1080;
     const MAIN_MIN_HEIGHT: u32 = 720;
 
-    /// Kleinste verbreitete Desktop-Auflösung, an der sich das Fenster messen
-    /// muss, abzüglich einer Taskleiste in Standardhöhe.
+    /// Reference desktop size the window must fit: the smallest common resolution,
+    /// minus a standard-height taskbar.
     const REFERENCE_DESKTOP_HEIGHT: u32 = 1080;
     const REFERENCE_TASKBAR_HEIGHT: u32 = 48;
     const REFERENCE_DESKTOP_WIDTH: u32 = 1920;
@@ -1030,9 +1021,9 @@ mod window_tests {
         assert_eq!(dimension(&window, "minHeight"), MAIN_MIN_HEIGHT);
     }
 
-    /// Start- und Mindestgröße des Hauptfensters müssen auf einen
-    /// 1080p-Desktop passen; ein zu hohes Fenster wäre ohne Scroll-Zwänge nicht
-    /// benutzbar. Maximieren bleibt davon unberührt erlaubt.
+    /// The initial and minimum main-window sizes must fit a 1080p desktop. A window
+    /// taller than that would be unusable, since there are no scroll fallbacks.
+    /// Maximizing is still allowed.
     #[test]
     fn config_main_window_fits_a_1080p_desktop() {
         let window = main_window_config();

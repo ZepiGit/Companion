@@ -27,14 +27,14 @@ thiserror = "2.0"
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
-# Beide bereits transitiv über Tauri/wry aufgelöst (siehe Cargo.lock) — hier nur
-# als direkte Abhängigkeit deklariert, um Fenstermanager-APIs zu nutzen
-# (SetWinEventHook, GWL_EXSTYLE, EnumWindows/GetClassName). Keine neue,
-# von Tauri unabhängige Dependency.
+# Both are already resolved transitively through Tauri/wry (see Cargo.lock).
+# They are declared here as direct dependencies only so the window manager APIs
+# (SetWinEventHook, GWL_EXSTYLE, EnumWindows/GetClassName) can be used. No new
+# dependency independent of Tauri.
 raw-window-handle = "0.6"
-# Capture-/OCR-Features für die Augment-Badges (augment_capture.rs): reine
-# Fensteraufnahme (Windows Graphics Capture) und lokale Windows-OCR. Keine
-# neue Crate, nur weitere Namensräume derselben gelockten windows-Version.
+# Capture and OCR features for the augment badges (augment_capture.rs): window
+# capture through Windows Graphics Capture and local Windows OCR. No new crate,
+# only more namespaces of the same locked windows version.
 windows = { version = "0.61", features = [
     "Foundation",
     "Globalization",
@@ -72,9 +72,9 @@ windows = { version = "0.61", features = [
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 tempfile = "3"
 
-# plist 1.9.0 bindet quick-xml 0.39.x und damit RUSTSEC-2026-0194/0195 ein.
-# Upstream 1.10.0 hat bereits quick-xml 0.41, ist aber noch nicht auf crates.io;
-# der exakte offizielle Commit hält den Supply-Chain-Pin reproduzierbar.
+# plist 1.9.0 pulls in quick-xml 0.39.x and therefore RUSTSEC-2026-0194/0195.
+# Upstream 1.10.0 already uses quick-xml 0.41 but is not yet on crates.io. Pinning
+# the exact upstream commit keeps the supply-chain pin reproducible.
 [patch.crates-io]
 plist = { git = "https://github.com/ebarnard/rust-plist.git", rev = "2881e175b61f159a8a958765168733c0d5abe641" }
 
@@ -82,4 +82,4 @@ plist = { git = "https://github.com/ebarnard/rust-plist.git", rev = "2881e175b61
 strip = true
 lto = true
 codegen-units = 1
-opt-level = "s"   # I/O-gebunden → Größe vor CPU-Durchsatz (kleinere Binary)
+opt-level = "s"   # I/O-bound: optimize for size over CPU throughput (smaller binary)

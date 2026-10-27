@@ -1,7 +1,6 @@
-// LolData bevorzugt weiterhin die echten Data-Dragon-Daten (echte Icons, echter
-// Patch). Nur wenn das CDN nicht erreichbar ist, greift der eingebettete
-// Fallback — sonst waeren alle Icon-URLs tot und die Gold-Logik rechnet mit
-// falschen Preisen.
+// LolData uses the real Data Dragon data, and the embedded fallback applies only
+// when the CDN is unreachable, since otherwise icon URLs break and gold
+// calculations use wrong prices.
 (function lolDataFallback() {
   if (typeof LolData === "undefined") return;
   const fb = window.__LOLDATA_FALLBACK__;
@@ -52,6 +51,6 @@
     }
   };
 
-  // Sicherheitsnetz: falls das CDN haengt statt zu failen.
+  // Safety net in case the CDN hangs instead of failing.
   setTimeout(() => { applyMeta(); applyItems(); }, 4000);
 })();

@@ -1,19 +1,16 @@
-// Unit tests für seedRankHistoryFromRanked aus ui/profile-view.js.
+// Unit tests for seedRankHistoryFromRanked from ui/profile-view.js.
 //
-// profile-view.js ist ein Browser-Global-Skript mit DOM-Abhängigkeiten und
-// ohne exports. Die Funktion ist reine Logik (einziger Globalzugriff: Date)
-// und wird hier 1:1 als getestetes Duplikat geführt — Quelle:
-// ui/profile-view.js, function seedRankHistoryFromRanked.
+// profile-view.js is a browser global script with DOM dependencies and no exports. The function is pure logic
+// (its only global access is Date). It is tested here as a 1:1 copy of the source, function seedRankHistoryFromRanked
+// in ui/profile-view.js.
 //
-// Contract: aktueller LCU-Rang (ranked.solo / ranked.flex) wird in die
-// Snapshot-Reihe gemischt, OHNE LP zu erfinden (keine Win-Loss-Schätzung).
+// Contract: the current LCU rank (ranked.solo / ranked.flex) is merged into the snapshot series without inventing LP
+// (no win-loss estimate).
 
 import test from "node:test";
 import assert from "node:assert/strict";
 
-// ---- 1:1-Kopie aus ui/profile-view.js ---------------------------------------
-// Aktuellen LCU-Rang in die Snapshot-Reihe mischen, ohne LP zu erfinden.
-// Fehlt die Historie komplett, ist der Jetzt-Stand trotzdem sichtbar.
+// Copy of seedRankHistoryFromRanked from ui/profile-view.js.
 function seedRankHistoryFromRanked(history, ranked) {
   const out = {
     solo: Array.isArray(history?.solo) ? history.solo.slice() : [],
@@ -40,11 +37,7 @@ function seedRankHistoryFromRanked(history, ranked) {
   }
   return out;
 }
-// ---- Ende der Kopie -----------------------------------------------------------
-
 const POINT = { tier: "EMERALD", division: "II", lp: 41, wins: 120, losses: 110 };
-
-// ---- Seeding aus leerer Historie --------------------------------------------
 
 test("leere Historie + ranked.solo mit tier+lp → genau ein Punkt", () => {
   const out = seedRankHistoryFromRanked({ solo: [], flex: [] }, { solo: POINT });
@@ -65,8 +58,6 @@ test("null/fehlende Historie wird zu leeren Arrays normalisiert", () => {
   assert.equal(out.solo.length, 1);
   assert.equal(out.flex.length, 0);
 });
-
-// ---- Dedupe: identischer letzter Snapshot -----------------------------------
 
 test("letzter Snapshot identisch (tier, division, lp) → kein zweiter Punkt", () => {
   const history = { solo: [{ ...POINT, capturedAt: 1000 }], flex: [] };
@@ -90,8 +81,6 @@ test("Tier-/Divisions-Wechsel bei gleicher LP → neuer Punkt", () => {
   assert.equal(out.solo[1].division, "IV");
 });
 
-// ---- Queues sind unabhängig --------------------------------------------------
-
 test("flex bleibt unberührt, wenn nur solo geseedet wird", () => {
   const flexPoint = { tier: "PLATINUM", division: "III", lp: 12, capturedAt: 900 };
   const history = { solo: [], flex: [flexPoint] };
@@ -110,8 +99,6 @@ test("beide Queues mit unterschiedlichem Stand → je ein neuer Punkt", () => {
   assert.equal(out.flex[0].tier, "GOLD");
   assert.equal(out.flex[0].lp, 77);
 });
-
-// ---- Defensiv: ranked fehlt/unvollständig ------------------------------------
 
 test("ranked fehlt komplett → Historie unverändert", () => {
   const history = { solo: [{ ...POINT, capturedAt: 500 }], flex: [] };
@@ -132,8 +119,6 @@ test("ranked-Eintrag null / kein Objekt → Queue übersprungen", () => {
   assert.deepEqual(out, { solo: [], flex: [] });
 });
 
-// ---- Niemals LP erfinden ------------------------------------------------------
-
 test("LP wird 1:1 übernommen, nie geschätzt (auch bei wins/losses)", () => {
   const out = seedRankHistoryFromRanked({ solo: [], flex: [] }, {
     solo: { tier: "SILVER", division: "IV", lp: 0, wins: 300, losses: 290 },
@@ -149,8 +134,6 @@ test("fehlende LP im LCU-Rang → Punkt ohne LP, nichts Erfundenes", () => {
   assert.equal(out.solo[0].lp, undefined, "kein LP-Feld erfunden");
   assert.equal(out.solo[0].tier, "IRON");
 });
-
-// ---- Keine Mutation des Inputs -------------------------------------------------
 
 test("Eingangs-Historie wird nicht mutiert (slice-Kopien)", () => {
   const soloPoint = { ...POINT, capturedAt: 100 };

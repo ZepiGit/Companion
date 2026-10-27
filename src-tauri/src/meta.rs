@@ -11,9 +11,9 @@ fn get_meta_cache() -> &'static Mutex<HashMap<String, Value>> {
     &CACHE
 }
 
-/// Nur echte Champion-IDs in die CDN-URL interpolieren. Der Meraki-Endpunkt
-/// nutzt die alphanumerische ID (z. B. "Aatrox"); die Whitelist verhindert
-/// Pfad-/Query-/Fragment-Injektion über eine frei vom Frontend gelieferte ID.
+/// Only plain champion IDs may reach the CDN URL. The Meraki endpoint uses
+/// alphanumeric IDs such as "Aatrox". The allowlist blocks path, query, and
+/// fragment injection through an ID supplied by the frontend.
 fn valid_champion_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
@@ -34,10 +34,9 @@ pub async fn fetch_champion_meta(champion_id: String) -> Result<Value, String> {
         }
     }
 
-    // Single-Flight: parallele Erst-Fetches desselben Champions koaleszieren
-    // am Key-Lock, statt den Meraki-Endpunkt mehrfach zu treffen. Der
-    // Champion-Stock ist endlich und die ID whitelist-geprüft — die Map
-    // wächst also nicht unbeschränkt.
+    // Single-flight: concurrent first fetches for the same champion merge on the
+    // key lock instead of hitting the Meraki endpoint several times. The champion
+    // roster is finite and the ID is allowlisted, so the map cannot grow without bound.
     static KEY_LOCKS: LazyLock<Mutex<HashMap<String, Arc<futures_util::lock::Mutex<()>>>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
     let key_lock = KEY_LOCKS
@@ -46,7 +45,7 @@ pub async fn fetch_champion_meta(champion_id: String) -> Result<Value, String> {
         .or_default()
         .clone();
     let _guard = key_lock.lock().await;
-    // Zweitprüfung: eine parallele Anfrage hat inzwischen gefüllt.
+    // Second check: a parallel request may have filled the cache while we waited.
     {
         let cache = get_meta_cache().lock_recover();
         if let Some(data) = cache.get(&champion_id) {
@@ -59,9 +58,9 @@ pub async fn fetch_champion_meta(champion_id: String) -> Result<Value, String> {
         champion_id
     );
 
-    // Derselbe Remote-HTTPS-Client wie Empfehlungen/Updates: Connection-Pool,
-    // TLS-Sessions, UA und 12-s-Deadline werden wiederverwendet statt fuer
-    // jeden Champion einen neuen Client aufzubauen.
+    // Uses the same remote HTTPS client as recommendations and updates. The
+    // connection pool, TLS sessions, user agent, and 12-second deadline are reused
+    // instead of building a new client per champion.
     let res = crate::recommendations::http()
         .get(&url)
         .header(ACCEPT, "application/json")

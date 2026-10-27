@@ -1,11 +1,11 @@
-// Unit-Tests für das Erststart-Onboarding (ui/onboarding.js).
-// onboarding.js ist ein klassisches Browser-Skript ohne Exporte: die IIFE
-// baut das Overlay direkt ins DOM und hält alle Interna (close, onKeydown,
-// retranslate) closures-private. Testbar ist deshalb nur das Beobachtbare:
-// DOM-Zustand (#onboarding-overlay, aria-Attribute), AppStorage-Writes und
-// das Verhalten synthetischer Key-/Change-Events. Harness-Muster wie in
-// released-interactions.test.mjs: jsdom-Fenster, gestubbte Fenster-Globals
-// (AppStorage/I18N/Theme), Skript per vm in den Fenster-Kontext geladen.
+// Unit tests for the first-start onboarding (ui/onboarding.js).
+// onboarding.js is a classic browser script with no exports. The IIFE builds
+// the overlay directly in the DOM and keeps its internals (close, onKeydown,
+// retranslate) private in closures. The tests therefore check only what is
+// observable: DOM state (#onboarding-overlay, aria attributes), AppStorage
+// writes, and the reaction to synthetic key and change events. The harness
+// follows released-interactions.test.mjs: a jsdom window with stubbed globals
+// (AppStorage, I18N, Theme), with the script loaded into the window context via vm.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,9 +18,9 @@ import { JSDOM } from "jsdom";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(join(__dirname, "..", "onboarding.js"), "utf8");
 
-// Minimales Hauptfenster-Markup: ein focusables Element AUSSERHALB des
-// späteren Overlays (für die Fokusfalle) und das Settings-Region-Select
-// #rec-region, aus dem das Onboarding seine Optionslabels kopiert.
+// Minimal main-window markup: one focusable element outside the overlay (for
+// the focus trap), and the #rec-region select, from which onboarding copies its
+// option labels.
 const BASE_HTML = `<!doctype html><html><body>
   <button id="main-ui-btn" type="button">Haupt-UI</button>
   <select id="rec-region">
@@ -29,8 +29,8 @@ const BASE_HTML = `<!doctype html><html><body>
   </select>
 </body></html>`;
 
-// Region-Labels pro (Stub-)Sprache — simuliert, was I18N.apply() mit dem
-// statischen Markup von #rec-region macht, wenn setLang() die Sprache wechselt.
+// Region labels per stub language. They simulate what I18N.apply() does to the
+// static #rec-region markup when setLang() changes the language.
 const REGION_LABELS = {
   en: { GLOBAL: "Global", EUW: "EU West" },
   de: { GLOBAL: "Global (DE)", EUW: "EU-West (DE)" },
@@ -62,9 +62,9 @@ function bootOnboarding({ onboarded = false } = {}) {
     getLang: () => currentLang,
     setLang(code) {
       currentLang = code;
-      // Simuliert I18N.apply() nach dem Sprachwechsel: die data-i18n-Options
-      // von #rec-region bekommen neue Labels — retranslate() muss sie ins
-      // Onboarding-Select übernehmen (Fix P1).
+      // Simulates I18N.apply() after a language change: the data-i18n options of
+      // #rec-region get new labels, and retranslate() must copy them into the
+      // onboarding select.
       const labels = REGION_LABELS[code];
       for (const option of document.getElementById("rec-region").options) {
         option.textContent = labels[option.value] || option.textContent;
@@ -82,19 +82,15 @@ const dispatchKey = (window, key, { shiftKey = false } = {}) =>
     new window.KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true })
   );
 
-// ---- One-Shot-Flag ---------------------------------------------------------
-
 test("One-Shot: onboarded_v1 gesetzt → IIFE returnt sofort, kein Overlay", () => {
   const { document } = bootOnboarding({ onboarded: true });
   assert.equal(document.getElementById("onboarding-overlay"), null);
   assert.equal(document.querySelector(".onboarding-overlay"), null);
   assert.equal(document.getElementById("onboarding-skip"), null);
   assert.equal(document.getElementById("onboarding-done"), null);
-  // Hauptfenster bleibt unberührt.
+  // The main window is left untouched.
   assert.ok(document.getElementById("main-ui-btn"));
 });
-
-// ---- close() über Skip/Done ------------------------------------------------
 
 test("close(): Skip setzt onboarded_v1 und entfernt das Overlay", () => {
   const { document, storage } = bootOnboarding();
@@ -112,32 +108,28 @@ test("close(): Done setzt onboarded_v1 und entfernt das Overlay", () => {
   assert.equal(document.getElementById("onboarding-overlay"), null);
 });
 
-// ---- Escape ----------------------------------------------------------------
-
 test("Escape ruft close(): Flag gesetzt, Overlay weg, Listener abgebaut", () => {
   const { window, document, storage } = bootOnboarding();
   assert.ok(document.getElementById("onboarding-overlay"));
   dispatchKey(window, "Escape");
   assert.equal(storage.get("onboarded_v1"), "1");
   assert.equal(document.getElementById("onboarding-overlay"), null);
-  // Listener muss abgebaut sein: zweites Escape ist ein No-Op ohne Throw.
+  // The listener must be removed: a second Escape is a no-op and does not throw.
   dispatchKey(window, "Escape");
   assert.equal(storage.get("onboarded_v1"), "1");
 });
-
-// ---- Fokusfalle ------------------------------------------------------------
 
 test("Fokusfalle: abgerutschter Fokus (activeElement außerhalb) wird beim Tab zurückgeholt", () => {
   const { window, document } = bootOnboarding();
   const overlay = document.getElementById("onboarding-overlay");
   assert.ok(overlay);
-  // Simuliert Backdrop-Klick-Folge: Fokus sitzt im Haupt-UI HINTER dem
-  // modalen Overlay.
+  // Simulates the state after a backdrop click: focus sits in the main UI,
+  // behind the modal overlay.
   const mainBtn = document.getElementById("main-ui-btn");
   mainBtn.focus();
   assert.equal(document.activeElement, mainBtn);
-  // Tab wird abgefangen (cancelable) und der Fokus auf das ERSTE Element
-  // des Dialogs gezogen — nicht in die Haupt-UI laufen lassen.
+  // Tab is intercepted (cancelable) and focus moves to the FIRST element of the
+  // dialog, instead of letting it reach the main UI.
   const notDefaulted = dispatchKey(window, "Tab");
   assert.equal(notDefaulted, false, "Tab musste preventDefault bekommen");
   assert.equal(document.activeElement, document.getElementById("onboarding-lang"));
@@ -160,8 +152,6 @@ test("Fokusfalle: Wrap bleibt intakt (Shift+Tab am ersten → letztes, Tab am le
   assert.equal(document.activeElement, first);
 });
 
-// ---- Accessible Names ------------------------------------------------------
-
 test("Beide Selects tragen aria-labelledby auf existierende Block-Titel-ids", () => {
   const { document } = bootOnboarding();
   const lang = document.getElementById("onboarding-lang");
@@ -180,8 +170,6 @@ test("Beide Selects tragen aria-labelledby auf existierende Block-Titel-ids", ()
   assert.equal(regionTitle.className, "onboarding-block-title");
 });
 
-// ---- retranslate(): Region-Optionslabels (Fix P1) --------------------------
-
 test("Sprachwechsel zieht die kopierten Region-Optionslabels nach", () => {
   const { window, document } = bootOnboarding();
   const langSelect = document.getElementById("onboarding-lang");
@@ -190,14 +178,14 @@ test("Sprachwechsel zieht die kopierten Region-Optionslabels nach", () => {
   assert.equal(regionSelect.options[0].textContent, "Global");
   assert.equal(regionSelect.options[1].textContent, "EU West");
 
-  // Sprachwechsel im Overlay simulieren: #rec-region-Labels werden (per
-  // I18N.apply()-Stub) frisch übersetzt, retranslate() kopiert sie ins
-  // Onboarding-Select.
+  // Simulates a language change in the overlay. The #rec-region labels are
+  // retranslated by the I18N.apply() stub, and retranslate() copies them into the
+  // onboarding select.
   langSelect.value = "de";
   langSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
 
   assert.equal(regionSelect.options[0].textContent, "Global (DE)");
   assert.equal(regionSelect.options[1].textContent, "EU-West (DE)");
-  // Werte bleiben unangetastet — nur die Labels wechseln.
+  // The values stay unchanged. Only the labels change.
   assert.equal(regionSelect.options[1].value, "EUW");
 });

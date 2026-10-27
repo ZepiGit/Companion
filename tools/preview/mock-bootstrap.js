@@ -29,25 +29,24 @@
   const champions = {
     103: { id: "Ahri", key: "103", name: "Ahri", title: "the Nine-Tailed Fox", blurb: "A mobile mage.", tags: ["Mage", "Assassin"], info: { attack: 3, defense: 4, magic: 8, difficulty: 5 }, stats: {}, spells: abilityImages("AhriQ.png", "AhriW.png", "AhriE.png", "AhriR.png") },
     222: { id: "Jinx", key: "222", name: "Jinx", title: "the Loose Cannon", blurb: "A volatile marksman.", tags: ["Marksman"], info: { attack: 9, defense: 2, magic: 4, difficulty: 6 }, stats: {}, spells: abilityImages("JinxQ.png", "JinxW.png", "JinxE.png", "JinxR.png") },
-    // Regressions-Champion für Ability-Dateinamen: kein einziges Bild folgt
-    // dem falschen `{Champion}{Taste}.png`-Muster.
+    // Regression champion for ability file names: no image follows the wrong
+    // `{Champion}{Key}.png` pattern.
     111: { id: "Nautilus", key: "111", name: "Nautilus", title: "the Titan of the Depths", blurb: "A heavily armored support.", tags: ["Tank", "Support"], info: { attack: 4, defense: 6, magic: 6, difficulty: 6 }, stats: {}, spells: abilityImages("NautilusAnchorDrag.png", "NautilusPiercingGaze.png", "NautilusSplashZone.png", "NautilusGrandLine.png") },
     86: { id: "Garen", key: "86", name: "Garen", title: "The Might of Demacia", blurb: "A durable fighter.", tags: ["Fighter", "Tank"], info: { attack: 7, defense: 7, magic: 1, difficulty: 3 }, stats: {} },
     64: { id: "LeeSin", key: "64", name: "Lee Sin", title: "the Blind Monk", blurb: "A mobile fighter.", tags: ["Fighter"], info: { attack: 8, defense: 5, magic: 3, difficulty: 6 }, stats: {} },
     157: { id: "Yasuo", key: "157", name: "Yasuo", title: "the Unforgiven", blurb: "A melee carry.", tags: ["Fighter", "Assassin"], info: { attack: 8, defense: 4, magic: 4, difficulty: 10 }, stats: {} },
-    // Profil-Fixtures (ownProfile/profileStats) referenzieren zusätzlich diese
-    // vier — ohne Katalogeintrag blieben Name/Icon im Preview leer.
+    // The profile fixtures (ownProfile/profileStats) also reference these four.
+    // Without a catalog entry, name and icon stay empty in the preview.
     15: { id: "Sivir", key: "15", name: "Sivir", title: "the Battle Mistress", blurb: "A waveclear marksman.", tags: ["Marksman"], info: { attack: 9, defense: 3, magic: 1, difficulty: 4 }, stats: {} },
     40: { id: "Janna", key: "40", name: "Janna", title: "the Storm's Fury", blurb: "A protective enchanter.", tags: ["Support", "Mage"], info: { attack: 3, defense: 5, magic: 7, difficulty: 7 }, stats: {} },
     51: { id: "Caitlyn", key: "51", name: "Caitlyn", title: "the Sheriff of Piltover", blurb: "A lane bully marksman.", tags: ["Marksman"], info: { attack: 8, defense: 2, magic: 2, difficulty: 6 }, stats: {} },
     55: { id: "Katarina", key: "55", name: "Katarina", title: "the Sinister Blade", blurb: "A resetting assassin.", tags: ["Assassin", "Mage"], info: { attack: 4, defense: 3, magic: 9, difficulty: 8 }, stats: {} },
-    // Draft-Board-Fixture (champ-select-jinx): gegnerischer Support + eigener
-    // Mitspieler — ohne Katalogeintrag blieben Name/Icon der Lane-Zeile leer.
+    // Draft board fixture (champ-select-jinx): an enemy support and an own teammate.
+    // Without a catalog entry, the name and icon of the lane row stay empty.
     117: { id: "Lulu", key: "117", name: "Lulu", title: "the Fae Sorceress", blurb: "A whimsical enchanter.", tags: ["Support", "Mage"], info: { attack: 4, defense: 5, magic: 7, difficulty: 5 }, stats: {} },
     412: { id: "Thresh", key: "412", name: "Thresh", title: "the Chain Warden", blurb: "A hooking warden.", tags: ["Support", "Fighter"], info: { attack: 5, defense: 6, magic: 6, difficulty: 7 }, stats: {} },
-    // Top-20-Tier-Fixture (tier-top20) und Loading-/Draft-Roster: die Liste
-    // kappt Zeilen ohne Katalogeintrag, deshalb müssen alle 25 IDs aufgelöst
-    // werden.
+    // Top-20 tier fixture (tier-top20) and the loading and draft rosters. The list drops
+    // rows without a catalog entry, so all 25 IDs must resolve.
     238: { id: "Zed", key: "238", name: "Zed", title: "the Master of Shadows", blurb: "A shadow assassin.", tags: ["Assassin"], info: { attack: 9, defense: 2, magic: 1, difficulty: 7 }, stats: {} },
     89: { id: "Leona", key: "89", name: "Leona", title: "the Radiant Dawn", blurb: "A tanky engage support.", tags: ["Tank", "Support"], info: { attack: 4, defense: 8, magic: 3, difficulty: 4 }, stats: {} },
     24: { id: "Jax", key: "24", name: "Jax", title: "Grandmaster at Arms", blurb: "A scaling duelist.", tags: ["Fighter"], info: { attack: 7, defense: 5, magic: 7, difficulty: 5 }, stats: {} },
@@ -67,8 +66,8 @@
     return files.map((full) => ({ image: { full } }));
   }
 
-  // Echte DD+CDragon16.18-Felder für die bisherigen Preview-IDs + Rezeptbäume.
-  // Kein maps11-Default und keine Mayhem-Aliase für project_jade.
+  // Real DD and CDragon 16.18 fields for the existing preview IDs, plus recipe trees.
+  // No maps11 default and no Mayhem aliases for project_jade.
   let itemMetadataLoading;
   function itemMetadata() {
     itemMetadataLoading ||= originalFetch("/tests/fixtures/items-preview-16.18.1.json")
@@ -79,8 +78,8 @@
     return itemMetadataLoading;
   }
 
-  // Patch-16.17.1-Struktur: Primärpfad = Keystone + drei Reihen,
-  // Sekundärpfad = dieselben drei Reihen mit jeweils drei Optionen.
+  // Patch 16.17.1 structure: the primary path is the keystone plus three rows. The
+  // secondary path is the same three rows, each with three options.
   const runes = [
     { id: 8100, key: "Domination", icon: "perk-images/Styles/7200_Domination.png", name: "Domination", slots: [
       { runes: [
@@ -139,11 +138,11 @@
   async function recommendation(championId, position) {
     const patch = (await itemMetadata()).dataDragon.version;
     const jinx = Number(championId) === 222;
-    // AUTO wird wie im Backend auf eine konkrete Lane aufgelöst;
-    // ARAM/ARENA laufen als echte Positionswerte durch (Moduslogik-Tests).
+    // AUTO resolves to a concrete lane, as in the backend. ARAM and ARENA pass
+    // through as real position values (mode logic tests).
     const pos = position && position !== "AUTO" ? position : (jinx ? "ADC" : "MID");
-    // UI-Fixtures sind ausdrücklich synthetisch. Mayhem besitzt nur die
-    // separat bewerteten Items, keine erfundenen Sequenzen oder Kaufhäufigkeiten.
+    // UI fixtures are explicitly synthetic. Mayhem has only the separately rated items,
+    // with no invented sequences or purchase frequencies.
     if (pos === "MAYHEM") return {
       provider: "Preview", championId: Number(championId), position: pos, patch: patch.split(".").slice(0, 2).join("."), partial: true,
       context: { championId: Number(championId), mode: "MAYHEM", queue: "MAYHEM", modeVariant: null, region: "GLOBAL", tier: "all", patch: patch.split(".").slice(0, 2).join(".") },
@@ -172,8 +171,8 @@
       itemPopularity: (pos === "ARENA" ? [223153,223074] : jinx ? [3032,3031,3085,3006] : [6653,3089,3020,3135]).map((id,index)=>({id,pickRate:0.6-index*0.1,metric:"item-pick-rate",source:"preview-fixture"})),
       position: pos,
       patch,
-      // Zwei Pages, damit renderRunesInto den Page-Switcher (tabbed-Zweig)
-      // auch im Preview malt — Page 1 ist bewusst der Ahri↔Jinx-Tausch.
+      // Two pages, so renderRunesInto also draws the page switcher (tabbed branch) in the
+      // preview. Page 1 is deliberately the Ahri↔Jinx swap.
       runePages: [{
         runes: jinx ? [8005, 8009, 9104, 8014] : [8112, 8126, 8137, 8135],
         secondary: jinx ? [8126, 8137] : [8009, 8014],
@@ -213,12 +212,11 @@
   const fixtureSeed = fixtureCatalog.seeds[scenarioName];
   if (fixtureSeed) seedStorage(fixtureSeed.championId, fixtureSeed.champion, fixtureSeed.items);
   for (const [key, value] of Object.entries((fixtureCatalog.storageSeeds || {})[scenarioName] || {})) storage.set(key, value);
-  // ARAM-Mayhem-Szenario (Phase 3): Mayhem-Card braucht den Settings-Schalter
-  // (Default AUS) — im Preview bewusst eingeschaltet, sonst rendert die Card nie.
+  // ARAM Mayhem scenario: the Mayhem card needs its settings switch (default off). The
+  // preview turns it on on purpose, otherwise the card never renders.
   if (scenarioName === "ingame-aram-mayhem" || scenarioName === "ingame-augment-choice") storage.set("mayhemTier_v1", "1");
-  // Erststart-Onboarding (Phase 5) blockiert sonst JEDES Szenario mit seinem
-  // Overlay. Standardmäßig als „schon gesehen" markieren; nur das dedizierte
-  // Szenario "onboarding" lässt es erscheinen.
+  // First-start onboarding would otherwise block EVERY scenario with its overlay. Mark it as
+  // seen by default. Only the dedicated "onboarding" scenario shows it.
   if (scenarioName !== "onboarding") storage.set("onboarded_v1", "1");
 
   function seedStorage(championId, champion, items) {
@@ -244,13 +242,12 @@
     for (const callback of [...callbacks]) callback({ event, payload, id: 0 });
   }
 
-  // ---- Gegnerischer Jungler (Mock-Backend) ---------------------------------
-  // Eigener, bewusst kleiner Backend-Ersatz: Config und Revision leben nur in
-  // dieser Seite, Snapshots werden frisch gebaut (Frische hängt an der Uhr).
-  // Nur das Szenario "ingame-jungler" ist eine laufende Partie; ?jungle=<variant>
-  // wählt den Zustand (tracking|early|spotted|mia|fading|dead|needs_calibration|
-  // unsupported|loading_icons|unavailable|waiting_game), ?jungleFrozen hält die
-  // Frames an (sie verfallen dann nach 3,5 s wie im echten Betrieb).
+  // Enemy jungler mock: a deliberately small stand-in for the backend. Config and revision
+  // live only on this page, and snapshots are built fresh (freshness depends on the clock).
+  // Only the "ingame-jungler" scenario is a running game. ?jungle=<variant> picks the state
+  // (tracking|early|spotted|mia|fading|dead|needs_calibration|unsupported|loading_icons|
+  // unavailable|waiting_game). ?jungleFrozen holds the frames still. Otherwise they expire
+  // after 3.5 s, as in real operation.
   const jungleScenarioLive = scenarioName === "ingame-jungler";
   const jungle = {
     revision: 0,
@@ -276,9 +273,9 @@
       && typeof c.calloutsEnabled === "boolean" && Number.isFinite(c.lostAfterSeconds)
       && c.lostAfterSeconds >= 10 && c.lostAfterSeconds <= 300;
   }
-  // Eigene Route (W3): Livekontext tickt im selben 1-s-Pfad weiter (stabile
-  // Session, gameTime+1, frische observedAtUnixMs beim Emit). ?liveFrozen hält
-  // ihn an: dann verfällt die Route nach 1200 ms wie im echten Betrieb.
+  // Jungle route: the live context keeps ticking on the same 1 s path (stable session,
+  // gameTime+1, fresh observedAtUnixMs at emit). ?liveFrozen holds it still. The route then
+  // expires after 1200 ms, as in real operation.
   const routeScenarioLive = scenarioName === "ingame-jungle-route" || scenarioName === "ingame-jungle-route-red";
   const liveTick = { gameTime: 100 };
   if ((jungleScenarioLive && !params.has("jungleFrozen")) || (routeScenarioLive && !params.has("liveFrozen"))) {
@@ -296,16 +293,15 @@
     }, 1000);
   }
 
-  // ---- ARAM-Heilrelikt-Tracker (Mock-Backend, relic_tracker.rs) -------------
-  // Nur Config/Revision/Snapshot; keine Bildschirmbeobachtung. Status tracking
-  // entsteht ausschließlich über synthetische Fixtures oder previewRuntime.relic.set
-  // und behauptet nie eine echte WGC-Erkennung. Wie load_config: gespeicherter
-  // Opt-in (relicTracker_v1) ergibt waiting mit Revision 1, sonst Default off/0.
+  // ARAM heal relic tracker mock (relic_tracker.rs). Only config, revision, and snapshot. No
+  // screen observation. Tracking status comes only from synthetic fixtures or
+  // previewRuntime.relic.set, and it never claims real WGC detection. As load_config does, a
+  // saved opt-in (relicTracker_v1) gives waiting at revision 1. Otherwise the default is off/0.
   const RELIC_KEY = "relicTracker_v1";
   const relic = { enabled: false, snapshot: fixtureCatalog.w2.relicDefault() };
   try { relic.enabled = JSON.parse(storage.get(RELIC_KEY) || "null")?.enabled === true; } catch { relic.enabled = false; }
   if (relic.enabled) relic.snapshot = relicReset(true);
-  // Sessionbindung und Relicbeobachtungen löschen, Revision erhöhen (reset_binding + advance).
+  // Clears the session binding and relic observations, and raises the revision (reset_binding + advance).
   function relicReset(enabled) {
     const next = fixtureCatalog.w2.relicDefault();
     next.revision = relic.snapshot.revision + 1;
@@ -318,9 +314,9 @@
     return snapshot;
   }
 
-  // Szenarioeinträge dürfen Funktionen sein: sie werden erst beim Emit mit
-  // frischer Wanduhr gebaut (W2-Frischevertrag). relic-timers-Einträge bekommen
-  // die nächste Mock-Revision und werden zum aktuellen Tracker-Snapshot.
+  // Scenario entries may be functions. They are built at emit time with a fresh wall clock
+  // (the freshness contract for the overlay draw scenarios). relic-timers entries get the next
+  // mock revision and become the current tracker snapshot.
   function scenarioPayload(event, payload) {
     if (event === "jungle-tracker") return jungleBuild();
     if (event === "relic-timers") {
@@ -361,8 +357,8 @@
 
   async function invoke(command, args) {
     invokeCalls.push({ command, args: structuredClone(args || {}) });
-    // Simulierter Backend-Ausfall: erwarteter Fehler, deshalb ohne
-    // console.error (das ist unbekannten Kommandos vorbehalten).
+    // Simulated backend failure. The error is expected, so it is not logged with
+    // console.error, which is reserved for unknown commands.
     if (Object.prototype.hasOwnProperty.call(scenarioFailures, command)) {
       throw new Error(scenarioFailures[command]);
     }
@@ -386,20 +382,20 @@
         return { ...overlayControl };
       }
       case "get_jungle_tracker_snapshot": return jungleBuild();
-      // Wie relic_tracker.rs: Getter ohne Args und nebenwirkungsfrei; Delay erst
-      // nach dem Lesen, damit Listener-zuerst/Getterrace provozierbar bleibt.
+      // As relic_tracker.rs: the getter takes no args and has no side effects. The delay comes
+      // after the read, so a listener-first race with the getter can still be provoked.
       case "get_relic_timers_snapshot": {
         const snapshot = structuredClone(relic.snapshot);
         if (commandDelays.has(command)) await delay();
         return snapshot;
       }
-      // Wie jungle_route.rs: championKey ASCII-alphanumerisch 1..64 und side
-      // blue/red (Deserialisierung lehnt andere Seiten ab). Antwort ist eine
-      // unabhängige Kopie der Fixture; unbekannt → unavailable. Kein Netz.
+      // As jungle_route.rs: championKey is ASCII alphanumeric, 1..64 characters, and side is blue
+      // or red (deserialization rejects other sides). The answer is an independent copy of the
+      // fixture. Unknown keys get unavailable. No network.
       case "get_jungle_route": {
-        // Tauri deserialisiert die Argumente in Deklarationsreihenfolge
-        // (champion_key: String, dann side): fehlend/null/Nicht-String wird
-        // abgewiesen, jeder String (auch ""/unbekannt) erreicht den Provider.
+        // Tauri deserializes arguments in declaration order (champion_key: String, then side).
+        // Missing, null, or non-string values are rejected. Every string, including "" or an
+        // unknown key, reaches the provider.
         const key = args?.championKey;
         if (typeof key !== "string") throw new Error(`invalid args \`championKey\` for command \`get_jungle_route\`: expected a string`);
         const side = args?.side;
@@ -413,9 +409,9 @@
       case "set_relic_tracker_enabled": {
         if (typeof args?.enabled !== "boolean") throw new Error("Invalid relic tracker state");
         if (commandDelays.has(command)) await delay();
-        // Erst speichern (Storage::set_owned spiegelt app-storage-changed),
-        // dann Runtime (apply_config: gleicher Opt-in ändert weder Revision
-        // noch Session); der erfolgreiche Snapshot wird wie main.rs publiziert.
+        // Save first (Storage::set_owned mirrors app-storage-changed), then the runtime
+        // (apply_config: the same opt-in changes neither revision nor session). The successful
+        // snapshot is published as main.rs does.
         const value = JSON.stringify({ enabled: args.enabled });
         storage.set(RELIC_KEY, value);
         emit("app-storage-changed", { key: RELIC_KEY, value, sourceId: "backend" });
@@ -427,7 +423,7 @@
       }
       case "set_jungle_tracker_config": {
         if (!validJungleConfig(args?.config)) throw new Error("Invalid jungle tracker config");
-        // Wie das Backend: erst nach erfolgreicher Speicherung gilt die neue Config.
+        // As in the backend, the new config applies only after a successful save.
         jungle.config = { ...args.config };
         if (!jungleScenarioLive && jungle.config.enabled) jungle.variant = "waiting_game";
         return jungleEmit();
@@ -440,8 +436,8 @@
       case "storage_initialize": return Object.fromEntries(storage);
       case "storage_set": storage.set(String(args.key), String(args.value)); return null;
       case "storage_remove": storage.delete(String(args.key)); return null;
-      // Settings-Export/Import (Phase 5): dasselbe Format wie storage.rs —
-      // Version 1 + keys-Objekt; Import spiegelt in die Mock-Map.
+      // Settings export and import: same format as storage.rs (version 1 with a keys object).
+      // Import writes into the mock map.
       case "export_settings":
         return JSON.stringify({ version: 1, exportedAt: 0, keys: Object.fromEntries(storage) }, null, 2);
       case "import_settings": {
@@ -454,26 +450,25 @@
       case "replay_runtime_snapshot": scheduleScenario(); return null;
       case "get_app_version": return "0.2.0";
       case "check_update": return null;
-      // Eigenes Profil: in verbundenen Szenarien die Fixture (neues
-      // Blitz-Layout sichtbar + snapshotbar); "disconnected" bleibt null,
-      // damit der Leerzustand des Profil-Tabs abgedeckt ist.
+      // Own profile: connected scenarios return the fixture (new Blitz layout visible and
+      // snapshot-able). "disconnected" stays null, so the empty state of the profile tab is covered.
       case "get_profile":
         return scenarioName === "disconnected" || scenarioName === "saved-profile" ? null : fixtureCatalog.ownProfile;
-      // Match-Detail (LCU-Pfad) zur CLASSIC-Zeile des eigenen Profils: volle
-      // 5v5-Teilnehmerliste mit Runen/Spells/Items/KDA/Schaden. Andere gameIds
-      // bleiben null → das Panel zeigt den "keine Details"-Zustand.
+      // Match detail (LCU path) for the CLASSIC row of the own profile: the full 5v5 participant
+      // list with runes, spells, items, KDA, and damage. Other gameIds stay null, so the panel
+      // shows its "no details" state.
       case "get_match_detail":
         return fixtureCatalog.matchDetail?.gameId === args?.gameId
           ? fixtureCatalog.matchDetail
           : null;
-      // Match-Timeline nur zur selben Partie — sonst fällt die Skill-Spalte
-      // des Detail-Panels bewusst weg (Fallback-Pfad im Preview sichtbar).
+      // Match timeline only for the same game. Otherwise the detail panel drops its skill column
+      // on purpose, so the fallback path is visible in the preview.
       case "get_match_timeline":
         return fixtureCatalog.matchTimeline?.gameId === args?.gameId
           ? fixtureCatalog.matchTimeline
           : null;
-      // Lobby-Scout: nur der Fixture-Mitspieler (champ-select-jinx) hat ein
-      // Profil — Form wie fetch_foreign_profile (ranked.solo + mastery[level]).
+      // Lobby scout: only the fixture teammate (champ-select-jinx) has a profile. Shape as in
+      // fetch_foreign_profile (ranked.solo + mastery[level]).
       case "get_profile_for":
         return args?.puuid === "preview-ally-thresh"
           ? {
@@ -486,32 +481,30 @@
       case "sync_match_history": return { synced: 0 };
       case "get_match_history": return [];
       case "get_profile_stats": return fixtureCatalog.profileStats;
-      // Preview schreibt niemals Rang-Snapshots in die DB — Antwort ist immer
-      // "nicht gespeichert", damit sich der Responser nicht zwischenläuft.
+      // The preview never writes rank snapshots to the DB. The answer is always "not stored",
+      // so responses do not interleave.
       case "record_rank_snapshot": return { stored: false };
       case "get_rank_history": {
-        // Warteschlange garniert der Frontend-Aufruf als String (z. B.
-        // "RANKED_SOLO_5x5"). Solo ⇒ volle Fixture-Reihe; Flex ⇒ leer, damit
-        // der Frontend-Agent beide Zustände im Preview sieht.
+        // The frontend passes the queue as a string (e.g. "RANKED_SOLO_5x5"). Solo returns the
+        // full fixture series. Flex returns empty, so both states show up in the preview.
         const q = String((args && args.queue) || "").toLowerCase();
         if (q.includes("flex")) return [];
         return fixtureCatalog.rankHistorySolo;
       }
-      // Saison-Aufreihung (Profil-Kopf): aktueller Solo-Stand + zwei frühere
-      // Season-Endstände — genug für eine belastbare Stripe-Optik.
+      // Season ranks for the profile header: the current solo standing plus two earlier
+      // season-end standings, enough for a realistic stripe.
       case "get_season_ranks":
         return fixtureCatalog.seasonRanks || [];
-      // Sammlung: kompakte anonyme Fixture (Skins mit Rarity, Icons, 2 Wards,
-      // 3 Emotes) — totalSkins klein halten, der Anteil wird daraus berechnet.
+      // Collection: a compact anonymous fixture (skins with rarity, icons, 2 wards, 3 emotes).
+      // Keep totalSkins small, because the share is computed from it.
       case "get_collection":
         return fixtureCatalog.collection || {};
-      // Ward-Emblem als data-URI — im Preview reicht ein transparentes 1×1-
-      // PNG: Optik/Anzahl zählt, nicht das Asset (CSP-freie Stelle ist der
-      // Rust-Pfad in Produktion).
+      // Ward emblem as a data URI. A transparent 1×1 PNG is enough in the preview, because looks
+      // and counts matter, not the asset. The Rust path is the CSP-free route in production.
       case "get_collection_asset":
         return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
       case "get_loadscreen_enabled": return true;
-      // Live-Tab-Ladeansicht nur im dedizierten Szenario an (Default aus).
+      // The live-tab loading view is on only in its dedicated scenario (default off).
       case "get_loadscreen_live_enabled": return loadscreenLive;
       case "get_loadscreen_live_only_enabled": return loadscreenLive && loadscreenLiveOnly;
       case "set_loadscreen_live_enabled":
@@ -559,9 +552,9 @@
           { championId: 40, position: args.position, winRate: 0.474, games: 6970 },
           { championId: 222, position: args.position, winRate: 0.481, games: 5880 },
         ],
-        // Volle Lane-Liste (matchup_envelope in recommendations.rs): Lulu (117)
-        // steht NUR hier — wie ein echter Lane-Gegner, der weder Top- noch
-        // Bottom-8 ist. Das Draft-Board muss seine WR aus dieser Liste ziehen.
+        // Full lane list (matchup_envelope in recommendations.rs): Lulu (117) appears ONLY here,
+        // like a real lane opponent outside both the top 8 and the bottom 8. The draft board
+        // takes its win rate from this list.
         matchups: [
           { championId: 55, position: args.position, winRate: 0.461, games: 9140 },
           { championId: 86, position: args.position, winRate: 0.552, games: 8420 },
@@ -574,10 +567,9 @@
           { championId: 117, position: args.position, winRate: 0.503, games: 4110 },
         ],
       };
-      // Deterministische 15er-Fixture (Backend-Limit, recommendations.rs
-      // take(15)): deckt Row-Head (Name/Team/KDA/Gegner/Items/Zeit), Detail
-      // (Runen/Spells/Item-Pfad/Skill-Order) und saveProAsFavorite ab —
-      // und den Listen-Toggle-Contract 6 → alle.
+      // Deterministic 15-entry fixture (backend limit, recommendations.rs take(15)). It covers
+      // the row header (name, team, KDA, opponent, items, time), the detail (runes, spells, item
+      // path, skill order), and saveProAsFavorite, plus the list toggle, which goes from 6 to all.
       case "fetch_probuilds": return {
         matches: Array.from({ length: 15 }, (_, i) => ({
           name: ["Faker", "Chovy", "Zeka", "Knight", "Caps", "Humanoid", "Vladi", "Jojopyun", "Palafox", "Insanity", "Tolkin", "Sniper", "Danny", "Reapered", "Bengi"][i],
@@ -596,9 +588,9 @@
           timestamp: Date.now() - (i + 1) * 3 * 86400000,
         })),
       };
-      // Lane-Matchups deterministisch aus den angefragten Gegnern (draft_intel.rs
-      // liefert je BEKANNTEM Gegner verdict/early/late): Yasuo (157) im
-      // Vorteil, Caitlyn (51) im Nachteil, alle anderen ausgeglichen.
+      // Lane matchups are deterministic from the requested enemies. draft_intel.rs returns
+      // verdict/early/late for each KNOWN enemy: Yasuo (157) is favored, Caitlyn (51) is
+      // unfavored, and all others are even.
       case "get_draft_intel": return {
         heuristic: true,
         ally: { engage: 1, frontline: 1, peel: 0, scaling: 2, burst: 1, physical: 3, magic: 0, hybrid: 0, known: 3, unknown: 0 },
@@ -611,8 +603,8 @@
         }),
         warnings: ["comp.noAp"],
       };
-      // Gleiche Form wie normalize_tier_list (recommendations.rs): die UI
-      // liest tierListData.champions — { tiers: [] } malte immer die Nodata-Karte.
+      // Same shape as normalize_tier_list (recommendations.rs). The UI reads tierListData.champions.
+      // { tiers: [] } always rendered the no-data card.
       case "fetch_tier_list": if (scenarioName === "tier-top20") return fixtureCatalog.tierListTop20; return {
         source: "Preview",
         queue: (args && args.queue) || "SR",
@@ -630,10 +622,9 @@
           { championId: 40,  tier: "D", winRate: 0.451, pickRate: 0.021, games: 900, rank: 40 }
         ],
       };
-      // Globaler ARAM-Mayhem-Pool: >10 Karten, damit der Scroll-Cap des
-      // Hubs (10 sichtbar, Nutzerbefund 2026-09-25) im Preview belegbar ist.
-      // Bewusst KEINE winRate/pickRate-Felder: die Quelle liefert nur
-      // Name/Tier/Beschreibung/Top-Champions — das Preview bleibt ehrlich.
+      // Global ARAM Mayhem pool: more than 10 cards, so the hub's scroll cap (10 visible) can be
+      // exercised in the preview. Deliberately NO winRate/pickRate fields: the source provides
+      // only name, tier, description, and top champions, so the preview stays honest.
       case "get_mayhem_tiers": return {
         aram: [
           { id: 1001, name: "Critical Missile", tier: "S", icon: "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/criticalmissile_large.webp", description: "Every 4 seconds, your next attack fires a missile that deals bonus physical damage.", topChampions: ["Jinx", "Ashe"] },
@@ -653,8 +644,8 @@
           { id: 1101, name: "Global Arena Tier S", tier: "S", icon: "", description: "Preview arena augment.", topChampions: [] },
         ],
       };
-      // Champion-spezifische Tiers (Phase 3): Ahri als deterministischer
-      // Stellvertreter des Live-Champions — 3 Augments, Tier-sortiert S/A/D.
+      // Champion-specific tiers: Ahri as a deterministic stand-in for the live champion. Three
+      // augments, sorted by tier S/A/D.
       case "fetch_mayhem_augments": return {
         source: "blitz.gg",
         mode: "aram-mayhem",
@@ -666,8 +657,8 @@
           { id: 2003, name: "Preview Silver D", tier: "D", icon: "", description: "Preview silver effect." },
         ],
       };
-      // Augment-Kartenbadges: Snapshot des Szenarios bzw. Leerlauf; der
-      // Schalter-Spiegel hat im Browser keine Wirkung.
+      // Augment card badges: the scenario snapshot, or idle. The switch mirror has no effect
+      // in the browser.
       case "get_augment_selection_snapshot": return activeScenario().find(([name]) => name === "augment-selection")?.[1]
         ?? { schemaVersion: 1, generation: 0, revision: 0, matchSessionId: null, offerId: null,
           offerRevision: 0, ratingRevision: 0, mode: null, queueId: null, modeVariant: null,
@@ -684,10 +675,9 @@
         sourceGeneratedAtUnixSeconds: Math.floor(Date.now() / 1000) - 300, retrievedAtUnixSeconds: Math.floor(Date.now() / 1000),
         evaluatedAtUnixSeconds: Math.floor(Date.now() / 1000), ttlSeconds: 3600, sourceMaxAgeSeconds: 172800,
         scale: ["S", "A", "B", "C", "D"], dataVersion: "preview-champion-augments-v3",
-        // Dieselben drei Champion-Augments wie fetch_mayhem_augments: die
-        // Live-Card lädt beide Modi über diesen Command. tierId gehört zur
-        // selben Quellrow; Pickrate (Anteil 0..1) nur Arena-Championpopulation,
-        // Mayhem echtes null (augment_provider.rs envelope).
+        // The same three champion augments as fetch_mayhem_augments: the live card loads both
+        // modes through this command. tierId belongs to the same source row. Pick rate (0..1)
+        // exists only for the arena champion population. Mayhem is a real null (augment_provider.rs envelope).
         augments: [
           { id: 2001, name: "Preview Prismatic S", tier: "S", tierId: 1, pickRate: args?.mode === "arena" ? fixtureCatalog.w2.ARENA_PICK_RATE : null, icon: "" },
           { id: 2002, name: "Preview Gold A", tier: "A", tierId: 2, pickRate: null, icon: "" },
@@ -695,8 +685,8 @@
         ],
       };
       case "fetch_champion_trends": return { status: "unavailable", reason: "preview-no-trend-series", mode: ["ARAM", "MAYHEM", "ARENA"].includes(args.position) ? args.position : "RIFT", position: args.position, patch: null, winRate: [], pickRate: [], banRate: [], gameLength: [] };
-      // Pick-Advisor (Phase 4): drei deterministische Vorschläge, absteigend
-      // sortiert — deckt eigene WR, Meta-WR und alle Heuristik-Chips ab.
+      // Pick advisor: three deterministic suggestions, sorted descending. Covers own win rate,
+      // meta win rate, and every heuristic chip.
       case "get_pick_suggestions": return {
         suggestions: [
           { championId: 103, name: "Ahri", score: 0.61, ownWinRate: 0.6, ownGames: 20, ownWins: 12, metaWinRate: 0.55, heuristic: "FAVORED" },
@@ -707,9 +697,9 @@
         poolSize: 12,
       };
       case "fetch_champion_meta": return null;
-      // Parse.bot-Status (Settings › Recommendations): im Preview zählt der
-      // gespeicherte Key als „konfiguriert", Credits bleiben unbekannt (kein
-      // Netz) — die UI zeigt dann nur den Key-Chip ohne Credit-Zahl.
+      // Parse.bot status (Settings › Recommendations): in the preview, a saved key counts as
+      // configured. Credits stay unknown (no network), so the UI shows only the key chip, without
+      // a credit count.
       case "get_parsebot_status": return {
         configured: !!(storage.get("parsebotApiKey_v1") || "").trim(),
         credits: storage.get("parsebotApiKey_v1") ? 184 : null,
@@ -773,15 +763,14 @@
     setCommandFailure(command, message) { if (message == null) commandFailures.delete(command); else commandFailures.set(command, message); },
     setCommandDelay(command, milliseconds) { commandDelays.set(command, milliseconds); },
     scenarios: Object.keys(scenarios),
-    // Test-Hebel für den Heilrelikt-Mock: synthetischen Snapshot (z. B.
-    // __LOLCOMPANION_PREVIEW_FIXTURES__.w2.relicSnapshot()) übernehmen und sofort
-    // als relic-timers senden. Keine Validierung: Tests prüfen damit auch
-    // ungültige Snapshots. Kein Beleg für echte Bilderkennung.
+    // Test hook for the relic mock: takes a synthetic snapshot (e.g.
+    // __LOLCOMPANION_PREVIEW_FIXTURES__.w2.relicSnapshot()) and sends it at once as relic-timers.
+    // No validation, so tests can also check invalid snapshots. It is no evidence of real image recognition.
     relic: Object.freeze({
       set(snapshot) { relic.snapshot = structuredClone(snapshot); return relicEmit(); },
       state: () => ({ enabled: relic.enabled, snapshot: structuredClone(relic.snapshot) }),
     }),
-    // Test-Hebel für den Jungler-Mock: Zustand setzen und sofort senden.
+    // Test hook for the jungler mock: sets the state and sends it at once.
     jungle: Object.freeze({
       set(patch) { Object.assign(jungle, patch); return jungleEmit(); },
       state: () => structuredClone(jungle),

@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
 const source = Object.fromEntries(["dom.js", "shared.js", "i18n.js", "overlay-control.js", "jungle-tracker.js", "overlay-cards.js", "overlay-cards.css"].map(name => [name, read(name)]));
 const prefix = "settings.overlay.cards.";
-// Integration owns the real dictionary. This local dataset is the exact T1.1 handoff.
+// The production dictionary lives in i18n.js. These entries are added to it for this test.
 const translations = {
   customize: ["Customize", "Anpassen", "Personalizar", "사용자 지정"],
   enabled: ["Enabled", "Aktiviert", "Activado", "활성화됨"],
@@ -23,23 +23,21 @@ const translations = {
   augmentsDescription: ["Uses screen capture to show tier badges above observed augment choices.", "Zeigt per Bildschirmaufnahme Tier-Badges über erkannten Augment-Angeboten.", "Usa captura de pantalla para mostrar niveles sobre las opciones de aumentos observadas.", "화면 캡처로 관찰된 증강 선택지 위에 티어 배지를 표시합니다."],
   loadscreenDescription: ["Shows player statistics while the match is loading.", "Zeigt Spielerstatistiken, während die Partie lädt.", "Muestra estadísticas de jugadores mientras se carga la partida.", "게임을 불러오는 동안 플레이어 통계를 표시합니다."],
   junglerDescription: ["Estimates the enemy jungler's position from visible sightings after you opt in to screen capture.", "Schätzt nach deiner Freigabe zur Bildschirmaufnahme die Position des gegnerischen Junglers aus sichtbaren Sichtungen.", "Estima la posición del jungla rival a partir de avistamientos visibles tras autorizar la captura de pantalla.", "화면 캡처에 동의하면 화면에 보인 정보를 바탕으로 적 정글러의 위치를 추정합니다."],
-  junglerIllustration: ["Schematic last sighting and estimated area; not a live position.", "Schematische letzte Sichtung und geschätzter Bereich; keine Live-Position.", "Esquema del último avistamiento y del área estimada; no es una posición en vivo.", "마지막 목격 위치와 추정 영역의 예시이며 실시간 위치가 아닙니다."],
+  junglerIllustration: ["Top center panel with the last sighting; dashed estimated area on the minimap. An estimate, not a live position.", "Panel oben Mitte mit der letzten Sichtung; gestrichelter geschätzter Bereich auf der Minimap. Eine Schätzung, keine Live-Position.", "Panel arriba en el centro con el último avistamiento; área estimada discontinua en el minimapa. Estimación, no posición en vivo.", "위쪽 중앙 패널에 마지막 목격, 미니맵에 점선 추정 영역. 추정이며 실시간 위치가 아닙니다."],
 };
 const languages = ["en", "de", "es", "ko"];
 const dictionary = Object.fromEntries(Object.entries(translations).map(([key, values]) => [prefix + key, Object.fromEntries(languages.map((lang, i) => [lang, values[i]]))]));
-// T3.5 besitzt die produktive DICT; hier dieselben verbindlichen vier Texte.
+// Fullscreen info card copy in en, de, es and ko.
 const fullscreenTranslations = {
   description: ["Companion draws in separate windows; windowed or borderless mode is recommended.", "Companion zeichnet in eigenen Fenstern; Fenster- oder Randlosmodus wird empfohlen.", "Companion se dibuja en ventanas independientes; se recomienda el modo ventana o sin bordes.", "Companion은 별도 창에 표시됩니다. 창 모드나 테두리 없는 모드를 권장합니다."],
   limit: ["Exclusive fullscreen can hide these windows. Native rendering in League is not supported by this feature.", "Exklusives Vollbild kann diese Fenster verdecken. Diese Funktion unterstützt keine native Darstellung in League.", "La pantalla completa exclusiva puede ocultar estas ventanas. Esta función no admite renderizado nativo en League.", "독점 전체 화면에서는 이 창이 가려질 수 있습니다. 이 기능은 League 내부 렌더링을 지원하지 않습니다."],
-  preview: ["Illustration of a separate overlay window, not proof of fullscreen support.", "Illustration eines separaten Overlay-Fensters, kein Vollbild-Funktionsnachweis.", "Ilustración de una ventana independiente, no una prueba de compatibilidad con pantalla completa.", "별도 오버레이 창의 예시이며 전체 화면 지원을 증명하지 않습니다."],
+  preview: ["Not in the game: Companion draws in its own windows on top. Exclusive fullscreen can hide them. Not proof of fullscreen support.", "Nicht im Spiel: Companion zeichnet in eigenen Fenstern darüber. Exklusives Vollbild kann sie verdecken. Kein Vollbild-Funktionsnachweis.", "No en el juego: Companion dibuja en ventanas propias encima. La pantalla completa exclusiva puede ocultarlas. No prueba compatibilidad.", "게임 내부가 아님: Companion은 위에 별도 창으로 표시합니다. 독점 전체 화면에서는 가려질 수 있으며 지원을 증명하지 않습니다."],
   restart: ["Borderless and restore actions modify the existing game config only after your click. Restart League for changes to take effect.", "Randlos und Wiederherstellen ändern die vorhandene Spielkonfiguration nur nach deinem Klick. League neu starten, damit Änderungen wirksam werden.", "Las acciones de modo sin bordes y restauración cambian la configuración solo tras pulsarlas. Reinicia League para aplicar los cambios.", "버튼을 눌러야 테두리 없는 모드 설정이나 복원으로 게임 설정이 변경됩니다. 적용하려면 League를 다시 시작하세요."],
 };
 Object.assign(dictionary, Object.fromEntries(Object.entries(fullscreenTranslations).map(([key, values]) =>
   [`fullscreen.${key}`, Object.fromEntries(languages.map((lang, i) => [lang, values[i]]))])));
-// Sieben Bestandskarten, danach die zwei W2-Karten (T2.9), die eigene Route (T3.5)
-// und die eigene Inhibitor-Karte (T5.1, direkt nach den Timern).
-// Vollständige Sollzahlen: 11 Definitionen, 12 Gridkinder (+Fullscreen-Info), 8 Holdpanels.
 const ids = ["items", "skills", "itemdiff", "timers", "inhibitors", "augments", "loadscreen", "jungler", "wards", "aram-heal", "jungle-route"];
+const anchorIds = ["items", "skills", "itemdiff", "timers", "inhibitors", "augments", "loadscreen", "jungler", "wards", "aramHeal", "jungleRoute"];
 const toggleIds = ["item-progress-toggle", "skills-toggle", "itemdiff-toggle", "timers-toggle", "inhibitors-toggle", "mayhem-toggle", "ls-toggle", "jungle-enabled", "wards-toggle", "relic-enabled", "jungle-route-toggle"];
 const captionIds = ["item-progress-preview-caption", "skills-preview-caption", "itemdiff-preview-caption", "timers-preview-caption", "inhibitors-preview-caption", "mayhem-preview-caption", "ls-preview-caption", "jungle-preview-caption", "wards-preview-caption", "relic-preview-caption", "jungle-route-preview-caption"];
 const holdPanels = ["panel", "skills", "itemdiff", "timers", "inhibitors", "jungler", "wards", "jungle-route"];
@@ -217,14 +215,15 @@ test("fullscreen is one terminal info artifact, never a module, hold or disclosu
     }
     const svg = info.querySelector("figure.settings-preview svg");
     assert.equal(svg.getAttribute("aria-hidden"), "true"); assert.equal(svg.getAttribute("focusable"), "false");
-    assert.ok(svg.querySelectorAll("rect").length >= 2);
+    assert.ok(svg.classList.contains("overlay-card-illustration"));
+    assert.equal(svg.querySelectorAll("rect").length, 13);
     assert.equal(info.querySelector("figure button, figure input, figure a, figure [tabindex]"), null);
     assert.equal(info.querySelector('input, [role="switch"], [id*="toggle"], .hold-row, .overlay-card-customize, .overlay-card-details'), null);
     assert.equal(h.doc.getElementById("overlay-card-ult"), null);
     assert.deepEqual(Array.from(h.cards.list(), def => def.id), ids);
     assert.equal(h.cards.list().length, 11); assert.equal(grid.children.length, 12);
     assert.equal(info.previousElementSibling.dataset.overlayCard, "jungle-route");
-    // Genau elf Kartenhauptschalter (je CardDef.toggleId ein Treffer); Master/Details zählen nicht.
+    // Exactly eleven card switches, one per CardDef.toggleId; master and detail controls are not counted.
     for (const def of h.cards.list()) assert.equal(h.doc.querySelectorAll(`#${def.toggleId}`).length, 1, def.toggleId);
     assert.equal(h.doc.querySelectorAll(".hold-row").length, 8);
     assert.equal(h.doc.querySelectorAll(".overlay-card-customize").length, 11);
@@ -242,7 +241,7 @@ test("fullscreen is one terminal info artifact, never a module, hold or disclosu
     await h.bind();
     const summary = h.doc.getElementById("overlay-preflight-modules").children[1];
     assert.equal(summary.textContent, h.w.testI18n.t("settings.preflight.modules").replace("{n}", "6"));
-    // Eine spätere Definition landet weiterhin vor der Infokarte; Info zählt nie als Modul.
+    // A later definition still lands before the info card; the info card never counts as a module.
     h.cards.define(extension(h, "late-extra", { readEnabled: () => true }));
     h.mount(); h.cards.refresh();
     assert.equal(h.cards.list().length, 12); assert.equal(grid.children.length, 13);
@@ -272,8 +271,8 @@ test("fullscreen passive lifecycle is inert; only explicit native-button activat
     h.setFullscreen(true); h.setGame(true); h.cards.refresh();
     assert.deepEqual(legacy.clicks, []);
     const writes = h.writes.length, calls = h.calls.length;
-    // jsdom emuliert keine Browser-Defaultaktion für Enter/Space. Die explizite
-    // native Click-Aktivierung folgt hier deren Keysequenz; echte Keys: T3.5.
+    // jsdom does not emulate the browser's default Enter/Space action. The explicit
+    // click below follows that key sequence. Real key presses are not covered here.
     proxies.forEach((proxy, i) => {
       proxy.focus();
       if (i > 0) {
@@ -355,7 +354,7 @@ test("fullscreen rebind owns one listener per proxy and one observer over the fo
     assert.equal(mirror.textContent, "Active owner");
     for (const proxy of proxies) proxy.click();
     assert.deepEqual(legacy.clicks, fullscreenTargetIds);
-    // Auch eine bereits wartende Observerzustellung darf nach pagehide nichts malen.
+    // A mutation delivery already queued must not paint after pagehide either.
     legacy.status.textContent = "At disposal";
     h.w.dispatchEvent(new h.w.Event("pagehide"));
     const disposedText = mirror.textContent;
@@ -408,6 +407,9 @@ test("every card provides named native switches, decorative previews, captions a
       assert.equal(svg.getAttribute("viewBox"), "0 0 280 120");
       assert.equal(svg.getAttribute("aria-hidden"), "true"); assert.equal(svg.getAttribute("focusable"), "false");
       assert.equal(root.querySelector("figure input, figure button, figure a, figure [tabindex]"), null);
+      // Every preview opens with the anchor text and the sample tag, in this order.
+      assert.equal(svg.children[0].localName, "text"); assert.equal(svg.children[0].dataset.i18n, `settings.preview.anchor.${anchorIds[i]}`);
+      assert.equal(svg.children[1].localName, "text"); assert.equal(svg.children[1].dataset.i18n, "settings.preview.sampleTag");
       assert.ok(root.querySelector(`#${captionIds[i]}`));
       const input = h.doc.getElementById(toggleIds[i]);
       assert.equal(input.type, "checkbox"); assert.equal(input.getAttribute("role"), "switch");
@@ -421,14 +423,21 @@ test("every card provides named native switches, decorative previews, captions a
       assert.equal(root.querySelector(".overlay-card-status").getAttribute("role"), "status");
     });
     const augment = h.doc.querySelector('[data-overlay-card="augments"] figure');
-    const badges = [...augment.querySelectorAll("text")];
+    const badges = [...augment.querySelectorAll("text")].filter(node => /^[SABCD–]$/.test(node.textContent));
+    assert.equal(augment.querySelectorAll("text").length, 7);
     assert.deepEqual(badges.map(node => node.textContent), ["S", "S", "A"]);
-    assert.deepEqual(badges.map(node => node.getAttribute("y")), ["33", "33", "33"]);
-    assert.ok(Number(badges[0].getAttribute("x")) < Number(badges[1].getAttribute("x")));
+    assert.deepEqual(badges.map(node => node.getAttribute("y")), ["99", "99", "99"]);
+    assert.deepEqual(badges.map(node => node.getAttribute("x")), ["114", "172", "230"]);
+    assert.deepEqual(badges.map(node => node.getAttribute("class")), ["preview-tier-s", "preview-tier-s", "preview-tier-a"]);
     assert.doesNotMatch(augment.querySelector("svg").textContent, /\bWR\b|\bPR\b|%/);
-    const slots = [...h.doc.querySelectorAll('[data-overlay-card="loadscreen"] figure rect')];
-    assert.equal(slots.length, 10);
-    for (const slot of slots) assert.ok(Number(slot.getAttribute("x")) + Number(slot.getAttribute("width")) <= 280);
+    const loadscreenSvg = h.doc.querySelector('[data-overlay-card="loadscreen"] figure svg');
+    const slots = [...loadscreenSvg.querySelectorAll("rect")];
+    assert.equal(slots.length, 16);
+    for (const slot of slots) assert.ok(Number(slot.getAttribute("x")) + Number(slot.getAttribute("width")) <= 276);
+    const accentLines = [...loadscreenSvg.querySelectorAll("line")];
+    assert.equal(accentLines.length, 10);
+    assert.ok(accentLines.every(node => node.getAttribute("class") === "preview-accent"));
+    assert.deepEqual([...loadscreenSvg.querySelectorAll("text:not([data-i18n])")].map(node => node.textContent), ["M", "E2", "54%", "3/5", "3.4", "+.++."]);
     assert.equal(h.doc.querySelectorAll("#overlay-inline-preview").length, 1);
     assert.ok(h.doc.getElementById("overlay-inline-preview").closest(".overlay-card-details"));
     assert.ok(!h.doc.getElementById("jungle-enabled-hint").closest(".overlay-card-details"));
@@ -464,8 +473,8 @@ test("define accepts extensions at both lifetimes, rejects duplicates, and dispo
     h.change("later-toggle", true); await tick(); assert.equal(h.doc.getElementById("later-toggle").checked, true);
     h.cards.bind(h.ctx); await tick();
     assert.equal(subscriptions, 2); assert.equal(disposals, 1);
-    // Genau drei native Listener je Bindung: move-mode sowie der private
-    // Heilrelikt-Consumer (relic-timers + live für den TTL-Statustext).
+    // Exactly three native listeners per binding: move-mode, plus the relic consumer's
+    // relic-timers and live listeners (live feeds the TTL status text).
     assert.equal(h.listenerAdds - h.listenerRemovals, 3);
     assert.equal(h.count("get_relic_timers_snapshot"), 2, "one hydration per binding, listener first");
     assert.equal(h.count("set_monitored_keys"), 1);
@@ -515,7 +524,7 @@ test("a live write abandoned by rebind cannot lock the replacement owner's live 
     const live = h.doc.getElementById("ls-live-toggle");
     assert.equal(live.disabled, false); assert.equal(live.checked, true, "replacement rehydrates the authoritative value");
     assert.ok(h.count("get_loadscreen_live_enabled") >= 2);
-    // Verspäteter Erfolg erst nach abgeschlossener Nachfolger-Hydration.
+    // A late success lands only after the replacement's hydration completes.
     const late = deferred();
     h.setInvoke(command => command === "set_loadscreen_live_enabled" ? late.promise : undefined);
     h.change("ls-live-toggle", false);
@@ -567,7 +576,7 @@ test("late native unlisten handles are disposed after pagehide without disposing
     h.mount(); h.cards.bind(h.ctx);
     h.w.dispatchEvent(new h.w.Event("pagehide"));
     listener.resolve(() => { disposals++; }); await tick();
-    // move-mode plus relic-timers und live des Heilkarten-Consumers: jede späte Registrierung wird entsorgt.
+    // move-mode, plus relic-timers and live from the heal card consumer: every late registration is disposed.
     assert.equal(disposals, 3);
     assert.equal(h.count("get_relic_timers_snapshot"), 0, "no hydration after pagehide");
     assert.equal(h.jungleListeners.size, 0);
@@ -669,7 +678,7 @@ test("eight distributed hold rows keep defaults, monitoring unions and hotkey co
   const h = harness();
   try {
     h.mount(); await h.bind();
-    // Ward und Inhibitor erhalten je genau ein Holdpaar (Registry), Heal keines (nutzt timers-Hold).
+    // Ward and inhibitor each get exactly one hold pair from the registry; heal has none and uses the timers hold.
     const panels = holdPanels;
     const rows = [...h.doc.querySelectorAll(".hold-row")]; assert.equal(rows.length, 8);
     assert.deepEqual(rows.map(row => row.dataset.panel), panels);
@@ -833,7 +842,6 @@ test("preflight counts the registry, including loadscreen, jungle and later defi
   } finally { h.close(); }
 });
 
-// ---- T3.5: eigene statische Jungle-Route ------------------------------------
 test("route card: default off, broken values off, static preview, one Tab-hold pair, no provider/live access", async () => {
   const h = harness();
   try {
@@ -849,14 +857,16 @@ test("route card: default off, broken values off, static preview, one Tab-hold p
     const svg = root.querySelector("figure svg");
     const circles = [...svg.querySelectorAll("circle")], lines = [...svg.querySelectorAll("line")];
     assert.equal(circles.length, 3); assert.equal(lines.length, 2);
-    // Terminal-Design: nur Token-Klassen, keine hartkodierten Farben; der Start ist akzentuiert.
+    // Only token classes and no hard-coded colors; the start circle uses the accent.
     assert.deepEqual(circles.map(c => c.getAttribute("class")), ["preview-accent", "preview-outline", "preview-outline"]);
     assert.ok(circles.every(c => !c.hasAttribute("stroke")));
-    assert.deepEqual([...svg.querySelectorAll("text")].map(n => n.textContent), ["1", "2", "3"]);
+    assert.deepEqual([...svg.querySelectorAll("text:not([data-i18n])")].map(n => n.textContent), ["1", "2", "3", "1", "2", "3"]);
+    assert.equal(svg.querySelectorAll("text").length, 10);
     assert.doesNotMatch(svg.textContent, /%|:|\bWR\b|done|✓/i, "no percentages, clock or completion");
     const caption = h.doc.getElementById("jungle-route-preview-caption");
     assert.equal(caption.querySelector('[data-i18n="settings.preview.illustrative"]').textContent, h.w.testI18n.t("settings.preview.illustrative"));
-    assert.equal(caption.querySelector('[data-i18n="jungleRoute.static"]').textContent, h.w.testI18n.t("jungleRoute.static"));
+    assert.equal(caption.querySelector('[data-i18n="settings.preview.jungleRoute"]').textContent, h.w.testI18n.t("settings.preview.jungleRoute"));
+    assert.equal(caption.querySelector('[data-i18n="jungleRoute.static"]'), null);
     assert.equal(caption.closest("[hidden]"), null);
     const details = h.doc.getElementById("overlay-card-jungle-route-details");
     assert.equal(details.querySelectorAll(".hold-row").length, 1);
@@ -884,7 +894,7 @@ test("route switch confirms only after flush, stays busy, rolls back on flush re
     assert.equal(toggle.checked, false, "no optimistic success while saving");
     assert.equal(toggle.disabled, true); assert.equal(toggle.getAttribute("aria-busy"), "true");
     assert.match(status.textContent, /Saving/);
-    // Busy sperrt nur den eigenen Schalter.
+    // A busy state locks only its own switch.
     assert.equal(h.doc.getElementById("wards-toggle").disabled, false);
     h.change(toggle.id, true);
     assert.equal(h.writes.filter(([key]) => key === "jungleRoute_v1").length, 1, "double change suppressed");
@@ -900,12 +910,12 @@ test("route switch confirms only after flush, stays busy, rolls back on flush re
     h.remote("jungleRoute_v1", "1"); assert.equal(toggle.checked, true);
     h.remote("jungleRoute_v1", "garbage"); assert.equal(toggle.checked, false);
     assert.equal(h.calls.filter(c => c.command === "get_jungle_route").length, 0, "the card never fetches a route");
-    // Holdpaar schreibt nur overlayHold_v1['jungle-route'].
+    // The hold pair writes only overlayHold_v1['jungle-route'].
     const mode = h.doc.querySelector('#overlay-card-jungle-route-details .hold-mode');
     mode.value = "always"; mode.dispatchEvent(new h.w.Event("change")); await tick();
     assert.deepEqual(JSON.parse(h.values.get("overlayHold_v1"))["jungle-route"], { mode: "always", key: "Tab" });
     assert.equal(h.doc.querySelector('#overlay-card-jungle-route-details .hold-key').disabled, true);
-    // pagehide entsorgt das Storage-Abo: spätere Remote-Änderungen ändern nichts mehr.
+    // pagehide drops the storage subscription; later remote changes no longer reach the switch.
     h.remote("jungleRoute_v1", "1"); assert.equal(toggle.checked, true);
     h.w.dispatchEvent(new h.w.Event("pagehide"));
     h.remote("jungleRoute_v1", "0"); assert.equal(toggle.checked, true);
@@ -930,7 +940,7 @@ test("inhibitor card: own switch default on, mount writes nothing, switch writes
     assert.equal(details.querySelectorAll(".hold-row").length, 1);
     assert.equal(details.querySelector(".hold-row").dataset.panel, "inhibitors");
     assert.equal(details.querySelector("#minimap-mode"), null, "calibration stays on the timers card");
-    // Space/Klick löst im Browser genau ein change-Ereignis aus.
+    // In the browser, Space or a click fires exactly one change event.
     toggle.focus(); h.change(toggle.id, false); await tick();
     assert.deepEqual(h.writes.filter(([key]) => key === "inhibitors_v1" || key === "timers_v1"), [["inhibitors_v1", "0"]]);
     assert.equal(h.values.get("timers_v1") ?? null, null, "timers_v1 stays untouched");
@@ -978,11 +988,44 @@ test("inhibitor and timer illustrations: terminal token classes only, timers car
       assert.equal(classes.length, 1, child.outerHTML);
       for (const forbidden of ["style", "fill", "stroke"]) assert.equal(child.hasAttribute(forbidden), false, `${forbidden} on ${child.outerHTML}`);
     }
-    assert.deepEqual([...inhibitorSvg.querySelectorAll("text")].map(node => node.textContent), ["0:28", "4:12"]);
+    assert.deepEqual([...inhibitorSvg.querySelectorAll("text")].map(node => node.textContent).filter(value => /^\d+:\d\d$/.test(value)), ["0:28", "4:12"]);
+    assert.equal(inhibitorSvg.querySelectorAll("text").length, 6);
     const timerSvg = h.doc.querySelector("#overlay-card-timers figure svg");
     assert.equal(timerSvg.querySelector('[data-i18n="settings.preview.inhibitor"]'), null);
     assert.deepEqual([...timerSvg.querySelectorAll("text")].map(node => node.textContent).filter(value => /^\d+:\d\d$/.test(value)), ["1:24", "3:10", "0:18"]);
     assert.equal(timerSvg.querySelectorAll("line").length, 3);
+  } finally { h.close(); }
+});
+
+test("all twelve previews use token classes only and stay inside the 276 x 116 safe area", () => {
+  const h = harness();
+  try {
+    h.mount();
+    const svgs = [...h.doc.querySelectorAll(".overlay-card > figure.settings-preview > svg")];
+    assert.equal(svgs.length, 12);
+    for (const svg of svgs) {
+      for (const child of svg.children) {
+        const classes = (child.getAttribute("class") || "").split(/\s+/).filter(name => name.startsWith("preview-"));
+        assert.equal(classes.length, 1, child.outerHTML);
+        assert.notEqual(classes[0], "preview-line", child.outerHTML);
+        for (const forbidden of ["style", "fill", "stroke", "stroke-dasharray"]) assert.equal(child.hasAttribute(forbidden), false, `${forbidden} on ${child.outerHTML}`);
+      }
+      for (const rect of svg.querySelectorAll("rect")) {
+        const [x, y, width, height] = ["x", "y", "width", "height"].map(name => Number(rect.getAttribute(name)));
+        assert.ok(x >= 0 && y >= 0 && x + width <= 276 && y + height <= 116, rect.outerHTML);
+      }
+    }
+  } finally { h.close(); }
+});
+
+test("jungler preview shows an estimate area only, never a discrete observed position", () => {
+  const h = harness();
+  try {
+    h.mount();
+    const svg = h.doc.querySelector('[data-overlay-card="jungler"] figure svg');
+    assert.equal(svg.querySelectorAll("path.preview-estimate").length, 1);
+    assert.equal(svg.querySelectorAll("circle.preview-accent-fill").length, 0);
+    assert.equal(svg.querySelector('[data-i18n="settings.preview.legend.lastSeen"]'), null);
   } finally { h.close(); }
 });
 
@@ -997,6 +1040,11 @@ test("CSS contract stays module-scoped, square, responsive, contrast-safe and fo
   assert.match(css, /width:\s*100%;[\s\S]*height:\s*auto/);
   assert.doesNotMatch(css, /:root|linear-gradient|box-shadow:(?!\s*none)|border-radius:\s*[1-9]|@keyframes|animation:/);
   assert.doesNotMatch(source["overlay-cards.js"], /innerHTML|window\.I18N|setInterval|setTimeout|\.fetch\(/);
+  assert.match(css, /\.preview-frame\s*\{\s*fill:\s*none;\s*stroke:\s*var\(--muted\);\s*stroke-width:\s*1\.5;/);
+  assert.match(css, /\.preview-label\s*\{\s*font-size:\s*10px;\s*fill:\s*var\(--muted\);/);
+  assert.match(css, /\.preview-estimate\s*\{[^}]*stroke-dasharray:\s*3 3/);
+  assert.doesNotMatch(css, /\.preview-line\b/);
+  assert.doesNotMatch(css, /\.preview-tier-[sa]-outline\b/);
   for (const suffix of Object.keys(translations)) for (const lang of languages) assert.ok(dictionary[prefix + suffix][lang]);
   const luminance = hex => {
     const c = hex.match(/\w\w/g).map(value => parseInt(value, 16) / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);

@@ -1,6 +1,5 @@
-// Tests für ui/item-diff.js (T2.2): reine compute-Logik per vm ohne DOM,
-// Renderer per jsdom mit echtem dom.js. I18N und LolData sind reine
-// Resolver-Testdoubles — kein Netzwerk, keine Integration in overlay.js (T2.9).
+// Tests for ui/item-diff.js: pure compute logic via vm without a DOM, and the renderer via jsdom with the real dom.js.
+// I18N and LolData are plain resolver test doubles. No network, and no integration into overlay.js.
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,10 +10,9 @@ const read = name => readFileSync(new URL(`../${name}`, import.meta.url), "utf8"
 const MODULE = read("item-diff.js");
 const DOM_SRC = read("dom.js");
 const CSS_RAW = read("item-diff.css");
-// Cross-Realm-Werte vor deepEqual in Plain-Objekte der Test-Realm überführen.
+// Copy cross-realm values into plain objects of the test realm before deepEqual.
 const plain = x => JSON.parse(JSON.stringify(x));
 
-// ---- Fixtures ---------------------------------------------------------------
 
 const CATALOG = {
   1001: { gold: 300, name: "Boots" },
@@ -23,7 +21,7 @@ const CATALOG = {
   2055: { gold: 75, name: "Control Ward" },
   3031: { gold: 3400, name: "Infinity Edge" },
   3340: { gold: 0, name: "Stealth Ward" },
-  // Verbotene Preisformen: ungültig statt geraten.
+  // Invalid price shapes: rejected, never guessed.
   9001: { gold: Number.NaN, name: "NaN price" },
   9002: { gold: -5, name: "Negative price" },
   9003: { gold: { total: 500 }, name: "Roh-DD-Form (nicht normalisiert)" },
@@ -34,7 +32,7 @@ const player = (team, n, items, extra = {}) => ({
   key: `${team}:${n}`, isMe: false, champion: `Champ ${team}${n}`, championKey: null, team,
   kills: 0, deaths: 0, assists: 0, items, ...extra,
 });
-// Fünf Spieler eines Teams; `make(i)` liefert die Items je Index.
+// Five players for one team; `make(i)` returns the items for index i.
 const squad = (team, make, extra = () => ({})) => [0, 1, 2, 3, 4].map(i => player(team, i, make(i), extra(i)));
 const live = (team, players) => ({ inGame: true, sessionKey: "s", team, players });
 const deepFreeze = o => {
@@ -45,7 +43,7 @@ const deepFreeze = o => {
   return o;
 };
 
-// Reiner Ladeweg: absichtlich ohne document/el/I18N — compute darf nichts davon brauchen.
+// Pure load path, deliberately without document, el or I18N: compute must not need any of them.
 function loadPure() {
   const sandbox = { window: {} };
   createContext(sandbox);
@@ -55,8 +53,6 @@ function loadPure() {
 const { compute } = loadPure();
 const calc = (liveSnapshot, items = CATALOG) => plain(compute(liveSnapshot, items));
 
-// ---- compute ----------------------------------------------------------------
-
 test("Export: genau compute und render, eingefroren, ohne Top-Level-Arbeit", () => {
   const api = loadPure();
   assert.deepEqual(Object.keys(api).sort(), ["compute", "render"]);
@@ -64,10 +60,10 @@ test("Export: genau compute und render, eingefroren, ohne Top-Level-Arbeit", () 
 });
 
 test("5v5: ORDER und CHAOS als eigenes Team → Summen, Kills, Delta, Richtung, Eingangsindex", () => {
-  // Rollen/Champions widersprechen der Eingangsreihenfolge absichtlich.
+  // Roles and champions intentionally contradict the input order.
   const order = squad("ORDER", i => [item(1001, i + 1)], i => ({ kills: i + 1, champion: ["Zed", "Ahri", "Jinx", "Thresh", "Garen"][4 - i], position: ["UTILITY", "TOP", "MIDDLE", "BOTTOM", "JUNGLE"][i] }));
   const chaos = squad("CHAOS", i => [item(1055, i + 1)], i => ({ kills: 2 * i }));
-  // Eingang verschränkt: Teamfilterung muss die Reihenfolge je Team erhalten.
+  // Interleaved input: team filtering must keep the order within each team.
   const players = [];
   for (let i = 0; i < 5; i += 1) players.push(chaos[i], order[i]);
 
@@ -87,7 +83,7 @@ test("5v5: ORDER und CHAOS als eigenes Team → Summen, Kills, Delta, Richtung, 
   assert.deepEqual(asOrder.rows.map(r => r.right.key), ["CHAOS:0", "CHAOS:1", "CHAOS:2", "CHAOS:3", "CHAOS:4"]);
   assert.equal(asOrder.rows[0].left.champion, "Garen");
 
-  // Eigenes Team CHAOS steht ebenfalls links, Vorzeichen kippen.
+  // When our team is CHAOS it also sits on the left, so the sign flips.
   const asChaos = calc(live("CHAOS", players));
   assert.equal(asChaos.left.team, "CHAOS");
   assert.equal(asChaos.right.team, "ORDER");
@@ -107,14 +103,14 @@ test("Wert = DD-gold × count; Komponenten, 2055, Trinket, Katalogpreis 0; fremd
   const noisy = { price: 7777, itemGold: 88888, currentGold: 99999, gold: 4242 };
   const p = player("ORDER", 0, [
     { ...item(1001, 2, 0), ...noisy },        // 600
-    { ...item(2055, 3, 1), ...noisy },        // 225 (Verbrauchsgut/Ward zählt)
-    { ...item(3340, 1, 6), ...noisy },        // 0 (Trinket, Katalogwert 0 ist gültig)
+    { ...item(2055, 3, 1), ...noisy },        // 225 (consumables and wards count)
+    { ...item(3340, 1, 6), ...noisy },        // 0 (trinket, catalog value 0 is valid)
     { ...item(2003, 5, 2), ...noisy },        // 250
   ], { itemGold: 123456, price: 5, currentGold: 31337 });
   const model = calc(live("ORDER", [p, ...squad("ORDER", () => []).slice(1), ...squad("CHAOS", () => [])]));
   assert.equal(model.rows[0].left.value, 600 + 225 + 0 + 250);
   assert.equal(model.rows[0].left.slots[1].count, 3);
-  // Ohne numerisches Katalog-gold darf kein fremdes Preisfeld einspringen.
+  // Without a numeric catalog gold, no foreign price field may stand in for it.
   const catalog = { 9001: { gold: { total: 500 }, price: 7777, itemGold: 88888, currentGold: 99999, netCost: 4242, name: "x" } };
   const priced = player("ORDER", 0, [{ ...item(9001, 1, 0), price: 7777, itemGold: 88888 }]);
   const fallback = calc(live("ORDER", [priced, ...squad("ORDER", () => []).slice(1), ...squad("CHAOS", () => [])]), catalog);
@@ -148,7 +144,7 @@ test("Unbekannte normale ID → Spielerwert null, Team unvollständig, Delta nul
   const chaos = squad("CHAOS", () => [item(1001)]);
   const model = calc(live("ORDER", [...order, ...chaos]));
   assert.equal(model.rows[2].left.value, null);
-  // Die bekannten Items des unbekannten Spielers bleiben als Slots sichtbar.
+  // The known items of the player with unknown value stay visible as slots.
   assert.equal(model.rows[2].left.slots[0].id, 1001);
   assert.equal(model.left.knownValue, 4 * 300);
   assert.equal(model.left.complete, false);
@@ -165,16 +161,16 @@ test("items:null ist unbekannt, items:[] ist bekannt leer — auch ohne Katalog"
   assert.equal(empty.value, 0);
   assert.deepEqual(empty.slots, new Array(7).fill(null));
 
-  // Fünf bekannt leere Inventare: vollständige echte Null, kein Unbekannt.
+  // Five known-empty inventories: a complete real zero, not unknown.
   const zero = calc(live("ORDER", [...squad("ORDER", () => []), ...squad("CHAOS", () => [])]), null);
   assert.equal(zero.left.complete && zero.right.complete, true);
   assert.equal(zero.delta, 0);
   assert.equal(zero.leader, "equal");
 
-  // Katalog null + echtes Item: unbekannt statt 0.
+  // Catalog is null with a real item: unknown instead of 0.
   const noCatalog = calc(live("ORDER", [player("ORDER", 0, [item(1001)]), player("CHAOS", 0, [])]), null);
   assert.equal(noCatalog.rows[0].left.value, null);
-  // Ein Spieler mit items:null macht die Teamsumme unvollständig, nie 0-vollständig.
+  // A player with items:null makes the team total incomplete, never complete at 0.
   const mixed = calc(live("ORDER", [...squad("ORDER", i => (i === 0 ? null : [])), ...squad("CHAOS", () => [])]), null);
   assert.equal(mixed.left.complete, false);
   assert.equal(mixed.delta, null);
@@ -218,7 +214,7 @@ test("Slots folgen dem slot-Feld, nicht der Quellreihenfolge; Quellen bleiben un
   assert.deepEqual(model.rows[0].left.slots.map(s => s && s.id), [1001, null, null, 2055, null, null, 3340]);
   assert.deepEqual(model.rows[0].left.slots[0], { id: 1001, count: 2, slot: 0 });
   assert.equal(JSON.stringify([source, catalog]), before);
-  // Spielermodell teilt keine Slotobjekte mit der Quelle.
+  // The player model shares no slot objects with the source.
   const direct = compute(source, catalog);
   assert.notEqual(direct.rows[0].left.slots[0], source.players[0].items[2]);
 });
@@ -267,8 +263,6 @@ test("Fremder Teamcode wird weder Gegner noch zählt er in Summen oder Kills", (
   assert.equal(model.delta, 0);
 });
 
-// ---- Render-Harness ---------------------------------------------------------
-
 const EN_TEXT = {
   title: "Item difference", ally: "Your team", enemy: "Enemy team", value: "Item value",
   difference: "Item value difference", kills: "Kills", incomplete: "Incomplete",
@@ -289,14 +283,14 @@ function harness({ i18n = true, dict = {}, champs, items = CATALOG } = {}) {
   const forbidden = [];
   const spy = (obj, name) => { obj[name] = (...args) => { forbidden.push(name); throw new Error(`Unerwartet: ${name}(${args.length})`); }; };
   const run = code => runInContext(code, dom.getInternalVMContext());
-  // dom.js und jsdoms Selektor-Engine (nwsapi, hängt beim ersten querySelector
-  // Listener an) dürfen vorab laufen; ab hier gehört alles dem Modul.
+  // dom.js and jsdom's selector engine (nwsapi, attaches listeners on the first querySelector) may run first;
+  // everything after this belongs to the module.
   run(DOM_SRC);
   w.document.querySelector("div");
   for (const name of ["fetch", "setTimeout", "setInterval", "requestAnimationFrame", "addEventListener", "XMLHttpRequest", "EventSource", "WebSocket"]) spy(w, name);
   spy(w.document, "addEventListener");
   w.__dict = dict;
-  // Lexikalisches `const I18N` wie im Produktivcode: KEIN window.I18N.
+  // Lexical `const I18N`, as in production code: NOT window.I18N.
   if (i18n) run("const I18N = { t(key) { return window.__dict && key in window.__dict ? window.__dict[key] : key; } };");
   const iconCalls = [];
   const portraitCalls = [];
@@ -321,8 +315,6 @@ const standard = (own = "ORDER") => live(own, [
   ...squad("ORDER", i => [item(1001, i + 1, 0), item(3340, 1, 6)], i => ({ champion: `Ally${i}`, kills: i })),
   ...squad("CHAOS", i => [item(1055, 1, i)], i => ({ champion: `Foe${i}`, kills: 1 })),
 ]);
-
-// ---- DOM --------------------------------------------------------------------
 
 test("Laden führt nichts aus: kein Listener, Timer, Fetch; window.I18N bleibt undefiniert", () => {
   const h = harness();
@@ -356,7 +348,7 @@ test("DOM-Reihenfolge Titel → Totals → Kills → fünf Paarzeilen, je 14 Slo
     const slots = row.querySelectorAll(".item-diff__slot");
     assert.equal(slots.length, 14);
     assert.deepEqual([...row.querySelectorAll(".item-diff__player--left .item-diff__slot")].map(s => s.dataset.slot), ["0", "1", "2", "3", "4", "5", "6"]);
-    // Rechte Hälfte nicht gespiegelt: gleiche 0→6-Reihenfolge.
+    // The right half is not mirrored: same 0 to 6 order.
     assert.deepEqual([...row.querySelectorAll(".item-diff__player--right .item-diff__slot")].map(s => s.dataset.slot), ["0", "1", "2", "3", "4", "5", "6"]);
     assert.equal(row.querySelectorAll(".item-diff__slot--trinket").length, 2);
   }
@@ -376,11 +368,11 @@ test("Itemicons nur über LolData.itemIconUrl, Counts nur ab 2, nie src=\"\"", (
   assert.equal(icon.getAttribute("src"), "https://cdn.test/item/1001.png");
   assert.equal(icon.title, "Boots");
   assert.equal(icon.alt, "Boots");
-  // Fehlende URL (Trinket 3340): Rahmen bleibt, aber ohne src-Attribut und versteckt.
+  // Missing URL (trinket 3340): the frame stays, but without a src attribute and hidden.
   const trinket = first.querySelector('.item-diff__player--left .item-diff__slot[data-slot="6"]');
   assert.equal(trinket.querySelector("img").hasAttribute("src"), false);
   assert.equal(trinket.querySelector("img").hidden, true);
-  // Count-Badge nur bei count>1.
+  // Count badge only when count > 1.
   const badges = [...h.root().querySelectorAll(".item-diff__row")].map(r => r.querySelector(".item-diff__player--left .item-diff__count")?.textContent ?? null);
   assert.deepEqual(badges, [null, "2", "3", "4", "5"]);
   assert.equal(h.root().querySelectorAll(".item-diff__player--right .item-diff__count").length, 0);
@@ -400,7 +392,7 @@ test("Portrait nur über exakten championKey↔slug-Treffer und champIconUrl(num
   assert.deepEqual(h.portraitCalls, [266, 103]);
   const rows = h.root().querySelectorAll(".item-diff__row");
   assert.equal(rows[0].querySelector(".item-diff__player--left .item-diff__portrait").getAttribute("src"), "https://cdn.test/champ/266.png");
-  // Nicht gefunden: Portraitfläche leer, Name bleibt sichtbar.
+  // Not found: portrait area stays empty, the name stays visible.
   for (const i of [1, 2, 3]) {
     const portrait = rows[i].querySelector(".item-diff__player--left .item-diff__portrait");
     assert.equal(portrait.tagName, "SPAN");
@@ -413,7 +405,7 @@ test("Fehlende LolData/Champs erzeugt keinen Fehler und keine Bilder", () => {
   const h = harness();
   h.w.LolData = { items: CATALOG };
   h.render(h.compute(live("ORDER", [player("ORDER", 0, [item(1001)], { championKey: "Ahri" }), player("CHAOS", 0, [])])));
-  assert.equal(h.root().querySelectorAll("img").length > 0, true); // Slot-Img existiert versteckt ohne src
+  assert.equal(h.root().querySelectorAll("img").length > 0, true); // slot img exists, hidden, without src
   for (const img of h.root().querySelectorAll("img")) assert.equal(img.hasAttribute("src"), false);
 });
 
@@ -490,7 +482,7 @@ test("Pfeil: links bei Führung (180° um 8,8), rechts bei Rückstand ungedreht,
   assert.equal(svg.classList.contains("item-diff__arrow--right"), true);
   assert.equal(delta.classList.contains("item-diff__delta--behind"), true);
   assert.equal(delta.classList.contains("item-diff__delta--lead"), false);
-  // Unicode-Minus, nicht ASCII-Bindestrich.
+  // Unicode minus, not an ASCII hyphen.
   assert.equal(delta.querySelector(".item-diff__delta-text").textContent, "\u221215500");
   assert.match(delta.getAttribute("aria-label"), /\u221215500$/);
 
@@ -506,7 +498,7 @@ test("CSS: Entwurfsmaße und Terminal-Token, keine Rohfarben, kein Radius, keine
   const CSS = CSS_RAW.replace(/\/\*[\s\S]*?\*\//g, "");
   assert.match(CSS, /\.item-diff \{[^}]*width: 560px;/);
   assert.match(CSS, /padding: 12px;/);
-  // Totals+Paarzeilen teilen eine Regel, Kills hat eine eigene → zwei Vorkommen.
+  // Totals and pair rows share one rule; kills has its own, so two occurrences.
   assert.equal((CSS.match(/grid-template-columns: 235px 64px 235px/g) || []).length, 2);
   assert.match(CSS, /\.item-diff__row \{[^}]*min-height: 58px;/);
   for (const token of ["--state-success", "--state-danger", "--state-warning", "--state-disabled", "--gold", "--accent", "--line-soft", "--font-mono", "--bg2"]) {
@@ -519,7 +511,7 @@ test("CSS: Entwurfsmaße und Terminal-Token, keine Rohfarben, kein Radius, keine
   assert.ok(radii.length > 0);
   assert.deepEqual([...new Set(radii)], ["0"]);
   assert.equal(/:hover|transition|animation|@keyframes|cursor:|\.ivrow/.test(CSS), false);
-  // Jede Regel liegt im .item-diff-Namensraum.
+  // Every rule sits in the .item-diff namespace.
   const selectors = CSS.split("{").slice(0, -1).map(chunk => chunk.split("}").pop().trim()).filter(Boolean);
   for (const group of selectors) for (const sel of group.split(",")) assert.match(sel.trim(), /^\.item-diff/, sel);
 });
@@ -538,20 +530,20 @@ test("Gleiche Summen: Itemwechsel, Kills-only-Update und Spielertausch aktualisi
   const first = snapshot();
   const firstSums = sums();
 
-  // Gleiche Gesamtsumme (750), anderes Item in anderem Slot.
+  // Same total (750), different item in a different slot.
   h.render(h.compute(base([item(1001, 1, 3)], [item(1055)], 0)));
   assert.deepEqual(sums(), firstSums);
   assert.notEqual(snapshot(), first);
   assert.ok(h.root().querySelector('.item-diff__row .item-diff__slot[data-slot="3"] img'));
 
-  // Nur Kills ändern sich.
+  // Only kills change.
   const beforeKills = snapshot();
   h.render(h.compute(base([item(1001, 1, 3)], [item(1055)], 4)));
   assert.deepEqual(sums(), firstSums);
   assert.notEqual(snapshot(), beforeKills);
   assert.equal(h.root().querySelector(".item-diff__kills-left").textContent, "4");
 
-  // Spielertausch bei gleichen Totals: Namen wechseln die Zeile.
+  // Players swap with equal totals: the names change rows.
   const swapped = live("ORDER", [
     player("ORDER", 1, [item(1055)], { champion: "Beta" }),
     player("ORDER", 0, [item(1001, 1, 3)], { champion: "Alpha", kills: 4 }),
@@ -573,14 +565,14 @@ test("Erneutes render nach I18N-Wechsel übersetzt Texte; fehlende Keys fallen a
     incomplete: h.text(".item-diff__incomplete"), kills: h.text(".item-diff__kills-label"),
     missing: h.text(".item-diff__delta-text"), unknown: h.root().querySelector(".item-diff__value--unknown").title,
   });
-  // I18N liefert bei fehlendem Key den Key selbst → EN-Fallback.
+  // With a missing key, I18N returns the key itself, which acts as the EN fallback.
   assert.deepEqual(texts(), { title: EN_TEXT.title, ally: EN_TEXT.ally, incomplete: EN_TEXT.incomplete, kills: EN_TEXT.kills, missing: EN_TEXT.missing, unknown: EN_TEXT.unknown });
 
   h.w.__dict = DE_DICT;
   h.render(model);
   assert.deepEqual(texts(), { title: "Item-Differenz", ally: "Eigenes Team", incomplete: "Unvollständig", kills: "Kills", missing: "Daten unvollständig", unknown: "Inventarwert unbekannt" });
 
-  // Teilweise übersetzt: nur der vorhandene Key wird deutsch, der Rest EN.
+  // Partly translated: only the existing key switches to German, the rest stays English.
   h.w.__dict = { "overlay.itemdiff.ally": "Eigenes Team" };
   h.render(model);
   assert.equal(h.text(".item-diff__team--left .item-diff__team-label"), "Eigenes Team");
