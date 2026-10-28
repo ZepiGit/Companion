@@ -4098,8 +4098,8 @@ mod tests {
             Ok(json!(["16.19.1", "16.18.1"]))
         };
         let (a, b) = tokio::join!(
-            game_version_candidates_with(&cache, fetch),
-            game_version_candidates_with(&cache, fetch)
+            game_version_candidates_from(&cache, fetch()),
+            game_version_candidates_from(&cache, fetch())
         );
         assert_eq!(a.unwrap(), b.unwrap());
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
