@@ -77,15 +77,6 @@ interface JungleCalibrationProposal {
   confidence: number;
 }
 
-interface NativeOverlayStatus {
-  revision: number;
-  state: 'starting' | 'listening' | 'connected' | 'disconnected' | 'unavailable';
-  connected: boolean;
-  clientPid: number | null;
-  gameClientMatched: boolean;
-  lastError: string | null;
-}
-
 interface NativeOverlayEvidence {
   gameId: number;
   sessionKey: string;
@@ -544,15 +535,6 @@ interface UpdateInfo {
   isNewer: boolean;
 }
 
-interface ChampionMeta {
-  championId: string;
-  name: string;
-  title: string;
-  roles: string[];
-  difficulty: number;
-  stats: Record<string, number>;
-}
-
 
 declare module '@tauri-apps/api/core' {
   // Main window and overlay commands
@@ -584,7 +566,6 @@ declare module '@tauri-apps/api/core' {
   function invoke(cmd: 'restore_game_config'): Promise<void>;
   
   // Runtime state commands
-  function invoke(cmd: 'get_native_overlay_status'): Promise<NativeOverlayStatus>;
   function invoke(cmd: 'publish_native_overlay_minimap', args: { frame: NativeMinimapFrame }): Promise<void>;
   function invoke(cmd: 'replay_runtime_snapshot'): Promise<void>;
   function invoke(cmd: 'fetch_champion_augment_tiers', args: { championId: number; mode: 'mayhem' | 'aram-mayhem' | 'arena'; modeVariant?: string | null }): Promise<ChampionAugmentTiers>;
@@ -630,7 +611,6 @@ declare module '@tauri-apps/api/core' {
   function invoke(cmd: 'get_mayhem_tiers'): Promise<MayhemTierSnapshot>;
   
   // Riot API commands
-  function invoke(cmd: 'riot_api_status'): Promise<{ valid: boolean; puuid?: string; gameName?: string; tagLine?: string; error?: string } | null>;
   function invoke(cmd: 'riot_backfill', args: { region: string; count?: number }): Promise<{ synced: number; total: number; stoppedAt: number; error?: string }>;
   function invoke(cmd: 'get_match_v5_timeline', args: { gameId: number }): Promise<{ participants: Record<string, { gold: Array<{ t: number; g: number }>; events: Array<{ t: number; type: string; killerId?: number; victimId?: number; assists?: number[] }> } }> | null>;
   
@@ -646,7 +626,6 @@ declare module '@tauri-apps/api/core' {
   function invoke(cmd: 'import_settings', args: { jsonStr: string; mode: 'merge' | 'replace' }): Promise<{ imported: number; mode: string }>;
   
   // Meta commands
-  function invoke(cmd: 'fetch_champion_meta', args: { championId: string }): Promise<ChampionMeta>;
   
   // Generic fallback for any untyped command
   function invoke<T = any>(cmd: string, args?: Record<string, any>): Promise<T>;
@@ -679,7 +658,6 @@ declare module '@tauri-apps/api/event' {
   export function listen(event: 'overlay-control', handler: EventCallback<OverlayControlSnapshot>): Promise<UnlistenFn>;
   export function listen(event: 'jungle-tracker', handler: EventCallback<JungleTrackerSnapshot>): Promise<UnlistenFn>;
   export function listen(event: 'relic-timers', handler: EventCallback<RelicTimersSnapshot>): Promise<UnlistenFn>;
-  export function listen(event: 'native-overlay-status', handler: EventCallback<NativeOverlayStatus>): Promise<UnlistenFn>;
   export function listen(event: 'augment-selection', handler: EventCallback<AugmentSelectionSnapshot>): Promise<UnlistenFn>;
   export function listen(event: 'mayhem-tiers', handler: EventCallback<MayhemTierSnapshot>): Promise<UnlistenFn>;
   

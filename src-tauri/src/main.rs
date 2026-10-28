@@ -21,7 +21,6 @@ mod lock_ext;
 mod lolalytics_direct;
 mod match_history;
 mod mayhem;
-mod meta;
 mod mobalytics_direct;
 mod native_overlay_bridge;
 mod overlay_window;
@@ -567,7 +566,6 @@ fn main() {
         .manage::<data_dragon::ChampMap>(Default::default())
         .invoke_handler(tauri::generate_handler![
             get_overlay_control,
-            native_overlay_bridge::get_native_overlay_status,
             native_overlay_bridge::publish_native_overlay_minimap,
             set_overlay_control,
             set_overlay_move_mode,
@@ -626,8 +624,7 @@ fn main() {
             storage::storage_set,
             storage::storage_remove,
             storage::export_settings,
-            storage::import_settings,
-            meta::fetch_champion_meta
+            storage::import_settings
         ])
         .setup(|app| {
             initialize_logging(app.handle());

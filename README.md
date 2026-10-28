@@ -288,7 +288,6 @@ Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): 
 | `move-mode` | `{ on }` | Drag-Modus fürs Gold-Overlay |
 | `overlay-hint` | Overlay-Sichtbarkeits-/Ziel-Hinweis | Overlay-Steuerung im Backend |
 | `overlay-control` | `{ enabled, revision }`; monotone Revision innerhalb der App-Sitzung | Persistenter Hauptschalter; alle Fenster verwerfen ältere Antworten |
-| `native-overlay-status` | `{ state, connected, clientPid, gameClientMatched, lastError, revision }` | Verbindung zum eigenen nativen Renderer; Diagnose, kein Nachweis eines sichtbaren Frames |
 | `global-key` | Tastenflanken der registrierten Item-Hotkeys (rein lesend) | `hold_keys.rs` |
 | `mayhem-tiers` | `{ aram, arena, updated, aramUpdated, arenaUpdated, metadata, status }`; je Modus Quelle, HTML-Datenversion, Abfragezeit/TTL und bekannte bzw. unbekannte Tiers | `mayhem.rs`, beim Update; allgemeine Modusliste, keine Champion- oder situative Bewertung |
 | `augment-selection` | `SelectionState`-Snapshot (schemaVersion 1): Phase, Generation/Revision, Kartenrahmen in Capture-Pixeln, Geometrie, Identität und nullable Bewertung; Rating-Metadatenschema 3 mit Quelle, Population, Patch, Datenversion, Quellen-/Abrufalter sowie `tierId:1…5|null`, `pickRate:number|null` (Arena-Championanteil 0…1) | `augment_overlay.rs`, 4 Hz bei sichtbarer Auswahl; fehlende/abgelaufene Evidenz oder unbewertete Choice erzeugt kein Badge |
@@ -420,7 +419,6 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `set_loadscreen_live_only_enabled` / `get_loadscreen_live_only_enabled` | Nur im Live-Tab anzeigen; erfordert Live-Ansicht, erhält die Einstellung des nativen Overlays |
 | `check_game_config` | Prüfen, ob die LoL game.cfg gefunden wird |
 | `get_game_window_mode` | WindowMode lesen (0=Fullscreen, 1=Windowed, 2=Borderless); fehlender Wert ist ein Fehler |
-| `get_native_overlay_status` | Zustand der lokalen, auf den aktuellen Windows-Benutzer begrenzten Renderer-Verbindung lesen; startet keine Injection |
 | `publish_native_overlay_minimap(frame)` | Nur vom eigenen Overlayfenster: bis zu 32 typisierte Timer-Marker weitergeben, exakt gebunden an die vom Backend gelieferte Live-Beobachtung und deren 1,2-s-Frist |
 | `set_borderless_windowed` / `restore_game_config` | LoL auf Borderless stellen / game.cfg aus Backup wiederherstellen |
 | `replay_runtime_snapshot` | LCU-Zustände nach verzögertem SQLite-Boot erneut emittieren |
@@ -451,7 +449,6 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `check_update` / `open_release` | Update-Badge gegen GitHub-Releases / Release-Seite öffnen |
 | `storage_initialize` / `storage_set` / `storage_remove` | SQLite-Zustand laden, migrieren und fensterübergreifend speichern |
 | `export_settings` / `import_settings` | Settings-Backup als JSON exportieren/einspielen (Merge oder Ersetzen) |
-| `fetch_champion_meta` | Champion-Metadaten (ID→Name u. a.) |
 
 Vollständige Registrierung (Source of Truth): `invoke_handler!` in
 `src-tauri/src/main.rs` — neue Commands dort registrieren UND hier pflegen.

@@ -696,16 +696,6 @@
         enemyKnown: true,
         poolSize: 12,
       };
-      case "fetch_champion_meta": return null;
-      // Parse.bot status (Settings › Recommendations): in the preview, a saved key counts as
-      // configured. Credits stay unknown (no network), so the UI shows only the key chip, without
-      // a credit count.
-      case "get_parsebot_status": return {
-        configured: !!(storage.get("parsebotApiKey_v1") || "").trim(),
-        credits: storage.get("parsebotApiKey_v1") ? 184 : null,
-        lastError: null,
-        lastOk: null,
-      };
       default: {
         const message = `[PreviewRuntime] Unhandled invoke command: ${command}`;
         console.error(message);
