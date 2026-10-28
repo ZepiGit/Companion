@@ -347,11 +347,13 @@
     }
     points.forEach((p, i) => shapes.push({ tag: "circle", attrs: { class: "jungle-route__dot", "data-step": i + 1,
       cx: p.x, cy: p.y, r: radii[i], fill: i === 0 ? ORANGE : WHITE } }));
-    // The ring exists only on the first marker (r grows to r+5*S through a CSS animation, not JS rAF). The r
-    // attribute is the resting end state for .no-anim and prefers-reduced-motion.
+    // The ring exists only on the first marker. r stays at the outer radius (the resting state for .no-anim and
+    // prefers-reduced-motion); the CSS animation scales it up from radii[0] via --jr-s0, because animating r
+    // would force layout every frame.
+    const ringR = radii[0] + 5 * S;
     shapes.push({ tag: "circle", attrs: { class: "jungle-route__ring", cx: points[0].x, cy: points[0].y,
-      r: radii[0] + 5 * S, fill: "none", stroke: ORANGE, "stroke-width": 2,
-      style: `--jr-r0:${radii[0]}px;--jr-r1:${radii[0] + 5 * S}px` } });
+      r: ringR, fill: "none", stroke: ORANGE, "stroke-width": 2, "vector-effect": "non-scaling-stroke",
+      style: `--jr-s0:${radii[0] / ringR}` } });
     // svgEl requires a viewBox, but the layer sits 1:1 in overlay CSS pixels, so the attribute is removed.
     const svg = svgEl("0 0 1 1", shapes, "jungle-route__svg");
     svg.removeAttribute("viewBox");

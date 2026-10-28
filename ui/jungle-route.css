@@ -104,14 +104,17 @@
   pointer-events: none;
 }
 
-/* First target: a calm ring. Its end radius is the r attribute. */
+/* First target: a calm ring. Its end radius is the r attribute; the animation scales from the dot radius up to it
+   (--jr-s0 = r0/r1) because animating r would re-run layout every frame. */
 .jungle-route__ring {
+  transform-box: fill-box;
+  transform-origin: center;
   animation: jungle-route-ring 1s ease-out infinite;
 }
 
 @keyframes jungle-route-ring {
-  from { r: var(--jr-r0); opacity: 1; }
-  to { r: var(--jr-r1); opacity: 0.25; }
+  from { transform: scale(var(--jr-s0)); opacity: 1; }
+  to { transform: scale(1); opacity: 0.25; }
 }
 
 .no-anim .jungle-route__ring { animation: none; }

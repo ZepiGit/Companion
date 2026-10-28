@@ -930,6 +930,11 @@ test("marker size follows 13*S with the companion minimum clamp", () => {
   const ring = h.layer.querySelector(".jungle-route__ring");
   near(Number(ring.getAttribute("r")), 13 * S + 5 * S);
   assert.equal(ring.getAttribute("cx"), first.getAttribute("cx"));
+  assert.equal(ring.getAttribute("cy"), first.getAttribute("cy"));
+  // The animation scales the fixed outer radius down to the dot radius; the stroke must not scale with it.
+  near(Number(ring.style.getPropertyValue("--jr-s0")), 13 * S / (13 * S + 5 * S));
+  assert.equal(ring.getAttribute("stroke-width"), "2");
+  assert.equal(ring.getAttribute("vector-effect"), "non-scaling-stroke");
 
   // Small minimap: minimum sizes of a 7 px radius and 10 px font.
   const small = renderCase({ live, geometry: { physical: { x: 1000, y: 500, width: 100, height: 100 }, anchors: {} },
@@ -999,6 +1004,15 @@ test("the stylesheet keeps hidden hosts hidden, the layer inert above the heatma
   assert.equal(media.cssRules[0].style.getPropertyValue("animation"), "none");
   const running = rules.find(r => r.selectorText === ".jungle-route__ring");
   assert.match(running.style.getPropertyValue("animation"), /^jungle-route-ring 1s/);
+  assert.equal(running.style.getPropertyValue("transform-box"), "fill-box");
+  assert.equal(running.style.getPropertyValue("transform-origin"), "center");
+  // Animating r forces layout every frame, so the keyframes may only touch transform and opacity.
+  const frames = rules.find(r => r.name === "jungle-route-ring");
+  assert.ok(frames, "keyframes");
+  const frameText = Array.from(frames.cssRules).map(f => f.cssText).join(" ");
+  assert.match(frameText, /transform: scale\(var\(--jr-s0\)\)/);
+  assert.match(frameText, /transform: scale\(1\)/);
+  assert.doesNotMatch(frameText, /(^|[\s{;])r:/);
   // The stylesheet touches only its own selectors.
   const own = r => !r.selectorText || /^(#jungle-route(-minimap)?|\.jungle-route|\.no-anim \.jungle-route)/.test(r.selectorText.split(",")[0].trim());
   assert.ok(rules.filter(r => r.selectorText).every(own));
