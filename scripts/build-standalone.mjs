@@ -78,7 +78,7 @@ function sourceHash() {
   return hash.digest("hex").slice(0, 16);
 }
 
-// Embed all local image assets (rank icons etc.) as data URIs.
+// Embed every file under ui/assets as a data URI.
 function assetDataUris() {
   const mimeOf = (f) =>
     f.endsWith(".svg") ? "image/svg+xml"
@@ -124,11 +124,8 @@ function build() {
   const hash = sourceHash();
   const assets = assetDataUris();
   const assetShim = read("tools/standalone/asset-shim.js");
-  // Only the dynamically built paths (assets/ranks) need the runtime map.
-  const runtimeAssets = Object.fromEntries(
-    Object.entries(assets).filter(([key]) => key.startsWith("assets/"))
-  );
-  const assetMapScript = OPEN + "window.__STANDALONE_ASSETS__=" + JSON.stringify(runtimeAssets) + ";" + CLOSE;
+  // Paths built at runtime, such as assets/ranks/<tier>.svg, need the runtime map.
+  const assetMapScript = OPEN + "window.__STANDALONE_ASSETS__=" + JSON.stringify(assets) + ";" + CLOSE;
   const backend = read("tools/standalone/backend.js");
   const fallback = read("tools/standalone/loldata-fallback.js");
   const storage = standaloneStorage();

@@ -535,7 +535,6 @@ interface UpdateInfo {
   isNewer: boolean;
 }
 
-
 declare module '@tauri-apps/api/core' {
   // Main window and overlay commands
   function invoke(cmd: 'set_overlay_move_mode', args: { enable: boolean }): Promise<void>;
@@ -624,8 +623,6 @@ declare module '@tauri-apps/api/core' {
   function invoke(cmd: 'storage_remove', args: { key: string }): Promise<void>;
   function invoke(cmd: 'export_settings'): Promise<string>;
   function invoke(cmd: 'import_settings', args: { jsonStr: string; mode: 'merge' | 'replace' }): Promise<{ imported: number; mode: string }>;
-  
-  // Meta commands
   
   // Generic fallback for any untyped command
   function invoke<T = any>(cmd: string, args?: Record<string, any>): Promise<T>;

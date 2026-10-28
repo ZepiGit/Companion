@@ -1518,10 +1518,8 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 }
 .rune-row { display: flex; align-items: center; gap: 4px; }
 /* A dark placeholder sits behind every rune icon. If the Data Dragon image
-   fails, a circle shows instead of a hole. The value lives in one rule, so the
-   recommendation, match detail and board header cannot drift apart. */
-.rune-icon { background: #0008; }
-.rune-icon { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); }
+   fails, a circle shows instead of a hole. */
+.rune-icon { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); background: #0008; }
 .rune-icon.keystone { width: 40px; height: 40px; border: 2px solid var(--accent); }
 /* Tree panels: primary highlighted, secondary set apart. */
 .rune-tree { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 7px 9px; border-radius: var(--r-sm); }
@@ -2022,7 +2020,7 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 .icon-row .arrow { color: var(--muted); font-size: 11px; }
 .rec-item-icon { width: 36px; height: 36px; border-radius: 6px; border: 1px solid var(--line); } /* war 28px */
 
-/* Counters (compatibility host). */
+/* Counter list in the champions matchup card. */
 #rec-counters { display: flex; flex-direction: column; gap: 3px; }
 .champ-icon { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); } /* war 24px */
 
@@ -2514,7 +2512,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   z-index: 5;
   cursor: grabbing;
 }
-
 
 /* The old profile bar (.profile-bar, .profile-chip) is gone. The account now lives
    as the summoner icon in the rail profile entry (.rail-avatar). */
@@ -3295,8 +3292,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   outline: none;
 }
 .view-search-input::placeholder { color: var(--off); }
-
-
 
 /* Loading screen. */
 .app-loading-screen {

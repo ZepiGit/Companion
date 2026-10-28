@@ -1,7 +1,7 @@
 // Some asset paths are built at runtime, such as `assets/ranks/${tier}.svg` for
 // rank crests. A plain text replacement in the generator cannot match those, so
-// this shim maps them when img.src is set. Without it, rank crests and provider
-// icons stay broken images.
+// this shim maps them when img.src is set. Without it, rank crests stay broken
+// images.
 (function standaloneAssetShim() {
   const map = window.__STANDALONE_ASSETS__;
   if (!map) return;
