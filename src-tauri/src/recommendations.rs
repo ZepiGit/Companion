@@ -147,6 +147,10 @@ impl RecCache {
                 // not consume the interval, so the next access retries immediately.
                 *self.last_persist.lock_recover() = Some(Instant::now());
                 self.dirty.store(false, Ordering::Release);
+            } else {
+                // Unchanged resolved puts only flush when dirty, so a failed write must
+                // stay pending for the next access to retry it.
+                self.dirty.store(true, Ordering::Release);
             }
         }
     }
@@ -3930,6 +3934,28 @@ mod tests {
         assert!(final_map.contains_key("key1"));
         assert!(final_map.contains_key("key2"));
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// A failed write stays pending, so an unchanged resolved put or the next read
+    /// retries it once the disk is writable again.
+    #[test]
+    fn failed_persist_stays_dirty_until_a_later_access_writes_it() {
+        let dir = std::env::temp_dir().join("lolcompanion-recache-failed-write");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("rec_cache.json");
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+        let value = json!({ "builds": [1], "resolvedAt": 10 });
+
+        cache_put_resolved(&cache, "k".into(), value.clone()); // directory missing: write fails
+        assert!(cache.dirty.load(Ordering::Acquire));
+        assert!(!path.exists());
+
+        std::fs::create_dir_all(&dir).unwrap();
+        cache_put_resolved(&cache, "k".into(), value); // unchanged payload, still retries
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        assert!(std::fs::read_to_string(&path).unwrap().contains("\"k\""));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Two puts within the 30 s persist interval cause one disk write. After the
