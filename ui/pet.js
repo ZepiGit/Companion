@@ -145,10 +145,9 @@
     interactions.append(...foodButtons, touch, instructions, status);
     document.body.appendChild(interactions);
     st.textContent += `
-      #pet-interactions .pet-target{position:absolute;pointer-events:auto;touch-action:none;background:transparent;border:0;border-radius:0;padding:0;margin:0;min-width:0;min-height:0;box-shadow:none;transition:none;color:var(--text);cursor:pointer;-webkit-app-region:no-drag;}
+      #pet-interactions .pet-target{position:absolute;left:0;top:0;pointer-events:auto;touch-action:none;background:transparent;border:0;border-radius:0;padding:0;margin:0;min-width:0;min-height:0;box-shadow:none;transition:none;color:var(--text);cursor:pointer;-webkit-app-region:no-drag;}
       #pet-interactions .pet-target[hidden]{display:none!important;}
       #pet-interactions .pet-target:hover{background:transparent;filter:none;}
-      #pet-interactions .pet-target:active{transform:none;}
       #pet-interactions .pet-target:focus:not(:focus-visible){outline:none;}
       #pet-interactions .pet-target:focus-visible{outline:1px dashed var(--text);outline-offset:1px;}
       #pet-interactions .pet-grass-target{cursor:grab;}
@@ -385,10 +384,15 @@
     let seen = cssSeen.get(node); if (!seen) cssSeen.set(node, seen = {});
     if (seen[prop] !== value) { seen[prop] = value; node.style[prop] = value; }
   };
+  // The targets follow the pet every frame. A transform moves them without the layout pass that left/top
+  // re-run each frame. Snapping to the zoomed pixel grid (the root's inline zoom; L.k is rounded through
+  // clientWidth) keeps the focus outline as crisp as a pixel-snapped left/top box, and the hit area moves
+  // by at most half a zoomed pixel.
+  const snap = (v) => { const z = Number(document.documentElement.style.zoom) || 1; return Math.round(v * z) / z; };
   function placeButton(button, box, visible) {
     setHidden(button, !visible || !box);
     if (button.hidden) return;
-    setCss(button, "left", `${box.x}px`); setCss(button, "top", `${box.y}px`);
+    setCss(button, "transform", `translate(${snap(box.x)}px, ${snap(box.y)}px)`);
     setCss(button, "width", `${box.w}px`); setCss(button, "height", `${box.h}px`);
   }
   function renderInteraction() {
