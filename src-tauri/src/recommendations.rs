@@ -428,7 +428,7 @@ fn resolved_update_is_redundant(previous: &Value, next: &Value) -> bool {
             previous.iter().all(|(key, previous)| {
                 next.get(key).is_some_and(|next| {
                     if timestamp(key) {
-                        // A rollback invalidates freshness; disk must not retain a newer timestamp.
+                        // An older timestamp is a change, so disk never keeps the newer one.
                         match (previous.as_u64(), next.as_u64()) {
                             (Some(previous), Some(next)) => next >= previous,
                             _ => previous == next,
@@ -458,7 +458,7 @@ fn cache_put_resolved(cache: &RecCache, key: String, value: Value) {
         let unchanged = map
             .get(&key)
             .is_some_and(|(_, previous)| resolved_update_is_redundant(previous, &value));
-        // Older disk timestamps can only expire/reconsider sooner after restart.
+        // Unchanged: disk keeps the older timestamp, so after a restart it only expires sooner.
         map.insert(key, (now_secs(), value));
         !unchanged
     };
@@ -3412,8 +3412,8 @@ async fn game_version_candidates(cache: &RecCache) -> anyhow::Result<Vec<String>
 
 const VERSION_LIST_KEY: &str = "auto:v3:ddg:versions";
 
-// Successful lists stay fresh for 1 h; failures never refresh or serve an expired list.
-// `fetch` is awaited only on a cache miss.
+/// Successful lists stay fresh for 1 h; failures never refresh or serve an expired list.
+/// `fetch` is awaited only on a cache miss.
 async fn game_version_candidates_from(
     cache: &RecCache,
     fetch: impl std::future::Future<Output = anyhow::Result<Value>>,

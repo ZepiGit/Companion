@@ -1421,7 +1421,7 @@ pub fn get_profile_stats(
 /// DB logic for `record_rank_snapshot`. It writes only when (tier, division, lp)
 /// differs from the last snapshot of the same queue. `None` values (placement games
 /// without a rank) are compared in Rust, because NULL == NULL is not a match in SQL.
-#[allow(clippy::too_many_arguments)] // Seven rank fields plus the connection
+#[allow(clippy::too_many_arguments)] // Seven snapshot fields plus the connection
 fn record_rank_snapshot_impl(
     conn: &Connection,
     puuid: &str,
@@ -1461,7 +1461,7 @@ fn record_rank_snapshot_impl(
 
 /// Writes a rank snapshot if the rank changed. `captured_at` is the current Unix
 /// time in seconds. Returns `{ "stored": bool }`.
-#[allow(clippy::too_many_arguments)] // Seven rank fields plus the storage handle
+#[allow(clippy::too_many_arguments)] // Seven snapshot fields plus the storage handle
 pub fn record_rank_snapshot(
     storage: &Storage,
     puuid: &str,

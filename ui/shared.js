@@ -404,13 +404,13 @@ const LolData = {
       : null;
   },
 
-  // Shared overlay background color for the main-window preview and the native
-  // overlay. Light themes need at least 92 % opacity over the dark game so text
-  // and icons stay WCAG AA readable.
   // --bg2 is static per window (theme is fixed in the markup), so only a parsed
   // value is cached: reading it forces a style recalc and runs on every live tick.
   // An empty value before styles load is not cached and falls back each call.
   _bg2Rgb: null,
+  // Shared overlay background color for the main-window preview and the native
+  // overlay. Light themes need at least 92 % opacity over the dark game so text
+  // and icons stay WCAG AA readable.
   overlayBgColor(pct) {
     if (!this._bg2Rgb) {
       const value = getComputedStyle(document.documentElement).getPropertyValue("--bg2").trim();
