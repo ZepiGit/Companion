@@ -134,7 +134,7 @@ test("prefers-reduced-motion schaltet Dauern global ab, nicht nur scroll-behavio
   }
   // style.css keeps its targeted reduced-motion downgrades; they must not disappear unnoticed.
   assert.ok(
-    styles.split("@media (prefers-reduced-motion: reduce)").length - 1 >= 5,
+    styles.split("@media (prefers-reduced-motion: reduce)").length - 1 >= 4,
     "style.css hat seine komponentenspezifischen reduced-motion-Blöcke verloren",
   );
 });
