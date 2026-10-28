@@ -1240,3 +1240,59 @@ test("Neue Manifestversion erhält den letzten nutzbaren Item-Snapshot bis zum A
   assert.equal(LolData.itemStatus.state, "stale");
   assert.equal(LolData.iconUrl(3074).includes("16.18.1/"), true);
 });
+
+function withBg2(value, extra = {}) {
+  let reads = 0;
+  const document = { documentElement: {} };
+  const getComputedStyle = () => ({
+    getPropertyValue: () => {
+      reads += 1;
+      return typeof value === "function" ? value() : value;
+    },
+  });
+  const made = makeLolData({}, { document, getComputedStyle, ...extra });
+  return { ...made, reads: () => reads };
+}
+
+test("overlayBgColor liest --bg2 nur einmal und behaelt pct und Hellfarben-Floor", () => {
+  const dark = withBg2(" #0f0f16 ");
+  assert.equal(dark.LolData.overlayBgColor(50), "rgba(15, 15, 22, 0.5)");
+  assert.equal(dark.LolData.overlayBgColor(80), "rgba(15, 15, 22, 0.8)");
+  assert.equal(dark.LolData.overlayBgColor(10), "rgba(15, 15, 22, 0.1)");
+  assert.equal(dark.reads(), 1);
+
+  const light = withBg2("#f0f0f0");
+  assert.equal(light.LolData.overlayBgColor(50), "rgba(240, 240, 240, 0.92)");
+  assert.equal(light.LolData.overlayBgColor(100), "rgba(240, 240, 240, 1)");
+  assert.equal(light.reads(), 1);
+});
+
+test("overlayBgColor cached keinen Fallback, solange --bg2 nicht lesbar ist", () => {
+  let current = "";
+  const t = withBg2(() => current);
+  assert.equal(t.LolData.overlayBgColor(60), "rgba(17, 17, 24, 0.6)");
+  assert.equal(t.LolData.overlayBgColor(60), "rgba(17, 17, 24, 0.6)");
+  assert.equal(t.reads(), 2);
+  current = "#223344";
+  assert.equal(t.LolData.overlayBgColor(60), "rgba(34, 51, 68, 0.6)");
+  current = "#ffffff";
+  assert.equal(t.LolData.overlayBgColor(60), "rgba(34, 51, 68, 0.6)");
+  assert.equal(t.reads(), 3);
+});
+
+test("getBuilds liefert pro Aufruf unabhaengige Objekte und folgt builds_v2", () => {
+  const builds = { default: { builds: [{ name: "Standard", items: [1], off: [] }], active: 0 }, perChamp: {} };
+  const { LolData, store } = makeLolData({ builds_v2: JSON.stringify(builds) });
+  const a = LolData.getBuilds();
+  deepEqualStruct(a, builds);
+  LolData.scopeContainer({ type: "champ", id: 7 }, a).builds[0].items.push(99);
+  a.default.builds[0].items.push(5);
+  const b = LolData.getBuilds();
+  deepEqualStruct(b, builds);
+  assert.notEqual(a, b);
+
+  LolData.saveBuilds(a);
+  deepEqualStruct(LolData.getBuilds().default.builds[0].items, [1, 5]);
+  store.builds_v2 = JSON.stringify({ ...builds, default: { builds: [], active: 0 } });
+  deepEqualStruct(LolData.getBuilds().default.builds, []);
+});

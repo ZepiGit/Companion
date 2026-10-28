@@ -407,12 +407,17 @@ const LolData = {
   // Shared overlay background color for the main-window preview and the native
   // overlay. Light themes need at least 92 % opacity over the dark game so text
   // and icons stay WCAG AA readable.
+  // --bg2 is static per window (theme is fixed in the markup), so only a parsed
+  // value is cached: reading it forces a style recalc and runs on every live tick.
+  // An empty value before styles load is not cached and falls back each call.
+  _bg2Rgb: null,
   overlayBgColor(pct) {
-    const value = getComputedStyle(document.documentElement).getPropertyValue("--bg2").trim();
-    const match = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
-    const [r, g, b] = match
-      ? [parseInt(match[1], 16), parseInt(match[2], 16), parseInt(match[3], 16)]
-      : [17, 17, 24];
+    if (!this._bg2Rgb) {
+      const value = getComputedStyle(document.documentElement).getPropertyValue("--bg2").trim();
+      const match = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
+      if (match) this._bg2Rgb = [parseInt(match[1], 16), parseInt(match[2], 16), parseInt(match[3], 16)];
+    }
+    const [r, g, b] = this._bg2Rgb || [17, 17, 24];
     const luma = 0.299 * r + 0.587 * g + 0.114 * b;
     const effectivePct = luma > 180 ? Math.max(pct, 92) : pct;
     return `rgba(${r}, ${g}, ${b}, ${effectivePct / 100})`;
