@@ -347,6 +347,11 @@
     }
     points.forEach((p, i) => shapes.push({ tag: "circle", attrs: { class: "jungle-route__dot", "data-step": i + 1,
       cx: p.x, cy: p.y, r: radii[i], fill: i === 0 ? ORANGE : WHITE } }));
+    // The ring exists only on the first marker (r grows to r+5*S through a CSS animation, not JS rAF). The r
+    // attribute is the resting end state for .no-anim and prefers-reduced-motion.
+    shapes.push({ tag: "circle", attrs: { class: "jungle-route__ring", cx: points[0].x, cy: points[0].y,
+      r: radii[0] + 5 * S, fill: "none", stroke: ORANGE, "stroke-width": 2,
+      style: `--jr-r0:${radii[0]}px;--jr-r1:${radii[0] + 5 * S}px` } });
     // svgEl requires a viewBox, but the layer sits 1:1 in overlay CSS pixels, so the attribute is removed.
     const svg = svgEl("0 0 1 1", shapes, "jungle-route__svg");
     svg.removeAttribute("viewBox");
@@ -369,21 +374,8 @@
       text.textContent = String(i + 1);
       svg.appendChild(text);
     });
-    // The ring exists only on the first marker. It is an HTML element because Chromium composites transform and
-    // opacity animations only for HTML elements; an SVG circle would re-run layout every frame. Its box is the
-    // old stroke's outer circle (r1 + 1) so the 2 px border sits where the centered stroke did, and the CSS
-    // animation scales it up from the dot radius via --jr-s0 (= r0/r1).
-    const ringR = radii[0] + 5 * S;
-    const ringSize = 2 * ringR + 2;
-    const ring = el("div", "jungle-route__ring");
-    ring.setAttribute("aria-hidden", "true");
-    ring.style.left = `${points[0].x - ringSize / 2}px`;
-    ring.style.top = `${points[0].y - ringSize / 2}px`;
-    ring.style.width = ring.style.height = `${ringSize}px`;
-    ring.style.border = `2px solid ${ORANGE}`;
-    ring.style.setProperty("--jr-s0", String(radii[0] / ringR));
     clearNode(layer);
-    layer.append(svg, ring);
+    layer.appendChild(svg);
   }
 
   // render(panel, layer, snapshot, {live, geometry, origin, visible, moving, t}). The caller passes controller.get()
@@ -450,7 +442,7 @@
         rendered.delete(layer);
       } else {
         const cached = rendered.get(layer);
-        if (!(cached && cached.sig === sig && cached.node.parentNode === layer && layer.childNodes.length === 2)) {
+        if (!(cached && cached.sig === sig && cached.node.parentNode === layer && layer.childNodes.length === 1)) {
           buildMarkers(layer, steps, points, scaleBase);
           rendered.set(layer, { sig, node: layer.firstChild });
         }

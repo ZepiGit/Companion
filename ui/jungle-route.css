@@ -104,20 +104,14 @@
   pointer-events: none;
 }
 
-/* First target: a calm ring. Position, size and border come from the renderer; the animation scales from the dot
-   radius up to the full ring (--jr-s0 = r0/r1) because only transform and opacity run on the compositor. */
+/* First target: a calm ring. Its end radius is the r attribute. */
 .jungle-route__ring {
-  position: absolute;
-  box-sizing: border-box;
-  border-radius: 50%;
-  pointer-events: none;
-  transform-origin: center;
   animation: jungle-route-ring 1s ease-out infinite;
 }
 
 @keyframes jungle-route-ring {
-  from { transform: scale(var(--jr-s0)); opacity: 1; }
-  to { transform: scale(1); opacity: 0.25; }
+  from { r: var(--jr-r0); opacity: 1; }
+  to { r: var(--jr-r1); opacity: 0.25; }
 }
 
 .no-anim .jungle-route__ring { animation: none; }
