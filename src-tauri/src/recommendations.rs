@@ -1220,12 +1220,6 @@ fn candidate_score(
 /// Current Data Dragon major.minor from the shared 1 h version list.
 /// A failure returns None, never a synthetic patch.
 async fn current_patch(cache: &RecCache) -> Option<(u32, u32)> {
-    // A persisted single-patch entry remains usable until its original TTL expires.
-    if let Some(patch) =
-        cache_get(cache, "auto:v3:ddg").and_then(|value| value.as_str().and_then(patch_number))
-    {
-        return Some(patch);
-    }
     let fetched = game_version_candidates(cache).await.ok()?;
     patch_number(fetched.first()?)
 }
@@ -3403,23 +3397,21 @@ fn deeplol_lane_back(l: &str) -> &str {
 /// deeplol often lags Data Dragon by hours to a day after a patch, so the
 /// previous version serves as the fallback.
 async fn game_version_candidates(cache: &RecCache) -> anyhow::Result<Vec<String>> {
-    game_version_candidates_with(cache, || {
-        get_json("https://ddragon.leagueoflegends.com/api/versions.json")
-    })
+    game_version_candidates_from(
+        cache,
+        get_json("https://ddragon.leagueoflegends.com/api/versions.json"),
+    )
     .await
 }
 
 const VERSION_LIST_KEY: &str = "auto:v3:ddg:versions";
 
 // Successful lists stay fresh for 1 h; failures never refresh or serve an expired list.
-async fn game_version_candidates_with<F, Fut>(
+// `fetch` is awaited only on a cache miss.
+async fn game_version_candidates_from(
     cache: &RecCache,
-    fetch: F,
-) -> anyhow::Result<Vec<String>>
-where
-    F: FnOnce() -> Fut,
-    Fut: std::future::Future<Output = anyhow::Result<Value>>,
-{
+    fetch: impl std::future::Future<Output = anyhow::Result<Value>>,
+) -> anyhow::Result<Vec<String>> {
     let lock = source_lock(VERSION_LIST_KEY);
     let _guard = lock.lock().await;
     if let Some(value) = cache_get(cache, VERSION_LIST_KEY) {
@@ -3429,7 +3421,7 @@ where
             }
         }
     }
-    let v = fetch().await?;
+    let v = fetch.await?;
     let mut out: Vec<String> = Vec::new();
     for s in v
         .as_array()
@@ -4117,7 +4109,7 @@ mod tests {
     async fn version_list_cache_rolls_over_after_one_hour() {
         let cache = RecCache::default();
         let calls = std::cell::Cell::new(0);
-        let old = game_version_candidates_with(&cache, || async {
+        let old = game_version_candidates_from(&cache, async {
             calls.set(calls.get() + 1);
             Ok(json!(["16.18.2", "16.18.1", "16.17.1", "16.16.1"]))
         })
@@ -4129,7 +4121,7 @@ mod tests {
             Ok(json!(["16.19.1", "16.18.2", "16.17.1"]))
         };
         assert_eq!(
-            game_version_candidates_with(&cache, fetch_new)
+            game_version_candidates_from(&cache, fetch_new())
                 .await
                 .unwrap(),
             old
@@ -4144,7 +4136,7 @@ mod tests {
             .unwrap()
             .0 = now_secs() - TTL_SECS;
         assert_eq!(
-            game_version_candidates_with(&cache, fetch_new)
+            game_version_candidates_from(&cache, fetch_new())
                 .await
                 .unwrap(),
             vec!["16.19", "16.18"]
@@ -4157,11 +4149,9 @@ mod tests {
     async fn version_list_fetch_failure_does_not_extend_freshness() {
         let cache = RecCache::default();
         let fail = || async { Err(anyhow::anyhow!("versions unavailable")) };
-        assert!(game_version_candidates_with(&cache, fail).await.is_err());
+        assert!(game_version_candidates_from(&cache, fail()).await.is_err());
         assert!(!cache.map.lock_recover().contains_key(VERSION_LIST_KEY));
-        cache_put(&cache, "auto:v3:ddg".into(), json!("16.18"));
-        assert_eq!(current_patch(&cache).await, Some((16, 18)));
-        game_version_candidates_with(&cache, || async { Ok(json!(["16.18.1", "16.17.1"])) })
+        game_version_candidates_from(&cache, async { Ok(json!(["16.18.1", "16.17.1"])) })
             .await
             .unwrap();
         cache
@@ -4171,17 +4161,17 @@ mod tests {
             .unwrap()
             .0 = now_secs() - TTL_SECS;
         let expired = cache.map.lock_recover()[VERSION_LIST_KEY].clone();
-        assert!(game_version_candidates_with(&cache, fail).await.is_err());
+        assert!(game_version_candidates_from(&cache, fail()).await.is_err());
         assert_eq!(cache.map.lock_recover()[VERSION_LIST_KEY], expired);
         assert!(cache_get(&cache, VERSION_LIST_KEY).is_none());
         assert!(
-            game_version_candidates_with(&cache, || async { Ok(json!([])) })
+            game_version_candidates_from(&cache, async { Ok(json!([])) })
                 .await
                 .is_err()
         );
         assert_eq!(cache.map.lock_recover()[VERSION_LIST_KEY], expired);
         assert_eq!(
-            game_version_candidates_with(&cache, || async { Ok(json!(["16.19.1", "16.18.1"])) })
+            game_version_candidates_from(&cache, async { Ok(json!(["16.19.1", "16.18.1"])) })
                 .await
                 .unwrap(),
             vec!["16.19", "16.18"]
