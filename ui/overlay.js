@@ -122,6 +122,9 @@ function applyPanelPositions() {
   const vh = window.innerHeight;
   const startX = Math.round(vw * 0.62);
   let stackY = 8;
+  // Measure and compute every panel before the first style write: a write dirties
+  // layout, so an interleaved read would force a synchronous layout per panel.
+  const placed = [];
   for (const id of PANEL_IDS) {
     const el = document.getElementById(id);
     const w = el.offsetWidth || 160;
@@ -137,6 +140,9 @@ function applyPanelPositions() {
         : LolData.clampPanelPos(startX, stackY, w, h, vw, vh);
       if (!a) stackY += h + PANEL_GAP;
     }
+    placed.push([el, p]);
+  }
+  for (const [el, p] of placed) {
     el.style.left = `${p.x}px`;
     el.style.top = `${p.y}px`;
   }
