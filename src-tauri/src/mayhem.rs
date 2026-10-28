@@ -189,11 +189,29 @@ impl MayhemTiers {
         };
         let (aram_result, arena_result) = futures_util::future::join(aram_fetch, arena_fetch).await;
 
+        self.apply_refresh(data, aram_result, arena_result, now)
+    }
+
+    fn apply_refresh(
+        &self,
+        mut data: Value,
+        aram_result: Option<anyhow::Result<FetchedPool>>,
+        arena_result: Option<anyhow::Result<FetchedPool>>,
+        now: u64,
+    ) -> RefreshReport {
+        let any_success = [aram_result.as_ref(), arena_result.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(Result::is_ok);
+        let aram_fresh = pool_fresh_at(&data, "aram", now);
+        let arena_fresh = pool_fresh_at(&data, "arena", now);
         let aram = merge_pool(&mut data, "aram", aram_fresh, aram_result, now);
         let arena = merge_pool(&mut data, "arena", arena_fresh, arena_result, now);
         let updated = pool_updated(&data, "aram").max(pool_updated(&data, "arena"));
         data["updated"] = json!(updated);
-        self.store(data);
+        if any_success {
+            self.store(data);
+        }
 
         let report = RefreshReport { aram, arena };
         *self.report.lock_recover() = report.clone();
@@ -511,6 +529,48 @@ mod tests {
         assert_eq!(status.error.as_deref(), Some("provider unavailable"));
         assert_eq!(data["arena"][0]["name"], "Cached Arena");
         assert_eq!(data["arenaUpdated"], 1);
+    }
+
+    #[test]
+    fn all_failed_refresh_updates_report_without_writing() {
+        let path = std::env::temp_dir().join("lolcompanion-mayhem-all-failed.json");
+        std::fs::write(&path, "unchanged cache bytes").unwrap();
+        let state = MayhemTiers::default();
+        *state.path.lock_recover() = Some(path.clone());
+        let data = json!({
+            "updated":1,"aramUpdated":1,"arenaUpdated":1,"metadata":{},
+            "aram":[{"id":1}],"arena":[{"id":2}]
+        });
+        *state.data.lock_recover() = data.clone();
+        let report = state.apply_refresh(
+            data.clone(),
+            Some(Err(anyhow::anyhow!("ARAM unavailable"))),
+            Some(Err(anyhow::anyhow!("Arena unavailable"))),
+            90_000,
+        );
+        assert!(report.aram.stale && report.arena.stale);
+        assert_eq!(report.aram.error.as_deref(), Some("ARAM unavailable"));
+        assert_eq!(report.arena.error.as_deref(), Some("Arena unavailable"));
+        assert_eq!(state.report.lock_recover().as_json(), report.as_json());
+        assert_eq!(*state.data.lock_recover(), data);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "unchanged cache bytes");
+
+        let report = state.apply_refresh(
+            data,
+            Some(Ok(FetchedPool {
+                entries: vec![json!({"id":3})],
+                metadata: json!({"dataVersion":"fresh"}),
+            })),
+            Some(Err(anyhow::anyhow!("Arena unavailable"))),
+            90_001,
+        );
+        assert!(!report.aram.cached && report.arena.stale);
+        let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(stored["aram"][0]["id"], 3);
+        assert_eq!(stored["aramUpdated"], 90_001);
+        assert_eq!(stored["arenaUpdated"], 1);
+        assert_eq!(stored["updated"], 90_001);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
