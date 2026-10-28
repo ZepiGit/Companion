@@ -65,9 +65,7 @@ body.moving .ov-jungler-heatmap { display: none; }
 .jungle-live-head { display: flex; align-items: center; gap: var(--s-2, 8px); flex-wrap: wrap; }
 .jungle-live-head h2 { margin: 0; }
 #jungle-live-body .ov-jungler { max-width: 420px; }
-.jungle-settings-block { display: grid; gap: var(--s-3, 12px); }
 .jungle-slider-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2, 8px); }
 .jungle-slider-row input[type="range"] { width: 100%; min-width: 0; }
 .jungle-proposal { display: grid; gap: var(--s-2, 8px); padding: var(--s-3, 12px); border: 1px solid var(--line, #25252f); border-left: 3px solid var(--state-warning, #f5c451); }
 .jungle-proposal .settings-actions { display: flex; flex-wrap: wrap; gap: var(--s-2, 8px); }
-.jungle-settings-block .settings-actions { display: flex; flex-wrap: wrap; gap: var(--s-2, 8px); }

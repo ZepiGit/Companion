@@ -342,9 +342,6 @@
                 <div id="live-counters"></div>
               </div>
             </div>
-            <!-- Existing draft enemy and synergy hosts stay for the draft renderers, but are not a matchup data source. -->
-            <div id="live-col-enemies" hidden><div id="live-enemies"></div></div>
-            <div id="live-col-syn" hidden><div id="live-synergies"></div></div>
           </section>
         </div>
 
@@ -416,7 +413,7 @@
 
     
     <div class="tab-panel" id="tab-recs" role="tabpanel" aria-labelledby="tab-recs-btn">
-      <section class="champs-split" id="rec-card">
+      <section class="champs-split">
         <div class="champs-left card">
         <div class="rec-controls">
           <!-- Champion search: custom autocomplete (replaces the datalist). A magnifier icon and a filtered suggestion list (#rec-champ-ac) with icon and name,
@@ -616,8 +613,6 @@
                 <div id="rec-counters"></div>
               </div>
             </div>
-            <!-- Hidden compatibility hosts for older synergy callers. -->
-            <div id="col-synergies" hidden><div id="rec-synergies"></div></div>
           </div>
           <!-- Draft analysis (team traits, lane matchups, forecast, trinket, level plan) and the lobby scout have lived ONLY in the live tab (#live-draft)
                since the draft board. They are champ-select context, not champion knowledge. The champion-wide matchup card stays here. -->
@@ -720,7 +715,7 @@
 
         
     <div class="tab-panel" id="tab-settings" role="tabpanel" aria-labelledby="tab-settings-btn">
-      <div class="settings-search" id="settings-search-block">
+      <div class="settings-search">
         <label class="settings-search-label" for="settings-search" data-i18n="settings.search.label">Filter current section</label>
         <div class="settings-search-row">
           <input id="settings-search" type="text" autocomplete="off" spellcheck="false"

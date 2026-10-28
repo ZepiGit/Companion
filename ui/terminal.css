@@ -98,7 +98,6 @@
 :root[data-theme="terminal"][data-tight="1"] .pb-fav,
 :root[data-theme="terminal"][data-tight="1"] .draft-badge,
 :root[data-theme="terminal"][data-tight="1"] .mu-vs { background: transparent; color: var(--accent); border-color: var(--accent); }
-:root[data-theme="terminal"][data-tight="1"] .season-active-chip { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 :root[data-theme="terminal"][data-tight="1"] .tier-badge { background: transparent; border: 1px solid currentColor; }
 :root[data-theme="terminal"][data-tight="1"] .tier-badge.t-S { color: var(--tier-s); }
 :root[data-theme="terminal"][data-tight="1"] .tier-badge.t-A { color: var(--tier-a); }
@@ -176,7 +175,6 @@
 :root[data-theme="terminal"][data-tight="1"] .rune-icon,
 :root[data-theme="terminal"][data-tight="1"] .shard-icon,
 :root[data-theme="terminal"][data-tight="1"] .rune-path-icon,
-:root[data-theme="terminal"][data-tight="1"] .rune-tree-icon,
 :root[data-theme="terminal"][data-tight="1"] .loadout-keychip img {
   border-radius: 0 !important;
   border: 1px solid var(--line) !important;
@@ -284,7 +282,6 @@
 :root[data-theme="terminal"][data-tight="1"] .pb-fav,
 :root[data-theme="terminal"][data-tight="1"] .draft-badge,
 :root[data-theme="terminal"][data-tight="1"] .mu-vs,
-:root[data-theme="terminal"][data-tight="1"] .season-active-chip,
 :root[data-theme="terminal"][data-tight="1"] .chip.fav,
 :root[data-theme="terminal"][data-tight="1"] .tier-label.tier-S,
 :root[data-theme="terminal"][data-tight="1"] .verdict-chip.verdict-unfavored,
@@ -374,8 +371,7 @@
 :root[data-theme="terminal"][data-tight="1"] .btn.primary { color: var(--text); }
 :root[data-theme="terminal"][data-tight="1"] .pb-fav,
 :root[data-theme="terminal"][data-tight="1"] .draft-badge,
-:root[data-theme="terminal"][data-tight="1"] .mu-vs,
-:root[data-theme="terminal"][data-tight="1"] .season-active-chip { color: var(--accent2); }
+:root[data-theme="terminal"][data-tight="1"] .mu-vs { color: var(--accent2); }
 /* Client and in-game badges: only the status dot is red, the border is grey. */
 :root[data-theme="terminal"][data-tight="1"] .badge.on { color: var(--text); }
 /* Runes and shards: selected icons get a grey ring and a red corner, not a red ring. */
@@ -571,14 +567,12 @@
 :root[data-theme="terminal"][data-tight="1"] .tag,
 :root[data-theme="terminal"][data-tight="1"] .draft-badge,
 :root[data-theme="terminal"][data-tight="1"] .verdict-chip,
-:root[data-theme="terminal"][data-tight="1"] .season-active-chip,
 :root[data-theme="terminal"][data-tight="1"] .match-badge,
 :root[data-theme="terminal"][data-tight="1"] .pb-badge,
 :root[data-theme="terminal"][data-tight="1"] .item-cell .cost { font-size: 10.5px; }
 :root[data-theme="terminal"][data-tight="1"] h2 { font-size: 13px; }
 :root[data-theme="terminal"][data-tight="1"] .rec-sub,
-:root[data-theme="terminal"][data-tight="1"] .qp-title,
-:root[data-theme="terminal"][data-tight="1"] .settings-subhead { font-size: 11px; }
+:root[data-theme="terminal"][data-tight="1"] .qp-title { font-size: 11px; }
 :root[data-theme="terminal"][data-tight="1"] .settings-hint { font-size: 12.5px; }
 
 /* Live rune board: symmetric rows. Each row is a centered grid with equal columns (4 keystones or 3 runes),
@@ -619,8 +613,7 @@
 :root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board-name { text-align: center; padding: 0; }
 :root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board { gap: 8px; }
 /* Tree icons (precision, domination and so on) are never smaller than the runes below them. */
-:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-path-icon,
-:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-tree-icon {
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-path-icon {
   width: var(--live-rune-slot);
   height: var(--live-rune-slot);
 }

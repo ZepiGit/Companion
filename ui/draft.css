@@ -3,14 +3,6 @@
    --ok, --danger), no raw colors. Classes use the draft- prefix. Radius is 0,
    as the terminal theme requires. Blocks without data stay hidden. */
 
-.draft-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: var(--s-3, 12px);
-  align-content: start;
-}
-.draft-grid > .draft-block { margin: 0; }
-
 /* Pick card: the dominant key card, full width, with a red top edge. */
 #draft-pick-card {
   grid-column: 1 / -1;
@@ -108,15 +100,6 @@
   font-size: var(--fs-xs, 11px);
   color: var(--off);
   margin: 0;
-}
-.draft-pick-card-title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-2, 8px);
-}
-.draft-pick-vs {
-  font-size: var(--fs-md, 13px);
-  color: var(--muted);
 }
 
 /* Right side of the pick card: the win-rate stats of the pick. */
@@ -220,13 +203,6 @@
   text-transform: uppercase;
 }
 
-#draft-comp-card {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2, 8px);
-}
-
 /* Bans are context, not focus, so they are small and dimmed. */
 #draft-bans { display: flex; flex-direction: column; gap: 6px; }
 .draft-bans-row { display: flex; align-items: center; gap: var(--s-2, 8px); flex-wrap: wrap; }
@@ -303,7 +279,6 @@
 /* Narrow layouts: the pick card stacks, with the win-rate stats below the
    tiles. The enemy grid shrinks, and auto-fill keeps the squares square. */
 @media (max-width: 900px) {
-  .draft-grid { grid-template-columns: minmax(0, 1fr); }
   #draft-pick-card { flex-direction: column; align-items: stretch; }
   .draft-pick-wr { align-items: flex-start; margin-left: 0; }
   .draft-pick-main { flex: 1 1 100%; }
