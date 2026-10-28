@@ -970,11 +970,7 @@ pub(crate) fn lockfile_candidates() -> Vec<PathBuf> {
 
 #[derive(Clone, Debug)]
 struct LcuCandidate {
-    #[allow(dead_code)] // Discovery metadata, like `pid`. Kept for later diagnostics.
-    path: PathBuf,
     lcu: Lcu,
-    #[allow(dead_code)]
-    pid: u32,
 }
 
 /// Lockfile format: `LeagueClient:PID:Port:Password:Protocol`
@@ -989,9 +985,7 @@ fn parse_lockfile(path: &PathBuf) -> Option<LcuCandidate> {
         return None;
     }
     Some(LcuCandidate {
-        path: path.clone(),
         lcu: Lcu { port, token },
-        pid,
     })
 }
 
@@ -1329,20 +1323,16 @@ mod tests {
     async fn stale_first_candidate_does_not_block_live_second_candidate() {
         let candidates = vec![
             LcuCandidate {
-                path: PathBuf::from("stale-lockfile"),
                 lcu: Lcu {
                     port: 1,
                     token: "stale".into(),
                 },
-                pid: 1,
             },
             LcuCandidate {
-                path: PathBuf::from("live-lockfile"),
                 lcu: Lcu {
                     port: 2,
                     token: "live".into(),
                 },
-                pid: 2,
             },
         ];
 
