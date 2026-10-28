@@ -429,44 +429,6 @@ const LolData = {
       : null;
   },
 
-  // Each profile appears at most once. Cards stay distinguishable despite shared
-  // Mayhem items, and unclassified builds fall back to their build number.
-  buildProfileKeys(builds) {
-    if (!Array.isArray(builds)) return [];
-    if (!this.items) return builds.map(() => null);
-    const profiles = [
-      { key: "ap", tags: ["SpellDamage"] },
-      { key: "ad", tags: ["Damage"] },
-      { key: "crit", tags: ["CriticalStrike"] },
-      { key: "attackspeed", tags: ["AttackSpeed"] },
-      { key: "tank", tags: ["Health", "Armor", "SpellBlock"] },
-      { key: "sustain", tags: ["LifeSteal", "SpellVamp", "HealthRegen"] },
-      { key: "pen", tags: ["ArmorPenetration", "MagicPenetration"] },
-      { key: "haste", tags: ["AbilityHaste", "CooldownReduction"] },
-    ];
-    const assigned = new Set();
-    return builds.map((build) => {
-      const ids = Array.isArray(build?.ids) ? build.ids : [];
-      const matches = profiles
-        .map((profile, order) => ({
-          ...profile,
-          order,
-          score: ids.filter((id) => {
-            const tags = this.items[id]?.tags || [];
-            // Magic items never count as AD, even when Data Dragon tags them with both.
-            // Otherwise AD would displace the more specific AP profile.
-            if (profile.key === "ad" && tags.includes("SpellDamage")) return false;
-            return profile.tags.some((tag) => tags.includes(tag));
-          }).length,
-        }))
-        .filter((profile) => profile.score > 0 && !assigned.has(profile.key))
-        .sort((left, right) => right.score - left.score || left.order - right.order);
-      const key = matches[0]?.key || null;
-      if (key) assigned.add(key);
-      return key;
-    });
-  },
-
   champs: null, // numeric ID -> { slug, name }
   runes: null, // runeId -> { icon, name }; also tree IDs (8000…)
   runeTrees: null, // raw runesReforged response: tree -> slots -> runes (for the rune board)
@@ -1058,9 +1020,6 @@ const LolData = {
     const context = this.normalizeContext(typeof gameMode === "object" ? gameMode : { gameMode });
     return context.augmentsApplicable ? context.mode.toLowerCase() : null;
   },
-  mayhemMode(gameMode) {
-    return this.augmentMode(gameMode) != null;
-  },
   // Maps a champion name or slug to its numeric ID. The live client sends the display
   // name ("Miss Fortune") and Data Dragon sends the slug ("MissFortune"). normalize()
   // strips spaces, apostrophes and dots so both forms, and localized names, map to the
@@ -1301,20 +1260,6 @@ const LolData = {
     return { step, final };
   },
 
-  // Direct components of an item that are still missing. Components already owned, or built
-  // into a finished item, are excluded.
-  missingComponents(itemId, ownedIds, context) {
-    if (!this.canPriceItem(itemId, context)) return [];
-    const counts = this.ownedCounts(ownedIds);
-    for (const id of ownedIds) this.creditTree(id, counts);
-    const out = [];
-    for (const c of this.items[itemId]?.from || []) {
-      if (counts[c] > 0) counts[c]--;
-      else out.push(c);
-    }
-    return out;
-  },
-
   // Net cost of an item after subtracting owned components.
   // Deliberately does not call creditTree(). The shop discounts only components physically
   // in the inventory. A component built into another finished item must be bought again.
@@ -1326,11 +1271,6 @@ const LolData = {
       (this.items[itemId]?.gold || 0) -
       this.componentDiscount(itemId, this.ownedCounts(ownedIds))
     );
-  },
-
-  missingGold(itemId, ownedIds, currentGold, context) {
-    const cost = this.netCost(itemId, ownedIds, context);
-    return cost == null ? null : cost - currentGold;
   },
 
   // Component gold for the live card, the settings preview, and the in-game overlay. All three

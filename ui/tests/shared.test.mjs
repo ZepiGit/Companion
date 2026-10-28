@@ -8,7 +8,7 @@
 //
 // Focus: the C3 semantics documented in shared.js (audit 2026-07).
 //   netCost and componentDiscount discount ONLY physical inventory.
-//   creditTree, nextTargets and missingComponents use progress semantics.
+//   creditTree and nextTargets use progress semantics.
 // It also covers the wave-2 case. A component built into another finished item
 // must not produce a false "owned" check or a false discount.
 
@@ -111,47 +111,6 @@ test("mapLocale deckt alle regulären UI-Sprachen ab", () => {
   assert.equal(LolData.mapLocale("en_GB"), "en_US");
 });
 
-test("buildProfileKeys vergibt eindeutige Mayhem-Profile und fällt sauber zurück", () => {
-  const { LolData } = makeLolData();
-  const builds = [
-    { ids: [773074, 773153, 773065] },
-    { ids: [773074, 773153, 773022] },
-    { ids: [773153, 773072, 773022] },
-    { ids: [773074, 773156, 773022] },
-  ];
-
-  deepEqualStruct(LolData.buildProfileKeys(builds), ["sustain", "ad", "attackspeed", "tank"]);
-  deepEqualStruct(LolData.buildProfileKeys([]), []);
-  LolData.items = null;
-  deepEqualStruct(LolData.buildProfileKeys(builds), [null, null, null, null]);
-});
-
-// ARAM and Arena use the same label rule. Arena has its own 22xxxx item IDs,
-// which Data Dragon lists with tags.
-test("buildProfileKeys beschriftet ARAM- und Arena-Builds aus Data-Dragon-Tags", () => {
-  const { LolData } = makeLolData();
-
-  deepEqualStruct(
-    LolData.buildProfileKeys([
-      { ids: [6631, 3073, 6333] },
-      { ids: [6631, 3073, 3065] },
-      { ids: [3074, 3073, 6333] },
-      { ids: [6631, 3073, 6610] },
-    ]),
-    ["ad", "tank", "haste", "attackspeed"],
-  );
-
-  deepEqualStruct(
-    LolData.buildProfileKeys([
-      { ids: [223153, 223073, 226333] },
-      { ids: [223074, 223153, 223073] },
-      { ids: [223153, 223073, 220007] },
-      { ids: [223074, 223153, 220007] },
-    ]),
-    ["ad", "attackspeed", "tank", "sustain"],
-  );
-});
-
 test("ownedCounts zählt physische Duplikate", () => {
   const { LolData } = makeLolData();
   deepEqualStruct(LolData.ownedCounts([1, 1, 2]), { 1: 2, 2: 1 });
@@ -215,13 +174,6 @@ test("C3: ownedCounts (Häkchen-Basis) enthält verbaute Komponenten NICHT", () 
   const progress = LolData.ownedCounts([10]);
   LolData.creditTree(10, progress);
   assert.equal(progress[1], 1);
-});
-
-test("C3: missingComponents nutzt Fortschritts-Semantik (verbaute Komponente gilt als erledigt)", () => {
-  const { LolData } = makeLolData();
-  // Target ItemD (from [1,3]) with ItemC owned: CompA(1) counts as done, and only
-  // CompX(3) is still missing.
-  deepEqualStruct(LolData.missingComponents(11, [10]), [3]);
 });
 
 test("nextTargets liefert nächsten Schritt UND nächstes ganzes Item", () => {
@@ -301,14 +253,6 @@ test("Build-Hotkeys sind standardmäßig unbelegt und Richtungen eindeutig", () 
   assert.equal(store.buildHotkeys_v1, JSON.stringify({ previous: "F7", next: "F8" }));
   LolData.setBuildHotkeys({ previous: "X", next: "X" });
   deepEqualStruct(LolData.getBuildHotkeys(), { previous: "X", next: "" });
-});
-
-test("missingGold = Netto-Kosten minus aktuelles Gold", () => {
-  const { LolData } = makeLolData();
-  // netCost(ItemC, [CompA]) = 600. With 250 gold, 350 is missing.
-  assert.equal(LolData.missingGold(10, [1], 250), 350);
-  // Enough gold gives a negative value. Callers treat <= 0 as "affordable".
-  assert.ok(LolData.missingGold(10, [1], 600) <= 0);
 });
 
 test("readJSON gibt bei korruptem Wert den Fallback und räumt den Key auf", () => {
@@ -664,8 +608,6 @@ test("augmentMode trennt die aufgezeichneten Live-Modi und ihre Pools", () => {
   assert.equal(LolData.augmentMode("CHERRY"), "arena");
   assert.equal(LolData.augmentMode("ARAM"), null);
   assert.equal(LolData.augmentMode("CLASSIC"), null);
-  assert.equal(LolData.mayhemMode("KIWI"), true);
-  assert.equal(LolData.mayhemMode("CLASSIC"), false);
   // The old manual list and dismiss logic no longer exists.
 });
 
@@ -765,7 +707,7 @@ test("Arena-Prismen werden durch echte Katalogflags als Angebot und nicht Kaufpr
     assert.equal(LolData.itemAllowed(id, ctx, "shop"), false);
     assert.equal(LolData.itemAllowed(id, ctx, "target"), false);
     assert.equal(LolData.netCost(id, []), null);
-    assert.equal(LolData.missingGold(id, [], 5000, ctx), null);
+    assert.equal(LolData.netCost(id, [], ctx), null);
     deepEqualStruct(LolData.componentGoldRows(id, [], 5000, ctx), []);
   }
   assert.equal(LolData.resolveTarget([447100, 223074], [], ctx), 223074);
