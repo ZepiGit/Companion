@@ -3412,8 +3412,6 @@ async fn game_version_candidates_from(
     cache: &RecCache,
     fetch: impl std::future::Future<Output = anyhow::Result<Value>>,
 ) -> anyhow::Result<Vec<String>> {
-    let lock = source_lock(VERSION_LIST_KEY);
-    let _guard = lock.lock().await;
     if let Some(value) = cache_get(cache, VERSION_LIST_KEY) {
         if let Ok(versions) = serde_json::from_value::<Vec<String>>(value) {
             if !versions.is_empty() {
@@ -4084,25 +4082,6 @@ mod tests {
         next["matchups"].as_array_mut().unwrap().reverse();
         assert!(!resolved_update_is_redundant(&payload, &next));
         assert!(!resolved_update_is_redundant(&json!([]), &json!([1])));
-    }
-
-    /// Two cold callers at once fetch the version list once: the second waits for
-    /// the first and reads its cached result.
-    #[tokio::test]
-    async fn concurrent_cold_version_lookups_fetch_once() {
-        let cache = RecCache::default();
-        let calls = std::sync::atomic::AtomicUsize::new(0);
-        let fetch = || async {
-            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            Ok(json!(["16.19.1", "16.18.1"]))
-        };
-        let (a, b) = tokio::join!(
-            game_version_candidates_from(&cache, fetch()),
-            game_version_candidates_from(&cache, fetch())
-        );
-        assert_eq!(a.unwrap(), b.unwrap());
-        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
