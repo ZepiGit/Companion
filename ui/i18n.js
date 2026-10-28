@@ -674,9 +674,6 @@ const I18N = {
     // ── Profil-Overview v2 (OpenDesign f87cb27d): Zustände, Karten, Chart ──
     "profile.state.loading": { en: "Syncing profile…", de: "Profil wird synchronisiert…", es: "Sincronizando perfil…", ko: "프로필 동기화 중…" },
     "profile.state.loadingBody": { en: "Updating match history and rank data.", de: "Matchverlauf und Rangdaten werden aktualisiert.", es: "Actualizando historial y datos de rango.", ko: "매치 기록과 랭크 데이터를 업데이트하는 중입니다." },
-    "profile.state.error": { en: "Profile could not be loaded.", de: "Profil konnte nicht geladen werden.", es: "No se pudo cargar el perfil.", ko: "프로필을 불러오지 못했습니다." },
-    "profile.state.errorBody": { en: "Check the connection to the local client and try again.", de: "Prüfe die Verbindung zum lokalen Client und versuche es erneut.", es: "Comprueba la conexión con el cliente local e inténtalo de nuevo.", ko: "로컬 클라이언트 연결을 확인하고 다시 시도하세요." },
-    "profile.retry": { en: "Try again", de: "Erneut versuchen", es: "Intentar de nuevo", ko: "다시 시도" },
     "profile.lp.window": { en: "LP history · {n} games", de: "LP-Verlauf · {n} Spiele", es: "Historial de LP · {n} partidas", ko: "LP 기록 · {n}판" },
     "profile.most.title": { en: "Most played champions", de: "Meistgespielte Champions", es: "Campeones más jugados", ko: "가장 많이 플레이한 챔피언" },
     "profile.most.tabsAria": { en: "Queue for most played champions", de: "Warteschlange für meistgespielte Champions", es: "Cola para campeones más jugados", ko: "가장 많이 플레이한 챔피언의 큐" },
