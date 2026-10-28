@@ -46,7 +46,7 @@
 
 /* Champion performance, pool and teammates */
 .side-champ-icon { width: 36px; height: 36px; border-radius: 4px; flex: 0 0 auto; }
-.champ-perf-row .side-label, .champ-pool-row .side-label { flex: 1 1 auto; }
+.champ-pool-row .side-label { flex: 1 1 auto; }
 .champ-perf-mid { gap: 1px; }
 .champ-perf-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .champ-perf-kda { font-size: 11px; color: var(--muted); }

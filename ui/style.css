@@ -1502,7 +1502,7 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 
 .stat { font-size: 10px; color: var(--muted); white-space: nowrap; }
 /* Push the win rate to the right end of the row. */
-.rune-page .stat, .spell-row .stat, .skill-prio .stat, .item-line .stat { margin-left: auto; }
+.rune-page .stat, .spell-row .stat, .item-line .stat { margin-left: auto; }
 
 /* Runen */
 .rune-page {
@@ -1953,7 +1953,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 }
 .spell-row .stat { flex: 0 0 auto; }
 .spell-icon { width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); } /* war 26px/6px */
-.skill-prio { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .skill-key {
   width: 26px; height: 26px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -1963,8 +1962,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   background: var(--bg2);
   border: 1px solid var(--line);
 }
-.skill-prio .arrow { color: var(--muted); font-size: 12px; }
-.skill-prio .stat { margin-left: 8px; }
 
 /* Skill colors, shared by the priority chain and the matrix. */
 .sk-Q { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent) !important; }
@@ -2148,7 +2145,7 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   font-size: 11px;
 }
 @media (max-width: 520px) {
-  .settings-overview-card, .hotkey-grid { grid-template-columns: 1fr; }
+  .hotkey-grid { grid-template-columns: 1fr; }
 }
 
 /* Hotkey to overlay item target: a real, clickable build preview. */
@@ -2996,7 +2993,7 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 
 /* Visible keyboard focus rings (a11y). :where() adds no specificity. */
 :where(button, select, input, textarea, .pos-tab, .chip, .tag-chip,
-  .live-src-btn, .more-btn):focus-visible {
+  .live-src-btn):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
