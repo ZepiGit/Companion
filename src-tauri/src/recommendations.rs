@@ -1217,8 +1217,8 @@ fn candidate_score(
 /// A failure returns None, never a synthetic patch.
 async fn current_patch(cache: &RecCache) -> Option<(u32, u32)> {
     // A persisted single-patch entry remains usable until its original TTL expires.
-    if let Some(patch) = cache_get(cache, "auto:v3:ddg")
-        .and_then(|value| value.as_str().and_then(patch_number))
+    if let Some(patch) =
+        cache_get(cache, "auto:v3:ddg").and_then(|value| value.as_str().and_then(patch_number))
     {
         return Some(patch);
     }
@@ -3408,7 +3408,10 @@ async fn game_version_candidates(cache: &RecCache) -> anyhow::Result<Vec<String>
 const VERSION_LIST_KEY: &str = "auto:v3:ddg:versions";
 
 // Successful lists stay fresh for 1 h; failures never refresh or serve an expired list.
-async fn game_version_candidates_with<F, Fut>(cache: &RecCache, fetch: F) -> anyhow::Result<Vec<String>>
+async fn game_version_candidates_with<F, Fut>(
+    cache: &RecCache,
+    fetch: F,
+) -> anyhow::Result<Vec<String>>
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = anyhow::Result<Value>>,
@@ -3975,7 +3978,8 @@ mod tests {
         let cache = RecCache::default();
         cache.init_persistence(path.clone());
         let now = now_secs();
-        let requested = json!({"championId":1,"queue":"ARAM","position":"ARAM","tier":"all","region":"EUW"});
+        let requested =
+            json!({"championId":1,"queue":"ARAM","position":"ARAM","tier":"all","region":"EUW"});
         let mut value = json!({
             "championId":1,"context":{"championId":1,"mode":"ARAM","queue":"ARAM","tier":"all","region":"KR"},
             "requestedContext":requested,"resolvedAt":now - 301,"fetchedAt":now - 180,
@@ -4080,15 +4084,24 @@ mod tests {
             Ok(json!(["16.19.1", "16.18.2", "16.17.1"]))
         };
         assert_eq!(
-            game_version_candidates_with(&cache, fetch_new).await.unwrap(),
+            game_version_candidates_with(&cache, fetch_new)
+                .await
+                .unwrap(),
             old
         );
         assert_eq!(current_patch(&cache).await, Some((16, 18)));
         assert_eq!(calls.get(), 1);
 
-        cache.map.lock_recover().get_mut(VERSION_LIST_KEY).unwrap().0 = now_secs() - TTL_SECS;
+        cache
+            .map
+            .lock_recover()
+            .get_mut(VERSION_LIST_KEY)
+            .unwrap()
+            .0 = now_secs() - TTL_SECS;
         assert_eq!(
-            game_version_candidates_with(&cache, fetch_new).await.unwrap(),
+            game_version_candidates_with(&cache, fetch_new)
+                .await
+                .unwrap(),
             vec!["16.19", "16.18"]
         );
         assert_eq!(current_patch(&cache).await, Some((16, 19)));
@@ -4106,14 +4119,21 @@ mod tests {
         game_version_candidates_with(&cache, || async { Ok(json!(["16.18.1", "16.17.1"])) })
             .await
             .unwrap();
-        cache.map.lock_recover().get_mut(VERSION_LIST_KEY).unwrap().0 = now_secs() - TTL_SECS;
+        cache
+            .map
+            .lock_recover()
+            .get_mut(VERSION_LIST_KEY)
+            .unwrap()
+            .0 = now_secs() - TTL_SECS;
         let expired = cache.map.lock_recover()[VERSION_LIST_KEY].clone();
         assert!(game_version_candidates_with(&cache, fail).await.is_err());
         assert_eq!(cache.map.lock_recover()[VERSION_LIST_KEY], expired);
         assert!(cache_get(&cache, VERSION_LIST_KEY).is_none());
-        assert!(game_version_candidates_with(&cache, || async { Ok(json!([])) })
-            .await
-            .is_err());
+        assert!(
+            game_version_candidates_with(&cache, || async { Ok(json!([])) })
+                .await
+                .is_err()
+        );
         assert_eq!(cache.map.lock_recover()[VERSION_LIST_KEY], expired);
         assert_eq!(
             game_version_candidates_with(&cache, || async { Ok(json!(["16.19.1", "16.18.1"])) })

@@ -553,7 +553,10 @@ mod tests {
         assert_eq!(report.arena.error.as_deref(), Some("Arena unavailable"));
         assert_eq!(state.report.lock_recover().as_json(), report.as_json());
         assert_eq!(*state.data.lock_recover(), data);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "unchanged cache bytes");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "unchanged cache bytes"
+        );
 
         let report = state.apply_refresh(
             data,
