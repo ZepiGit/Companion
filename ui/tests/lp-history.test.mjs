@@ -1,42 +1,27 @@
 // Unit tests for seedRankHistoryFromRanked from ui/profile-view.js.
 //
-// profile-view.js is a browser global script with DOM dependencies and no exports. The function is pure logic
-// (its only global access is Date). It is tested here as a 1:1 copy of the source, function seedRankHistoryFromRanked
-// in ui/profile-view.js.
+// profile-view.js is a browser global script without exports. It is run unmodified in a jsdom window (its top level
+// touches document and __TAURI__), and the real function is read from that global scope.
 //
 // Contract: the current LCU rank (ranked.solo / ranked.flex) is merged into the snapshot series without inventing LP
 // (no win-loss estimate).
 
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { JSDOM } from "jsdom";
 import test from "node:test";
 import assert from "node:assert/strict";
+// Non-strict deepEqual: the function runs in a node:vm realm, so its objects and arrays have foreign prototypes,
+// which makes deepStrictEqual fail.
+import { deepEqual } from "node:assert";
 
-// Copy of seedRankHistoryFromRanked from ui/profile-view.js.
-function seedRankHistoryFromRanked(history, ranked) {
-  const out = {
-    solo: Array.isArray(history?.solo) ? history.solo.slice() : [],
-    flex: Array.isArray(history?.flex) ? history.flex.slice() : [],
-  };
-  if (!ranked || typeof ranked !== "object") return out;
-  for (const key of ["solo", "flex"]) {
-    const cur = ranked[key];
-    if (!cur || typeof cur !== "object" || !cur.tier) continue;
-    const last = out[key][out[key].length - 1];
-    const same = last
-      && last.tier === cur.tier
-      && last.division === cur.division
-      && Number(last.lp) === Number(cur.lp);
-    if (same) continue;
-    out[key].push({
-      tier: cur.tier,
-      division: cur.division,
-      lp: cur.lp,
-      wins: cur.wins,
-      losses: cur.losses,
-      capturedAt: Math.floor(Date.now() / 1000),
-    });
-  }
-  return out;
-}
+const dom = new JSDOM("<!doctype html><html><body></body></html>", { runScripts: "outside-only" });
+dom.window.__TAURI__ = { event: { listen: async () => () => {} } };
+const context = dom.getInternalVMContext();
+vm.runInContext(readFileSync(new URL("../profile-view.js", import.meta.url), "utf8"), context, { filename: "profile-view.js" });
+const seedRankHistoryFromRanked = vm.runInContext("seedRankHistoryFromRanked", context);
+test.after(() => dom.window.close());
+
 const POINT = { tier: "EMERALD", division: "II", lp: 41, wins: 120, losses: 110 };
 
 test("leere Historie + ranked.solo mit tier+lp → genau ein Punkt", () => {
@@ -54,7 +39,7 @@ test("leere Historie + ranked.solo mit tier+lp → genau ein Punkt", () => {
 
 test("null/fehlende Historie wird zu leeren Arrays normalisiert", () => {
   const out = seedRankHistoryFromRanked(null, { solo: POINT });
-  assert.deepEqual(Object.keys(out).sort(), ["flex", "solo"]);
+  deepEqual(Object.keys(out).sort(), ["flex", "solo"]);
   assert.equal(out.solo.length, 1);
   assert.equal(out.flex.length, 0);
 });
@@ -86,7 +71,7 @@ test("flex bleibt unberührt, wenn nur solo geseedet wird", () => {
   const history = { solo: [], flex: [flexPoint] };
   const out = seedRankHistoryFromRanked(history, { solo: POINT });
   assert.equal(out.solo.length, 1);
-  assert.deepEqual(out.flex, [flexPoint], "flex-Reihe 1:1 übernommen, nichts ergänzt");
+  deepEqual(out.flex, [flexPoint], "flex-Reihe 1:1 übernommen, nichts ergänzt");
 });
 
 test("beide Queues mit unterschiedlichem Stand → je ein neuer Punkt", () => {
@@ -103,20 +88,20 @@ test("beide Queues mit unterschiedlichem Stand → je ein neuer Punkt", () => {
 test("ranked fehlt komplett → Historie unverändert", () => {
   const history = { solo: [{ ...POINT, capturedAt: 500 }], flex: [] };
   const out = seedRankHistoryFromRanked(history, null);
-  assert.deepEqual(out.solo, history.solo);
-  assert.deepEqual(out.flex, []);
+  deepEqual(out.solo, history.solo);
+  deepEqual(out.flex, []);
 });
 
 test("ranked-Eintrag ohne tier → Historie unverändert", () => {
   const history = { solo: [{ ...POINT, capturedAt: 500 }], flex: [] };
   const out = seedRankHistoryFromRanked(history, { solo: { lp: 41, wins: 1, losses: 1 } });
-  assert.deepEqual(out.solo, history.solo);
+  deepEqual(out.solo, history.solo);
 });
 
 test("ranked-Eintrag null / kein Objekt → Queue übersprungen", () => {
   const history = { solo: [], flex: [] };
   const out = seedRankHistoryFromRanked(history, { solo: null, flex: "kaputt" });
-  assert.deepEqual(out, { solo: [], flex: [] });
+  deepEqual(out, { solo: [], flex: [] });
 });
 
 test("LP wird 1:1 übernommen, nie geschätzt (auch bei wins/losses)", () => {
