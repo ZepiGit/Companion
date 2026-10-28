@@ -375,37 +375,47 @@
     food.pos = candidates.find((p) => targetBox(p.x + 4, p.y + 4) && !hit(grow({ ...p, w: 8, h: 8 }, 14), bodyBox()) && R.food.every((other) => other === food || !other.pos || Math.hypot(other.pos.x - p.x, other.pos.y - p.y) >= 36)) || null;
     return food.pos;
   }
+  // The frame loop re-applies the same values every frame and an identical DOM write still dirties
+  // style. Attributes are compared with the live DOM, styles with the last value written here
+  // (browsers re-serialize inline values, so reading them back would rarely match).
+  const setAttr = (node, name, value) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
+  const setHidden = (node, value) => { if (node.hidden !== value) node.hidden = value; };
+  const cssSeen = new WeakMap();
+  const setCss = (node, prop, value) => {
+    let seen = cssSeen.get(node); if (!seen) cssSeen.set(node, seen = {});
+    if (seen[prop] !== value) { seen[prop] = value; node.style[prop] = value; }
+  };
   function placeButton(button, box, visible) {
-    button.hidden = !visible || !box;
+    setHidden(button, !visible || !box);
     if (button.hidden) return;
-    button.style.left = `${box.x}px`; button.style.top = `${box.y}px`;
-    button.style.width = `${box.w}px`; button.style.height = `${box.h}px`;
+    setCss(button, "left", `${box.x}px`); setCss(button, "top", `${box.y}px`);
+    setCss(button, "width", `${box.w}px`); setCss(button, "height", `${box.h}px`);
   }
   function renderInteraction() {
     if (!L.touch || destroyed) return;
     const active = available(), habitat = habitatAvailable(), box = active ? targetBox(s.x, s.y - 7) : null;
     placeButton(L.touch, box, active);
-    L.touch.setAttribute("aria-label", t(R.input ? "pet.offer" : "pet.touch"));
-    L.touch.setAttribute("aria-busy", String(Boolean(R.action)));
+    setAttr(L.touch, "aria-label", t(R.input ? "pet.offer" : "pet.touch"));
+    setAttr(L.touch, "aria-busy", String(Boolean(R.action)));
     L.plants.forEach((plant, slot) => {
       const food = R.food.find((f) => f.slot === slot), button = L.foodButtons[slot];
       const pos = food && G?.valid ? foodPosition(food) : null;
       const visible = habitat && S.e5 && pos && !food.consumed;
-      plant.style.display = visible ? "block" : "none";
+      setCss(plant, "display", visible ? "block" : "none");
       placeButton(button, pos ? targetBox(pos.x + 4, pos.y + 4) : null, visible);
       if (!food || !pos) return;
-      button.dataset.foodId = food.id;
-      button.setAttribute("aria-pressed", String(R.input?.food === food));
+      setAttr(button, "data-food-id", food.id);
+      setAttr(button, "aria-pressed", String(R.input?.food === food));
       let x = pos.x, y = pos.y;
       if (R.input?.food === food && R.input.kind === "dragging") { x = R.input.x - 4; y = R.input.y - 4; }
       else if (R.action?.food === food) { x = s.x + (s.face === "L" ? -13 : 5); y = s.y - 7; }
-      plant.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-      plant.style.opacity = food.reserved ? ".8" : "1";
+      setCss(plant, "transform", `translate(${Math.round(x)}px, ${Math.round(y)}px)`);
+      setCss(plant, "opacity", food.reserved ? ".8" : "1");
     });
-    L.cue.hidden = !(active && (R.input || R.action?.kind === "invitation"));
+    setHidden(L.cue, !(active && (R.input || R.action?.kind === "invitation")));
     if (!L.cue.hidden) {
-      L.cue.style.left = `${Math.round(s.x - 10)}px`; L.cue.style.top = `${Math.round(s.y + 2)}px`;
-      L.cue.dataset.ready = String(Boolean(R.input && containsPoint(box, R.input.x, R.input.y)));
+      setCss(L.cue, "left", `${Math.round(s.x - 10)}px`); setCss(L.cue, "top", `${Math.round(s.y + 2)}px`);
+      setAttr(L.cue, "data-ready", String(Boolean(R.input && containsPoint(box, R.input.x, R.input.y))));
     }
   }
   function releaseInput() {
@@ -734,7 +744,7 @@
     const el = L.pet; if (s.flipT > 0) s.flipT = Math.max(0, s.flipT - dt);
     const sign = s.face === "L" ? 1 : -1, p = s.flipT > 0 ? 1 - s.flipT / 0.3 : 1; let sx = sign * (2 * p - 1); if (Math.abs(sx) < 0.05) sx = sx < 0 ? -0.05 : 0.05;
     const bx = s.x - 12, by = s.y - 14 + s.hop;
-    el.style.transform = `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px) scaleX(${sx.toFixed(3)})`; el.style.opacity = s.op;
+    setCss(el, "transform", `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px) scaleX(${sx.toFixed(3)})`); setCss(el, "opacity", String(s.op));
     let clip = "none"; const c = s.hideCard;
     if (s.layer === "bg" && c) { const side = s.hideSide; if (side === "top") clip = `inset(0 0 ${Math.max(0, by + 14 - c.y).toFixed(1)}px 0)`; else if (side === "left") clip = `inset(0 ${Math.max(0, bx + 24 - c.x).toFixed(1)}px 0 0)`; else clip = `inset(0 0 0 ${Math.max(0, c.x + c.w - bx).toFixed(1)}px)`; }
     if (el.dataset.clip !== clip) { el.dataset.clip = clip; el.style.clipPath = clip; }

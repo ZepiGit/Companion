@@ -40,6 +40,7 @@ function boot(t, { saved = null, reduced = true, degraded = false, failure = fal
   Object.defineProperty(w.document, "readyState", { get: () => "complete" });
   Object.defineProperty(w.document, "hidden", { get: () => hidden });
   w.HTMLCanvasElement.prototype.getContext = () => null;
+  const RealMutationObserver = w.MutationObserver;
   w.MutationObserver = class { observe() {} disconnect() {} };
   w.ResizeObserver = class { observe() {} disconnect() {} };
   w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -71,7 +72,19 @@ function boot(t, { saved = null, reduced = true, degraded = false, failure = fal
     const e = new w.Event(type, { bubbles: true, cancelable: true });
     Object.assign(e, { clientX: x * scale, clientY: y * scale, pointerId, pointerType: "mouse", button: 0, isPrimary: pointerId === 1, ...extra }); target.dispatchEvent(e);
   };
-  return { w, state, advance, grass, pet, offer, clickGrass, pointer, values, frames, timers, writes: () => writes,
+  // Counts every DOM write under the pet's own layers: attributes, text and child list through a real
+  // observer (identical values included) plus inline-style assignments (jsdom drops identical ones from records).
+  const watchWrites = () => {
+    let count = 0; const mo = new RealMutationObserver((records) => { count += records.length; });
+    for (const id of ["pet-layer", "pet-interactions"]) mo.observe(w.document.getElementById(id), { subtree: true, attributes: true, characterData: true, childList: true });
+    const proto = Object.getPrototypeOf(w.document.body.style);
+    for (const prop of ["left", "top", "width", "height", "transform", "opacity", "display"]) {
+      const d = Object.getOwnPropertyDescriptor(proto, prop); if (!d?.set) continue;
+      Object.defineProperty(proto, prop, { ...d, set(value) { count++; d.set.call(this, value); } });
+    }
+    return () => { count += mo.takeRecords().length; const n = count; count = 0; return n; };
+  };
+  return { w, state, advance, grass, pet, offer, clickGrass, pointer, values, frames, timers, watchWrites, writes: () => writes,
     hide(v) { hidden = v; w.document.dispatchEvent(new w.Event("visibilitychange")); },
     cover() { const s = state(); obstacle = { x: s.x - 60, y: s.y - 60, w: 120, h: 120 }; w.LoLPet.rebuild(); },
     remount() { w.LoLPet.destroy(); vm.runInContext(source, dom.getInternalVMContext()); },
@@ -301,4 +314,21 @@ test("remount removes timers and controls, reloads bond but never resumes a gest
   assert.equal(h.state().input, "none"); assert.equal(h.state().bond.firstTouch, true);
   h.w.LoLPet.destroy(); assert.equal(h.frames.size, 0); assert.equal(h.timers.size, 0);
   assert.equal(h.w.document.querySelectorAll("#pet-layer, #pet-interactions, #pet-sky").length, 0);
+});
+
+test("an unchanged frame writes nothing to the pet layers, while real changes still do", async (t) => {
+  const h = boot(t), id = h.grass().dataset.foodId;
+  let seq = 0; h.w.I18N = { t: (key) => `${seq}:${key}`, getLang: () => "en" };
+  await h.advance(1);
+  const drain = h.watchWrites(); await h.advance(1);
+  assert.equal(drain(), 0, "idle quiet-clock frames repeat identical values");
+  h.clickGrass(); assert.ok(drain() > 0);
+  assert.equal(h.grass().getAttribute("aria-pressed"), "true"); assert.equal(h.grass().dataset.foodId, id);
+  assert.equal(h.pet().getAttribute("aria-label"), "0:pet.offer");
+  await h.advance(0.5); drain(); await h.advance(1);
+  assert.equal(drain(), 0, "selected state is stable once the sprite has switched");
+  seq = 1; await h.advance(0.2);
+  assert.equal(h.pet().getAttribute("aria-label"), "1:pet.offer", "locale change reaches the label on the next frame");
+  h.w.document.dispatchEvent(new h.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  assert.equal(h.grass().getAttribute("aria-pressed"), "false"); assert.equal(h.pet().getAttribute("aria-label"), "1:pet.touch");
 });
