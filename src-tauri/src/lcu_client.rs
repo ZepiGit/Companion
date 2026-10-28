@@ -1319,6 +1319,27 @@ mod tests {
         );
     }
 
+    #[test]
+    fn parse_lockfile_accepts_only_complete_https_lockfiles() {
+        let dir = std::env::temp_dir().join("lolcompanion-lockfile-parse");
+        std::fs::create_dir_all(&dir).unwrap();
+        let parse = |content: &str| {
+            let path = dir.join("lockfile");
+            std::fs::write(&path, content).unwrap();
+            parse_lockfile(&path).map(|c| (c.lcu.port, c.lcu.token))
+        };
+        assert_eq!(
+            parse("LeagueClient:1234:50000:secret:https"),
+            Some((50000, "secret".to_string()))
+        );
+        assert_eq!(parse("LeagueClient:0:50000:secret:https"), None);
+        assert_eq!(parse("LeagueClient:1234:0:secret:https"), None);
+        assert_eq!(parse("LeagueClient:1234:50000::https"), None);
+        assert_eq!(parse("LeagueClient:1234:50000:secret:http"), None);
+        assert_eq!(parse("LeagueClient:x:50000:secret:https"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test]
     async fn stale_first_candidate_does_not_block_live_second_candidate() {
         let candidates = vec![
