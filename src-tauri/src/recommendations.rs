@@ -1592,8 +1592,8 @@ pub async fn fetch_synergies(
             Ok(v)
         }
         Err(opgg_error) => {
-            // Deeplol KR fallback: store under both the requested and the actual position,
-            // so AUTO resolutions hit the cache too.
+            // Deeplol KR fallback: the Deeplol path stores matchups under both the requested
+            // and the actual position, so this lookup hits after AUTO resolutions too.
             let syn_key = format!("{AUTO_EPOCH}:syn-data:{slug}:{position}:{tier}:{reg}");
             if let Some(mut candidate) = cache_get_stale(&cache, &syn_key).filter(|candidate| {
                 candidate["matchups"]
