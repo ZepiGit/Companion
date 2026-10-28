@@ -428,7 +428,7 @@ fn resolved_update_is_redundant(previous: &Value, next: &Value) -> bool {
             previous.iter().all(|(key, previous)| {
                 next.get(key).is_some_and(|next| {
                     if timestamp(key) {
-                        // A decreasing timestamp is not redundant: it must reach disk.
+                        // A decreasing timestamp is not redundant.
                         match (previous.as_u64(), next.as_u64()) {
                             (Some(previous), Some(next)) => next >= previous,
                             _ => previous == next,
@@ -458,8 +458,7 @@ fn cache_put_resolved(cache: &RecCache, key: String, value: Value) {
         let unchanged = map
             .get(&key)
             .is_some_and(|(_, previous)| resolved_update_is_redundant(previous, &value));
-        // An unchanged payload only reaches disk with a pending flush; until then disk keeps
-        // the older timestamp, which after a restart can only expire sooner.
+        // Timestamp-only updates need no new write; pending writes may still flush.
         map.insert(key, (now_secs(), value));
         !unchanged
     };
