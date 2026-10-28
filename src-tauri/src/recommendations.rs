@@ -1341,7 +1341,7 @@ async fn build_candidate(
     let fetch = async {
         match source {
             "opgg" if position == "MAYHEM" => opgg_mayhem_page(slug, tier, region).await,
-            "opgg" if rec_queue(position) != "SR" => aram_arena(slug, position, tier, region).await,
+            "opgg" if rec_queue(position) != "SR" => opgg_aram(slug, position, tier, region).await,
             "opgg" => opgg(slug, position, tier, region).await,
             // Blitz Mayhem has its own item-tier endpoint. Ordinary Blitz and
             // Deeplol builds stay strictly Rift-only.
@@ -1595,17 +1595,11 @@ pub async fn fetch_synergies(
             // Deeplol KR fallback: store under both the requested and the actual position,
             // so AUTO resolutions hit the cache too.
             let syn_key = format!("{AUTO_EPOCH}:syn-data:{slug}:{position}:{tier}:{reg}");
-            let candidates = [
-                cache_get(&cache, &syn_key),
-                cache_get_stale(&cache, &syn_key),
-            ];
-            for mut candidate in candidates.into_iter().flatten() {
-                if candidate["matchups"]
+            if let Some(mut candidate) = cache_get_stale(&cache, &syn_key).filter(|candidate| {
+                candidate["matchups"]
                     .as_array()
-                    .is_none_or(|rows| rows.is_empty())
-                {
-                    continue;
-                }
+                    .is_some_and(|rows| !rows.is_empty())
+            }) {
                 let fresh = candidate_fresh(&candidate);
                 candidate["fallbackSource"] = json!("deeplol");
                 if let Some(obj) = candidate.as_object_mut() {
@@ -2595,11 +2589,6 @@ async fn opgg_mayhem_page(slug: &str, tier: &str, region: &str) -> anyhow::Resul
     let mut value = parse_opgg_mayhem_page(&html, &slug)?;
     value["metadata"]["endpoint"] = json!(url);
     Ok(value)
-}
-
-/// Mode data stays strictly separate. Empty Mayhem samples are not an ARAM build.
-async fn aram_arena(slug: &str, position: &str, tier: &str, region: &str) -> anyhow::Result<Value> {
-    opgg_aram(slug, position, tier, region).await
 }
 
 /// Merges item orders into builds, then prefers the most distinct alternatives.

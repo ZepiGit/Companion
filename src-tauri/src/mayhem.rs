@@ -5,25 +5,18 @@
 //! memory, input automation, or offered-augment detection is involved.
 
 use crate::lock_ext::LockExt;
+use crate::recommendations::{now_secs, UA};
 use futures_util::lock::Mutex as AsyncMutex;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const ARAM_URL: &str = "https://blitz.gg/lol/aram-mayhem-augments";
 const ARENA_URL: &str = "https://blitz.gg/lol/arena-augments";
 const TTL_SECS: u64 = 24 * 3600;
 const RETRY_SECS: u64 = 60;
-const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
-
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
 
 fn empty_cache() -> Value {
     json!({
