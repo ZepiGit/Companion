@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [Unveröffentlicht — Ponytail-Pass 2: toter Code, Vereinfachung, Hintergrundlast] - 2026-10-28
+
+Branch `refactor/ponytail-pass-2`, nicht gepusht. Plan, Messungen und Fehlerprotokoll: `docs/agents/ponytail-plan.md`.
+
+- **Welle 1 — toter Code (Was):** Commands `fetch_champion_meta` (samt `meta.rs`) und `get_native_overlay_status` sowie das Event `native-overlay-status` entfernt (kein Aufrufer, kein Listener; die Pipe-Frames an den nativen Renderer bleiben). Sieben ungenutzte `mobalytics_gql_*`-Fixtures (241 KB), ungenutzte UI-Helfer (`logEl`, `REC_ELEMENTS`, `skinLoadingUrl`, `buildProfileKeys`, `mayhemMode`, `missingComponents`, `missingGold`, `renderProfileError`) mit ihren ausschließlich darauf zielenden Tests, rund 640 Zeilen CSS ohne erzeugende Klasse/ID, sechs leere versteckte Hosts in `index.html`, 111 unbenutzte i18n-Schlüssel, sechs Provider-Icons und vier Vorschau-SVGs. Mocks (Preview, Standalone), `tauri-types.d.ts` und README-Tabellen gleichgezogen; dabei auch die verwaisten Mockfälle `get_parsebot_status`, `export_diagnostic_log` und die Deklaration `riot_api_status`.
+- **Warum:** Jede Löschung ist über Rust-Referenzen, `invoke`-Strings, Event-Namen, HTML-IDs, `data-*`, in JS gebaute Klassen, dynamische i18n-Präfixe, Fixtures und Tests als unbenutzt belegt und im Codex-Review unabhängig gegengeprüft. Zur Laufzeit erzeugte Klassen (`detail-part*`, `rsm-cell`, `rsk-*`, `tier-*`, `lp-*`) bleiben.
+- **Test:** `ui/tests/theme-tokens.test.mjs` erwartet jetzt mindestens vier statt fünf reduced-motion-Blöcke in `style.css`; der fünfte gehörte zur toten Skeleton-Regel.
+- **Gates Welle 1:** `npm test` 704/704; cargo fmt/check/clippy (`-D warnings`)/test auf LAPTOP-PSARAQAM (MSVC) grün, 133 + 494 Tests, 19 ignored wie zuvor. Playwright: Windows 7 und Linux 13 Fehlschläge, auf `main` (cd97ce9) jeweils identisch, also vorbestehend (Liste im Plan).
+
 ## [Build 35 — Overlay-Vorschaubilder verständlich gemacht] - 2026-10-20
 
 - Lokaler Build 35 (`npm run live:build`, `%OUT%\build-35`, SHA-256 `40b5a54af0ed7e5a…`): Live-, Archiv- und Quell-Exe sind bytegleich, `WebView2Loader.dll` (`8427b1fc58ec7078…`) liegt in Live- und Archivordner, die Latest-Verknüpfung zeigt auf die Live-Exe. Isolierter WebView2-CDP-Smoke der Release-Exe ohne League: Produkt-URL `http://tauri.localhost/`, keine Preview-Laufzeit, 12 Gridkinder, 12 Vorschau-SVGs mit `overlay-card-illustration`, `aria-hidden`/`focusable="false"`, 12 Anker- und 12 SAMPLE-Labels in en, keine Rohschlüssel, kein Jungler-Positionspunkt, keine `preview-line`. Live-Ingame-Abnahme nicht durchgeführt.
