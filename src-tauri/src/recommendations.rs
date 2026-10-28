@@ -1220,6 +1220,12 @@ fn candidate_score(
 /// Current Data Dragon major.minor from the shared 1 h version list.
 /// A failure returns None, never a synthetic patch.
 async fn current_patch(cache: &RecCache) -> Option<(u32, u32)> {
+    // A persisted single-patch entry remains usable until its original TTL expires.
+    if let Some(patch) =
+        cache_get(cache, "auto:v3:ddg").and_then(|value| value.as_str().and_then(patch_number))
+    {
+        return Some(patch);
+    }
     let fetched = game_version_candidates(cache).await.ok()?;
     patch_number(fetched.first()?)
 }
@@ -4130,6 +4136,8 @@ mod tests {
         let fail = || async { Err(anyhow::anyhow!("versions unavailable")) };
         assert!(game_version_candidates_from(&cache, fail()).await.is_err());
         assert!(!cache.map.lock_recover().contains_key(VERSION_LIST_KEY));
+        cache_put(&cache, "auto:v3:ddg".into(), json!("16.18"));
+        assert_eq!(current_patch(&cache).await, Some((16, 18)));
         game_version_candidates_from(&cache, async { Ok(json!(["16.18.1", "16.17.1"])) })
             .await
             .unwrap();
