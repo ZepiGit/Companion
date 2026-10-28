@@ -548,7 +548,8 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 .live-buy-name-row #next-name { font: 700 var(--live-target-name-fs)/1 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live-buy-name-row #next-total { color: var(--gold); font: 600 var(--fs-lg)/1 var(--font-mono); }
 .live-gold-track { height: var(--s-2); margin-top: var(--s-2); border-radius: var(--r-full); background: var(--card-hi); overflow: hidden; }
-.live-gold-track span { display: block; height: 100%; background: var(--gold); transition: width var(--dur-state) var(--ease-out); }
+/* Sized with scaleX, not width, so the per-second gold updates animate on the compositor instead of re-running layout. */
+.live-gold-track span { display: block; width: 100%; height: 100%; background: var(--gold); transform: scaleX(0); transform-origin: left; transition: transform var(--dur-state) var(--ease-out); }
 .live-buy-missing { display: block; margin-top: var(--s-1); color: var(--off); font-size: var(--fs-xs); }
 .live-components,
 .live-then { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
