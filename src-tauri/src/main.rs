@@ -605,7 +605,6 @@ fn main() {
             match_history::get_match_history,
             match_history::get_match_details,
             match_history::get_profile_stats,
-            match_history::record_rank_snapshot,
             match_history::get_rank_history,
             recommendations::fetch_recommendations,
             recommendations::fetch_synergies,

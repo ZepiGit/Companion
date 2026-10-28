@@ -428,7 +428,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `import_runes` / `import_spells` | Runenseite bzw. Beschwörerzauber per LCU übernehmen |
 | `get_season_ranks` / `get_collection` / `get_collection_asset` | Season-Ränge, Champion-Kollektion und -Assets (LCU) |
 | `sync_match_history` / `get_match_history` / `get_match_details` | lokale Match-Historie synchronisieren/lesen (SQLite) |
-| `get_profile_stats` / `record_rank_snapshot` / `get_rank_history` | Profil-Statistiken, Rang-Snapshots und -Verlauf |
+| `get_profile_stats` / `get_rank_history` | Profil-Statistiken und Rang-Verlauf |
 | `fetch_recommendations(slug, championId, position, tier?, region?, modeVariant?)` | normalisierte Empfehlungen; Quelle automatisch. `modeVariant` ist ein optionaler String oder `null`: unbekannt bleibt `null`, explizite Varianten benötigen passenden Quellbeleg und getrennte Cacheidentität (tier: emerald/diamond/master/platinum/all, Default emerald) |
 | `fetch_synergies(slug, position, tier?)` | Duo-Synergien + Counter (op.gg) |
 | `fetch_champion_trends` | Modusgeprüfte Champion-Trends: Rift/ARAM OP.GG, Arena Lolalytics-Tagesreihe; Mayhem ausdrücklich nicht verfügbar |
