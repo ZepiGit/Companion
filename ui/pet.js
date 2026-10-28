@@ -125,7 +125,8 @@
     const layer = document.createElement("div"); layer.id = "pet-layer"; layer.setAttribute("aria-hidden", "true"); layer.style.cssText = "position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:60;";
     const niche = document.createElement("div"); niche.style.cssText = "position:absolute;left:0;top:0;width:24px;height:16px;display:none;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.16);border-bottom:none;border-radius:12px 12px 0 0;";
     const plant = document.createElement("div"); plant.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;display:none;box-shadow:4px 0 0 0 #8c8c8c,4px 1px 0 0 #8c8c8c,3px 2px 0 0 #8c8c8c,5px 2px 0 0 #6f6f6f,3px 3px 0 0 #8c8c8c,5px 3px 0 0 #6f6f6f,1px 4px 0 0 #6f6f6f,3px 4px 0 0 #8c8c8c,6px 4px 0 0 #6f6f6f,1px 5px 0 0 #6f6f6f,3px 5px 0 0 #8c8c8c,6px 5px 0 0 #6f6f6f,2px 6px 0 0 #6f6f6f,4px 6px 0 0 #8c8c8c,6px 6px 0 0 #6f6f6f,2px 7px 0 0 #3c3c3c,4px 7px 0 0 #3c3c3c,6px 7px 0 0 #3c3c3c;";
-    const fly = document.createElement("div"); fly.style.cssText = "position:absolute;left:0;top:0;width:2px;height:2px;background:#fff;visibility:hidden;animation:pet-glow 1.6s ease-in-out infinite;";
+    const fly = document.createElement("div"); // display:none, not visibility:hidden: a hidden element still ticks its glow animation on the main thread every frame.
+    fly.style.cssText = "position:absolute;left:0;top:0;width:2px;height:2px;background:#fff;display:none;animation:pet-glow 1.6s ease-in-out infinite;";
     const pet = document.createElement("div"); pet.style.cssText = "position:absolute;left:0;top:0;width:24px;height:14px;will-change:transform;opacity:0;";
     const px = document.createElement("i"); px.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;display:block;background:transparent;"; pet.appendChild(px);
     const bubble = document.createElement("div"); bubble.style.cssText = "position:absolute;left:0;top:0;display:none;font-size:10px;line-height:13px;color:#0f0f0f;background:#ececec;border:1px solid #0b0b0b;box-shadow:0 0 0 1px #ececec;border-radius:50%;padding:7px 16px;max-width:128px;text-wrap:pretty;white-space:normal;";
@@ -822,8 +823,8 @@
     const showNiche = S.on && S.e4 && G && G.nicheOk && m !== "off"; L.niche.style.display = showNiche ? "block" : "none"; if (showNiche) L.niche.style.transform = `translate(${G.niche.x}px, ${G.niche.y}px)`;
     ensureFood(); renderInteraction();
     const wantFly = S.on && S.e6 && G && dp === "night" && m === "normal" && !G.modal && !paused;
-    if (wantFly && !fly) { const a = M.anchor(pick(M.quietList.length ? M.quietList : M.walkList)); fly = { x: a.x, y: a.y - 20, tgt: null }; L.fly.style.visibility = "visible"; }
-    if (!wantFly && fly) { fly = null; L.fly.style.visibility = "hidden"; }
+    if (wantFly && !fly) { const a = M.anchor(pick(M.quietList.length ? M.quietList : M.walkList)); fly = { x: a.x, y: a.y - 20, tgt: null }; L.fly.style.display = "block"; }
+    if (!wantFly && fly) { fly = null; L.fly.style.display = "none"; }
   }
   function stepFly(dt) { const f = fly; if (!f.tgt) { const a = M.anchor(pick(M.quietList.length ? M.quietList : M.walkList)); f.tgt = { x: a.x, y: a.y - 20 }; }
     const dx = f.tgt.x - f.x, dy = f.tgt.y - f.y, d = Math.hypot(dx, dy); if (d < 2) { f.tgt = null; return; } const v = 14 * dt; f.x += (dx / d) * v; f.y += (dy / d) * v + Math.sin(s.simTime * 3) * 0.3; L.fly.style.transform = `translate(${f.x.toFixed(1)}px, ${f.y.toFixed(1)}px)`; }
