@@ -481,9 +481,6 @@
       case "sync_match_history": return { synced: 0 };
       case "get_match_history": return [];
       case "get_profile_stats": return fixtureCatalog.profileStats;
-      // The preview never writes rank snapshots to the DB. The answer is always "not stored",
-      // so responses do not interleave.
-      case "record_rank_snapshot": return { stored: false };
       case "get_rank_history": {
         // The frontend passes the queue as a string (e.g. "RANKED_SOLO_5x5"). Solo returns the
         // full fixture series. Flex returns empty, so both states show up in the preview.
@@ -695,16 +692,6 @@
         ],
         enemyKnown: true,
         poolSize: 12,
-      };
-      case "fetch_champion_meta": return null;
-      // Parse.bot status (Settings › Recommendations): in the preview, a saved key counts as
-      // configured. Credits stay unknown (no network), so the UI shows only the key chip, without
-      // a credit count.
-      case "get_parsebot_status": return {
-        configured: !!(storage.get("parsebotApiKey_v1") || "").trim(),
-        credits: storage.get("parsebotApiKey_v1") ? 184 : null,
-        lastError: null,
-        lastOk: null,
       };
       default: {
         const message = `[PreviewRuntime] Unhandled invoke command: ${command}`;

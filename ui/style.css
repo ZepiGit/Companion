@@ -294,8 +294,6 @@ h2 {
 .banner-info { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .banner-info strong { font-size: var(--fs-lg, 15px); font-weight: 700; letter-spacing: -0.01em; }
 .banner-sub { font-size: var(--fs-xs, 11px); color: var(--muted); }
-.banner-right { display: flex; flex-direction: column; gap: 1px; text-align: right; max-width: 62%; justify-content: center; }
-.banner-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 
 /* Compact live matchup in the banner: own pick [+ partner] VS opponent. */
 #banner-matchup { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
@@ -450,10 +448,7 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 .dashboard-grid > #live-rec,
 .dashboard-grid > #live-card { width: 100%; min-width: 0; }
 .live-rec,
-.live-rec #live-rec-sections,
 .live-rec .rec-section { min-width: 0; overflow: visible; }
-.live-rec .item-icon-row,
-.live-rec .item-row { max-width: 100%; flex-wrap: wrap; }
 
 /* Live board cards. Two columns grow independently, so cards of different heights share no grid rows and leave no large gaps. */
 #tab-live > .live-board,
@@ -553,7 +548,8 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 .live-buy-name-row #next-name { font: 700 var(--live-target-name-fs)/1 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live-buy-name-row #next-total { color: var(--gold); font: 600 var(--fs-lg)/1 var(--font-mono); }
 .live-gold-track { height: var(--s-2); margin-top: var(--s-2); border-radius: var(--r-full); background: var(--card-hi); overflow: hidden; }
-.live-gold-track span { display: block; height: 100%; background: var(--gold); transition: width var(--dur-state) var(--ease-out); }
+/* Sized with scaleX, not width, so the per-second gold updates animate on the compositor instead of re-running layout. */
+.live-gold-track span { display: block; width: 100%; height: 100%; background: var(--gold); transform: scaleX(0); transform-origin: left; transition: transform var(--dur-state) var(--ease-out); }
 .live-buy-missing { display: block; margin-top: var(--s-1); color: var(--off); font-size: var(--fs-xs); }
 .live-components,
 .live-then { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
@@ -1479,17 +1475,6 @@ select option { background: var(--bg); color: var(--text); }
   margin-bottom: 6px;
 }
 
-/* Two columns: runes | spells, or synergies | counters. Flex lets a hidden
-   column drop out, so the other column takes the full width. */
-.rec-grid2 { display: flex; gap: 14px; }
-.rec-grid2 > * { flex: 1 1 0; min-width: 0; }
-.rec-grid2 > [hidden] { display: none; }
-/* Runes need more room than the two spell icons. */
-.rec-grid2.setup { align-items: start; }
-.rec-grid2.setup > :first-child { flex-grow: 1.7; }
-/* Narrow window: stack instead of squeezing. */
-@media (max-width: 480px) { .rec-grid2 { flex-direction: column; } }
-
 .rec-sub {
   font-size: 10px;
   text-transform: uppercase;
@@ -1518,7 +1503,7 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 
 .stat { font-size: 10px; color: var(--muted); white-space: nowrap; }
 /* Push the win rate to the right end of the row. */
-.rune-page .stat, .spell-row .stat, .skill-prio .stat, .item-line .stat { margin-left: auto; }
+.rune-page .stat, .spell-row .stat, .item-line .stat { margin-left: auto; }
 
 /* Runen */
 .rune-page {
@@ -1534,10 +1519,8 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 }
 .rune-row { display: flex; align-items: center; gap: 4px; }
 /* A dark placeholder sits behind every rune icon. If the Data Dragon image
-   fails, a circle shows instead of a hole. The value lives in one rule, so the
-   recommendation, match detail and board header cannot drift apart. */
-.rune-icon, .detail-rune-tree, .detail-rune, .detail-part-rune-icon, .rune-tree-icon { background: #0008; }
-.rune-icon { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); }
+   fails, a circle shows instead of a hole. */
+.rune-icon { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); background: #0008; }
 .rune-icon.keystone { width: 40px; height: 40px; border: 2px solid var(--accent); }
 /* Tree panels: primary highlighted, secondary set apart. */
 .rune-tree { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 7px 9px; border-radius: var(--r-sm); }
@@ -1581,24 +1564,8 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   margin-bottom: 10px;
 }
 .rune-page.blitz:last-child { margin-bottom: 0; }
-/* Combo variants of the rune page as a chip row: large WR, small games count
-   (Blitz look). Replaces the old statTag header. main.js emits .combo-chip plus
-   a page modifier (.primary or .secondary instead of .rune-combo-chip). */
+/* Combo variants of the rune page as a chip row (Blitz look). */
 .rune-combos { display: flex; gap: 10px; margin-bottom: 8px; }
-.combo-chip {
-  background: var(--card-hi);
-  border-radius: 12px;
-  padding: 8px 14px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-/* The primary variant uses the accent tint (--accent-dim). The secondary stays neutral. */
-.combo-chip.primary { background: var(--accent-dim); }
-.combo-chip.secondary { background: var(--card-hi); }
-.combo-wr { font: 800 20px/1.1 var(--font-sans); color: var(--accent); }
-.combo-games { font: 500 10px/1 var(--font-sans); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 /* Path bar: the two tree icons are centered. A selected icon gets a ring instead of grey. */
 .rune-paths { display: flex; gap: 10px; justify-content: center; margin-bottom: 8px; }
 .rune-path-icon {
@@ -1633,12 +1600,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-}
-.rune-board-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.rune-tree-icon {
-  width: 20px; height: 20px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
 }
 /* Tree panels use the values of the old .rune-tree block, but without a fixed
    minimum width. The grid sets the width. */
@@ -1736,75 +1697,10 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 }
 
 /* Ability max order in the Blitz.gg style, rec panel only. The renderer in
-   main.js draws a level header 1-18 above a four-row Q/W/E/R grid, and taken
-   levels are colored chips. ProBuilds keeps the old .skill-matrix/.sm-* styles,
-   so everything here is scoped to .rec-skillorder. The --sk-* colors live in the
-   :root block at the end of this file, next to the --ability-* tokens, so
-   profile.css can use them too. */
-.rec-skillorder {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-/* Header: the Q > W > E priority chain on the left, the stat chip on the right. */
-.rso-side {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-/* Stat chip on the right, styled like the rune card. The base is muted, and only
-   the WR number is highlighted through .stat-wr. */
-.rso-side .stat {
-  flex: 0 0 auto;
-  background: var(--card-hi);
-  border-radius: 99px;
-  padding: 3px 8px;
-  font-weight: 500;
-  color: var(--muted);
-}
-/* Grid: rows Q–R, columns level 1–18. On narrow windows the table scrolls
-   horizontally. The minimum width per column keeps the header and cells aligned. */
-.rsm {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-}
-.rsm-head { display: flex; align-items: center; gap: 3px; }
-/* Empty corner at the top left, exactly the width of the key column, so the
-   level numbers line up over the cells. */
-.rsm-corner { flex: 0 0 20px; }
-.rsm-head > span:not(.rsm-corner) {
-  flex: 1 1 20px;
-  min-width: 20px;
-  height: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font: 700 10px/1 var(--font-sans);
-  color: var(--muted);
-}
-.rsm-row { display: flex; align-items: center; gap: 3px; }
-.rsm-key {
-  flex: 0 0 20px;
-  height: 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font: 700 11px/1 var(--font-sans);
-  border-radius: 4px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
-}
-/* Keys on the left, in their skill color. */
-.rsm-key.rsk-Q { color: var(--sk-q); }
-.rsm-key.rsk-W { color: var(--sk-w); }
-.rsm-key.rsk-E { color: var(--sk-e); }
-.rsm-key.rsk-R { color: var(--sk-r); }
-/* Cell width equals the header column width (20px, see .rsm-head > span). They
-   are coupled on purpose, so the number header and cells never drift apart. */
+   main.js draws a four-row Q/W/E/R grid over levels 1-18, and taken levels are
+   colored chips. ProBuilds uses its own .skill-matrix/.sm-* styles. The --sk-*
+   colors live in the :root block at the end of this file, next to the
+   --ability-* tokens, so profile.css can use them too. */
 .rsm-cell {
   flex: 1 1 20px;
   min-width: 20px;
@@ -1855,9 +1751,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   align-items: start;
   margin-bottom: 8px;
 }
-.loadout-split > .rec-grid2.setup { display: contents; }
-.loadout-split > .rec-grid2.setup > .rec-section:first-child { grid-column: 1; grid-row: 1 / span 2; }
-.loadout-split > .rec-grid2.setup > .rec-section:nth-child(2) { grid-column: 2; grid-row: 1; }
 /* DOM order after the setup wrapper: child 2 is skill, child 3 is items. */
 .loadout-split > .rec-section:nth-child(2) { grid-column: 1 / -1; grid-row: 3; }
 .loadout-split > .rec-section:nth-child(3) { grid-column: 2; grid-row: 2; }
@@ -2030,8 +1923,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 /* Narrow window: the split stacks again, at the existing 900px breakpoint. */
 @media (max-width: 900px) {
   .loadout-split { grid-template-columns: minmax(0, 1fr); }
-  .loadout-split > .rec-grid2.setup > .rec-section:first-child,
-  .loadout-split > .rec-grid2.setup > .rec-section:nth-child(2),
   .loadout-split > .rec-section:nth-child(2),
   .loadout-split > .rec-section:nth-child(3),
   .loadout-split > .rec-section { grid-column: 1; grid-row: auto; }
@@ -2041,8 +1932,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
    viewport query keeps the rune minimum from overflowing into the item column. */
 @container (max-width: 619px) {
   .champs-right .loadout-split { grid-template-columns: minmax(0, 1fr); }
-  .champs-right .loadout-split > .rec-grid2.setup > .rec-section:first-child { grid-column: 1; grid-row: 1; }
-  .champs-right .loadout-split > .rec-grid2.setup > .rec-section:nth-child(2) { grid-column: 1; grid-row: 2; }
   .champs-right .loadout-split > .rec-section:nth-child(3) { grid-column: 1; grid-row: 3; }
   .champs-right .loadout-split > .rec-section:nth-child(2) { grid-column: 1; grid-row: 4; }
   .champs-right .loadout-skill { grid-template-columns: minmax(0, 1fr); }
@@ -2063,7 +1952,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 }
 .spell-row .stat { flex: 0 0 auto; }
 .spell-icon { width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); } /* war 26px/6px */
-.skill-prio { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .skill-key {
   width: 26px; height: 26px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -2073,8 +1961,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   background: var(--bg2);
   border: 1px solid var(--line);
 }
-.skill-prio .arrow { color: var(--muted); font-size: 12px; }
-.skill-prio .stat { margin-left: 8px; }
 
 /* Skill colors, shared by the priority chain and the matrix. */
 .sk-Q { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent) !important; }
@@ -2135,8 +2021,8 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 .icon-row .arrow { color: var(--muted); font-size: 11px; }
 .rec-item-icon { width: 36px; height: 36px; border-radius: 6px; border: 1px solid var(--line); } /* war 28px */
 
-/* Synergies and counters (compatibility hosts). */
-#rec-synergies, #rec-counters { display: flex; flex-direction: column; gap: 3px; }
+/* Counter list in the champions matchup card. */
+#rec-counters { display: flex; flex-direction: column; gap: 3px; }
 .champ-icon { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); } /* war 24px */
 
 #rec-probuilds, #builds-probuilds { display: flex; flex-direction: column; gap: 5px; }
@@ -2258,10 +2144,8 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   font-size: 11px;
 }
 @media (max-width: 520px) {
-  .settings-overview-card, .hotkey-grid { grid-template-columns: 1fr; }
+  .hotkey-grid { grid-template-columns: 1fr; }
 }
-/* Subheadings (hotkeys, modules) inside the overlay card. */
-.overlay-subhead { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 16px 0 6px; }
 
 /* Hotkey to overlay item target: a real, clickable build preview. */
 .hotkey-diagram { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r-sm); }
@@ -2311,23 +2195,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 .pos-tab.mode.active { border-style: solid; }
 
 .settings-hint { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
-/* Second heading inside a settings card (tier list source). */
-.settings-subhead { margin: var(--s-3) 0 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-/* Parse.bot key: input and save/remove on one row, status below. */
-.parsebot-row { display: flex; align-items: center; gap: 8px; margin-top: var(--s-3); }
-.parsebot-row input {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--bg2);
-  color: var(--text);
-  font: 500 12px/1.4 var(--font-mono);
-}
-.parsebot-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.parsebot-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; min-height: 20px; }
-.parsebot-credits { font: 600 11px/1 var(--font-mono); color: var(--muted); }
 .toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
 .toggle-grid .switch-row { font-size: 13px; align-items: center; }
 
@@ -2341,9 +2208,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 }
 .hold-row .hold-name { color: var(--text); }
 .hold-row select { padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); }
-
-/* "updated" label (consistent with the patch label) */
-#rec-updated { color: var(--muted); }
 
 /* Live tab: auto recommendation. */
 .live-rec .rec-head { margin-bottom: 10px; }
@@ -2449,24 +2313,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 .tier-toolbar input { width: 100%; }
 #tier-list-container { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .tier-list-meta { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
-.tier-list-status {
-  padding: 18px 10px;
-  color: var(--muted);
-  text-align: center;
-  border: 1px dashed var(--line);
-  border-radius: var(--r-md);
-}
-.tier-list-status.failed { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
-.tier-row {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-  padding: 9px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-}
 .tier-label {
   width: 40px;
   height: 40px;
@@ -2484,11 +2330,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 .tier-label.tier-B { background: var(--tier-b); color: var(--on-accent); }
 .tier-label.tier-C { background: var(--tier-c); color: var(--on-accent); }
 .tier-label.tier-D { background: var(--tier-d); }
-/* S tier is highlighted subtly (reference image 4): a faint gold edge and a soft
-   glow on the row and the top-tier label, without changing the red scale. */
-.tier-row.tier-S { border: 1px solid rgba(200,170,110,.35); box-shadow: 0 0 14px rgba(200,170,110,.14); border-radius: var(--r-md); padding: 4px; }
-.tier-row.tier-S .tier-label { box-shadow: 0 0 8px rgba(200,170,110,.45); border: 1px solid rgba(200,170,110,.55); color: #1b1b1f; }
-.tier-items { display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; }
 /* Tier list as a dense table (reference fidelity). .tier-label stays the source
    of the color scale (regression: .tier-label.tier-S → var(--danger)). As a <td>,
    the 40px tile is reset to cell size. */
@@ -2525,32 +2366,9 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 .tier-table-row { cursor: pointer; }
 .tier-table-row:hover { background: var(--hover); }
 .tier-table-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-body #tier-list-container button.tier-chip {
-  min-width: 0;
-  margin: 0;
-  padding: 6px 10px 6px 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text);
-  background: var(--card-hi);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  box-shadow: none;
-  font-size: 13px;
-  font-weight: 600;
-}
-body #tier-list-container button.tier-chip:hover { background: var(--hover); border-color: var(--line-strong); filter: none; }
-body #tier-list-container button.tier-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tier-chip-icon { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 8px; object-fit: cover; border: 1px solid var(--line); }
-.tier-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.tier-chip-winrate { color: var(--ok); font: 600 10px var(--font-mono); }
-.tier-chip-rank { color: var(--off); font: 500 9px var(--font-mono); }
 
 /* Augment hub and detail drawer. */
 .augment-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s-3); }
-.augment-grid-status { grid-column: 1 / -1; padding: var(--s-4); color: var(--muted); text-align: center; }
-.augment-grid-status.error { color: var(--danger); }
 body .augment-grid button.aug-card {
   min-width: 0;
   margin: 0;
@@ -2599,29 +2417,9 @@ body .augment-grid button.aug-card:hover { background: var(--card-hi); border-co
 .deep-dive-note { padding: 12px; color: var(--muted); background: var(--bg2); border-radius: var(--r-sm); font-size: 12px; }
 
 @media (max-width: 480px) {
-  .tier-row { grid-template-columns: 34px minmax(0, 1fr); padding: 7px; }
   .tier-label { width: 32px; height: 32px; font-size: 15px; }
   .augment-grid { grid-template-columns: minmax(0, 1fr); }
 }
-
-.consum-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.consum-cell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.consum-cell:hover { border-color: var(--off); }
-.consum-icon { width: 40px; height: 40px; border-radius: 7px; border: 1px solid var(--line); flex: 0 0 40px; object-fit: cover; } /* war 34px */
-.consum-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.consum-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.consum-val { display: flex; align-items: baseline; gap: 8px; }
-.consum-count { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.consum-gold { font-size: 12px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
-@media (max-width: 420px) { .consum-grid { grid-template-columns: 1fr; } }
 
 .lang-select {
   width: 100%;
@@ -2640,72 +2438,6 @@ body .augment-grid button.aug-card:hover { background: var(--card-hi); border-co
 .switch-row.sub { font-size: 13px; }
 .switch-row.sub input[type="checkbox"] { width: 14px; height: 14px; }
 
-.theme-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.theme-card {
-  margin: 0;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  cursor: pointer;
-  transition: border-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
-}
-.theme-card:hover { filter: none; border-color: var(--off); transform: translateY(-1px); }
-.theme-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.theme-swatch { display: flex; height: 30px; border-radius: var(--r-sm); overflow: hidden; border: 1px solid var(--line); }
-.theme-swatch span { flex: 1; }
-.variant-card-preview,
-.variant-card-geometry {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--line);
-  overflow: hidden;
-}
-.variant-card-preview { object-fit: cover; object-position: center; background: var(--bg); }
-.variant-card-geometry { position: relative; background: var(--bg); }
-.variant-card-geometry span { position: absolute; display: block; }
-.variant-card-geometry-hextech {
-  background: radial-gradient(circle at center, rgba(200, 170, 110, 0.22), transparent 42%), var(--bg);
-}
-.variant-card-geometry-hextech::before,
-.variant-card-geometry-hextech::after {
-  content: "";
-  position: absolute;
-  inset: 18% 33%;
-  border: 1px solid #c8aa6e;
-  transform: rotate(45deg);
-}
-.variant-card-geometry-hextech::after { inset: 30% 40%; border-color: var(--accent2); }
-.variant-card-geometry-hextech span:nth-child(1) { inset: 12% 8% auto; height: 1px; background: linear-gradient(90deg, transparent, #c8aa6e, transparent); }
-.variant-card-geometry-hextech span:nth-child(2) { inset: auto 8% 12%; height: 1px; background: linear-gradient(90deg, transparent, #c8aa6e, transparent); }
-.variant-card-geometry-challenger { background: linear-gradient(145deg, #f7f7fa, #c9ccd5); }
-.variant-card-geometry-challenger::before { content: ""; position: absolute; inset: 16%; border: 1px solid rgba(35, 38, 49, 0.35); }
-.variant-card-geometry-challenger span:nth-child(1) { left: 16%; right: 44%; top: 34%; height: 2px; background: #333847; }
-.variant-card-geometry-challenger span:nth-child(2) { left: 16%; right: 26%; top: 50%; height: 1px; background: rgba(51, 56, 71, 0.55); }
-.variant-card-geometry-challenger span:nth-child(3) { right: 16%; top: 28%; width: 18%; aspect-ratio: 1; border: 1px solid #7a8194; border-radius: 50%; }
-.variant-card-geometry-kda { background: linear-gradient(135deg, #251b3d, #111827 55%, #123542); }
-.variant-card-geometry-kda::before { content: ""; position: absolute; inset: -30% 55% -30% 25%; background: linear-gradient(#9a6cff, #ff2d75); transform: skewX(-18deg); opacity: 0.82; }
-.variant-card-geometry-kda span:nth-child(1) { inset: 18% 10% auto 58%; height: 3px; background: #22d3ee; transform: skewX(-22deg); }
-.variant-card-geometry-kda span:nth-child(2) { inset: 38% 18% auto 52%; height: 2px; background: #f9a8d4; transform: skewX(-22deg); }
-.variant-card-geometry-kda span:nth-child(3) { inset: auto 12% 18% 63%; height: 18%; border: 1px solid #9a6cff; transform: skewX(-18deg); }
-.variant-card-geometry-tactical {
-  background-color: #171c20;
-  background-image: linear-gradient(rgba(130, 159, 136, 0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(130, 159, 136, 0.16) 1px, transparent 1px);
-  background-size: 14px 14px;
-}
-.variant-card-geometry-tactical::before { content: ""; position: absolute; inset: 14%; border: 1px solid #829f88; clip-path: polygon(0 0, 32% 0, 32% 2px, 68% 2px, 68% 0, 100% 0, 100% 100%, 68% 100%, 68% calc(100% - 2px), 32% calc(100% - 2px), 32% 100%, 0 100%); }
-.variant-card-geometry-tactical span:nth-child(1) { left: 24%; top: 28%; width: 30%; height: 44%; border: 1px solid #a6c4ad; }
-.variant-card-geometry-tactical span:nth-child(2) { right: 22%; top: 28%; width: 14%; aspect-ratio: 1; border: 1px solid var(--accent); transform: rotate(45deg); }
-.variant-card-geometry-tactical span:nth-child(3) { right: 18%; bottom: 22%; width: 26%; height: 2px; background: #829f88; }
-.theme-card-name { font-size: 13px; font-weight: 700; color: var(--text); }
-.theme-card-desc { font-size: 11px; color: var(--muted); line-height: 1.35; }
-@media (max-width: 420px) { .theme-cards { grid-template-columns: 1fr; } }
 
 .live-source { display: flex; gap: 6px; margin-bottom: 10px; }
 .live-src-btn {
@@ -2730,13 +2462,12 @@ body .augment-grid button.aug-card:hover { background: var(--card-hi); border-co
   scroll-behavior: auto !important;
 }
 /* Subtle interaction transitions. */
-.tab, .pos-tab, .chip, .item-cell, .theme-card, .live-src-btn,
+.tab, .pos-tab, .chip, .item-cell, .live-src-btn,
 .tag-chip, .badge, .chip-fav, button {
   transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out),
     transform var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
 }
 button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { transform: translateY(1px); }
-.theme-card:active { transform: scale(0.97); }
 .chip-fav.on { animation: favPop var(--dur-micro) var(--ease-spring); }
 @keyframes favPop { 0% { transform: scale(0.55); } 60% { transform: scale(1.28); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
@@ -2744,28 +2475,28 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 }
 
 /* Panel Entrance Transitions (Interruptible) */
-.tab-panel, .subtab-panel, .pb-detail, .match-detail, .part-detail {
+.tab-panel, .subtab-panel, .pb-detail, .match-detail {
   transition: opacity var(--dur-state) var(--ease-out), transform var(--dur-state) var(--ease-out), display var(--dur-state) allow-discrete;
   opacity: 0;
   transform: translateY(4px);
 }
-.tab-panel.active, .subtab-panel.active, .pb-detail:not([hidden]), .match-detail:not([hidden]), .part-detail:not([hidden]) {
+.tab-panel.active, .subtab-panel.active, .pb-detail:not([hidden]), .match-detail:not([hidden]) {
   opacity: 1;
   transform: none;
 }
 @starting-style {
-  .tab-panel.active, .subtab-panel.active, .pb-detail:not([hidden]), .match-detail:not([hidden]), .part-detail:not([hidden]) {
+  .tab-panel.active, .subtab-panel.active, .pb-detail:not([hidden]), .match-detail:not([hidden]) {
     opacity: 0;
     transform: translateY(4px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tab-panel, .subtab-panel, .pb-detail, .match-detail, .part-detail {
+  .tab-panel, .subtab-panel, .pb-detail, .match-detail {
     transition: opacity var(--dur-state) var(--ease-out), display var(--dur-state) allow-discrete;
     transform: none !important;
   }
   @starting-style {
-    .tab-panel.active, .subtab-panel.active, .pb-detail:not([hidden]), .match-detail:not([hidden]), .part-detail:not([hidden]) {
+    .tab-panel.active, .subtab-panel.active, .pb-detail:not([hidden]), .match-detail:not([hidden]) {
       opacity: 0;
     }
   }
@@ -2782,18 +2513,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   z-index: 5;
   cursor: grabbing;
 }
-/* Graphical preview of an overlay in settings. */
-.overlay-preview {
-  display: block;
-  width: 100%;
-  max-width: 320px;
-  height: auto;
-  margin: 10px 0 2px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-}
-
-.header-right { display: flex; align-items: center; gap: 10px; }
 
 /* The old profile bar (.profile-bar, .profile-chip) is gone. The account now lives
    as the summoner icon in the rail profile entry (.rail-avatar). */
@@ -2923,84 +2642,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .rank-record .rank-l { color: var(--danger); font-weight: 700; }
 .rank-record .rank-wr { margin-left: auto; color: var(--muted); font-weight: 600; }
 @media (max-width: 460px) { .profile-ranks { grid-template-columns: 1fr; } }
-
-/* Rank history: one compact SVG graph below both rank cards. */
-.rank-history {
-  margin-top: 10px;
-  padding: 10px 12px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-}
-.rank-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.rank-history-title {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  font-weight: 700;
-}
-.rank-history-range {
-  color: var(--off);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
-.rank-prevseasons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 7px;
-}
-.rank-prevseason { display: flex; align-items: baseline; gap: 6px; font-size: 10px; }
-.rank-prevseason-label { color: var(--muted); }
-.rank-prevseason-val { font-weight: 700; }
-.rank-history-empty { margin-top: 8px; font-size: 12px; color: var(--muted); }
-.rank-chart-legend {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  margin: 4px 0 2px;
-  color: var(--muted);
-  font-size: 10px;
-}
-.rank-legend-item { display: inline-flex; align-items: center; gap: 5px; }
-.rank-legend-item.empty { opacity: 0.38; }
-.rank-legend-swatch { width: 16px; height: 2px; border-radius: 99px; background: var(--accent2); }
-.rank-legend-item.flex .rank-legend-swatch { background: var(--ok); }
-.rank-chart-wrap { width: 100%; overflow: hidden; }
-.rank-chart { display: block; width: 100%; height: auto; min-height: 150px; overflow: visible; }
-.rank-chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.rank-chart-axis-label {
-  fill: var(--off);
-  font: 500 9px var(--font-sans);
-  font-variant-numeric: tabular-nums;
-}
-.rank-chart-line {
-  fill: none;
-  stroke: var(--accent2);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-.rank-chart-line.flex { stroke: var(--ok); }
-.rank-chart-point circle {
-  fill: var(--bg2);
-  stroke: var(--accent2);
-  stroke-width: 2.25;
-  vector-effect: non-scaling-stroke;
-  transition: r var(--dur-state) var(--ease-out);
-}
-.rank-chart-point.flex circle { stroke: var(--ok); }
-.rank-chart-point:hover circle,
-.rank-chart-point:focus circle { r: 6; fill: var(--card-hi); }
-.rank-chart-point:focus { outline: none; }
-.rank-chart-tooltip { opacity: 0; pointer-events: none; transition: opacity var(--dur-micro) var(--ease-out); }
-.rank-chart-point:hover .rank-chart-tooltip,
-.rank-chart-point:focus .rank-chart-tooltip { opacity: 1; }
-.rank-chart-tooltip rect { fill: var(--card-hi); stroke: var(--line-strong); stroke-width: 1; }
-.rank-chart-tooltip text { fill: var(--text); font: 600 9.5px var(--font-sans); }
 
 /* Mastery row */
 .profile-mastery { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -3140,26 +2781,9 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .history-sync:disabled { opacity: 0.55; cursor: default; }
 .history-note { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .history-body { display: flex; flex-direction: column; gap: var(--s-3); }
-.history-empty { padding: var(--s-4); text-align: center; color: var(--muted); font-size: var(--fs-sm); }
 
-/* Damage bar in the participant row. The bar shows the share of the team's
-   highest single damage. The value beside it shows the share of the team total.
-   The player's own row gets the accent gradient. */
-.detail-part-dmg { display: flex; flex-direction: column; gap: 2px; flex: 0 0 78px; }
-.dmg-track { height: 5px; background: var(--line-soft); border-radius: var(--r-full); overflow: hidden; }
-.dmg-fill {
-  height: 100%;
-  background: var(--muted);
-  border-radius: var(--r-full);
-  transition: width var(--dur-slow) var(--ease);
-}
-.dmg-fill.me { background: var(--accent-grad); }
-.dmg-value { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
-@media (max-width: 620px) { .detail-part-dmg { display: none; } }
-
-/* Respect reduced motion: bar growth and icon zoom are decoration, not information. */
+/* Respect reduced motion: icon zoom is decoration, not information. */
 @media (prefers-reduced-motion: reduce) {
-  .dmg-fill { transition: none; }
   .match-items img { transition: none; }
   .match-items img:hover { transform: none; }
 }
@@ -3214,14 +2838,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   .recap-kda { padding-left: 0; border-left: none; }
 }
 
-/* Loading skeleton */
-.profile-skeleton { display: flex; flex-direction: column; gap: 10px; }
-.skel-block { height: 46px; border-radius: var(--r-md); background: var(--card-hi); animation: skelPulse 1.1s var(--ease-in-out) infinite; }
-@keyframes skelPulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 0.9; } }
-@media (prefers-reduced-motion: reduce) {
-  .skel-block { animation: none; opacity: 0.7; }
-}
-
 /* Rank colors, identical to the loadscreen look. */
 .rank-tier.t-IRON { color: #8e8a83; }
 .rank-tier.t-BRONZE { color: #a8714c; }
@@ -3263,7 +2879,7 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 }
 
 /* Instrument feel: tabular numbers and stats in monospace */
-.row.gold strong, .consum-count, .consum-gold,
+.row.gold strong,
 .rank-lp, .rank-record, .recap-kda-ratio, .recap-champ-wr,
 .match-kda, .match-ratio, .match-stat, .pb-kda, .pb-time,
 .draft-wr-pct, .stat, .chip-count {
@@ -3333,70 +2949,9 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 .match-entry.loss .match-detail { border-left-color: var(--danger); }
 .match-detail-note { color: var(--muted); font-size: 12px; padding: 4px 2px; }
 
-/* Own pick: runes, spells, item build. */
-.detail-pick { display: flex; flex-direction: column; gap: 7px; }
-.detail-pick-title, .detail-team-name {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  font-weight: 700;
-}
-.detail-pick-grid { display: flex; flex-wrap: wrap; gap: 12px; }
-.detail-group { display: flex; flex-direction: column; gap: 4px; }
-.detail-group-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--off); }
-.detail-icons { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
-.detail-shard-icon { width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--line); object-fit: cover; }
-.detail-shard { font-size: 9px; color: var(--muted); padding: 1px 5px; border: 1px solid var(--line); border-radius: 99px; }
-.detail-rune-tree { width: 22px; height: 22px; border-radius: 50%; }
-.detail-rune { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); }
-.detail-rune.keystone { width: 30px; height: 30px; border: 1px solid var(--accent); }
-.detail-shard { font-size: 9px; color: var(--muted); padding: 1px 5px; border: 1px solid var(--line); border-radius: 99px; }
+/* Spell and item icons in the match detail. */
 .detail-spell { width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--line); }
 .detail-item { width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--line); }
-
-/* Team overview: groups with a win/loss tint and compact participant rows. A clear
-   gap separates the two teams. */
-.detail-teams { display: flex; flex-direction: column; gap: 14px; }
-.detail-team {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 6px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--line);
-  background: var(--bg2);
-}
-.detail-team.win { border-left-color: var(--ok); }
-.detail-team.loss { border-left-color: var(--danger); }
-/* The team header is a clear band. It is pulled out of the team padding to full
-   width, with a left bar and a faint tint in the team color. color-mix has a
-   fallback: if an older engine drops the rule, the base background var(--card-hi)
-   applies. */
-.detail-team-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: -6px -6px 6px;
-  padding: 7px 9px;
-  border-radius: 8px 8px 0 0;
-  border-left: 3px solid var(--line);
-  background: var(--card-hi);
-}
-.detail-team.win .detail-team-head {
-  border-left-color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 14%, var(--card-hi));
-}
-.detail-team.loss .detail-team-head {
-  border-left-color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 14%, var(--card-hi));
-}
-.detail-team-result { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
-.detail-team-result.win { color: var(--ok); }
-.detail-team-result.loss { color: var(--danger); }
-/* Team name stands out (overrides the shared label rule). */
-.detail-team-name { font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text); }
 
 .detail-part {
   display: flex;
@@ -3407,15 +2962,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   border-radius: 6px;
 }
 .detail-part.me { background: var(--accent-dim); box-shadow: inset 0 0 0 1px var(--accent); }
-.detail-part-champ { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; border: 1px solid var(--line); object-fit: cover; }
-.detail-part-spells { display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
-.detail-part-spells .detail-spell { width: 16px; height: 16px; border-radius: 3px; }
-.detail-part-rune { flex: 0 0 22px; display: flex; }
-.detail-part-rune-icon { width: 22px; height: 22px; border-radius: 50%; }
-.detail-part-id { display: flex; flex-direction: column; gap: 1px; flex: 1 1 84px; min-width: 84px; }
-/* Name and KDA are the key facts of the row, so they get full text contrast. */
-.detail-part-name { font-size: 12px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.detail-part-kda { font-size: 11px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 /* Clickable participant name, which opens that player's profile. It looks like
    text, and the underline appears only on hover or focus. There is no button
    chrome, so the row stays calm. */
@@ -3431,76 +2977,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 }
 .detail-part-link:hover,
 .detail-part-link:focus-visible { color: var(--accent2); text-decoration: underline; }
-.detail-part-stats { display: flex; flex-direction: column; gap: 1px; text-align: right; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
-.detail-part-items { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; flex: 1 1 100%; }
-.detail-part-items .detail-item { width: 22px; height: 22px; }
-
-.detail-part-entry { display: flex; flex-direction: column; }
-/* Champion icon as a button: no chrome, only a pointer cursor and a focus ring.
-   A ring shows while the panel is open. */
-.detail-part-champbtn {
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  cursor: pointer;
-  line-height: 0;
-  border-radius: 50%;
-}
-.detail-part-champbtn[aria-expanded="true"] .detail-part-champ { box-shadow: 0 0 0 2px var(--accent); }
-
-.part-detail {
-  margin: 6px 0 2px 12px;
-  padding: 8px 10px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  transition: grid-template-rows var(--dur-state) var(--ease-out), opacity var(--dur-state) var(--ease-out);
-  display: grid;
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-.part-detail[hidden] { grid-template-rows: 0fr; opacity: 0; overflow: hidden; }
-@starting-style {
-  .part-detail[hidden] { grid-template-rows: 1fr; opacity: 1; }
-  .part-detail:not([hidden]) { grid-template-rows: 0fr; opacity: 0; }
-}
-
-.part-detail-dyn { display: flex; flex-direction: column; gap: 9px; }
-
-/* Skill order: a chain of letter chips, with R set apart by color. */
-.skill-chain { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
-.skill-chip {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 18px; height: 18px; padding: 0 3px;
-  font-size: 10.5px; font-weight: 800;
-  border-radius: 4px;
-  background: var(--card-hi);
-  color: var(--text);
-  border: 1px solid var(--line);
-}
-.skill-chip.r {
-  background: var(--accent-dim);
-  color: var(--accent2);
-  border-color: var(--accent);
-}
-
-/* Item history: grouped by minute. Sold items are struck through and semi-transparent. */
-.part-items { display: flex; flex-wrap: wrap; gap: 8px; }
-.part-items-min { display: flex; align-items: center; gap: 3px; }
-.part-items-minlabel { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 1px; }
-.item-sold { position: relative; display: inline-flex; opacity: 0.5; }
-.item-sold .detail-item { filter: grayscale(0.6); }
-.item-sold::after {
-  content: "";
-  position: absolute; inset: 0;
-  background: linear-gradient(to top right, transparent 44%, var(--danger) 45%, var(--danger) 55%, transparent 56%);
-  pointer-events: none;
-}
 
 /* Live source as a calm segment control. The active choice uses live green, not
    the purple accent. The :not(.on) scope (specificity 0,3,0) keeps the inactive
@@ -3515,7 +2991,7 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 
 /* Visible keyboard focus rings (a11y). :where() adds no specificity. */
 :where(button, select, input, textarea, .pos-tab, .chip, .tag-chip,
-  .theme-card, .live-src-btn, .more-btn):focus-visible {
+  .live-src-btn):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -3548,16 +3024,12 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   font-size: 11px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.06em; color: var(--muted); margin: 0;
 }
-.onboarding-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .onboarding-theme {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
   padding: 10px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--card-hi); cursor: pointer; text-align: left;
 }
 .onboarding-theme.active { border-color: var(--accent); box-shadow: var(--sh-glow); }
-.onboarding-swatch { display: flex; gap: 3px; }
-.onboarding-dot { width: 14px; height: 14px; border-radius: 4px; }
-.onboarding-theme-name { font-size: 11px; font-weight: 600; color: var(--text); }
 .onboarding-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
 .pick-advisor-list { display: flex; flex-direction: column; gap: 4px; }
@@ -3807,7 +3279,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
    rendering does not change. The block sits at the end of the file on purpose:
    that way .search-box-grow overrides the margin-bottom of the earlier .search-box
    (same specificity, the later rule wins). */
-.view-toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
 .search-box-grow { flex: 1; min-width: 200px; margin: 0; }
 .view-search-input {
   width: 100%;
@@ -3822,13 +3293,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   outline: none;
 }
 .view-search-input::placeholder { color: var(--off); }
-
-
-
-/* Dashboard demo widgets (your meta / patch impact) */
-.widget-stat-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-.meta-row { display: flex; justify-content: space-between; }
-.patch-row { display: flex; align-items: center; gap: 8px; }
 
 /* Loading screen. */
 .app-loading-screen {
@@ -4482,13 +3946,3 @@ button.recap-champ:hover { border-color: var(--accent); background: var(--card-h
    .rune-page.blitz block above. The base rules (.rune-row, .rune-tree, .rune-icon,
    .shard) stay on purpose, because ProBuild details and match details still use
    them. */
-
-/* Skill header: the ability icon instead of a letter (op.gg style). */
-.skill-ab {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--bg2);
-  object-fit: cover;
-}

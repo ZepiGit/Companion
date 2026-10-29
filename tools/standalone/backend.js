@@ -487,7 +487,6 @@
               ? { status: "ok", source: "blitz-junglePaths", fetchedAtUnixMs: JUNGLE_ROUTE_FETCHED_AT_UNIX_MS, steps: steps.map(([campId, expectedTime]) => ({ campId, expectedTime })) }
               : { status: "unavailable", source: "blitz-junglePaths", fetchedAtUnixMs: null, steps: [] };
           }
-          case "export_diagnostic_log": return "Diagnostic log (standalone).";
           case "preview_overlay":
             if (!args?.show || !overlayControl.enabled) {
               overlayPreview?.close();

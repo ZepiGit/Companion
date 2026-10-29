@@ -31,9 +31,9 @@ async function openChampsDetail(page) {
   await browseChampion(page, "Ahri");
 }
 
-// Four cards with four names do not prove four builds. buildProfileKeys gives
-// each profile at most one name, so four permutations of the same item build
-// would still get four names. Only the item sets per card show real variety.
+// Four cards with four names do not prove four builds. Names are derived per
+// card, so four permutations of the same item build could still get four names.
+// Only the item sets per card show real variety.
 // They are compared sorted, so a pure reordering counts as the same build.
 async function expectDistinctVariantItemSets(page, expected) {
   const sets = await page.locator("#rec-variants-list .build-variant").evaluateAll((cards) =>

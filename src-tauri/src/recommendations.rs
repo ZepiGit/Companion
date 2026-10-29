@@ -147,6 +147,10 @@ impl RecCache {
                 // not consume the interval, so the next access retries immediately.
                 *self.last_persist.lock_recover() = Some(Instant::now());
                 self.dirty.store(false, Ordering::Release);
+            } else {
+                // Unchanged resolved puts only flush when dirty, so a failed write must
+                // stay pending for the next access to retry it.
+                self.dirty.store(true, Ordering::Release);
             }
         }
     }
@@ -415,6 +419,54 @@ pub fn normalize_region(r: &Option<String>) -> &'static str {
 pub(crate) fn cache_put(cache: &RecCache, key: String, v: Value) {
     cache.map.lock_recover().insert(key, (now_secs(), v));
     cache.persist();
+}
+
+fn resolved_update_is_redundant(previous: &Value, next: &Value) -> bool {
+    let timestamp = |key: &str| matches!(key, "resolvedAt" | "fetchedAt" | "observedAt");
+    match (previous, next) {
+        (Value::Object(previous), Value::Object(next)) => {
+            previous.iter().all(|(key, previous)| {
+                next.get(key).is_some_and(|next| {
+                    if timestamp(key) {
+                        // A decreasing timestamp is not redundant.
+                        match (previous.as_u64(), next.as_u64()) {
+                            (Some(previous), Some(next)) => next >= previous,
+                            _ => previous == next,
+                        }
+                    } else {
+                        resolved_update_is_redundant(previous, next)
+                    }
+                })
+            }) && next
+                .keys()
+                .all(|key| timestamp(key) || previous.contains_key(key))
+        }
+        (Value::Array(previous), Value::Array(next)) => {
+            previous.len() == next.len()
+                && previous
+                    .iter()
+                    .zip(next)
+                    .all(|(a, b)| resolved_update_is_redundant(a, b))
+        }
+        _ => previous == next,
+    }
+}
+
+fn cache_put_resolved(cache: &RecCache, key: String, value: Value) {
+    let changed = {
+        let mut map = cache.map.lock_recover();
+        let unchanged = map
+            .get(&key)
+            .is_some_and(|(_, previous)| resolved_update_is_redundant(previous, &value));
+        // Timestamp-only updates need no new write; pending writes may still flush.
+        map.insert(key, (now_secs(), value));
+        !unchanged
+    };
+    if changed {
+        cache.persist();
+    } else {
+        cache.maybe_flush();
+    }
 }
 
 fn trends_role(position: &str) -> anyhow::Result<&'static str> {
@@ -1165,19 +1217,17 @@ fn candidate_score(
     )
 }
 
-/// Current Data Dragon major.minor, cached 1 h in the RecCache. Only data that was
-/// already fetched is cached. A failure returns None, never a synthetic patch.
+/// Current Data Dragon major.minor from the shared 1 h version list.
+/// A failure returns None, never a synthetic patch.
 async fn current_patch(cache: &RecCache) -> Option<(u32, u32)> {
-    const KEY: &str = "auto:v3:ddg";
-    if let Some(value) = cache_get(cache, KEY) {
-        if let Some(patch) = value.as_str().and_then(patch_number) {
-            return Some(patch);
-        }
+    // A persisted single-patch entry remains usable until its original TTL expires.
+    if let Some(patch) =
+        cache_get(cache, "auto:v3:ddg").and_then(|value| value.as_str().and_then(patch_number))
+    {
+        return Some(patch);
     }
-    let fetched = game_version_candidates().await.ok()?;
-    let latest = fetched.first().cloned()?;
-    cache_put(cache, KEY.to_string(), json!(latest));
-    patch_number(&latest)
+    let fetched = game_version_candidates(cache).await.ok()?;
+    patch_number(fetched.first()?)
 }
 
 fn section_provenance(value: &Value) -> Value {
@@ -1341,7 +1391,7 @@ async fn build_candidate(
     let fetch = async {
         match source {
             "opgg" if position == "MAYHEM" => opgg_mayhem_page(slug, tier, region).await,
-            "opgg" if rec_queue(position) != "SR" => aram_arena(slug, position, tier, region).await,
+            "opgg" if rec_queue(position) != "SR" => opgg_aram(slug, position, tier, region).await,
             "opgg" => opgg(slug, position, tier, region).await,
             // Blitz Mayhem has its own item-tier endpoint. Ordinary Blitz and
             // Deeplol builds stay strictly Rift-only.
@@ -1349,7 +1399,9 @@ async fn build_candidate(
             "blitz" if rec_queue(position) == "SR" => {
                 blitz(champion_id, position, tier, region).await
             }
-            "deeplol" if rec_queue(position) == "SR" => deeplol(champion_id, position, tier).await,
+            "deeplol" if rec_queue(position) == "SR" => {
+                deeplol(cache, champion_id, position, tier).await
+            }
             "mobalytics" => {
                 crate::mobalytics_direct::build(slug, champion_id, position, tier, region).await
             }
@@ -1498,7 +1550,7 @@ pub async fn fetch_recommendations(
                 ));
             }
             for syn_key in keys {
-                cache_put(&cache, syn_key.clone(), matchups.clone());
+                cache_put_resolved(&cache, syn_key, matchups.clone());
             }
         }
     }
@@ -1526,7 +1578,7 @@ pub async fn fetch_recommendations(
     result["diagnostics"] = json!(diagnostics);
     result["resolvedAt"] = json!(now_secs());
     if result["stale"] != true {
-        cache_put(&cache, key, result.clone());
+        cache_put_resolved(&cache, key, result.clone());
     }
     Ok(result)
 }
@@ -1592,20 +1644,14 @@ pub async fn fetch_synergies(
             Ok(v)
         }
         Err(opgg_error) => {
-            // Deeplol KR fallback: store under both the requested and the actual position,
-            // so AUTO resolutions hit the cache too.
+            // Deeplol KR fallback: the Deeplol path stores matchups under both the requested
+            // and the actual position, so this lookup hits after AUTO resolutions too.
             let syn_key = format!("{AUTO_EPOCH}:syn-data:{slug}:{position}:{tier}:{reg}");
-            let candidates = [
-                cache_get(&cache, &syn_key),
-                cache_get_stale(&cache, &syn_key),
-            ];
-            for mut candidate in candidates.into_iter().flatten() {
-                if candidate["matchups"]
+            if let Some(mut candidate) = cache_get_stale(&cache, &syn_key).filter(|candidate| {
+                candidate["matchups"]
                     .as_array()
-                    .is_none_or(|rows| rows.is_empty())
-                {
-                    continue;
-                }
+                    .is_some_and(|rows| !rows.is_empty())
+            }) {
                 let fresh = candidate_fresh(&candidate);
                 candidate["fallbackSource"] = json!("deeplol");
                 if let Some(obj) = candidate.as_object_mut() {
@@ -2597,11 +2643,6 @@ async fn opgg_mayhem_page(slug: &str, tier: &str, region: &str) -> anyhow::Resul
     Ok(value)
 }
 
-/// Mode data stays strictly separate. Empty Mayhem samples are not an ARAM build.
-async fn aram_arena(slug: &str, position: &str, tier: &str, region: &str) -> anyhow::Result<Value> {
-    opgg_aram(slug, position, tier, region).await
-}
-
 /// Merges item orders into builds, then prefers the most distinct alternatives.
 /// A later relaxed pass still returns up to four useful variants when Mayhem
 /// data is thin.
@@ -2863,18 +2904,22 @@ async fn opgg_synergies(
     region: &str,
 ) -> anyhow::Result<Value> {
     let tier = opgg_tier(tier);
-    let pos = if position == "AUTO" { "MID" } else { position };
+    let mut initial_main = None;
     // Synergies need a concrete lane. For AUTO, resolve the lane first.
     let pos = if position == "AUTO" {
-        let v = opgg_fetch(slug, pos, tier, region).await?;
-        v["data"]["summary"]["positions"]
+        let v = opgg_fetch(slug, "MID", tier, region).await?;
+        let pos = v["data"]["summary"]["positions"]
             .as_array()
             .and_then(|a| a.first())
             .and_then(|p| p["name"].as_str())
             .unwrap_or("MID")
-            .to_string()
+            .to_string();
+        if pos == "MID" {
+            initial_main = Some(v);
+        }
+        pos
     } else {
-        pos.to_string()
+        position.to_string()
     };
     let v = {
         let mut res = Err(anyhow::anyhow!("kein Slug-Kandidat"));
@@ -2913,7 +2958,10 @@ async fn opgg_synergies(
     // Both matchup sides come from the same lane-scoped OP.GG dataset: highest
     // own win rate is favored, lowest is counter. This keeps the frontend from
     // showing team synergies as opponents.
-    let main = opgg_fetch(slug, &pos, tier, region).await?;
+    let main = match initial_main {
+        Some(main) => main,
+        None => opgg_fetch(slug, &pos, tier, region).await?,
+    };
     let matchups: Vec<Value> = main["data"]["counters"]
         .as_array()
         .map(|a| {
@@ -3354,8 +3402,30 @@ fn deeplol_lane_back(l: &str) -> &str {
 /// Candidate game versions as "Major.Minor", newest first (at most two).
 /// deeplol often lags Data Dragon by hours to a day after a patch, so the
 /// previous version serves as the fallback.
-async fn game_version_candidates() -> anyhow::Result<Vec<String>> {
-    let v = get_json("https://ddragon.leagueoflegends.com/api/versions.json").await?;
+async fn game_version_candidates(cache: &RecCache) -> anyhow::Result<Vec<String>> {
+    game_version_candidates_from(
+        cache,
+        get_json("https://ddragon.leagueoflegends.com/api/versions.json"),
+    )
+    .await
+}
+
+const VERSION_LIST_KEY: &str = "auto:v3:ddg:versions";
+
+/// Successful lists stay fresh for 1 h; failures never refresh or serve an expired list.
+/// `fetch` is awaited only on a cache miss.
+async fn game_version_candidates_from(
+    cache: &RecCache,
+    fetch: impl std::future::Future<Output = anyhow::Result<Value>>,
+) -> anyhow::Result<Vec<String>> {
+    if let Some(value) = cache_get(cache, VERSION_LIST_KEY) {
+        if let Ok(versions) = serde_json::from_value::<Vec<String>>(value) {
+            if !versions.is_empty() {
+                return Ok(versions);
+            }
+        }
+    }
+    let v = fetch.await?;
     let mut out: Vec<String> = Vec::new();
     for s in v
         .as_array()
@@ -3375,15 +3445,21 @@ async fn game_version_candidates() -> anyhow::Result<Vec<String>> {
         }
     }
     anyhow::ensure!(!out.is_empty(), "keine Patch-Version");
+    cache_put(cache, VERSION_LIST_KEY.to_string(), json!(out));
     Ok(out)
 }
 
-async fn deeplol(champion_id: i64, position: &str, tier: &str) -> anyhow::Result<Value> {
+async fn deeplol(
+    cache: &RecCache,
+    champion_id: i64,
+    position: &str,
+    tier: &str,
+) -> anyhow::Result<Value> {
     // Patch fallback: if the current version fails (deeplol not updated yet), retry
     // with the previous version. Otherwise every champion comes back empty for
     // hours after each patch.
     let mut last = anyhow::anyhow!("keine Patch-Version");
-    for ver in game_version_candidates().await? {
+    for ver in game_version_candidates(cache).await? {
         match deeplol_at(champion_id, position, tier, &ver).await {
             Ok(v) => return Ok(v),
             Err(e) => last = e,
@@ -3856,6 +3932,28 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
+    /// A failed write stays pending, so an unchanged resolved put or the next read
+    /// retries it once the disk is writable again.
+    #[test]
+    fn failed_persist_stays_dirty_until_a_later_access_writes_it() {
+        let dir = std::env::temp_dir().join("lolcompanion-recache-failed-write");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("rec_cache.json");
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+        let value = json!({ "builds": [1], "resolvedAt": 10 });
+
+        cache_put_resolved(&cache, "k".into(), value.clone()); // directory missing: write fails
+        assert!(cache.dirty.load(Ordering::Acquire));
+        assert!(!path.exists());
+
+        std::fs::create_dir_all(&dir).unwrap();
+        cache_put_resolved(&cache, "k".into(), value); // unchanged payload, still retries
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        assert!(std::fs::read_to_string(&path).unwrap().contains("\"k\""));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Two puts within the 30 s persist interval cause one disk write. After the
     /// gate is reset, writes resume.
     #[test]
@@ -3893,6 +3991,178 @@ mod tests {
         assert!(final_map.contains_key("key2"));
         assert!(final_map.contains_key("key3"));
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn resolved_cache_skips_timestamp_only_writes_and_flushes_current_memory() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-resolved.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+        let now = now_secs();
+        let requested =
+            json!({"championId":1,"queue":"ARAM","position":"ARAM","tier":"all","region":"EUW"});
+        let mut value = json!({
+            "championId":1,"context":{"championId":1,"mode":"ARAM","queue":"ARAM","tier":"all","region":"KR"},
+            "requestedContext":requested,"resolvedAt":now - 301,"fetchedAt":now - 180,
+            "provenance":{"core":{"fetchedAt":now - 180}},"core":[{"ids":[1]}]
+        });
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        let disk_before = std::fs::read(&path).unwrap();
+        assert!(auto_cached(&cache, "resolved", &requested, false).is_none());
+        cache.map.lock_recover().get_mut("resolved").unwrap().0 = now - 500;
+
+        value["resolvedAt"] = json!(now);
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        assert_eq!(std::fs::read(&path).unwrap(), disk_before);
+        assert!(cache.map.lock_recover()["resolved"].0 >= now);
+        assert_eq!(
+            auto_cached(&cache, "resolved", &requested, false),
+            Some(value.clone())
+        );
+
+        let restarted = RecCache::default();
+        restarted.init_persistence(path.clone());
+        assert!(auto_cached(&restarted, "resolved", &requested, false).is_none());
+        let persisted = cache_get(&restarted, "resolved").unwrap();
+        assert_eq!(persisted["fetchedAt"], value["fetchedAt"]);
+        assert_eq!(persisted["provenance"], value["provenance"]);
+        assert!(candidate_fresh(&persisted));
+
+        cache_put(&cache, "pending".into(), json!(true));
+        assert!(cache.dirty.load(Ordering::Acquire));
+        *cache.last_persist.lock_recover() = None;
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        let flushed: HashMap<String, (u64, Value)> =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(flushed["resolved"].1, value);
+        assert!(flushed.contains_key("pending"));
+
+        value["provenance"]["core"]["fetchedAt"] = json!(now - 179);
+        value["fetchedAt"] = json!(now - 179);
+        value["diagnostics"] = json!([{"reason":"timeout","observedAt":now - 20}]);
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        assert!(
+            cache.dirty.load(Ordering::Acquire),
+            "new diagnostic is a payload change"
+        );
+        *cache.last_persist.lock_recover() = None;
+        cache.maybe_flush();
+        value["fetchedAt"] = json!(now - 178);
+        value["provenance"]["core"]["fetchedAt"] = json!(now - 178);
+        value["diagnostics"][0]["observedAt"] = json!(now);
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        assert_eq!(cache_get(&cache, "resolved"), Some(value.clone()));
+        value["core"][0]["ids"] = json!([2]);
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        assert!(
+            cache.dirty.load(Ordering::Acquire),
+            "changed payload must be persisted"
+        );
+        *cache.last_persist.lock_recover() = None;
+        cache.maybe_flush();
+        let flushed: HashMap<String, (u64, Value)> =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(flushed["resolved"].1, value);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn resolved_payload_comparison_preserves_content_and_order() {
+        let payload = json!({"matchups":[{"championId":1,"fetchedAt":10},{"championId":2}]});
+        let mut next = payload.clone();
+        next["resolvedAt"] = json!(20);
+        next["matchups"][0]["fetchedAt"] = json!(20);
+        assert!(resolved_update_is_redundant(&payload, &next));
+        assert!(!resolved_update_is_redundant(&next, &payload));
+        next["matchups"][0]["fetchedAt"] = json!(9);
+        assert!(!resolved_update_is_redundant(&payload, &next));
+        next["matchups"][0]["fetchedAt"] = json!(20);
+        next["stale"] = json!(true);
+        assert!(!resolved_update_is_redundant(&payload, &next));
+        assert!(!resolved_update_is_redundant(&next, &payload));
+        next.as_object_mut().unwrap().remove("stale");
+        next["matchups"].as_array_mut().unwrap().reverse();
+        assert!(!resolved_update_is_redundant(&payload, &next));
+        assert!(!resolved_update_is_redundant(&json!([]), &json!([1])));
+    }
+
+    #[tokio::test]
+    async fn version_list_cache_rolls_over_after_one_hour() {
+        let cache = RecCache::default();
+        let calls = std::cell::Cell::new(0);
+        let old = game_version_candidates_from(&cache, async {
+            calls.set(calls.get() + 1);
+            Ok(json!(["16.18.2", "16.18.1", "16.17.1", "16.16.1"]))
+        })
+        .await
+        .unwrap();
+        assert_eq!(old, vec!["16.18", "16.17"]);
+        let fetch_new = || async {
+            calls.set(calls.get() + 1);
+            Ok(json!(["16.19.1", "16.18.2", "16.17.1"]))
+        };
+        assert_eq!(
+            game_version_candidates_from(&cache, fetch_new())
+                .await
+                .unwrap(),
+            old
+        );
+        assert_eq!(current_patch(&cache).await, Some((16, 18)));
+        assert_eq!(calls.get(), 1);
+
+        cache
+            .map
+            .lock_recover()
+            .get_mut(VERSION_LIST_KEY)
+            .unwrap()
+            .0 = now_secs() - TTL_SECS;
+        assert_eq!(
+            game_version_candidates_from(&cache, fetch_new())
+                .await
+                .unwrap(),
+            vec!["16.19", "16.18"]
+        );
+        assert_eq!(current_patch(&cache).await, Some((16, 19)));
+        assert_eq!(calls.get(), 2);
+    }
+
+    #[tokio::test]
+    async fn version_list_fetch_failure_does_not_extend_freshness() {
+        let cache = RecCache::default();
+        let fail = || async { Err(anyhow::anyhow!("versions unavailable")) };
+        assert!(game_version_candidates_from(&cache, fail()).await.is_err());
+        assert!(!cache.map.lock_recover().contains_key(VERSION_LIST_KEY));
+        cache_put(&cache, "auto:v3:ddg".into(), json!("16.18"));
+        assert_eq!(current_patch(&cache).await, Some((16, 18)));
+        game_version_candidates_from(&cache, async { Ok(json!(["16.18.1", "16.17.1"])) })
+            .await
+            .unwrap();
+        cache
+            .map
+            .lock_recover()
+            .get_mut(VERSION_LIST_KEY)
+            .unwrap()
+            .0 = now_secs() - TTL_SECS;
+        let expired = cache.map.lock_recover()[VERSION_LIST_KEY].clone();
+        assert!(game_version_candidates_from(&cache, fail()).await.is_err());
+        assert_eq!(cache.map.lock_recover()[VERSION_LIST_KEY], expired);
+        assert!(cache_get(&cache, VERSION_LIST_KEY).is_none());
+        assert!(
+            game_version_candidates_from(&cache, async { Ok(json!([])) })
+                .await
+                .is_err()
+        );
+        assert_eq!(cache.map.lock_recover()[VERSION_LIST_KEY], expired);
+        assert_eq!(
+            game_version_candidates_from(&cache, async { Ok(json!(["16.19.1", "16.18.1"])) })
+                .await
+                .unwrap(),
+            vec!["16.19", "16.18"]
+        );
     }
 
     /// The blitz role vocabulary: the API answers with MIDDLE, BOTTOM and UTILITY.
@@ -4853,7 +5123,7 @@ mod tests {
     #[ignore = "hits live provider network; run explicitly with `cargo test -- --ignored`"]
     #[tokio::test]
     async fn test_deeplol() {
-        let v = deeplol(222, "AUTO", "emerald")
+        let v = deeplol(&RecCache::default(), 222, "AUTO", "emerald")
             .await
             .expect("deeplol Abruf");
         assert_rec(&v, "deeplol");

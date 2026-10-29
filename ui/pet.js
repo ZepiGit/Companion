@@ -125,7 +125,8 @@
     const layer = document.createElement("div"); layer.id = "pet-layer"; layer.setAttribute("aria-hidden", "true"); layer.style.cssText = "position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:60;";
     const niche = document.createElement("div"); niche.style.cssText = "position:absolute;left:0;top:0;width:24px;height:16px;display:none;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.16);border-bottom:none;border-radius:12px 12px 0 0;";
     const plant = document.createElement("div"); plant.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;display:none;box-shadow:4px 0 0 0 #8c8c8c,4px 1px 0 0 #8c8c8c,3px 2px 0 0 #8c8c8c,5px 2px 0 0 #6f6f6f,3px 3px 0 0 #8c8c8c,5px 3px 0 0 #6f6f6f,1px 4px 0 0 #6f6f6f,3px 4px 0 0 #8c8c8c,6px 4px 0 0 #6f6f6f,1px 5px 0 0 #6f6f6f,3px 5px 0 0 #8c8c8c,6px 5px 0 0 #6f6f6f,2px 6px 0 0 #6f6f6f,4px 6px 0 0 #8c8c8c,6px 6px 0 0 #6f6f6f,2px 7px 0 0 #3c3c3c,4px 7px 0 0 #3c3c3c,6px 7px 0 0 #3c3c3c;";
-    const fly = document.createElement("div"); fly.style.cssText = "position:absolute;left:0;top:0;width:2px;height:2px;background:#fff;visibility:hidden;animation:pet-glow 1.6s ease-in-out infinite;";
+    const fly = document.createElement("div"); // display:none, not visibility:hidden: a hidden element still ticks its glow animation on the main thread every frame.
+    fly.style.cssText = "position:absolute;left:0;top:0;width:2px;height:2px;background:#fff;display:none;animation:pet-glow 1.6s ease-in-out infinite;";
     const pet = document.createElement("div"); pet.style.cssText = "position:absolute;left:0;top:0;width:24px;height:14px;will-change:transform;opacity:0;";
     const px = document.createElement("i"); px.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;display:block;background:transparent;"; pet.appendChild(px);
     const bubble = document.createElement("div"); bubble.style.cssText = "position:absolute;left:0;top:0;display:none;font-size:10px;line-height:13px;color:#0f0f0f;background:#ececec;border:1px solid #0b0b0b;box-shadow:0 0 0 1px #ececec;border-radius:50%;padding:7px 16px;max-width:128px;text-wrap:pretty;white-space:normal;";
@@ -145,10 +146,9 @@
     interactions.append(...foodButtons, touch, instructions, status);
     document.body.appendChild(interactions);
     st.textContent += `
-      #pet-interactions .pet-target{position:absolute;pointer-events:auto;touch-action:none;background:transparent;border:0;border-radius:0;padding:0;margin:0;min-width:0;min-height:0;box-shadow:none;transition:none;color:var(--text);cursor:pointer;-webkit-app-region:no-drag;}
+      #pet-interactions .pet-target{position:absolute;left:0;top:0;pointer-events:auto;touch-action:none;background:transparent;border:0;border-radius:0;padding:0;margin:0;min-width:0;min-height:0;box-shadow:none;transition:none;color:var(--text);cursor:pointer;-webkit-app-region:no-drag;}
       #pet-interactions .pet-target[hidden]{display:none!important;}
       #pet-interactions .pet-target:hover{background:transparent;filter:none;}
-      #pet-interactions .pet-target:active{transform:none;}
       #pet-interactions .pet-target:focus:not(:focus-visible){outline:none;}
       #pet-interactions .pet-target:focus-visible{outline:1px dashed var(--text);outline-offset:1px;}
       #pet-interactions .pet-grass-target{cursor:grab;}
@@ -375,37 +375,52 @@
     food.pos = candidates.find((p) => targetBox(p.x + 4, p.y + 4) && !hit(grow({ ...p, w: 8, h: 8 }, 14), bodyBox()) && R.food.every((other) => other === food || !other.pos || Math.hypot(other.pos.x - p.x, other.pos.y - p.y) >= 36)) || null;
     return food.pos;
   }
+  // The frame loop re-applies the same values every frame and an identical DOM write still dirties
+  // style. Attributes are compared with the live DOM, styles with the last value written here
+  // (browsers re-serialize inline values, so reading them back would rarely match).
+  const setAttr = (node, name, value) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
+  const setHidden = (node, value) => { if (node.hidden !== value) node.hidden = value; };
+  const cssSeen = new WeakMap();
+  const setCss = (node, prop, value) => {
+    let seen = cssSeen.get(node); if (!seen) cssSeen.set(node, seen = {});
+    if (seen[prop] !== value) { seen[prop] = value; node.style[prop] = value; }
+  };
+  // The targets follow the pet every frame. A transform moves them without the layout pass that left/top
+  // re-run each frame. Snapping to the zoomed pixel grid (the root's inline zoom; L.k is rounded through
+  // clientWidth) keeps the focus outline as crisp as a pixel-snapped left/top box, and the hit area moves
+  // by at most half a zoomed pixel.
+  const snap = (v) => { const z = Number(document.documentElement.style.zoom) || 1; return Math.round(v * z) / z; };
   function placeButton(button, box, visible) {
-    button.hidden = !visible || !box;
+    setHidden(button, !visible || !box);
     if (button.hidden) return;
-    button.style.left = `${box.x}px`; button.style.top = `${box.y}px`;
-    button.style.width = `${box.w}px`; button.style.height = `${box.h}px`;
+    setCss(button, "transform", `translate(${snap(box.x)}px, ${snap(box.y)}px)`);
+    setCss(button, "width", `${box.w}px`); setCss(button, "height", `${box.h}px`);
   }
   function renderInteraction() {
     if (!L.touch || destroyed) return;
     const active = available(), habitat = habitatAvailable(), box = active ? targetBox(s.x, s.y - 7) : null;
     placeButton(L.touch, box, active);
-    L.touch.setAttribute("aria-label", t(R.input ? "pet.offer" : "pet.touch"));
-    L.touch.setAttribute("aria-busy", String(Boolean(R.action)));
+    setAttr(L.touch, "aria-label", t(R.input ? "pet.offer" : "pet.touch"));
+    setAttr(L.touch, "aria-busy", String(Boolean(R.action)));
     L.plants.forEach((plant, slot) => {
       const food = R.food.find((f) => f.slot === slot), button = L.foodButtons[slot];
       const pos = food && G?.valid ? foodPosition(food) : null;
       const visible = habitat && S.e5 && pos && !food.consumed;
-      plant.style.display = visible ? "block" : "none";
+      setCss(plant, "display", visible ? "block" : "none");
       placeButton(button, pos ? targetBox(pos.x + 4, pos.y + 4) : null, visible);
       if (!food || !pos) return;
-      button.dataset.foodId = food.id;
-      button.setAttribute("aria-pressed", String(R.input?.food === food));
+      setAttr(button, "data-food-id", food.id);
+      setAttr(button, "aria-pressed", String(R.input?.food === food));
       let x = pos.x, y = pos.y;
       if (R.input?.food === food && R.input.kind === "dragging") { x = R.input.x - 4; y = R.input.y - 4; }
       else if (R.action?.food === food) { x = s.x + (s.face === "L" ? -13 : 5); y = s.y - 7; }
-      plant.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-      plant.style.opacity = food.reserved ? ".8" : "1";
+      setCss(plant, "transform", `translate(${Math.round(x)}px, ${Math.round(y)}px)`);
+      setCss(plant, "opacity", food.reserved ? ".8" : "1");
     });
-    L.cue.hidden = !(active && (R.input || R.action?.kind === "invitation"));
+    setHidden(L.cue, !(active && (R.input || R.action?.kind === "invitation")));
     if (!L.cue.hidden) {
-      L.cue.style.left = `${Math.round(s.x - 10)}px`; L.cue.style.top = `${Math.round(s.y + 2)}px`;
-      L.cue.dataset.ready = String(Boolean(R.input && containsPoint(box, R.input.x, R.input.y)));
+      setCss(L.cue, "left", `${Math.round(s.x - 10)}px`); setCss(L.cue, "top", `${Math.round(s.y + 2)}px`);
+      setAttr(L.cue, "data-ready", String(Boolean(R.input && containsPoint(box, R.input.x, R.input.y))));
     }
   }
   function releaseInput() {
@@ -734,7 +749,7 @@
     const el = L.pet; if (s.flipT > 0) s.flipT = Math.max(0, s.flipT - dt);
     const sign = s.face === "L" ? 1 : -1, p = s.flipT > 0 ? 1 - s.flipT / 0.3 : 1; let sx = sign * (2 * p - 1); if (Math.abs(sx) < 0.05) sx = sx < 0 ? -0.05 : 0.05;
     const bx = s.x - 12, by = s.y - 14 + s.hop;
-    el.style.transform = `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px) scaleX(${sx.toFixed(3)})`; el.style.opacity = s.op;
+    setCss(el, "transform", `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px) scaleX(${sx.toFixed(3)})`); setCss(el, "opacity", String(s.op));
     let clip = "none"; const c = s.hideCard;
     if (s.layer === "bg" && c) { const side = s.hideSide; if (side === "top") clip = `inset(0 0 ${Math.max(0, by + 14 - c.y).toFixed(1)}px 0)`; else if (side === "left") clip = `inset(0 ${Math.max(0, bx + 24 - c.x).toFixed(1)}px 0 0)`; else clip = `inset(0 0 0 ${Math.max(0, c.x + c.w - bx).toFixed(1)}px)`; }
     if (el.dataset.clip !== clip) { el.dataset.clip = clip; el.style.clipPath = clip; }
@@ -808,8 +823,8 @@
     const showNiche = S.on && S.e4 && G && G.nicheOk && m !== "off"; L.niche.style.display = showNiche ? "block" : "none"; if (showNiche) L.niche.style.transform = `translate(${G.niche.x}px, ${G.niche.y}px)`;
     ensureFood(); renderInteraction();
     const wantFly = S.on && S.e6 && G && dp === "night" && m === "normal" && !G.modal && !paused;
-    if (wantFly && !fly) { const a = M.anchor(pick(M.quietList.length ? M.quietList : M.walkList)); fly = { x: a.x, y: a.y - 20, tgt: null }; L.fly.style.visibility = "visible"; }
-    if (!wantFly && fly) { fly = null; L.fly.style.visibility = "hidden"; }
+    if (wantFly && !fly) { const a = M.anchor(pick(M.quietList.length ? M.quietList : M.walkList)); fly = { x: a.x, y: a.y - 20, tgt: null }; L.fly.style.display = "block"; }
+    if (!wantFly && fly) { fly = null; L.fly.style.display = "none"; }
   }
   function stepFly(dt) { const f = fly; if (!f.tgt) { const a = M.anchor(pick(M.quietList.length ? M.quietList : M.walkList)); f.tgt = { x: a.x, y: a.y - 20 }; }
     const dx = f.tgt.x - f.x, dy = f.tgt.y - f.y, d = Math.hypot(dx, dy); if (d < 2) { f.tgt = null; return; } const v = 14 * dt; f.x += (dx / d) * v; f.y += (dy / d) * v + Math.sin(s.simTime * 3) * 0.3; L.fly.style.transform = `translate(${f.x.toFixed(1)}px, ${f.y.toFixed(1)}px)`; }
@@ -900,7 +915,8 @@
         relevant = true;
         if (r.type === "attributes" && r.attributeName === "class" && tg.classList?.contains("tab-panel")) tab = true;
       }
-      if (!relevant || destroyed) return;
+      // Off (match active or pet disabled) needs no geometry; reactivation re-measures through start().
+      if (!relevant || destroyed || mode() === "off") return;
       if (tab) cancelInteraction();
       if (!G?.valid) { start(); return; }
       if (tab && s.phase === "in" && s.x >= G.mainR.x && s.y >= G.mainR.y) schedule("Tabwechsel", { exitNow: true }); else schedule("Mutation");

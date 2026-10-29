@@ -927,9 +927,24 @@ test("marker size follows 13*S with the companion minimum clamp", () => {
   const links = Array.from(h.layer.querySelectorAll("line"));
   assert.equal(links.length, 2);
   for (const l of links) near(Number(l.getAttribute("stroke-width")), 3.5 * S);  // 3.255
-  const ring = h.layer.querySelector(".jungle-route__ring");
-  near(Number(ring.getAttribute("r")), 13 * S + 5 * S);
-  assert.equal(ring.getAttribute("cx"), first.getAttribute("cx"));
+  // The ring is one HTML element (not an SVG circle) whose border-box is the old stroke's outer circle.
+  const rings = h.layer.querySelectorAll(".jungle-route__ring");
+  assert.equal(rings.length, 1);
+  const ring = rings[0];
+  assert.equal(ring.tagName, "DIV");
+  assert.equal(ring.parentNode, h.layer);
+  assert.equal(ring.getAttribute("aria-hidden"), "true");
+  assert.equal(h.layer.querySelectorAll("svg circle.jungle-route__ring").length, 0);
+  const r1 = 13 * S + 5 * S;
+  near(parseFloat(ring.style.width), 2 * r1 + 2);
+  near(parseFloat(ring.style.height), 2 * r1 + 2);
+  near(parseFloat(ring.style.left) + parseFloat(ring.style.width) / 2, Number(first.getAttribute("cx")));
+  near(parseFloat(ring.style.top) + parseFloat(ring.style.height) / 2, Number(first.getAttribute("cy")));
+  near(Number(ring.style.getPropertyValue("--jr-s0")), 13 * S / r1);
+  assert.equal(ring.style.borderWidth, "2px");
+  assert.equal(ring.style.borderStyle, "solid");
+  assert.match(ring.style.borderColor, /^rgba\(255, 148, 23, 0\.47\d*\)$/);
+  assert.equal(ring.hasAttribute("vector-effect"), false);
 
   // Small minimap: minimum sizes of a 7 px radius and 10 px font.
   const small = renderCase({ live, geometry: { physical: { x: 1000, y: 500, width: 100, height: 100 }, anchors: {} },
@@ -999,6 +1014,20 @@ test("the stylesheet keeps hidden hosts hidden, the layer inert above the heatma
   assert.equal(media.cssRules[0].style.getPropertyValue("animation"), "none");
   const running = rules.find(r => r.selectorText === ".jungle-route__ring");
   assert.match(running.style.getPropertyValue("animation"), /^jungle-route-ring 1s/);
+  assert.equal(running.style.getPropertyValue("position"), "absolute");
+  assert.equal(running.style.getPropertyValue("border-radius"), "50%");
+  assert.equal(running.style.getPropertyValue("pointer-events"), "none");
+  assert.equal(running.style.getPropertyValue("transform-origin"), "center");
+  assert.equal(running.style.getPropertyValue("transform-box"), "");
+  // Animating r forces layout every frame, so the keyframes may only touch transform and opacity.
+  const frames = rules.find(r => r.name === "jungle-route-ring");
+  assert.ok(frames, "keyframes");
+  const frameText = Array.from(frames.cssRules).map(f => f.cssText).join(" ");
+  assert.match(frameText, /transform: scale\(var\(--jr-s0\)\)/);
+  assert.match(frameText, /transform: scale\(1\)/);
+  assert.match(frameText, /opacity: 1/);
+  assert.match(frameText, /opacity: 0\.25/);
+  assert.doesNotMatch(frameText, /(^|[\s{;])r:/);
   // The stylesheet touches only its own selectors.
   const own = r => !r.selectorText || /^(#jungle-route(-minimap)?|\.jungle-route|\.no-anim \.jungle-route)/.test(r.selectorText.split(",")[0].trim());
   assert.ok(rules.filter(r => r.selectorText).every(own));

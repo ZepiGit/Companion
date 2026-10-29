@@ -35,12 +35,12 @@ function profileDom(t) {
 const match = { queueId: 420, gameMode: "CLASSIC", championId: 103, durationSec: 1200, kills: 10, deaths: 0, assists: 10 };
 const runes = { keystone: 8005, primary: [8005], secondary: [8126], primaryStyle: 8000, secondaryStyle: 8100 };
 
-for (const language of ["en", "es", "ko"]) for (const surface of ["profile", "detail", "search"]) {
+for (const language of ["en", "es", "ko"]) for (const surface of ["detail", "search"]) {
   test("profile errors isolate raw diagnostics: " + surface + " resolves in " + language, async (t) => {
     const { window: w, run } = profileDom(t);
     const raw = "LCU nicht verbunden: Daten konnten nicht geladen werden.\nRiot-Status: 503";
     const host = w.document.createElement("div");
-    host.id = surface === "profile" ? "profile-body" : "error-surface";
+    host.id = "error-surface";
     w.document.body.appendChild(host);
     run('I18N.setLang("de"); LolData.loadMeta = async () => {};');
     let rejectRequest;
@@ -54,14 +54,14 @@ for (const language of ["en", "es", "ko"]) for (const surface of ["profile", "de
     }
     // Change the locale while the real request is waiting on its backend.
     run('I18N.setLang("' + language + '")');
-    if (surface === "profile") w.renderProfileError(raw);
-    else { rejectRequest(raw); await pending; }
+    rejectRequest(raw);
+    await pending;
     const diagnostic = host.querySelector("details");
     assert(diagnostic, "raw backend error belongs in a diagnostic disclosure");
     assert.equal(diagnostic.open, false, "diagnostics are closed by default");
     assert.equal(diagnostic.querySelector("pre").textContent, raw, "preserve exact original backend evidence");
     assert.equal(diagnostic.querySelector("summary").textContent, run('I18N.t("state.diagnostics")'));
-    const labelKey = surface === "profile" ? "profile.state.error" : surface === "detail" ? "profile.detail.failed" : "profile.search.notAvailable";
+    const labelKey = surface === "detail" ? "profile.detail.failed" : "profile.search.notAvailable";
     const expected = run('I18N.DICT["' + labelKey + '"]["' + language + '"]');
     assert.equal(typeof expected, "string");
     assert.equal(host.querySelector(".state-card-label").textContent, expected);

@@ -471,19 +471,6 @@ function renderProfileSkeleton() {
   body.appendChild(state);
 }
 
-// Error state with a retry action. stateCard sets role=alert; the action is the way out.
-function renderProfileError(detail) {
-  const body = $("profile-body");
-  body.innerHTML = "";
-  const state = el("div", "profile-state error");
-  state.appendChild(stateCard("error", "profile.state.error", "profile.state.errorBody", {
-    labelKey: "profile.retry",
-    onClick: () => loadOwnProfile(),
-  }));
-  if (detail) state.appendChild(providerDiagnostic(detail));
-  body.appendChild(state);
-}
-
 function renderProfileNote(text) {
   const body = $("profile-body");
   body.innerHTML = "";
@@ -2385,12 +2372,6 @@ async function fetchCollection(puuid, withCatalog = false) {
 
 // Skin art URLs (Data Dragon). Cards use the splash cropped to 308/508, the lightbox the full-width splash.
 // The slug comes from the loaded champion metadata; without it the image is omitted and name and rarity remain.
-function skinLoadingUrl(championId, num) {
-  const champ = LolData.champs?.[Number(championId)];
-  if (!champ) return null;
-  return `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${champ.slug}_${num}.jpg`;
-}
-
 function skinSplashUrl(championId, num) {
   const champ = LolData.champs?.[Number(championId)];
   if (!champ) return null;

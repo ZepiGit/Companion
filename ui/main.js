@@ -12,8 +12,6 @@ const { listen } = window.__TAURI__.event;
 const { invoke } = window.__TAURI__.core;
 
 // Helpers such as $, el and fmtTime come from dom.js.
-// Null on pages without a log element.
-const logEl = $("log");
 
 // Small header badge that appears when the backend (check_update) reports a newer GitHub release. Clicking opens the release page in the default browser.
 let updateInfo = null; // { current, latest, url } when an update is available.
@@ -1736,7 +1734,6 @@ if (regionSelect) {
 // Each recommendation section toggles on its own. Alt modes replace the rune area with mode-specific item build variants.
 // The old "items" key was dropped in the champs dedup (build order moved to the Builds tab).
 // On first load the migration moves the old items-from-intent setting onto starter, completed and variants, but only while the new keys were never set.
-const REC_ELEMENTS = ["runes", "spells", "skills", "variants", "starter", "completed", "probuilds", "matchups"];
 function recElementOn(elem) {
   return AppStorage.getItem(`recElem_${elem}_v1`) !== "0";
 }
@@ -5632,7 +5629,7 @@ function updateGoldTarget(currentGold) {
   $("next-gold").textContent = missing <= 0
     ? I18N.t("live.buyable")
     : I18N.t("live.goldToGo").replace("{g}", Math.ceil(missing));
-  $("next-progress").style.width = progress + "%";
+  $("next-progress").style.transform = `scaleX(${progress / 100})`;
   const track = $("next-progress").parentElement;
   track.removeAttribute("aria-hidden");
   track.setAttribute("role", "progressbar");
@@ -5734,7 +5731,7 @@ function renderOverlayInlinePreview(targetOverride = null) {
     nameRow.appendChild(el("span", "ov-prev-name", I18N.t("settings.previewSample")));
     const track = el("div", "live-gold-track");
     const fill = el("span");
-    fill.style.width = "60%";
+    fill.style.transform = "scaleX(0.6)";
     track.appendChild(fill);
     main.append(nameRow, track);
     head.appendChild(main);
@@ -5760,7 +5757,7 @@ function renderOverlayInlinePreview(targetOverride = null) {
   );
   const track = el("div", "live-gold-track");
   const fill = el("span");
-  fill.style.width = progress + "%";
+  fill.style.transform = `scaleX(${progress / 100})`;
   track.appendChild(fill);
   main.append(nameRow, track);
   head.appendChild(main);

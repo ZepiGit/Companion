@@ -9,7 +9,7 @@ use std::os::windows::io::AsRawHandle;
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use windows::core::{HSTRING, PWSTR};
@@ -29,28 +29,6 @@ const TICK: Duration = Duration::from_millis(250);
 const WRITE_TIMEOUT: Duration = Duration::from_millis(750);
 const EVIDENCE_TTL_MS: u64 = 1200;
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct BridgeStatus {
-    revision: u64,
-    state: &'static str,
-    connected: bool,
-    client_pid: Option<u32>,
-    game_client_matched: bool,
-    last_error: Option<&'static str>,
-}
-impl Default for BridgeStatus {
-    fn default() -> Self {
-        Self {
-            revision: 0,
-            state: "starting",
-            connected: false,
-            client_pid: None,
-            game_client_matched: false,
-            last_error: None,
-        }
-    }
-}
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EvidenceBinding {
@@ -150,7 +128,6 @@ struct MinimapState {
 }
 pub struct NativeOverlayBridge {
     epoch: String,
-    status: Mutex<BridgeStatus>,
     minimap: Mutex<MinimapState>,
 }
 impl Default for NativeOverlayBridge {
@@ -160,7 +137,6 @@ impl Default for NativeOverlayBridge {
             .map_or(0, |t| t.as_nanos());
         Self {
             epoch: format!("{}-{nanos}", std::process::id()),
-            status: Mutex::new(BridgeStatus::default()),
             minimap: Mutex::new(MinimapState::default()),
         }
     }
@@ -168,56 +144,6 @@ impl Default for NativeOverlayBridge {
 impl NativeOverlayBridge {
     pub(crate) fn invalidate(&self) {
         *self.minimap.lock_recover() = MinimapState::default();
-    }
-    fn update_status(
-        &self,
-        state: &'static str,
-        error: Option<&'static str>,
-    ) -> Option<BridgeStatus> {
-        self.update_peer_status(state, error, None)
-    }
-    fn update_peer_status(
-        &self,
-        state: &'static str,
-        error: Option<&'static str>,
-        client_pid: Option<u32>,
-    ) -> Option<BridgeStatus> {
-        let connected = state == "connected";
-        let game_client_matched = game_client_matches(
-            connected,
-            client_pid,
-            connected
-                .then(crate::win_overlay::league_game_pid)
-                .flatten(),
-        );
-        let mut current = self.status.lock_recover();
-        if current.state == state
-            && current.last_error == error
-            && current.client_pid == client_pid
-            && current.game_client_matched == game_client_matched
-        {
-            return None;
-        }
-        let next = BridgeStatus {
-            revision: current.revision.saturating_add(1),
-            state,
-            connected,
-            client_pid,
-            game_client_matched,
-            last_error: error,
-        };
-        *current = next.clone();
-        Some(next)
-    }
-    fn status(&self, app: &AppHandle, state: &'static str, error: Option<&'static str>) {
-        if let Some(status) = self.update_status(state, error) {
-            let _ = app.emit("native-overlay-status", status);
-        }
-    }
-    fn peer_status(&self, app: &AppHandle, error: Option<&'static str>, client_pid: Option<u32>) {
-        if let Some(status) = self.update_peer_status("connected", error, client_pid) {
-            let _ = app.emit("native-overlay-status", status);
-        }
     }
     fn record(&self, control: OverlayControl, binding: Option<EvidenceBinding>, now: u64) -> bool {
         let mut data = self.minimap.lock_recover();
@@ -282,17 +208,6 @@ impl NativeOverlayBridge {
         data.frame.clone()
     }
 }
-#[tauri::command]
-pub fn get_native_overlay_status(bridge: State<'_, NativeOverlayBridge>) -> BridgeStatus {
-    let mut snapshot = bridge.status.lock_recover().clone();
-    snapshot.game_client_matched = game_client_matches(
-        snapshot.connected,
-        snapshot.client_pid,
-        crate::win_overlay::league_game_pid(),
-    );
-    snapshot
-}
-
 fn game_client_matches(connected: bool, client: Option<u32>, game: Option<u32>) -> bool {
     connected
         && client
@@ -548,30 +463,21 @@ pub(crate) fn start(app: AppHandle) {
         let bridge = app.state::<NativeOverlayBridge>();
         let sid = match current_user_sid() {
             Ok(sid) => sid,
-            Err(error) => {
-                bridge.status(&app, "unavailable", Some(error));
-                return;
-            }
+            Err(_) => return,
         };
         let name = format!(r"\\.\pipe\LoLCompanion.NativeOverlay.{sid}");
         let mut pipe = match create_server(&name, &sid) {
             Ok(pipe) => pipe,
-            Err(_) => {
-                bridge.status(&app, "unavailable", Some("pipe_unavailable"));
-                return;
-            }
+            Err(_) => return,
         };
         let mut sequence = 0_u64;
         loop {
-            bridge.status(&app, "listening", None);
             if pipe.connect().await.is_err() {
-                bridge.status(&app, "unavailable", Some("connect_failed"));
                 let _ = pipe.disconnect();
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 continue;
             }
             let peer = client_pid(&pipe);
-            bridge.peer_status(&app, None, peer);
             let mut interval = tokio::time::interval(TICK);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
@@ -612,18 +518,13 @@ pub(crate) fn start(app: AppHandle) {
                     minimap,
                 ) {
                     Ok(bytes) => bytes,
-                    Err(error) => {
-                        bridge.peer_status(&app, Some(error), peer);
-                        continue;
-                    }
+                    Err(_) => continue,
                 };
                 if write_frame(&mut pipe, &bytes, WRITE_TIMEOUT).await.is_err() {
                     break;
                 }
-                bridge.peer_status(&app, None, peer);
             }
             let _ = pipe.disconnect();
-            bridge.status(&app, "disconnected", Some("connection_lost"));
         }
     });
 }
@@ -759,16 +660,13 @@ mod tests {
         assert!(serde_json::from_value::<Marker>(json!({"xPx":1,"yPx":1,"text":"1:23","remainingSeconds":83,"source":"network","kind":"jungle"})).is_err());
     }
     #[test]
-    fn dacl_status_and_epoch_are_narrow_and_versioned() {
+    fn dacl_and_epoch_are_narrow_and_versioned() {
         assert_eq!(
             security_sddl("S-1-5-21-1").unwrap(),
             "D:P(A;;GRGW;;;S-1-5-21-1)"
         );
         assert!(security_sddl("S-1-5);(A;;GA;;;WD)").is_err());
         let bridge = NativeOverlayBridge::default();
-        assert!(bridge.update_status("starting", None).is_none());
-        assert_eq!(bridge.update_status("connected", None).unwrap().revision, 1);
-        assert!(bridge.update_status("connected", None).is_none());
         assert_ne!(bridge.epoch, NativeOverlayBridge::default().epoch);
     }
 

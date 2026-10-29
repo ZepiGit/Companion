@@ -8,7 +8,7 @@
 //
 // Focus: the C3 semantics documented in shared.js (audit 2026-07).
 //   netCost and componentDiscount discount ONLY physical inventory.
-//   creditTree, nextTargets and missingComponents use progress semantics.
+//   creditTree and nextTargets use progress semantics.
 // It also covers the wave-2 case. A component built into another finished item
 // must not produce a false "owned" check or a false discount.
 
@@ -111,47 +111,6 @@ test("mapLocale deckt alle regulären UI-Sprachen ab", () => {
   assert.equal(LolData.mapLocale("en_GB"), "en_US");
 });
 
-test("buildProfileKeys vergibt eindeutige Mayhem-Profile und fällt sauber zurück", () => {
-  const { LolData } = makeLolData();
-  const builds = [
-    { ids: [773074, 773153, 773065] },
-    { ids: [773074, 773153, 773022] },
-    { ids: [773153, 773072, 773022] },
-    { ids: [773074, 773156, 773022] },
-  ];
-
-  deepEqualStruct(LolData.buildProfileKeys(builds), ["sustain", "ad", "attackspeed", "tank"]);
-  deepEqualStruct(LolData.buildProfileKeys([]), []);
-  LolData.items = null;
-  deepEqualStruct(LolData.buildProfileKeys(builds), [null, null, null, null]);
-});
-
-// ARAM and Arena use the same label rule. Arena has its own 22xxxx item IDs,
-// which Data Dragon lists with tags.
-test("buildProfileKeys beschriftet ARAM- und Arena-Builds aus Data-Dragon-Tags", () => {
-  const { LolData } = makeLolData();
-
-  deepEqualStruct(
-    LolData.buildProfileKeys([
-      { ids: [6631, 3073, 6333] },
-      { ids: [6631, 3073, 3065] },
-      { ids: [3074, 3073, 6333] },
-      { ids: [6631, 3073, 6610] },
-    ]),
-    ["ad", "tank", "haste", "attackspeed"],
-  );
-
-  deepEqualStruct(
-    LolData.buildProfileKeys([
-      { ids: [223153, 223073, 226333] },
-      { ids: [223074, 223153, 223073] },
-      { ids: [223153, 223073, 220007] },
-      { ids: [223074, 223153, 220007] },
-    ]),
-    ["ad", "attackspeed", "tank", "sustain"],
-  );
-});
-
 test("ownedCounts zählt physische Duplikate", () => {
   const { LolData } = makeLolData();
   deepEqualStruct(LolData.ownedCounts([1, 1, 2]), { 1: 2, 2: 1 });
@@ -215,13 +174,6 @@ test("C3: ownedCounts (Häkchen-Basis) enthält verbaute Komponenten NICHT", () 
   const progress = LolData.ownedCounts([10]);
   LolData.creditTree(10, progress);
   assert.equal(progress[1], 1);
-});
-
-test("C3: missingComponents nutzt Fortschritts-Semantik (verbaute Komponente gilt als erledigt)", () => {
-  const { LolData } = makeLolData();
-  // Target ItemD (from [1,3]) with ItemC owned: CompA(1) counts as done, and only
-  // CompX(3) is still missing.
-  deepEqualStruct(LolData.missingComponents(11, [10]), [3]);
 });
 
 test("nextTargets liefert nächsten Schritt UND nächstes ganzes Item", () => {
@@ -301,14 +253,6 @@ test("Build-Hotkeys sind standardmäßig unbelegt und Richtungen eindeutig", () 
   assert.equal(store.buildHotkeys_v1, JSON.stringify({ previous: "F7", next: "F8" }));
   LolData.setBuildHotkeys({ previous: "X", next: "X" });
   deepEqualStruct(LolData.getBuildHotkeys(), { previous: "X", next: "" });
-});
-
-test("missingGold = Netto-Kosten minus aktuelles Gold", () => {
-  const { LolData } = makeLolData();
-  // netCost(ItemC, [CompA]) = 600. With 250 gold, 350 is missing.
-  assert.equal(LolData.missingGold(10, [1], 250), 350);
-  // Enough gold gives a negative value. Callers treat <= 0 as "affordable".
-  assert.ok(LolData.missingGold(10, [1], 600) <= 0);
 });
 
 test("readJSON gibt bei korruptem Wert den Fallback und räumt den Key auf", () => {
@@ -664,8 +608,6 @@ test("augmentMode trennt die aufgezeichneten Live-Modi und ihre Pools", () => {
   assert.equal(LolData.augmentMode("CHERRY"), "arena");
   assert.equal(LolData.augmentMode("ARAM"), null);
   assert.equal(LolData.augmentMode("CLASSIC"), null);
-  assert.equal(LolData.mayhemMode("KIWI"), true);
-  assert.equal(LolData.mayhemMode("CLASSIC"), false);
   // The old manual list and dismiss logic no longer exists.
 });
 
@@ -765,7 +707,7 @@ test("Arena-Prismen werden durch echte Katalogflags als Angebot und nicht Kaufpr
     assert.equal(LolData.itemAllowed(id, ctx, "shop"), false);
     assert.equal(LolData.itemAllowed(id, ctx, "target"), false);
     assert.equal(LolData.netCost(id, []), null);
-    assert.equal(LolData.missingGold(id, [], 5000, ctx), null);
+    assert.equal(LolData.netCost(id, [], ctx), null);
     deepEqualStruct(LolData.componentGoldRows(id, [], 5000, ctx), []);
   }
   assert.equal(LolData.resolveTarget([447100, 223074], [], ctx), 223074);
@@ -1297,4 +1239,60 @@ test("Neue Manifestversion erhält den letzten nutzbaren Item-Snapshot bis zum A
   assert.equal(LolData.itemAllowed(3074, { ...itemContext("RIFT"), assetVersion: "16.19.1" }), false);
   assert.equal(LolData.itemStatus.state, "stale");
   assert.equal(LolData.iconUrl(3074).includes("16.18.1/"), true);
+});
+
+function withBg2(value, extra = {}) {
+  let reads = 0;
+  const document = { documentElement: {} };
+  const getComputedStyle = () => ({
+    getPropertyValue: () => {
+      reads += 1;
+      return typeof value === "function" ? value() : value;
+    },
+  });
+  const made = makeLolData({}, { document, getComputedStyle, ...extra });
+  return { ...made, reads: () => reads };
+}
+
+test("overlayBgColor liest --bg2 nur einmal und behält pct und Hellfarben-Floor", () => {
+  const dark = withBg2(" #0f0f16 ");
+  assert.equal(dark.LolData.overlayBgColor(50), "rgba(15, 15, 22, 0.5)");
+  assert.equal(dark.LolData.overlayBgColor(80), "rgba(15, 15, 22, 0.8)");
+  assert.equal(dark.LolData.overlayBgColor(10), "rgba(15, 15, 22, 0.1)");
+  assert.equal(dark.reads(), 1);
+
+  const light = withBg2("#f0f0f0");
+  assert.equal(light.LolData.overlayBgColor(50), "rgba(240, 240, 240, 0.92)");
+  assert.equal(light.LolData.overlayBgColor(100), "rgba(240, 240, 240, 1)");
+  assert.equal(light.reads(), 1);
+});
+
+test("overlayBgColor cached keinen Fallback, solange --bg2 nicht lesbar ist", () => {
+  let current = "";
+  const t = withBg2(() => current);
+  assert.equal(t.LolData.overlayBgColor(60), "rgba(17, 17, 24, 0.6)");
+  assert.equal(t.LolData.overlayBgColor(60), "rgba(17, 17, 24, 0.6)");
+  assert.equal(t.reads(), 2);
+  current = "#223344";
+  assert.equal(t.LolData.overlayBgColor(60), "rgba(34, 51, 68, 0.6)");
+  current = "#ffffff";
+  assert.equal(t.LolData.overlayBgColor(60), "rgba(34, 51, 68, 0.6)");
+  assert.equal(t.reads(), 3);
+});
+
+test("getBuilds liefert pro Aufruf unabhaengige Objekte und folgt builds_v2", () => {
+  const builds = { default: { builds: [{ name: "Standard", items: [1], off: [] }], active: 0 }, perChamp: {} };
+  const { LolData, store } = makeLolData({ builds_v2: JSON.stringify(builds) });
+  const a = LolData.getBuilds();
+  deepEqualStruct(a, builds);
+  LolData.scopeContainer({ type: "champ", id: 7 }, a).builds[0].items.push(99);
+  a.default.builds[0].items.push(5);
+  const b = LolData.getBuilds();
+  deepEqualStruct(b, builds);
+  assert.notEqual(a, b);
+
+  LolData.saveBuilds(a);
+  deepEqualStruct(LolData.getBuilds().default.builds[0].items, [1, 5]);
+  store.builds_v2 = JSON.stringify({ ...builds, default: { builds: [], active: 0 } });
+  deepEqualStruct(LolData.getBuilds().default.builds, []);
 });

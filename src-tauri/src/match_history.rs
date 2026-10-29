@@ -1418,10 +1418,10 @@ pub fn get_profile_stats(
     })
 }
 
-/// Pure DB logic for `record_rank_snapshot`. It writes only when (tier, division, lp)
+/// DB logic for `record_rank_snapshot`. It writes only when (tier, division, lp)
 /// differs from the last snapshot of the same queue. `None` values (placement games
 /// without a rank) are compared in Rust, because NULL == NULL is not a match in SQL.
-#[allow(clippy::too_many_arguments)] // Fixed Tauri command contract (7 data fields)
+#[allow(clippy::too_many_arguments)] // Seven snapshot fields plus the connection
 fn record_rank_snapshot_impl(
     conn: &Connection,
     puuid: &str,
@@ -1459,23 +1459,21 @@ fn record_rank_snapshot_impl(
     Ok(json!({ "stored": true }))
 }
 
-/// Tauri command: writes a rank snapshot if the rank changed. `captured_at` is the
-/// current Unix time in seconds. Returns `{ "stored": bool }`, which the frontend can
-/// use to show a "rank changed" hint.
-#[allow(clippy::too_many_arguments)] // Fixed Tauri command signature (7 data fields plus State)
-#[tauri::command]
+/// Writes a rank snapshot if the rank changed. `captured_at` is the current Unix
+/// time in seconds. Returns `{ "stored": bool }`.
+#[allow(clippy::too_many_arguments)] // Seven snapshot fields plus the storage handle
 pub fn record_rank_snapshot(
-    state: State<'_, Storage>,
-    puuid: String,
-    queue: String,
+    storage: &Storage,
+    puuid: &str,
+    queue: &str,
     tier: Option<String>,
     division: Option<String>,
     lp: Option<i64>,
     wins: Option<i64>,
     losses: Option<i64>,
 ) -> Result<Value, String> {
-    state.with_connection(|conn| {
-        record_rank_snapshot_impl(conn, &puuid, &queue, tier, division, lp, wins, losses)
+    storage.with_connection(|conn| {
+        record_rank_snapshot_impl(conn, puuid, queue, tier, division, lp, wins, losses)
     })
 }
 

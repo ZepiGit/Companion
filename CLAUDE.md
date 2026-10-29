@@ -128,8 +128,8 @@ Frontend-ausgelöste Arbeit läuft über `#[tauri::command]`-Funktionen, registr
 - `match_history.rs`, `profile_parser.rs` — lokale Match-Historie (Sync/Parsing, SQLite).
 - `riot_api.rs` — optionale Riot-Web-API: Key-Status, Backfill, Match-v5-Timelines (Gold-Kurve).
 - `pick_advisor.rs` — Champ-Select-Pick-Advisor (eigene WR, Matchup-Heuristik, op.gg-Konsens).
-- `draft_intel.rs`, `mayhem.rs`, `meta.rs`, `data_dragon.rs` — Draft-Analyse, Arena-/Mayhem-
-  Augment-Tiers, Champion-Meta, Data-Dragon-ID→Name.
+- `draft_intel.rs`, `mayhem.rs`, `data_dragon.rs` — Draft-Analyse, Arena-/Mayhem-Augment-Tiers,
+  Data-Dragon-ID→Name.
 - `overlay_window.rs`, `win_overlay.rs`, `loadscreen_manager.rs`, `hold_keys.rs` — Always-on-top-
   Overlays + Loadscreen-Fenster inkl. Win32-Foreground-Hook (kein Fokusdiebstahl, Alt-Tab-sicher).
   `win_overlay.rs` ist reine Win32-Schicht ohne `crate::`-Referenzen — so lassen.
@@ -193,7 +193,7 @@ Fester, git-ignorierter Live-Ordner mit dem wörtlichen Namen `%OUT%`:
 
 ```
 <repo>\%OUT%\lol-companion.exe          ← immer die neueste, direkt startbar
-<repo>\%OUT%\WebView2Loader.dll         ← Pflicht-Sibling
+<repo>\%OUT%\WebView2Loader.dll         ← nur falls vorhanden: aktuelle MSVC-Builds linken den Loader statisch (kein DLL-Import)
 <repo>\%OUT%\LoL Companion (latest).lnk
 <repo>\%OUT%\build-<nr>\                ← nummeriertes Archiv
 ```

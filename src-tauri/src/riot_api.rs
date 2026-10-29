@@ -345,6 +345,19 @@ pub(crate) fn parse_v5_timeline(timeline: &Value) -> Value {
     json!({ "participants": Value::Object(participants) })
 }
 
+/// Stores one match in one transaction, so a failed row leaves no partial match behind.
+fn store_backfill_match(
+    conn: &rusqlite::Connection,
+    puuid: &str,
+    game: &Value,
+) -> Result<crate::match_history::UpsertOutcome, String> {
+    let transaction = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let outcome =
+        crate::match_history::upsert_game(&transaction, puuid, game).map_err(|e| e.to_string())?;
+    transaction.commit().map_err(|e| e.to_string())?;
+    Ok(outcome)
+}
+
 /// Match-V5 backfill: pulls the match history from the Riot web API into the local
 /// DB. It uses the player's Riot ID (gameName#tagLine from the summoner event) and the
 /// currently selected region. Writes go through the existing `upsert_game` into the
@@ -438,8 +451,7 @@ pub async fn riot_backfill(
             Ok(Some(detail)) => {
                 let lcu_shaped = parse_match_v5_row(&detail);
                 let outcome = storage.with_connection(|conn| {
-                    crate::match_history::upsert_game(conn, &account_puuid, &lcu_shaped)
-                        .map_err(|e| e.to_string())
+                    store_backfill_match(conn, &account_puuid, &lcu_shaped)
                 });
                 if matches!(outcome, Ok(crate::match_history::UpsertOutcome::Inserted)) {
                     synced += 1;
@@ -681,6 +693,88 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM match_participants", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, 2);
+    }
+
+    fn stored_rows(conn: &rusqlite::Connection) -> Vec<Vec<rusqlite::types::Value>> {
+        let mut rows = Vec::new();
+        for table in ["matches", "match_participants"] {
+            let mut statement = conn
+                .prepare(&format!("SELECT * FROM {table} ORDER BY game_id, puuid"))
+                .unwrap();
+            rows.extend(
+                statement
+                    .query_map([], |row| {
+                        (0..row.as_ref().column_count())
+                            // Separate writes can cross a wall-clock second.
+                            .filter(|&i| !matches!(row.as_ref().column_name(i), Ok("created_at")))
+                            .map(|i| row.get::<_, rusqlite::types::Value>(i))
+                            .collect::<rusqlite::Result<Vec<_>>>()
+                    })
+                    .unwrap()
+                    .map(Result::unwrap),
+            );
+        }
+        rows
+    }
+
+    #[test]
+    fn backfill_transaction_matches_direct_upsert_rows_and_outcomes() {
+        use crate::match_history::{upsert_game, UpsertOutcome};
+
+        let direct = crate::storage::test_connection();
+        let transactional = crate::storage::test_connection();
+        let detail: Value = serde_json::from_str(V5_MATCH_FIXTURE).unwrap();
+        let game = parse_match_v5_row(&detail);
+        let mut sparse = game.clone();
+        sparse["participants"][0]["stats"]["kills"] = Value::Null;
+        sparse["participants"][0]["stats"]["goldEarned"] = json!(15000);
+        for (puuid, game, expected) in [
+            ("ME", &game, UpsertOutcome::Inserted),
+            ("ME", &sparse, UpsertOutcome::Updated),
+            ("ABSENT", &game, UpsertOutcome::Rejected),
+        ] {
+            assert_eq!(upsert_game(&direct, puuid, game).unwrap(), expected);
+            assert_eq!(
+                store_backfill_match(&transactional, puuid, game).unwrap(),
+                expected
+            );
+            assert_eq!(stored_rows(&transactional), stored_rows(&direct));
+        }
+    }
+
+    #[test]
+    fn backfill_transaction_rolls_back_only_failed_match_and_can_resume() {
+        use crate::match_history::UpsertOutcome;
+
+        let conn = crate::storage::test_connection();
+        let detail: Value = serde_json::from_str(V5_MATCH_FIXTURE).unwrap();
+        let game = parse_match_v5_row(&detail);
+        let mut previous = game.clone();
+        previous["gameId"] = json!(1234567889);
+        store_backfill_match(&conn, "ME", &previous).unwrap();
+        let before = stored_rows(&conn);
+        conn.execute_batch(
+            "CREATE TRIGGER fail_participant BEFORE INSERT ON match_participants
+             WHEN NEW.game_id = 1234567890 AND NEW.puuid = 'OTHER'
+             BEGIN SELECT RAISE(ABORT, 'injected participant failure'); END;",
+        )
+        .unwrap();
+
+        let error = store_backfill_match(&conn, "ME", &game).unwrap_err();
+        assert!(error.contains("injected participant failure"));
+        assert!(conn.is_autocommit());
+        assert_eq!(stored_rows(&conn), before);
+
+        conn.execute_batch("DROP TRIGGER fail_participant").unwrap();
+        assert_eq!(
+            store_backfill_match(&conn, "ME", &game).unwrap(),
+            UpsertOutcome::Inserted
+        );
+        assert_eq!(
+            store_backfill_match(&conn, "ME", &game).unwrap(),
+            UpsertOutcome::Updated
+        );
+        assert_eq!(stored_rows(&conn).len(), 6);
     }
 
     #[test]

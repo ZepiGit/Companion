@@ -333,9 +333,9 @@ fn record_rank_snapshots(app: &AppHandle, profile: &Value) {
             continue;
         }
         let _ = crate::match_history::record_rank_snapshot(
-            app.state::<Storage>(),
-            puuid.to_string(),
-            key.to_string(),
+            &app.state::<Storage>(),
+            puuid,
+            key,
             entry["tier"].as_str().map(str::to_string),
             entry["division"].as_str().map(str::to_string),
             entry["lp"].as_i64(),

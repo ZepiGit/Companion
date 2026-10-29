@@ -53,7 +53,6 @@ function assetInventory() {
       else if (!entry.name.endsWith(".md")) out.push(child);
     }
   };
-  walk("ui/previews");
   walk("ui/assets");
   return out;
 }
@@ -79,8 +78,7 @@ function sourceHash() {
   return hash.digest("hex").slice(0, 16);
 }
 
-// Embed all local image assets as data URIs: previews/ and assets/
-// (provider and rank icons). Without assets/, about 32 images stay unused.
+// Embed every file under ui/assets as a data URI.
 function assetDataUris() {
   const mimeOf = (f) =>
     f.endsWith(".svg") ? "image/svg+xml"
@@ -89,7 +87,7 @@ function assetDataUris() {
       : "image/png";
   const map = {};
   for (const rel of assetInventory()) {
-    // ui/previews/x.svg -> previews/x.svg ; ui/assets/ranks/y.svg -> assets/ranks/y.svg
+    // ui/assets/ranks/y.svg -> assets/ranks/y.svg
     const key = rel.replace(/^ui\//, "");
     map[key] = "data:" + mimeOf(rel) + ";base64," + readBin(rel).toString("base64");
   }
@@ -126,13 +124,8 @@ function build() {
   const hash = sourceHash();
   const assets = assetDataUris();
   const assetShim = read("tools/standalone/asset-shim.js");
-  // Only the dynamically built paths (assets/ranks, assets/providers) need the
-  // runtime map. previews/* is already replaced as text; including it here
-  // would embed about 2 MB per file a second time.
-  const runtimeAssets = Object.fromEntries(
-    Object.entries(assets).filter(([key]) => key.startsWith("assets/"))
-  );
-  const assetMapScript = OPEN + "window.__STANDALONE_ASSETS__=" + JSON.stringify(runtimeAssets) + ";" + CLOSE;
+  // Paths built at runtime, such as assets/ranks/<tier>.svg, need the runtime map.
+  const assetMapScript = OPEN + "window.__STANDALONE_ASSETS__=" + JSON.stringify(assets) + ";" + CLOSE;
   const backend = read("tools/standalone/backend.js");
   const fallback = read("tools/standalone/loldata-fallback.js");
   const storage = standaloneStorage();
@@ -254,10 +247,10 @@ if (args.includes("--check")) {
   run();
   let timer = null;
   const schedule = () => { clearTimeout(timer); timer = setTimeout(run, 120); };
-  for (const dir of ["ui", "ui/previews", "tools/standalone"]) {
+  for (const dir of ["ui", "tools/standalone"]) {
     fs.watch(path.join(repo, dir), { persistent: true }, schedule);
   }
-  console.log("Beobachte ui/, ui/previews/, tools/standalone/ — Strg+C beendet.");
+  console.log("Beobachte ui/, tools/standalone/ — Strg+C beendet.");
 } else {
   console.log(JSON.stringify(writeAll(build()), null, 2));
 }
