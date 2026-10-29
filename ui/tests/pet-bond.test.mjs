@@ -8,7 +8,7 @@ const source = readFileSync(new URL("../pet.js", import.meta.url), "utf8");
 const domSource = readFileSync(new URL("../dom.js", import.meta.url), "utf8");
 const bond = (mealsAccepted = 0, firstTouch = false) => ({ schemaVersion: 1, mealsAccepted, firstTouch, milestones: {} });
 
-function boot(t, { saved = null, reduced = true, degraded = false, failure = false, scale = 1 } = {}) {
+function boot(t, { saved = null, reduced = true, degraded = false, failure = false, scale = 1, realObserver = false } = {}) {
   const dom = new JSDOM('<!doctype html><main id="main"><button id="control">Control</button></main><div id="subtab-appear" hidden></div>', {
     url: "https://tauri.localhost/?pethour=12", runScripts: "outside-only", pretendToBeVisual: true,
   });
@@ -41,7 +41,7 @@ function boot(t, { saved = null, reduced = true, degraded = false, failure = fal
   Object.defineProperty(w.document, "hidden", { get: () => hidden });
   w.HTMLCanvasElement.prototype.getContext = () => null;
   const RealMutationObserver = w.MutationObserver;
-  w.MutationObserver = class { observe() {} disconnect() {} };
+  if (!realObserver) w.MutationObserver = class { observe() {} disconnect() {} };
   w.ResizeObserver = class { observe() {} disconnect() {} };
   w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   w.Math.random = () => 0.5;
@@ -192,6 +192,18 @@ test("in-game suspension cancels pending food without resetting the relationship
   assert.equal(h.state().bond.mealsAccepted, 3); assert.equal(h.writes(), 0);
   h.w.LoLPet.setMatchActive(false); assert.equal(h.state().food.length, 1);
   h.offer(); await h.advance(3); assert.equal(h.state().bond.mealsAccepted, 4);
+});
+
+test("page mutations during a match measure nothing while the pet is off", async (t) => {
+  const h = boot(t, { realObserver: true });
+  h.w.LoLPet.setMatchActive(true); await h.advance(1);
+  // Invalid geometry, as when the layer has no size: before the fix every mutation re-ran start() and measured the page.
+  Object.defineProperty(h.w.document.getElementById("pet-layer"), "clientWidth", { value: 0 });
+  h.w.LoLPet.measure();
+  let rects = 0; const real = h.w.HTMLElement.prototype.getBoundingClientRect;
+  h.w.HTMLElement.prototype.getBoundingClientRect = function () { rects++; return real.call(this); };
+  for (let i = 0; i < 5; i++) { h.w.document.getElementById("main").append(h.w.document.createTextNode(`tick ${i}`)); await Promise.resolve(); await h.advance(1); }
+  assert.equal(rects, 0); assert.equal(h.state().mode, "off");
 });
 
 test("degraded storage keeps session trust and exposes its nonpersistent status", async (t) => {

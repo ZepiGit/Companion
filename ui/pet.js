@@ -915,7 +915,8 @@
         relevant = true;
         if (r.type === "attributes" && r.attributeName === "class" && tg.classList?.contains("tab-panel")) tab = true;
       }
-      if (!relevant || destroyed) return;
+      // Off (match active or pet disabled) needs no geometry; reactivation re-measures through start().
+      if (!relevant || destroyed || mode() === "off") return;
       if (tab) cancelInteraction();
       if (!G?.valid) { start(); return; }
       if (tab && s.phase === "in" && s.x >= G.mainR.x && s.y >= G.mainR.y) schedule("Tabwechsel", { exitNow: true }); else schedule("Mutation");
