@@ -1254,7 +1254,7 @@ function withBg2(value, extra = {}) {
   return { ...made, reads: () => reads };
 }
 
-test("overlayBgColor liest --bg2 nur einmal und behaelt pct und Hellfarben-Floor", () => {
+test("overlayBgColor liest --bg2 nur einmal und behält pct und Hellfarben-Floor", () => {
   const dark = withBg2(" #0f0f16 ");
   assert.equal(dark.LolData.overlayBgColor(50), "rgba(15, 15, 22, 0.5)");
   assert.equal(dark.LolData.overlayBgColor(80), "rgba(15, 15, 22, 0.8)");

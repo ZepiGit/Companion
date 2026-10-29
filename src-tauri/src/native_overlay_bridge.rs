@@ -463,16 +463,12 @@ pub(crate) fn start(app: AppHandle) {
         let bridge = app.state::<NativeOverlayBridge>();
         let sid = match current_user_sid() {
             Ok(sid) => sid,
-            Err(_) => {
-                return;
-            }
+            Err(_) => return,
         };
         let name = format!(r"\\.\pipe\LoLCompanion.NativeOverlay.{sid}");
         let mut pipe = match create_server(&name, &sid) {
             Ok(pipe) => pipe,
-            Err(_) => {
-                return;
-            }
+            Err(_) => return,
         };
         let mut sequence = 0_u64;
         loop {
@@ -522,9 +518,7 @@ pub(crate) fn start(app: AppHandle) {
                     minimap,
                 ) {
                     Ok(bytes) => bytes,
-                    Err(_) => {
-                        continue;
-                    }
+                    Err(_) => continue,
                 };
                 if write_frame(&mut pipe, &bytes, WRITE_TIMEOUT).await.is_err() {
                     break;

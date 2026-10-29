@@ -345,6 +345,7 @@ pub(crate) fn parse_v5_timeline(timeline: &Value) -> Value {
     json!({ "participants": Value::Object(participants) })
 }
 
+/// Stores one match in one transaction, so a failed row leaves no partial match behind.
 fn store_backfill_match(
     conn: &rusqlite::Connection,
     puuid: &str,

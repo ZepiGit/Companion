@@ -1698,7 +1698,7 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 
 /* Ability max order in the Blitz.gg style, rec panel only. The renderer in
    main.js draws a four-row Q/W/E/R grid over levels 1-18, and taken levels are
-   colored chips. ProBuilds keeps the old .skill-matrix/.sm-* styles. The --sk-*
+   colored chips. ProBuilds uses its own .skill-matrix/.sm-* styles. The --sk-*
    colors live in the :root block at the end of this file, next to the
    --ability-* tokens, so profile.css can use them too. */
 .rsm-cell {

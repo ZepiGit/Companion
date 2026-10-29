@@ -404,9 +404,9 @@ const LolData = {
       : null;
   },
 
-  // --bg2 is static per window (theme is fixed in the markup), so only a parsed
-  // value is cached: reading it forces a style recalc and runs on every live tick.
-  // An empty value before styles load is not cached and falls back each call.
+  // Parsed --bg2, cached because reading it forces a style recalc on every live tick
+  // and the value is static per window (theme is fixed in the markup). An unparsable
+  // value (styles not loaded yet) is not cached, so the fallback stays temporary.
   _bg2Rgb: null,
   // Shared overlay background color for the main-window preview and the native
   // overlay. Light themes need at least 92 % opacity over the dark game so text

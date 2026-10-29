@@ -197,7 +197,7 @@ test("in-game suspension cancels pending food without resetting the relationship
 test("page mutations during a match measure nothing while the pet is off", async (t) => {
   const h = boot(t, { realObserver: true });
   h.w.LoLPet.setMatchActive(true); await h.advance(1);
-  // Invalid geometry, as when the layer has no size: before the fix every mutation re-ran start() and measured the page.
+  // Invalid geometry, as when the layer has no size: any mutation that reached start() would measure the page.
   Object.defineProperty(h.w.document.getElementById("pet-layer"), "clientWidth", { value: 0 });
   h.w.LoLPet.measure();
   let rects = 0; const real = h.w.HTMLElement.prototype.getBoundingClientRect;
