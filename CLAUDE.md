@@ -193,7 +193,7 @@ Fester, git-ignorierter Live-Ordner mit dem wörtlichen Namen `%OUT%`:
 
 ```
 <repo>\%OUT%\lol-companion.exe          ← immer die neueste, direkt startbar
-<repo>\%OUT%\WebView2Loader.dll         ← Pflicht-Sibling
+<repo>\%OUT%\WebView2Loader.dll         ← nur falls vorhanden: aktuelle MSVC-Builds linken den Loader statisch (kein DLL-Import)
 <repo>\%OUT%\LoL Companion (latest).lnk
 <repo>\%OUT%\build-<nr>\                ← nummeriertes Archiv
 ```
