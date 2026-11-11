@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [Unveröffentlicht — Rust-Rewrite Phase 0: Fundament] - 2026-11-11
+
+Branch `rewrite/p0-fundament`, nicht gepusht.
+
+- **Was:** Neu `scripts/gates.sh` (ausführbar): bündelt die lokalen Gates der Rust-Rewrite als Stufen `rust` (cargo fmt --check; clippy + Tests der plattformneutralen Crates, solange die Liste `NEUTRAL_CRATES` leer ist), `win` (clippy `-D warnings` für `--target x86_64-pc-windows-gnu` über den ganzen Workspace), `js` (`npm test`), `live` (`test:hmr` + `test:ui`), `supply` (`cargo deny check`, `cargo audit --ignore RUSTSEC-2026-0459`) und `all`; `CARGO_DIR` zeigt auf die Workspace-Wurzel, sobald dort ein `Cargo.toml` liegt, sonst auf `src-tauri`. Unbekannte Stufe endet mit Exit 2 und Usage-Zeile.
+- **Warum:** Jeder Worker-Ticket der Rewrite (Spec `.scratch/rust-rewrite/spec.md`) prüft über dieselben Stufen statt über verteilte Einzelbefehle; der Orchestrator verifiziert Berichte damit auf dieser Linux-VM.
+- **VM-Setup (Ticket 01):** Systempakete build-essential, pkg-config, libssl-dev, mingw-w64, mesa-vulkan-drivers; Rust-Targets `x86_64-pc-windows-gnu` und `wasm32-unknown-unknown` für die gepinnte Toolchain 1.99.1; `npm ci` plus Playwright-Chromium; Standalone-Binaries cargo-deny 0.20.2 und cargo-audit 0.23.0 nach `~/.cargo/bin` verlinkt.
+- **Gates:** `scripts/gates.sh rust|win|js|supply` je Exit 0 auf dieser VM (js: 709/709); Stufe `live` läuft in Ticket 02.
+
 ## [Unveröffentlicht — CI: Toolchain-Pin, Supply-Chain-Gates, Advisory-Sanierung] - 2026-11-11
 
 Branch `chore/ci-supply-chain-gates`, nicht gepusht.
