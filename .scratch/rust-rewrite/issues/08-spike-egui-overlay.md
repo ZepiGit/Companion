@@ -1,5 +1,5 @@
 # 08 — Spike: egui-Overlay-Fenster mit Selbsttest
-Status: ready
+Status: resolved
 Blocked by: 03
 Phase: P0
 Type: spike
@@ -51,3 +51,42 @@ Type: spike
 Kein Zugriff auf `src-tauri/`. Das Hardening wird hier minimal nachgebaut; Ticket 27 baut es im Overlay-Prozess aus.
 
 ## Answer
+
+### Gelesene Doku-Quellen (egui/eframe/egui_kittest 0.37)
+- egui_kittest 0.37.0, struct `Harness` (docs.rs): `Harness::new_ui` erzeugt den Harness, `run()` rendert bis keine Repaints mehr anstehen; `get_by_label` kommt aus `kittest::Queryable` (kittest 0.5.0) und fragt den AccessKit-Baum ab („A widget without a name cannot be reached: not by a screen reader, and not by kittest::Queryable::get_by_label"). <https://docs.rs/egui_kittest/0.37.0/egui_kittest/struct.Harness.html>
+- egui 0.37.0, `ViewportBuilder`: `with_transparent` („In eframe you control the transparency with eframe::App::clear_color()"), `with_always_on_top`, `with_mouse_passthrough` („On desktop: mouse clicks pass through the window, used for non-interactable overlays"), `with_decorations`, `with_taskbar`, `with_active`, `with_has_shadow`. <https://docs.rs/egui/0.37.0/egui/viewport/struct.ViewportBuilder.html>
+- egui 0.37.0, `ViewportCommand::MousePassthrough` („Enable mouse pass-through") und `ViewportCommand::Close`. <https://docs.rs/egui/0.37.0/egui/viewport/enum.ViewportCommand.html>
+- eframe 0.37.0, enum `Renderer` (Glow, Wgpu): „You need to enable the glow and wgpu features to have a choice" — daher `eframe = { version = "0.37", features = ["glow"] }` (wgpu ist Default-Feature). <https://docs.rs/eframe/0.37.0/eframe/enum.Renderer.html>
+- windows 0.61.3 Quelltext (lokaler Cargo-Registry-Cache): `DefWindowProcW` und `FindWindowW` sind dort Rust-Wrapper (`pub unsafe fn`), `UpdateWindow` ist als freie user32-Funktion nicht mehr exportiert (nur RichEdit-Methode).
+- egui 0.37.0 Quelltext `src/id.rs` (Zeilen 100–104): `Id::new` deprecated, Ersatz `Id::unique` mit gleicher Hash-Semantik.
+
+### Headless-Renderer-Wahl (kittest auf Linux)
+`egui_kittest = { version = "0.37", default-features = false }` — kein Renderer-Feature. Der Smoke-Test nutzt kein Snapshot-Rendering (das wäre der einzige GPU-Pfad, „Render an image using the setup TestRenderer"); `get_by_label` fragt den AccessKit-Baum ab. Belegt: `cargo test --locked -p companion-overlay` läuft nativ auf der headless Linux-VM grün (1 passed; 0 failed) — wgpu war dafür nicht nötig.
+
+### Mutationsprobe
+Label-Text in `demo_panel` von `Gold: {gold}` auf `Coin: {gold}` geändert → `cargo test --locked -p companion-overlay --test smoke`: `test result: FAILED. 0 passed; 1 failed`. Zurückgestellt → `test result: ok. 1 passed; 0 failed`.
+
+### Dependencies über die Ticket-Liste hinaus
+- `serde_json = "1"`: JSON-Report des Selbsttests (Schritt 3g). Ist über src-tauri bereits im Lockfile, keine neue Lieferkette.
+- `egui_kittest` mit `default-features = false`: GPU-freier AccessKit-Pfad (s. o.).
+- `eframe` mit `features = ["glow"]`: ergänzt zum Default-Feature wgpu, damit beide `Renderer`-Varianten existieren und `--renderer wgpu|glow` zur Laufzeit über `NativeOptions::renderer` wählen kann.
+
+### Lockfile-Reparatur (wgpu-hal ↔ gpu-allocator)
+Erster `scripts/gates.sh win`-Lauf: `could not compile wgpu-hal (lib) due to 10 previous errors` in `wgpu-hal-30.0.1/src/dx12/suballocation.rs` — „multiple different versions of crate `windows` in the dependency graph". Ursache: wgpu-hal 30.0.1 braucht windows ^0.62, der Resolver hatte gpu-allocator 0.28.0 (erlaubt windows `>=0.53, <=0.62`) an die schon im Graph liegende 0.61.3 gebunden. `cargo update -p gpu-allocator@0.28.0` band gpu-allocator an windows 0.62.2 um, ohne Paketversionen zu ändern („Locking 0 packages"). windows 0.61.3 bleibt für src-tauri/tao/webview2 und diesen Crate (Ticket-Pflicht 0.61).
+
+### Fixes am `#[cfg(windows)]`-Code gegen windows 0.61.3 (nur dort kompiliert, nativ unsichtbar)
+- `DefWindowProcW` ist kein `extern "system" fn`, sondern ein Rust-Wrapper → eigener WNDPROC-Shim `helper_wndproc` für `WNDCLASSW`.
+- `UpdateWindow` fehlt als freie Funktion → Aufruf entfallen; `ShowWindow(SW_SHOW)` genügt, die Checks sind frame-basiert.
+- `egui::Id::new` → `egui::Id::unique` (deprecated).
+- Unnötige `unsafe`-Blöcke um die safe `find_by_title`-Aufrufe entfernt; `#[must_use]`-BOOLs (`ShowWindow`, `DeleteObject`, `DeleteDC`) mit `let _ =` verbraucht.
+
+### Offen bis Push
+`companion-overlay.exe --selftest` mit beiden Renderern; entscheidet D2:
+```
+companion-overlay.exe --selftest --renderer wgpu
+companion-overlay.exe --selftest --renderer glow
+```
+Erwartet: JSON-Report mit allen checks `true`, Exit 0.
+
+CHANGELOG-Zeile:
+- **egui-Overlay-Spike (Ticket 08):** Neues Crate `crates/companion-overlay` (lib + bin): transparentes, klickdurchlässiges, immer oberstes Overlay-Fenster ohne Taskleisteneintrag (`--renderer wgpu|glow`, Default wgpu, Hintergrund `[0.0; 4]`), Windows-Selbsttest `--selftest` mit allen Prüfungen 3a–3g (Ex-Styles inkl. manuellem Hardening, Passthrough-Toggle, BitBlt-Transparenzprobe gegen ein Magenta-Hilfsfenster, zweites Viewport mit eigenem HWND, JSON-Report, Exit 0/1) und kittest-Smoke-Test nativ auf Linux. Gates: `gates.sh rust` und `gates.sh win` grün, `cargo build --locked --target x86_64-pc-windows-gnu -p companion-overlay` linkt die .exe; Ausführung des Selbsttests unter echtem Windows bleibt der Windows-CI (D2).

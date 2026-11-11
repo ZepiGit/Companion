@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["src-tauri", "crates/companion-core"]
+members = ["src-tauri", "crates/companion-core", "crates/companion-overlay"]
 
 [workspace.package]
 edition = "2021"
