@@ -14,7 +14,8 @@ $count = [int][bool]$Image + [int][bool]$FixtureRoot + [int][bool]$ObserveLeague
 if ($count -ne 1) { throw 'Exactly one of -Image, -FixtureRoot or -ObserveLeague is required.' }
 if (-not $FixtureRoot -and -not $Mode) { throw '-Mode arena|mayhem is required for -Image and -ObserveLeague.' }
 $manifest = Join-Path $repo 'src-tauri\Cargo.toml'
-$exe = Join-Path $repo 'src-tauri\target\debug\examples\augment_probe.exe'
+# The cargo workspace builds into <repo>\target (root), not src-tauri\target.
+$exe = Join-Path $repo 'target\debug\examples\augment_probe.exe'
 & cargo build --locked --manifest-path $manifest --example augment_probe
 if ($LASTEXITCODE -ne 0) { throw 'Probe build failed. Use a Visual Studio Developer PowerShell with the MSVC linker.' }
 if ($Image) {
