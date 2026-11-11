@@ -25,6 +25,13 @@ keine zusätzlichen verborgenen Spieldaten. Siehe D-65.
 
 Kostenlos, Open Source (MIT), keine Werbung, keine Paywall — Grundprinzip, kein Versprechen auf Zeit.
 
+## Rust-Rewrite (Migrationszeit)
+
+Der Produktcode wird schrittweise nach Rust überführt (Hauptfenster Dioxus, Overlay/Loadscreen egui,
+Backend ohne Tauri) — Entscheidung D-71/ADR 0001; Maßnahmenplan und verbindliche Regeln:
+`.scratch/rust-rewrite/spec.md`. Während der Migration laufen die Gates über `scripts/gates.sh`
+(`js`, `rust`, `win`, `live`, `supply`); die Befehle oben gelten für die bestehende App weiter.
+
 ## Befehle
 
 ```powershell
@@ -54,10 +61,11 @@ Einzelne Tests: `node --test ui/tests/shared.test.mjs` · `cargo test <name>` an
 Git Bash als `cargo +stable-x86_64-pc-windows-gnu <cmd>`; `cargo fmt` läuft mit dem MSVC-Default.
 Node + npm (kein Bun). Vite 8, Playwright 1.62, jsdom 26.
 
-CI (`.github/workflows/build-windows.yml`) gated Merges: `test-js` (ubuntu: `npm ci`, `npm test`,
-`npm audit --omit=dev`), `check-rust` (windows: fmt, clippy, test, cargo audit), `test-live-suite`
-(windows: test:hmr + Playwright). Erst danach `build` → versioniertes GitHub-Release bei Push auf
-`main`. CI-Kommandos vor dem Push exakt so lokal ausführen.
+CI (`.github/workflows/verify.yml`) gated Merges: `windows` (windows-latest: `npm ci`,
+Playwright-Chromium, `npm run verify`, danach `cargo check --locked`, `fmt --check`,
+`clippy -D warnings`, `test --all-targets --all-features`, abschließend Design-Bundle-Check) und
+`supply-chain` (ubuntu: `cargo deny check`, `cargo audit`). CI-Kommandos vor dem Push exakt so
+lokal ausführen.
 
 ## Verifikation — verbindliche Regeln
 
@@ -88,9 +96,10 @@ Node-kompatibel sein (`check:js` ist buchstäblich `node --check`).
 
 Das Backend pusht Zustand per Tauri-Events (`app.emit(...)`), das Frontend lauscht. Events: `status`,
 `summoner`, `gameflow`, `champ-select`, `locale`, `live` (1-s-Poll der Live Client Data API, Port
-2999), `loading-screen`, `move-mode`, `overlay-hint`, `global-key`, `mayhem-tiers`,
-`app-storage-changed`. Payloads: Tabelle in `README.md`. Meist fließt die benötigte Information
-schon durch ein bestehendes Event — vor einem neuen Event dort nachsehen.
+2999), `loading-screen`, `move-mode`, `overlay-hint`, `overlay-control`, `global-key`,
+`mayhem-tiers`, `augment-selection`, `jungle-tracker`, `relic-timers`, `augment-picks`,
+`match-history`, `app-storage-changed`. Payloads: Tabelle in `README.md`. Meist fließt die
+benötigte Information schon durch ein bestehendes Event — vor einem neuen Event dort nachsehen.
 
 Frontend-ausgelöste Arbeit läuft über `#[tauri::command]`-Funktionen, registriert im
 `invoke_handler!` in `main.rs`. Neuer Command ⇒ dort registrieren UND README-Tabelle ergänzen.

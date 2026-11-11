@@ -1,9 +1,10 @@
 # LoL Companion — Architektur- und Produktentscheidungen
 
-Stand: 2026-10-17. D-56 bis D-59 dokumentieren den damaligen, noch nicht final
+Stand: 2026-11-11. D-56 bis D-59 dokumentieren den damaligen, noch nicht final
 abgenommenen Arbeitsstand für lokalen Build 16; maßgeblicher Gate-Status im
 CHANGELOG. D-66–D-68 und D-70 dokumentieren den aktuellen Overlay-Auftragsumfang,
 keine neue native/live Abnahme; D-69 bleibt ausschließlich proposed im Ult-Plan.
+D-71 dokumentiert den beschlossenen Rust-Rewrite (Details: ADR 0001 in `docs/adr/`).
 Kompakte ADR-Sammlung, konsolidiert aus `docs/REFACTOR-ENTSCHEIDUNGEN.md`,
 `docs/UEBERGABE-REFACTORING.md`, `docs/FULLSCREEN_OVERLAY_SOLUTION.md`,
 `docs/DIRECTX_OVERLAY_IMPLEMENTATION.md`, `docs/TECHNICAL_DEBT_AUDIT.md`, `docs/archive/audits/AUDIT.md`, `REVIEW.md`,
@@ -572,6 +573,15 @@ kein neuer Auftragstest. Automatische Proxynachweise sind keine echten game.cfg-
 oder Win32-Belege. Neue Release-/read-only-CDP-Smokes und tatsächliche HWND-/
 Loadscreen-Timingnachweise stehen aus; WebView2-UserData isoliert nicht Tauri-
 Settings/SQLite, APPDATA-Overrides ersetzen diese Isolation nicht.
+
+**D-71 Produktcode wird Rust: Dioxus-Hauptfenster, egui-Overlay (2026-11-11, accepted)** —
+Kontext: 48.787 Zeilen Rust-Backend, 30.458 Zeilen Vanilla-JS in drei WebView-Fenstern; D-26
+(klassische Skripte, kein Frontend-Build) begrenzt die UI-Weiterentwicklung. Entscheidung:
+voller Rewrite in Rust — Hauptfenster in Dioxus 0.7, Overlay und Loadscreen in egui 0.37 als
+eigener Prozess, Backend ohne Tauri; Strangler über sechs Phasen, der IPC-Vertrag bleibt
+byte-gleich die Naht; Details in [ADR 0001](adr/0001-rust-rewrite-dioxus-egui.md) und
+`.scratch/rust-rewrite/spec.md`. Grund/Folgen: D-26 gilt nur noch für die bestehende `ui/` bis
+zum Cutover; `native-overlay/` bleibt eingefroren (D-70), Mock und Live Suite bleiben Node-Orakel, die read-only-Grenze (D-01) gilt unverändert.
 
 ## D. Offene Punkte
 
