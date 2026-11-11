@@ -12,7 +12,7 @@ Stand: 2026-11-11 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-sup
 
 | Nr | Frage | Entschieden durch | Ergebnis |
 |---|---|---|---|
-| D1 | Laufen die Backend-Tests (`src-tauri`) lokal, etwa unter wine? | Ticket 02 | offen |
+| D1 | Laufen die Backend-Tests (`src-tauri`) lokal, etwa unter wine? | Ticket 02 | nein — Lib-Tests 133/0/0 unter wine, Bin-Target scheitert an fehlender WebView2Loader.dll (c0000135). Folge: Tickets 40–44 vor Phase 2, Ticket 07 nach Ticket 40. |
 | D2 | egui-Renderer: wgpu oder glow | Ticket 08 + Windows-CI | offen |
 | D3 | `companion-app` im selben Workspace wie `src-tauri` (wry/tao-Konflikt)? | Ticket 09 | offen |
 
@@ -24,6 +24,9 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 | Ticket | Status | Commit | Notiz |
 |---|---|---|---|
 | 01 VM-Umgebung + Gates | resolved | `25e1064` | gcc 13.3, mingw-w64, Playwright; `rust`, `win` (1 min 55 s), `js` (709/709), `supply` grün. Vom Orchestrator nachgeprüft. |
+| 02 Baseline + D1 | resolved | `e739563` | `backend-tests-lokal: nein` — Lib-Tests unter wine 133/0/0, Bin-Target stirbt an fehlender `WebView2Loader.dll` (c0000135). Live Suite flaky, drei settings-previews-Tests in beiden vollen Läufen rot (Timeout 30 s). |
+| 03 Cargo-Workspace | resolved | `0db370c` | Lockfile/deny/Toolchain an der Wurzel, Renames 100 %. Gates vom Orchestrator nachgeprüft: rust, win, supply, js (709/709) je Exit 0. Mutationsprobe offline belegt. |
+| 05 ADR, D-71, Glossar | resolved | `be3466f` | ADR 0001, D-71, GLOSSARY.md, Doku-Drift mit grep-Belegen. Gate `js` 709/709. Branch `rewrite/t05`, Merge steht aus (CLAUDE.md-Konflikt mit 03). |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 
