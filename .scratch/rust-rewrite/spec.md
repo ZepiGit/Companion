@@ -36,7 +36,7 @@ Companion/
 ├── crates/
 │   ├── companion-core/       reine Logik + View-Models. Kein I/O, keine Uhr, kein Netz. Baut und testet nativ auf Linux.
 │   ├── companion-ipc/        AppEvent (18 Varianten), Command-Typen, JSON-Lines-Framing, trait Backend
-│   ├── companion-win/        Win32-Schicht (aus src-tauri/src/win_overlay.rs), nur Windows
+│   ├── companion-win/        Win32-Schicht (aus src-tauri/src/win_overlay.rs), nur Windows (ab Phase 4)
 │   ├── companion-backend/    LCU, Live-Client, Provider, SQLite, Tracker — ohne tauri (ab Phase 4)
 │   ├── companion-overlay/    egui: lib (Panels, auf Linux testbar) + bin companion-overlay.exe
 │   └── companion-app/        Dioxus: lib (Komponenten für web + desktop) + bin lol-companion.exe
@@ -60,6 +60,11 @@ Hold-Keys, Tracker. Er startet `companion-overlay.exe`, schickt Events und Fenst
 (sichtbar, Monitor-Rect, Loadscreen-Rect, interaktiv). Das Kind wendet sie auf seine eigenen
 Fenster an und meldet seine HWNDs zurück. Der Overlay-Prozess greift auf nichts im Spiel zu.
 
+Bis Phase 4 bleiben die Tauri-Fenster `overlay` und `loadscreen` als unsichtbare **Anker** bestehen:
+die vorhandene Fensterlogik (`overlay_window.rs`, `win_overlay.rs`, `loadscreen_manager.rs`) steuert
+sie unverändert weiter, und der Overlay-Host spiegelt ihre Sichtbarkeit und Geometrie an das Kind.
+So ändert Phase 2 und 3 keine Vanguard-Datei.
+
 **Muster für jede Oberfläche:** `model(state) -> Model` ist pur und liegt in `companion-core`;
 `paint(ui, &model)` (egui) bzw. die RSX-Komponente (Dioxus) bleibt dünn. Getestet wird das Model.
 
@@ -76,7 +81,7 @@ Fenster an und meldet seine HWNDs zurück. Der Overlay-Prozess greift auf nichts
 3. **Mutationsprobe** nach Grün: brich eine Konstante oder Bedingung im neuen Code, sieh den Test rot, stelle den Code wieder her. Notiere die Probe unter `## Answer`.
 4. Ändere die Dateien aus „Ändere/Erzeuge". Brauchst du eine weitere Datei, begründe sie unter `## Answer`.
 5. Füge die Dependencies hinzu, die das Ticket nennt, in der dort genannten Version. Jede weitere braucht eine Zeile Begründung unter `## Answer`.
-6. **Vanguard-Dateien** (`lcu_client.rs`, `live_client.rs`, `hold_keys.rs`, `win_overlay.rs`, `game_config.rs`) werden verschoben, nicht umgeschrieben: `git diff -M --stat` zeigt Rename plus geänderte Importpfade.
+6. **Vanguard-Dateien** (`lcu_client.rs`, `live_client.rs`, `hold_keys.rs`, `win_overlay.rs`, `game_config.rs`) werden verschoben, nicht umgeschrieben: `git diff -M --stat` zeigt Rename plus geänderte Importpfade. Einzige inhaltliche Ausnahme, nur in den Tickets 42 und 43: der mechanische Ersatz von `AppHandle`/`app.emit`/Tauri-Fensteraufrufen durch die Backend-Entsprechung. Jede so geänderte Zeile steht im Answer; URLs, Endpunkte, HTTP-Methoden, Tastenlisten und Win32-Aufrufe bleiben Zeichen für Zeichen gleich.
 7. **Vertrag byte-gleich:** Storage-Keys, SQLite-Migrationen, Event- und Command-Namen und ihre JSON-Formen behalten ihre Schreibweise.
 8. Gates aus dem Ticket laufen lokal grün. Dann ein Commit auf dem aktuellen Branch, Präfix wie im Log (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `ci:`). Es wird lokal committet; Push und Branchwechsel gehören dem Orchestrator.
 9. Ergänze `CHANGELOG.md`: ein Bullet im obersten Block `## [Unveröffentlicht — Rust-Rewrite Phase N: …]` mit Was, Warum, Gates. Deutsch, bestehendes Format.
@@ -128,6 +133,25 @@ Type: task | spike
 ## Answer          füllt der Worker aus
 ```
 
+## Muster: Overlay-Panel (Tickets 28–38)
+
+1. Lies die JS-Renderfunktion und das CSS des Panels.
+2. `crates/companion-overlay/src/panels/<name>.rs` bekommt `pub fn paint(ui: &mut egui::Ui, model: &Model, ctx: &PanelCtx)`. Das Model kommt aus `companion_core::overlay`; fehlt ein Feld, ergänze es dort mit einem Golden-Fall. `PanelCtx` trägt Theme, Sprache und Skalierung.
+3. Sichtbarkeit (Schalter-Key, Hold-Gating, Frische) entscheidet die Shell über `PanelGate`; das Panel zeichnet.
+4. Tests in `tests/panel_<name>.rs` mit `egui_kittest`, je passendem Szenario aus `crates/companion-core/tests/fixtures/scenarios/`: Textinhalte über AccessKit-Abfragen und ein Snapshot `<panel>_<szenario>`. Dazu Leerzustand und veraltete Daten.
+5. Maße und Farben kommen aus dem CSS des Panels (Pixel bei Skalierung 1.0, Farben über das Theme), Texte über i18n-Keys.
+6. Jeder alte Testfall für das Panel (Node und Playwright) steht in der Zuordnungstabelle im Answer mit seinem neuen Test.
+
+## Muster: Dioxus-Bereich (Tickets 48–61)
+
+1. Lies den DOM-Teilbaum in `ui/index.html` (ids stehen im Ticket) und die JS-Funktionen, die ihn füllen (`grep -n "<id>" ui/*.js`).
+2. Komponenten liegen unter `crates/companion-app/src/<bereich>/`. RSX reproduziert Elementtypen, ids, Klassen, `role`, `aria-*`, `data-*` und die `data-i18n`-Texte. Das CSS bleibt in `ui/*.css`.
+3. Logik liegt als View-Model in `companion-core` (pur, mit Golden- oder Unit-Test); die Komponente bleibt dünn. Jede asynchrone Kette trägt eine Sequenznummer, nur die jüngste Antwort rendert.
+4. Daten kommen über den `Backend`-Trait. Neue getypte Payloads stehen in `companion-ipc::payloads` mit einem Roundtrip-Test gegen ein Fixture.
+5. Laden, Leer und Fehler zeigt die `StateCard`-Komponente.
+6. Orakel: die im Ticket genannten Specs stehen in `tests/preview/next-parity.json` und sind mit `scripts/gates.sh next` grün; dazu ein SSR-Test je Komponente. Liest ein Spec einen JS-Global, stellt der Web-Build einen gleichnamigen Test-Hook bereit.
+7. Jeder alte Node-Testfall des Bereichs steht in der Zuordnungstabelle im Answer mit seinem neuen Test.
+
 ## Phasen
 
 Jede Phase ist ein Branch `rewrite/pN-<name>`, gestapelt auf der vorigen. Michel pusht und mergt.
@@ -136,7 +160,7 @@ Jede Phase ist ein Branch `rewrite/pN-<name>`, gestapelt auf der vorigen. Michel
 |---|---|---|
 | P0 Fundament | 01–09 | VM-Umgebung, Baseline, Workspace, CI, ADR, Sofort-Fixes, zwei Spikes |
 | P1 Core-Logik | 10–19 | pure Funktionen aus `ui/*.js` nach `companion-core`, Golden-Orakel |
-| P2 Vertrag + IPC | 20–25 | `companion-ipc`, Event-Bus, Pipe, `companion-win`, Overlay-Host, Daten aus Rust |
+| P2 Vertrag + IPC | 20–25 | `companion-ipc`, Event-Abgriff, Protokoll, Pipe, Overlay-Host, Daten aus Rust |
 | P3 egui-Overlay | 26–39 | alle Panels, Loadscreen, Preview, Snapshot-Suite |
 | P4 Backend ohne Tauri | 40–45 | `companion-backend`, `InProcBackend`, Aufteilung großer Module |
 | P5 Dioxus | 46–62 | alle Tabs, Desktop-Shell |

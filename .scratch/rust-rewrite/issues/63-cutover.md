@@ -1,0 +1,45 @@
+# 63 — Cutover: Dioxus-App wird das Produkt
+Status: ready
+Blocked by: 39, 45, 61, 62
+Phase: P6
+Type: task
+
+## Voraussetzung
+Michel hat die Phasen P0–P5 gepusht, die Windows-CI ist grün, und in `STATE.md` ist die Liste „Wartet auf Windows-CI" leer. Fehlt eines davon: `Status: blocked`, Grund ins Answer, Arbeit beenden.
+
+## Ziel
+`lol-companion.exe` ist die Dioxus-App, das native Overlay ist Standard, und die Tauri-Shell samt JS-UI ist entfernt.
+
+## Lies zuerst
+- `docs/OVERLAY_TESTS.md`, `docs/APP_TESTS.md` (jeder alte Test hat ein Gegenstück oder eine Begründung)
+- `package.json`, `scripts/launch-latest.ps1`, `src-tauri/tauri.conf.json` (`bundle`), `.github/workflows/verify.yml`
+- Dioxus-Doku zu `dx bundle` für Windows/NSIS (Quelle im Answer)
+
+## Ändere/Erzeuge
+- Entfernen: `src-tauri/`, `ui/*.js`, `ui/*.html`, `ui/tauri-types.d.ts`, `ui/tests/` (nach Schritt 2), `tools/oracle/` (Golden-Dateien bleiben)
+- Verschieben: `ui/*.css` und `ui/assets/` nach `crates/companion-app/assets/`
+- `crates/companion-app/Cargo.toml` (bin-Name `lol-companion`), `Dioxus.toml` (Bundle: NSIS, Icons, Kennung `dev.miche.lolcompanion`), `Cargo.toml`, `package.json`, `scripts/`, `.github/workflows/verify.yml`, `scripts/gates.sh`, `CHANGELOG.md`
+
+## Schritte
+1. Prüfe mit einem Skript, dass jeder Node-Testfall aus `ui/tests/*.test.mjs` in einer Zuordnungstabelle steht (Answers der Tickets, `docs/OVERLAY_TESTS.md`, `docs/APP_TESTS.md`). Fehlt einer: halte an und nenne ihn.
+2. Friere die Golden-Dateien ein: sie sind ab jetzt die Referenz; `oracle:check` entfällt.
+3. Entferne die Tauri-Shell und die JS-UI. Die Includes der App zeigen auf `crates/companion-app/assets/`.
+4. Defaults: `overlayRenderer_v1` fehlt → `native`.
+5. Paket: `dx bundle` erzeugt den NSIS-Installer mit beiden exe; `scripts/launch-latest.ps1` und `npm run live:build` bauen und legen nach `%OUT%` ab; `LOLCOMPANION_BUILD_NUMBER` wird weiter eingebettet.
+6. CI: der Job `windows` baut und testet den Workspace; `native-smoke` fährt Selbsttest und CDP-Smoke; Playwright läuft nur noch als Projekt `next` (umbenannt zu `app`).
+
+## Orakel
+`scripts/gates.sh all` grün; `grep -rn "tauri" --include=Cargo.toml .` findet nichts; das Skript aus Schritt 1 meldet 0 fehlende Fälle.
+
+## Gates
+`scripts/gates.sh all`
+
+## Fertig, wenn
+- Der Workspace enthält kein Tauri mehr; `cargo deny check` ist grün.
+- Unter `## Answer`: „Offen bis Push: Installer-Build und Smoke auf Windows; Live-Abnahme im Spiel durch Michel".
+- Commit `feat!: ship the dioxus app and native overlay, remove the tauri shell`.
+
+## Grenzen
+`native-overlay/` bleibt unberührt. Datenordner, Storage-Keys und SQLite-Schema bleiben, wie sie sind.
+
+## Answer

@@ -23,6 +23,7 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 
 | Ticket | Status | Commit | Notiz |
 |---|---|---|---|
+| 01 VM-Umgebung + Gates | resolved | `25e1064` | gcc 13.3, mingw-w64, Playwright; `rust`, `win` (1 min 55 s), `js` (709/709), `supply` grün. Vom Orchestrator nachgeprüft. |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 

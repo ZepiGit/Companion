@@ -48,6 +48,6 @@ Type: spike
 - Commit `feat: add the egui overlay spike with a windows selftest`.
 
 ## Grenzen
-Kein Zugriff auf `src-tauri/`. Das Hardening wird hier minimal nachgebaut; die gemeinsame Win32-Schicht entsteht in Ticket 23.
+Kein Zugriff auf `src-tauri/`. Das Hardening wird hier minimal nachgebaut; Ticket 27 baut es im Overlay-Prozess aus.
 
 ## Answer
