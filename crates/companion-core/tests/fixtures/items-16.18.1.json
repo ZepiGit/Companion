@@ -1,0 +1,740 @@
+{
+  "capturedAt": "2026-09-23",
+  "notes": [
+    "Unmodified selected fields; absent properties remain absent.",
+    "Classic identity comes from project_jade icon/markup, not the shared localized name or map12.",
+    "CDragon ItemData epicness9 plus mRequiredLevel99 and DD map30: offer, never a direct shop gold target.",
+    "Current OP.GG Arena Diana patch16.18 prism_items corroborates444636 and447102; provider outcome metrics are intentionally not copied."
+  ],
+  "sources": [
+    "https://ddragon.leagueoflegends.com/cdn/16.18.1/data/en_US/item.json",
+    "https://raw.communitydragon.org/16.18/plugins/rcp-be-lol-game-data/global/default/v1/items.json",
+    "https://raw.communitydragon.org/16.18/game/items.cdtb.bin.json"
+  ],
+  "providerSource": "https://lol-api-champion.op.gg/api/GLOBAL/champions/arena/diana",
+  "dataDragon": {
+    "version": "16.18.1",
+    "data": {
+      "1053": {
+        "name": "Vampiric Scepter",
+        "description": "<mainText><stats><attention>15</attention> Attack Damage<br><attention>7%</attention> Life Steal</stats><br><br></mainText>",
+        "gold": {
+          "base": 550,
+          "purchasable": true,
+          "total": 900,
+          "sell": 630
+        },
+        "image": {
+          "full": "1053.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 0,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1036"
+        ],
+        "into": [
+          "3153",
+          "3146",
+          "3072",
+          "3074",
+          "3139",
+          "4403"
+        ],
+        "tags": [
+          "Damage",
+          "LifeSteal"
+        ]
+      },
+      "1221": {
+        "name": "Top Lane Quest Reward",
+        "description": "<mainText><stats></stats><br><br><font color = '#00FF00'>Rewards</font><br>• Enhance your Teleport with a large max-health shield on use<br>• Flat bonus experience, more experience from all sources, and an increased level cap</mainText>",
+        "gold": {
+          "base": 0,
+          "purchasable": false,
+          "total": 0,
+          "sell": 0
+        },
+        "image": {
+          "full": "1221.png",
+          "sprite": "item0.png",
+          "group": "item",
+          "x": 288,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": false,
+          "453": false
+        },
+        "inStore": false,
+        "tags": [
+          "Lane"
+        ]
+      },
+      "3003": {
+        "name": "Archangel's Staff",
+        "description": "<mainText><stats><attention>70</attention> Ability Power<br><attention>600</attention> Mana<br><attention>25</attention> Ability Haste</stats><br><br><passive>Awe</passive><br>Gain Ability Power equal to <scaleMana>1% bonus Mana.</scaleMana><br><br><passive>Manaflow</passive> (8s, max 5 charges)<br>Landing Abilities grants <scaleMana>5 max Mana</scaleMana> (doubled vs. champions).<br>Transforms into <rarityLegendary>Seraph's Embrace</rarityLegendary> at <scaleMana>360 max Mana</scaleMana>.</mainText>",
+        "gold": {
+          "base": 450,
+          "purchasable": true,
+          "total": 2900,
+          "sell": 2030
+        },
+        "image": {
+          "full": "3003.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 336,
+          "y": 48,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "3070",
+          "3802",
+          "3108"
+        ],
+        "tags": [
+          "SpellDamage",
+          "Mana",
+          "AbilityHaste"
+        ]
+      },
+      "3040": {
+        "name": "Seraph's Embrace",
+        "description": "<mainText><stats><attention>70</attention> Ability Power<br><attention>1000</attention> Mana<br><attention>25</attention> Ability Haste</stats><br><br><passive>Awe</passive><br>Gain <scaleAP> Ability Power</scaleAP>.<br><br><passive>Lifeline</passive> (0s)<br>Taking damage that would reduce your Health below 30% grants a <shield> Shield</shield> for 3 seconds.</mainText>",
+        "gold": {
+          "base": 2900,
+          "purchasable": false,
+          "total": 2900,
+          "sell": 2030
+        },
+        "image": {
+          "full": "3040.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 336,
+          "y": 144,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "inStore": false,
+        "tags": [
+          "SpellDamage",
+          "Mana",
+          "AbilityHaste"
+        ]
+      },
+      "3074": {
+        "name": "Ravenous Hydra",
+        "description": "<mainText><stats><attention>65</attention> Attack Damage<br><attention>15</attention> Ability Haste<br><attention>12%</attention> Life Steal</stats><br><br><passive>Cleave</passive><br>Attacks deal <physicalDamage>physical damage</physicalDamage> to nearby enemies.<active>Ravenous Crescent</active><br>Deal <physicalDamage>physical damage</physicalDamage> to enemies around you. <br>Your Life Steal applies to this damage.</mainText>",
+        "gold": {
+          "base": 150,
+          "purchasable": true,
+          "total": 3300,
+          "sell": 2310
+        },
+        "image": {
+          "full": "3074.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 240,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "3077",
+          "1053",
+          "3133"
+        ],
+        "tags": [
+          "Damage",
+          "LifeSteal",
+          "CooldownReduction",
+          "OnHit",
+          "AbilityHaste"
+        ]
+      },
+      "3077": {
+        "name": "Tiamat",
+        "description": "<mainText><stats><attention>25</attention> Attack Damage</stats><br><br><passive>Cleave</passive><br>Attacks deal <physicalDamage>physical damage</physicalDamage> to nearby enemies.<br><active>Crescent</active><br>Deal <physicalDamage>physical damage</physicalDamage> to enemies around you.</mainText>",
+        "gold": {
+          "base": 500,
+          "purchasable": true,
+          "total": 1200,
+          "sell": 840
+        },
+        "image": {
+          "full": "3077.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 384,
+          "y": 240,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1036",
+          "1036"
+        ],
+        "into": [
+          "3074",
+          "3748",
+          "6698",
+          "6631"
+        ],
+        "tags": [
+          "Damage",
+          "OnHit"
+        ]
+      },
+      "3133": {
+        "name": "Caulfield's Warhammer",
+        "description": "<mainText><stats><attention>20</attention> Attack Damage<br><attention>10</attention> Ability Haste</stats><br><br></mainText>",
+        "gold": {
+          "base": 100,
+          "purchasable": true,
+          "total": 1050,
+          "sell": 735
+        },
+        "image": {
+          "full": "3133.png",
+          "sprite": "item3.png",
+          "group": "item",
+          "x": 48,
+          "y": 432,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": true,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "1036",
+          "2022",
+          "1036"
+        ],
+        "into": [
+          "6333",
+          "126697",
+          "6697",
+          "4402",
+          "3156",
+          "2517",
+          "323004",
+          "6693",
+          "3004",
+          "3508",
+          "3074",
+          "3179",
+          "6691",
+          "6609",
+          "6610",
+          "6632",
+          "6692",
+          "6694",
+          "6696"
+        ],
+        "tags": [
+          "Damage",
+          "CooldownReduction",
+          "AbilityHaste"
+        ]
+      },
+      "220007": {
+        "name": "Prismatic Item",
+        "description": "<mainText><stats></stats><br><br><active>Active - Consume:</active> Automatically open a semi-random selection for a Prismatic item.</mainText>",
+        "gold": {
+          "base": 4000,
+          "purchasable": true,
+          "total": 4000,
+          "sell": 4000
+        },
+        "image": {
+          "full": "220007.png",
+          "sprite": "item1.png",
+          "group": "item",
+          "x": 336,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Consumable"
+        ],
+        "consumed": true
+      },
+      "223074": {
+        "name": "Ravenous Hydra",
+        "description": "<mainText><stats><attention>70</attention> Attack Damage<br><attention>15</attention> Ability Haste<br><attention>15%</attention> Life Steal</stats><br><br><passive>Cleave:</passive> Attacks and Abilities deal physical damage to other nearby enemies. Activate to hit nearby enemies.<br><active>Ravenous Crescent</active><br>Deal <physicalDamage>physical damage</physicalDamage> to enemies around you. <br>Your <lifeSteal>Life Steal</lifeSteal> applies to this damage.</mainText>",
+        "gold": {
+          "base": 2500,
+          "purchasable": true,
+          "total": 2500,
+          "sell": 1250
+        },
+        "image": {
+          "full": "223074.png",
+          "sprite": "item1.png",
+          "group": "item",
+          "x": 384,
+          "y": 384,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Damage",
+          "LifeSteal",
+          "CooldownReduction",
+          "OnHit",
+          "AbilityHaste"
+        ]
+      },
+      "444636": {
+        "name": "Night Harvester",
+        "description": "<mainText><stats><attention>90</attention> Ability Power<br><attention>300</attention> Health<br><attention>25</attention> Ability Haste</stats><br><br><passive>Soulrend</passive> (0s) per champion<br>Damaging a champion with Attacks or Abilities deals an additional <magicDamage> magic damage</magicDamage> and grants you <speed>40% Move Speed</speed> for 1.5 seconds.<br><br><rules>Damaging a new champion will extend the duration of the Move Speed bonus.</rules></mainText>",
+        "gold": {
+          "base": 2750,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1100
+        },
+        "image": {
+          "full": "444636.png",
+          "sprite": "item5.png",
+          "group": "item",
+          "x": 0,
+          "y": 144,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Health",
+          "SpellDamage",
+          "CooldownReduction",
+          "NonbootsMovement",
+          "AbilityHaste"
+        ]
+      },
+      "447100": {
+        "name": "Mirage Blade",
+        "description": "<mainText><stats><attention>65</attention> Adaptive Force<br><attention>60%</attention> Attack Speed<br><attention>6%</attention> Move Speed</stats><br><br><passive>Blur</passive><br><OnHit>On-Hit</OnHit> reduce the remaining cooldowns of your Dash and Blink Abilities by 20% (reduced to 5% for Ultimates).</mainText>",
+        "gold": {
+          "base": 2750,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1100
+        },
+        "image": {
+          "full": "447100.png",
+          "sprite": "item5.png",
+          "group": "item",
+          "x": 432,
+          "y": 144,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Damage",
+          "AttackSpeed",
+          "SpellDamage",
+          "NonbootsMovement",
+          "AbilityHaste"
+        ]
+      },
+      "447102": {
+        "name": "Reality Fracture",
+        "description": "<mainText><stats><attention>80</attention> Ability Power<br><attention>40%</attention> Attack Speed<br><attention>300</attention> Health</stats><br><br><passive>ZZ'Rot</passive> (0s)<br>On Attack or when damaging an enemy with an ability, summon 8 Voidgrubs to Attack the target. Voidgrubs deal <magicDamage> magic damage</magicDamage> and live for up to 3 seconds.<br><br>When you die, spawn 6.</mainText>",
+        "gold": {
+          "base": 2750,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1100
+        },
+        "image": {
+          "full": "447102.png",
+          "sprite": "item5.png",
+          "group": "item",
+          "x": 48,
+          "y": 192,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        },
+        "tags": [
+          "Health",
+          "AttackSpeed",
+          "SpellDamage"
+        ]
+      },
+      "773074": {
+        "name": "Ravenous Hydra",
+        "description": "<mainText><stats><attention>75</attention> Attack Damage<br><attention>12%</attention> Life Steal<br><attention>15</attention> Health Regen per 5 seconds</stats><br><br><jadeUnique>Insatiable Hunger:</jadeUnique> <lifeSteal>Life Steal</lifeSteal> applies to damage dealt by this item.<br><jadeUnique>Cleave:</jadeUnique> Basic Attacks deal 20% to 60% of total <physicalDamage>Attack Damage</physicalDamage> as bonus <physicalDamage>physical damage</physicalDamage> to enemies near the target On-Hit (enemies closest to the target take the most damage).<jadeUnique>Active</jadeUnique> 10s<br>Deals 60% to 100% of total <physicalDamage>Attack Damage</physicalDamage> as <physicalDamage>physical damage</physicalDamage> to nearby enemy units (closest enemies take the most damage).</mainText>",
+        "gold": {
+          "base": 600,
+          "purchasable": true,
+          "total": 3300,
+          "sell": 2310
+        },
+        "image": {
+          "full": "773074.png",
+          "sprite": "item7.png",
+          "group": "item",
+          "x": 240,
+          "y": 96,
+          "w": 48,
+          "h": 48
+        },
+        "maps": {
+          "11": false,
+          "12": true,
+          "22": false,
+          "30": false,
+          "453": true
+        },
+        "from": [
+          "773077",
+          "771053"
+        ],
+        "tags": [
+          "HealthRegen",
+          "Damage",
+          "LifeSteal",
+          "OnHit"
+        ]
+      }
+    }
+  },
+  "evidence": {
+    "patch": "16.18",
+    "urls": [
+      "https://raw.communitydragon.org/16.18/plugins/rcp-be-lol-game-data/global/default/v1/items.json",
+      "https://raw.communitydragon.org/16.18/game/items.cdtb.bin.json"
+    ],
+    "complete": true,
+    "plugin": [
+      {
+        "id": 1053,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/1053_Fighter_T2_VampiricScepter.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 1221,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/RoleQuest_TopReward1_Complete.png",
+        "inStore": false,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3003,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3003_Mage_T3_ArchangelStaff.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3040,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3048_Mage_T3_SeraphsEmbrace.png",
+        "inStore": false,
+        "specialRecipe": 3003,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3074,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3074_Fighter_T3_RavenousHydra.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3077,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3077_Fighter_T2_Tiamat.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 3133,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3133_Fighter_T2_CaulfieldsWarhammer.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": true,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 220007,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/220007_PrismaticAnvil.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 223074,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3074_Fighter_T3_RavenousHydra.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 444636,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/4636_Mage_T4_NightHarvester.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 447100,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/7100_MirageBlade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 447102,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/7102_RealityFracture.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      },
+      {
+        "id": 773074,
+        "iconPath": "/lol-game-data/assets/ASSETS/Items/Icons2D/3074_Ravenous_Hydra.project_jade.png",
+        "inStore": true,
+        "specialRecipe": 0,
+        "displayInItemSets": false,
+        "requiredChampion": "",
+        "requiredAlly": ""
+      }
+    ],
+    "catalog": {
+      "Items/1053": {
+        "itemID": 1053,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3077": {
+        "itemID": 3077,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3133": {
+        "itemID": 3133,
+        "__type": "ItemData",
+        "epicness": 4,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3003": {
+        "itemID": 3003,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3040": {
+        "itemID": 3040,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mForceLoad": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/3074": {
+        "itemID": 3074,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/773074": {
+        "itemID": 773074,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/223074": {
+        "itemID": 223074,
+        "__type": "ItemData",
+        "epicness": 5,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/447100": {
+        "itemID": 447100,
+        "__type": "ItemData",
+        "epicness": 9,
+        "mRequiredLevel": 99,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/447102": {
+        "itemID": 447102,
+        "__type": "ItemData",
+        "epicness": 9,
+        "mRequiredLevel": 99,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/444636": {
+        "itemID": 444636,
+        "__type": "ItemData",
+        "epicness": 9,
+        "mRequiredLevel": 99,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/1221": {
+        "itemID": 1221,
+        "__type": "ItemData",
+        "epicness": 1,
+        "mItemDataAvailability": {
+          "mForceLoad": true,
+          "__type": "ItemDataAvailability"
+        }
+      },
+      "Items/220007": {
+        "itemID": 220007,
+        "__type": "ItemData",
+        "epicness": 8,
+        "mRequiredLevel": 99,
+        "mItemDataAvailability": {
+          "mInStore": true,
+          "__type": "ItemDataAvailability"
+        }
+      }
+    }
+  }
+}

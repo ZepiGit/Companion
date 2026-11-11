@@ -17,6 +17,8 @@
     "test:ui:debug": "playwright test --debug",
     "test:ui:watch": "playwright test --ui",
     "verify": "npm run test && npm run test:hmr && npm run test:ui && npm run standalone",
+    "oracle": "node tools/oracle/run.mjs && node tools/oracle/export-fixtures.mjs",
+    "oracle:check": "node tools/oracle/run.mjs --check && node tools/oracle/export-fixtures.mjs --check",
     "sync:latest": "pwsh -NoProfile -File scripts/launch-latest.ps1 -Sync",
     "standalone": "node scripts/build-standalone.mjs",
     "standalone:watch": "node scripts/build-standalone.mjs --watch",

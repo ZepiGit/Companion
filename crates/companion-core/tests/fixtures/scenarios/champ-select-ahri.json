@@ -1,0 +1,52 @@
+[
+  [
+    "summoner",
+    {
+      "puuid": "preview-local-zeptarus",
+      "gameName": "Zeptarus",
+      "tagLine": "EUW",
+      "level": 180,
+      "profileIconId": 5062
+    }
+  ],
+  [
+    "status",
+    {
+      "source": "lcu",
+      "state": "connected"
+    }
+  ],
+  [
+    "gameflow",
+    {
+      "phase": "ChampSelect"
+    }
+  ],
+  [
+    "champ-select",
+    {
+      "championId": 103,
+      "name": "Ahri",
+      "mode": "RIFT",
+      "gameMode": "CLASSIC",
+      "queueId": 420,
+      "mapId": 11,
+      "role": "MID",
+      "position": "MID",
+      "enemies": [
+        {
+          "championId": 157,
+          "name": "Yasuo"
+        }
+      ],
+      "enemyPositions": [
+        {
+          "championId": 157,
+          "name": "Yasuo",
+          "position": "MID"
+        }
+      ],
+      "allies": []
+    }
+  ]
+]

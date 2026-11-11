@@ -1,0 +1,101 @@
+{
+  "module": "context",
+  "cases": [
+    {
+      "id": "plain-lowercase",
+      "fn": "LolData.normalize",
+      "args": [
+        "Goredrinker"
+      ],
+      "result": "goredrinker"
+    },
+    {
+      "id": "upper-and-space",
+      "fn": "LolData.normalize",
+      "args": [
+        "BLADE OF THE RUINED KING"
+      ],
+      "result": "bladeoftheruinedking"
+    },
+    {
+      "id": "mixed-case-and-space",
+      "fn": "LolData.normalize",
+      "args": [
+        "Blade of The Ruined King"
+      ],
+      "result": "bladeoftheruinedking"
+    },
+    {
+      "id": "apostrophe",
+      "fn": "LolData.normalize",
+      "args": [
+        "Berserker's Greaves"
+      ],
+      "result": "berserkersgreaves"
+    },
+    {
+      "id": "right-single-quote",
+      "fn": "LolData.normalize",
+      "args": [
+        "Wit’s End"
+      ],
+      "result": "witsend"
+    },
+    {
+      "id": "hyphen",
+      "fn": "LolData.normalize",
+      "args": [
+        "Infinity-Edge"
+      ],
+      "result": "infinityedge"
+    },
+    {
+      "id": "period",
+      "fn": "LolData.normalize",
+      "args": [
+        "Kraken Slayer."
+      ],
+      "result": "krakenslayer"
+    },
+    {
+      "id": "umlauts-mixed-case",
+      "fn": "LolData.normalize",
+      "args": [
+        "ÄÖÜ äöü ß STRASSE"
+      ],
+      "result": "äöüäöüßstrasse"
+    },
+    {
+      "id": "empty-string",
+      "fn": "LolData.normalize",
+      "args": [
+        ""
+      ],
+      "result": ""
+    },
+    {
+      "id": "only-stripped",
+      "fn": "LolData.normalize",
+      "args": [
+        "  '-.\t "
+      ],
+      "result": ""
+    },
+    {
+      "id": "tabs-and-newlines",
+      "fn": "LolData.normalize",
+      "args": [
+        "Youmuu's\n\tGhostblade"
+      ],
+      "result": "youmuusghostblade"
+    },
+    {
+      "id": "non-breaking-space",
+      "fn": "LolData.normalize",
+      "args": [
+        "Blade of Ruins"
+      ],
+      "result": "bladeofruins"
+    }
+  ]
+}

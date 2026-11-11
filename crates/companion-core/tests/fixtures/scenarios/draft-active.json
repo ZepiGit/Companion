@@ -1,0 +1,274 @@
+[
+  [
+    "summoner",
+    {
+      "puuid": "preview-local-zeptarus",
+      "gameName": "Zeptarus",
+      "tagLine": "EUW",
+      "level": 180,
+      "profileIconId": 5062
+    }
+  ],
+  [
+    "status",
+    {
+      "source": "lcu",
+      "state": "connected"
+    }
+  ],
+  [
+    "gameflow",
+    {
+      "phase": "ChampSelect"
+    }
+  ],
+  [
+    "champ-select",
+    {
+      "seq": 7,
+      "active": true,
+      "myTeamCell": 2,
+      "benchEnabled": false,
+      "mode": "RIFT",
+      "gameMode": "CLASSIC",
+      "queueId": 420,
+      "mapId": 11,
+      "role": "MID",
+      "timer": {
+        "phase": "BAN_PICK",
+        "isFinished": false,
+        "adjustedTimeLeftInPhase": 22000,
+        "timeInPhase": 5000
+      },
+      "championId": 103,
+      "name": "Ahri",
+      "position": "MID",
+      "enemies": [
+        {
+          "championId": 238,
+          "name": "Zed"
+        }
+      ],
+      "enemyPositions": [
+        {
+          "championId": 238,
+          "name": "Zed",
+          "position": "MID"
+        }
+      ],
+      "allies": [
+        {
+          "championId": 86,
+          "name": "Garen",
+          "puuid": "preview-ally-garen"
+        },
+        {
+          "championId": 64,
+          "name": "Lee Sin",
+          "puuid": "preview-ally-leesin"
+        },
+        {
+          "championId": 103,
+          "name": "Ahri",
+          "puuid": "preview-own-puuid"
+        },
+        {
+          "championId": 222,
+          "name": "Jinx"
+        }
+      ],
+      "myTeam": [
+        {
+          "cellId": 0,
+          "slot": 0,
+          "championId": 86,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": 4,
+          "spell2Id": 14,
+          "assignedPosition": "TOP",
+          "selectedPosition": "TOP",
+          "name": "TopLaner",
+          "isLocal": false,
+          "puuid": "preview-ally-garen"
+        },
+        {
+          "cellId": 1,
+          "slot": 1,
+          "championId": 64,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": 4,
+          "spell2Id": 11,
+          "assignedPosition": "JUNGLE",
+          "selectedPosition": "JUNGLE",
+          "name": "JungleMain",
+          "isLocal": false,
+          "puuid": "preview-ally-leesin"
+        },
+        {
+          "cellId": 2,
+          "slot": 2,
+          "championId": 103,
+          "championPickIntent": 84,
+          "championIdHovered": 84,
+          "spell1Id": 4,
+          "spell2Id": 12,
+          "assignedPosition": "MID",
+          "selectedPosition": "MID",
+          "name": "Zeptarus",
+          "isLocal": true,
+          "puuid": "preview-own-puuid"
+        },
+        {
+          "cellId": 3,
+          "slot": 3,
+          "championId": 222,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": 4,
+          "spell2Id": 7,
+          "assignedPosition": "ADC",
+          "selectedPosition": "ADC",
+          "name": "AdcPlayer",
+          "isLocal": false
+        },
+        {
+          "cellId": 4,
+          "slot": 4,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "SUPPORT",
+          "selectedPosition": "SUPPORT",
+          "name": "SupMain",
+          "isLocal": false
+        }
+      ],
+      "theirTeam": [
+        {
+          "cellId": 5,
+          "slot": 0,
+          "championId": 157,
+          "assignedPosition": "TOP",
+          "selectedPosition": "TOP",
+          "name": "YasuoOpp",
+          "isLocal": false
+        },
+        {
+          "cellId": 6,
+          "slot": 1,
+          "championId": null,
+          "assignedPosition": "JUNGLE",
+          "selectedPosition": null,
+          "name": "EnemyJungle",
+          "isLocal": false
+        },
+        {
+          "cellId": 7,
+          "slot": 2,
+          "championId": 238,
+          "assignedPosition": "MID",
+          "selectedPosition": "MID",
+          "name": "ZedMain",
+          "isLocal": false
+        },
+        {
+          "cellId": 8,
+          "slot": 3,
+          "championId": null,
+          "assignedPosition": "ADC",
+          "selectedPosition": null,
+          "name": "EnemyBot",
+          "isLocal": false
+        },
+        {
+          "cellId": 9,
+          "slot": 4,
+          "championId": null,
+          "assignedPosition": "SUPPORT",
+          "selectedPosition": null,
+          "name": "EnemySup",
+          "isLocal": false
+        }
+      ],
+      "bans": {
+        "myTeamBans": [
+          55
+        ],
+        "theirTeamBans": [
+          412,
+          89
+        ]
+      },
+      "actions": [
+        {
+          "type": "pick",
+          "actorCellId": 2,
+          "championId": 103,
+          "completed": true,
+          "isInProgress": false,
+          "id": 41
+        },
+        {
+          "type": "pick",
+          "actorCellId": 0,
+          "championId": 86,
+          "completed": true,
+          "isInProgress": false,
+          "id": 42
+        },
+        {
+          "type": "pick",
+          "actorCellId": 1,
+          "championId": 64,
+          "completed": true,
+          "isInProgress": false,
+          "id": 43
+        },
+        {
+          "type": "pick",
+          "actorCellId": 3,
+          "championId": 222,
+          "completed": true,
+          "isInProgress": false,
+          "id": 44
+        },
+        {
+          "type": "pick",
+          "actorCellId": 5,
+          "championId": 157,
+          "completed": true,
+          "isInProgress": false,
+          "id": 45
+        },
+        {
+          "type": "pick",
+          "actorCellId": 7,
+          "championId": 238,
+          "completed": true,
+          "isInProgress": false,
+          "id": 46
+        },
+        {
+          "type": "pick",
+          "actorCellId": 8,
+          "championId": null,
+          "completed": false,
+          "isInProgress": true,
+          "id": 47
+        },
+        {
+          "type": "ban",
+          "actorCellId": 4,
+          "championId": 55,
+          "completed": true,
+          "isInProgress": false,
+          "id": 48
+        }
+      ]
+    }
+  ]
+]

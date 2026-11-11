@@ -1,0 +1,31 @@
+[
+  [
+    "summoner",
+    {
+      "puuid": "preview-local-zeptarus",
+      "gameName": "Zeptarus",
+      "tagLine": "EUW",
+      "level": 180,
+      "profileIconId": 5062
+    }
+  ],
+  [
+    "status",
+    {
+      "source": "lcu",
+      "state": "connected"
+    }
+  ],
+  [
+    "gameflow",
+    {
+      "phase": "GameComplete"
+    }
+  ],
+  [
+    "live",
+    {
+      "inGame": false
+    }
+  ]
+]
