@@ -1,0 +1,10 @@
+# Pinned toolchain for reproducible gates. Clippy gains new lints in every
+# stable release and `clippy -D warnings` turns each one red, so the version
+# moves deliberately (bump + CHANGELOG entry, aligned with the 6-week release
+# train), never implicitly with a floating `stable`.
+# Windows note (CLAUDE.md): Git-Bash keeps needing the documented
+# `cargo +stable-x86_64-pc-windows-gnu` override — `+` wins over this file.
+[toolchain]
+channel = "1.99.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

@@ -24,21 +24,42 @@ jobs:
           node-version: 24
           cache: npm
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+        # Warm-cache only: src-tauri/rust-toolchain.toml decides which toolchain
+        # cargo actually uses inside src-tauri (rustup auto-installs on drift).
+        run: rustup toolchain install --profile minimal --component clippy,rustfmt 1.99.1
       - run: npm ci
       - run: npx playwright install chromium
       - run: npm run verify
       - name: Check Rust
         working-directory: src-tauri
-        run: cargo +stable check --locked
+        run: cargo check --locked
       - name: Check formatting
         working-directory: src-tauri
-        run: cargo +stable fmt --all -- --check
+        run: cargo fmt --all -- --check
       - name: Lint Rust
         working-directory: src-tauri
-        run: cargo +stable clippy --locked --all-targets --all-features -- -D warnings
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - name: Test Rust
         working-directory: src-tauri
-        run: cargo +stable test --locked --all-targets --all-features
+        run: cargo test --locked --all-targets --all-features
       - name: Check design bundle
         run: node .design-sync/build.mjs
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install cargo-deny and cargo-audit
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-deny,cargo-audit
+      - name: Check dependencies (advisories, licenses, bans, sources)
+        working-directory: src-tauri
+        run: cargo deny check
+      - name: Audit advisories (RustSec)
+        working-directory: src-tauri
+        # RUSTSEC-2026-0459 (bundled C SQLite via libsqlite3-sys 0.30) is
+        # ignored until the rusqlite 0.32 -> 0.39 bump lands; keep in sync with
+        # deny.toml [advisories].
+        run: cargo audit --ignore RUSTSEC-2026-0459
