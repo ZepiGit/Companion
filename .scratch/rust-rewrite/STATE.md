@@ -29,6 +29,7 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 | 05 ADR, D-71, Glossar | resolved | `be3466f` | ADR 0001, D-71, GLOSSARY.md, Doku-Drift mit grep-Belegen. Gate `js` 709/709. Merge konfliktfrei (`5435adc`). |
 | 06 Update-URL + Float-Sortierung | resolved | `502e764` | Branch `rewrite/t06`, Merge steht aus. Cross-Clippy grün; Tests im Bin-Target, offen bis Push. Achte `partial_cmp`-Stelle (Tier-Sortierung) mitgezogen. |
 | 10 Orakel + companion-core | resolved | `9bdf0a8` | 12 Golden-Fälle, 41 Szenario-Fixtures. Gates rust/win/js grün, Mutationsprobe beidseitig. |
+| 08 egui-Overlay-Spike | resolved | `c2b3d1d` | kittest-Smoke nativ grün, Windows-Binary linkt. `--selftest` offen bis Push (entscheidet D2). Merge-Konflikt in Cargo.toml/gates.sh/Cargo.lock vom Orchestrator aufgelöst (beide Mitglieder behalten), `rust`-Gate danach grün. |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 
