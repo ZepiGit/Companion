@@ -1,0 +1,444 @@
+[
+  [
+    "summoner",
+    {
+      "puuid": "preview-local-zeptarus",
+      "gameName": "Zeptarus",
+      "tagLine": "EUW",
+      "level": 180,
+      "profileIconId": 5062
+    }
+  ],
+  [
+    "live",
+    {
+      "inGame": true,
+      "mode": "RIFT",
+      "gameMode": "CLASSIC",
+      "queueId": 420,
+      "mapId": 11,
+      "mapNumber": 11,
+      "mapTerrain": null,
+      "gameId": null,
+      "gamePatch": null,
+      "modeVariant": null,
+      "contextGeneration": 1,
+      "sessionKey": "preview-live-1",
+      "role": null,
+      "position": null,
+      "championId": 103,
+      "champion": "Ahri",
+      "level": 40,
+      "kills": 20,
+      "deaths": 13,
+      "assists": 26,
+      "gold": 2400,
+      "items": [
+        6653,
+        3020
+      ],
+      "inventory": [
+        {
+          "id": 6653,
+          "count": 1
+        },
+        {
+          "id": 3020,
+          "count": 1
+        }
+      ],
+      "team": "ORDER",
+      "gameTime": 2400,
+      "players": [
+        {
+          "champion": "Garen",
+          "team": "ORDER",
+          "position": "TOP",
+          "level": 18,
+          "respawn": 0,
+          "itemGold": 6000,
+          "key": "PreviewAlly1#EUW",
+          "isMe": false,
+          "championKey": "Garen",
+          "kills": 0,
+          "deaths": 1,
+          "assists": 0,
+          "wardScore": 23.5,
+          "spells": [
+            "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+            "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+          ],
+          "items": [
+            {
+              "id": 1001,
+              "count": 1,
+              "slot": 0
+            }
+          ]
+        },
+        {
+          "champion": "LeeSin",
+          "team": "ORDER",
+          "position": "JUNGLE",
+          "level": 17,
+          "respawn": 0,
+          "itemGold": 6150,
+          "key": "PreviewAlly2#EUW",
+          "isMe": false,
+          "championKey": "LeeSin",
+          "kills": 1,
+          "deaths": 2,
+          "assists": 1,
+          "wardScore": 27,
+          "spells": [
+            "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+            "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+          ],
+          "items": [
+            {
+              "id": 1001,
+              "count": 1,
+              "slot": 0
+            },
+            {
+              "id": 3006,
+              "count": 1,
+              "slot": 1
+            }
+          ]
+        },
+        {
+          "champion": "Ahri",
+          "team": "ORDER",
+          "position": "MID",
+          "level": 18,
+          "respawn": 0,
+          "itemGold": 6300,
+          "key": "Zeptarus#EUW",
+          "isMe": true,
+          "championKey": "Ahri",
+          "kills": 20,
+          "deaths": 13,
+          "assists": 26,
+          "wardScore": 30.5,
+          "spells": [
+            "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+            "GeneratedTip_SummonerSpell_SummonerDot_DisplayName"
+          ],
+          "items": [
+            {
+              "id": 6653,
+              "count": 1,
+              "slot": 0
+            },
+            {
+              "id": 3020,
+              "count": 1,
+              "slot": 1
+            }
+          ]
+        },
+        {
+          "champion": "Ezreal",
+          "team": "ORDER",
+          "position": "ADC",
+          "level": 18,
+          "respawn": 0,
+          "itemGold": 6450,
+          "key": "PreviewAlly4#EUW",
+          "isMe": false,
+          "championKey": "Ezreal",
+          "kills": 3,
+          "deaths": 1,
+          "assists": 3,
+          "wardScore": 34,
+          "spells": [
+            "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+            "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+          ],
+          "items": [
+            {
+              "id": 1001,
+              "count": 1,
+              "slot": 0
+            },
+            {
+              "id": 3006,
+              "count": 1,
+              "slot": 1
+            },
+            {
+              "id": 6653,
+              "count": 1,
+              "slot": 2
+            },
+            {
+              "id": 3020,
+              "count": 1,
+              "slot": 3
+            }
+          ]
+        },
+        {
+          "champion": "Janna",
+          "team": "ORDER",
+          "position": "SUPPORT",
+          "level": 17,
+          "respawn": 0,
+          "itemGold": 6600,
+          "key": "PreviewAlly5#EUW",
+          "isMe": false,
+          "championKey": "Janna",
+          "kills": 0,
+          "deaths": 2,
+          "assists": 4,
+          "wardScore": 37.5,
+          "spells": [
+            "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+            "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+          ],
+          "items": [
+            {
+              "id": 1001,
+              "count": 1,
+              "slot": 0
+            },
+            {
+              "id": 1036,
+              "count": 2,
+              "slot": 5
+            }
+          ]
+        },
+        {
+          "champion": "Jax",
+          "team": "CHAOS",
+          "position": "TOP",
+          "level": 16,
+          "respawn": 0,
+          "itemGold": 6750,
+          "key": "PreviewEnemy1#EUW",
+          "isMe": false,
+          "championKey": "Jax",
+          "kills": 1,
+          "deaths": 0,
+          "assists": 0,
+          "wardScore": 41,
+          "spells": [
+            "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+            "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+          ],
+          "items": [
+            {
+              "id": 1001,
+              "count": 1,
+              "slot": 0
+            },
+            {
+              "id": 3006,
+              "count": 1,
+              "slot": 1
+            }
+          ]
+        },
+        {
+          "champion": "Hecarim",
+          "team": "CHAOS",
+          "position": "JUNGLE",
+          "level": 18,
+          "respawn": 0,
+          "itemGold": 6900,
+          "key": "PreviewEnemy2#EUW",
+          "isMe": false,
+          "championKey": "Hecarim",
+          "kills": 2,
+          "deaths": 1,
+          "assists": 1,
+          "wardScore": 44.5,
+          "spells": [
+            "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+            "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+          ],
+          "items": [
+            {
+              "id": 1001,
+              "count": 1,
+              "slot": 0
+            },
+            {
+              "id": 3006,
+              "count": 1,
+              "slot": 1
+            },
+            {
+              "id": 6653,
+              "count": 1,
+              "slot": 2
+            }
+          ]
+        },
+        {
+          "champion": "Yasuo",
+          "team": "CHAOS",
+          "position": "MID",
+          "level": 17,
+          "respawn": 0,
+          "itemGold": 7050,
+          "key": "PreviewEnemy3#EUW",
+          "isMe": false,
+          "championKey": "Yasuo",
+          "kills": 3,
+          "deaths": 2,
+          "assists": 2,
+          "wardScore": 48,
+          "spells": [
+            "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+            "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+          ],
+          "items": [
+            {
+              "id": 1001,
+              "count": 1,
+              "slot": 0
+            },
+            {
+              "id": 3006,
+              "count": 1,
+              "slot": 1
+            },
+            {
+              "id": 6653,
+              "count": 1,
+              "slot": 2
+            },
+            {
+              "id": 3020,
+              "count": 1,
+              "slot": 3
+            }
+          ]
+        },
+        {
+          "champion": "Caitlyn",
+          "team": "CHAOS",
+          "position": "ADC",
+          "level": 16,
+          "respawn": 0,
+          "itemGold": 7200,
+          "key": "PreviewEnemy4#EUW",
+          "isMe": false,
+          "championKey": "Caitlyn",
+          "kills": 0,
+          "deaths": 0,
+          "assists": 3,
+          "wardScore": 51.5,
+          "spells": [
+            "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+            "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+          ],
+          "items": [
+            {
+              "id": 1001,
+              "count": 1,
+              "slot": 0
+            }
+          ]
+        },
+        {
+          "champion": "Lulu",
+          "team": "CHAOS",
+          "position": "SUPPORT",
+          "level": 18,
+          "respawn": 0,
+          "itemGold": 7350,
+          "key": "PreviewEnemy5#EUW",
+          "isMe": false,
+          "championKey": "Lulu",
+          "kills": 1,
+          "deaths": 1,
+          "assists": 4,
+          "wardScore": 55,
+          "spells": [
+            "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName",
+            "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+          ],
+          "items": [
+            {
+              "id": 1001,
+              "count": 1,
+              "slot": 0
+            },
+            {
+              "id": 3006,
+              "count": 1,
+              "slot": 1
+            },
+            {
+              "id": 1036,
+              "count": 2,
+              "slot": 5
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": 1,
+          "name": "DragonKill",
+          "time": 2260,
+          "dragon": "Infernal",
+          "inhib": "",
+          "killerTeam": "ORDER",
+          "inhibTeam": null,
+          "inhibLane": null
+        },
+        {
+          "id": 2,
+          "name": "BaronKill",
+          "time": 2280,
+          "dragon": "",
+          "inhib": "",
+          "killerTeam": "CHAOS",
+          "inhibTeam": null,
+          "inhibLane": null
+        },
+        {
+          "id": 3,
+          "name": "InhibKilled",
+          "time": 2340,
+          "dragon": "",
+          "inhib": "Barracks_T1_C1",
+          "killerTeam": "CHAOS",
+          "inhibTeam": "ORDER",
+          "inhibLane": "mid"
+        }
+      ],
+      "timerHistoryComplete": false,
+      "abilities": {
+        "Q": 5,
+        "W": 5,
+        "E": 5,
+        "R": 3,
+        "level": 40
+      },
+      "observedAtUnixMs": null,
+      "evidenceBinding": null,
+      "hud": null,
+      "summonerSpells": [
+        4,
+        32
+      ],
+      "runes": [
+        8112,
+        8126,
+        8137,
+        8135,
+        8009,
+        9104,
+        5005,
+        5008,
+        5011
+      ]
+    }
+  ]
+]

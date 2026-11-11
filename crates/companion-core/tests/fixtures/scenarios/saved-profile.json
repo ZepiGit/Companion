@@ -1,0 +1,21 @@
+[
+  [
+    "status",
+    {
+      "source": "lcu",
+      "state": "disconnected"
+    }
+  ],
+  [
+    "gameflow",
+    {
+      "phase": "None"
+    }
+  ],
+  [
+    "live",
+    {
+      "inGame": false
+    }
+  ]
+]

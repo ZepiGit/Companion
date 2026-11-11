@@ -1,0 +1,9 @@
+//! Pure logic and view models for the companion, ported from `ui/*.js`.
+//!
+//! Golden oracle: `node tools/oracle/run.mjs` records the behaviour of the
+//! running JS into `tests/golden/`; the integration tests pin the Rust ports
+//! to those files. This crate does no I/O, owns no clock and no network.
+
+#![forbid(unsafe_code)]
+
+pub mod context;

@@ -1,0 +1,473 @@
+[
+  [
+    "summoner",
+    {
+      "puuid": "preview-local-zeptarus",
+      "gameName": "Zeptarus",
+      "tagLine": "EUW",
+      "level": 180,
+      "profileIconId": 5062
+    }
+  ],
+  [
+    "loading-screen",
+    {
+      "active": true,
+      "generation": 1,
+      "revision": 2,
+      "lifecycle": "loading",
+      "presentation": "visible",
+      "reason": null,
+      "mode": "CLASSIC",
+      "mapId": 11,
+      "players": [
+        {
+          "team": 1,
+          "slot": 0,
+          "self": false,
+          "bot": false,
+          "championId": 86,
+          "name": "TopLaner",
+          "tier": "PLATINUM",
+          "division": "I",
+          "lp": 88,
+          "wins": 60,
+          "losses": 40,
+          "prevTier": "GOLD",
+          "masteryPoints": 320000,
+          "masteryLevel": 7,
+          "mainRole": "TOP",
+          "recentGames": 10,
+          "recentWinRate": 0.6,
+          "champGames": 40,
+          "champWins": 22,
+          "champLosses": 18,
+          "champKda": {
+            "k": 4.5,
+            "d": 3,
+            "a": 6
+          },
+          "recentResults": [
+            {
+              "win": true,
+              "championId": 86
+            },
+            {
+              "win": false,
+              "championId": null
+            },
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": 86
+            },
+            {
+              "win": true,
+              "championId": null
+            }
+          ]
+        },
+        {
+          "team": 1,
+          "slot": 1,
+          "self": false,
+          "bot": false,
+          "championId": 64,
+          "name": "JungleMain",
+          "tier": "DIAMOND",
+          "division": "II",
+          "lp": 45,
+          "wins": 63,
+          "losses": 42,
+          "prevTier": "GOLD",
+          "masteryPoints": 450000,
+          "masteryLevel": 7,
+          "mainRole": "JUNGLE",
+          "recentGames": 10,
+          "recentWinRate": 0.4,
+          "champGames": 45,
+          "champWins": 25,
+          "champLosses": 20,
+          "champKda": {
+            "k": 5.5,
+            "d": 4,
+            "a": 7
+          },
+          "recentResults": [
+            {
+              "win": false,
+              "championId": null
+            },
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": 64
+            },
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": null
+            }
+          ]
+        },
+        {
+          "team": 1,
+          "slot": 2,
+          "self": true,
+          "bot": false,
+          "championId": 103,
+          "name": "Zeptarus#EUW",
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 73,
+          "wins": 66,
+          "losses": 44,
+          "prevTier": "GOLD",
+          "masteryPoints": 197800,
+          "masteryLevel": 6,
+          "mainRole": "MIDDLE",
+          "recentGames": 10,
+          "recentWinRate": 0.6,
+          "champGames": 50,
+          "champWins": 28,
+          "champLosses": 22,
+          "champKda": {
+            "k": 6.5,
+            "d": 5,
+            "a": 8
+          },
+          "recentResults": [
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": 103
+            },
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": null
+            },
+            {
+              "win": true,
+              "championId": 103
+            }
+          ]
+        },
+        {
+          "team": 1,
+          "slot": 3,
+          "self": false,
+          "bot": false,
+          "championId": 222,
+          "name": "AdcPlayer",
+          "tier": "EMERALD",
+          "division": "III",
+          "lp": 22,
+          "wins": 69,
+          "losses": 46,
+          "prevTier": "GOLD",
+          "masteryPoints": 280000,
+          "masteryLevel": 7,
+          "mainRole": "BOTTOM",
+          "recentGames": 10,
+          "recentWinRate": 0.4,
+          "champGames": 55,
+          "champWins": 31,
+          "champLosses": 24,
+          "champKda": {
+            "k": 7.5,
+            "d": 3,
+            "a": 9
+          },
+          "recentResults": [
+            {
+              "win": false,
+              "championId": 222
+            },
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": null
+            },
+            {
+              "win": true,
+              "championId": 222
+            },
+            {
+              "win": false,
+              "championId": null
+            }
+          ]
+        },
+        {
+          "team": 1,
+          "slot": 4,
+          "self": false,
+          "bot": false,
+          "championId": 40,
+          "name": "SupMain",
+          "tier": "GOLD",
+          "division": "I",
+          "lp": 55,
+          "wins": 72,
+          "losses": 48,
+          "prevTier": "GOLD",
+          "masteryPoints": 150000,
+          "masteryLevel": 6,
+          "mainRole": "UTILITY",
+          "recentGames": 10,
+          "recentWinRate": 0.6,
+          "champGames": 60,
+          "champWins": 34,
+          "champLosses": 26,
+          "champKda": {
+            "k": 4.5,
+            "d": 4,
+            "a": 10
+          }
+        },
+        {
+          "team": 2,
+          "slot": 0,
+          "self": false,
+          "bot": false,
+          "championId": 24,
+          "name": "JaxPlayer",
+          "tier": "PLATINUM",
+          "division": "II",
+          "lp": 65,
+          "wins": 75,
+          "losses": 50,
+          "prevTier": "GOLD",
+          "masteryPoints": 210000,
+          "masteryLevel": 7,
+          "mainRole": "TOP",
+          "recentGames": 10,
+          "recentWinRate": 0.4,
+          "champGames": 65,
+          "champWins": 37,
+          "champLosses": 28,
+          "champKda": {
+            "k": 5.5,
+            "d": 5,
+            "a": 6
+          },
+          "recentResults": [
+            {
+              "win": false,
+              "championId": null
+            },
+            {
+              "win": true,
+              "championId": 24
+            },
+            {
+              "win": false,
+              "championId": null
+            },
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": 24
+            }
+          ]
+        },
+        {
+          "team": 2,
+          "slot": 1,
+          "self": false,
+          "bot": false,
+          "championId": 120,
+          "name": "HecarimJungle",
+          "tier": "PLATINUM",
+          "division": "III",
+          "lp": 30,
+          "wins": 78,
+          "losses": 52,
+          "prevTier": "GOLD",
+          "masteryPoints": 120000,
+          "masteryLevel": 6,
+          "mainRole": "JUNGLE",
+          "recentGames": 10,
+          "recentWinRate": 0.6,
+          "champGames": 70,
+          "champWins": 40,
+          "champLosses": 30,
+          "champKda": {
+            "k": 6.5,
+            "d": 3,
+            "a": 7
+          },
+          "recentResults": [
+            {
+              "win": true,
+              "championId": 120
+            },
+            {
+              "win": false,
+              "championId": null
+            },
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": 120
+            },
+            {
+              "win": true,
+              "championId": null
+            }
+          ]
+        },
+        {
+          "team": 2,
+          "slot": 2,
+          "self": false,
+          "bot": false,
+          "championId": 238,
+          "name": "ZedMain",
+          "tier": "DIAMOND",
+          "division": "IV",
+          "lp": 12,
+          "wins": 81,
+          "losses": 54,
+          "prevTier": "GOLD",
+          "masteryPoints": 890000,
+          "masteryLevel": 7,
+          "mainRole": "MIDDLE",
+          "recentGames": 10,
+          "recentWinRate": 0.4,
+          "champGames": 75,
+          "champWins": 43,
+          "champLosses": 32,
+          "champKda": {
+            "k": 7.5,
+            "d": 4,
+            "a": 8
+          },
+          "recentResults": [
+            {
+              "win": false,
+              "championId": null
+            },
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": 238
+            },
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": null
+            }
+          ]
+        },
+        {
+          "team": 2,
+          "slot": 3,
+          "self": false,
+          "bot": false,
+          "championId": 51,
+          "name": "CaitlynOne",
+          "tier": "EMERALD",
+          "division": "I",
+          "lp": 90,
+          "wins": 84,
+          "losses": 56,
+          "prevTier": "GOLD",
+          "masteryPoints": 180000,
+          "masteryLevel": 6,
+          "mainRole": "BOTTOM",
+          "recentGames": 10,
+          "recentWinRate": 0.6,
+          "champGames": 80,
+          "champWins": 46,
+          "champLosses": 34,
+          "champKda": {
+            "k": 4.5,
+            "d": 5,
+            "a": 9
+          },
+          "recentResults": [
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": 51
+            },
+            {
+              "win": true,
+              "championId": null
+            },
+            {
+              "win": false,
+              "championId": null
+            },
+            {
+              "win": true,
+              "championId": 51
+            }
+          ]
+        },
+        {
+          "team": 2,
+          "slot": 4,
+          "self": false,
+          "bot": false,
+          "championId": 89,
+          "name": "LeonaSup",
+          "tier": "GOLD",
+          "division": "II",
+          "lp": 34,
+          "wins": 87,
+          "losses": 58,
+          "prevTier": "GOLD",
+          "masteryPoints": 95000,
+          "masteryLevel": 5,
+          "mainRole": "UTILITY",
+          "recentGames": 10,
+          "recentWinRate": 0.4,
+          "champGames": 85,
+          "champWins": 49,
+          "champLosses": 36,
+          "champKda": {
+            "k": 5.5,
+            "d": 3,
+            "a": 10
+          }
+        }
+      ]
+    }
+  ]
+]

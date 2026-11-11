@@ -1,0 +1,61 @@
+[
+  [
+    "summoner",
+    {
+      "puuid": "preview-local-zeptarus",
+      "gameName": "Zeptarus",
+      "tagLine": "EUW",
+      "level": 180,
+      "profileIconId": 5062
+    }
+  ],
+  [
+    "status",
+    {
+      "source": "lcu",
+      "state": "connected"
+    }
+  ],
+  [
+    "gameflow",
+    {
+      "phase": "ChampSelect"
+    }
+  ],
+  [
+    "champ-select",
+    {
+      "championId": 0,
+      "name": null,
+      "mode": "RIFT",
+      "gameMode": "CLASSIC",
+      "queueId": 420,
+      "mapId": 11,
+      "role": "MID",
+      "position": "MID",
+      "enemies": [
+        {
+          "championId": 157,
+          "name": "Yasuo"
+        },
+        {
+          "championId": 51,
+          "name": "Caitlyn"
+        }
+      ],
+      "enemyPositions": [
+        {
+          "championId": 157,
+          "name": "Yasuo",
+          "position": "MID"
+        },
+        {
+          "championId": 51,
+          "name": "Caitlyn",
+          "position": "ADC"
+        }
+      ],
+      "allies": []
+    }
+  ]
+]

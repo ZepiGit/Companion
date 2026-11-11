@@ -1,5 +1,5 @@
 # 10 — Orakel-Werkzeug und `companion-core`-Gerüst
-Status: ready
+Status: resolved
 Blocked by: 03
 Phase: P1
 Type: task
@@ -45,3 +45,34 @@ Ein Node-Werkzeug erzeugt aus dem laufenden JS Golden-Dateien; `companion-core` 
 `ui/*.js` bleibt unverändert. In `companion-core` gibt es kein I/O, keine Uhr und kein Netz.
 
 ## Answer
+
+Umgesetzt wie beschrieben. Der Test wurde zuerst rot gesehen (Golden-Datei aus dem JS erzeugt,
+`normalize` als Stub), dann grün implementiert.
+
+- **Orakel-Kette:** `tools/oracle/load-ui.mjs` (vm-Kontext wie `ui/tests/shared.test.mjs`),
+  `tools/oracle/cases/context.mjs` (12 Fälle für `LolData.normalize`: Leerzeichen, Satzzeichen,
+  Groß/Klein, Umlaute, leerer String, NBSP/Tabs, nur strippbare Zeichen),
+  `tools/oracle/run.mjs` (Golden-Dateien, `--check` nennt die erste abweichende `id`),
+  `tools/oracle/export-fixtures.mjs` (Szenarien + Item-DB-Kopie, ebenfalls `--check`).
+- **Szenario-Fixtures:** 41 (plus `items-16.18.1.json`, byte-exakt kopiert).
+- **Uhr im Orakel gepinnt:** `fixtures.js` schreibt `Date.now()` in Felder von zwei Szenarien
+  (`sourceGeneratedAtUnixSeconds` u. a.), der Export war dadurch zwischen Läufen nicht
+  byte-stabil. Beide Orakel-Sandboxes bekommen deshalb eine `FixedDate`-Klasse mit
+  `now = 1700000000000` — dem W2-Anker `W2_STALE_OBSERVED_AT_UNIX_MS`, damit clock-abgeleitete
+  Felder zu den Konstanten passen. Danach ist `run.mjs && git diff --exit-code` über zwei Läufe
+  sauber. `FixedDate` wird aus `load-ui.mjs` exportiert (eine Definition für beide Sandboxes).
+- **`scripts/check-js.mjs`:** zählt Verzeichnisse explizit auf, daher `tools/oracle` ergänzt.
+- **`package.json`:** `oracle` = `run.mjs && export-fixtures.mjs` (erzeugt beide),
+  `oracle:check` = beide mit `--check`. Bestehende Skripte unangetastet.
+- **Dependencies:** exakt `serde = { version = "1", features = ["derive"] }` und `serde_json = "1"`.
+- **Mutationsprobe 1 (Rust):** `s.to_lowercase()` → `s.to_string()` kompiliert und der
+  Golden-Test ist rot (`left: String("Goredrinker"), right: String("goredrinker")`);
+  zurückgestellt, Test wieder grün, `git diff` an der Datei leer.
+- **Mutationsprobe 2 (Golden):** `"result": "goredrinker"` von Hand auf `"goredrinkerX"` geändert,
+  `npm run oracle:check` endet mit Exit 1 und `first diverging case: plain-lowercase`;
+  per `node tools/oracle/run.mjs` aus dem JS regeneriert, `oracle:check` wieder grün.
+- **Format-Lauf:** `cargo fmt --all` hat die Testscaffold-Dateien umgebrochen (erste `rust`-Stufe
+  rot, danach grün); clippy verlangte eine echte Lesung von `GoldenCase.id` — die steckt jetzt in
+  der Panic-Meldung des Dispatch („case <id>: no Rust port dispatches …").
+
+CHANGELOG-Zeile: - **Golden-Orakel und companion-core (Ticket 10):** Das Node-Werkzeug `tools/oracle` erzeugt aus dem laufenden JS Golden-Dateien (12 Fälle für `LolData.normalize`) und 41 Szenario-Fixtures, das neue Crate `companion-core` liest sie und pinnt den ersten Rust-Port (`context::normalize`) auf denselben JSON-Vertrag. Warum: jeder weitere Port (Tickets 11 ff.) wird so gegen das echte JS-Verhalten getestet statt gegen Nachbau aus Erinnerung. Gates: `rust`, `win`, `js` (js jetzt inkl. `npm run oracle:check`), Mutationsprobe in beiden Richtungen rot/greift.

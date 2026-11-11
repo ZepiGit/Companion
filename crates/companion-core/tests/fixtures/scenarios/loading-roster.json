@@ -1,0 +1,97 @@
+[
+  [
+    "loading-screen",
+    {
+      "active": true,
+      "generation": 1,
+      "revision": 1,
+      "lifecycle": "loading",
+      "presentation": "visible",
+      "reason": null,
+      "mode": "CLASSIC",
+      "mapId": 11,
+      "players": [
+        {
+          "team": 1,
+          "slot": 0,
+          "self": false,
+          "bot": false,
+          "championId": 86,
+          "name": "TopLaner"
+        },
+        {
+          "team": 1,
+          "slot": 1,
+          "self": false,
+          "bot": false,
+          "championId": 64,
+          "name": "JungleMain"
+        },
+        {
+          "team": 1,
+          "slot": 2,
+          "self": true,
+          "bot": false,
+          "championId": 103,
+          "name": "Zeptarus#EUW"
+        },
+        {
+          "team": 1,
+          "slot": 3,
+          "self": false,
+          "bot": false,
+          "championId": 222,
+          "name": "AdcPlayer"
+        },
+        {
+          "team": 1,
+          "slot": 4,
+          "self": false,
+          "bot": false,
+          "championId": 40,
+          "name": "SupMain"
+        },
+        {
+          "team": 2,
+          "slot": 0,
+          "self": false,
+          "bot": false,
+          "championId": 24,
+          "name": "JaxPlayer"
+        },
+        {
+          "team": 2,
+          "slot": 1,
+          "self": false,
+          "bot": false,
+          "championId": 120,
+          "name": "HecarimJungle"
+        },
+        {
+          "team": 2,
+          "slot": 2,
+          "self": false,
+          "bot": false,
+          "championId": 238,
+          "name": "ZedMain"
+        },
+        {
+          "team": 2,
+          "slot": 3,
+          "self": false,
+          "bot": false,
+          "championId": 51,
+          "name": "CaitlynOne"
+        },
+        {
+          "team": 2,
+          "slot": 4,
+          "self": false,
+          "bot": false,
+          "championId": 89,
+          "name": "LeonaSup"
+        }
+      ]
+    }
+  ]
+]

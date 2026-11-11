@@ -1,0 +1,16 @@
+[
+  [
+    "loading-screen",
+    {
+      "active": false,
+      "generation": 1,
+      "revision": 3,
+      "lifecycle": "ended",
+      "presentation": "hidden",
+      "reason": "sessionEnded",
+      "mode": "CLASSIC",
+      "mapId": 11,
+      "players": []
+    }
+  ]
+]

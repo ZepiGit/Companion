@@ -1,0 +1,190 @@
+[
+  [
+    "summoner",
+    {
+      "puuid": "preview-local-zeptarus",
+      "gameName": "Zeptarus",
+      "tagLine": "EUW",
+      "level": 180,
+      "profileIconId": 5062
+    }
+  ],
+  [
+    "status",
+    {
+      "source": "lcu",
+      "state": "connected"
+    }
+  ],
+  [
+    "gameflow",
+    {
+      "phase": "ChampSelect"
+    }
+  ],
+  [
+    "champ-select",
+    {
+      "seq": 8,
+      "active": true,
+      "myTeamCell": 2,
+      "benchEnabled": false,
+      "mode": "RIFT",
+      "gameMode": "CLASSIC",
+      "queueId": 420,
+      "mapId": 11,
+      "role": "MID",
+      "timer": {
+        "phase": "PLANNING",
+        "isFinished": false,
+        "adjustedTimeLeftInPhase": 15000,
+        "timeInPhase": 0
+      },
+      "championId": 0,
+      "name": null,
+      "position": "MID",
+      "enemies": [],
+      "enemyPositions": [],
+      "allies": [],
+      "myTeam": [
+        {
+          "cellId": 0,
+          "slot": 0,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "TOP",
+          "selectedPosition": null,
+          "name": "TopLaner",
+          "isLocal": false
+        },
+        {
+          "cellId": 1,
+          "slot": 1,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "JUNGLE",
+          "selectedPosition": null,
+          "name": "JungleMain",
+          "isLocal": false
+        },
+        {
+          "cellId": 2,
+          "slot": 2,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "MID",
+          "selectedPosition": null,
+          "name": "Zeptarus",
+          "isLocal": true
+        },
+        {
+          "cellId": 3,
+          "slot": 3,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "ADC",
+          "selectedPosition": null,
+          "name": "AdcPlayer",
+          "isLocal": false
+        },
+        {
+          "cellId": 4,
+          "slot": 4,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "SUPPORT",
+          "selectedPosition": null,
+          "name": "SupMain",
+          "isLocal": false
+        }
+      ],
+      "theirTeam": [
+        {
+          "cellId": 5,
+          "slot": 0,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "TOP",
+          "selectedPosition": null,
+          "name": null,
+          "isLocal": false
+        },
+        {
+          "cellId": 6,
+          "slot": 1,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "JUNGLE",
+          "selectedPosition": null,
+          "name": null,
+          "isLocal": false
+        },
+        {
+          "cellId": 7,
+          "slot": 2,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "MID",
+          "selectedPosition": null,
+          "name": null,
+          "isLocal": false
+        },
+        {
+          "cellId": 8,
+          "slot": 3,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "ADC",
+          "selectedPosition": null,
+          "name": null,
+          "isLocal": false
+        },
+        {
+          "cellId": 9,
+          "slot": 4,
+          "championId": null,
+          "championPickIntent": null,
+          "championIdHovered": null,
+          "spell1Id": null,
+          "spell2Id": null,
+          "assignedPosition": "SUPPORT",
+          "selectedPosition": null,
+          "name": null,
+          "isLocal": false
+        }
+      ],
+      "bans": {
+        "myTeamBans": [],
+        "theirTeamBans": []
+      },
+      "actions": []
+    }
+  ]
+]
