@@ -1,0 +1,143 @@
+# Spec: Companion-Produktcode komplett in Rust
+
+Status: accepted (Michel, 2026-11-11)
+Feature-Slug: `rust-rewrite`
+
+## Ziel
+
+Am Ende ist der Produktcode 100 % Rust:
+
+- Hauptfenster in **Dioxus 0.7** (`lol-companion.exe`).
+- In-Game-Overlay und Loadscreen in **egui 0.37** als eigener Prozess (`companion-overlay.exe`).
+- Backend ohne Tauri (`companion-backend`).
+
+Volle Parität: jedes Feature aus `README.md` bleibt erhalten. Die Tauri-App bleibt bis Phase 6
+auslieferbar (Strangler). Zwei Dinge bleiben Nicht-Rust:
+
+- `native-overlay/` (C++) ist eingefroren (D-70). Kein Ticket ändert dort eine Datei.
+- `tools/preview`, `tools/standalone`, `tests/preview` (Mock-Client, Playwright Live Suite) bleiben
+  Node-Testwerkzeug. Sie sind das Orakel für die Dioxus-UI.
+
+## Referenzen
+
+Lade eine Referenz, sobald dein Ticket sie unter „Lies zuerst" nennt.
+
+- `contract.md` — die Naht: 59 Commands, 18 Events, 52 Storage-Keys mit Datei:Zeile.
+- `porting-map.md` — JS-Module, pure Funktionen, Test-Zuordnung, DOM-Baum, Overlay-Mechanik, Backend-Fakten.
+- `baseline.md` — welche Gates auf dieser VM vor dem Umbau grün oder rot waren (entsteht in Ticket 02).
+- `STATE.md` — Fortschritt, Entscheidungspunkte, Liste „Wartet auf Windows-CI".
+- `CLAUDE.md` an der Repo-Wurzel gilt weiter. Bei Widerspruch gewinnt diese Spec für Dateien unter `crates/`.
+
+## Architektur
+
+```text
+Companion/
+├── Cargo.toml              Workspace-Wurzel (ab Ticket 03): Cargo.lock, [patch], [profile], rust-toolchain.toml, deny.toml
+├── crates/
+│   ├── companion-core/       reine Logik + View-Models. Kein I/O, keine Uhr, kein Netz. Baut und testet nativ auf Linux.
+│   ├── companion-ipc/        AppEvent (18 Varianten), Command-Typen, JSON-Lines-Framing, trait Backend
+│   ├── companion-win/        Win32-Schicht (aus src-tauri/src/win_overlay.rs), nur Windows
+│   ├── companion-backend/    LCU, Live-Client, Provider, SQLite, Tracker — ohne tauri (ab Phase 4)
+│   ├── companion-overlay/    egui: lib (Panels, auf Linux testbar) + bin companion-overlay.exe
+│   └── companion-app/        Dioxus: lib (Komponenten für web + desktop) + bin lol-companion.exe
+├── src-tauri/              die ausgelieferte App bis zum Cutover
+├── ui/ tools/ tests/       ui/*.js und ui/*.html entfallen am Cutover; CSS, Mock und Specs bleiben
+└── native-overlay/         unangetastet
+```
+
+**Die Naht** ist der bestehende IPC-Vertrag. Command-Namen, Event-Namen und JSON-Formen aus
+`contract.md` bleiben byte-gleich. Darüber liegt in `companion-ipc` ein `trait Backend` mit
+`invoke(cmd, args) -> Result<Value, String>` und einem Event-Strom. Drei Implementierungen:
+
+| Impl | Läuft in | Zweck |
+|---|---|---|
+| `PipeBackend` | Overlay-Prozess | Named Pipe zum Hauptprozess: Events und Requests |
+| `WebMockBackend` | Dioxus-Web-Build | ruft `window.__TAURI__` aus `tools/preview/mock-bootstrap.js`; die Live Suite läuft damit gegen die neue UI |
+| `InProcBackend` | Dioxus-Desktop | direkter Aufruf in `companion-backend` |
+
+**Overlay-Prozess.** Der Hauptprozess bleibt Entscheider: Foreground-Hook, Fullscreen-Erkennung,
+Hold-Keys, Tracker. Er startet `companion-overlay.exe`, schickt Events und Fenster-Kommandos
+(sichtbar, Monitor-Rect, Loadscreen-Rect, interaktiv). Das Kind wendet sie auf seine eigenen
+Fenster an und meldet seine HWNDs zurück. Der Overlay-Prozess greift auf nichts im Spiel zu.
+
+**Muster für jede Oberfläche:** `model(state) -> Model` ist pur und liegt in `companion-core`;
+`paint(ui, &model)` (egui) bzw. die RSX-Komponente (Dioxus) bleibt dünn. Getestet wird das Model.
+
+## Rollen
+
+- **Orchestrator** (die Hauptsitzung): wählt das nächste Ticket, dispatcht genau einen Worker,
+  prüft dessen Bericht mit `scripts/gates.sh` und `git show --stat`, pflegt `STATE.md`.
+- **Worker** (`worker-glm`, GLM-5.3-Flash, effort max): setzt genau ein Ticket um. Startet keine Subagenten.
+
+## Regeln für den Worker
+
+1. Arbeite genau das Ticket ab, dessen Pfad dir der Orchestrator nennt. Setze zuerst `Status: claimed`.
+2. **Orakel zuerst.** Schreibe den Test (Golden-Datei, portierter JS-Testfall, Spec-Eintrag) und sieh ihn rot. Dann implementiere.
+3. **Mutationsprobe** nach Grün: brich eine Konstante oder Bedingung im neuen Code, sieh den Test rot, stelle den Code wieder her. Notiere die Probe unter `## Answer`.
+4. Ändere die Dateien aus „Ändere/Erzeuge". Brauchst du eine weitere Datei, begründe sie unter `## Answer`.
+5. Füge die Dependencies hinzu, die das Ticket nennt, in der dort genannten Version. Jede weitere braucht eine Zeile Begründung unter `## Answer`.
+6. **Vanguard-Dateien** (`lcu_client.rs`, `live_client.rs`, `hold_keys.rs`, `win_overlay.rs`, `game_config.rs`) werden verschoben, nicht umgeschrieben: `git diff -M --stat` zeigt Rename plus geänderte Importpfade.
+7. **Vertrag byte-gleich:** Storage-Keys, SQLite-Migrationen, Event- und Command-Namen und ihre JSON-Formen behalten ihre Schreibweise.
+8. Gates aus dem Ticket laufen lokal grün. Dann ein Commit auf dem aktuellen Branch, Präfix wie im Log (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `ci:`). Es wird lokal committet; Push und Branchwechsel gehören dem Orchestrator.
+9. Ergänze `CHANGELOG.md`: ein Bullet im obersten Block `## [Unveröffentlicht — Rust-Rewrite Phase N: …]` mit Was, Warum, Gates. Deutsch, bestehendes Format.
+10. Bei API-Fragen zu Dioxus, egui oder anderen Crates: lies zuerst die Doku (context7 oder Websuche) und nenne die Quelle unter `## Answer`.
+11. **Stopp-Regel:** scheitert dasselbe Gate nach drei Reparaturversuchen, setze `Status: blocked`, beschreibe Befund und Versuche unter `## Answer` und beende die Arbeit.
+12. Code-Kommentare englisch; sie erklären das Warum.
+13. Dein Schlussbericht hat fünf Zeilenblöcke: `STATUS`, `FILES CHANGED`, `COMMANDS` (mit Ergebnis), `DEVIATIONS`, `OPEN`.
+
+## Befehle
+
+Jede Shell braucht `export PATH="$HOME/.cargo/bin:$PATH"`. Alle Gates laufen über `scripts/gates.sh`
+(entsteht in Ticket 01):
+
+| Stufe | Inhalt |
+|---|---|
+| `rust` | `cargo fmt --check`; clippy `-D warnings` und Tests der plattformneutralen Crates, nativ |
+| `win` | clippy `-D warnings` für `--target x86_64-pc-windows-gnu`, ganzer Workspace |
+| `js` | `npm test` |
+| `live` | `npm run test:hmr` und `npm run test:ui` (alte UI) |
+| `next` | Live Suite gegen den Dioxus-Web-Build (ab Ticket 09) |
+| `supply` | `cargo deny check`, `cargo audit` |
+
+„Live Suite grün" heißt in jedem Ticket: keine Fehlschläge, die nicht schon in `baseline.md` stehen.
+
+## Windows-Bestätigung
+
+Es wird nicht gepusht. Windows-Laufzeitverhalten (Fenster-Styles, Pipe-ACL, Tray, WebView2)
+steckt in Selbsttests, die in der Windows-CI laufen, sobald Michel einen Phasen-Branch pusht.
+Trage jeden solchen Punkt unter `## Answer` als „Offen bis Push: …" ein; der Orchestrator sammelt
+sie in `STATE.md`.
+
+## Ticket-Schablone
+
+```markdown
+# NN — Titel
+Status: ready | claimed | resolved | blocked | deferred
+Blocked by: NN, NN
+Phase: PN
+Type: task | spike
+
+## Ziel            ein Satz, beobachtbar
+## Lies zuerst     Dateien mit Zeilenbereichen
+## Ändere/Erzeuge  exakte Pfade
+## Orakel          welcher Test beweist es
+## Schritte        nummeriert
+## Gates           gates.sh-Stufen und Einzelbefehle
+## Fertig, wenn    prüfbar und vollständig
+## Grenzen         was unberührt bleibt
+## Answer          füllt der Worker aus
+```
+
+## Phasen
+
+Jede Phase ist ein Branch `rewrite/pN-<name>`, gestapelt auf der vorigen. Michel pusht und mergt.
+
+| Phase | Tickets | Inhalt |
+|---|---|---|
+| P0 Fundament | 01–09 | VM-Umgebung, Baseline, Workspace, CI, ADR, Sofort-Fixes, zwei Spikes |
+| P1 Core-Logik | 10–19 | pure Funktionen aus `ui/*.js` nach `companion-core`, Golden-Orakel |
+| P2 Vertrag + IPC | 20–25 | `companion-ipc`, Event-Bus, Pipe, `companion-win`, Overlay-Host, Daten aus Rust |
+| P3 egui-Overlay | 26–39 | alle Panels, Loadscreen, Preview, Snapshot-Suite |
+| P4 Backend ohne Tauri | 40–45 | `companion-backend`, `InProcBackend`, Aufteilung großer Module |
+| P5 Dioxus | 46–62 | alle Tabs, Desktop-Shell |
+| P6 Cutover | 63–66 | Umschalten, Standalone, Doku, Audit |
