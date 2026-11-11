@@ -74,6 +74,19 @@ So ändert Phase 2 und 3 keine Vanguard-Datei.
   prüft dessen Bericht mit `scripts/gates.sh` und `git show --stat`, pflegt `STATE.md`.
 - **Worker** (`worker-glm`, GLM-5.3-Flash, effort max): setzt genau ein Ticket um. Startet keine Subagenten.
 
+## Parallelbetrieb
+
+Mehrere Worker laufen gleichzeitig, jeder in einem eigenen Git-Worktree auf einem eigenen Branch
+`rewrite/tNN`. Nennt dein Auftrag einen Worktree, gilt zusätzlich:
+
+- Arbeite ausschließlich im Worktree-Pfad aus deinem Auftrag; dort committest du.
+- `CHANGELOG.md` bleibt unberührt. Dein Eintrag steht unter `## Answer` als Block `CHANGELOG-Zeile:`;
+  der Orchestrator trägt ihn beim Mergen ein. Das ersetzt Regel 9.
+- Geteilte Dateien (`Cargo.toml` der Wurzel, `Cargo.lock`, `scripts/gates.sh`, `package.json`,
+  `playwright.config.js`) änderst du so knapp wie möglich: eine Zeile hinzufügen statt Blöcke umstellen.
+- Vite und Playwright nutzen den Port aus deinem Auftrag (`VITE_PORT`, `PLAYWRIGHT_BASE_URL`).
+- Der Orchestrator mergt die Ticket-Branches in den Phasen-Branch und fährt danach die Gates.
+
 ## Regeln für den Worker
 
 1. Arbeite genau das Ticket ab, dessen Pfad dir der Orchestrator nennt. Setze zuerst `Status: claimed`.
