@@ -66,3 +66,34 @@ opt-level = "s"   # I/O-bound: optimize for size over CPU throughput (smaller bi
 Keine Versionsänderung an Dependencies. Kein Quellcode unter `src-tauri/src/`.
 
 ## Answer
+
+Abgeschlossen vom Orchestrator, nachdem der Worker zweimal an der Concurrency-Grenze starb. Die Dateiänderungen stammen vom ersten Worker-Lauf und wurden hier nur verifiziert und um die CLAUDE.md-Pfadkorrekturen ergänzt.
+
+### Geprüft
+
+- `cargo metadata --locked` an der Worktree-Wurzel und in `src-tauri/`: beide ohne Änderung am Lockfile (Exit 0).
+- `git diff -M --stat HEAD`: `src-tauri/Cargo.lock => Cargo.lock` und `src-tauri/rust-toolchain.toml => rust-toolchain.toml` als Rename mit 0 geänderten Zeilen (100 % Ähnlichkeit), `src-tauri/deny.toml => deny.toml` als Rename mit 2 geänderten Zeilen (nur der Pfadkommentar).
+- `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/verify.yml'))"` → `YAML_OK`.
+- grep-Schritt 6: `docs/reference/TESTING_STRATEGY.md` und `tools/augment-probe/run.ps1` nannten `src-tauri\target`; beide auf `target\` an der Wurzel umgestellt, alter Pfad als Fallback behalten (`launch-latest.ps1`). `docs/archive/` unangetastet.
+
+### CLAUDE.md, nur Pfade (grep-Belege)
+
+- `CLAUDE.md:40` lautete `# Backend (src-tauri/)` über den cargo-Befehlen; cargo läuft seit dem Workspace an der Wurzel → `# Backend (Cargo-Workspace an der Repo-Wurzel; Quellcode in src-tauri/src/)`.
+- `CLAUDE.md:51` lautete `` `cargo test <name>` aus `src-tauri/` `` → `` `cargo test <name>` an der Repo-Wurzel ``.
+
+### Gates (Worktree, Exit-Codes)
+
+- `scripts/gates.sh rust` → 0
+- `scripts/gates.sh win` → 0 (clippy `--target x86_64-pc-windows-gnu --workspace`, 7,74 s, warm)
+- `scripts/gates.sh supply` → 0 (`advisories ok, bans ok, licenses ok, sources ok`; `cargo audit`: 7 erlaubte Warnungen, 0 Fehler)
+- `scripts/gates.sh js` → 0 (`tests 709, pass 709, fail 0`)
+
+### Mutationsprobe
+
+`rev` des plist-Patches in der Wurzel-`Cargo.toml` auf `1111111111111111111111111111111111111111` gesetzt, `CARGO_NET_OFFLINE=true cargo metadata --locked` → Exit 101, `revspec '…' not found`. Wert wiederhergestellt, `git diff Cargo.toml` leer. Der erste Versuch mit `000…0` scheiterte ebenfalls, aber an einem Netzwerkfehler beim Fetch; der Offline-Lauf belegt die Lockfile-Prüfung selbst.
+
+### Abweichungen
+
+Keine inhaltlichen. `CHANGELOG.md` bleibt unberührt (Parallelbetrieb: Eintrag steht hier als CHANGELOG-Zeile, der Orchestrator trägt ihn beim Mergen ein).
+
+CHANGELOG-Zeile: - **Cargo-Workspace an der Repo-Wurzel:** Lockfile, deny.toml, Toolchain-Pin und der plist-Patch liegen an der Wurzel, `src-tauri` ist das erste Mitglied; cargo-Befehle laufen an der Wurzel, `src-tauri\target` bleibt als Fallback in den Start-Skripten. Warum: die neuen Crates brauchen einen gemeinsamen Workspace. Gates: `scripts/gates.sh rust`, `win`, `supply`, `js` grün.
