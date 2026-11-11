@@ -37,7 +37,7 @@ npm run test:ui           # Playwright Live Suite (chromium, workers=1) gegen Vi
 npm run verify            # test + test:hmr + test:ui + standalone — DAS Pflicht-Gate vor jedem Commit
 npm run test:ui -- --update-snapshots   # Screenshots NUR nach beabsichtigter Layout-Änderung; danach test:ui erneut
 
-# Backend (src-tauri/)
+# Backend (Cargo-Workspace an der Repo-Wurzel; Quellcode in src-tauri/src/)
 cargo check
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
@@ -48,7 +48,7 @@ cargo build --release     # NICHT shippable: cfg(dev) bleibt an → WebView läd
 npm run live:build        # = npx tauri build --no-bundle + scripts/launch-latest.ps1 -Sync → %OUT%\lol-companion.exe
 ```
 
-Einzelne Tests: `node --test ui/tests/shared.test.mjs` · `cargo test <name>` aus `src-tauri/`.
+Einzelne Tests: `node --test ui/tests/shared.test.mjs` · `cargo test <name>` an der Repo-Wurzel.
 
 **Windows/Git-Bash-Falle:** coreutils `link` verschattet MSVC `link.exe` → check/clippy/test aus
 Git Bash als `cargo +stable-x86_64-pc-windows-gnu <cmd>`; `cargo fmt` läuft mit dem MSVC-Default.

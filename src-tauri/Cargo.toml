@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2021"
 description = "Leichtgewichtige, Vanguard-sichere LoL-Desktop-App: Build-Import, Gold-bis-Item-Overlay, strikt read-only"
 license = "MIT"
-repository = ""
+repository = "https://github.com/ZepiGit/Companion"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -72,14 +72,5 @@ windows = { version = "0.61", features = [
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 tempfile = "3"
 
-# plist 1.9.0 pulls in quick-xml 0.39.x and therefore RUSTSEC-2026-0194/0195.
-# Upstream 1.10.0 already uses quick-xml 0.41 but is not yet on crates.io. Pinning
-# the exact upstream commit keeps the supply-chain pin reproducible.
-[patch.crates-io]
-plist = { git = "https://github.com/ebarnard/rust-plist.git", rev = "2881e175b61f159a8a958765168733c0d5abe641" }
-
-[profile.release]
-strip = true
-lto = true
-codegen-units = 1
-opt-level = "s"   # I/O-bound: optimize for size over CPU throughput (smaller binary)
+# [patch.crates-io] and [profile.release] live only at the workspace root
+# (../Cargo.toml); Cargo ignores them in member manifests.

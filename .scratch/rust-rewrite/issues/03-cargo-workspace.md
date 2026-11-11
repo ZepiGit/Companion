@@ -1,5 +1,5 @@
 # 03 — Cargo-Workspace an der Repo-Wurzel
-Status: ready
+Status: claimed
 Blocked by: 01
 Phase: P0
 Type: task

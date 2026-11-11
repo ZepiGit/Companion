@@ -25,7 +25,12 @@ $liveDll = Join-Path $outDir "WebView2Loader.dll"
 $lnkPath = Join-Path $outDir "LoL Companion (latest).lnk"
 
 function Get-SearchRoots {
+    # Cargo workspace lives at the repo root, so builds land in <repo>\target.
+    # The src-tauri paths stay as fallback for pre-workspace builds.
     @(
+        (Join-Path $repoRoot "target\release"),
+        (Join-Path $repoRoot "target\x86_64-pc-windows-msvc\release"),
+        (Join-Path $repoRoot "target\x86_64-pc-windows-gnu\release"),
         (Join-Path $repoRoot "src-tauri\target\release"),
         (Join-Path $repoRoot "src-tauri\target\x86_64-pc-windows-msvc\release"),
         (Join-Path $repoRoot "src-tauri\target\x86_64-pc-windows-gnu\release"),
@@ -140,6 +145,10 @@ function Sync-LiveBuild {
     }
 
     $dllSrc = Join-Path $src.DirectoryName "WebView2Loader.dll"
+    if (-not (Test-Path $dllSrc)) {
+        # Workspace root first, pre-workspace location as fallback.
+        $dllSrc = Join-Path $repoRoot "target\release\WebView2Loader.dll"
+    }
     if (-not (Test-Path $dllSrc)) {
         $dllSrc = Join-Path $repoRoot "src-tauri\target\release\WebView2Loader.dll"
     }

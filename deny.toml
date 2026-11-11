@@ -1,6 +1,6 @@
 # cargo-deny configuration — https://embarkstudios.github.io/cargo-deny/
 # Audits the locked dependency graph (RustSec advisories, licenses, duplicate
-# bans, allowed sources). Run locally in src-tauri: `cargo deny check`.
+# bans, allowed sources). Run locally at the repo root: `cargo deny check`.
 # CI: verify.yml, job supply-chain.
 
 [graph]
