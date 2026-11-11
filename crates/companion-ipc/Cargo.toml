@@ -1,0 +1,20 @@
+[package]
+name = "companion-ipc"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Typed IPC contract between the backend and the UI: event and command names, payload types, and the Backend seam"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# raw_value keeps AppEvent payloads as untouched JSON text, so a forwarded event
+# stays byte-identical instead of being rebuilt from a parsed Value tree.
+serde_json = { version = "1", features = ["raw_value"] }
+# Path dependency to the view-model crate; payload structs that UI tickets add
+# here later reuse its types instead of re-modelling them.
+companion-core = { path = "../companion-core" }
+# `Backend::subscribe` returns `impl Stream` per the ticket; futures-core is the
+# trait-only crate (no executor, no I/O) and is already in the workspace lock
+# through tauri, so no new supply-chain surface is introduced.
+futures-core = "0.3"

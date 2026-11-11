@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # Cargo runs from the workspace root once it exists, from src-tauri before that.
 if [ -f "$ROOT/Cargo.toml" ]; then CARGO_DIR="$ROOT"; else CARGO_DIR="$ROOT/src-tauri"; fi
 # Crates that build and test natively on Linux. Each ticket that adds one extends this list.
-NEUTRAL_CRATES=(companion-core companion-overlay)
+NEUTRAL_CRATES=(companion-core companion-overlay companion-ipc)
 
 stage_rust() {
   (cd "$CARGO_DIR" && cargo fmt --all -- --check)
