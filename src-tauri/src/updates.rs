@@ -2,13 +2,23 @@
 //! the webview, so the frontend CSP is untouched. Failures (offline, rate limit,
 //! no release, changed response layout) are not errors for the frontend. The
 //! call returns null and no update hint is shown.
+//!
+//! The check returns `None` for as long as the repo stays private: GitHub answers
+//! anonymous requests to private repos with 404 (verified 2026-11-11).
 
 use serde_json::{json, Value};
 
 /// GitHub requires a descriptive User-Agent (app name and version).
 const GH_UA: &str = concat!("LoLCompanion/", env!("CARGO_PKG_VERSION"));
 
-const RELEASES_URL: &str = "https://api.github.com/repos/ZepiGit/LoLCompanion/releases/latest";
+/// The repo was renamed from `ZepiGit/Companion` to `ZepiGit/Companion`. Both
+/// the releases endpoint and the asset-URL prefix derive from this one constant,
+/// so the name cannot drift between the two checks again.
+const REPO: &str = "ZepiGit/Companion";
+
+fn releases_url() -> String {
+    format!("https://api.github.com/repos/{REPO}/releases/latest")
+}
 
 /// Splits a release tag into its semver triple and CI build number. Only the
 /// `-build.N` suffix written by our workflow orders releases within the same
@@ -66,7 +76,7 @@ async fn latest_release() -> anyhow::Result<Value> {
     // Reuse the shared client for its connection pool, but override the
     // User-Agent header, which the GitHub API requires.
     let v: Value = crate::recommendations::http()
-        .get(RELEASES_URL)
+        .get(releases_url())
         .header(reqwest::header::USER_AGENT, GH_UA)
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .send()
@@ -120,7 +130,7 @@ fn first_windows_asset(release: &Value) -> Option<String> {
 /// rejected: cmd expands `%VAR%` before tokenizing, so a `%` matching a defined
 /// variable name would reopen the metacharacter path.
 fn valid_release_url(url: &str) -> bool {
-    url.starts_with("https://github.com/ZepiGit/LoLCompanion/")
+    url.starts_with(&format!("https://github.com/{REPO}/"))
         && url
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "/.:-_#".contains(c))
@@ -181,25 +191,32 @@ mod tests {
     #[test]
     fn valid_release_url_rejects_foreign_hosts_and_metachars() {
         assert!(valid_release_url(
-            "https://github.com/ZepiGit/LoLCompanion/releases/tag/v0.2.0"
+            "https://github.com/ZepiGit/Companion/releases/tag/v1"
+        ));
+        // The repo was renamed; asset URLs under the old name must no longer pass.
+        assert!(!valid_release_url(
+            "https://github.com/ZepiGit/LoLCompanion/releases/tag/v1"
+        ));
+        assert!(valid_release_url(
+            "https://github.com/ZepiGit/Companion/releases/tag/v0.2.0"
         ));
         // Foreign hosts and repos
         assert!(!valid_release_url("https://evil.example/x"));
         assert!(!valid_release_url("https://github.com/Other/Repo/releases"));
         // cmd.exe metacharacters and spaces
         assert!(!valid_release_url(
-            "https://github.com/ZepiGit/LoLCompanion/releases&calc"
+            "https://github.com/ZepiGit/Companion/releases&calc"
         ));
         assert!(!valid_release_url(
-            "https://github.com/ZepiGit/LoLCompanion/a^b"
+            "https://github.com/ZepiGit/Companion/a^b"
         ));
         assert!(!valid_release_url(
-            "https://github.com/ZepiGit/LoLCompanion/a b"
+            "https://github.com/ZepiGit/Companion/a b"
         ));
         // '%' would tunnel metacharacters through %VAR% expansion: cmd expands
         // environment variables before the blocked characters take effect.
         assert!(!valid_release_url(
-            "https://github.com/ZepiGit/LoLCompanion/a%PATH%b"
+            "https://github.com/ZepiGit/Companion/a%PATH%b"
         ));
     }
 
@@ -230,13 +247,13 @@ mod tests {
     fn windows_asset_picks_the_installer_and_rejects_foreign_urls() {
         let release = json!({ "assets": [
             { "name": "sources.zip",
-              "browser_download_url": "https://github.com/ZepiGit/LoLCompanion/releases/download/v1/sources.zip" },
+              "browser_download_url": "https://github.com/ZepiGit/Companion/releases/download/v1/sources.zip" },
             { "name": "LoLCompanion_0.2.0_x64-setup.exe",
-              "browser_download_url": "https://github.com/ZepiGit/LoLCompanion/releases/download/v1/setup.exe" },
+              "browser_download_url": "https://github.com/ZepiGit/Companion/releases/download/v1/setup.exe" },
         ] });
         assert_eq!(
             first_windows_asset(&release).as_deref(),
-            Some("https://github.com/ZepiGit/LoLCompanion/releases/download/v1/setup.exe")
+            Some("https://github.com/ZepiGit/Companion/releases/download/v1/setup.exe")
         );
 
         // Foreign host: same check as open_release. Never pass it through.
@@ -249,7 +266,7 @@ mod tests {
         assert!(first_windows_asset(&json!({})).is_none());
         let no_installer = json!({ "assets": [
             { "name": "notes.txt",
-              "browser_download_url": "https://github.com/ZepiGit/LoLCompanion/releases/download/v1/notes.txt" },
+              "browser_download_url": "https://github.com/ZepiGit/Companion/releases/download/v1/notes.txt" },
         ] });
         assert!(first_windows_asset(&no_installer).is_none());
     }
