@@ -1,0 +1,330 @@
+//! Typed payloads for the events the overlay and main windows read
+//! (contract.md section 2). Conventions:
+//!
+//! - Unknown fields are ignored (no `deny_unknown_fields`), so the backend
+//!   may add fields without breaking older windows.
+//! - Missing `Option` fields deserialize to `None`; keys the backend emits
+//!   as explicit `null` stay `null` on re-serialization.
+//! - Events without a typed payload here still travel inside `AppEvent` as
+//!   raw JSON; UI tickets add their types in this module and extend the
+//!   match in `tests/roundtrip.rs`.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// `status` — lifecycle of one backend source (data dragon, game watcher, LCU).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusPayload {
+    /// Source id, e.g. `"ddragon"` or `"lcu"`.
+    pub source: String,
+    /// Human-readable state line, passed through verbatim.
+    pub state: String,
+}
+
+/// `gameflow` — phase change of the LCU client.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameflowPayload {
+    /// Raw phase, e.g. `"MainMenu"`, `"ChampSelect"`, `"InProgress"`.
+    pub phase: String,
+}
+
+/// `locale` — client language change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalePayload {
+    pub locale: String,
+}
+
+/// `summoner` — login or account switch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SummonerPayload {
+    pub puuid: String,
+    /// Riot id game name, falling back to the display name, `""` if unknown.
+    pub game_name: String,
+    /// Riot tag line, `""` if unknown.
+    pub tag_line: String,
+    /// Summoner level; `0` when the client reports nothing.
+    pub level: i64,
+    /// Profile icon id; `0` when the client reports nothing.
+    pub profile_icon_id: i64,
+}
+
+/// `move-mode` — overlay drag mode toggled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveModePayload {
+    pub on: bool,
+}
+
+/// `global-key` — hold-key edge; the poller runs at 16–100 ms.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlobalKeyPayload {
+    /// Logical key name, e.g. `"F8"`.
+    pub key: String,
+    /// `true` on the press edge, `false` on the release edge.
+    pub down: bool,
+}
+
+/// `app-storage-changed` — one storage change, broadcast to every window.
+/// Mirrors `storage.rs::StorageChange`: a removal carries `value: null`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppStorageChangedPayload {
+    pub key: String,
+    pub value: Option<String>,
+    /// Id of the writing window; windows ignore their own `source_id`.
+    pub source_id: String,
+}
+
+/// `overlay-control` — master switch. Mirrors `state.rs::OverlayControl`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayControlPayload {
+    pub enabled: bool,
+    /// Increments on every change so stale replies can be dropped.
+    pub revision: u64,
+}
+
+/// `live` — the in-game snapshot at up to 1 Hz, or the explicit "no game"
+/// marker. Untagged: the marker shape carries a single boolean field, the
+/// snapshot always carries the full field set.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LivePayload {
+    /// `{ "inGame": false }` — nothing live; the overlay clears its state.
+    Idle {
+        #[serde(rename = "inGame")]
+        in_game: NotInGame,
+    },
+    /// Full snapshot while a game runs (contract: `ActiveLiveSnapshot`).
+    /// Boxed to keep the enum small — most events arrive while idle.
+    InGame(Box<ActiveLiveSnapshot>),
+}
+
+/// Marker type for the `"inGame": false` field: deserializes only the JSON
+/// boolean `false`, so the untagged enum cannot swallow an in-game snapshot
+/// into the idle variant. Serializes back as `false`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotInGame;
+
+impl<'de> Deserialize<'de> for NotInGame {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let flag = bool::deserialize(deserializer)?;
+        if flag {
+            Err(serde::de::Error::custom(
+                "expected the \"inGame\": false marker",
+            ))
+        } else {
+            Ok(Self)
+        }
+    }
+}
+
+impl Serialize for NotInGame {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_bool(false)
+    }
+}
+
+/// In-game `live` snapshot (contract: `ActiveLiveSnapshot`). The field set is
+/// what the overlay and main window read; the emit in `live_client.rs`
+/// always carries every key, but some values may be `null`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveLiveSnapshot {
+    /// Always `true` inside `LivePayload::InGame`.
+    #[serde(rename = "inGame")]
+    pub in_game: bool,
+    /// Seconds since game start; the Live Client reports a double.
+    pub game_time: f64,
+    /// Raw game mode of the client, e.g. `"CLASSIC"`.
+    pub game_mode: String,
+    /// Normalized mode key, e.g. `"RIFT"`, `"ARAM"`, `"ARENA"`.
+    pub mode: String,
+    pub queue_id: Option<i64>,
+    pub map_id: Option<i64>,
+    /// `gameData.mapNumber` of the Live Client, independent of `map_id`.
+    pub map_number: Option<i64>,
+    /// Terrain suffix for map art; capped to 64 characters by the backend.
+    pub map_terrain: Option<String>,
+    pub game_id: Option<i64>,
+    pub game_patch: Option<String>,
+    /// Arena/Mayhem variant, e.g. `"MAYHEM"`.
+    pub mode_variant: Option<String>,
+    /// Increments whenever the game context is rebuilt from scratch.
+    pub context_generation: u64,
+    /// Stable key of the live session; stale replies are dropped by it.
+    pub session_key: String,
+    pub champion_id: Option<i64>,
+    /// Own lane on Summoner's Rift; empty in ARAM, Arena, custom games.
+    pub role: Option<String>,
+    /// Current gold of the active player.
+    pub gold: f64,
+    /// Display name of the active player's champion, `"?"` if unknown.
+    pub champion: String,
+    /// Flat list of carried item ids, kept for existing users.
+    pub items: Vec<i64>,
+    /// Items with counts, used to detect stackable purchases.
+    pub inventory: Vec<InventoryItem>,
+    /// `"ORDER"` or `"CHAOS"`.
+    pub team: String,
+    /// Own lane, same values as `role`; feeds the compare tab.
+    pub position: Option<String>,
+    /// All players as a read-only scoreboard equivalent.
+    pub players: Vec<LivePlayer>,
+    /// Objective and inhibitor events for the respawn timers.
+    pub events: Vec<LiveEvent>,
+    /// `true` when the minimap history covers the whole game.
+    pub timer_history_complete: bool,
+    /// Own ability levels and champion level, for the skill order hint.
+    pub abilities: Abilities,
+    /// Wall-clock receipt time of the raw reply; `null` when unknown.
+    pub observed_at_unix_ms: Option<u64>,
+    /// Binding of the native overlay frame to this snapshot; `null` when
+    /// the native bridge has nothing recorded.
+    pub evidence_binding: Option<Value>,
+    /// Client geometry and scales for the native overlay; `null` when unknown.
+    pub hud: Option<Hud>,
+    // The six fields below are recorded in the scenario fixtures but are not
+    // part of the emit today. They stay optional and are skipped on
+    // serialize, so the fixture roundtrip reproduces both shapes unchanged.
+    /// Kills of the active player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kills: Option<i64>,
+    /// Deaths of the active player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deaths: Option<i64>,
+    /// Assists of the active player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assists: Option<i64>,
+    /// Champion level of the active player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<i64>,
+    /// Perk ids of the active player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runes: Option<Vec<i64>>,
+    /// Summoner spell ids of the active player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summoner_spells: Option<Vec<i64>>,
+}
+
+/// One carried item with its count (top-level `inventory`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryItem {
+    pub id: i64,
+    pub count: i64,
+}
+
+/// One player row of the scoreboard. Mirrors `live_client.rs::player_summary`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LivePlayer {
+    /// Display name of the champion, `""` if unknown.
+    pub champion: String,
+    /// `"ORDER"` or `"CHAOS"`.
+    pub team: String,
+    /// Lane assignment; `null` outside Summoner's Rift.
+    pub position: Option<String>,
+    pub level: i64,
+    /// Seconds until respawn; `> 0` means dead.
+    pub respawn: f64,
+    /// Sum of carried item prices, for the item value difference.
+    pub item_gold: i64,
+    /// Riot id fallback chain result; unique per player.
+    pub key: String,
+    /// `true` for the active player.
+    pub is_me: bool,
+    /// Champion key from `rawChampionName`; `null` when unknown.
+    pub champion_key: Option<String>,
+    pub kills: i64,
+    pub deaths: i64,
+    pub assists: i64,
+    /// Ward score; `null` when the client reports none.
+    pub ward_score: Option<f64>,
+    /// Two summoner spell display names; entries may be `null`.
+    pub spells: [Option<String>; 2],
+    /// Carried items with slots; `null` when the items are unreadable.
+    pub items: Option<Vec<PlayerItem>>,
+}
+
+/// One item entry of a player row: id, count, and slot (0–6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerItem {
+    pub id: i64,
+    pub count: i64,
+    pub slot: i64,
+}
+
+/// One objective/inhibitor event for the minimap respawn timers.
+/// Mirrors `live_client.rs::minimap_events`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveEvent {
+    /// Raw `EventID`; `null` when the client omits it.
+    pub id: Option<u64>,
+    /// Raw `EventName`, e.g. `"DragonKill"`, `"InhibKilled"`.
+    pub name: String,
+    /// In-game seconds; the backend filters to `[0, game_time]`.
+    pub time: f64,
+    /// Dragon type; `""` for non-dragon events.
+    pub dragon: String,
+    /// Raw inhibitor string; `""` for non-inhibitor events.
+    pub inhib: String,
+    /// Killer team `"ORDER"`/`"CHAOS"`; `null` when ambiguous.
+    pub killer_team: Option<String>,
+    pub inhib_team: Option<String>,
+    pub inhib_lane: Option<String>,
+}
+
+/// Own ability levels and champion level (`Q`, `W`, `E`, `R`, `level`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Abilities {
+    #[serde(rename = "Q")]
+    pub q: i64,
+    #[serde(rename = "W")]
+    pub w: i64,
+    #[serde(rename = "E")]
+    pub e: i64,
+    #[serde(rename = "R")]
+    pub r: i64,
+    /// Champion level.
+    pub level: i64,
+}
+
+/// Client geometry and UI scales for the native overlay.
+/// Mirrors `live_client.rs::minimap_hud`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hud {
+    /// League game client rectangle in pixels.
+    pub game_client_rect_px: GameClientRectPx,
+    /// Emitted by the backend but absent from the recorded fixtures, so it
+    /// must not reappear when re-serializing them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub game_foreground: Option<bool>,
+    pub flip_minimap: bool,
+    pub minimap_scale_milli: i64,
+    pub global_scale_milli: i64,
+}
+
+/// Client rectangle in pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameClientRectPx {
+    pub x: i64,
+    pub y: i64,
+    pub width: i64,
+    pub height: i64,
+}
