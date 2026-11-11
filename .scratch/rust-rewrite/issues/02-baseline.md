@@ -1,5 +1,5 @@
 # 02 — Baseline festhalten
-Status: ready
+Status: resolved
 Blocked by: 01
 Phase: P0
 Type: task
@@ -40,3 +40,20 @@ Type: task
 Reine Messung. Kein Fix an roten Tests, keine Snapshot-Updates.
 
 ## Answer
+
+Messung abgeschlossen, `baseline.md` liegt vor. Kernbefunde:
+
+- **Gates:** `rust`, `win`, `supply` je Exit 0; `js` Exit 0 mit 709/709; `live` Exit 1 — HMR-Smoke grün, Playwright Lauf 1: 174/183 (9 rot), Lauf 2: 180/183 (3 rot). `npm run standalone` Exit 0.
+- **Rote Live-Suite-Tests:** Alle 9 roten Tests aus Lauf 1 bestehen im Einzelllauf (`npx playwright test <datei>:<zeile> --retries=0`) → alles „flaky", nichts „stabil rot". Wiederkehrend rot in beiden vollen Läufen sind nur die drei langen settings-previews-Tests (29:7 in beiden Viewport-Varianten, 315:5), erster Fehler jeweils `Test timeout of 30000ms exceeded` (Details und wörtliche Fehlerzeilen in baseline.md). Für die fünf preview.spec.js/champ-detail-Roten aus Lauf 1 war die wörtliche Fehlerzeile nicht mehr beschaffbar (die Ausgabe des ersten Laufs war auf die letzten 80 Zeilen gekürzt, die Playwright-Artefakte wurden von den Nachläufen überschrieben); champ-detail.spec.js:63 reproduzierte im kombinierten Nachlauf als Screenshot-Diff (`35 pixels (ratio 0.01 of all image pixels) are different`).
+- **D1 (backend-tests-lokal): nein.** wine64 9.0 installiert; `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine cargo test --locked --target x86_64-pc-windows-gnu --all-targets --all-features` linkt (225 Crates), die Lib-Unit-Tests laufen und bestehen unter wine (133/0/0, 34,10 s), aber das Bin-Test-Binary startet nicht: `err:module:import_dll Library WebView2Loader.dll ... not found`, `err:module:loader_init ... failed, status c0000135` (STATUS_DLL_NOT_FOUND) → Exit 53, `cargo test` bricht ab, die Integrationstests liefen nicht. Zeitbox nach ~5 min am ersten harten Fehler verlassen; kein Quellcode geändert.
+
+Abweichungen von den Schritten:
+
+- Schritt 2 verlangte nur den Einzelllauf der roten Tests. Zusätzlich ausgeführt: ein zweiter voller `npm run test:ui`-Lauf (13,2 min), um die in Lauf 1 verlorenen wörtlichen Fehlerzeilen zu gewinnen (fand 3 statt 9 rote Tests — belegt die Flakiness), und ein kombinierter Nachlauf der sechs Lauf-1-Roten (1 rot: champ-detail Screenshot-Diff). Beide Messungen sind in baseline.md ausgewiesen.
+- Für die Umgebungs-Tabelle wurde `scripts/gates.sh rust|win|supply` erneut ausgeführt (Ticket-01-Logbuch bestätigt), damit jede Stufe der Gates-Tabelle auf eigener Messung dieses Tickets beruht.
+
+Mutationsprobe: entfällt — das Ticket erzeugt Mess- und Dokumentationsartefakte, keinen Produktcode.
+
+Abhängigkeiten: keine neuen (wine64 ist ein Systempaket, kein Crate/npm-Dependency).
+
+Offen bis Push: nichts Windows-Laufzeitkritisches; D1 ist bewusst vor CI durch wine beantwortet. Die definitive Bestätigung des fehlenden `WebView2Loader.dll`-Verhaltens auf echtem Windows (wo die DLL geladen wird) holt der erste CI-Lauf.
