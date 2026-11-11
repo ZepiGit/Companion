@@ -1,5 +1,5 @@
 # 05 — ADR, D-71, Glossar, Migrationsregeln, Doku-Drift
-Status: ready
+Status: claimed
 Blocked by: 01
 Phase: P0
 Type: task
@@ -47,3 +47,74 @@ Die Entscheidung für den Rust-Rewrite ist nach den Repo-Konventionen dokumentie
 Nur Dokumentation. `docs/archive/` bleibt unverändert.
 
 ## Answer
+
+Vorhandener Stand (ADR 0001, D-71, Glossar, CLAUDE.md-Abschnitt, CI- und Event-Listen) wurde gegen
+das Ticket geprüft und für korrekt befundet; Änderungen in diesem Lauf nur an README.md.
+
+### Beleg 1 — Compare-Tab-Bullet entfernt (README.md)
+
+`ui/index.html` hat keinen Compare-Tab; der einzige Treffer ist ein CSS-Klassenname, kein Tab.
+README.md (Arbeitsstand) enthält kein „compare" mehr. In HEAD beschrieb README.md Zeile 181 den Tab
+als Feature — die Entfernung des Bullets ist damit belegt.
+
+```
+$ grep -n "compare" ui/index.html
+272:            <div id="draft-traits" class="draft-trait-compare"></div>
+
+$ grep -n -i "compare" README.md
+(kein Treffer, Exit 1)
+
+$ git show HEAD:README.md | grep -n -i "compare"
+181:- **Compare**: zwei beliebige Champions nebeneinander mit Icons und Charts.
+```
+
+### Beleg 2 — Riot-Key-Absatz (README.md) auf grep-belegten Stand reduziert
+
+```
+$ grep -n "riotApiKey\|riot-key" ui/index.html ui/overlay-cards.js
+(kein Treffer, Exit 1)
+```
+
+Das belegt ausschließlich: keine Eingabefläche für den Key in `ui/index.html` und
+`ui/overlay-cards.js`. Der vorherige Lauf behauptete darüber hinaus SQLite-Speicherung
+(`riotApiKey_v1`), Settings-Export-Verhalten und einen nur bei Key sichtbaren Backfill-Button —
+diese drei Zusätze sind durch kein grep belegt und wurden entfernt. Der Absatz sagt jetzt nur den
+belegten Stand: Backfill und Gold-Verlaufskurven mit hinterlegtem Key, keine Eingabefläche in den
+beiden Dateien, ohne Key LCU-only wie bisher.
+
+### Beleg 3 — build-windows.yml-Verweise entfernt (CLAUDE.md, docs/LIVE_SUITE.md)
+
+Die Workflow-Datei existiert nicht; nur `verify.yml` liegt unter `.github/workflows/`.
+
+```
+$ ls .github/workflows/
+verify.yml
+
+$ grep -rn "build-windows.yml" README.md docs/LIVE_SUITE.md CLAUDE.md
+(kein Treffer, Exit 1)
+
+$ grep -c "build-windows.yml" CLAUDE.md docs/LIVE_SUITE.md
+docs/LIVE_SUITE.md:0
+CLAUDE.md:0
+```
+
+### Beleg 4 — Event-Liste in CLAUDE.md vollständig
+
+CLAUDE.md nennt jetzt alle 18 Events aus `contract.md` Abschnitt 2 („## 2. Events (18)", Zeilen
+111–128): status, gameflow, locale, summoner, champ-select, match-history, augment-picks, live,
+loading-screen, relic-timers, jungle-tracker, augment-selection, move-mode, overlay-control,
+overlay-hint, global-key, mayhem-tiers, app-storage-changed — gegenzählt, keiner fehlt.
+
+### Gate
+
+- `scripts/gates.sh js` → Exit-Code 0; Node-Testläufer: `tests 709, pass 709, fail 0`
+  (dazu `check:js` über alle JS-Dateien ohne Fehler).
+- Mutationsprobe entfällt: das Ticket ändert nur Dokumentation, kein neuer Test und kein neuer Code.
+
+### Status, Abweichungen
+
+- `Status: claimed` stand bereits in der Ticketdatei (vom vorherigen Lauf gesetzt).
+- Keine Abweichungen vom Ticket; die README-Riot-Key-Formulierung folgt wörtlich der
+  Korrekturvorgabe (nur grep-belegte Aussagen, keine neuen Fakten).
+
+CHANGELOG-Zeile: - **Rewrite-Entscheidung dokumentiert:** ADR 0001, D-71 und Glossar halten den Rust-Rewrite fest; drei Doku-Stellen (CI-Workflow, Event-Liste, README-Compare-Bullet/Riot-Key-Absatz) korrigiert, je mit grep-Beleg. Warum: die Entscheidung ist accepted und die alte Doku beschreibt Dateien, die es nicht mehr gibt. Gate: `scripts/gates.sh js` grün.

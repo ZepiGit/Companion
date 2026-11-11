@@ -56,12 +56,11 @@ explicitly in the commit message.
 
 ### 2. Every build/release — automated CI gate
 
-`.github/workflows/build-windows.yml` runs a `test-live-suite` job on every
-push to `main`/`claude/**`, every `v*` tag, and every pull request into
-`main`. It installs Chromium, runs `npm run test:hmr`, and then runs
-`npm run test:ui -- --project=chromium`. The `build` job needs `test-js`,
-`check-rust`, and `test-live-suite`; a red HMR or Playwright gate blocks the
-installer and release.
+`.github/workflows/verify.yml` runs its `windows` job on every push to `main`
+and every pull request into `main`. It installs Chromium and runs
+`npm run verify` — which includes `npm test`, `npm run test:hmr`, and
+`npm run test:ui` — followed by the Rust checks. A red HMR or Playwright run
+fails the `windows` job.
 
 This turns "check every new build/release with the Live Suite" from a
 convention into an enforced pipeline step: no installer or release asset can
@@ -90,8 +89,8 @@ flowchart LR
         TAURI["Tauri / LCU runtime"] --> UI2["ui/*.js, *.html"]
         LCU["LCU WebSocket / Live Client API"] --> TAURI
     end
-    subgraph CI["build-windows.yml"]
-        PWCI["test-live-suite job"] --> BUILD["build job: installer + release"]
+    subgraph CI["verify.yml"]
+        PWCI["windows job: npm run verify"]
     end
 ```
 
@@ -99,8 +98,8 @@ flowchart LR
 
 Before tagging `v<version>` or trusting a `main` build/release:
 
-1. `test-live-suite`, `test-js`, and `check-rust` are green in CI for the
-   release commit (GitHub Actions status on `build-windows.yml`).
+1. `windows` and `supply-chain` are green in CI for the release commit
+   (GitHub Actions status on `verify.yml`).
 2. Locally, `scripts/test-preview.ps1` passes on
    port `5173` as an independent double-check.
 3. A real Tauri smoke (`scripts/dev-tauri.ps1`) on a correctly provisioned
@@ -157,7 +156,7 @@ Suite intentionally does not depend on.
   (coreutils `link` shadows MSVC `link.exe`).
 - The Live Suite cannot substitute for the real Tauri/LCU smoke — it is a browser-only functional/regression gate, not a
   replacement for the native runtime checks in release-checklist step 3.
-- `build-windows.yml` is the single CI pipeline. The former
+- `verify.yml` is the single CI pipeline. The former
   `.github/workflows/ci.yml` was deleted because it duplicated
   `test-js`/`check-rust` on the same `main` push/PR triggers while being a
   strict subset (no `cargo fmt --check`, no `npm audit`/`cargo audit`, no

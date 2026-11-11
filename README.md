@@ -16,10 +16,11 @@ historisch (D-64/D-65), keine neue Fullscreen-Abnahme. Ult-Timer bleiben
 [ausschließlich Planung](docs/research/overlays/2026-10-16/ult-memory-read-plan.md)
 gemäß L-15; D-69 ist proposed, keine Memory-Read-Freigabe und keine Produktkarte.
 
-**Riot-Web-API (optional):** In den Einstellungen (App-Tab) kann ein persönlicher
-Riot-Dev-Key (developer.riotgames.com) hinterlegt werden. Damit sind verfügbar:
-vollständiger Match-Historien-Backfill (über das LCU-Fenster hinaus) und echte
-Gold-Verlaufskurven im Match-Detail. Ohne Key läuft alles wie bisher LCU-only.
+**Riot-Web-API (optional):** Mit hinterlegtem persönlichen Riot-Dev-Key
+(developer.riotgames.com) sind vollständiger Match-Historien-Backfill (über das
+LCU-Fenster hinaus) und echte Gold-Verlaufskurven im Match-Detail verfügbar. In
+`ui/index.html` und `ui/overlay-cards.js` gibt es keine Eingabefläche für den
+Key. Ohne Key läuft alles wie bisher LCU-only.
 
 **Kostenlos, Open Source, keine Werbung, keine Paywall.** Alle Features sind
 und bleiben frei verfügbar — das ist ein Grundprinzip dieses Projekts, kein
@@ -178,10 +179,6 @@ belegt; ebenso wenig Overlay-Geometrie, Click-through, Fokus oder p95-Verhalten.
   während des Ladens im Terminal-Design; verschwindet bei Spielstart. Optional
   zusätzlich im Live-Tab oder ausschließlich dort. „Nur im Live-Tab“ ist nur
   bei aktivierter Live-Ansicht auswählbar und wird mit ihr abgewählt.
-- **Compare**: zwei beliebige Champions nebeneinander mit Icons und Charts.
-  Läuft gerade eine Partie, wählt der Tab automatisch deinen Champion gegen den
-  Lane-Gegner vor (Live Client Data); manuelle Auswahl übersteuert das bis zum
-  nächsten Match.
 - **Champion Trends**: belegte Patch-/Spiellängenreihen für Rift, ARAM-Reihen
   aus OP.GG und Arena-Tagesreihen aus Lolalytics, jeweils mit tatsächlichem
   Quellenkontext. Fehlende Werte bleiben Lücken. Für Mayhem ist derzeit keine
