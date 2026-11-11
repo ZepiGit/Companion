@@ -2281,11 +2281,7 @@ fn normalize_tier_list(raw: &Value, queue: &str, role: Option<&str>) -> anyhow::
                     .unwrap_or(i64::MAX);
                 a_rank.cmp(&b_rank)
             })
-            .then_with(|| {
-                f(&b["winRate"])
-                    .partial_cmp(&f(&a["winRate"]))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
+            .then_with(|| f(&b["winRate"]).total_cmp(&f(&a["winRate"])))
     });
     anyhow::ensure!(!entries.is_empty(), "keine Tier-Daten für diesen Filter");
 
@@ -2952,7 +2948,7 @@ async fn opgg_synergies(
                 .collect()
         })
         .unwrap_or_default();
-    synergies.sort_by(|a, b| f(&b["winRate"]).partial_cmp(&f(&a["winRate"])).unwrap());
+    synergies.sort_by(|a, b| f(&b["winRate"]).total_cmp(&f(&a["winRate"])));
     synergies.truncate(8);
 
     // Both matchup sides come from the same lane-scoped OP.GG dataset: highest
@@ -2990,12 +2986,12 @@ async fn opgg_synergies(
 /// testable.
 fn matchup_envelope(pos: &str, synergies: Vec<Value>, mut matchups: Vec<Value>) -> Value {
     let mut favored = matchups.clone();
-    favored.sort_by(|a, b| f(&b["winRate"]).partial_cmp(&f(&a["winRate"])).unwrap());
+    favored.sort_by(|a, b| f(&b["winRate"]).total_cmp(&f(&a["winRate"])));
     favored.truncate(8);
     let mut counters = matchups.clone();
-    counters.sort_by(|a, b| f(&a["winRate"]).partial_cmp(&f(&b["winRate"])).unwrap());
+    counters.sort_by(|a, b| f(&a["winRate"]).total_cmp(&f(&b["winRate"])));
     counters.truncate(8);
-    matchups.sort_by(|a, b| f(&b["games"]).partial_cmp(&f(&a["games"])).unwrap());
+    matchups.sort_by(|a, b| f(&b["games"]).total_cmp(&f(&a["games"])));
 
     json!({
         "source": "op.gg", "position": pos,
@@ -3658,12 +3654,12 @@ fn deeplol_matchups(match_up: &Value, position: &str) -> Value {
             .collect()
     };
     let mut strong = rows("strong_against");
-    strong.sort_by(|a, b| f(&b["winRate"]).partial_cmp(&f(&a["winRate"])).unwrap());
+    strong.sort_by(|a, b| f(&b["winRate"]).total_cmp(&f(&a["winRate"])));
     let mut weak = rows("weak_against");
-    weak.sort_by(|a, b| f(&a["winRate"]).partial_cmp(&f(&b["winRate"])).unwrap());
+    weak.sort_by(|a, b| f(&a["winRate"]).total_cmp(&f(&b["winRate"])));
 
     let mut matchups: Vec<Value> = strong.iter().chain(weak.iter()).cloned().collect();
-    matchups.sort_by(|a, b| f(&b["games"]).partial_cmp(&f(&a["games"])).unwrap());
+    matchups.sort_by(|a, b| f(&b["games"]).total_cmp(&f(&a["games"])));
     let mut seen = HashSet::new();
     matchups.retain(|row| row["championId"].as_i64().is_some_and(|id| seen.insert(id)));
 
@@ -5357,6 +5353,20 @@ mod tests {
             assert!((0.0..=1.0).contains(&item["winRate"].as_f64().unwrap()));
             assert!(item["games"].is_i64());
         }
+    }
+
+    #[test]
+    fn matchup_envelope_sorts_with_nan_win_rates_without_panicking() {
+        // A missing or non-numeric win rate becomes NaN. `partial_cmp(...).unwrap()`
+        // aborted the whole sort on that input; `total_cmp` orders it.
+        let rows = vec![
+            json!({"championId": 1, "winRate": 0.5, "games": 10}),
+            json!({"championId": 2, "winRate": null, "games": 20}),
+            json!({"championId": 3, "winRate": 0.7, "games": 30}),
+        ];
+        let out = matchup_envelope("MID", rows.clone(), rows);
+        assert_eq!(out["favored"].as_array().unwrap().len(), 3);
+        assert_eq!(out["matchups"].as_array().unwrap().len(), 3);
     }
 
     #[test]
