@@ -2,6 +2,9 @@
 /target/
 src-tauri/target/
 
+# Dioxus web build output (Ticket 09 Spike, via npm run next:build)
+dist-next/
+
 # Tauri generierte Schemas (werden beim Build erzeugt)
 src-tauri/gen/schemas/
 

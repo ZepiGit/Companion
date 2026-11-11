@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<!-- Custom web index for the Dioxus shell (dx picks up crate-root index.html).
+     Theme attributes on <html> mirror ui/index.html so the embedded terminal
+     CSS (:root[data-theme="terminal"]) applies. The mount root #dioxus-root is
+     distinct from the shell's own <main id="main"> (dioxus default is #main).
+     dx injects the wasm loader script automatically. -->
+<html data-theme="terminal" data-tight="1">
+    <head>
+        <title>{app_title}</title>
+        <meta content="text/html;charset=utf-8" http-equiv="Content-Type">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta charset="UTF-8">
+    </head>
+    <body>
+        <div id="dioxus-root"></div>
+    </body>
+</html>
