@@ -24,6 +24,7 @@ mod match_history;
 mod mayhem;
 mod mobalytics_direct;
 mod native_overlay_bridge;
+mod overlay_host;
 mod overlay_window;
 mod pick_advisor;
 mod profile_parser;
@@ -468,6 +469,123 @@ fn replay_runtime_snapshot(
     Ok(())
 }
 
+/// The twelve commands the overlay process may call (`contract.md` section 3).
+const OVERLAY_COMMANDS: [&str; 12] = [
+    "get_overlay_control",
+    "set_overlay_move_mode",
+    "publish_native_overlay_minimap",
+    "get_jungle_route",
+    "get_relic_timers_snapshot",
+    "get_jungle_tracker_snapshot",
+    "set_jungle_tracker_config",
+    "get_augment_selection_snapshot",
+    "storage_initialize",
+    "storage_set",
+    "storage_remove",
+    "replay_runtime_snapshot",
+];
+
+/// Runs one overlay command against the managed state and returns its JSON.
+///
+/// A command outside the overlay's twelve is refused. The functions called here
+/// are the same ones the webview calls; only the `State` extraction differs,
+/// because the pipe session has no Tauri invoke context. The body stays in this
+/// module: the command functions are private, and the `tauri::command` macro
+/// rejects a wider visibility.
+async fn dispatch_overlay(
+    app: &AppHandle,
+    cmd: &str,
+    args: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    use overlay_host::{arg, COMMAND_REFUSED};
+    use serde_json::{Map, Value};
+    use tauri::Manager;
+
+    if !OVERLAY_COMMANDS.contains(&cmd) {
+        return Err(COMMAND_REFUSED.to_owned());
+    }
+    let args = match args {
+        Value::Object(map) => map,
+        Value::Null => Map::new(),
+        _ => return Err("command arguments must be a JSON object".to_owned()),
+    };
+    match cmd {
+        "get_overlay_control" => serde_json::to_value(get_overlay_control(app.state()))
+            .map_err(|error| error.to_string()),
+        "set_overlay_move_mode" => {
+            set_overlay_move_mode(app.clone(), arg(&args, "enable")?);
+            Ok(Value::Null)
+        }
+        "publish_native_overlay_minimap" => {
+            let frame = arg(&args, "frame")?;
+            // The command insists on being called from the anchor window. The
+            // pipe session has no window, so the anchor stands in for it.
+            let window = app
+                .get_webview_window("overlay")
+                .ok_or_else(|| "overlay anchor window is missing".to_owned())?;
+            native_overlay_bridge::publish_native_overlay_minimap(
+                window,
+                app.clone(),
+                app.state(),
+                frame,
+            )?;
+            Ok(Value::Null)
+        }
+        "get_jungle_route" => {
+            let champion_key = arg(&args, "championKey")?;
+            let side = arg(&args, "side")?;
+            let response = get_jungle_route(app.clone(), champion_key, side).await;
+            serde_json::to_value(response).map_err(|error| error.to_string())
+        }
+        "get_relic_timers_snapshot" => serde_json::to_value(get_relic_timers_snapshot(app.state()))
+            .map_err(|error| error.to_string()),
+        "get_jungle_tracker_snapshot" => {
+            serde_json::to_value(jungle_tracker::get_jungle_tracker_snapshot(app.state()))
+                .map_err(|error| error.to_string())
+        }
+        "set_jungle_tracker_config" => {
+            let config = arg(&args, "config")?;
+            let snapshot = jungle_tracker::set_jungle_tracker_config(app.clone(), config)?;
+            serde_json::to_value(snapshot).map_err(|error| error.to_string())
+        }
+        "get_augment_selection_snapshot" => {
+            Ok(augment_overlay::get_augment_selection_snapshot(app.state()))
+        }
+        "storage_initialize" => {
+            let legacy_entries = arg(&args, "legacyEntries")?;
+            let legacy_read_succeeded = arg(&args, "legacyReadSucceeded")?;
+            let snapshot =
+                storage::storage_initialize(app.state(), legacy_entries, legacy_read_succeeded)
+                    .await?;
+            serde_json::to_value(snapshot).map_err(|error| error.to_string())
+        }
+        "storage_set" => {
+            storage::storage_set(
+                app.clone(),
+                app.state(),
+                arg(&args, "key")?,
+                arg(&args, "value")?,
+                arg(&args, "sourceId")?,
+            )?;
+            Ok(Value::Null)
+        }
+        "storage_remove" => {
+            storage::storage_remove(
+                app.clone(),
+                app.state(),
+                arg(&args, "key")?,
+                arg(&args, "sourceId")?,
+            )?;
+            Ok(Value::Null)
+        }
+        "replay_runtime_snapshot" => {
+            replay_runtime_snapshot(app.clone(), app.state())?;
+            Ok(Value::Null)
+        }
+        _ => Err(COMMAND_REFUSED.to_owned()),
+    }
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
@@ -636,6 +754,9 @@ fn main() {
             let tap = event_tap::EventTap::new();
             event_tap::start(app.handle(), &tap);
             app.manage(tap);
+            // Stays idle unless the renderer switch is `native`. The webview
+            // path is unchanged when it is not.
+            overlay_host::start(app.handle());
             let config_dir = app.path().app_config_dir()?;
 
             // Run storage init on the blocking pool. Antivirus scanners such as
@@ -652,13 +773,18 @@ fn main() {
                             "state": format!("init_failed: {e}")
                         }),
                     );
-                } else if let Some(relic) = load_tracker_configs(
-                    || jungle_tracker::load_config(&app_handle),
-                    || relic_tracker::load_config(&app_handle),
-                ) {
-                    // Publish only the opt-in state that was actually loaded. The
-                    // worker starts on a valid live path, never during setup.
-                    publish_relic_snapshot(&app_handle, &relic);
+                } else {
+                    if let Some(relic) = load_tracker_configs(
+                        || jungle_tracker::load_config(&app_handle),
+                        || relic_tracker::load_config(&app_handle),
+                    ) {
+                        // Publish only the opt-in state that was actually loaded. The
+                        // worker starts on a valid live path, never during setup.
+                        publish_relic_snapshot(&app_handle, &relic);
+                    }
+                    // The renderer key is readable only now. No task starts
+                    // unless it says native, and the environment variable wins.
+                    overlay_host::start_from_storage(&app_handle);
                 }
             });
 

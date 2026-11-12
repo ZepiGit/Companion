@@ -1,0 +1,6 @@
+# Share the repo's target directory: this crate is excluded from the workspace
+# (own Cargo.lock, see root Cargo.toml), so cargo would otherwise create a second
+# multi-GB target tree at crates/companion-app/target. Relative target-dir paths
+# resolve against the parent of this .cargo directory, i.e. the crate root.
+[build]
+target-dir = "../../target"

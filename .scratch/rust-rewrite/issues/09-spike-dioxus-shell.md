@@ -1,5 +1,5 @@
 # 09 — Spike: Dioxus-Shell als Web-Build und Desktop-exe
-Status: ready
+Status: resolved
 Blocked by: 03
 Phase: P0
 Type: spike
@@ -46,3 +46,49 @@ Type: spike
 Kein Backend, keine Daten. `ui/` bleibt unverändert.
 
 ## Answer
+
+**dx-Version:** dx 0.7.10 (`dx --version`), dazu gelocktes `dioxus = 0.7.10`.
+
+**Orakel:** `cargo test -p companion-app` → `test ssr_renders_the_window_chrome_ids ... ok` (1 passed). `scripts/gates.sh next` → `1 passed` (`hello.spec.js`, Projekt `next`, Port 5174, `NEXT_BASE_URL`-Default `http://127.0.0.1:5174`).
+
+**Mutationsprobe** (`id: "window-close"` → `id: "window-close-mutated"`):
+- SSR-Test rot: `test ssr_renders_the_window_chrome_ids ... FAILED`
+- Playwright-Spec rot: `1 failed [next] › tests/preview/next/hello.spec.js:17` (`#window-close` nie angehängt)
+- zurückgestellt: SSR-Test `ok`, danach `scripts/gates.sh next` wieder grün.
+
+**D3 — baut der Workspace mit `src-tauri` und `companion-app` zusammen? NEIN.**
+Cargo kann die beiden Graphen nicht gemeinsam auflösen. dioxus-desktop 0.7.10 pinnt wry 0.53.5/tao ^0.34; src-tauri braucht tauri-runtime-wry 2.11.2 (wry ^0.55, tao ^0.35). Die Kette läuft über webkit2gtk-sys, das `links = "web_kit2"` trägt — davon darf nur eine Version im Graph existieren (wry 0.53.5 → webkit2gtk =2.0.1, wry 0.55.1 → webkit2gtk =2.0.2). Der Resolver degradiert stattdessen tauri 2.11.2 → 2.9.5 und tauri-runtime-wry 2.11.2 → 2.9.3, und dieses Paar kompiliert nicht gegen wry 0.53.5. Fehlermeldungen wörtlich:
+
+```
+error[E0046]: not all trait items implemented, missing: `eval_script_with_callback`
+    --> /home/laptop/.cargo/registry/src/.../tauri-runtime-wry-2.9.3/src/lib.rs:1501:1
+error[E0277]: `dyn Fn(Url, NewWindowFeatures) -> NewWindowResponse + Send` cannot be shared between threads safely
+    --> /home/laptop/.cargo/registry/src/.../tauri-runtime-wry-2.9.3/src/lib.rs:4680:67
+    = help: the trait `Sync` is not implemented for `dyn Fn(Url, NewWindowFeatures) -> NewWindowResponse + Send`
+error: could not compile `tauri-runtime-wry` (lib) due to 2 previous errors
+```
+
+Gegenprobe (Lock auf tauri-runtime-wry 2.11.2 heben) scheitert am webkit2gtk-Pin, wörtlich:
+
+```
+error: failed to select a version for `webkit2gtk` which could resolve this conflict
+  previously selected package `webkit2gtk v2.0.1`
+    ... which satisfies dependency `webkit2gtk = "=2.0.1"` of package `tauri v2.9.5`
+versions that meet the requirements `=2.0.2` are: 2.0.2
+```
+
+Umgesetztes Mittel: `exclude = ["crates/companion-app"]` in der Workspace-Wurzel, `[workspace]`-Tabelle im Crate, eigenes `crates/companion-app/Cargo.lock` (dioxus 0.7.10, wry 0.53.5, kein tauri). Danach: `scripts/gates.sh win` grün — src-tauri baut mit tauri 2.11.2/wry 0.55.1, companion-app separat mit wry 0.53.5; `cargo build --locked --target x86_64-pc-windows-gnu -p companion-app` erzeugt `target/x86_64-pc-windows-gnu/debug/companion-app.exe`. Die `Cargo.lock` an der Wurzel bleibt gegenüber HEAD unverändert.
+
+**stage_win / `--all-features`:** Für companion-app kein Problem: `web`/`desktop` sind zielabhängige Dependencies, keine Package-Features — sie können nicht gleichzeitig eingeschaltet werden. `stage_win` prüft companion-app deshalb separat aus seinem eigenen Verzeichnis.
+
+**Doku-Quellen (Dioxus 0.7):**
+- https://dioxuslabs.com/learn/0.7/ (llms-full.txt, abgerufen via context7): `dioxus::web::Config::rootname`, `dioxus::desktop::Config::with_root_name`, `LaunchBuilder::new().with_cfg(...).launch(...)`, Feature-Flags `dioxus/web` bzw. `dioxus/desktop`.
+- Quellcode der gelockten Crates (exakte Signaturen): `dioxus-desktop-0.7.10/src/config.rs` (`with_close_behaviour(WindowCloseBehaviour::WindowHides)`, `with_custom_index`, `with_root_name`, `with_windows_browser_args(impl ToString)`, `with_tray_icon_show_window_on_click(bool)`), `dioxus-desktop-0.7.10/src/trayicon.rs` (`init_tray_icon(menu: DioxusTrayMenu, icon: Option<DioxusTrayIcon>)`, `default_tray_icon()`), `dioxus-desktop-0.7.10/src/lib.rs` (Re-Exports `WindowBuilder`/`LogicalSize` aus tao), `tao-0.34.8/src/window.rs` (`with_decorations`, `with_inner_size`, `with_min_inner_size`), `dioxus-hooks-0.7.10/src/use_effect.rs` (`use_effect(impl FnMut() + 'static) -> Effect`), `dioxus-0.7.10/Cargo.toml` (Feature `desktop` aktiviert `launch` nicht — daher Feature `launch` ergänzt, nötig für `LaunchBuilder`).
+
+**Zusätzliche Datei (Regel 4):** `crates/companion-app/.cargo/config.toml` — setzt `build.target-dir = "../../target"`, damit der ausgeschlossene Crate keinen zweiten mehr-GB-Target-Baum anlegt und `scripts/next-build.mjs` seinen Pfad `target/dx/companion-app/debug/web/public` unverändert behält.
+
+**Hinweise:** `data-tight="1"` steht zusätzlich zu `data-theme="terminal"` am Wurzelelement bzw. `<html>` (web und desktop), weil terminal.css nur mit `:root[data-theme="terminal"][data-tight="1"]` aktiv wird — identisch zu ui/index.html. Das Tray-Icon nutzt den Dioxus-Default (kein eigenes Icon im Spike). Die gebaute exe heißt aktuell `companion-app.exe`; `lol-companion.exe` ist der Zielname eines späteren Shell-Tickets. `NEUTRAL_CRATES` enthält companion-app nicht mehr: nach dem Exclude schlägt `-p` fehl, die Prüfung läuft über einen eigenen Block in `stage_rust`/`stage_win`.
+
+**Offen bis Push:** `lol-companion.exe --smoke` und CDP-Smoke — `--smoke` (Exit 0, 5 s nach erstem Render) und `--remote-debugging-port`-Weiterleitung an WebView2 sind implementiert und gebaut, aber Laufzeitverhalten (Tray-Linksklick „Fenster zeigen", `WindowCloseBehaviour::WindowHides`, CDP) ist erst auf Windows prüfbar.
+
+**CHANGELOG-Zeile:** - **Dioxus-Shell-Spike (Ticket 09):** `crates/companion-app` rendert die echte Titelleiste (`#window-titlebar`, `#patch-pill`, `#window-minimize`, `#window-maximize`, `#window-close`) mit `<main id="main">` („Companion next") und dem Original-CSS per `include_str!`; der dx-0.7.10-Web-Build liegt unter `dist-next/` und wird auf Port 5174 vom Playwright-Projekt `next` getestet, dazu die Desktop-exe (`cfg(windows)`) mit rahmenlosem 1080×720-Fenster, Tray und `--smoke`/`--remote-debugging-port`. Warum: erster Nachweis, dass die Dioxus-UI dieselben Selektoren wie die Tauri-UI bedient (Strangler-Vorbereitung). Gates: rust, win, next, js grün. D3: Workspace-Build mit src-tauri und companion-app zusammen NEIN (webkit2gtk-sys `links`-Konflikt → tauri-runtime-wry 2.9.3 kompiliert nicht gegen wry 0.53.5); companion-app ist deshalb aus dem Workspace excluded und hat ein eigenes Lockfile.

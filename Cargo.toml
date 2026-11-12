@@ -1,6 +1,14 @@
 [workspace]
 resolver = "2"
 members = ["src-tauri", "crates/companion-core", "crates/companion-overlay", "crates/companion-ipc", "crates/companion-backend"]
+# D3 (Ticket 09): companion-app (Dioxus) kann nicht im gemeinsamen Lock aufgeloest
+# werden. dioxus-desktop 0.7.10 pinnt wry 0.53.5 (webkit2gtk =2.0.1), src-tauri
+# braucht tauri-runtime-wry 2.11.2 (wry 0.55.1, webkit2gtk =2.0.2); webkit2gtk-sys
+# traegt links = "web_kit2", also kann nur eine Version der Kette existieren. Cargo
+# degradiert stattdessen tauri auf 2.9.5/2.9.3, und tauri-runtime-wry 2.9.3
+# kompiliert nicht gegen wry 0.53.5. Deshalb: exclude und eigenes Lockfile in
+# crates/companion-app.
+exclude = ["crates/companion-app"]
 
 [workspace.package]
 edition = "2021"

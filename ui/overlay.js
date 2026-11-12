@@ -2,6 +2,12 @@
 // progress bar against current gold. Used to plan backports.
 // Click-through, no focus. Renders only on "live" events.
 
+// The native overlay process paints instead. Stop before the first DOM read or
+// listener, so this webview never draws a second overlay on top of it.
+if (AppStorage.getItem("overlayRenderer_v1") === "native") {
+  // Nothing follows: the page stays blank on purpose.
+} else {
+
 /** @type {import('@tauri-apps/api/event').listen} */
 const { listen } = window.__TAURI__.event;
 /** @type {import('@tauri-apps/api/core').invoke} */
@@ -30,6 +36,9 @@ const minimapController = window.MinimapTimers.create();
 // junglePaths). It is not camp progress and never shows "done" or "current".
 // There is deliberately no game or native data source for it.
 const jungleRoute = window.JungleRoute.create({ fetchRoute: (args) => invoke("get_jungle_route", args) });
+// The integration tests address the one controller by name. It stays a window
+// property so the native-renderer block below does not hide it from them.
+window.jungleRoute = jungleRoute;
 const jungleRouteHost = document.getElementById("jungle-route");
 const jungleRouteLayer = document.getElementById("jungle-route-minimap");
 // Session, off, master and reset must also be handled while the overlay is
@@ -1197,3 +1206,4 @@ overlayReady = true;
 const jungleRouteUnsubscribe = jungleRoute.onChange(renderObservedMinimapLayers);
 if (LolData.items) onCatalogReady();
 renderMinimapTimers();
+} // end of the webview renderer; the native renderer returned above

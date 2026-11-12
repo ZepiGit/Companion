@@ -359,6 +359,19 @@ pub struct EventStream {
 }
 
 impl EventStream {
+    /// An event stream over an existing channel. The overlay backend uses this
+    /// when `events()` was already taken: a second subscriber gets a receiver
+    /// whose sender is already dropped, so the stream ends at once instead of
+    /// the session panicking.
+    pub fn from_receiver(receiver: mpsc::Receiver<AppEvent>) -> Self {
+        let (_tx, closed) = watch::channel(None);
+        Self {
+            receiver,
+            closed,
+            terminal_reported: false,
+        }
+    }
+
     /// Awaits the next event. The crate ships futures-core, the trait only,
     /// so this inherent method saves consumers from adding a stream-util
     /// crate just for a `next`.
@@ -416,6 +429,26 @@ where
         Ok(Self { stream, buffer })
     }
 
+    /// Like [`serve`](Self::serve), and additionally forwards every item of
+    /// `windows` onto the pipe as the `Window` message it already is. The
+    /// overlay process mirrors its anchor windows from these messages; folding
+    /// them into the event stream would make the child see a `move-mode` event
+    /// whose payload is a whole window command, which it drops the session for.
+    pub async fn serve_with_windows<H, Fut, E, W>(
+        self,
+        handler: H,
+        events: E,
+        windows: W,
+    ) -> Result<(), SessionError>
+    where
+        H: Fn(String, Value) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Value, String>> + Send + 'static,
+        E: Stream<Item = AppEvent> + Unpin,
+        W: Stream<Item = Message> + Unpin,
+    {
+        self.serve_inner(handler, events, Some(windows)).await
+    }
+
     /// Serves until the session ends: requests go to `handler` (run
     /// concurrently, answered by id as they finish), the items of `events`
     /// are forwarded as `Event` messages. Returns `Ok` on a clean end — the
@@ -427,8 +460,24 @@ where
         Fut: Future<Output = Result<Value, String>> + Send + 'static,
         E: Stream<Item = AppEvent> + Unpin,
     {
+        self.serve_inner(handler, events, None::<EmptyStream>).await
+    }
+
+    async fn serve_inner<H, Fut, E, W>(
+        self,
+        handler: H,
+        events: E,
+        windows: Option<W>,
+    ) -> Result<(), SessionError>
+    where
+        H: Fn(String, Value) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Value, String>> + Send + 'static,
+        E: Stream<Item = AppEvent> + Unpin,
+        W: Stream<Item = Message> + Unpin,
+    {
         let handler = Arc::new(handler);
         let mut events = events;
+        let mut windows = windows;
         let (mut reader, mut writer) = tokio::io::split(self.stream);
         let mut buffer = self.buffer;
         let (response_tx, mut response_rx) = mpsc::channel::<Message>(RESPONSE_BUFFER);
@@ -470,6 +519,14 @@ where
                         write_message(&mut writer, &message).await?;
                     }
                     None => events_open = false,
+                },
+                window = next_window(windows.as_mut()), if windows.is_some() => match window {
+                    Some(message) => write_message(&mut writer, &message).await?,
+                    None => {
+                        // The mirror source ran dry. Dropping it keeps the
+                        // select from spinning on an empty stream.
+                        windows = None;
+                    }
                 },
             }
         }
@@ -515,6 +572,42 @@ async fn dispatch<H, Fut>(
         // If the session ended meanwhile, nobody wants the answer anymore.
         let _ = task_tx.send(reply).await;
     });
+}
+
+/// A stream that ends immediately. `serve` passes it when nobody mirrors
+/// windows, so the window branch of the select never fires.
+struct EmptyStream;
+
+impl Stream for EmptyStream {
+    type Item = Message;
+
+    fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        Poll::Ready(None)
+    }
+}
+
+/// Awaits the next window message. `None` once the source ran dry.
+fn next_window<W>(windows: Option<&mut W>) -> NextWindow<'_, W>
+where
+    W: Stream<Item = Message> + Unpin,
+{
+    NextWindow(windows)
+}
+
+struct NextWindow<'a, W>(Option<&'a mut W>);
+
+impl<W> Future for NextWindow<'_, W>
+where
+    W: Stream<Item = Message> + Unpin,
+{
+    type Output = Option<Message>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        match self.get_mut().0.as_mut() {
+            Some(windows) => Pin::new(&mut **windows).poll_next(cx),
+            None => Poll::Pending,
+        }
+    }
 }
 
 /// Awaits the event source's next item — `futures_util` is not a dependency,
