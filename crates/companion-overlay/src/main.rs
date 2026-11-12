@@ -52,6 +52,10 @@ struct Args {
     preview: Option<String>,
     /// `--fixtures <dir>`: where the scenario files live.
     fixtures: Option<PathBuf>,
+    /// `--pipe`: the host started this process and it should connect to the
+    /// user-bound pipe. Without this flag and without `--preview` the process
+    /// exits, so a stray launch never opens an empty window.
+    pipe: bool,
 }
 
 fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
@@ -60,6 +64,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
         renderer: RendererChoice::default(),
         preview: None,
         fixtures: None,
+        pipe: false,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -77,6 +82,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
                     .ok_or_else(|| "--preview needs a scenario name".to_string())?;
                 parsed.preview = Some(value);
             }
+            "--pipe" => parsed.pipe = true,
             "--fixtures" => {
                 let value = args
                     .next()
@@ -85,7 +91,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
             }
             other => {
                 return Err(format!(
-                    "unknown argument {other:?}: use --selftest, --renderer wgpu|glow, --preview <scenario>, --fixtures <dir>"
+                    "unknown argument {other:?}: use --selftest, --renderer wgpu|glow, --pipe, --preview <scenario>, --fixtures <dir>"
                 ))
             }
         }
@@ -111,7 +117,14 @@ fn main() -> eframe::Result<()> {
 
     let (app, opaque) = match &args.preview {
         Some(scenario) => (preview_app(&args, scenario), true),
-        None => (pipe_app(), false),
+        // `--pipe` is how the host starts this process. Without it and without
+        // a scenario there is nothing to connect to, so stop instead of
+        // opening a window that never hears from anyone.
+        None if args.pipe => (pipe_app(), false),
+        None => {
+            eprintln!("nothing to show: pass --pipe or --preview <scenario>");
+            std::process::exit(2);
+        }
     };
 
     let options = eframe::NativeOptions {
