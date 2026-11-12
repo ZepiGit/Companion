@@ -7,4 +7,6 @@
 #![forbid(unsafe_code)]
 
 pub mod context;
+pub mod i18n;
 pub mod minimap;
+pub mod prefs;

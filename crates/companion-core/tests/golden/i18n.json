@@ -1,0 +1,3215 @@
+{
+  "module": "i18n",
+  "cases": [
+    {
+      "id": "t-settings.search.matchCount-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.search.matchCount",
+        "en"
+      ],
+      "result": "{n} of {total} cards match"
+    },
+    {
+      "id": "t-settings.search.matchCount-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.search.matchCount",
+        "de"
+      ],
+      "result": "{n} von {total} Karten stimmen überein"
+    },
+    {
+      "id": "t-settings.search.matchCount-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.search.matchCount",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-settings.search.matchCount-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.search.matchCount",
+        "ko"
+      ],
+      "result": "{total}개 카드 중 {n}개 일치"
+    },
+    {
+      "id": "t-settings.search.matchCount-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.search.matchCount",
+        "es"
+      ],
+      "result": "{n} de {total} tarjetas coinciden"
+    },
+    {
+      "id": "t-tiers.expand-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "tiers.expand",
+        "en"
+      ],
+      "result": "Show all {n} champions"
+    },
+    {
+      "id": "t-tiers.expand-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "tiers.expand",
+        "de"
+      ],
+      "result": "Alle {n} Champions anzeigen"
+    },
+    {
+      "id": "t-tiers.expand-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "tiers.expand",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-tiers.expand-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "tiers.expand",
+        "ko"
+      ],
+      "result": "챔피언 {n}명 모두 보기"
+    },
+    {
+      "id": "t-tiers.expand-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "tiers.expand",
+        "es"
+      ],
+      "result": "Mostrar los {n} campeones"
+    },
+    {
+      "id": "t-items.pickRate-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "items.pickRate",
+        "en"
+      ],
+      "result": "Pick {n}"
+    },
+    {
+      "id": "t-items.pickRate-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "items.pickRate",
+        "de"
+      ],
+      "result": "Auswahl {n}"
+    },
+    {
+      "id": "t-items.pickRate-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "items.pickRate",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-items.pickRate-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "items.pickRate",
+        "ko"
+      ],
+      "result": "선택 {n}"
+    },
+    {
+      "id": "t-items.pickRate-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "items.pickRate",
+        "es"
+      ],
+      "result": "Selección {n}"
+    },
+    {
+      "id": "t-items.buyRate-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "items.buyRate",
+        "en"
+      ],
+      "result": "{n} purchases / match"
+    },
+    {
+      "id": "t-items.buyRate-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "items.buyRate",
+        "de"
+      ],
+      "result": "{n} Käufe / Partie"
+    },
+    {
+      "id": "t-items.buyRate-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "items.buyRate",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-items.buyRate-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "items.buyRate",
+        "ko"
+      ],
+      "result": "경기당 {n}회 구매"
+    },
+    {
+      "id": "t-items.buyRate-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "items.buyRate",
+        "es"
+      ],
+      "result": "{n} compras / partida"
+    },
+    {
+      "id": "t-settings.search.placeholder-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.search.placeholder",
+        "en"
+      ],
+      "result": "Search cards in the active section…"
+    },
+    {
+      "id": "t-settings.search.placeholder-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.search.placeholder",
+        "de"
+      ],
+      "result": "Karten im aktiven Abschnitt durchsuchen…"
+    },
+    {
+      "id": "t-settings.search.placeholder-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.search.placeholder",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-settings.search.placeholder-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.search.placeholder",
+        "ko"
+      ],
+      "result": "활성 섹션에서 카드 검색…"
+    },
+    {
+      "id": "t-settings.search.placeholder-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.search.placeholder",
+        "es"
+      ],
+      "result": "Buscar tarjetas en la sección activa…"
+    },
+    {
+      "id": "t-trends.stale-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "trends.stale",
+        "en"
+      ],
+      "result": "Outdated source"
+    },
+    {
+      "id": "t-trends.stale-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "trends.stale",
+        "de"
+      ],
+      "result": "Veralteter Quellenstand"
+    },
+    {
+      "id": "t-trends.stale-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "trends.stale",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-trends.stale-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "trends.stale",
+        "ko"
+      ],
+      "result": "오래된 원본"
+    },
+    {
+      "id": "t-trends.stale-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "trends.stale",
+        "es"
+      ],
+      "result": "Fuente desactualizada"
+    },
+    {
+      "id": "t-champions.customize-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "champions.customize",
+        "en"
+      ],
+      "result": "Customize"
+    },
+    {
+      "id": "t-champions.customize-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "champions.customize",
+        "de"
+      ],
+      "result": "Anpassen"
+    },
+    {
+      "id": "t-champions.customize-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "champions.customize",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-champions.customize-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "champions.customize",
+        "ko"
+      ],
+      "result": "사용자 지정"
+    },
+    {
+      "id": "t-champions.customize-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "champions.customize",
+        "es"
+      ],
+      "result": "Personalizar"
+    },
+    {
+      "id": "t-loadingView.unknownName-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "loadingView.unknownName",
+        "en"
+      ],
+      "result": "Name unavailable"
+    },
+    {
+      "id": "t-loadingView.unknownName-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "loadingView.unknownName",
+        "de"
+      ],
+      "result": "Name nicht verfügbar"
+    },
+    {
+      "id": "t-loadingView.unknownName-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "loadingView.unknownName",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-loadingView.unknownName-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "loadingView.unknownName",
+        "ko"
+      ],
+      "result": "이름 정보 없음"
+    },
+    {
+      "id": "t-loadingView.unknownName-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "loadingView.unknownName",
+        "es"
+      ],
+      "result": "Nombre no disponible"
+    },
+    {
+      "id": "t-relic.reason.unknown-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "relic.reason.unknown",
+        "en"
+      ],
+      "result": "Observation is unavailable; no timer is inferred."
+    },
+    {
+      "id": "t-relic.reason.unknown-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "relic.reason.unknown",
+        "de"
+      ],
+      "result": "Beobachtung nicht verfügbar; es wird kein Timer abgeleitet."
+    },
+    {
+      "id": "t-relic.reason.unknown-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "relic.reason.unknown",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-relic.reason.unknown-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "relic.reason.unknown",
+        "ko"
+      ],
+      "result": "관측할 수 없어 타이머를 추정하지 않습니다."
+    },
+    {
+      "id": "t-relic.reason.unknown-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "relic.reason.unknown",
+        "es"
+      ],
+      "result": "La observación no está disponible; no se deduce ningún temporizador."
+    },
+    {
+      "id": "t-overlay.augments.pickRate-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.augments.pickRate",
+        "en"
+      ],
+      "result": "Pick Rate"
+    },
+    {
+      "id": "t-overlay.augments.pickRate-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.augments.pickRate",
+        "de"
+      ],
+      "result": "Pickrate"
+    },
+    {
+      "id": "t-overlay.augments.pickRate-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.augments.pickRate",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-overlay.augments.pickRate-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.augments.pickRate",
+        "ko"
+      ],
+      "result": "선택률"
+    },
+    {
+      "id": "t-overlay.augments.pickRate-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.augments.pickRate",
+        "es"
+      ],
+      "result": "Selección"
+    },
+    {
+      "id": "t-advisor.badge-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "advisor.badge",
+        "en"
+      ],
+      "result": "Suggestion"
+    },
+    {
+      "id": "t-advisor.badge-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "advisor.badge",
+        "de"
+      ],
+      "result": "Vorschlag"
+    },
+    {
+      "id": "t-advisor.badge-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "advisor.badge",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-advisor.badge-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "advisor.badge",
+        "ko"
+      ],
+      "result": "제안"
+    },
+    {
+      "id": "t-advisor.badge-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "advisor.badge",
+        "es"
+      ],
+      "result": "Sugerencia"
+    },
+    {
+      "id": "t-banner.phase.InProgress-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "banner.phase.InProgress",
+        "en"
+      ],
+      "result": "In game"
+    },
+    {
+      "id": "t-banner.phase.InProgress-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "banner.phase.InProgress",
+        "de"
+      ],
+      "result": "Im Spiel"
+    },
+    {
+      "id": "t-banner.phase.InProgress-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "banner.phase.InProgress",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-banner.phase.InProgress-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "banner.phase.InProgress",
+        "ko"
+      ],
+      "result": "게임 중"
+    },
+    {
+      "id": "t-banner.phase.InProgress-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "banner.phase.InProgress",
+        "es"
+      ],
+      "result": "En partida"
+    },
+    {
+      "id": "t-builds.favTitleOff-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.favTitleOff",
+        "en"
+      ],
+      "result": "Set as favorite"
+    },
+    {
+      "id": "t-builds.favTitleOff-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.favTitleOff",
+        "de"
+      ],
+      "result": "Als Favorit setzen"
+    },
+    {
+      "id": "t-builds.favTitleOff-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.favTitleOff",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-builds.favTitleOff-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.favTitleOff",
+        "ko"
+      ],
+      "result": "즐겨찾기로 설정"
+    },
+    {
+      "id": "t-builds.favTitleOff-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.favTitleOff",
+        "es"
+      ],
+      "result": "Marcar como favorito"
+    },
+    {
+      "id": "t-builds.new-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.new",
+        "en"
+      ],
+      "result": "+ Build"
+    },
+    {
+      "id": "t-builds.new-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.new",
+        "de"
+      ],
+      "result": "+ Build"
+    },
+    {
+      "id": "t-builds.new-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.new",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-builds.new-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.new",
+        "ko"
+      ],
+      "result": "+ 빌드"
+    },
+    {
+      "id": "t-builds.new-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.new",
+        "es"
+      ],
+      "result": "+ Build"
+    },
+    {
+      "id": "t-builds.savedVersion-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.savedVersion",
+        "en"
+      ],
+      "result": "Stored version {patch}"
+    },
+    {
+      "id": "t-builds.savedVersion-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.savedVersion",
+        "de"
+      ],
+      "result": "Gespeicherte Version {patch}"
+    },
+    {
+      "id": "t-builds.savedVersion-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.savedVersion",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-builds.savedVersion-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.savedVersion",
+        "ko"
+      ],
+      "result": "저장된 버전 {patch}"
+    },
+    {
+      "id": "t-builds.savedVersion-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "builds.savedVersion",
+        "es"
+      ],
+      "result": "Versión guardada {patch}"
+    },
+    {
+      "id": "t-champions.search-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "champions.search",
+        "en"
+      ],
+      "result": "Search champion…"
+    },
+    {
+      "id": "t-champions.search-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "champions.search",
+        "de"
+      ],
+      "result": "Champion suchen…"
+    },
+    {
+      "id": "t-champions.search-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "champions.search",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-champions.search-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "champions.search",
+        "ko"
+      ],
+      "result": "챔피언 검색…"
+    },
+    {
+      "id": "t-champions.search-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "champions.search",
+        "es"
+      ],
+      "result": "Buscar campeón…"
+    },
+    {
+      "id": "t-customize.closeDrawer-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "customize.closeDrawer",
+        "en"
+      ],
+      "result": "Close customize drawer"
+    },
+    {
+      "id": "t-customize.closeDrawer-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "customize.closeDrawer",
+        "de"
+      ],
+      "result": "Anpassen-Leiste schließen"
+    },
+    {
+      "id": "t-customize.closeDrawer-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "customize.closeDrawer",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-customize.closeDrawer-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "customize.closeDrawer",
+        "ko"
+      ],
+      "result": "사용자 지정 패널 닫기"
+    },
+    {
+      "id": "t-customize.closeDrawer-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "customize.closeDrawer",
+        "es"
+      ],
+      "result": "Cerrar panel de personalización"
+    },
+    {
+      "id": "t-draft.enemy-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.enemy",
+        "en"
+      ],
+      "result": "Enemy team"
+    },
+    {
+      "id": "t-draft.enemy-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.enemy",
+        "de"
+      ],
+      "result": "Gegnerteam"
+    },
+    {
+      "id": "t-draft.enemy-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.enemy",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-draft.enemy-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.enemy",
+        "ko"
+      ],
+      "result": "상대 팀"
+    },
+    {
+      "id": "t-draft.enemy-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.enemy",
+        "es"
+      ],
+      "result": "Equipo enemigo"
+    },
+    {
+      "id": "t-draft.pred.adv.even-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.pred.adv.even",
+        "en"
+      ],
+      "result": "even"
+    },
+    {
+      "id": "t-draft.pred.adv.even-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.pred.adv.even",
+        "de"
+      ],
+      "result": "ausgeglichen"
+    },
+    {
+      "id": "t-draft.pred.adv.even-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.pred.adv.even",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-draft.pred.adv.even-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.pred.adv.even",
+        "ko"
+      ],
+      "result": "대등"
+    },
+    {
+      "id": "t-draft.pred.adv.even-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.pred.adv.even",
+        "es"
+      ],
+      "result": "igualado"
+    },
+    {
+      "id": "t-draft.timer.game_starting-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.timer.game_starting",
+        "en"
+      ],
+      "result": "Game starting"
+    },
+    {
+      "id": "t-draft.timer.game_starting-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.timer.game_starting",
+        "de"
+      ],
+      "result": "Spiel startet"
+    },
+    {
+      "id": "t-draft.timer.game_starting-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.timer.game_starting",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-draft.timer.game_starting-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.timer.game_starting",
+        "ko"
+      ],
+      "result": "게임 시작 중"
+    },
+    {
+      "id": "t-draft.timer.game_starting-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.timer.game_starting",
+        "es"
+      ],
+      "result": "Comenzando partida"
+    },
+    {
+      "id": "t-draft.ward.bottom.triBush-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.ward.bottom.triBush",
+        "en"
+      ],
+      "result": "Ward the tri-bush to protect the lane"
+    },
+    {
+      "id": "t-draft.ward.bottom.triBush-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.ward.bottom.triBush",
+        "de"
+      ],
+      "result": "Dreiecks-Busch zum Schutz der Lane warden"
+    },
+    {
+      "id": "t-draft.ward.bottom.triBush-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.ward.bottom.triBush",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-draft.ward.bottom.triBush-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.ward.bottom.triBush",
+        "ko"
+      ],
+      "result": "라인을 보호하려면 삼거리 수풀에 와드하세요"
+    },
+    {
+      "id": "t-draft.ward.bottom.triBush-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "draft.ward.bottom.triBush",
+        "es"
+      ],
+      "result": "Coloca un guardián en el arbusto triple para proteger la línea"
+    },
+    {
+      "id": "t-fullscreen.applied-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "fullscreen.applied",
+        "en"
+      ],
+      "result": "Borderless mode saved. Restart League to apply it."
+    },
+    {
+      "id": "t-fullscreen.applied-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "fullscreen.applied",
+        "de"
+      ],
+      "result": "Randlosmodus gespeichert. League zum Übernehmen neu starten."
+    },
+    {
+      "id": "t-fullscreen.applied-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "fullscreen.applied",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-fullscreen.applied-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "fullscreen.applied",
+        "ko"
+      ],
+      "result": "테두리 없는 모드를 저장했습니다. League를 다시 시작하세요."
+    },
+    {
+      "id": "t-fullscreen.applied-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "fullscreen.applied",
+        "es"
+      ],
+      "result": "Modo sin bordes guardado. Reinicia League para aplicarlo."
+    },
+    {
+      "id": "t-history.riotBackfill-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "history.riotBackfill",
+        "en"
+      ],
+      "result": "Full history (Riot API)"
+    },
+    {
+      "id": "t-history.riotBackfill-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "history.riotBackfill",
+        "de"
+      ],
+      "result": "Vollständige Historie (Riot API)"
+    },
+    {
+      "id": "t-history.riotBackfill-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "history.riotBackfill",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-history.riotBackfill-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "history.riotBackfill",
+        "ko"
+      ],
+      "result": "전체 히스토리 (Riot API)"
+    },
+    {
+      "id": "t-history.riotBackfill-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "history.riotBackfill",
+        "es"
+      ],
+      "result": "Historial completo (Riot API)"
+    },
+    {
+      "id": "t-jungle.detect.proposal-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.detect.proposal",
+        "en"
+      ],
+      "result": "Proposed frame for layout {layout}: x {x}, y {y}, {w}×{h} px, confidence {c}%. Not saved yet."
+    },
+    {
+      "id": "t-jungle.detect.proposal-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.detect.proposal",
+        "de"
+      ],
+      "result": "Vorgeschlagener Rahmen für Layout {layout}: x {x}, y {y}, {w}×{h} px, Konfidenz {c} %. Noch nicht gespeichert."
+    },
+    {
+      "id": "t-jungle.detect.proposal-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.detect.proposal",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-jungle.detect.proposal-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.detect.proposal",
+        "ko"
+      ],
+      "result": "레이아웃 {layout}의 제안 프레임: x {x}, y {y}, {w}×{h}px, 신뢰도 {c}%. 아직 저장되지 않음."
+    },
+    {
+      "id": "t-jungle.detect.proposal-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.detect.proposal",
+        "es"
+      ],
+      "result": "Marco propuesto para el diseño {layout}: x {x}, y {y}, {w}×{h} px, confianza {c} %. Aún sin guardar."
+    },
+    {
+      "id": "t-jungle.panel.lastSeen-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.panel.lastSeen",
+        "en"
+      ],
+      "result": "Last seen: {location}"
+    },
+    {
+      "id": "t-jungle.panel.lastSeen-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.panel.lastSeen",
+        "de"
+      ],
+      "result": "Zuletzt gesehen: {location}"
+    },
+    {
+      "id": "t-jungle.panel.lastSeen-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.panel.lastSeen",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-jungle.panel.lastSeen-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.panel.lastSeen",
+        "ko"
+      ],
+      "result": "마지막 목격: {location}"
+    },
+    {
+      "id": "t-jungle.panel.lastSeen-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.panel.lastSeen",
+        "es"
+      ],
+      "result": "Visto por última vez: {location}"
+    },
+    {
+      "id": "t-jungle.status.loadingBody-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.status.loadingBody",
+        "en"
+      ],
+      "result": "Waiting for the tracker state from the app backend…"
+    },
+    {
+      "id": "t-jungle.status.loadingBody-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.status.loadingBody",
+        "de"
+      ],
+      "result": "Warte auf den Tracker-Zustand vom App-Backend…"
+    },
+    {
+      "id": "t-jungle.status.loadingBody-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.status.loadingBody",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-jungle.status.loadingBody-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.status.loadingBody",
+        "ko"
+      ],
+      "result": "앱 백엔드의 추적기 상태를 기다리는 중…"
+    },
+    {
+      "id": "t-jungle.status.loadingBody-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungle.status.loadingBody",
+        "es"
+      ],
+      "result": "Esperando el estado del rastreador del backend…"
+    },
+    {
+      "id": "t-jungleRoute.expected-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungleRoute.expected",
+        "en"
+      ],
+      "result": "Expected"
+    },
+    {
+      "id": "t-jungleRoute.expected-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungleRoute.expected",
+        "de"
+      ],
+      "result": "Sollzeit"
+    },
+    {
+      "id": "t-jungleRoute.expected-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungleRoute.expected",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-jungleRoute.expected-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungleRoute.expected",
+        "ko"
+      ],
+      "result": "예상 시간"
+    },
+    {
+      "id": "t-jungleRoute.expected-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "jungleRoute.expected",
+        "es"
+      ],
+      "result": "Tiempo previsto"
+    },
+    {
+      "id": "t-live.bestAugments-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "live.bestAugments",
+        "en"
+      ],
+      "result": "Best augments"
+    },
+    {
+      "id": "t-live.bestAugments-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "live.bestAugments",
+        "de"
+      ],
+      "result": "Beste Augmente"
+    },
+    {
+      "id": "t-live.bestAugments-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "live.bestAugments",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-live.bestAugments-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "live.bestAugments",
+        "ko"
+      ],
+      "result": "최고 증강"
+    },
+    {
+      "id": "t-live.bestAugments-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "live.bestAugments",
+        "es"
+      ],
+      "result": "Mejores aumentos"
+    },
+    {
+      "id": "t-live.mayhemTitle-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "live.mayhemTitle",
+        "en"
+      ],
+      "result": "Mayhem augments"
+    },
+    {
+      "id": "t-live.mayhemTitle-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "live.mayhemTitle",
+        "de"
+      ],
+      "result": "Mayhem-Augments"
+    },
+    {
+      "id": "t-live.mayhemTitle-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "live.mayhemTitle",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-live.mayhemTitle-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "live.mayhemTitle",
+        "ko"
+      ],
+      "result": "메이헴 증강"
+    },
+    {
+      "id": "t-live.mayhemTitle-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "live.mayhemTitle",
+        "es"
+      ],
+      "result": "Aumentos Mayhem"
+    },
+    {
+      "id": "t-loadingView.loadingRosterBody-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "loadingView.loadingRosterBody",
+        "en"
+      ],
+      "result": "Player statistics appear as the League client supplies them."
+    },
+    {
+      "id": "t-loadingView.loadingRosterBody-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "loadingView.loadingRosterBody",
+        "de"
+      ],
+      "result": "Spielerstatistiken erscheinen, sobald der League-Client sie liefert."
+    },
+    {
+      "id": "t-loadingView.loadingRosterBody-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "loadingView.loadingRosterBody",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-loadingView.loadingRosterBody-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "loadingView.loadingRosterBody",
+        "ko"
+      ],
+      "result": "League 클라이언트에서 제공하는 순서대로 통계가 표시됩니다."
+    },
+    {
+      "id": "t-loadingView.loadingRosterBody-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "loadingView.loadingRosterBody",
+        "es"
+      ],
+      "result": "Las estadísticas aparecen a medida que las entrega el cliente de League."
+    },
+    {
+      "id": "t-mayhem.champ.note-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mayhem.champ.note",
+        "en"
+      ],
+      "result": "Per-champion ARAM Mayhem tiers · no win/pick rates"
+    },
+    {
+      "id": "t-mayhem.champ.note-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mayhem.champ.note",
+        "de"
+      ],
+      "result": "Champion-bezogene ARAM-Mayhem-Tiers · ohne Win/Pick-Rates"
+    },
+    {
+      "id": "t-mayhem.champ.note-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mayhem.champ.note",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-mayhem.champ.note-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mayhem.champ.note",
+        "ko"
+      ],
+      "result": "챔피언별 ARAM 메이헴 티어 · 승률/선택률 없음"
+    },
+    {
+      "id": "t-mayhem.champ.note-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mayhem.champ.note",
+        "es"
+      ],
+      "result": "Niveles por campeón para ARAM Mayhem · sin tasas de victoria/selección"
+    },
+    {
+      "id": "t-mayhem.status.error-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mayhem.status.error",
+        "en"
+      ],
+      "result": "Could not load augment tier data"
+    },
+    {
+      "id": "t-mayhem.status.error-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mayhem.status.error",
+        "de"
+      ],
+      "result": "Augment-Tier-Daten konnten nicht geladen werden"
+    },
+    {
+      "id": "t-mayhem.status.error-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mayhem.status.error",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-mayhem.status.error-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mayhem.status.error",
+        "ko"
+      ],
+      "result": "증강 티어 데이터를 불러올 수 없습니다"
+    },
+    {
+      "id": "t-mayhem.status.error-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mayhem.status.error",
+        "es"
+      ],
+      "result": "No se pudieron cargar los niveles de aumentos"
+    },
+    {
+      "id": "t-minimap.heal-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "minimap.heal",
+        "en"
+      ],
+      "result": "Health relic"
+    },
+    {
+      "id": "t-minimap.heal-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "minimap.heal",
+        "de"
+      ],
+      "result": "Heilrelikt"
+    },
+    {
+      "id": "t-minimap.heal-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "minimap.heal",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-minimap.heal-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "minimap.heal",
+        "ko"
+      ],
+      "result": "체력 유물"
+    },
+    {
+      "id": "t-minimap.heal-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "minimap.heal",
+        "es"
+      ],
+      "result": "Reliquia de vida"
+    },
+    {
+      "id": "t-minimap.riverCamp-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "minimap.riverCamp",
+        "en"
+      ],
+      "result": "River camp"
+    },
+    {
+      "id": "t-minimap.riverCamp-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "minimap.riverCamp",
+        "de"
+      ],
+      "result": "Flusscamp"
+    },
+    {
+      "id": "t-minimap.riverCamp-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "minimap.riverCamp",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-minimap.riverCamp-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "minimap.riverCamp",
+        "ko"
+      ],
+      "result": "강 캠프"
+    },
+    {
+      "id": "t-minimap.riverCamp-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "minimap.riverCamp",
+        "es"
+      ],
+      "result": "Campamento del río"
+    },
+    {
+      "id": "t-mode.mayhem-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mode.mayhem",
+        "en"
+      ],
+      "result": "Mayhem"
+    },
+    {
+      "id": "t-mode.mayhem-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mode.mayhem",
+        "de"
+      ],
+      "result": "Mayhem"
+    },
+    {
+      "id": "t-mode.mayhem-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mode.mayhem",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-mode.mayhem-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mode.mayhem",
+        "ko"
+      ],
+      "result": "메이헴"
+    },
+    {
+      "id": "t-mode.mayhem-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "mode.mayhem",
+        "es"
+      ],
+      "result": "Mayhem"
+    },
+    {
+      "id": "t-overlay.fullscreenDesc1-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.fullscreenDesc1",
+        "en"
+      ],
+      "result": "Windows reported a possible display conflict. If Companion is visible over the game, you can dismiss this message."
+    },
+    {
+      "id": "t-overlay.fullscreenDesc1-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.fullscreenDesc1",
+        "de"
+      ],
+      "result": "Windows meldet einen möglichen Anzeigekonflikt. Wenn Companion über dem Spiel sichtbar ist, kannst du diesen Hinweis schließen."
+    },
+    {
+      "id": "t-overlay.fullscreenDesc1-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.fullscreenDesc1",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-overlay.fullscreenDesc1-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.fullscreenDesc1",
+        "ko"
+      ],
+      "result": "Windows에서 화면 표시 충돌 가능성을 감지했습니다. 게임 위에 Companion이 보이면 이 안내를 닫아도 됩니다."
+    },
+    {
+      "id": "t-overlay.fullscreenDesc1-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.fullscreenDesc1",
+        "es"
+      ],
+      "result": "Windows indica un posible conflicto de visualización. Si Companion aparece sobre el juego, puedes cerrar este aviso."
+    },
+    {
+      "id": "t-overlay.itemdiff.trinket-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.itemdiff.trinket",
+        "en"
+      ],
+      "result": "Trinket"
+    },
+    {
+      "id": "t-overlay.itemdiff.trinket-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.itemdiff.trinket",
+        "de"
+      ],
+      "result": "Schmuckstück"
+    },
+    {
+      "id": "t-overlay.itemdiff.trinket-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.itemdiff.trinket",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-overlay.itemdiff.trinket-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.itemdiff.trinket",
+        "ko"
+      ],
+      "result": "장신구"
+    },
+    {
+      "id": "t-overlay.itemdiff.trinket-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.itemdiff.trinket",
+        "es"
+      ],
+      "result": "Talismán"
+    },
+    {
+      "id": "t-overlay.wards.hint-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.wards.hint",
+        "en"
+      ],
+      "result": "Since observation began"
+    },
+    {
+      "id": "t-overlay.wards.hint-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.wards.hint",
+        "de"
+      ],
+      "result": "Seit Beobachtungsbeginn"
+    },
+    {
+      "id": "t-overlay.wards.hint-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.wards.hint",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-overlay.wards.hint-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.wards.hint",
+        "ko"
+      ],
+      "result": "관측 시작 이후"
+    },
+    {
+      "id": "t-overlay.wards.hint-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "overlay.wards.hint",
+        "es"
+      ],
+      "result": "Desde el inicio de la observación"
+    },
+    {
+      "id": "t-pet.e5-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pet.e5",
+        "en"
+      ],
+      "result": "Greens to nibble"
+    },
+    {
+      "id": "t-pet.e5-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pet.e5",
+        "de"
+      ],
+      "result": "Grünzeug"
+    },
+    {
+      "id": "t-pet.e5-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pet.e5",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-pet.e5-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pet.e5",
+        "ko"
+      ],
+      "result": "갉아먹을 풀"
+    },
+    {
+      "id": "t-pet.e5-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pet.e5",
+        "es"
+      ],
+      "result": "Hierbas para mordisquear"
+    },
+    {
+      "id": "t-pet.milestone.touch-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pet.milestone.touch",
+        "en"
+      ],
+      "result": "First touch"
+    },
+    {
+      "id": "t-pet.milestone.touch-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pet.milestone.touch",
+        "de"
+      ],
+      "result": "Erste Berührung"
+    },
+    {
+      "id": "t-pet.milestone.touch-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pet.milestone.touch",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-pet.milestone.touch-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pet.milestone.touch",
+        "ko"
+      ],
+      "result": "첫 손길"
+    },
+    {
+      "id": "t-pet.milestone.touch-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pet.milestone.touch",
+        "es"
+      ],
+      "result": "Primer contacto"
+    },
+    {
+      "id": "t-pos.top-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pos.top",
+        "en"
+      ],
+      "result": "Top"
+    },
+    {
+      "id": "t-pos.top-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pos.top",
+        "de"
+      ],
+      "result": "Top"
+    },
+    {
+      "id": "t-pos.top-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pos.top",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-pos.top-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pos.top",
+        "ko"
+      ],
+      "result": "탑"
+    },
+    {
+      "id": "t-pos.top-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "pos.top",
+        "es"
+      ],
+      "result": "Top"
+    },
+    {
+      "id": "t-profile.col.groupAria-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.col.groupAria",
+        "en"
+      ],
+      "result": "Grouping"
+    },
+    {
+      "id": "t-profile.col.groupAria-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.col.groupAria",
+        "de"
+      ],
+      "result": "Gruppierung"
+    },
+    {
+      "id": "t-profile.col.groupAria-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.col.groupAria",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-profile.col.groupAria-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.col.groupAria",
+        "ko"
+      ],
+      "result": "그룹화"
+    },
+    {
+      "id": "t-profile.col.groupAria-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.col.groupAria",
+        "es"
+      ],
+      "result": "Agrupación"
+    },
+    {
+      "id": "t-profile.col.sum.icons-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.col.sum.icons",
+        "en"
+      ],
+      "result": "Icons owned"
+    },
+    {
+      "id": "t-profile.col.sum.icons-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.col.sum.icons",
+        "de"
+      ],
+      "result": "Icons im Besitz"
+    },
+    {
+      "id": "t-profile.col.sum.icons-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.col.sum.icons",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-profile.col.sum.icons-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.col.sum.icons",
+        "ko"
+      ],
+      "result": "보유 아이콘"
+    },
+    {
+      "id": "t-profile.col.sum.icons-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.col.sum.icons",
+        "es"
+      ],
+      "result": "Iconos en posesión"
+    },
+    {
+      "id": "t-profile.collection.loading-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.collection.loading",
+        "en"
+      ],
+      "result": "Loading collection…"
+    },
+    {
+      "id": "t-profile.collection.loading-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.collection.loading",
+        "de"
+      ],
+      "result": "Sammlung wird geladen…"
+    },
+    {
+      "id": "t-profile.collection.loading-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.collection.loading",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-profile.collection.loading-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.collection.loading",
+        "ko"
+      ],
+      "result": "컬렉션 불러오는 중…"
+    },
+    {
+      "id": "t-profile.collection.loading-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.collection.loading",
+        "es"
+      ],
+      "result": "Cargando colección…"
+    },
+    {
+      "id": "t-profile.detail.loading-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.detail.loading",
+        "en"
+      ],
+      "result": "Loading details…"
+    },
+    {
+      "id": "t-profile.detail.loading-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.detail.loading",
+        "de"
+      ],
+      "result": "Lade Details…"
+    },
+    {
+      "id": "t-profile.detail.loading-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.detail.loading",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-profile.detail.loading-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.detail.loading",
+        "ko"
+      ],
+      "result": "상세 정보 불러오는 중…"
+    },
+    {
+      "id": "t-profile.detail.loading-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.detail.loading",
+        "es"
+      ],
+      "result": "Cargando detalles…"
+    },
+    {
+      "id": "t-profile.lp.current-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.lp.current",
+        "en"
+      ],
+      "result": "Current rank"
+    },
+    {
+      "id": "t-profile.lp.current-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.lp.current",
+        "de"
+      ],
+      "result": "Aktueller Rang"
+    },
+    {
+      "id": "t-profile.lp.current-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.lp.current",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-profile.lp.current-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.lp.current",
+        "ko"
+      ],
+      "result": "현재 랭크"
+    },
+    {
+      "id": "t-profile.lp.current-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.lp.current",
+        "es"
+      ],
+      "result": "Rango actual"
+    },
+    {
+      "id": "t-profile.match.victory-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.match.victory",
+        "en"
+      ],
+      "result": "Victory"
+    },
+    {
+      "id": "t-profile.match.victory-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.match.victory",
+        "de"
+      ],
+      "result": "Sieg"
+    },
+    {
+      "id": "t-profile.match.victory-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.match.victory",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-profile.match.victory-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.match.victory",
+        "ko"
+      ],
+      "result": "승리"
+    },
+    {
+      "id": "t-profile.match.victory-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.match.victory",
+        "es"
+      ],
+      "result": "Victoria"
+    },
+    {
+      "id": "t-profile.pool.expand-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.pool.expand",
+        "en"
+      ],
+      "result": "Show champion details"
+    },
+    {
+      "id": "t-profile.pool.expand-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.pool.expand",
+        "de"
+      ],
+      "result": "Champion-Details anzeigen"
+    },
+    {
+      "id": "t-profile.pool.expand-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.pool.expand",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-profile.pool.expand-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.pool.expand",
+        "ko"
+      ],
+      "result": "챔피언 세부 정보 보기"
+    },
+    {
+      "id": "t-profile.pool.expand-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.pool.expand",
+        "es"
+      ],
+      "result": "Ver detalles del campeón"
+    },
+    {
+      "id": "t-profile.search.notAvailable-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.search.notAvailable",
+        "en"
+      ],
+      "result": "Profile not available"
+    },
+    {
+      "id": "t-profile.search.notAvailable-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.search.notAvailable",
+        "de"
+      ],
+      "result": "Profil nicht verfügbar"
+    },
+    {
+      "id": "t-profile.search.notAvailable-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.search.notAvailable",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-profile.search.notAvailable-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.search.notAvailable",
+        "ko"
+      ],
+      "result": "프로필을 사용할 수 없습니다"
+    },
+    {
+      "id": "t-profile.search.notAvailable-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.search.notAvailable",
+        "es"
+      ],
+      "result": "Perfil no disponible"
+    },
+    {
+      "id": "t-profile.state.loadingBody-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.state.loadingBody",
+        "en"
+      ],
+      "result": "Updating match history and rank data."
+    },
+    {
+      "id": "t-profile.state.loadingBody-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.state.loadingBody",
+        "de"
+      ],
+      "result": "Matchverlauf und Rangdaten werden aktualisiert."
+    },
+    {
+      "id": "t-profile.state.loadingBody-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.state.loadingBody",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-profile.state.loadingBody-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.state.loadingBody",
+        "ko"
+      ],
+      "result": "매치 기록과 랭크 데이터를 업데이트하는 중입니다."
+    },
+    {
+      "id": "t-profile.state.loadingBody-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.state.loadingBody",
+        "es"
+      ],
+      "result": "Actualizando historial y datos de rango."
+    },
+    {
+      "id": "t-profile.unranked-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.unranked",
+        "en"
+      ],
+      "result": "Unranked"
+    },
+    {
+      "id": "t-profile.unranked-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.unranked",
+        "de"
+      ],
+      "result": "Unplatziert"
+    },
+    {
+      "id": "t-profile.unranked-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.unranked",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-profile.unranked-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.unranked",
+        "ko"
+      ],
+      "result": "언랭크"
+    },
+    {
+      "id": "t-profile.unranked-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "profile.unranked",
+        "es"
+      ],
+      "result": "Sin clasificar"
+    },
+    {
+      "id": "t-queue.mayhem-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "queue.mayhem",
+        "en"
+      ],
+      "result": "ARAM: Mayhem"
+    },
+    {
+      "id": "t-queue.mayhem-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "queue.mayhem",
+        "de"
+      ],
+      "result": "ARAM: Mayhem"
+    },
+    {
+      "id": "t-queue.mayhem-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "queue.mayhem",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-queue.mayhem-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "queue.mayhem",
+        "ko"
+      ],
+      "result": "무작위 총력전: 아수라장"
+    },
+    {
+      "id": "t-queue.mayhem-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "queue.mayhem",
+        "es"
+      ],
+      "result": "ARAM: Mayhem"
+    },
+    {
+      "id": "t-rec.itemTiers-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "rec.itemTiers",
+        "en"
+      ],
+      "result": "Published item tiers"
+    },
+    {
+      "id": "t-rec.itemTiers-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "rec.itemTiers",
+        "de"
+      ],
+      "result": "Veröffentlichte Item-Tiers"
+    },
+    {
+      "id": "t-rec.itemTiers-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "rec.itemTiers",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-rec.itemTiers-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "rec.itemTiers",
+        "ko"
+      ],
+      "result": "게시된 아이템 티어"
+    },
+    {
+      "id": "t-rec.itemTiers-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "rec.itemTiers",
+        "es"
+      ],
+      "result": "Niveles de objetos publicados"
+    },
+    {
+      "id": "t-rec.skillGridAria-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "rec.skillGridAria",
+        "en"
+      ],
+      "result": "Skill order, levels 1 to 18"
+    },
+    {
+      "id": "t-rec.skillGridAria-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "rec.skillGridAria",
+        "de"
+      ],
+      "result": "Skill-Reihenfolge Level 1 bis 18"
+    },
+    {
+      "id": "t-rec.skillGridAria-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "rec.skillGridAria",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-rec.skillGridAria-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "rec.skillGridAria",
+        "ko"
+      ],
+      "result": "스킬 순서, 1~18레벨"
+    },
+    {
+      "id": "t-rec.skillGridAria-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "rec.skillGridAria",
+        "es"
+      ],
+      "result": "Orden de habilidades, niveles 1 a 18"
+    },
+    {
+      "id": "t-relic.reason.geometry-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "relic.reason.geometry",
+        "en"
+      ],
+      "result": "Save a valid minimap frame and relic points for this HUD layout."
+    },
+    {
+      "id": "t-relic.reason.geometry-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "relic.reason.geometry",
+        "de"
+      ],
+      "result": "Speichere für dieses HUD-Layout einen gültigen Minimap-Rahmen und Reliktpunkte."
+    },
+    {
+      "id": "t-relic.reason.geometry-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "relic.reason.geometry",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-relic.reason.geometry-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "relic.reason.geometry",
+        "ko"
+      ],
+      "result": "이 HUD 배치에 유효한 미니맵 프레임과 유물 지점을 저장하세요."
+    },
+    {
+      "id": "t-relic.reason.geometry-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "relic.reason.geometry",
+        "es"
+      ],
+      "result": "Guarda un marco del minimapa y puntos de reliquias válidos para este diseño del HUD."
+    },
+    {
+      "id": "t-scout.topMastery-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "scout.topMastery",
+        "en"
+      ],
+      "result": "Top mastery"
+    },
+    {
+      "id": "t-scout.topMastery-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "scout.topMastery",
+        "de"
+      ],
+      "result": "Top-Mastery"
+    },
+    {
+      "id": "t-scout.topMastery-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "scout.topMastery",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-scout.topMastery-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "scout.topMastery",
+        "ko"
+      ],
+      "result": "최고 숙련도"
+    },
+    {
+      "id": "t-scout.topMastery-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "scout.topMastery",
+        "es"
+      ],
+      "result": "Mayor maestría"
+    },
+    {
+      "id": "t-settings.elem.skills-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.elem.skills",
+        "en"
+      ],
+      "result": "Skill order"
+    },
+    {
+      "id": "t-settings.elem.skills-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.elem.skills",
+        "de"
+      ],
+      "result": "Skill-Reihenfolge"
+    },
+    {
+      "id": "t-settings.elem.skills-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.elem.skills",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-settings.elem.skills-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.elem.skills",
+        "ko"
+      ],
+      "result": "스킬"
+    },
+    {
+      "id": "t-settings.elem.skills-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.elem.skills",
+        "es"
+      ],
+      "result": "Habilidades"
+    },
+    {
+      "id": "t-settings.loadscreen-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.loadscreen",
+        "en"
+      ],
+      "result": "Loading screen"
+    },
+    {
+      "id": "t-settings.loadscreen-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.loadscreen",
+        "de"
+      ],
+      "result": "Ladebildschirm"
+    },
+    {
+      "id": "t-settings.loadscreen-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.loadscreen",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-settings.loadscreen-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.loadscreen",
+        "ko"
+      ],
+      "result": "로딩 화면"
+    },
+    {
+      "id": "t-settings.loadscreen-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.loadscreen",
+        "es"
+      ],
+      "result": "Pantalla de carga"
+    },
+    {
+      "id": "t-settings.overlay-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.overlay",
+        "en"
+      ],
+      "result": "Overlay"
+    },
+    {
+      "id": "t-settings.overlay-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.overlay",
+        "de"
+      ],
+      "result": "Overlay"
+    },
+    {
+      "id": "t-settings.overlay-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.overlay",
+        "fr"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "t-settings.overlay-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.overlay",
+        "ko"
+      ],
+      "result": "오버레이"
+    },
+    {
+      "id": "t-settings.overlay-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.overlay",
+        "es"
+      ],
+      "result": "Overlay"
+    },
+    {
+      "id": "t-settings.overlay.cards.relicIllustration-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.overlay.cards.relicIllustration",
+        "en"
+      ],
+      "result": "ARAM minimap: a countdown over a heal relic only after its pickup was observed. Not a screen capture."
+    },
+    {
+      "id": "t-settings.overlay.cards.relicIllustration-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.overlay.cards.relicIllustration",
+        "de"
+      ],
+      "result": "ARAM-Minimap: ein Countdown über einem Heilrelikt erst nach beobachteter Aufnahme. Keine Bildschirmaufnahme."
+    },
+    {
+      "id": "t-settings.overlay.cards.relicIllustration-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.overlay.cards.relicIllustration",
+        "fr"
+      ],
+      "result": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "t-settings.overlay.cards.relicIllustration-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.overlay.cards.relicIllustration",
+        "ko"
+      ],
+      "result": "ARAM 미니맵: 획득이 관측된 체력 유물 위에만 카운트다운. 화면 캡처가 아닙니다."
+    },
+    {
+      "id": "t-settings.overlay.cards.relicIllustration-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "settings.overlay.cards.relicIllustration",
+        "es"
+      ],
+      "result": "Minimapa de ARAM: cuenta atrás sobre una reliquia solo tras observar su recogida. No es una captura de pantalla."
+    },
+    {
+      "id": "t-oracle.no.such.key-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.no.such.key",
+        "en"
+      ],
+      "result": "oracle.no.such.key"
+    },
+    {
+      "id": "t-oracle.no.such.key-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.no.such.key",
+        "de"
+      ],
+      "result": "oracle.no.such.key"
+    },
+    {
+      "id": "t-oracle.no.such.key-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.no.such.key",
+        "fr"
+      ],
+      "result": "oracle.no.such.key"
+    },
+    {
+      "id": "t-oracle.no.such.key-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.no.such.key",
+        "ko"
+      ],
+      "result": "oracle.no.such.key"
+    },
+    {
+      "id": "t-oracle.no.such.key-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.no.such.key",
+        "es"
+      ],
+      "result": "oracle.no.such.key"
+    },
+    {
+      "id": "t-oracle.no.such.key-unset",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.no.such.key",
+        null
+      ],
+      "result": "oracle.no.such.key"
+    },
+    {
+      "id": "t-oracle.onlyEn-en",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.onlyEn",
+        "en"
+      ],
+      "result": "Fallback works"
+    },
+    {
+      "id": "t-oracle.onlyEn-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.onlyEn",
+        "de"
+      ],
+      "result": "Fallback works"
+    },
+    {
+      "id": "t-oracle.onlyEn-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.onlyEn",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "t-oracle.onlyEn-ko",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.onlyEn",
+        "ko"
+      ],
+      "result": "Fallback works"
+    },
+    {
+      "id": "t-oracle.onlyEn-es",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.onlyEn",
+        "es"
+      ],
+      "result": "Fallback works"
+    },
+    {
+      "id": "t-oracle.nullDe-de",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.nullDe",
+        "de"
+      ],
+      "result": "English only"
+    },
+    {
+      "id": "t-oracle.nullDe-fr",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "t",
+        "oracle.nullDe",
+        "fr"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "baguettify-plain",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "baguettify",
+        "Win rate over time"
+      ],
+      "result": "Baguette Baguette Baguette Baguette"
+    },
+    {
+      "id": "baguettify-multi-space",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "baguettify",
+        "  double  spaced "
+      ],
+      "result": "  Baguette  Baguette "
+    },
+    {
+      "id": "baguettify-tabs-newlines",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "baguettify",
+        "a\tb\nc"
+      ],
+      "result": "Baguette\tBaguette\nBaguette"
+    },
+    {
+      "id": "baguettify-nbsp",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "baguettify",
+        "Blade of Ruins"
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "baguettify-feff",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "baguettify",
+        "﻿leading"
+      ],
+      "result": "﻿Baguette"
+    },
+    {
+      "id": "baguettify-nel",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "baguettify",
+        "nel"
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "baguettify-empty",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "baguettify",
+        ""
+      ],
+      "result": ""
+    },
+    {
+      "id": "baguettify-korean",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "baguettify",
+        "순위 없음"
+      ],
+      "result": "Baguette Baguette"
+    },
+    {
+      "id": "dict-key-count",
+      "fn": "Date.__i18nOracle",
+      "args": [
+        "keyCount"
+      ],
+      "result": 1020
+    }
+  ]
+}

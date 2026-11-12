@@ -28,17 +28,21 @@ const caseModules = readdirSync(join(ORACLE_DIR, "cases"), { withFileTypes: true
 
 // Evaluates one case in the oracle context. The dotted path is evaluated in
 // the context (it may name a const-declared global); the receiver keeps the
-// method's `this`, since LolData methods call siblings via this.*.
-function evaluateCase(sandbox, caseDef) {
+// method's `this`, since LolData methods call siblings via this.*. A case may
+// return a Promise — the prefs scenarios await their write queue so failed
+// writes become visible — and the awaited resolution is what gets recorded.
+// Sync cases never return a thenable, so their results are unchanged.
+async function evaluateCase(sandbox, caseDef) {
   const receiver = caseDef.fn.includes(".")
     ? caseDef.fn.slice(0, caseDef.fn.lastIndexOf("."))
     : "globalThis";
   sandbox.__oracleArgs = caseDef.args;
-  const raw = vm.runInContext(
+  let raw = vm.runInContext(
     `(${caseDef.fn}).apply(${receiver}, globalThis.__oracleArgs)`,
     sandbox,
     { filename: `oracle:${caseDef.id}` },
   );
+  if (raw != null && typeof raw.then === "function") raw = await raw;
   const value = caseDef.project ? caseDef.project(raw) : raw;
   if (value === undefined) {
     throw new Error(`case ${caseDef.id}: result is undefined; provide a project mapping`);
@@ -49,14 +53,17 @@ function evaluateCase(sandbox, caseDef) {
 // Builds the golden document for one case module. Key order is part of the
 // format: module, then id, fn, args, result per case; two-space indent and a
 // trailing newline make the files stable for `git diff --exit-code`.
-function buildGolden(caseFile) {
+async function buildGolden(caseFile) {
   const sandbox = loadUi(caseFile.scripts);
-  const cases = caseFile.cases.map((caseDef) => ({
-    id: caseDef.id,
-    fn: caseDef.fn,
-    args: caseDef.args,
-    result: evaluateCase(sandbox, caseDef),
-  }));
+  const cases = [];
+  for (const caseDef of caseFile.cases) {
+    cases.push({
+      id: caseDef.id,
+      fn: caseDef.fn,
+      args: caseDef.args,
+      result: await evaluateCase(sandbox, caseDef),
+    });
+  }
   const doc = { module: caseFile.module, cases };
   return { doc, text: JSON.stringify(doc, null, 2) + "\n" };
 }
@@ -86,7 +93,7 @@ let failures = 0;
 for (const name of caseModules) {
   const caseFile = (await import(join(ORACLE_DIR, "cases", name))).default;
   const path = join(GOLDEN_DIR, `${caseFile.module}.json`);
-  const { doc, text } = buildGolden(caseFile);
+  const { doc, text } = await buildGolden(caseFile);
   if (!CHECK) {
     mkdirSync(GOLDEN_DIR, { recursive: true });
     writeFileSync(path, text);
