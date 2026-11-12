@@ -315,7 +315,9 @@ async fn mirrored_windows_arrive_as_window_messages() {
     );
     let mirrored = read_line_from(&mut client_io, &mut buffer).await;
     match decode(&mirrored) {
-        Ok(Message::Window { target, visible, .. }) => {
+        Ok(Message::Window {
+            target, visible, ..
+        }) => {
             assert_eq!(target, WindowTarget::Overlay);
             assert!(visible);
         }
