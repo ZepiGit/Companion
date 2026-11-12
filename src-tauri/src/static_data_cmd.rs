@@ -2,8 +2,8 @@
 //!
 //! The loader lives in `companion-backend`. These three functions only resolve
 //! the data directory, pick the locale and turn the result into the JSON the
-//! UI receives. `overlay_host.rs` (ticket 24) does not exist yet, so the
-//! commands are registered here and in `main.rs` only.
+//! UI receives. They are registered in `main.rs` (`generate_handler!`) and
+//! released to the overlay process through `OVERLAY_COMMANDS` there.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -25,32 +25,42 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// `uiLang_v1` when storage has it, otherwise `en_US`. An explicit command
-/// argument wins, so a caller can ask for a locale the UI is not showing.
+/// One storage value as a plain string, trimmed of JSON quotes. `None` when
+/// the key is absent or empty. Same read path as `ui_locale` in
+/// `data_dragon.rs`: storage with a pooled connection, failing silently.
+fn stored_locale(app: &AppHandle, key: &str) -> Option<String> {
+    let value = app
+        .state::<crate::storage::Storage>()
+        .with_connection(|connection| {
+            connection
+                .query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {
+                    row.get::<_, String>(0)
+                })
+                .map_err(|error| error.to_string())
+        })
+        .ok()?;
+    let trimmed = value.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_owned())
+    }
+}
+
+/// The locale the catalogs load with. An explicit command argument wins. The
+/// storage path mirrors `LolData.requestedLocale` (`ui/shared.js:250`): the
+/// client locale `locale_v1` (what the `locale` event stored, for example
+/// `de_DE`) first, then the UI language `uiLang_v1` (`en`, `de`, ...), and
+/// `en_US` when storage has neither. Every value is normalized by
+/// `static_data::map_locale`, the same mapping the `locale` event goes through.
 fn locale_of(app: &AppHandle, requested: Option<String>) -> String {
     if let Some(locale) = requested.filter(|locale| !locale.is_empty()) {
         return locale;
     }
-    let Ok(value) = app
-        .state::<crate::storage::Storage>()
-        .with_connection(|connection| {
-            connection
-                .query_row(
-                    "SELECT value FROM app_state WHERE key = 'uiLang_v1'",
-                    [],
-                    |row| row.get::<_, String>(0),
-                )
-                .map_err(|error| error.to_string())
-        })
-    else {
-        return "en_US".to_owned();
-    };
-    let trimmed = value.trim().trim_matches('"');
-    if trimmed.is_empty() {
-        "en_US".to_owned()
-    } else {
-        trimmed.to_owned()
+    if let Some(locale) = stored_locale(app, "locale_v1") {
+        return locale;
     }
+    stored_locale(app, "uiLang_v1").unwrap_or_else(|| "en_US".to_owned())
 }
 
 /// Item database for the locale. The JSON is the item table keyed by id, the

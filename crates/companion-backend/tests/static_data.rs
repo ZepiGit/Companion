@@ -13,10 +13,11 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use companion_backend::fetch::{Fetch, FetchError};
 use companion_backend::image_cache;
-use companion_backend::static_data::{self, StaticMeta};
+use companion_backend::static_data::{self, StaticMeta, VersionsCache};
 use companion_core::items::ItemDb;
 use serde_json::{json, Value};
 
@@ -88,6 +89,17 @@ fn golden_items() -> Value {
 
 fn fresh() {
     static_data::clear_version_cache();
+}
+
+/// The loader's manifest cache is process-global, and cargo runs these tests
+/// in parallel. Every case that calls `fresh()` or loads through it holds this
+/// lock, so one case cannot clear another's re-check window mid-flight. A
+/// tokio mutex because the guard is held across awaits inside the cases.
+static GLOBAL_CACHE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Held for the whole case.
+async fn serial() -> tokio::sync::MutexGuard<'static, ()> {
+    GLOBAL_CACHE_LOCK.lock().await
 }
 
 fn versions_body() -> Vec<u8> {
@@ -196,6 +208,7 @@ fn meta_files(
 
 #[tokio::test]
 async fn cache_hit_does_not_fetch_again() {
+    let _serial = serial().await;
     fresh();
     let fixture = fixture();
     let fetch = FakeFetch::new(catalog(&fixture));
@@ -227,6 +240,7 @@ async fn cache_hit_does_not_fetch_again() {
 
 #[tokio::test]
 async fn missing_current_version_falls_back_to_the_previous_one() {
+    let _serial = serial().await;
     fresh();
     let fixture = fixture();
     let mut files = catalog(&fixture);
@@ -284,6 +298,7 @@ async fn missing_current_version_falls_back_to_the_previous_one() {
 
 #[tokio::test]
 async fn foreign_host_and_plain_http_are_refused() {
+    let _serial = serial().await;
     fresh();
     let fetch = FakeFetch::new(HashMap::from([(
         "https://ddragon.leagueoflegends.com/cdn/img/item/1053.png".to_owned(),
@@ -330,6 +345,7 @@ async fn foreign_host_and_plain_http_are_refused() {
 
 #[tokio::test]
 async fn item_db_from_the_fixture_matches_the_ticket_12_golden() {
+    let _serial = serial().await;
     fresh();
     let fixture = fixture();
     let fetch = FakeFetch::new(catalog(&fixture));
@@ -342,6 +358,173 @@ async fn item_db_from_the_fixture_matches_the_ticket_12_golden() {
     let got = serde_json::to_value(db.items()).expect("items serialize");
     let want = golden_items();
     assert_eq!(got, want, "item DB must match normalize-full-fixture");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn versions_manifest_is_rechecked_only_after_the_ttl() {
+    let fetch = FakeFetch::new(HashMap::from([(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Ok(versions_body()),
+    )]));
+    let cache = VersionsCache::new();
+    let t0 = Instant::now();
+
+    cache.versions(&fetch, t0).await.expect("first check");
+    cache
+        .versions(&fetch, t0 + Duration::from_secs(3600))
+        .await
+        .expect("within the ttl");
+    assert_eq!(
+        fetch.hits().len(),
+        1,
+        "the manifest is not fetched again inside the ttl window"
+    );
+
+    cache
+        .versions(&fetch, t0 + Duration::from_secs(6 * 3600 + 1))
+        .await
+        .expect("after the ttl");
+    assert_eq!(fetch.hits().len(), 2, "rechecked once the ttl has run out");
+}
+
+#[tokio::test]
+async fn a_failed_manifest_check_waits_out_the_backoff() {
+    let fetch = FakeFetch::new(HashMap::from([(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Err(404),
+    )]));
+    let cache = VersionsCache::new();
+    let t0 = Instant::now();
+
+    assert!(
+        cache.versions(&fetch, t0).await.is_err(),
+        "cold start fails"
+    );
+    let attempts = fetch.hits().len();
+    assert_eq!(attempts, 1, "a 404 is not retried inside one check");
+
+    let within = cache.versions(&fetch, t0 + Duration::from_secs(59)).await;
+    assert!(within.is_err(), "still inside the backoff window");
+    assert_eq!(
+        fetch.hits().len(),
+        attempts,
+        "no second attempt before the backoff has run out"
+    );
+
+    cache
+        .versions(&fetch, t0 + Duration::from_secs(61))
+        .await
+        .expect_err("still failing after the backoff");
+    assert_eq!(
+        fetch.hits().len(),
+        attempts + 1,
+        "the second attempt starts once the backoff has run out"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_recheck_keeps_serving_the_last_manifest() {
+    let good = FakeFetch::new(HashMap::from([(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Ok(versions_body()),
+    )]));
+    let bad = FakeFetch::new(HashMap::from([(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Err(404),
+    )]));
+    let cache = VersionsCache::new();
+    let t0 = Instant::now();
+
+    let first = cache.versions(&good, t0).await.expect("first check");
+    assert_eq!(
+        first,
+        vec![
+            VERSION.to_owned(),
+            PREVIOUS.to_owned(),
+            "16.16.1".to_owned()
+        ]
+    );
+
+    let after_ttl = t0 + Duration::from_secs(6 * 3600 + 1);
+    let stale = cache
+        .versions(&bad, after_ttl)
+        .await
+        .expect("stale manifest");
+    assert_eq!(
+        stale, first,
+        "the last manifest serves after a failed recheck"
+    );
+    let failed = bad.hits().len();
+
+    let again = cache
+        .versions(&good, after_ttl + Duration::from_secs(30))
+        .await
+        .expect("stale manifest within the backoff");
+    assert_eq!(again, first);
+    assert_eq!(
+        good.hits().len(),
+        1,
+        "no new attempt inside the backoff window"
+    );
+    assert_eq!(
+        bad.hits().len(),
+        failed,
+        "the failing endpoint is left alone"
+    );
+}
+
+#[tokio::test]
+async fn a_new_manifest_version_loads_the_new_documents() {
+    let _serial = serial().await;
+    fresh();
+    let fixture = fixture();
+    let dir = std::env::temp_dir().join(format!(
+        "companion-static-version-switch-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let next = "16.19.1";
+
+    let mut first_files = catalog(&fixture);
+    for (url, body) in meta_files(VERSION, "Old", Ok(())) {
+        first_files.insert(url, body);
+    }
+    let first_fetch = FakeFetch::new(first_files);
+    let first = static_data::static_meta(&first_fetch, &dir, LOCALE)
+        .await
+        .expect("first meta");
+    assert_eq!(first.version, VERSION);
+    assert_eq!(first.champions["131"]["name"], "Old");
+
+    // The manifest moves on. The 16.18.1 documents stay on disk, but the new
+    // patch must be loaded fresh: a versioned cache file serves only its own
+    // version's path.
+    fresh();
+    let mut next_files = catalog(&fixture);
+    next_files.insert(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Ok(serde_json::to_vec(&json!([next, VERSION, PREVIOUS])).unwrap()),
+    );
+    for (url, body) in meta_files(next, "New", Ok(())) {
+        next_files.insert(url, body);
+    }
+    let next_fetch = FakeFetch::new(next_files);
+
+    let second = static_data::static_meta(&next_fetch, &dir, LOCALE)
+        .await
+        .expect("meta for the new version");
+    assert_eq!(second.version, next, "the new patch is served");
+    assert_eq!(second.champions["131"]["name"], "New");
+    assert!(
+        next_fetch
+            .hits()
+            .iter()
+            .any(|url| url.contains(&format!("/{next}/"))),
+        "the new patch's documents are fetched: {:?}",
+        next_fetch.hits()
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -46,7 +46,7 @@ const OVERLAY_EVENTS: [EventName; 10] = [
     EventName::LoadingScreen,
 ];
 
-/// Error returned for a command outside the overlay's twelve. The command list
+/// Error returned for a command outside the overlay's fifteen. The command list
 /// itself lives in `main`, next to the command functions.
 pub(crate) const COMMAND_REFUSED: &str = "command not available to the overlay";
 
@@ -312,7 +312,7 @@ async fn run_child(_app: &AppHandle, executable: &std::path::Path) -> std::io::R
     Ok(())
 }
 
-/// Serves one accepted pipe: overlay events in, the twelve commands answered,
+/// Serves one accepted pipe: overlay events in, the fifteen commands answered,
 /// anchor windows mirrored every 100 ms.
 ///
 /// The session writes exactly one stream, so the mirror does not send on its

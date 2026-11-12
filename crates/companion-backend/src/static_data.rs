@@ -7,6 +7,7 @@
 //! this module only fetches and remembers.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use companion_core::items::ItemDb;
@@ -16,6 +17,16 @@ use serde_json::Value;
 use crate::fetch::{self, Fetch, FetchError};
 
 const VERSIONS_URL: &str = "https://ddragon.leagueoflegends.com/api/versions.json";
+
+/// How long a fetched manifest is believed. `ui/shared.js:159`
+/// (VERSION_TTL_MS): the manifest changes with the patches, so it is
+/// re-checked after six hours, not on every load.
+const VERSIONS_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+/// Wait after a failed check before a second attempt. `ui/shared.js:160`
+/// (REVALIDATE_BACKOFF_MS): an outage must not turn into a request per call.
+const VERSIONS_ERROR_BACKOFF: Duration = Duration::from_secs(60);
+
+const VERSIONS_UNAVAILABLE: &str = "Data-Dragon-Version nicht verfuegbar";
 
 /// Champion, rune and summoner-spell catalogs for one patch and locale.
 ///
@@ -117,14 +128,107 @@ fn is_patch(version: &str) -> bool {
 }
 
 async fn load_versions<F: Fetch>(fetch: &F) -> anyhow::Result<Vec<String>> {
-    // The manifest changes, so it is not a versioned cache file. It is still
-    // remembered for the process: a second load of an immutable patch must not
-    // touch the network again (ui/shared.js VERSION_TTL, collapsed to the
-    // process here because the disk cache already pins the assets).
-    if let Some(cached) = versions_cache().lock().expect("versions cache").clone() {
-        return Ok(cached);
+    versions_cache().versions(fetch, Instant::now()).await
+}
+
+fn versions_cache() -> &'static VersionsCache {
+    static CACHE: std::sync::OnceLock<VersionsCache> = std::sync::OnceLock::new();
+    CACHE.get_or_init(VersionsCache::new)
+}
+
+/// The remembered manifest and when to believe it again. `LolData.loadVersion`
+/// (`ui/shared.js:216`): a success re-arms the window with [`VERSIONS_TTL`], a
+/// failure with [`VERSIONS_ERROR_BACKOFF`], and a known manifest keeps serving
+/// while the window is closed, so a failed recheck degrades to the last list.
+#[derive(Default)]
+struct ManifestState {
+    versions: Option<Vec<String>>,
+    next_check: Option<Instant>,
+    last_error: Option<String>,
+}
+
+/// The versions manifest with the re-check window of [`ManifestState`]. Time
+/// is a parameter of [`VersionsCache::versions`], so the TTL and the error
+/// backoff are testable without a clock, the way `fetch::get_with_retry`
+/// injects its sleep.
+#[derive(Default)]
+pub struct VersionsCache {
+    state: std::sync::Mutex<ManifestState>,
+}
+
+impl VersionsCache {
+    pub fn new() -> Self {
+        Self::default()
     }
-    let value = fetch::get_json(fetch, VERSIONS_URL).await?;
+
+    /// The patch list for `now`: served from memory while the re-check window
+    /// is closed, otherwise fetched once and re-armed. A failure closes the
+    /// window for [`VERSIONS_ERROR_BACKOFF`] and serves the last list, if one
+    /// is known (`ui/shared.js:241`).
+    pub async fn versions<F: Fetch>(&self, fetch: &F, now: Instant) -> anyhow::Result<Vec<String>> {
+        // The lock is never held across the fetch: Tauri commands need Send.
+        if let Some(cached) = self.serve(now)? {
+            return Ok(cached);
+        }
+        let fetched = fetch::get_json(fetch, VERSIONS_URL).await;
+        let mut state = self.state.lock().expect("versions state");
+        match fetched {
+            Ok(value) => match parse_versions(value) {
+                Ok(versions) => {
+                    state.versions = Some(versions.clone());
+                    state.next_check = Some(now + VERSIONS_TTL);
+                    state.last_error = None;
+                    Ok(versions)
+                }
+                Err(error) => {
+                    record_failure(&mut state, now, error);
+                    serve_stale_or_error(&state)
+                }
+            },
+            Err(error) => {
+                record_failure(&mut state, now, error.into());
+                serve_stale_or_error(&state)
+            }
+        }
+    }
+
+    /// The manifest while the window is closed; `Ok(None)` re-opens it. With
+    /// no manifest at all, the recorded error is raised again.
+    fn serve(&self, now: Instant) -> anyhow::Result<Option<Vec<String>>> {
+        let state = self.state.lock().expect("versions state");
+        match state.next_check {
+            Some(next) if now < next => match &state.versions {
+                Some(versions) => Ok(Some(versions.clone())),
+                None => Err(anyhow::anyhow!(state
+                    .last_error
+                    .clone()
+                    .unwrap_or_else(|| VERSIONS_UNAVAILABLE.to_owned()))),
+            },
+            _ => Ok(None),
+        }
+    }
+}
+
+/// Arms the backoff window and remembers why, the way `loadVersion`'s catch
+/// does (`ui/shared.js:235`).
+fn record_failure(state: &mut ManifestState, now: Instant, error: anyhow::Error) {
+    state.next_check = Some(now + VERSIONS_ERROR_BACKOFF);
+    state.last_error = Some(error.to_string());
+}
+
+/// A failed check still serves the last manifest; without one the error wins.
+fn serve_stale_or_error(state: &ManifestState) -> anyhow::Result<Vec<String>> {
+    match &state.versions {
+        Some(versions) => Ok(versions.clone()),
+        None => Err(anyhow::anyhow!(state
+            .last_error
+            .clone()
+            .unwrap_or_else(|| VERSIONS_UNAVAILABLE.to_owned()))),
+    }
+}
+
+/// The patch strings of a versions.json, in manifest order.
+fn parse_versions(value: Value) -> anyhow::Result<Vec<String>> {
     let versions: Vec<String> = value
         .as_array()
         .context("versions.json ist kein Array")?
@@ -135,20 +239,13 @@ async fn load_versions<F: Fetch>(fetch: &F) -> anyhow::Result<Vec<String>> {
     if versions.is_empty() {
         anyhow::bail!("Data Dragon lieferte keine gueltige Patch-Version");
     }
-    *versions_cache().lock().expect("versions cache") = Some(versions.clone());
     Ok(versions)
-}
-
-fn versions_cache() -> &'static std::sync::Mutex<Option<Vec<String>>> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Vec<String>>>> =
-        std::sync::OnceLock::new();
-    CACHE.get_or_init(|| std::sync::Mutex::new(None))
 }
 
 /// Drops the remembered manifest. Tests call this between cases; production
 /// never does, because a process restart is the revalidation.
 pub fn clear_version_cache() {
-    *versions_cache().lock().expect("versions cache") = None;
+    *versions_cache().state.lock().expect("versions state") = ManifestState::default();
 }
 
 async fn load_items<F: Fetch>(

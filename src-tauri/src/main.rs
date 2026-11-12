@@ -469,8 +469,8 @@ fn replay_runtime_snapshot(
     Ok(())
 }
 
-/// The twelve commands the overlay process may call (`contract.md` section 3).
-const OVERLAY_COMMANDS: [&str; 12] = [
+/// The fifteen commands the overlay process may call (`contract.md` section 3).
+const OVERLAY_COMMANDS: [&str; 15] = [
     "get_overlay_control",
     "set_overlay_move_mode",
     "publish_native_overlay_minimap",
@@ -483,11 +483,14 @@ const OVERLAY_COMMANDS: [&str; 12] = [
     "storage_set",
     "storage_remove",
     "replay_runtime_snapshot",
+    "get_item_db",
+    "get_static_meta",
+    "get_image",
 ];
 
 /// Runs one overlay command against the managed state and returns its JSON.
 ///
-/// A command outside the overlay's twelve is refused. The functions called here
+/// A command outside the overlay's fifteen is refused. The functions called here
 /// are the same ones the webview calls; only the `State` extraction differs,
 /// because the pipe session has no Tauri invoke context. The body stays in this
 /// module: the command functions are private, and the `tauri::command` macro
@@ -581,6 +584,26 @@ async fn dispatch_overlay(
         "replay_runtime_snapshot" => {
             replay_runtime_snapshot(app.clone(), app.state())?;
             Ok(Value::Null)
+        }
+        "get_item_db" => {
+            let locale = args
+                .get("locale")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            Ok(static_data_cmd::get_item_db(app.clone(), locale).await?)
+        }
+        "get_static_meta" => {
+            let locale = args
+                .get("locale")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            Ok(static_data_cmd::get_static_meta(app.clone(), locale).await?)
+        }
+        "get_image" => {
+            let url = arg(&args, "url")?;
+            Ok(Value::String(
+                static_data_cmd::get_image(app.clone(), url).await?,
+            ))
         }
         _ => Err(COMMAND_REFUSED.to_owned()),
     }

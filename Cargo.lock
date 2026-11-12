@@ -897,14 +897,12 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "companion-core",
- "companion-ipc",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
  "sha2",
  "thiserror 2.0.18",
  "tokio",
- "tracing",
 ]
 
 [[package]]

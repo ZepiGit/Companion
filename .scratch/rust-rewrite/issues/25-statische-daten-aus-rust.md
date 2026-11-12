@@ -1,5 +1,5 @@
 # 25 — Statische Daten aus Rust: Item-DB, Meta, Bilder
-Status: resolved
+Status: claimed
 Blocked by: 12, 20
 Phase: P2
 Type: task
@@ -74,3 +74,13 @@ Nichts Windows-Laufzeitkritisches. Die drei Commands laufen im Bin-Target; `carg
 - `scripts/gates.sh win` Exit 0 (clippy `-D warnings`, `x86_64-pc-windows-gnu`, `--workspace --all-targets --all-features`, 1m 43s).
 - `scripts/gates.sh js` Exit 0 (`npm test` und `npm run oracle:check`).
 - `scripts/gates.sh live` Exit 1. `npm run test:hmr` einzeln Exit 0 (`HMR smoke passed on isolated port 38609`). Playwright 175 passed, 8 failed, 11.2 min. Die acht sind die Screenshot-Fälle aus `baseline.md` (flaky, fehlende Linux-Snapshots bzw. die beiden settings-previews-Zeilen 29): `champ-detail.spec.js:63`, `preview.spec.js:15`, `:267`, `:365`, `:443`, `:456`, `settings-previews.spec.js:29` (1080 und 1568). Keine neue Fehlersorte. Die vom Lauf geschriebenen Linux-Snapshots wurden nicht committet.
+
+### Nachbesserung
+
+- Mangel 1 (Locale): `locale_of` liest bei leerem Argument jetzt zuerst `locale_v1` (die Client-Sprache aus dem Event `locale`, z. B. `de_DE`), erst wenn der Key fehlt `uiLang_v1`, sonst `en_US` — dieselbe Kette wie `LolData.requestedLocale` (`ui/shared.js:250`), über denselben Storage-Weg (`with_connection`) wie zuvor. **Warum:** die Kataloge des JS folgen `locale_v1`; vorher lieferten `get_item_db`/`get_static_meta` en_US, obwohl der Client de_DE gemeldet hatte. Die Werte laufen unverändert durch `static_data::map_locale`, die Normalisierung des Events (Signatur unverändert, akzeptiert en_GB-artige Werte bereits).
+- Mangel 2 (Manifest): der `versions.json`-Merker ist jetzt ein `VersionsCache` mit `VERSIONS_TTL = 6 h` und `VERSIONS_ERROR_BACKOFF = 60 s` wie `loadVersion` (`ui/shared.js:216-247`); Zeit ist Parameter, vier neue Orakel (TTL-Fenster, Backoff ohne zweiten Versuch, letzte Liste serviert im Backoff-Fenster, Versionswechsel lädt die neuen Dokumente). **Warum:** vorher wurde das Manifest prozessglobal ohne Frist gemerkt — ein Patchwechsel wurde nie geprüft und ein Fehler löste bei jedem Aufruf einen neuen Request aus. `read_json` bleibt pfad-versioniert, damit eine neue Version neu lädt statt aus dem alten Cache zu antworten.
+- Mangel 3 (Cargo.toml): `companion-ipc` und `tracing` aus `crates/companion-backend/Cargo.toml` gestrichen (grep über `src/` und `tests/`: keine Vorkommen), Lockfile-Kanten entfernt. **Warum:** deklarierte, aber ungenutzte Dependencies; die Fixes aus Mangel 1 und 2 brauchen sie nicht (nur `std::time`).
+- Mangel 4 (Freigabe): nach dem Merge von `rewrite/p0-fundament` (Ticket 24 hat `overlay_host.rs` erst danach angelegt) sind `get_item_db`, `get_static_meta` und `get_image` in `OVERLAY_COMMANDS` aufgenommen und in `dispatch_overlay` bedient — `locale` optional, `url` Pflichtargument, `get_image` antwortet als `Value::String` wie beim Webview. **Warum:** die Freigabe fehlte im ursprünglichen Diff, weil die Datei zu dem Zeitpunkt noch nicht existierte; nur mechanische Ergänzungen nach Ticketvorgabe, keine neue Logik.
+- Tests, die den prozessglobalen Manifest-Cache berühren, halten jetzt einen gemeinsamen Sperr-Handle (`serial()`), weil parallele `fresh()`-Aufrufe einer anderen Case das TTL-Fenster gelöscht haben (zwei Rottäufe vor der Sperre: 5 statt 4 Hits bzw. das alte Manifest).
+- Merge: `git merge --ff-only rewrite/p0-fundament` ist unmöglich, weil t25 (4a92b65) und p0-fundament divergiert sind; ausgeführt als echter Merge mit dem Muster von Ticket 26 (`merge rewrite/p0-fundament into t25`), damit `overlay_host.rs` in den Branch kommt.
+- Gates nach der Nachbesserung: `scripts/gates.sh rust` Exit 0 (8 Tests im Orakel), `scripts/gates.sh win` Exit 0 (1m 01s). `js` und `live` bleiben auf dem Stand der Tabelle oben (kein JS-Code geändert).
