@@ -16,8 +16,10 @@ serde_json = "1"
 # Shared mode/role/context logic (game_context.rs forwards to it); already a
 # workspace member, so no new supply-chain surface is introduced.
 companion-core = { path = "../crates/companion-core" }
+# Event names and the AppEvent envelope for the event tap (event_tap.rs).
+companion-ipc = { path = "../crates/companion-ipc" }
 rusqlite = { version = "0.32", features = ["bundled"] }
-tokio = { version = "1", features = ["time", "fs", "net", "io-util"] }
+tokio = { version = "1", features = ["time", "fs", "net", "io-util", "sync"] }
 tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
 native-tls = "0.2"
 reqwest = { version = "0.12", features = ["json", "gzip"] }

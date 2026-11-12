@@ -7,6 +7,7 @@ mod augment_picks;
 mod augment_provider;
 mod data_dragon;
 mod draft_intel;
+mod event_tap;
 mod game_config;
 mod game_context;
 mod game_watcher;
@@ -627,6 +628,10 @@ fn main() {
         ])
         .setup(|app| {
             initialize_logging(app.handle());
+            // First, so that no event emitted by the tasks below is missed.
+            let tap = event_tap::EventTap::new();
+            event_tap::start(app.handle(), &tap);
+            app.manage(tap);
             let config_dir = app.path().app_config_dir()?;
 
             // Run storage init on the blocking pool. Antivirus scanners such as
