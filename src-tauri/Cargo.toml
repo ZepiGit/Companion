@@ -19,7 +19,7 @@ companion-core = { path = "../crates/companion-core" }
 # Event names and the AppEvent envelope for the event tap (event_tap.rs).
 companion-ipc = { path = "../crates/companion-ipc" }
 rusqlite = { version = "0.32", features = ["bundled"] }
-tokio = { version = "1", features = ["time", "fs", "net", "io-util", "sync"] }
+tokio = { version = "1", features = ["time", "fs", "net", "io-util", "sync", "process", "rt"] }
 tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
 native-tls = "0.2"
 reqwest = { version = "0.12", features = ["json", "gzip"] }
@@ -60,6 +60,7 @@ windows = { version = "0.61", features = [
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Security_Authorization",
+    "Win32_System_JobObjects",
     "Win32_System_Registry",
     "Win32_System_Pipes",
     "Win32_System_Threading",

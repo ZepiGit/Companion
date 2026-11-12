@@ -4,8 +4,8 @@
 //! strings below pin them byte for byte.
 
 use companion_ipc::protocol::{
-    decode, encode, ClientSession, CodecError, Message, ServerSession, SessionError, WindowRect,
-    WindowTarget, INVOKE_TIMEOUT, MAX_LINE_BYTES, PROTOCOL,
+    decode, encode, ClientSession, CodecError, Message, Role, ServerSession, SessionError,
+    WindowRect, WindowTarget, INVOKE_TIMEOUT, MAX_LINE_BYTES, PROTOCOL,
 };
 use companion_ipc::{AppEvent, EventName};
 use futures_core::Stream;
@@ -259,6 +259,103 @@ async fn a_foreign_protocol_version_ends_with_bye() {
         matches!(decode(&bye), Ok(Message::Bye { .. })),
         "the server ends the handshake with bye"
     );
+}
+
+/// A window command the host mirrors must arrive at the client as a `Window`
+/// message. Wrapping it in an event would end the session: the client treats
+/// anything but `Event`, `Response` and `Bye` as unexpected.
+#[tokio::test]
+async fn mirrored_windows_arrive_as_window_messages() {
+    let (mut client_io, server_io) = tokio::io::duplex(64 * 1024);
+    let windows = FixedWindows::new([Message::Window {
+        target: WindowTarget::Overlay,
+        visible: true,
+        rect: WindowRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        },
+        interactive: false,
+    }]);
+    tokio::spawn(async move {
+        let session = ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds");
+        session
+            .serve_with_windows(
+                |_cmd: String, _args: Value| async { Ok::<_, String>(Value::Null) },
+                FixedEvents::new([]),
+                windows,
+            )
+            .await
+    });
+    // Read the raw line off the wire instead of through the client: the
+    // client's reader ends the session on a `Window` message, which is exactly
+    // the bug this guards against. The handshake is completed by hand (same
+    // byte form as case 1) because a real `ClientSession` would consume the
+    // stream and end the session on the window message.
+    client_io
+        .write_all(
+            encode(&Message::Hello {
+                protocol: PROTOCOL,
+                role: Role::Overlay,
+                pid: std::process::id(),
+                hwnds: Vec::new(),
+            })
+            .as_bytes(),
+        )
+        .await
+        .expect("the handshake write succeeds");
+    let mut buffer = Vec::new();
+    let hello = read_line_from(&mut client_io, &mut buffer).await;
+    assert!(
+        matches!(decode(&hello), Ok(Message::Hello { .. })),
+        "the first line is the server's Hello, got {hello}"
+    );
+    let mirrored = read_line_from(&mut client_io, &mut buffer).await;
+    match decode(&mirrored) {
+        Ok(Message::Window { target, visible, .. }) => {
+            assert_eq!(target, WindowTarget::Overlay);
+            assert!(visible);
+        }
+        other => panic!("the mirror must arrive as a Window message, got {other:?}"),
+    }
+}
+
+async fn read_line_from<S>(stream: &mut S, buffer: &mut Vec<u8>) -> String
+where
+    S: AsyncReadExt + Unpin,
+{
+    loop {
+        if let Some(position) = buffer.iter().position(|byte| *byte == b'\n') {
+            let line: Vec<u8> = buffer.drain(..=position).collect();
+            return String::from_utf8(line).expect("the session writes UTF-8");
+        }
+        let mut chunk = [0_u8; 1024];
+        let read = stream
+            .read(&mut chunk)
+            .await
+            .expect("the duplex stays open");
+        assert!(read > 0, "the server closed before sending the window");
+        buffer.extend_from_slice(&chunk[..read]);
+    }
+}
+
+struct FixedWindows(VecDeque<Message>);
+
+impl FixedWindows {
+    fn new(messages: impl IntoIterator<Item = Message>) -> Self {
+        Self(messages.into_iter().collect())
+    }
+}
+
+impl Stream for FixedWindows {
+    type Item = Message;
+
+    fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Message>> {
+        Poll::Ready(self.get_mut().0.pop_front())
+    }
 }
 
 /// Case 3: events the server pumps into its source arrive on the client's

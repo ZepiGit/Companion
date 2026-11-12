@@ -40,6 +40,17 @@ Release-Seite. Bewusste Entscheidung gegen einen echten In-App-Updater
 Signatur- und Schlüssel-Infrastruktur rechtfertigt sich erst bei größerer
 Nutzerzahl. Wird das relevant, ist es ein eigener, abgegrenzter Folgeauftrag.
 
+## Natives Overlay
+
+Standardmäßig zeichnen die Tauri-Fenster `overlay` und `loadscreen` das Overlay
+selbst. Mit dem Storage-Key `overlayRenderer_v1` auf `native` (oder der
+Umgebungsvariable `COMPANION_OVERLAY=native`, die den Key überstimmt) startet die
+App stattdessen `companion-overlay.exe` aus demselben Verzeichnis, übergibt ihr
+die Overlay-Events und die zwölf Overlay-Commands über die benutzergebundene
+Named Pipe und spiegelt Sichtbarkeit und Geometrie der beiden Fenster an den
+Kindprozess. Der Kindprozess endet mit der App. Ohne den Schalter startet kein
+zweiter Prozess, und die Fenster arbeiten wie bisher.
+
 ## Overlay-Steuerung
 
 Unter **Einstellungen → Overlay → Overlays einschalten** lassen sich alle

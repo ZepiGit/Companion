@@ -1,6 +1,9 @@
 // Terminal track (concept 2a, spindle): a data track on the left artwork edge
 // of each client card. Data lifetime and native window visibility are separate.
 (() => {
+  // The native overlay process paints the loading screen. Stop before the first
+  // DOM read or listener, so this webview never draws a second one on top of it.
+  if (AppStorage.getItem("overlayRenderer_v1") === "native") return;
   const stage = document.getElementById("stage");
   if (!stage) return;
   const tauri = window.__TAURI__;
