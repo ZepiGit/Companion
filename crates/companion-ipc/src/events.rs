@@ -114,7 +114,7 @@ impl<'de> Deserialize<'de> for EventName {
 /// `Box<RawValue>` keeps the payload byte-identical instead of rebuilding it
 /// from a parsed tree; consumers deserialize their own typed view of it
 /// (`payloads`), and the pipe backend can forward what it received.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AppEvent {
     pub name: EventName,
     pub payload: Box<RawValue>,

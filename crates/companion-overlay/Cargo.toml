@@ -18,10 +18,22 @@ egui = "0.37"
 # Both renderer features stay enabled so `--renderer wgpu|glow` can pick at
 # runtime via NativeOptions::renderer (eframe docs: with both features enabled
 # you choose the backend through NativeOptions::renderer).
-eframe = { version = "0.37", features = ["glow"] }
+eframe = { version = "0.37", features = ["glow", "wgpu"] }
 # Selftest JSON report; already in the workspace lock through src-tauri, so no
 # new supply-chain surface is introduced.
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
+# Overlay state is the typed event vocabulary (ticket 26).
+companion-ipc = { path = "../companion-ipc" }
+# Prefs, hold config and the revision-guarded master switch (tickets 19, 08).
+companion-core = { path = "../companion-core" }
+# `store` deserializes event payloads; the derive feature is what the payloads use.
+serde = { version = "1", features = ["derive"] }
+# `Backend::subscribe` returns `impl Stream`; futures-core is the trait-only
+# crate the ipc crate already uses, so this adds no new supply-chain surface.
+futures-core = "0.3"
+# The pipe backend drives ClientSession on a runtime of its own; the UI thread
+# only reads the shared state. `rt-multi-thread` is what the ticket names.
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "io-util"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [
@@ -31,6 +43,6 @@ windows = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
-# No renderer feature: get_by_label works off the AccessKit tree, so the smoke
-# test needs no GPU and runs on a headless Linux VM.
-egui_kittest = { version = "0.37", default-features = false }
+# `snapshot` + `wgpu` so the empty-panel snapshot can render on lavapipe
+# (ticket 26 step 7). AccessKit queries still work without a GPU.
+egui_kittest = { version = "0.37", features = ["snapshot", "wgpu"] }

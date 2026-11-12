@@ -1,0 +1,4 @@
+# Snapshot output for the overlay shell. The empty-panel snapshot (ticket 26)
+# lands under tests/snapshots/; panel tickets add theirs next to it.
+# Relative to the crate, which is where egui_kittest resolves this file from.
+output_path = "tests/snapshots"
