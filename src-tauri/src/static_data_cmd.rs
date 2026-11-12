@@ -48,10 +48,12 @@ fn stored_locale(app: &AppHandle, key: &str) -> Option<String> {
 }
 
 /// The locale the catalogs load with. An explicit command argument wins. The
-/// storage path mirrors `LolData.requestedLocale` (`ui/shared.js:250`): the
-/// client locale `locale_v1` (what the `locale` event stored, for example
-/// `de_DE`) first, then the UI language `uiLang_v1` (`en`, `de`, ...), and
-/// `en_US` when storage has neither. Every value is normalized by
+/// storage path reads the client locale `locale_v1` (what the `locale` event
+/// stored, for example `de_DE`) first, then the UI language `uiLang_v1`
+/// (`en`, `de`, ...), and `en_US` when storage has neither. That is a
+/// deliberate variant of the JS `requestedLocale` (`ui/shared.js:250-252`),
+/// which falls back to `navigator.language`: there is no navigator on this
+/// side of the webview. Every value is normalized by
 /// `static_data::map_locale`, the same mapping the `locale` event goes through.
 fn locale_of(app: &AppHandle, requested: Option<String>) -> String {
     if let Some(locale) = requested.filter(|locale| !locale.is_empty()) {
@@ -69,7 +71,7 @@ fn locale_of(app: &AppHandle, requested: Option<String>) -> String {
 pub async fn get_item_db(app: AppHandle, locale: Option<String>) -> Result<Value, String> {
     let dir = data_dir(&app)?;
     let locale = locale_of(&app, locale);
-    let db = static_data::item_db(http(), &dir, &locale)
+    let db = static_data::item_db(http(), &dir, &locale, std::time::Instant::now)
         .await
         .map_err(|error| error.to_string())?;
     serde_json::to_value(db.items()).map_err(|error| error.to_string())
@@ -80,7 +82,7 @@ pub async fn get_item_db(app: AppHandle, locale: Option<String>) -> Result<Value
 pub async fn get_static_meta(app: AppHandle, locale: Option<String>) -> Result<Value, String> {
     let dir = data_dir(&app)?;
     let locale = locale_of(&app, locale);
-    let meta = static_data::static_meta(http(), &dir, &locale)
+    let meta = static_data::static_meta(http(), &dir, &locale, std::time::Instant::now)
         .await
         .map_err(|error| error.to_string())?;
     serde_json::to_value(meta).map_err(|error| error.to_string())

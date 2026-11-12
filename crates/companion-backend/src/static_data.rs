@@ -7,7 +7,7 @@
 //! this module only fetches and remembers.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
 use companion_core::items::ItemDb;
@@ -58,14 +58,19 @@ pub fn map_locale(locale: &str) -> &'static str {
 }
 
 /// Item database for `locale`. `cache_dir` is the data folder; files land in
-/// `cache/static/<version>/<locale>/`.
-pub async fn item_db<F: Fetch>(
+/// `cache/static/<version>/<locale>/`. `clock` is read at the manifest check
+/// and again when a check completes; production passes `Instant::now`.
+pub async fn item_db<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
     locale: &str,
-) -> anyhow::Result<ItemDb> {
+    clock: C,
+) -> anyhow::Result<ItemDb>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
     let locale = map_locale(locale);
-    let versions = load_versions(fetch).await?;
+    let versions = load_versions(fetch, clock).await?;
     let (version, previous) = candidates(&versions)?;
     match load_items(fetch, cache_dir, version, locale).await {
         Ok(db) => Ok(db),
@@ -81,14 +86,19 @@ pub async fn item_db<F: Fetch>(
 }
 
 /// Champion, rune and spell meta for `locale`. All three come from the same
-/// patch: a partial catalog is not installed (`ui/shared.js:593`).
-pub async fn static_meta<F: Fetch>(
+/// patch: a partial catalog is not installed (`ui/shared.js:593`). The clock
+/// behaves as in [`item_db`].
+pub async fn static_meta<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
     locale: &str,
-) -> anyhow::Result<StaticMeta> {
+    clock: C,
+) -> anyhow::Result<StaticMeta>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
     let locale = map_locale(locale);
-    let versions = load_versions(fetch).await?;
+    let versions = load_versions(fetch, clock).await?;
     let (version, previous) = candidates(&versions)?;
     match load_meta(fetch, cache_dir, version, locale).await {
         Ok(meta) => Ok(meta),
@@ -127,8 +137,11 @@ fn is_patch(version: &str) -> bool {
         })
 }
 
-async fn load_versions<F: Fetch>(fetch: &F) -> anyhow::Result<Vec<String>> {
-    versions_cache().versions(fetch, Instant::now()).await
+async fn load_versions<F: Fetch, C>(fetch: &F, clock: C) -> anyhow::Result<Vec<String>>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
+    versions_cache().versions(fetch, clock).await
 }
 
 fn versions_cache() -> &'static VersionsCache {
@@ -148,12 +161,16 @@ struct ManifestState {
 }
 
 /// The versions manifest with the re-check window of [`ManifestState`]. Time
-/// is a parameter of [`VersionsCache::versions`], so the TTL and the error
-/// backoff are testable without a clock, the way `fetch::get_with_retry`
-/// injects its sleep.
+/// is injected as a clock into [`VersionsCache::versions`], so the TTL and the
+/// error backoff are testable without a wall clock, the way
+/// `fetch::get_with_retry` injects its sleep.
 #[derive(Default)]
 pub struct VersionsCache {
     state: std::sync::Mutex<ManifestState>,
+    /// Serializes manifest fetches. Concurrent cold or expired callers wait
+    /// here and re-read the state the winner stored, the way `loadVersion`
+    /// hands every caller the same in-flight promise (`ui/shared.js:217`).
+    in_flight: tokio::sync::Mutex<()>,
 }
 
 impl VersionsCache {
@@ -161,32 +178,48 @@ impl VersionsCache {
         Self::default()
     }
 
-    /// The patch list for `now`: served from memory while the re-check window
-    /// is closed, otherwise fetched once and re-armed. A failure closes the
-    /// window for [`VERSIONS_ERROR_BACKOFF`] and serves the last list, if one
-    /// is known (`ui/shared.js:241`).
-    pub async fn versions<F: Fetch>(&self, fetch: &F, now: Instant) -> anyhow::Result<Vec<String>> {
-        // The lock is never held across the fetch: Tauri commands need Send.
-        if let Some(cached) = self.serve(now)? {
+    /// The patch list for `clock`'s present: served from memory while the
+    /// re-check window is closed, otherwise fetched once — concurrent callers
+    /// share that one request. A success arms the window with
+    /// [`VERSIONS_TTL`] from the moment the request completed, a failure with
+    /// the later of [`VERSIONS_ERROR_BACKOFF`] and the server's `Retry-After`
+    /// (`ui/shared.js:229` and `:237`). A known manifest keeps serving while
+    /// the window is closed (`ui/shared.js:241`).
+    pub async fn versions<F: Fetch, C>(&self, fetch: &F, clock: C) -> anyhow::Result<Vec<String>>
+    where
+        C: Fn() -> Instant + Send + Sync,
+    {
+        if let Some(cached) = self.serve(clock())? {
+            return Ok(cached);
+        }
+        // Held across the fetch on purpose: this is the in-flight merge. A
+        // tokio mutex, so the future stays Send for the Tauri commands.
+        let _in_flight = self.in_flight.lock().await;
+        // The winner may have armed the window while we waited for it.
+        if let Some(cached) = self.serve(clock())? {
             return Ok(cached);
         }
         let fetched = fetch::get_json(fetch, VERSIONS_URL).await;
+        // Backoff and TTL start when the request ended, not when it began:
+        // the JS handlers read Date.now() at completion too.
+        let completed = clock();
         let mut state = self.state.lock().expect("versions state");
         match fetched {
             Ok(value) => match parse_versions(value) {
                 Ok(versions) => {
                     state.versions = Some(versions.clone());
-                    state.next_check = Some(now + VERSIONS_TTL);
+                    state.next_check = Some(completed + VERSIONS_TTL);
                     state.last_error = None;
                     Ok(versions)
                 }
                 Err(error) => {
-                    record_failure(&mut state, now, error);
+                    arm_failure(&mut state, completed, Duration::ZERO, error);
                     serve_stale_or_error(&state)
                 }
             },
             Err(error) => {
-                record_failure(&mut state, now, error.into());
+                let wait = retry_wait(&error);
+                arm_failure(&mut state, completed, wait, error.into());
                 serve_stale_or_error(&state)
             }
         }
@@ -209,11 +242,31 @@ impl VersionsCache {
     }
 }
 
-/// Arms the backoff window and remembers why, the way `loadVersion`'s catch
-/// does (`ui/shared.js:235`).
-fn record_failure(state: &mut ManifestState, now: Instant, error: anyhow::Error) {
-    state.next_check = Some(now + VERSIONS_ERROR_BACKOFF);
+/// Arms the failure window with the later of the flat backoff and the wait a
+/// server's `Retry-After` asked for, from the moment the request ended — the
+/// JS catch reads `Date.now()` and takes the maximum (`ui/shared.js:237`).
+fn arm_failure(
+    state: &mut ManifestState,
+    completed: Instant,
+    retry_wait: Duration,
+    error: anyhow::Error,
+) {
+    state.next_check = Some(completed + VERSIONS_ERROR_BACKOFF.max(retry_wait));
     state.last_error = Some(error.to_string());
+}
+
+/// The wait a `Retry-After` asks for, from now. `fetch.rs` records the header
+/// only on 429 and 503; every other failure has no say in the window.
+fn retry_wait(error: &FetchError) -> Duration {
+    let at = match error {
+        FetchError::Status {
+            retry_after: Some(at),
+            ..
+        } => *at,
+        _ => return Duration::ZERO,
+    };
+    at.duration_since(SystemTime::now())
+        .unwrap_or(Duration::ZERO)
 }
 
 /// A failed check still serves the last manifest; without one the error wins.
