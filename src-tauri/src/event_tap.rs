@@ -8,7 +8,10 @@
 //!   AND re-emits the event for the webviews. That re-emit is registered by
 //!   identity first, so the `listen_any` handler drops exactly this delivery
 //!   and the pipe receives a bus event once, never twice — however or
-//!   whenever Tauri schedules the emit.
+//!   whenever Tauri schedules the emit. The exception is the constructed
+//!   collision documented on [`EventTap::tapped`]: a byte-identical foreign
+//!   event arriving first consumes the registration, and that bus event then
+//!   reaches the pipe twice.
 
 use companion_backend::events::ReemitFilter;
 use companion_ipc::{AppEvent, EventName};
@@ -53,8 +56,15 @@ impl EventTap {
     /// handler: a registered bus re-emit is dropped (the pipe already has it,
     /// fed from the bus in bus order); every other event is wrapped for the
     /// channel. Recognition is by event identity (`ReemitFilter`), never by
-    /// thread — a foreign event delivered in the same window, inline or
-    /// through Tauri's pending flush, never matches and is never dropped.
+    /// thread — a foreign event with a different identity, delivered in the
+    /// same window inline or through Tauri's pending flush, never matches and
+    /// is never dropped.
+    ///
+    /// The guaranteed edge: a byte-identical foreign event arriving BEFORE
+    /// the re-emit matches too (a delivery carries no sender). It consumes
+    /// the registration and is dropped, the re-emit itself passes the tap,
+    /// and the pipe — fed directly from the bus AND through the tap — sees
+    /// that bus event twice instead of once.
     fn tapped(&self, name: EventName, payload: &str) -> Option<AppEvent> {
         if self.reemits.take(name, payload) {
             return None;

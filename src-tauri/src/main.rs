@@ -624,12 +624,17 @@ fn config_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 /// tap's own listener keeps the re-emit from reaching the pipe twice without
 /// dropping any foreign event delivered in the same window.
 fn start_bus_forwarder(app: AppHandle) {
+    // The receiver is created synchronously, BEFORE the task exists. The very
+    // first storage write can run before the task is first scheduled, and a
+    // publish without a subscriber is dropped by design — a receiver created
+    // inside the task would open exactly that window (see the EventBus tests
+    // `a_publish_*` in companion-backend).
+    let tap = app.state::<event_tap::EventTap>().inner().clone();
+    let mut receiver = app
+        .state::<companion_backend::events::EventBus>()
+        .inner()
+        .subscribe();
     tauri::async_runtime::spawn(async move {
-        let tap = app.state::<event_tap::EventTap>().inner().clone();
-        let mut receiver = app
-            .state::<companion_backend::events::EventBus>()
-            .inner()
-            .subscribe();
         loop {
             match receiver.recv().await {
                 Ok(event) => tap.forward_bus_event(&app, event),

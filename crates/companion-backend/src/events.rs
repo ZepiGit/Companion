@@ -64,9 +64,14 @@ impl EventBus {
 /// the registration when the delivery reaches it. The mark therefore travels
 /// WITH the event — inline under Tauri's handler lock or later through its
 /// pending queue (`flush_pending` runs inside the emitting call and can
-/// deliver other events' pending entries in the same window). A foreign event
-/// never matches a registration and is never dropped, which a thread-local
-/// mark cannot guarantee.
+/// deliver other events' pending entries in the same window).
+///
+/// The guarantee is per identity: a foreign event with a different identity
+/// never matches a registration and is never dropped. A byte-identical
+/// foreign event DOES match — a delivery carries no sender — so if it arrives
+/// before the re-emit, it consumes the registration and is dropped at the tap
+/// while the re-emit itself passes through; a consumer fed both directly and
+/// through the tap then sees that event twice instead of once.
 ///
 /// A plain set would not do: two bus events with byte-identical payloads can
 /// be in flight at once (the first parked in the pending queue while the
@@ -146,6 +151,48 @@ mod tests {
                 json!({ "source": "lcu", "state": "connected" })
             )
             .is_ok());
+    }
+
+    /// The startup guarantee the forwarder relies on (third review round):
+    /// the receiver exists before the first publish, so the very first
+    /// storage event is received. `main.rs` therefore creates the receiver
+    /// synchronously before it spawns the forwarder task.
+    #[test]
+    fn a_publish_right_after_subscribing_is_received() {
+        let bus = EventBus::new();
+        let mut rx = bus.subscribe();
+        bus.publish(
+            EventName::AppStorageChanged,
+            json!({ "key": "uiTheme_v1", "value": "oled", "sourceId": "backend" }),
+        )
+        .unwrap();
+        let event = rx
+            .try_recv()
+            .expect("der erste Publish hat einen Subscriber");
+        assert_eq!(event.name, EventName::AppStorageChanged);
+        assert_eq!(
+            event.payload.get(),
+            r#"{"key":"uiTheme_v1","value":"oled","sourceId":"backend"}"#
+        );
+    }
+
+    /// The lost-event window the forwarder must not open: a publish with no
+    /// subscriber is dropped by design and never reaches a receiver created
+    /// afterwards. This is what the first storage write would hit if the
+    /// receiver were created inside the spawned task instead of before it.
+    #[test]
+    fn a_publish_without_any_subscriber_never_reaches_a_later_receiver() {
+        let bus = EventBus::new();
+        bus.publish(
+            EventName::AppStorageChanged,
+            json!({ "key": "uiTheme_v1", "value": "oled", "sourceId": "backend" }),
+        )
+        .unwrap();
+        let mut rx = bus.subscribe();
+        assert!(
+            rx.try_recv().is_err(),
+            "verlorene Events kommen nicht zurück"
+        );
     }
 
     #[test]
