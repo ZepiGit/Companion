@@ -3180,6 +3180,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "companion-core",
+ "companion-ipc",
  "futures-util",
  "native-tls",
  "png 0.18.1",
