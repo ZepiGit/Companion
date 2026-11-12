@@ -37,6 +37,7 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 | 24 Overlay-Host | resolved | `27e60f0` | Host spiegelt Anker über `serve_with_windows` als echte `Window`-Nachricht (Nachbesserung); 8 Protokoll-Tests grün. |
 | 26 Overlay-Shell | resolved | `4fb73d5` | Store, Gate, Theme, Pipe-Backend. 15 Gate-, 9 Store-Tests, 1 Snapshot grün. |
 | 04 CI-Ausbau | resolved | `c58f0cc` | `linux-core` und `native-smoke` in verify.yml, companion-app aus seinem eigenen Verzeichnis gebaut. Offen bis Push: erste CI-Läufe. |
+| 25 Statische Daten | resolved | `260763d` | Locale-Kette, Versions-TTL/Backoff ab Fehlzeitpunkt, Retry-After via max(), In-Flight-Merge; zwei sol-Review-Runden (erste CHANGES_REQUIRED, zweite APPROVED). 13 Tests, rust/win grün. |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 
