@@ -32,6 +32,11 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 | 10 Orakel + companion-core | resolved | `9bdf0a8` | 12 Golden-Fälle, 41 Szenario-Fixtures. Gates rust/win/js grün, Mutationsprobe beidseitig. |
 | 20 companion-ipc | resolved | `29020f2` | 18 Events, 59 Commands, trait Backend. Gates rust/win/wasm grün, 13 Tests. Merge konfliktfrei, Lock nur um den Crate-Eintrag gewachsen. |
 | 08 egui-Overlay-Spike | resolved | `c2b3d1d` | kittest-Smoke nativ grün, Windows-Binary linkt. `--selftest` offen bis Push (entscheidet D2). Merge-Konflikt in Cargo.toml/gates.sh/Cargo.lock vom Orchestrator aufgelöst (beide Mitglieder behalten), `rust`-Gate danach grün. |
+| 09 Dioxus-Shell-Spike | resolved | `68d3e72` | `companion-app` excluded (D3), eigenes Lockfile, dx 0.7.10. Gates rust/win/next/js grün. |
+| 23 Named-Pipe | resolved | `3d90cea` | Benutzergebundene Pipe; Nachbesserung: `accept` wartet nach fehlgeschlagenem `connect` weiter, PID-Test verlangt `ClosedDuringHandshake`. Cross-Clippy grün. |
+| 24 Overlay-Host | resolved | `27e60f0` | Host spiegelt Anker über `serve_with_windows` als echte `Window`-Nachricht (Nachbesserung); 8 Protokoll-Tests grün. |
+| 26 Overlay-Shell | resolved | `4fb73d5` | Store, Gate, Theme, Pipe-Backend. 15 Gate-, 9 Store-Tests, 1 Snapshot grün. |
+| 04 CI-Ausbau | resolved | `c58f0cc` | `linux-core` und `native-smoke` in verify.yml, companion-app aus seinem eigenen Verzeichnis gebaut. Offen bis Push: erste CI-Läufe. |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 
