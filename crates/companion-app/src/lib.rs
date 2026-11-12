@@ -1,4 +1,4 @@
-//! Dioxus app shell (Ticket 46): the Companion main window — titlebar, tab
+//! Dioxus app shell: the Companion main window — titlebar, tab
 //! rail, topbar and the five tab hulls — built from renderer-agnostic
 //! components. The web build talks to `tools/preview/mock-bootstrap.js` through
 //! [`backend_web::WebMockBackend`], so the Live Suite runs against it; the

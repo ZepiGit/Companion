@@ -1,4 +1,4 @@
-//! App state of the main window (Ticket 46): the PrefStore mirror of the
+//! App state of the main window: the PrefStore mirror of the
 //! SQLite persistence, the event-driven signals for badges and phase, and the
 //! boot/pump wiring over the `Backend` seam. The storage flow mirrors
 //! ui/storage.js: `storage_initialize` fills the store, `app-storage-changed`
@@ -195,8 +195,8 @@ impl AppState {
     }
 
     /// One event on the seam into one signal move. The events the shell does
-    /// not consume yet stay untouched — their tab content comes in tickets
-    /// 48–61.
+    /// not consume yet stay untouched — their tab content comes with the
+    /// dedicated tab surfaces.
     fn apply_event(&self, event: AppEvent) {
         let payload = event.payload.get();
         // Signals are Copy handles: every mutation goes through a `mut` copy.

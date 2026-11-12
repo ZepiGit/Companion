@@ -1,4 +1,4 @@
-//! SSR oracle for the Dioxus shell (Tickets 09 and 46).
+//! SSR oracle for the Dioxus shell.
 //!
 //! The ids are the contract with the existing UI (ui/index.html): window-chrome.js,
 //! tab-router.js, main.js and the Playwright specs key on them, so the Dioxus
@@ -159,6 +159,19 @@ fn ssr_renders_the_topbar_ids() {
     assert!(
         html.contains(r#"class="badge update" hidden=true"#),
         "update/overlay-hint badges must start hidden: {html}"
+    );
+}
+
+#[test]
+fn ssr_binds_the_wrapper_height_chain() {
+    // The embedded UI CSS binds heights from <body>; the shell renders inside
+    // the mount root, so its wrapper rules continue the chain and keep the
+    // rail full height, the settings entry at the bottom edge and #main the
+    // only scroll container.
+    let html = render(|| rsx! { App {} });
+    assert!(
+        html.contains("#dioxus-root, .companion-root"),
+        "missing the wrapper height chain rules in SSR output: {html}"
     );
 }
 

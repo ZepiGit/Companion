@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 // Serves the staged Dioxus web build (dist-next/, scripts/next-build.mjs) on
-// port 5174 for the Playwright project "next" (Ticket 46). The routes mirror
+// port 5174 for the Playwright project family "next". The routes mirror
 // vite.config.mjs so /?preview=<scenario> behaves exactly as with the old UI:
 // the preview bootstrap (fixtures.js + mock-bootstrap.js) is injected before
 // the app, and the paths the mock fetches (tests/fixtures, ui/assets) resolve.
@@ -145,7 +145,7 @@ export default defineConfig({
       transformIndexHtml: {
         order: "pre",
         handler() {
-          // Ticket 46 step 2: the web build's template loads fixtures.js and
+          // The web build's template loads fixtures.js and
           // mock-bootstrap.js BEFORE the app, so window.__TAURI__ exists when
           // WebMockBackend invokes and /?preview=<scenario> works like the old UI.
           // The mount-gate stylesheet (see configureServer) keeps the load

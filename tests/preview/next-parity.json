@@ -1,5 +1,6 @@
 {
   "specs": {
+    "next/shell.spec.js": "all",
     "versions.spec.js": [
       "tests hit the local preview server on the configured test port (not a remote/GitHub URL)",
       "preview runtime advertises the same version to the app and to the badge"

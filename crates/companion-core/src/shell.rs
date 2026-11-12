@@ -1,4 +1,4 @@
-//! Shell view models of the main window (Ticket 46): tab and mode routing from
+//! Shell view models of the main window: tab and mode routing from
 //! `ui/tab-router.js`, the second banner line from `main.js
 //! applyBannerSecondLine`, the autoscale of the inline script in
 //! `ui/index.html:18-46` and the animation/autoscale switches of `ui/theme.js`.
@@ -144,7 +144,7 @@ pub enum BannerLine {
 
 /// The banner line for the shell's inputs: the raw gameflow phase and the
 /// selected mode. In-game data (map + clock) and roles arrive with later
-/// tickets; without them the whitelist and the mode label decide.
+/// surfaces; without them the whitelist and the mode label decide.
 pub fn banner_line(phase: &str, mode: Mode) -> BannerLine {
     match phase {
         "ChampSelect" => BannerLine::Phase("banner.phase.ChampSelect"),

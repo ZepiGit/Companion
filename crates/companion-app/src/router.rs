@@ -1,8 +1,8 @@
-//! Tab rail and tab hulls (Ticket 46): `nav#tabs-nav` with roving focus and
-//! the five empty `#tab-*` panels, reproducing ui/index.html and the routing
-//! decisions of ui/tab-router.js. The decisions (wrapping, Home/End) come from
-//! companion-core::shell; this module stays the thin renderer. Tab contents
-//! follow in tickets 48–61.
+//! Tab rail and tab hulls: `nav#tabs-nav` with roving focus and the five
+//! empty `#tab-*` panels, reproducing ui/index.html and the routing decisions
+//! of ui/tab-router.js. The decisions (wrapping, Home/End, digit shortcuts)
+//! come from companion-core::shell; this module stays the thin renderer. Tab
+//! contents follow with the dedicated tab surfaces.
 
 use dioxus::prelude::*;
 
@@ -70,10 +70,12 @@ pub fn TabRail() -> Element {
                     let Some(next_tab) = TabId::from_index(next) else { return };
                     state.switch_tab(next_tab);
                     // Roving focus: the switch also moves the DOM focus, like
-                    // tabs[nextIndex].focus() in the old handler.
+                    // tabs[nextIndex].focus() in the old handler. The selector
+                    // needs the tab NAME — data-tab carries names, not indexes.
+                    let name = next_tab.as_str();
                     spawn(async move {
                         let _ = dioxus::document::eval(&format!(
-                            "document.querySelector('.tab[data-tab=\"{next}\"]')?.focus();"
+                            "document.querySelector('.tab[data-tab=\"{name}\"]')?.focus();"
                         ))
                         .await;
                     });
@@ -162,7 +164,7 @@ fn TabIcon(tab: TabId) -> Element {
 
 /// The five empty tab hulls in `main#main`, with the classes and ARIA wiring
 /// of ui/index.html. `#tab-live` keeps its `dashboard-grid` layout class — the
-/// widget grid lands there in a later ticket.
+/// widget grid lands there with the tab surfaces.
 #[component]
 pub fn TabPanels() -> Element {
     let state = use_context::<AppState>();
@@ -204,3 +206,72 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
         }
     }
 }
+
+/// Document-level digit shortcuts of the rail (the keydown handler on
+/// `document` in ui/tab-router.js): digits 1..N switch to the visible tabs
+/// from anywhere except form fields, and the chosen tab receives the focus.
+/// The listener lives on the document because the keydown target is `<body>`
+/// whenever nothing inside the shell tree holds the focus — a component-level
+/// handler only sees events bubbling through its own subtree.
+#[cfg(target_arch = "wasm32")]
+pub fn install_document_shortcuts(state: AppState) {
+    use companion_core::shell::digit_target;
+    use wasm_bindgen::{closure::Closure, JsCast};
+
+    let handler =
+        Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(move |event: web_sys::KeyboardEvent| {
+            // Keys typed into form fields never route tabs.
+            let in_form_field = event
+                .target()
+                .and_then(|target| target.dyn_into::<web_sys::HtmlElement>().ok())
+                .is_some_and(|element| {
+                    matches!(
+                        element.tag_name().to_ascii_uppercase().as_str(),
+                        "INPUT" | "TEXTAREA" | "SELECT"
+                    )
+                });
+            if in_form_field {
+                return;
+            }
+            let Ok(digit) = event.key().parse::<usize>() else {
+                return;
+            };
+            let Some(index) = digit_target(digit, MAIN_TABS.len()) else {
+                return;
+            };
+            let Some(tab) = TabId::from_index(index) else {
+                return;
+            };
+            event.prevent_default();
+            state.switch_tab(tab);
+            // The shortcut also moves the DOM focus, like tabs[idx].focus() in
+            // the old handler.
+            let name = tab.as_str();
+            if let Some(button) = web_sys::window()
+                .and_then(|window| window.document())
+                .and_then(|document| {
+                    document
+                        .query_selector(&format!(".tab[data-tab=\"{name}\"]"))
+                        .ok()
+                        .flatten()
+                })
+            {
+                if let Ok(button) = button.dyn_into::<web_sys::HtmlElement>() {
+                    let _ = button.focus();
+                }
+            }
+        });
+
+    if let Some(document) = web_sys::window().and_then(|window| window.document()) {
+        let _ =
+            document.add_event_listener_with_callback("keydown", handler.as_ref().unchecked_ref());
+        // The shortcut routing lives for the whole page; dropping the closure
+        // would detach the listener on the next shortcut.
+        handler.forget();
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// The desktop shell routes its own input layer through the renderer; the
+/// document-level listener is a web-renderer construct.
+pub fn install_document_shortcuts(_state: AppState) {}

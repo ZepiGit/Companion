@@ -1,11 +1,13 @@
-//! The app shell (Ticket 46): composes titlebar, tab rail, topbar, the five
-//! tab hulls and the toast, provides the app state and drives the boot + event
-//! pump. The component is renderer-agnostic: the web build mounts it through
+//! The app shell: composes titlebar, tab rail, topbar, the five tab hulls and
+//! the toast, provides the app state and drives the boot + event pump. The
+//! component is renderer-agnostic: the web build mounts it through
 //! `dioxus::web` (with the preview mock behind `WebMockBackend`), the Windows
 //! exe through `dioxus::desktop`, and the SSR oracle renders it headless.
 
 use dioxus::prelude::*;
 
+#[cfg(target_arch = "wasm32")]
+use crate::router::install_document_shortcuts;
 use crate::router::{TabPanels, TabRail};
 use crate::state::AppState;
 use crate::theme;
@@ -13,10 +15,20 @@ use crate::titlebar::Titlebar;
 use crate::toast::Toast;
 use crate::topbar::Topbar;
 
+/// The wrapper chain rules of the Dioxus build. The embedded UI CSS binds
+/// heights from `<body>` (`html, body { height: 100% }` plus the flex column)
+/// and sizes the shell with `flex: 1 1 auto` — but the shell renders inside
+/// the mount root, so the chain must continue through `#dioxus-root` and the
+/// shell root, or the rail would only grow with its content, the settings
+/// entry would never reach the bottom edge and `#main` would have no bounded
+/// scroll area. The rules describe the Dioxus mount, not the old UI's markup,
+/// which is why they live here instead of `ui/*.css`.
+const WRAPPER_CSS: &str = "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; }";
+
 /// The stylesheets of the real UI, embedded as one `<style>` element in the
-/// order of ui/index.html's head (tokens, style, themes, variants, terminal).
-/// ui/ itself stays untouched; the terminal block must stay behind style.css
-/// to keep the old cascade.
+/// order of ui/index.html's head (tokens, style, themes, variants, terminal)
+/// followed by the wrapper chain rules. ui/ itself stays untouched; the
+/// terminal block must stay behind style.css to keep the old cascade.
 const SHELL_CSS: &str = concat!(
     include_str!("../../../ui/tokens.css"),
     include_str!("../../../ui/style.css"),
@@ -41,6 +53,15 @@ pub fn App() -> Element {
     // Theme switches follow the store: uiAnim_v1 and uiAutoscale_v1 apply on
     // boot and on every storage change.
     theme::use_theme(&state);
+
+    // The digit shortcuts listen on the document — the keydown target is
+    // <body> whenever nothing inside the shell tree holds the focus, so the
+    // rail's own handler never sees those events. use_hook installs the
+    // listener exactly once (an effect could re-run and stack listeners); in
+    // SSR nothing runs and the call is compiled out on the desktop renderer,
+    // which routes its own input layer.
+    #[cfg(target_arch = "wasm32")]
+    use_hook(|| install_document_shortcuts(state.clone()));
 
     // Mount gate of the preview server (vite.next.config.mjs): the injected
     // stylesheet keeps the page's load event open until the mounted app
@@ -97,7 +118,7 @@ pub fn App() -> Element {
             class: "companion-root",
             "data-theme": "terminal",
 
-            style { dangerous_inner_html: SHELL_CSS }
+            style { dangerous_inner_html: "{SHELL_CSS}{WRAPPER_CSS}" }
 
             Titlebar {}
 

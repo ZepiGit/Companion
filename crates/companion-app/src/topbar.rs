@@ -1,4 +1,4 @@
-//! The topbar (Ticket 46): `header.app-topbar` of ui/index.html — champion
+//! The topbar: `header.app-topbar` of ui/index.html — champion
 //! banner, mode selector and badges. The banner line and the badge states are
 //! derived from the app state (gameflow phase, mode, status and live events);
 //! the sync logic of ui/tab-router.js (syncModeButtons) and main.js
@@ -26,7 +26,7 @@ pub fn Topbar() -> Element {
     rsx! {
         header { class: "app-topbar",
             // Champion banner: portrait, name and matchup, filled by champ
-            // select and live events in later tickets; the shell renders the
+            // select and live events in later surfaces; the shell renders the
             // hull with the no-pick default.
             div { class: "topbar-champ",
                 img { id: "banner-icon", class: "banner-icon", hidden: true, alt: "" }
@@ -105,10 +105,10 @@ pub fn Topbar() -> Element {
                     {i18n_ctx::tr(lang, "badge.ingame").as_ref()}
                 }
                 // Update notice: only visible when check_update reports a
-                // newer release (later ticket).
+                // newer release (the update check follows with the app surface).
                 button { id: "update-badge", class: "badge update", hidden: true }
                 // Fullscreen notice: only visible when the backend detects
-                // real exclusive fullscreen (later ticket).
+                // real exclusive fullscreen (the hint source follows later).
                 button { id: "overlay-hint-badge", class: "badge update", hidden: true }
             }
         }

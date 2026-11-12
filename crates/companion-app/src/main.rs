@@ -1,4 +1,4 @@
-//! Binary entry points for the Dioxus shell spike (Ticket 09).
+//! Binary entry points for the Dioxus shell.
 //!
 //! Platform layout:
 //! - wasm32 (`dx build --platform web`): mounts the shell into `#dioxus-root`.

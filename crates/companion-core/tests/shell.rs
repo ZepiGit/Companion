@@ -1,4 +1,4 @@
-//! Unit oracle for the shell view models (Ticket 46): tab/mode routing from
+//! Unit oracle for the shell view models: tab/mode routing from
 //! `ui/tab-router.js`, the second banner line from `main.js
 //! applyBannerSecondLine`, and the autoscale formula from the inline script in
 //! `ui/index.html:18-46`. The 1.07 golden case is the value preview.spec.js

@@ -1,4 +1,4 @@
-//! The window titlebar (Ticket 46): the brand mark, the patch pill and the
+//! The window titlebar: the brand mark, the patch pill and the
 //! window controls, byte-equal to ui/index.html's `#window-titlebar`. The
 //! buttons stay inert here: the web build has no window to control and the
 //! desktop wiring (dioxus-desktop window API) follows with the desktop shell.

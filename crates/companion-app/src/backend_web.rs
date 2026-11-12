@@ -1,4 +1,4 @@
-//! The backend seam of the web build (Ticket 46): `WebMockBackend` speaks to
+//! The backend seam of the web build: `WebMockBackend` speaks to
 //! `window.__TAURI__` as `tools/preview/mock-bootstrap.js` provides it, so the
 //! Live Suite runs against the Dioxus build. `invoke` goes through
 //! `dioxus::document::eval` (the eval wraps the script in an async IIFE and
@@ -6,7 +6,7 @@
 //! per event name whose payloads cross back through the eval channel.
 //!
 //! The non-wasm targets compile a stub instead, so the shell stays buildable
-//! until the desktop shell wires `InProcBackend` (ticket 62). The trait is not
+//! until the desktop shell wires `InProcBackend`. The trait is not
 //! object-safe (its methods return `impl Future`/`impl Stream`), which is why
 //! the seam is a type alias and not `Rc<dyn Backend>`.
 
@@ -156,7 +156,7 @@ return "subscribed";"#
 mod imp_native {
     use super::*;
 
-    /// Placeholder until the desktop shell wires `InProcBackend` (ticket 62):
+    /// Placeholder until the desktop shell wires `InProcBackend`:
     /// the shell renders with default state, commands fail and no events arrive.
     pub struct StubBackend;
 
@@ -174,7 +174,10 @@ mod imp_native {
 
     impl Backend for StubBackend {
         async fn invoke(&self, _cmd: CommandName, _args: Value) -> Result<Value, String> {
-            Err("no backend on this target yet; the desktop shell follows in ticket 62".to_owned())
+            Err(
+                "no backend on this target yet; the desktop shell wires its own backend later"
+                    .to_owned(),
+            )
         }
 
         fn subscribe(&self) -> impl Stream<Item = AppEvent> {
@@ -191,7 +194,7 @@ mod tests {
 
     /// The stub is the non-wasm implementor: its stream ends immediately and
     /// every command reports the missing backend, which is what the shell's
-    /// boot degrades on before ticket 62.
+    /// boot degrades on.
     #[test]
     fn stub_backend_ends_the_event_stream_and_fails_commands() {
         let backend = StubBackend;

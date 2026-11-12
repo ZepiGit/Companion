@@ -1,7 +1,7 @@
-//! The state card (Ticket 46): the loading/error/empty hint of `dom.js
-//! stateCard`. Tab surfaces render it once they load their own data (tickets
-//! 48–61); the component exists here so the hull and its texts stay identical
-//! to the old UI from the start.
+//! The state card: the loading/error/empty hint of `dom.js
+//! stateCard`. Tab surfaces render it once they load their own data; the
+//! component exists here so the hull and its texts stay identical to the old
+//! UI from the start.
 
 use companion_core::i18n::Lang;
 use dioxus::prelude::*;
