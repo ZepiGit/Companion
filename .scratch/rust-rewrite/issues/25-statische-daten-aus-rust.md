@@ -1,5 +1,5 @@
 # 25 — Statische Daten aus Rust: Item-DB, Meta, Bilder
-Status: ready
+Status: resolved
 Blocked by: 12, 20
 Phase: P2
 Type: task
@@ -42,3 +42,35 @@ Das Backend lädt Data Dragon und CommunityDragon selbst, hält sie auf Platte v
 Das JS lädt weiter selbst; es wird erst mit der Dioxus-UI abgelöst.
 
 ## Answer
+
+CHANGELOG-Zeile: - **Statische Daten aus Rust (Ticket 25):** das Backend lädt Data Dragon und CommunityDragon selbst, hält versionierte Kataloge und Bilder auf der Platte und liefert Item-DB, Champion-/Runen-/Zauber-Meta und Bilder über `get_item_db`, `get_static_meta` und `get_image`. **Warum:** die Dioxus-UI soll die Kataloge nicht mehr selbst vom CDN holen; das JS lädt bis zum Cutover weiter selbst. **Gates:** `scripts/gates.sh rust` und `win` grün; `js` grün; `live` rot mit denselben acht flaky Screenshot-Fällen wie `baseline.md` (175 bestanden, keine neue Fehlersorte).
+
+### Orakel zuerst
+
+`crates/companion-backend/tests/static_data.rs` entstand vor dem Loader. Erster Lauf (`cargo test --locked -p companion-backend --test static_data`): 4 failed, Meldung `static item db not implemented` bzw. der Host-Test sah den Request an `evil.example`. Nach der Implementierung 4 passed.
+
+### Mutationsprobe
+
+Host `ddragon.leagueoflegends.com` aus `ALLOWED_HOSTS` in `crates/companion-backend/src/image_cache.rs` gestrichen. `foreign_host_and_plain_http_are_refused` wurde rot (`an allowlisted host is fetched`). Host wieder eingesetzt, derselbe Test grün.
+
+### overlay_host.rs
+
+`src-tauri/src/overlay_host.rs` existiert nicht (Ticket 24, nicht in HEAD). Die drei Commands sind deshalb nur in `src-tauri/src/main.rs` (`generate_handler!`) und `src-tauri/src/static_data_cmd.rs` registriert. Eine Freigabe im Overlay-Host gibt es nicht, weil die Datei fehlt; das ist kein stilles Auslassen.
+
+### Abweichungen
+
+- `src-tauri/src/static_data_cmd.rs` ist nicht in „Ändere/Erzeuge" genannt. Die drei Commands brauchen einen Ort, und `overlay_host.rs` fehlt. Die Datei hält nur die Tauri-Hülle (Locale, Datenordner, JSON); der Loader bleibt in `companion-backend`.
+- `companion-ipc` bekommt keine Argument-Structs für die drei Commands. `contract.md` sagt, untypisierte `Value`-Commands bekommen Structs erst, wenn ein UI-Ticket sie braucht. Der Namens-Test aus Ticket 20 ist auf 62 angepasst und grün.
+- `versions.json` ist nicht versioniert und wird im Prozess gemerkt, nicht auf der Platte. Sonst holt jeder zweite Aufruf das Manifest neu, und der Cache-Treffer-Test wäre nicht erfüllbar. Die Assets selbst liegen unter `cache/static/<version>/<locale>/` und werden nie neu geladen.
+- Keine neue Dependency. `httpdate` wäre für `Retry-After`-Datumsangaben bequem gewesen; das IMF-fix-Datum wird lokal geparst, alles andere fällt auf die Ein-Sekunden-Reserve des JS zurück.
+
+### Offen bis Push
+
+Nichts Windows-Laufzeitkritisches. Die drei Commands laufen im Bin-Target; `cargo test` des Bin-Targets bleibt D1 = nein (WebView2Loader unter wine). Cross-Clippy (`scripts/gates.sh win`) ist lokal grün.
+
+### Gates
+
+- `scripts/gates.sh rust` Exit 0 (fmt, clippy `-D warnings`, Tests der neutralen Crates inkl. `companion-backend`).
+- `scripts/gates.sh win` Exit 0 (clippy `-D warnings`, `x86_64-pc-windows-gnu`, `--workspace --all-targets --all-features`, 1m 43s).
+- `scripts/gates.sh js` Exit 0 (`npm test` und `npm run oracle:check`).
+- `scripts/gates.sh live` Exit 1. `npm run test:hmr` einzeln Exit 0 (`HMR smoke passed on isolated port 38609`). Playwright 175 passed, 8 failed, 11.2 min. Die acht sind die Screenshot-Fälle aus `baseline.md` (flaky, fehlende Linux-Snapshots bzw. die beiden settings-previews-Zeilen 29): `champ-detail.spec.js:63`, `preview.spec.js:15`, `:267`, `:365`, `:443`, `:456`, `settings-previews.spec.js:29` (1080 und 1568). Keine neue Fehlersorte. Die vom Lauf geschriebenen Linux-Snapshots wurden nicht committet.

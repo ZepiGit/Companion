@@ -77,11 +77,15 @@ pub enum CommandName {
     StorageRemove,
     ExportSettings,
     ImportSettings,
+    // Static catalogs (ticket 25)
+    GetItemDb,
+    GetStaticMeta,
+    GetImage,
 }
 
 impl CommandName {
-    /// All 59 commands, in `contract.md` table order.
-    pub const ALL: [CommandName; 59] = [
+    /// All 62 commands, in `contract.md` table order.
+    pub const ALL: [CommandName; 62] = [
         Self::GetOverlayControl,
         Self::SetOverlayControl,
         Self::SetOverlayMoveMode,
@@ -141,6 +145,9 @@ impl CommandName {
         Self::StorageRemove,
         Self::ExportSettings,
         Self::ImportSettings,
+        Self::GetItemDb,
+        Self::GetStaticMeta,
+        Self::GetImage,
     ];
 
     /// The exact wire spelling of the command.
@@ -205,6 +212,9 @@ impl CommandName {
             Self::StorageRemove => "storage_remove",
             Self::ExportSettings => "export_settings",
             Self::ImportSettings => "import_settings",
+            Self::GetItemDb => "get_item_db",
+            Self::GetStaticMeta => "get_static_meta",
+            Self::GetImage => "get_image",
         }
     }
 }

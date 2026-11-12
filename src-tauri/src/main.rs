@@ -33,6 +33,7 @@ mod riot_api;
 mod season_archive;
 mod settings;
 mod state;
+mod static_data_cmd;
 mod storage;
 mod updates;
 mod win_overlay;
@@ -624,7 +625,10 @@ fn main() {
             storage::storage_set,
             storage::storage_remove,
             storage::export_settings,
-            storage::import_settings
+            storage::import_settings,
+            static_data_cmd::get_item_db,
+            static_data_cmd::get_static_meta,
+            static_data_cmd::get_image
         ])
         .setup(|app| {
             initialize_logging(app.handle());

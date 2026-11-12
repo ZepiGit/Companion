@@ -1,12 +1,12 @@
 # Contract — die Naht zwischen Backend und UI
 
-Stand der Inventur: 2026-11-11, Commit `826fe93`. Quelle der Wahrheit bleibt der Code:
-`tauri::generate_handler!` in `src-tauri/src/main.rs:567-627`. Stimmt eine Zeile hier nicht mehr,
+Stand der Inventur: 2026-11-11, Commit `826fe93`, plus drei Commands aus Ticket 25. Quelle der Wahrheit bleibt der Code:
+`tauri::generate_handler!` in `src-tauri/src/main.rs` (der Block ab `invoke_handler`). Stimmt eine Zeile hier nicht mehr,
 gilt der Code; korrigiere die Zeile im selben Commit.
 
 Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State`-Typen, die der Command liest.
 
-## 1. Commands (59)
+## 1. Commands (62)
 
 ### Overlay und Fenster
 
@@ -96,10 +96,13 @@ Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State
 | `storage_remove` | storage.rs:762 | sync | `key: String, source_id: String` | `Result<(), String>` | – |
 | `export_settings` | storage.rs:797 | sync | – | `Result<String, String>` | – |
 | `import_settings` | storage.rs:842 | sync | `json_str: String, mode: String` | `Result<Value, String>` | – |
+| `get_item_db` | static_data_cmd.rs | async | `locale: Option<String>` | `Result<Value, String>` | Netz (Data Dragon, CommunityDragon), Platte `cache/static/` |
+| `get_static_meta` | static_data_cmd.rs | async | `locale: Option<String>` | `Result<Value, String>` | Netz (Data Dragon), Platte `cache/static/` |
+| `get_image` | static_data_cmd.rs | async | `url: String` | `Result<String, String>` (Base64) | Netz, nur Allowlist-Hosts, Platte `cache/img/` |
 
 Tauri wandelt Argumentnamen: Rust `champion_id` heißt im JSON `championId`. Diese camelCase-Form ist Teil des Vertrags.
 
-26 Commands liefern untypisiertes `Value`; sie bekommen in `companion-ipc` Structs, sobald ein UI-Ticket sie braucht.
+28 Commands liefern untypisiertes `Value`; sie bekommen in `companion-ipc` Structs, sobald ein UI-Ticket sie braucht.
 Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIONS D-27).
 
 ## 2. Events (18)

@@ -446,6 +446,9 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `check_update` / `open_release` | Update-Badge gegen GitHub-Releases / Release-Seite öffnen |
 | `storage_initialize` / `storage_set` / `storage_remove` | SQLite-Zustand laden, migrieren und fensterübergreifend speichern |
 | `export_settings` / `import_settings` | Settings-Backup als JSON exportieren/einspielen (Merge oder Ersetzen) |
+| `get_item_db(locale?)` | Item-Datenbank aus Data Dragon plus CommunityDragon, locale-Fallback wie das Frontend; Platten-Cache unter `cache/static/` |
+| `get_static_meta(locale?)` | Champion-, Runen- und Beschwörerzauber-Katalog desselben Patches |
+| `get_image(url)` | Bildbytes als Base64; nur https und die CSP-Bildhosts plus `cdn.communitydragon.org`, Cache unter `cache/img/` |
 
 Vollständige Registrierung (Source of Truth): `invoke_handler!` in
 `src-tauri/src/main.rs` — neue Commands dort registrieren UND hier pflegen.

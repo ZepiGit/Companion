@@ -1,0 +1,24 @@
+[package]
+name = "companion-backend"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Companion backend without Tauri: static Data Dragon and CommunityDragon data, disk cache, image cache"
+
+[dependencies]
+companion-core = { path = "../companion-core" }
+companion-ipc = { path = "../companion-ipc" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Same version and features as src-tauri, so the lockfile gains no new reqwest.
+reqwest = { version = "0.12", features = ["json", "gzip"] }
+tokio = { version = "1", features = ["fs", "time", "sync"] }
+sha2 = "0.10"
+base64 = "0.22"
+tracing = "0.1"
+thiserror = "2.0"
+anyhow = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "time"] }
