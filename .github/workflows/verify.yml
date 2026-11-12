@@ -64,9 +64,10 @@ jobs:
   # Ticket 04: release-build both Windows executables and run the self-tests
   # from tickets 08 and 09. companion-app is excluded from the workspace
   # (Ticket 09, D3: webkit2gtk-sys links conflict with src-tauri) and keeps its
-  # own lockfile, so -p cannot see it and it is built from its crate directory.
-  # Its .cargo/config.toml redirects the target dir to the repo root, which is
-  # why both executables land under target/x86_64-pc-windows-msvc/release/.
+  # own lockfile, so -p cannot see it and it is built from its own directory
+  # (see the build steps below). Both builds pass --target explicitly: without
+  # it cargo would place the executables in target/release/, not in the triple
+  # directory the smoke steps and the artifact below read from.
   native-smoke:
     runs-on: windows-latest
     timeout-minutes: 40
@@ -82,12 +83,21 @@ jobs:
           workspaces: |
             . -> target
             crates/companion-app -> ../../target
-      - name: Build the overlay and the shell
+      - name: Build the overlay
+        # --target pins the triple so the executable lands in
+        # target/x86_64-pc-windows-msvc/release/, where the smoke steps and
+        # the artifact read it (without it cargo uses target/release/).
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc -p companion-overlay
+      - name: Build the Dioxus shell
         # companion-app is excluded from the workspace (Ticket 09, D3), so -p
-        # cannot see it; it is built from its own directory against its own lock.
-        run: |
-          cargo build --locked --release -p companion-overlay
-          cargo build --locked --release --manifest-path crates/companion-app/Cargo.toml
+        # cannot see it. Like stage_rust/stage_win in gates.sh it is built from
+        # its own directory: cargo reads .cargo/config.toml from the working
+        # directory, and only there does its target-dir redirect to the repo
+        # root apply — a --manifest-path build from the root would not read it
+        # and would create a second target tree inside the crate. --target
+        # pins the triple (same convention as gates.sh stage_win).
+        working-directory: crates/companion-app
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc
       # Ticket 08 answer: both renderers, JSON report, exit 0.
       - name: Overlay self-test (wgpu)
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer wgpu
