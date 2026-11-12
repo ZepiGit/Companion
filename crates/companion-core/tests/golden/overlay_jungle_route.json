@@ -1,0 +1,5131 @@
+{
+  "module": "overlay_jungle_route",
+  "cases": [
+    {
+      "id": "admit-lee-blue",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-red-side",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "CHAOS",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "red",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"red\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-smite-first-slot",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-smite-avatar",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerSmiteAvatarOffensive",
+                "SummonerFlash"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-smite-ganker",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmitePlayerGanker"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-top-position",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "TOP",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-empty-position",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-no-position",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-mode-aram-still-map11",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "ARAM",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-no-events",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-null-events",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": null,
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-unrelated-event",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [
+            {
+              "name": "GameStart"
+            }
+          ],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-non-object-event",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [
+            null,
+            5,
+            "x"
+          ],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-renderer-skips-observed",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        false
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "LeeSin",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"LeeSin\",\"blue\"]",
+        "gameTime": 100
+      }
+    },
+    {
+      "id": "admit-reject-not-ingame",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": false,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-ingame-string",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": "true",
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-empty-session",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-number-session",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": 42,
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-negative-game-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": -1,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-string-game-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": "100",
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-nan-game-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": null,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-map-number-null",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": null,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-map-number-string",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": "11",
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-map-id-string",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": "11",
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-map-12",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 12,
+          "mapId": 12,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-map-mismatch",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 12,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-mode-stands-in",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": null,
+          "mapId": null,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-game-end",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [
+            {
+              "name": "GameStart"
+            },
+            {
+              "name": "GameEnd"
+            }
+          ],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-events-object",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": {},
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-players-object",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": {},
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-no-isme",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": false,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-isme-string",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": "true",
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-two-isme",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Twin#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-empty-player-key",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-missing-player-key",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-empty-champion",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-null-champion",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": null,
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-spaced-champion",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "Lee Sin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-apostrophe-champion",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "Kha'Zix",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-long-champion",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-number-champion",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": 64,
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-accept-64-char-champion",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": {
+        "sessionKey": "lcd:42:1",
+        "playerKey": "Me#EUW",
+        "championKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "side": "blue",
+        "tupleKey": "[\"lcd:42:1\",\"Me#EUW\",\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"blue\"]",
+        "gameTime": 100,
+        "observedAt": 1800000000000
+      }
+    },
+    {
+      "id": "admit-reject-empty-team",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-neutral-team",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "NEUTRAL",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-lowercase-team",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "order",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-smite-on-enemy-only",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerHeal"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-lowercase-smite",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "summonersmite",
+                "SummonerFlash"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-display-name",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "Smite",
+                "Strafen"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-numeric-spell",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                11,
+                4
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-spells-string",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": "SummonerSmite"
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-three-spells",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash",
+                "SummonerHeal"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-one-spell",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-null-spells",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                null,
+                null
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-no-observed",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-string-observed",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": "1800000000000",
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-infinity-observed",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": null,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "gameForeground": true
+          }
+        },
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-null",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        null,
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "admit-reject-array",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "admitLive",
+        [],
+        true
+      ],
+      "result": null
+    },
+    {
+      "id": "validate-ok",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 105
+            },
+            {
+              "campId": 3,
+              "expectedTime": 119
+            },
+            {
+              "campId": 13,
+              "expectedTime": 152
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "ready",
+        "fetchedAt": 1700000000000,
+        "steps": [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ]
+      }
+    },
+    {
+      "id": "validate-six-steps",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 1,
+              "expectedTime": 90
+            },
+            {
+              "campId": 2,
+              "expectedTime": 120
+            },
+            {
+              "campId": 3,
+              "expectedTime": 150
+            },
+            {
+              "campId": 4,
+              "expectedTime": 180
+            },
+            {
+              "campId": 5,
+              "expectedTime": 210
+            },
+            {
+              "campId": 13,
+              "expectedTime": 240
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "ready",
+        "fetchedAt": 1700000000000,
+        "steps": [
+          {
+            "campId": 1,
+            "expectedTime": 90
+          },
+          {
+            "campId": 2,
+            "expectedTime": 120
+          },
+          {
+            "campId": 3,
+            "expectedTime": 150
+          },
+          {
+            "campId": 4,
+            "expectedTime": 180
+          },
+          {
+            "campId": 5,
+            "expectedTime": 210
+          },
+          {
+            "campId": 13,
+            "expectedTime": 240
+          }
+        ]
+      }
+    },
+    {
+      "id": "validate-unavailable-keeps-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "unavailable",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": []
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": 1700000000000,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-unavailable-null-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "unavailable",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": null,
+          "steps": []
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-unavailable-bad-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "unavailable",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1.5,
+          "steps": []
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-empty-steps",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": []
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-null-steps",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": null
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-unknown-camp",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 6,
+              "expectedTime": 90
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-absent-camp-12",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 12,
+              "expectedTime": 90
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-string-camp",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": "4",
+              "expectedTime": 90
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-fractional-camp",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 4.5,
+              "expectedTime": 90
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-negative-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": -1
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-zero-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 0
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "ready",
+        "fetchedAt": 1700000000000,
+        "steps": [
+          {
+            "campId": 4,
+            "expectedTime": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "validate-missing-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 4
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-one-bad-step",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 90
+            },
+            {
+              "campId": 99,
+              "expectedTime": 100
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-no-fetch-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": null,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 105
+            },
+            {
+              "campId": 3,
+              "expectedTime": 119
+            },
+            {
+              "campId": 13,
+              "expectedTime": 152
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-fractional-fetch-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1.5,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 105
+            },
+            {
+              "campId": 3,
+              "expectedTime": 119
+            },
+            {
+              "campId": 13,
+              "expectedTime": 152
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-unrepresentable-fetch-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 8640000000000001,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 105
+            },
+            {
+              "campId": 3,
+              "expectedTime": 119
+            },
+            {
+              "campId": 13,
+              "expectedTime": 152
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-max-date",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 8640000000000000,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 105
+            },
+            {
+              "campId": 3,
+              "expectedTime": 119
+            },
+            {
+              "campId": 13,
+              "expectedTime": 152
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "ready",
+        "fetchedAt": 8640000000000000,
+        "steps": [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ]
+      }
+    },
+    {
+      "id": "validate-negative-fetch-time",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": -1,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 105
+            },
+            {
+              "campId": 3,
+              "expectedTime": 119
+            },
+            {
+              "campId": 13,
+              "expectedTime": 152
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-foreign-source",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "other",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 105
+            },
+            {
+              "campId": 3,
+              "expectedTime": 119
+            },
+            {
+              "campId": 13,
+              "expectedTime": 152
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-unknown-status",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "stale",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 105
+            },
+            {
+              "campId": 3,
+              "expectedTime": 119
+            },
+            {
+              "campId": 13,
+              "expectedTime": 152
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-null",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        null
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-string",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        "route"
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-array",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        []
+      ],
+      "result": {
+        "status": "unavailable",
+        "fetchedAt": null,
+        "steps": []
+      }
+    },
+    {
+      "id": "validate-extra-step-fields",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "validateResponse",
+        {
+          "status": "ok",
+          "source": "blitz-junglePaths",
+          "fetchedAtUnixMs": 1700000000000,
+          "steps": [
+            {
+              "campId": 4,
+              "expectedTime": 90,
+              "note": "ignored"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "status": "ready",
+        "fetchedAt": 1700000000000,
+        "steps": [
+          {
+            "campId": 4,
+            "expectedTime": 90
+          }
+        ]
+      }
+    },
+    {
+      "id": "camp-locators",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "campLocators"
+      ],
+      "result": {
+        "1": {
+          "id": "OrderBlueBuff1",
+          "x": 3821.488525,
+          "z": 7901.054199,
+          "labelKey": "minimap.blueBuff"
+        },
+        "2": {
+          "id": "OrderWolves1",
+          "x": 3780.62793,
+          "z": 6443.983887,
+          "labelKey": "minimap.wolves"
+        },
+        "3": {
+          "id": "OrderVultures1",
+          "x": 6706.678223,
+          "z": 5521.043945,
+          "labelKey": "minimap.raptors"
+        },
+        "4": {
+          "id": "OrderRedBuff1",
+          "x": 7765.244141,
+          "z": 4020.187012,
+          "labelKey": "minimap.redBuff"
+        },
+        "5": {
+          "id": "OrderGolems1",
+          "x": 8482.470703,
+          "z": 2705.947998,
+          "labelKey": "minimap.krugs"
+        },
+        "7": {
+          "id": "ChaosBlueBuff1",
+          "x": 11031.728516,
+          "z": 6990.844238,
+          "labelKey": "minimap.blueBuff"
+        },
+        "8": {
+          "id": "ChaosWolves1",
+          "x": 11008.152344,
+          "z": 8387.408203,
+          "labelKey": "minimap.wolves"
+        },
+        "9": {
+          "id": "ChaosVultures1",
+          "x": 7986.99707,
+          "z": 9471.388672,
+          "labelKey": "minimap.raptors"
+        },
+        "10": {
+          "id": "ChaosRedBuff1",
+          "x": 7101.869141,
+          "z": 10900.546875,
+          "labelKey": "minimap.redBuff"
+        },
+        "11": {
+          "id": "ChaosGolems1",
+          "x": 6317.092285,
+          "z": 12146.458008,
+          "labelKey": "minimap.krugs"
+        },
+        "13": {
+          "id": "OrderOwlBear",
+          "x": 2110.62793,
+          "z": 8450.984375,
+          "labelKey": "minimap.gromp"
+        },
+        "14": {
+          "id": "ChaosOwlBear",
+          "x": 12703.628906,
+          "z": 6443.983887,
+          "labelKey": "minimap.gromp"
+        }
+      }
+    },
+    {
+      "id": "points-world-formula",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        {
+          "physical": {
+            "x": 1520,
+            "y": 680,
+            "width": 380,
+            "height": 380
+          },
+          "anchors": {}
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 40,
+              "y": 25
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": [
+        {
+          "x": 1758.7065840794612,
+          "y": 982.1265276390573
+        },
+        {
+          "x": 1731.6187020026937,
+          "y": 943.720761003367
+        },
+        {
+          "x": 1614.0093342356902,
+          "y": 868.7458543771044
+        }
+      ]
+    },
+    {
+      "id": "points-dpi-and-negative-origin",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 90
+          }
+        ],
+        {
+          "physical": {
+            "x": 0,
+            "y": 0,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": -1880,
+              "y": -275
+            }
+          }
+        },
+        {
+          "x": -1920,
+          "y": -300,
+          "scale": 1.5
+        }
+      ],
+      "result": [
+        {
+          "x": 124.27691849517396,
+          "y": 152.7989960332211
+        }
+      ]
+    },
+    {
+      "id": "points-anchor-wins",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          }
+        ],
+        {
+          "physical": {
+            "x": 1500,
+            "y": 700,
+            "width": 300,
+            "height": 320
+          },
+          "anchors": {
+            "jungle:OrderRedBuff1": {
+              "x": 0.25,
+              "y": 0.75
+            }
+          }
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 10,
+          "y": 20,
+          "scale": 1.5
+        }
+      ],
+      "result": [
+        {
+          "x": 1043.3333333333333,
+          "y": 613.3333333333334
+        },
+        {
+          "x": 1083.65896596633,
+          "y": 587.3520061773288
+        }
+      ]
+    },
+    {
+      "id": "points-anchor-boundary",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 90
+          }
+        ],
+        {
+          "physical": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 300
+          },
+          "anchors": {
+            "jungle:OrderRedBuff1": {
+              "x": 0,
+              "y": 1
+            }
+          }
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": [
+        {
+          "x": 0,
+          "y": 300
+        }
+      ]
+    },
+    {
+      "id": "points-anchor-outside",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        {
+          "physical": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 300
+          },
+          "anchors": {
+            "jungle:OrderRedBuff1": {
+              "x": 2,
+              "y": 0.5
+            }
+          }
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "points-anchor-nan",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        {
+          "physical": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 300
+          },
+          "anchors": {
+            "jungle:OrderRedBuff1": {
+              "x": null,
+              "y": 0.5
+            }
+          }
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "points-anchor-not-object",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        {
+          "physical": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 300
+          },
+          "anchors": {
+            "jungle:OrderRedBuff1": 3
+          }
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "points-overflow",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        {
+          "physical": {
+            "x": 1.7e+308,
+            "y": 0,
+            "width": 1.7e+308,
+            "height": 300
+          },
+          "anchors": {}
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "points-zero-width",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        {
+          "physical": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 300
+          },
+          "anchors": {}
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "points-nan-physical",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        {
+          "physical": {
+            "x": null,
+            "y": 0,
+            "width": 300,
+            "height": 300
+          },
+          "anchors": {}
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "points-no-physical",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        {
+          "anchors": {}
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "points-no-client",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        {
+          "physical": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 300
+          },
+          "anchors": {}
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {}
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "points-no-hud",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        {
+          "physical": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 300
+          },
+          "anchors": {}
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": null
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "points-null-geometry",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        null,
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "points-anchors-null",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 90
+          }
+        ],
+        {
+          "physical": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 300
+          },
+          "anchors": null
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": [
+        {
+          "x": 156.873619010101,
+          "y": 218.7841007676768
+        }
+      ]
+    },
+    {
+      "id": "points-empty-steps",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "computePoints",
+        [],
+        {
+          "physical": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 300
+          },
+          "anchors": {}
+        },
+        {
+          "inGame": true,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 100,
+          "mode": "RIFT",
+          "mapNumber": 11,
+          "mapId": 11,
+          "observedAtUnixMs": 1800000000000,
+          "events": [],
+          "players": [
+            {
+              "key": "Me#EUW",
+              "isMe": true,
+              "championKey": "LeeSin",
+              "team": "ORDER",
+              "position": "JUNGLE",
+              "spells": [
+                "SummonerFlash",
+                "SummonerSmite"
+              ]
+            },
+            {
+              "key": "Enemy#EUW",
+              "isMe": false,
+              "championKey": "Diana",
+              "team": "CHAOS",
+              "spells": [
+                "SummonerSmite",
+                "SummonerFlash"
+              ]
+            }
+          ],
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "clock-zero",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "formatClock",
+        0
+      ],
+      "result": "0:00"
+    },
+    {
+      "id": "clock-exact-minute",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "formatClock",
+        60
+      ],
+      "result": "1:00"
+    },
+    {
+      "id": "clock-ceil",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "formatClock",
+        104.1
+      ],
+      "result": "1:45"
+    },
+    {
+      "id": "clock-exact-second",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "formatClock",
+        119
+      ],
+      "result": "1:59"
+    },
+    {
+      "id": "clock-pad",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "formatClock",
+        65
+      ],
+      "result": "1:05"
+    },
+    {
+      "id": "clock-over-hour",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "formatClock",
+        3661.2
+      ],
+      "result": "61:02"
+    },
+    {
+      "id": "markers-large",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "markerMetrics",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        300
+      ],
+      "result": {
+        "S": 0.9299999999999999,
+        "radii": [
+          12.09,
+          10.881,
+          10.881
+        ],
+        "fonts": [
+          14.879999999999999,
+          13.392,
+          13.392
+        ],
+        "strokeWidth": 3.255,
+        "colors": [
+          "rgba(255,148,23,0.47058823529411764)",
+          "rgba(255,255,255,0.47058823529411764)",
+          "rgba(255,255,255,0.47058823529411764)"
+        ],
+        "ring": {
+          "radius": 16.74,
+          "size": 35.48,
+          "scale0": 0.7222222222222223
+        }
+      }
+    },
+    {
+      "id": "markers-small-clamps",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "markerMetrics",
+        [
+          {
+            "campId": 4,
+            "expectedTime": 105
+          },
+          {
+            "campId": 3,
+            "expectedTime": 119
+          },
+          {
+            "campId": 13,
+            "expectedTime": 152
+          }
+        ],
+        100
+      ],
+      "result": {
+        "S": 0.31,
+        "radii": [
+          7,
+          7,
+          7
+        ],
+        "fonts": [
+          10,
+          10,
+          10
+        ],
+        "strokeWidth": 1.085,
+        "colors": [
+          "rgba(255,148,23,0.47058823529411764)",
+          "rgba(255,255,255,0.47058823529411764)",
+          "rgba(255,255,255,0.47058823529411764)"
+        ],
+        "ring": {
+          "radius": 8.55,
+          "size": 19.1,
+          "scale0": 0.8187134502923976
+        }
+      }
+    },
+    {
+      "id": "markers-single-step",
+      "fn": "Date.__jungleRouteOracle",
+      "args": [
+        "markerMetrics",
+        [
+          {
+            "campId": 14,
+            "expectedTime": 100
+          }
+        ],
+        300
+      ],
+      "result": {
+        "S": 0.9299999999999999,
+        "radii": [
+          12.09
+        ],
+        "fonts": [
+          14.879999999999999
+        ],
+        "strokeWidth": 3.255,
+        "colors": [
+          "rgba(255,148,23,0.47058823529411764)"
+        ],
+        "ring": {
+          "radius": 16.74,
+          "size": 35.48,
+          "scale0": 0.7222222222222223
+        }
+      }
+    }
+  ]
+}

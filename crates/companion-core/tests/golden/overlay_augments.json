@@ -1,0 +1,933 @@
+{
+  "module": "overlay_augments",
+  "cases": [
+    {
+      "id": "layout-1280x720",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1280,
+              "height": 720
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 1280,
+          "height": 720
+        }
+      ],
+      "result": {
+        "left": 200,
+        "top": 284.5,
+        "maxWidth": 117.33,
+        "height": 44.18,
+        "compact": false,
+        "metrics": {
+          "resolutionScale": 0.4,
+          "icon": 20,
+          "tierFont": 20,
+          "textHeight": 14,
+          "padding": 9.8,
+          "gap": 7,
+          "contextFont": 10,
+          "contextLine": 11.67,
+          "sourceFont": 10,
+          "sourceLine": 10.91,
+          "minWidth": 42.6,
+          "compactThreshold": 103.77
+        }
+      }
+    },
+    {
+      "id": "anchor-1280x720",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "cardAnchor",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1280,
+              "height": 720
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": {
+        "left": 200,
+        "top": 66.66666666666667
+      }
+    },
+    {
+      "id": "layout-1920x1080",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 1920,
+          "height": 1080
+        }
+      ],
+      "result": {
+        "left": 300,
+        "top": 430.49,
+        "maxWidth": 184,
+        "height": 47.54,
+        "compact": false,
+        "metrics": {
+          "resolutionScale": 0.475,
+          "icon": 23,
+          "tierFont": 23,
+          "textHeight": 16.1,
+          "padding": 11.27,
+          "gap": 8.05,
+          "contextFont": 10,
+          "contextLine": 11.67,
+          "sourceFont": 10,
+          "sourceLine": 10.91,
+          "minWidth": 48.54,
+          "compactThreshold": 110.76
+        }
+      }
+    },
+    {
+      "id": "anchor-1920x1080",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "cardAnchor",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": {
+        "left": 300,
+        "top": 100
+      }
+    },
+    {
+      "id": "layout-2560x1440",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 2560,
+          "height": 1440
+        }
+      ],
+      "result": {
+        "left": 400,
+        "top": 573.99,
+        "maxWidth": 250.67,
+        "height": 63.38,
+        "compact": false,
+        "metrics": {
+          "resolutionScale": 0.6333333333333333,
+          "icon": 31,
+          "tierFont": 31,
+          "textHeight": 21.7,
+          "padding": 15.19,
+          "gap": 10.85,
+          "contextFont": 10.85,
+          "contextLine": 12.66,
+          "sourceFont": 10,
+          "sourceLine": 10.91,
+          "minWidth": 64.38,
+          "compactThreshold": 134
+        }
+      }
+    },
+    {
+      "id": "anchor-2560x1440",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "cardAnchor",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": {
+        "left": 400,
+        "top": 133.33333333333334
+      }
+    },
+    {
+      "id": "layout-3840x2160",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 3840,
+              "height": 2160
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 3840,
+          "height": 2160
+        }
+      ],
+      "result": {
+        "left": 600,
+        "top": 860.99,
+        "maxWidth": 384,
+        "height": 95.06,
+        "compact": false,
+        "metrics": {
+          "resolutionScale": 0.95,
+          "icon": 47,
+          "tierFont": 47,
+          "textHeight": 32.9,
+          "padding": 23.03,
+          "gap": 16.45,
+          "contextFont": 16.45,
+          "contextLine": 19.19,
+          "sourceFont": 15.08,
+          "sourceLine": 16.45,
+          "minWidth": 96.06,
+          "compactThreshold": 201.61
+        }
+      }
+    },
+    {
+      "id": "anchor-3840x2160",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "cardAnchor",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 3840,
+              "height": 2160
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": {
+        "left": 600,
+        "top": 200
+      }
+    },
+    {
+      "id": "layout-dpi-2",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 3840,
+              "height": 2160
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 2
+        },
+        {
+          "width": 1920,
+          "height": 1080
+        }
+      ],
+      "result": {
+        "left": 300,
+        "top": 430.3,
+        "maxWidth": 184,
+        "height": 48.52,
+        "compact": false,
+        "metrics": {
+          "resolutionScale": 0.95,
+          "icon": 23.5,
+          "tierFont": 23.5,
+          "textHeight": 16.45,
+          "padding": 11.51,
+          "gap": 8.23,
+          "contextFont": 10,
+          "contextLine": 11.67,
+          "sourceFont": 10,
+          "sourceLine": 10.91,
+          "minWidth": 49.52,
+          "compactThreshold": 111.92
+        }
+      }
+    },
+    {
+      "id": "layout-client-shifted",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": -120,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 1920,
+          "height": 1080
+        }
+      ],
+      "result": {
+        "left": 180,
+        "top": 430.49,
+        "maxWidth": 184,
+        "height": 47.54,
+        "compact": false,
+        "metrics": {
+          "resolutionScale": 0.475,
+          "icon": 23,
+          "tierFont": 23,
+          "textHeight": 16.1,
+          "padding": 11.27,
+          "gap": 8.05,
+          "contextFont": 10,
+          "contextLine": 11.67,
+          "sourceFont": 10,
+          "sourceLine": 10.91,
+          "minWidth": 48.54,
+          "compactThreshold": 110.76
+        }
+      }
+    },
+    {
+      "id": "layout-flat-viewport",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 1920,
+          "height": 400
+        }
+      ],
+      "result": {
+        "left": 300,
+        "top": 344.46,
+        "maxWidth": 184,
+        "height": 47.54,
+        "compact": false,
+        "metrics": {
+          "resolutionScale": 0.475,
+          "icon": 23,
+          "tierFont": 23,
+          "textHeight": 16.1,
+          "padding": 11.27,
+          "gap": 8.05,
+          "contextFont": 10,
+          "contextLine": 11.67,
+          "sourceFont": 10,
+          "sourceLine": 10.91,
+          "minWidth": 48.54,
+          "compactThreshold": 110.76
+        }
+      }
+    },
+    {
+      "id": "layout-card-near-edge",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 10,
+            "y": 100,
+            "width": 400,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 1920,
+          "height": 1080
+        }
+      ],
+      "result": {
+        "left": 210,
+        "top": 430.49,
+        "maxWidth": 384,
+        "height": 47.54,
+        "compact": false,
+        "metrics": {
+          "resolutionScale": 0.475,
+          "icon": 23,
+          "tierFont": 23,
+          "textHeight": 16.1,
+          "padding": 11.27,
+          "gap": 8.05,
+          "contextFont": 10,
+          "contextLine": 11.67,
+          "sourceFont": 10,
+          "sourceLine": 10.91,
+          "minWidth": 48.54,
+          "compactThreshold": 110.76
+        }
+      }
+    },
+    {
+      "id": "layout-no-vertical-room",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 1920,
+          "height": 50
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "layout-nan-viewport",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": null,
+          "height": 1080
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "layout-zero-scale",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 0
+        },
+        {
+          "width": 1920,
+          "height": 1080
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "layout-no-geometry",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": null
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 1920,
+          "height": 1080
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "layout-card-too-narrow",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 45,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 1920,
+          "height": 1080
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "layout-compact",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "badgeLayout",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 100,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        {
+          "width": 1920,
+          "height": 1080
+        }
+      ],
+      "result": {
+        "left": 250,
+        "top": 430.49,
+        "maxWidth": 84,
+        "height": 47.54,
+        "compact": true,
+        "metrics": {
+          "resolutionScale": 0.475,
+          "icon": 23,
+          "tierFont": 23,
+          "textHeight": 16.1,
+          "padding": 11.27,
+          "gap": 8.05,
+          "contextFont": 10,
+          "contextLine": 11.67,
+          "sourceFont": 10,
+          "sourceLine": 10.91,
+          "minWidth": 48.54,
+          "compactThreshold": 110.76
+        }
+      }
+    },
+    {
+      "id": "anchor-no-capture",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "cardAnchor",
+        {
+          "geometry": {
+            "captureWidthPx": 0,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "anchor-no-choice",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "cardAnchor",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        null,
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "anchor-shifted-origin",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "cardAnchor",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 100,
+          "y": 50,
+          "scale": 1
+        }
+      ],
+      "result": {
+        "left": 200,
+        "top": 50
+      }
+    }
+  ]
+}
