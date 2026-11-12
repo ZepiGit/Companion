@@ -1,0 +1,418 @@
+{
+  "module": "overlay_panels",
+  "cases": [
+    {
+      "id": "clamp-inside",
+      "fn": "LolData.clampPanelPos",
+      "args": [
+        100,
+        50,
+        200,
+        60,
+        1920,
+        1080
+      ],
+      "result": {
+        "x": 100,
+        "y": 50
+      }
+    },
+    {
+      "id": "clamp-past-edges",
+      "fn": "LolData.clampPanelPos",
+      "args": [
+        1900,
+        1060,
+        200,
+        60,
+        1920,
+        1080
+      ],
+      "result": {
+        "x": 1720,
+        "y": 1020
+      }
+    },
+    {
+      "id": "clamp-negative",
+      "fn": "LolData.clampPanelPos",
+      "args": [
+        -30,
+        -5,
+        200,
+        60,
+        1920,
+        1080
+      ],
+      "result": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "clamp-panel-larger-than-view",
+      "fn": "LolData.clampPanelPos",
+      "args": [
+        50,
+        50,
+        300,
+        200,
+        200,
+        100
+      ],
+      "result": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "clamp-exact-edge",
+      "fn": "LolData.clampPanelPos",
+      "args": [
+        1720,
+        1020,
+        200,
+        60,
+        1920,
+        1080
+      ],
+      "result": {
+        "x": 1720,
+        "y": 1020
+      }
+    },
+    {
+      "id": "clamp-zero-panel",
+      "fn": "LolData.clampPanelPos",
+      "args": [
+        10,
+        10,
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "result": {
+        "x": 10,
+        "y": 10
+      }
+    },
+    {
+      "id": "clamp-nan",
+      "fn": "LolData.clampPanelPos",
+      "args": [
+        null,
+        10,
+        200,
+        60,
+        1920,
+        1080
+      ],
+      "result": {
+        "x": null,
+        "y": 10
+      }
+    },
+    {
+      "id": "hold-missing",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        {},
+        "panel"
+      ],
+      "result": {
+        "mode": "hold",
+        "key": "Tab"
+      }
+    },
+    {
+      "id": "hold-null-store",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        null,
+        "panel"
+      ],
+      "result": {
+        "mode": "hold",
+        "key": "Tab"
+      }
+    },
+    {
+      "id": "hold-always",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        {
+          "panel": {
+            "mode": "always",
+            "key": "Shift"
+          },
+          "timers": {
+            "mode": "hold",
+            "key": "X"
+          }
+        },
+        "panel"
+      ],
+      "result": {
+        "mode": "always",
+        "key": "Shift"
+      }
+    },
+    {
+      "id": "hold-custom-key",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        {
+          "panel": {
+            "mode": "always",
+            "key": "Shift"
+          },
+          "timers": {
+            "mode": "hold",
+            "key": "X"
+          }
+        },
+        "timers"
+      ],
+      "result": {
+        "mode": "hold",
+        "key": "X"
+      }
+    },
+    {
+      "id": "hold-broken-mode",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        {
+          "panel": {
+            "mode": "weird"
+          }
+        },
+        "panel"
+      ],
+      "result": {
+        "mode": "hold",
+        "key": "Tab"
+      }
+    },
+    {
+      "id": "hold-empty-key",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        {
+          "panel": {
+            "mode": "always",
+            "key": ""
+          }
+        },
+        "panel"
+      ],
+      "result": {
+        "mode": "always",
+        "key": "Tab"
+      }
+    },
+    {
+      "id": "hold-jungle-route-default",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        {},
+        "jungle-route"
+      ],
+      "result": {
+        "mode": "hold",
+        "key": "Tab"
+      }
+    },
+    {
+      "id": "hold-jungle-route-stored",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        {
+          "jungle-route": {
+            "mode": "always",
+            "key": "X"
+          }
+        },
+        "jungle-route"
+      ],
+      "result": {
+        "mode": "always",
+        "key": "X"
+      }
+    },
+    {
+      "id": "hold-inhibitors-default",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        {},
+        "inhibitors"
+      ],
+      "result": {
+        "mode": "hold",
+        "key": "Tab"
+      }
+    },
+    {
+      "id": "hold-inhibitors-stored",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        {
+          "inhibitors": {
+            "mode": "always",
+            "key": "X"
+          }
+        },
+        "inhibitors"
+      ],
+      "result": {
+        "mode": "always",
+        "key": "X"
+      }
+    },
+    {
+      "id": "hold-number-key",
+      "fn": "LolData.holdConfigFor",
+      "args": [
+        {
+          "panel": {
+            "mode": "hold",
+            "key": 9
+          }
+        },
+        "panel"
+      ],
+      "result": {
+        "mode": "hold",
+        "key": "Tab"
+      }
+    },
+    {
+      "id": "visible-always",
+      "fn": "(mode, key, down) => LolData.panelHoldVisible({ mode, key }, new Set(down))",
+      "args": [
+        "always",
+        "Tab",
+        []
+      ],
+      "result": true
+    },
+    {
+      "id": "visible-hold-up",
+      "fn": "(mode, key, down) => LolData.panelHoldVisible({ mode, key }, new Set(down))",
+      "args": [
+        "hold",
+        "Tab",
+        []
+      ],
+      "result": false
+    },
+    {
+      "id": "visible-hold-down",
+      "fn": "(mode, key, down) => LolData.panelHoldVisible({ mode, key }, new Set(down))",
+      "args": [
+        "hold",
+        "Tab",
+        [
+          "Tab"
+        ]
+      ],
+      "result": true
+    },
+    {
+      "id": "visible-other-key",
+      "fn": "(mode, key, down) => LolData.panelHoldVisible({ mode, key }, new Set(down))",
+      "args": [
+        "hold",
+        "Tab",
+        [
+          "Shift"
+        ]
+      ],
+      "result": false
+    },
+    {
+      "id": "keys-dedup",
+      "fn": "LolData.distinctHoldKeys",
+      "args": [
+        {
+          "panel": {
+            "mode": "hold",
+            "key": "Tab"
+          },
+          "skills": {
+            "mode": "hold",
+            "key": "Tab"
+          },
+          "itemdiff": {
+            "mode": "always",
+            "key": "Shift"
+          },
+          "timers": {
+            "mode": "hold",
+            "key": "X"
+          }
+        },
+        [
+          "panel",
+          "skills",
+          "itemdiff",
+          "timers"
+        ]
+      ],
+      "result": [
+        "Tab",
+        "X"
+      ]
+    },
+    {
+      "id": "keys-default-tab",
+      "fn": "LolData.distinctHoldKeys",
+      "args": [
+        {},
+        [
+          "panel",
+          "timers"
+        ]
+      ],
+      "result": [
+        "Tab"
+      ]
+    },
+    {
+      "id": "keys-jungle-route",
+      "fn": "LolData.distinctHoldKeys",
+      "args": [
+        {
+          "jungle-route": {
+            "mode": "hold",
+            "key": "F9"
+          }
+        },
+        [
+          "panel",
+          "skills",
+          "itemdiff",
+          "wards",
+          "timers",
+          "inhibitors",
+          "jungler",
+          "jungle-route"
+        ]
+      ],
+      "result": [
+        "Tab",
+        "F9"
+      ]
+    },
+    {
+      "id": "keys-empty",
+      "fn": "LolData.distinctHoldKeys",
+      "args": [
+        {},
+        []
+      ],
+      "result": []
+    }
+  ]
+}
