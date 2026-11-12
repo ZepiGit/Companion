@@ -564,7 +564,7 @@ async fn dispatch_overlay(
         }
         "storage_set" => {
             storage::storage_set(
-                app.clone(),
+                app.state::<companion_backend::events::EventBus>(),
                 app.state(),
                 arg(&args, "key")?,
                 arg(&args, "value")?,
@@ -574,7 +574,7 @@ async fn dispatch_overlay(
         }
         "storage_remove" => {
             storage::storage_remove(
-                app.clone(),
+                app.state::<companion_backend::events::EventBus>(),
                 app.state(),
                 arg(&args, "key")?,
                 arg(&args, "sourceId")?,
@@ -618,27 +618,21 @@ fn config_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
         .map_err(|error| error.to_string())
 }
 
-/// Forwards every backend bus event to the Tauri event system, so the webviews
-/// receive what the moved modules publish. The re-emit is marked with
-/// `event_tap::as_bus_reemit`, so the tap skips it (ticket 40): a bus event
-/// must not also be tapped, it would reach a consumer a second time.
+/// Forwards every backend bus event through the event tap: the pipe is fed
+/// from the bus (in bus order, exactly once) and the webviews receive the
+/// event through `app.emit`. See `EventTap::forward_bus_event` for how the
+/// tap's own listener keeps the re-emit from reaching the pipe twice without
+/// dropping any foreign event delivered in the same window.
 fn start_bus_forwarder(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
+        let tap = app.state::<event_tap::EventTap>().inner().clone();
         let mut receiver = app
             .state::<companion_backend::events::EventBus>()
             .inner()
             .subscribe();
         loop {
             match receiver.recv().await {
-                Ok(event) => {
-                    let name = event.name;
-                    let payload = event.payload.as_ref();
-                    event_tap::as_bus_reemit(|| {
-                        if let Err(error) = app.emit(name.as_str(), payload) {
-                            tracing::warn!("Bus-Event {name} nicht weitergeleitet: {error}");
-                        }
-                    });
-                }
+                Ok(event) => tap.forward_bus_event(&app, event),
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(count)) => {
                     tracing::warn!("Event-Bus hat {count} Events verworfen");
                 }

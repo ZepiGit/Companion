@@ -1,14 +1,17 @@
 //! Re-export of the SQLite persistence, moved to `companion-backend` (ticket
 //! 40), plus the five Tauri command wrappers. The commands stay here because
-//! `companion-backend` must not depend on Tauri; their bodies and the event
-//! contract (`app-storage-changed`) are unchanged. Backend-owned writes go
-//! through `set_owned`, which publishes on the event bus instead.
+//! `companion-backend` must not depend on Tauri. Every storage change —
+//! backend-owned (`set_owned`) or from these commands — is mirrored through
+//! the event bus (one ordered path, see `Storage::set_and_publish`); the bus
+//! forwarder in `main.rs` delivers `app-storage-changed` to the webviews in
+//! commit order.
 
 pub use companion_backend::storage::*;
 
+use companion_backend::events::EventBus;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use tauri::{AppHandle, Emitter, State};
+use tauri::State;
 
 /// Tauri command: waits for the background initialization and runs the legacy
 /// import. The wait loop lives here because the initialization runs in a
@@ -39,41 +42,30 @@ pub async fn storage_initialize(
     state.import_legacy(&legacy_entries, legacy_read_succeeded)
 }
 
+/// Tauri command: writes a key on behalf of a window. The mirror goes through
+/// the event bus, the same ordered path `set_owned` uses; `source_id` says
+/// which window wrote, exactly as before.
 #[tauri::command]
 pub fn storage_set(
-    app: AppHandle,
-    state: State<Storage>,
+    bus: State<'_, EventBus>,
+    state: State<'_, Storage>,
     key: String,
     value: String,
     source_id: String,
 ) -> Result<(), String> {
-    let change = StorageChange {
-        key: key.clone(),
-        value: Some(value.clone()),
-        source_id,
-    };
-    state.set_and_notify(&key, &value, move || {
-        app.emit("app-storage-changed", change)
-            .map_err(|e| e.to_string())
-    })
+    state.set_and_publish(&bus, &key, &value, &source_id)
 }
 
+/// Tauri command: removes a key on behalf of a window, mirror as in
+/// `storage_set`.
 #[tauri::command]
 pub fn storage_remove(
-    app: AppHandle,
-    state: State<Storage>,
+    bus: State<'_, EventBus>,
+    state: State<'_, Storage>,
     key: String,
     source_id: String,
 ) -> Result<(), String> {
-    let change = StorageChange {
-        key: key.clone(),
-        value: None,
-        source_id,
-    };
-    state.remove_and_notify(&key, move || {
-        app.emit("app-storage-changed", change)
-            .map_err(|e| e.to_string())
-    })
+    state.remove_and_publish(&bus, &key, &source_id)
 }
 
 /// Tauri command: exports all settings (the `app_state` table) as JSON text, except
@@ -82,7 +74,7 @@ pub fn storage_remove(
 /// key, so there is no second settings store. Match and rank tables are left out on
 /// purpose. They hold data, not settings.
 #[tauri::command]
-pub fn export_settings(state: State<Storage>) -> Result<String, String> {
+pub fn export_settings(state: State<'_, Storage>) -> Result<String, String> {
     let keys = state.with_connection(redacted_snapshot)?;
     let payload = serde_json::json!({
         "version": EXPORT_VERSION,
@@ -100,7 +92,7 @@ pub fn export_settings(state: State<Storage>) -> Result<String, String> {
 /// transaction. Open windows are not changed. The next app start reads the new values.
 #[tauri::command]
 pub fn import_settings(
-    state: State<Storage>,
+    state: State<'_, Storage>,
     json_str: String,
     mode: String,
 ) -> Result<Value, String> {

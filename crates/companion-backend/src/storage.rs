@@ -227,14 +227,15 @@ pub struct Storage {
     init_error: Mutex<Option<String>>,
 }
 
-/// Public because the Tauri command wrappers construct the same payload they
-/// emit directly. The camelCase shape is the wire contract (`app-storage-changed`).
+/// The camelCase shape is the wire contract (`app-storage-changed`). Private:
+/// both writers (`set_and_publish`, `remove_and_publish`) build it here, so
+/// the event reaches the bus from one place.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct StorageChange {
-    pub key: String,
-    pub value: Option<String>,
-    pub source_id: String,
+struct StorageChange {
+    key: String,
+    value: Option<String>,
+    source_id: String,
 }
 
 impl Storage {
@@ -329,22 +330,34 @@ impl Storage {
         snapshot(connection)
     }
 
-    /// Writes a key owned by the backend and mirrors it to every `AppStorage` window
-    /// through `app-storage-changed`, the same way `storage_set` does. Returns `Err`
-    /// only if the write failed. After the commit the value is authoritative. A failed
-    /// mirror event is only logged.
-    /// Writes a key owned by the backend and mirrors it to every `AppStorage` window
-    /// through `app-storage-changed`, the same way `storage_set` does: the event is
-    /// published on the bus and the Tauri shell forwards it to the webviews. Returns
-    /// `Err` only if the write failed. After the commit the value is authoritative.
-    /// A failed mirror event is only logged.
+    /// Writes a key owned by the backend and mirrors it to every `AppStorage`
+    /// window through `app-storage-changed`. Returns `Err` only if the write
+    /// failed. After the commit the value is authoritative. A failed mirror
+    /// event is only logged.
     pub fn set_owned(&self, events: &EventBus, key: &str, value: &str) -> Result<(), String> {
-        let change = StorageChange {
-            key: key.to_string(),
-            value: Some(value.to_string()),
-            source_id: "backend".to_string(),
-        };
+        self.set_and_publish(events, key, value, "backend")
+    }
+
+    /// Write plus one ordered mirror event on the bus. Backend-owned writes
+    /// ([`Self::set_owned`]) and the Tauri command wrappers share this single
+    /// path, so every `app-storage-changed` leaves through one channel and
+    /// reaches its receivers in SQLite commit order: the publish runs while
+    /// the storage lock is held (see `set_and_notify`), and the forwarder in
+    /// the Tauri shell emits bus events in bus order. Returns `Err` only if
+    /// the write failed; a failed publish is only logged.
+    pub fn set_and_publish(
+        &self,
+        events: &EventBus,
+        key: &str,
+        value: &str,
+        source_id: &str,
+    ) -> Result<(), String> {
         self.set_and_notify(key, value, || {
+            let change = StorageChange {
+                key: key.to_string(),
+                value: Some(value.to_string()),
+                source_id: source_id.to_string(),
+            };
             if let Err(error) = events.publish(EventName::AppStorageChanged, &change) {
                 tracing::warn!("app-storage-changed für {key} nicht gesendet: {error}");
             }
@@ -357,9 +370,10 @@ impl Storage {
         self.set_and_notify(key, value, || Ok(()))
     }
 
-    /// Write plus mirror. `pub` because the Tauri command wrappers are the other
-    /// caller: they emit `app-storage-changed` directly in the Tauri shell.
-    pub fn set_and_notify<F>(&self, key: &str, value: &str, notify: F) -> Result<(), String>
+    /// Write plus mirror callback, without a fixed event shape. Private: the
+    /// real writers go through `set_and_publish`; the eventless variant only
+    /// serves this module's tests.
+    fn set_and_notify<F>(&self, key: &str, value: &str, notify: F) -> Result<(), String>
     where
         F: FnOnce() -> Result<(), String>,
     {
@@ -375,8 +389,9 @@ impl Storage {
                 params![key, value],
             )
             .map_err(|e| e.to_string())?;
-        // The event is sent while the same lock is still held. That keeps the event order
-        // identical to the SQLite commit order, even for writes from several windows.
+        // The mirror (the bus publish) runs while the same lock is still held.
+        // That keeps the event order identical to the SQLite commit order, even
+        // for writes from several windows.
         notify()
     }
 
@@ -385,8 +400,30 @@ impl Storage {
         self.remove_and_notify(key, || Ok(()))
     }
 
-    /// Delete plus mirror, symmetric to `set_and_notify` (see there).
-    pub fn remove_and_notify<F>(&self, key: &str, notify: F) -> Result<(), String>
+    /// Delete plus one ordered mirror event on the bus, symmetric to
+    /// `set_and_publish` (see there for the ordering argument).
+    pub fn remove_and_publish(
+        &self,
+        events: &EventBus,
+        key: &str,
+        source_id: &str,
+    ) -> Result<(), String> {
+        self.remove_and_notify(key, || {
+            let change = StorageChange {
+                key: key.to_string(),
+                value: None,
+                source_id: source_id.to_string(),
+            };
+            if let Err(error) = events.publish(EventName::AppStorageChanged, &change) {
+                tracing::warn!("app-storage-changed für {key} nicht gesendet: {error}");
+            }
+            Ok(())
+        })
+    }
+
+    /// Delete plus mirror callback, without a fixed event shape. Private, like
+    /// `set_and_notify`.
+    fn remove_and_notify<F>(&self, key: &str, notify: F) -> Result<(), String>
     where
         F: FnOnce() -> Result<(), String>,
     {
