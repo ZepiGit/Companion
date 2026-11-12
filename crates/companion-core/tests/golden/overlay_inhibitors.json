@@ -1,0 +1,5759 @@
+{
+  "module": "overlay_inhibitors",
+  "cases": [
+    {
+      "id": "model-six-kills-map11",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "Barracks_T2_R1",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "bot"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "Inhib_TOrder_C1_P1_9",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "bot"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "mid"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "Barracks_T1_C1",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        },
+        {
+          "key": "ORDER:mid",
+          "team": "ORDER",
+          "lane": "mid",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:C",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        },
+        {
+          "key": "ORDER:bot",
+          "team": "ORDER",
+          "lane": "bot",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:R",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        },
+        {
+          "key": "CHAOS:top",
+          "team": "CHAOS",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T2:L",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        },
+        {
+          "key": "CHAOS:mid",
+          "team": "CHAOS",
+          "lane": "mid",
+          "mapId": 11,
+          "anchorKey": "inhib:T2:C",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        },
+        {
+          "key": "CHAOS:bot",
+          "team": "CHAOS",
+          "lane": "bot",
+          "mapId": 11,
+          "anchorKey": "inhib:T2:R",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        }
+      ]
+    },
+    {
+      "id": "latest-wins-a-then-b",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": 9,
+              "name": "InhibKilled",
+              "time": 100,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": 1,
+              "name": "InhibKilled",
+              "time": 200,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        250
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 500,
+          "remaining": 250,
+          "label": "4:10"
+        }
+      ]
+    },
+    {
+      "id": "latest-wins-b-then-a",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": 1,
+              "name": "InhibKilled",
+              "time": 200,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": 9,
+              "name": "InhibKilled",
+              "time": 100,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        250
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 500,
+          "remaining": 250,
+          "label": "4:10"
+        }
+      ]
+    },
+    {
+      "id": "higher-id-earlier-time-does-not-override",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": 1,
+              "name": "InhibKilled",
+              "time": 200,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": 99,
+              "name": "InhibKilled",
+              "time": 100,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        250
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 500,
+          "remaining": 250,
+          "label": "4:10"
+        }
+      ]
+    },
+    {
+      "id": "respawn-after-kill-ends",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 200,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 210,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        250
+      ],
+      "result": []
+    },
+    {
+      "id": "respawn-before-kill-in-array-ends",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 210,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 200,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        250
+      ],
+      "result": []
+    },
+    {
+      "id": "later-kill-restarts",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 200,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 210,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 220,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        250
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 520,
+          "remaining": 270,
+          "label": "4:30"
+        }
+      ]
+    },
+    {
+      "id": "other-lane-and-team-respawn-do-not-interfere",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 200,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 210,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            },
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 210,
+              "inhib": "raw",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        250
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 500,
+          "remaining": 250,
+          "label": "4:10"
+        }
+      ]
+    },
+    {
+      "id": "equal-time-respawn-wins-kill-first",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 220,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 220,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        250
+      ],
+      "result": []
+    },
+    {
+      "id": "equal-time-respawn-wins-respawn-first",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 220,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 220,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        250
+      ],
+      "result": []
+    },
+    {
+      "id": "identical-duplicate-kills",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 220,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": 5,
+              "name": "InhibKilled",
+              "time": 220,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        250
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 520,
+          "remaining": 270,
+          "label": "4:30"
+        }
+      ]
+    },
+    {
+      "id": "label-boundary-kill-540-now-540",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        540
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 300,
+          "label": "5:00"
+        }
+      ]
+    },
+    {
+      "id": "label-boundary-kill-540-now-570.5",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        570.5
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 269.5,
+          "label": "4:30"
+        }
+      ]
+    },
+    {
+      "id": "label-boundary-kill-540-now-600",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        }
+      ]
+    },
+    {
+      "id": "label-boundary-kill-540-now-780",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        780
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 60,
+          "label": "1:00"
+        }
+      ]
+    },
+    {
+      "id": "label-boundary-kill-540-now-781",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        781
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 59,
+          "label": "0:59"
+        }
+      ]
+    },
+    {
+      "id": "label-boundary-kill-540-now-839",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        839
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 1,
+          "label": "0:01"
+        }
+      ]
+    },
+    {
+      "id": "label-boundary-kill-540-now-839.1",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        839.1
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 0.8999999999999773,
+          "label": "0:01"
+        }
+      ]
+    },
+    {
+      "id": "label-boundary-kill-540-now-839.5",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        839.5
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 0.5,
+          "label": "0:01"
+        }
+      ]
+    },
+    {
+      "id": "label-boundary-kill-540-now-840",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        840
+      ],
+      "result": []
+    },
+    {
+      "id": "label-boundary-kill-540-now-841",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        841
+      ],
+      "result": []
+    },
+    {
+      "id": "map12-only-mid",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 12,
+          "mapId": 12,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "mid"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "bot"
+            }
+          ]
+        },
+        600
+      ],
+      "result": [
+        {
+          "key": "ORDER:mid",
+          "team": "ORDER",
+          "lane": "mid",
+          "mapId": 12,
+          "anchorKey": "inhib:T1:C",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        },
+        {
+          "key": "CHAOS:mid",
+          "team": "CHAOS",
+          "lane": "mid",
+          "mapId": 12,
+          "anchorKey": "inhib:T2:C",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        }
+      ]
+    },
+    {
+      "id": "map-gate-map-14",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 14,
+          "mapId": 14,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "map-gate-map-number-string",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": "11",
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "map-gate-both-strings",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": "11",
+          "mapId": "11",
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "map-gate-map-number-undefined",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "map-gate-map-number-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": null,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "map-gate-11-vs-12",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 12,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "map-gate-12-vs-11",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 12,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "map-gate-map-id-undefined",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "map-gate-map-id-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": null,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "map-gate-both-nan",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": null,
+          "mapId": null,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "map-gate-ok",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": [
+        {
+          "key": "ORDER:mid",
+          "team": "ORDER",
+          "lane": "mid",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:C",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        }
+      ]
+    },
+    {
+      "id": "in-game-false",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": false,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "in-game-string",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": "true",
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "in-game-undefined",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "events-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": null
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "events-undefined",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "events-array-like-object",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": {
+            "0": {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            "length": 1
+          }
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "live-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        null,
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "live-undefined",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        null,
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "clock-nan",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        null
+      ],
+      "result": []
+    },
+    {
+      "id": "clock-infinity",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        null
+      ],
+      "result": []
+    },
+    {
+      "id": "clock-minus-infinity",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        null
+      ],
+      "result": []
+    },
+    {
+      "id": "clock-minus-1",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        -1
+      ],
+      "result": []
+    },
+    {
+      "id": "clock-string",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        "600"
+      ],
+      "result": []
+    },
+    {
+      "id": "clock-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        null
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-time-nan",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": null,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-time-infinity",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": null,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-time-negative",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": -1,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-time-future",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 601,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-time-string",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": "540",
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-time-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": null,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-name-prefix",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibRespawningSoon",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-name-suffix",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilledX",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-team-lowercase",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "order",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-team-blue",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "BLUE",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-team-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": null,
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-lane-middle",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "middle"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-lane-uppercase",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "TOP"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-lane-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": null
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-team-undefined",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-event-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            null
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-event-number",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            5
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-event-string",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            "x"
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-raw-only",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": 1,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "Barracks_T1_C1",
+              "inhibTeam": null,
+              "inhibLane": null
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "junk-event-raw-no-fields",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": 1,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "Barracks_T1_C1"
+            }
+          ]
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "broken-event-does-not-stop-neighbours",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": null,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "bot"
+            }
+          ]
+        },
+        600
+      ],
+      "result": [
+        {
+          "key": "CHAOS:bot",
+          "team": "CHAOS",
+          "lane": "bot",
+          "mapId": 11,
+          "anchorKey": "inhib:T2:R",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        }
+      ]
+    },
+    {
+      "id": "respawn-for-unknown-target-ends-nothing",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 560,
+              "inhib": "raw",
+              "inhibTeam": null,
+              "inhibLane": null
+            },
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 560,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "x"
+            }
+          ]
+        },
+        600
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        }
+      ]
+    },
+    {
+      "id": "future-respawn-is-ignored",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 700,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        600
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        }
+      ]
+    },
+    {
+      "id": "kill-at-time-zero",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 0,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            }
+          ]
+        },
+        10
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 300,
+          "remaining": 290,
+          "label": "4:50"
+        }
+      ]
+    },
+    {
+      "id": "pure-history-mixed",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 500,
+              "inhib": "raw",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "mid"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 400,
+              "inhib": "raw",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        600
+      ],
+      "result": [
+        {
+          "key": "ORDER:top",
+          "team": "ORDER",
+          "lane": "top",
+          "mapId": 11,
+          "anchorKey": "inhib:T1:L",
+          "expiresAtGameTime": 840,
+          "remaining": 240,
+          "label": "4:00"
+        }
+      ]
+    },
+    {
+      "id": "pure-history-earlier-clock-is-empty",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": [
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "raw",
+              "inhibTeam": "ORDER",
+              "inhibLane": "top"
+            },
+            {
+              "id": null,
+              "name": "InhibRespawned",
+              "time": 500,
+              "inhib": "raw",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "mid"
+            },
+            {
+              "id": null,
+              "name": "InhibKilled",
+              "time": 400,
+              "inhib": "raw",
+              "inhibTeam": "CHAOS",
+              "inhibLane": "mid"
+            }
+          ]
+        },
+        100
+      ],
+      "result": []
+    },
+    {
+      "id": "empty-history",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "model",
+        {
+          "inGame": true,
+          "mapNumber": 11,
+          "mapId": 11,
+          "events": []
+        },
+        600
+      ],
+      "result": []
+    },
+    {
+      "id": "render-map11-standard",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 1673,
+            "top": 1002,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "ORDER:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 1708,
+            "top": 1007,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "ORDER:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 1713,
+            "top": 1040,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 1848,
+            "top": 826,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 1854,
+            "top": 861,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 1888,
+            "top": 866,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map11-scaled-q1-5",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 1500,
+            "y": 660,
+            "width": 420,
+            "height": 420
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 1549.5,
+            "top": 963,
+            "width": 36,
+            "transform": "translateX(-50%)",
+            "fontSize": 15,
+            "shadow": [
+              [
+                -1.5,
+                -1.5
+              ],
+              [
+                0,
+                -1.5
+              ],
+              [
+                1.5,
+                -1.5
+              ],
+              [
+                1.5,
+                0
+              ],
+              [
+                1.5,
+                1.5
+              ],
+              [
+                0,
+                1.5
+              ],
+              [
+                -1.5,
+                1.5
+              ],
+              [
+                -1.5,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map11-dpi2-css",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 820,
+            "y": 400,
+            "width": 140,
+            "height": 140
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 836.5,
+            "top": 501,
+            "width": 12,
+            "transform": "translateX(-50%)",
+            "fontSize": 5,
+            "shadow": [
+              [
+                -0.5,
+                -0.5
+              ],
+              [
+                0,
+                -0.5
+              ],
+              [
+                0.5,
+                -0.5
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                0.5,
+                0.5
+              ],
+              [
+                0,
+                0.5
+              ],
+              [
+                -0.5,
+                0.5
+              ],
+              [
+                -0.5,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map11-left-flip",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 0,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 33,
+            "top": 1002,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map11-negative-origin",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": -100,
+            "y": 50,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": -67,
+            "top": 252,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map11-q2-shadow",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 100,
+            "y": 100,
+            "width": 560,
+            "height": 560
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 236,
+            "top": 514,
+            "width": 48,
+            "transform": "translateX(-50%)",
+            "fontSize": 20,
+            "shadow": [
+              [
+                -2,
+                -2
+              ],
+              [
+                0,
+                -2
+              ],
+              [
+                2,
+                -2
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                2,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                -2,
+                2
+              ],
+              [
+                -2,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map11-formula-dpi1",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "key": "11:Default:1920:1080:1000:550:0",
+          "source": "formula",
+          "physical": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "css": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 1673,
+            "top": 1002,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "ORDER:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 1708,
+            "top": 1007,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "ORDER:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 1713,
+            "top": 1040,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 1848,
+            "top": 826,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 1854,
+            "top": 861,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 1888,
+            "top": 866,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map11-formula-dpi2",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "key": "11:Default:1920:1080:1000:550:0",
+          "source": "formula",
+          "physical": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "css": {
+            "x": 820,
+            "y": 400,
+            "width": 140,
+            "height": 140
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 836.5,
+            "top": 501,
+            "width": 12,
+            "transform": "translateX(-50%)",
+            "fontSize": 5,
+            "shadow": [
+              [
+                -0.5,
+                -0.5
+              ],
+              [
+                0,
+                -0.5
+              ],
+              [
+                0.5,
+                -0.5
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                0.5,
+                0.5
+              ],
+              [
+                0,
+                0.5
+              ],
+              [
+                -0.5,
+                0.5
+              ],
+              [
+                -0.5,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "ORDER:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 854,
+            "top": 503.5,
+            "width": 12,
+            "transform": "translateX(-50%)",
+            "fontSize": 5,
+            "shadow": [
+              [
+                -0.5,
+                -0.5
+              ],
+              [
+                0,
+                -0.5
+              ],
+              [
+                0.5,
+                -0.5
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                0.5,
+                0.5
+              ],
+              [
+                0,
+                0.5
+              ],
+              [
+                -0.5,
+                0.5
+              ],
+              [
+                -0.5,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "ORDER:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 856.5,
+            "top": 520,
+            "width": 12,
+            "transform": "translateX(-50%)",
+            "fontSize": 5,
+            "shadow": [
+              [
+                -0.5,
+                -0.5
+              ],
+              [
+                0,
+                -0.5
+              ],
+              [
+                0.5,
+                -0.5
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                0.5,
+                0.5
+              ],
+              [
+                0,
+                0.5
+              ],
+              [
+                -0.5,
+                0.5
+              ],
+              [
+                -0.5,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 924,
+            "top": 413,
+            "width": 12,
+            "transform": "translateX(-50%)",
+            "fontSize": 5,
+            "shadow": [
+              [
+                -0.5,
+                -0.5
+              ],
+              [
+                0,
+                -0.5
+              ],
+              [
+                0.5,
+                -0.5
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                0.5,
+                0.5
+              ],
+              [
+                0,
+                0.5
+              ],
+              [
+                -0.5,
+                0.5
+              ],
+              [
+                -0.5,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 927,
+            "top": 430.5,
+            "width": 12,
+            "transform": "translateX(-50%)",
+            "fontSize": 5,
+            "shadow": [
+              [
+                -0.5,
+                -0.5
+              ],
+              [
+                0,
+                -0.5
+              ],
+              [
+                0.5,
+                -0.5
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                0.5,
+                0.5
+              ],
+              [
+                0,
+                0.5
+              ],
+              [
+                -0.5,
+                0.5
+              ],
+              [
+                -0.5,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 944,
+            "top": 433,
+            "width": 12,
+            "transform": "translateX(-50%)",
+            "fontSize": 5,
+            "shadow": [
+              [
+                -0.5,
+                -0.5
+              ],
+              [
+                0,
+                -0.5
+              ],
+              [
+                0.5,
+                -0.5
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                0.5,
+                0.5
+              ],
+              [
+                0,
+                0.5
+              ],
+              [
+                -0.5,
+                0.5
+              ],
+              [
+                -0.5,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map11-user-point-overrides-table",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "key": "11:Default:1920:1080:1000:550:0",
+          "source": "user",
+          "physical": {
+            "x": 100,
+            "y": 100,
+            "width": 280,
+            "height": 280
+          },
+          "css": {
+            "x": 100,
+            "y": 100,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {
+            "inhib:T1:L": {
+              "x": 0.5,
+              "y": 0.5
+            }
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 240,
+            "top": 240,
+            "width": 24,
+            "transform": "translate(-50%, -50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "ORDER:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 168,
+            "top": 307,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "ORDER:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 173,
+            "top": 340,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 308,
+            "top": 126,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 314,
+            "top": 161,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 348,
+            "top": 166,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map12-measured",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 12,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 12,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "key": "12:Default:2560:1440:1470:550:0",
+          "source": "measured",
+          "physical": {
+            "x": 2164,
+            "y": 1042,
+            "width": 381,
+            "height": 383
+          },
+          "css": {
+            "x": 2164,
+            "y": 1042,
+            "width": 381,
+            "height": 383
+          },
+          "anchors": {
+            "inhib:T1:C": {
+              "x": 0.24146981627296588,
+              "y": 0.741514360313316
+            },
+            "inhib:T2:C": {
+              "x": 0.7506561679790026,
+              "y": 0.2506527415143603
+            },
+            "heal:1": {
+              "x": 0.37270341207349084,
+              "y": 0.6840731070496083
+            },
+            "heal:2": {
+              "x": 0.45931758530183725,
+              "y": 0.5887728459530026
+            },
+            "heal:3": {
+              "x": 0.5879265091863517,
+              "y": 0.4621409921671018
+            },
+            "heal:4": {
+              "x": 0.6876640419947506,
+              "y": 0.3785900783289817
+            }
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 2256,
+            "top": 1326,
+            "width": 32.65714285714286,
+            "transform": "translate(-50%, -50%)",
+            "fontSize": 13.607142857142858,
+            "shadow": [
+              [
+                -1.3607142857142858,
+                -1.3607142857142858
+              ],
+              [
+                0,
+                -1.3607142857142858
+              ],
+              [
+                1.3607142857142858,
+                -1.3607142857142858
+              ],
+              [
+                1.3607142857142858,
+                0
+              ],
+              [
+                1.3607142857142858,
+                1.3607142857142858
+              ],
+              [
+                0,
+                1.3607142857142858
+              ],
+              [
+                -1.3607142857142858,
+                1.3607142857142858
+              ],
+              [
+                -1.3607142857142858,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 2450,
+            "top": 1138,
+            "width": 32.65714285714286,
+            "transform": "translate(-50%, -50%)",
+            "fontSize": 13.607142857142858,
+            "shadow": [
+              [
+                -1.3607142857142858,
+                -1.3607142857142858
+              ],
+              [
+                0,
+                -1.3607142857142858
+              ],
+              [
+                1.3607142857142858,
+                -1.3607142857142858
+              ],
+              [
+                1.3607142857142858,
+                0
+              ],
+              [
+                1.3607142857142858,
+                1.3607142857142858
+              ],
+              [
+                0,
+                1.3607142857142858
+              ],
+              [
+                -1.3607142857142858,
+                1.3607142857142858
+              ],
+              [
+                -1.3607142857142858,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map12-user-dpi1",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 12,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 12,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "key": "12:Default:1920:1080:1000:550:0",
+          "source": "user",
+          "physical": {
+            "x": 100,
+            "y": 100,
+            "width": 200,
+            "height": 200
+          },
+          "css": {
+            "x": 100,
+            "y": 100,
+            "width": 200,
+            "height": 200
+          },
+          "anchors": {
+            "inhib:T1:C": {
+              "x": 0.25,
+              "y": 0.75
+            }
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 150,
+            "top": 250,
+            "width": 17.142857142857142,
+            "transform": "translate(-50%, -50%)",
+            "fontSize": 7.142857142857143,
+            "shadow": [
+              [
+                -0.7142857142857143,
+                -0.7142857142857143
+              ],
+              [
+                0,
+                -0.7142857142857143
+              ],
+              [
+                0.7142857142857143,
+                -0.7142857142857143
+              ],
+              [
+                0.7142857142857143,
+                0
+              ],
+              [
+                0.7142857142857143,
+                0.7142857142857143
+              ],
+              [
+                0,
+                0.7142857142857143
+              ],
+              [
+                -0.7142857142857143,
+                0.7142857142857143
+              ],
+              [
+                -0.7142857142857143,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map12-user-dpi2",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 12,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 12,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "key": "12:Default:1920:1080:1000:550:0",
+          "source": "user",
+          "physical": {
+            "x": 100,
+            "y": 100,
+            "width": 200,
+            "height": 200
+          },
+          "css": {
+            "x": 50,
+            "y": 50,
+            "width": 100,
+            "height": 100
+          },
+          "anchors": {
+            "inhib:T1:C": {
+              "x": 0.25,
+              "y": 0.75
+            }
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 75,
+            "top": 125,
+            "width": 8.571428571428571,
+            "transform": "translate(-50%, -50%)",
+            "fontSize": 3.5714285714285716,
+            "shadow": [
+              [
+                -0.35714285714285715,
+                -0.35714285714285715
+              ],
+              [
+                0,
+                -0.35714285714285715
+              ],
+              [
+                0.35714285714285715,
+                -0.35714285714285715
+              ],
+              [
+                0.35714285714285715,
+                0
+              ],
+              [
+                0.35714285714285715,
+                0.35714285714285715
+              ],
+              [
+                0,
+                0.35714285714285715
+              ],
+              [
+                -0.35714285714285715,
+                0.35714285714285715
+              ],
+              [
+                -0.35714285714285715,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-map12-without-point-draws-nothing",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 12,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 12,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-anchor-out-of-range-falls-back-on-map11",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 0,
+            "y": 0,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {
+            "inhib:T1:L": {
+              "x": 1.01,
+              "y": 0.5
+            }
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 33,
+            "top": 202,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-anchor-out-of-range-map12-draws-nothing",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 12,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 0,
+            "y": 0,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {
+            "inhib:T1:L": {
+              "x": 1.01,
+              "y": 0.5
+            }
+          }
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-clears-no-timers",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [],
+        {
+          "css": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-clears-timers-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        null,
+        {
+          "css": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-clears-timers-undefined",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        null,
+        {
+          "css": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-clears-geometry-null",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        null
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-clears-geometry-undefined",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        null
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-clears-geometry-empty",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {}
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-clears-css-zero",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-clears-css-nan",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": null,
+            "y": 0,
+            "width": 280,
+            "height": 280
+          }
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-corrupt-rows-dropped",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          null,
+          5,
+          "x",
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 14,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "NOPE:top",
+            "team": "NOPE",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:top:x",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 0,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": -3,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": null,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": null,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": 240
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": ""
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "9:99"
+          }
+        ],
+        {
+          "css": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 1673,
+            "top": 1002,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-only-corrupt-rows-hides",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          null,
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 0,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": ""
+          }
+        ],
+        {
+          "css": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "spans": []
+      }
+    },
+    {
+      "id": "render-label-is-plain-text",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "<b>x</b>"
+          }
+        ],
+        {
+          "css": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "<b>x</b>",
+            "source": "live",
+            "left": 1673,
+            "top": 1002,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-changed-geometry-never-reuses-old-rect",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "ORDER:top",
+            "team": "ORDER",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:mid",
+            "team": "ORDER",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "ORDER:bot",
+            "team": "ORDER",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T1:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:top",
+            "team": "CHAOS",
+            "lane": "top",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:L",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:mid",
+            "team": "CHAOS",
+            "lane": "mid",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:C",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          },
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 0,
+            "y": 0,
+            "width": 560,
+            "height": 560
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "ORDER:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 66,
+            "top": 404,
+            "width": 48,
+            "transform": "translateX(-50%)",
+            "fontSize": 20,
+            "shadow": [
+              [
+                -2,
+                -2
+              ],
+              [
+                0,
+                -2
+              ],
+              [
+                2,
+                -2
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                2,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                -2,
+                2
+              ],
+              [
+                -2,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "ORDER:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 136,
+            "top": 414,
+            "width": 48,
+            "transform": "translateX(-50%)",
+            "fontSize": 20,
+            "shadow": [
+              [
+                -2,
+                -2
+              ],
+              [
+                0,
+                -2
+              ],
+              [
+                2,
+                -2
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                2,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                -2,
+                2
+              ],
+              [
+                -2,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "ORDER:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 146,
+            "top": 480,
+            "width": 48,
+            "transform": "translateX(-50%)",
+            "fontSize": 20,
+            "shadow": [
+              [
+                -2,
+                -2
+              ],
+              [
+                0,
+                -2
+              ],
+              [
+                2,
+                -2
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                2,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                -2,
+                2
+              ],
+              [
+                -2,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:top",
+            "text": "4:00",
+            "source": "live",
+            "left": 416,
+            "top": 52,
+            "width": 48,
+            "transform": "translateX(-50%)",
+            "fontSize": 20,
+            "shadow": [
+              [
+                -2,
+                -2
+              ],
+              [
+                0,
+                -2
+              ],
+              [
+                2,
+                -2
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                2,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                -2,
+                2
+              ],
+              [
+                -2,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:mid",
+            "text": "4:00",
+            "source": "live",
+            "left": 428,
+            "top": 122,
+            "width": 48,
+            "transform": "translateX(-50%)",
+            "fontSize": 20,
+            "shadow": [
+              [
+                -2,
+                -2
+              ],
+              [
+                0,
+                -2
+              ],
+              [
+                2,
+                -2
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                2,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                -2,
+                2
+              ],
+              [
+                -2,
+                0
+              ]
+            ]
+          },
+          {
+            "key": "CHAOS:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 496,
+            "top": 132,
+            "width": 48,
+            "transform": "translateX(-50%)",
+            "fontSize": 20,
+            "shadow": [
+              [
+                -2,
+                -2
+              ],
+              [
+                0,
+                -2
+              ],
+              [
+                2,
+                -2
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                2,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                -2,
+                2
+              ],
+              [
+                -2,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "render-end-to-end-chaos-bot",
+      "fn": "Date.__inhibitorOracle",
+      "args": [
+        "render",
+        [
+          {
+            "key": "CHAOS:bot",
+            "team": "CHAOS",
+            "lane": "bot",
+            "mapId": 11,
+            "anchorKey": "inhib:T2:R",
+            "expiresAtGameTime": 840,
+            "remaining": 240,
+            "label": "4:00"
+          }
+        ],
+        {
+          "css": {
+            "x": 1640,
+            "y": 800,
+            "width": 280,
+            "height": 280
+          },
+          "anchors": {}
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "spans": [
+          {
+            "key": "CHAOS:bot",
+            "text": "4:00",
+            "source": "live",
+            "left": 1888,
+            "top": 866,
+            "width": 24,
+            "transform": "translateX(-50%)",
+            "fontSize": 10,
+            "shadow": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                -1
+              ],
+              [
+                1,
+                -1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

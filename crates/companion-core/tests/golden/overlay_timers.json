@@ -1,0 +1,4965 @@
+{
+  "module": "overlay_timers",
+  "cases": [
+    {
+      "id": "clock-text-0",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        0
+      ],
+      "result": "0:00"
+    },
+    {
+      "id": "clock-text--5",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        -5
+      ],
+      "result": "0:00"
+    },
+    {
+      "id": "clock-text-0.2",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        0.2
+      ],
+      "result": "0:01"
+    },
+    {
+      "id": "clock-text-1",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        1
+      ],
+      "result": "0:01"
+    },
+    {
+      "id": "clock-text-59",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        59
+      ],
+      "result": "0:59"
+    },
+    {
+      "id": "clock-text-59.1",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        59.1
+      ],
+      "result": "1:00"
+    },
+    {
+      "id": "clock-text-60",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        60
+      ],
+      "result": "1:00"
+    },
+    {
+      "id": "clock-text-60.5",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        60.5
+      ],
+      "result": "1:01"
+    },
+    {
+      "id": "clock-text-100",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        100
+      ],
+      "result": "1:40"
+    },
+    {
+      "id": "clock-text-240",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        240
+      ],
+      "result": "4:00"
+    },
+    {
+      "id": "clock-text-299.9",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        299.9
+      ],
+      "result": "5:00"
+    },
+    {
+      "id": "clock-text-300",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        300
+      ],
+      "result": "5:00"
+    },
+    {
+      "id": "clock-text-360",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        360
+      ],
+      "result": "6:00"
+    },
+    {
+      "id": "clock-text-3599",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        3599
+      ],
+      "result": "59:59"
+    },
+    {
+      "id": "clock-text-3600",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        3600
+      ],
+      "result": "60:00"
+    },
+    {
+      "id": "clock-text-3661.2",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "clockText",
+        3661.2
+      ],
+      "result": "61:02"
+    },
+    {
+      "id": "rows-dragon-and-baron",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 500,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "BaronKill",
+              "time": 480
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "3:20",
+          "rem": 200,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 800
+        },
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:00",
+          "rem": 240,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 840
+        }
+      ]
+    },
+    {
+      "id": "rows-dragon-elder-360",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 400,
+              "dragon": "Elder",
+              "killerTeam": "ORDER"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Elder",
+          "val": "2:40",
+          "rem": 160,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 760
+        }
+      ]
+    },
+    {
+      "id": "rows-dragon-expired",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 200,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ]
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-baron-expired",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 200
+            }
+          ]
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-soon-class-at-30",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 770,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 500,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "soon",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "0:30",
+          "rem": 30,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 800
+        }
+      ]
+    },
+    {
+      "id": "rows-not-soon-above-30",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 769,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 500,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "0:31",
+          "rem": 31,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 800
+        }
+      ]
+    },
+    {
+      "id": "rows-latest-dragon-wins",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 520,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 300,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "3:40",
+          "rem": 220,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 820
+        }
+      ]
+    },
+    {
+      "id": "rows-latest-tie-keeps-first",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Water",
+              "killerTeam": "CHAOS"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "2:30",
+          "rem": 150,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 750
+        }
+      ]
+    },
+    {
+      "id": "rows-latest-baron-wins",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 300
+            },
+            {
+              "name": "BaronKill",
+              "time": 450
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "3:30",
+          "rem": 210,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 810
+        }
+      ]
+    },
+    {
+      "id": "rows-future-invalid-unknown-events",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 601
+            },
+            {
+              "name": "DragonKill",
+              "time": null,
+              "dragon": "Fire"
+            },
+            {
+              "name": "InhibKilled",
+              "time": 550,
+              "inhib": "not-an-inhibitor"
+            },
+            {
+              "name": "JungleKill",
+              "time": 550,
+              "camp": "red"
+            },
+            null,
+            5,
+            {
+              "name": "BaronKill",
+              "time": -1
+            },
+            {
+              "name": "BaronKill",
+              "time": "500"
+            }
+          ]
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-inhibitors-leave-the-timeline",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "KIWI",
+          "mapId": 12,
+          "mapNumber": 12,
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "id": 3,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "Barracks_T1_C1",
+              "killerTeam": "CHAOS",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-inhibitors-leave-the-timeline-rift",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "id": 3,
+              "name": "InhibKilled",
+              "time": 540,
+              "inhib": "Barracks_T1_C1",
+              "killerTeam": "CHAOS",
+              "inhibTeam": "ORDER",
+              "inhibLane": "mid"
+            }
+          ]
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-no-events-field",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": []
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-events-null",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": null
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-game-time-missing",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-game-time-negative",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": -1,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-game-time-string",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": "600",
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-live-null",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        null
+      ],
+      "result": []
+    },
+    {
+      "id": "rows-baron-at-game-time",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 500,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "6:00",
+          "rem": 360,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "rows-deaths-sorted-ally-enemy",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [
+            {
+              "champion": "Ahri",
+              "team": "ORDER",
+              "respawn": 10
+            },
+            {
+              "champion": "Zed",
+              "team": "CHAOS",
+              "respawn": 25
+            },
+            {
+              "champion": "Jinx",
+              "team": "ORDER",
+              "respawn": 0
+            },
+            {
+              "champion": "Lux",
+              "team": "CHAOS",
+              "respawn": null
+            },
+            {
+              "champion": "Garen",
+              "team": "ORDER",
+              "respawn": 14.2
+            },
+            {
+              "champion": "Ekko",
+              "team": "CHAOS",
+              "respawn": 25
+            }
+          ],
+          "events": [],
+          "team": "ORDER"
+        }
+      ],
+      "result": [
+        {
+          "key": "dead:CHAOS:Zed",
+          "cls": "enemy",
+          "ico": "💀",
+          "lbl": "Zed",
+          "val": "0:25",
+          "rem": 25,
+          "kind": "death"
+        },
+        {
+          "key": "dead:CHAOS:Ekko",
+          "cls": "enemy",
+          "ico": "💀",
+          "lbl": "Ekko",
+          "val": "0:25",
+          "rem": 25,
+          "kind": "death"
+        },
+        {
+          "key": "dead:ORDER:Garen",
+          "cls": "ally",
+          "ico": "💀",
+          "lbl": "Garen",
+          "val": "0:15",
+          "rem": 14.2,
+          "kind": "death"
+        },
+        {
+          "key": "dead:ORDER:Ahri",
+          "cls": "ally",
+          "ico": "💀",
+          "lbl": "Ahri",
+          "val": "0:10",
+          "rem": 10,
+          "kind": "death"
+        }
+      ]
+    },
+    {
+      "id": "rows-deaths-no-team-in-live",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [
+            {
+              "champion": "Ahri",
+              "team": "ORDER",
+              "respawn": 10
+            },
+            {
+              "champion": "Zed",
+              "team": "CHAOS",
+              "respawn": 5
+            }
+          ],
+          "events": []
+        }
+      ],
+      "result": [
+        {
+          "key": "dead:ORDER:Ahri",
+          "cls": "",
+          "ico": "💀",
+          "lbl": "Ahri",
+          "val": "0:10",
+          "rem": 10,
+          "kind": "death"
+        },
+        {
+          "key": "dead:CHAOS:Zed",
+          "cls": "",
+          "ico": "💀",
+          "lbl": "Zed",
+          "val": "0:05",
+          "rem": 5,
+          "kind": "death"
+        }
+      ]
+    },
+    {
+      "id": "rows-deaths-with-objective-separator",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [
+            {
+              "champion": "Ahri",
+              "team": "ORDER",
+              "respawn": 10
+            },
+            {
+              "champion": "Zed",
+              "team": "CHAOS",
+              "respawn": 5
+            }
+          ],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ],
+          "team": "CHAOS"
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        },
+        {
+          "key": "sep",
+          "sep": true
+        },
+        {
+          "key": "dead:ORDER:Ahri",
+          "cls": "enemy",
+          "ico": "💀",
+          "lbl": "Ahri",
+          "val": "0:10",
+          "rem": 10,
+          "kind": "death"
+        },
+        {
+          "key": "dead:CHAOS:Zed",
+          "cls": "ally",
+          "ico": "💀",
+          "lbl": "Zed",
+          "val": "0:05",
+          "rem": 5,
+          "kind": "death"
+        }
+      ]
+    },
+    {
+      "id": "rows-deaths-champion-missing-is-question-mark",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [
+            {
+              "team": "ORDER",
+              "respawn": 9
+            },
+            {
+              "champion": "",
+              "team": "CHAOS",
+              "respawn": 8
+            }
+          ],
+          "events": [],
+          "team": "ORDER"
+        }
+      ],
+      "result": [
+        {
+          "key": "dead:ORDER:undefined",
+          "cls": "ally",
+          "ico": "💀",
+          "lbl": "?",
+          "val": "0:09",
+          "rem": 9,
+          "kind": "death"
+        },
+        {
+          "key": "dead:CHAOS:",
+          "cls": "enemy",
+          "ico": "💀",
+          "lbl": "?",
+          "val": "0:08",
+          "rem": 8,
+          "kind": "death"
+        }
+      ]
+    },
+    {
+      "id": "rows-deaths-non-object-players-skipped",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [
+            5,
+            "x",
+            {
+              "champion": "Ahri",
+              "team": "ORDER",
+              "respawn": 10
+            }
+          ],
+          "events": [],
+          "team": "ORDER"
+        }
+      ],
+      "result": [
+        {
+          "key": "dead:ORDER:Ahri",
+          "cls": "ally",
+          "ico": "💀",
+          "lbl": "Ahri",
+          "val": "0:10",
+          "rem": 10,
+          "kind": "death"
+        }
+      ]
+    },
+    {
+      "id": "strict-sr-queue-400",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 400,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-sr-queue-420",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-sr-queue-430",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 430,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-sr-queue-440",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 440,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-sr-queue-490",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 490,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-sr-queue-700",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 700,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-sr-queue-480-rejected",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 480,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-sr-queue-unknown-rejected",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 99999,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-sr-mode-swiftplay-rejected",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "SWIFTPLAY",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-bridge-queue-450",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "ARAM",
+          "mapId": 12,
+          "mapNumber": 12,
+          "queueId": 450,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-bridge-queue-720",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "ARAM",
+          "mapId": 12,
+          "mapNumber": 12,
+          "queueId": 720,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-bridge-queue-2400",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "ARAM",
+          "mapId": 12,
+          "mapNumber": 12,
+          "queueId": 2400,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-bridge-queue-3270",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "ARAM",
+          "mapId": 12,
+          "mapNumber": 12,
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-bridge-kiwi",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "KIWI",
+          "mapId": 12,
+          "mapNumber": 12,
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-bridge-queue-420-rejected",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "KIWI",
+          "mapId": 12,
+          "mapNumber": 12,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-terrain-not-default-rejected",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "unverified-terrain",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-terrain-null-rejected",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": null,
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-map-other-rejected",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 14,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "non-strict-ignores-gates",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 99999,
+          "mapTerrain": "x",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        },
+        false
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "non-strict-default-argument",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 99999,
+          "mapTerrain": "x",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-explicit-false-undefined",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-incomplete-history-no-row",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ]
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-complete-history-300",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "2:30",
+          "rem": 150,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 750
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-soul-point-360",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 150,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 400,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Elder",
+          "val": "2:40",
+          "rem": 160,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 760
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-soul-point-needs-one-team",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Water",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 150,
+              "dragon": "Air",
+              "killerTeam": "CHAOS"
+            },
+            {
+              "name": "DragonKill",
+              "time": 400,
+              "dragon": "Earth",
+              "killerTeam": "CHAOS"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "1:40",
+          "rem": 100,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 700
+        }
+      ]
+    },
+    {
+      "id": "rows-timeline-stays-compatible-with-soul-history",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 150,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 400,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        }
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "1:40",
+          "rem": 100,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 700
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-three-drakes-is-no-soul-point",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 300,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 150,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "2:30",
+          "rem": 150,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 450
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-soul-chaos-360",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "CHAOS"
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Water",
+              "killerTeam": "CHAOS"
+            },
+            {
+              "name": "DragonKill",
+              "time": 150,
+              "dragon": "Air",
+              "killerTeam": "CHAOS"
+            },
+            {
+              "name": "DragonKill",
+              "time": 400,
+              "dragon": "Earth",
+              "killerTeam": "CHAOS"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Elder",
+          "val": "2:40",
+          "rem": 160,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 760
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-history-flag-false",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 150,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 400,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": false
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-history-flag-string",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 150,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 400,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": "true"
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-killer-team-null",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": null
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 150,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 400,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-killer-team-foreign",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "NEUTRAL"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-unknown-type",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Mountain",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-type-Fire",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "2:30",
+          "rem": 150,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 750
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-type-Water",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Water",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "2:30",
+          "rem": 150,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 750
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-type-Air",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Air",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "2:30",
+          "rem": 150,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 750
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-type-Earth",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Earth",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "2:30",
+          "rem": 150,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 750
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-type-Hextech",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Hextech",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "2:30",
+          "rem": 150,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 750
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-type-Chemtech",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Chemtech",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "2:30",
+          "rem": 150,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 750
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-future-event-breaks-completeness",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 700,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-negative-time-breaks-completeness",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": -1,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-ids-all-zero-collapse-incoherent",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "ORDER",
+              "id": 0
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Fire",
+              "killerTeam": "ORDER",
+              "id": 0
+            },
+            {
+              "name": "DragonKill",
+              "time": 150,
+              "dragon": "Fire",
+              "killerTeam": "ORDER",
+              "id": 0
+            },
+            {
+              "name": "DragonKill",
+              "time": 400,
+              "dragon": "Fire",
+              "killerTeam": "ORDER",
+              "id": 0
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-same-id-same-content-is-one-drake",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "ORDER",
+              "id": 1
+            },
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "ORDER",
+              "id": 1
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Water",
+              "killerTeam": "ORDER",
+              "id": 2
+            },
+            {
+              "name": "DragonKill",
+              "time": 150,
+              "dragon": "Air",
+              "killerTeam": "ORDER",
+              "id": 3
+            },
+            {
+              "name": "DragonKill",
+              "time": 400,
+              "dragon": "Earth",
+              "killerTeam": "ORDER",
+              "id": 4
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Elder",
+          "val": "2:40",
+          "rem": 160,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 760
+        }
+      ]
+    },
+    {
+      "id": "strict-drake-same-id-different-content-incoherent",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER",
+              "id": 1
+            },
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Water",
+              "killerTeam": "ORDER",
+              "id": 1
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-id-string-vs-number-differ",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 50,
+              "dragon": "Fire",
+              "killerTeam": "ORDER",
+              "id": 1
+            },
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Water",
+              "killerTeam": "ORDER",
+              "id": "1"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": []
+    },
+    {
+      "id": "strict-drake-duplicate-without-id-same-content",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Drache",
+          "val": "2:30",
+          "rem": 150,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 750
+        }
+      ]
+    },
+    {
+      "id": "strict-elder-ignores-history",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Elder",
+              "killerTeam": "ORDER"
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Elder",
+          "val": "3:30",
+          "rem": 210,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 810
+        }
+      ]
+    },
+    {
+      "id": "strict-elder-with-history-flag",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 100,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            },
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Elder",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "timerHistoryComplete": true
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Dragon",
+          "anchorKey": "dragon-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "🐉",
+          "lbl": "Elder",
+          "val": "3:30",
+          "rem": 210,
+          "kind": "obj",
+          "markerKind": "dragon",
+          "expiresAtGameTime": 810
+        }
+      ]
+    },
+    {
+      "id": "strict-baron-unaffected-by-history",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": [
+            {
+              "name": "BaronKill",
+              "time": 500
+            },
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ]
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "obj:Baron",
+          "anchorKey": "baron-pit",
+          "source": "live",
+          "cls": "",
+          "ico": "👑",
+          "lbl": "Baron",
+          "val": "4:20",
+          "rem": 260,
+          "kind": "obj",
+          "markerKind": "baron",
+          "expiresAtGameTime": 860
+        }
+      ]
+    },
+    {
+      "id": "strict-deaths-still-listed-without-drake",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "timerRowsData",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [
+            {
+              "champion": "Ahri",
+              "team": "ORDER",
+              "respawn": 12
+            }
+          ],
+          "events": [
+            {
+              "name": "DragonKill",
+              "time": 450,
+              "dragon": "Fire",
+              "killerTeam": "ORDER"
+            }
+          ],
+          "team": "ORDER"
+        },
+        true
+      ],
+      "result": [
+        {
+          "key": "dead:ORDER:Ahri",
+          "cls": "ally",
+          "ico": "💀",
+          "lbl": "Ahri",
+          "val": "0:12",
+          "rem": 12,
+          "kind": "death"
+        }
+      ]
+    },
+    {
+      "id": "targets-map12-kiwi",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "KIWI",
+          "mapId": 12,
+          "mapNumber": 12,
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": [
+        {
+          "id": "inhib:T1:C",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "blue",
+          "lane": "C",
+          "point": null
+        },
+        {
+          "id": "inhib:T2:C",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "red",
+          "lane": "C",
+          "point": null
+        },
+        {
+          "id": "heal:1",
+          "kind": "heal",
+          "labelKey": "minimap.heal",
+          "index": 1,
+          "point": null
+        },
+        {
+          "id": "heal:2",
+          "kind": "heal",
+          "labelKey": "minimap.heal",
+          "index": 2,
+          "point": null
+        },
+        {
+          "id": "heal:3",
+          "kind": "heal",
+          "labelKey": "minimap.heal",
+          "index": 3,
+          "point": null
+        },
+        {
+          "id": "heal:4",
+          "kind": "heal",
+          "labelKey": "minimap.heal",
+          "index": 4,
+          "point": null
+        }
+      ]
+    },
+    {
+      "id": "targets-map12-aram",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "ARAM",
+          "mapId": 12,
+          "mapNumber": 12,
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": [
+        {
+          "id": "inhib:T1:C",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "blue",
+          "lane": "C",
+          "point": null
+        },
+        {
+          "id": "inhib:T2:C",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "red",
+          "lane": "C",
+          "point": null
+        },
+        {
+          "id": "heal:1",
+          "kind": "heal",
+          "labelKey": "minimap.heal",
+          "index": 1,
+          "point": null
+        },
+        {
+          "id": "heal:2",
+          "kind": "heal",
+          "labelKey": "minimap.heal",
+          "index": 2,
+          "point": null
+        },
+        {
+          "id": "heal:3",
+          "kind": "heal",
+          "labelKey": "minimap.heal",
+          "index": 3,
+          "point": null
+        },
+        {
+          "id": "heal:4",
+          "kind": "heal",
+          "labelKey": "minimap.heal",
+          "index": 4,
+          "point": null
+        }
+      ]
+    },
+    {
+      "id": "targets-map11-classic",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": [
+        {
+          "id": "dragon-pit",
+          "kind": "dragon",
+          "labelKey": "minimap.dragon",
+          "point": {
+            "x": 0.6643871002020202,
+            "y": 0.7027599892255892
+          }
+        },
+        {
+          "id": "baron-pit",
+          "kind": "baron",
+          "labelKey": "minimap.baron",
+          "point": {
+            "x": 0.3371800688888889,
+            "y": 0.29485210175084176
+          }
+        },
+        {
+          "id": "inhib:T1:L",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "blue",
+          "lane": "L",
+          "point": null
+        },
+        {
+          "id": "inhib:T1:C",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "blue",
+          "lane": "C",
+          "point": null
+        },
+        {
+          "id": "inhib:T1:R",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "blue",
+          "lane": "R",
+          "point": null
+        },
+        {
+          "id": "inhib:T2:L",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "red",
+          "lane": "L",
+          "point": null
+        },
+        {
+          "id": "inhib:T2:C",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "red",
+          "lane": "C",
+          "point": null
+        },
+        {
+          "id": "inhib:T2:R",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "red",
+          "lane": "R",
+          "point": null
+        },
+        {
+          "id": "jungle:OrderBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.25733929461279464,
+            "y": 0.4679424781818182
+          }
+        },
+        {
+          "id": "jungle:OrderWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "blue",
+          "point": {
+            "x": 0.2545877393939394,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:OrderVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "blue",
+          "point": {
+            "x": 0.45162816316498317,
+            "y": 0.6282125289562289
+          }
+        },
+        {
+          "id": "jungle:OrderRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.5229120633670034,
+            "y": 0.7292803358922559
+          }
+        },
+        {
+          "id": "jungle:OrderGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "blue",
+          "point": {
+            "x": 0.5712101483501684,
+            "y": 0.8177812795959596
+          }
+        },
+        {
+          "id": "jungle:OrderOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "blue",
+          "point": {
+            "x": 0.14212982693602694,
+            "y": 0.4309101430976431
+          }
+        },
+        {
+          "id": "jungle:ChaosBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "red",
+          "point": {
+            "x": 0.7428773411447811,
+            "y": 0.5292360782491583
+          }
+        },
+        {
+          "id": "jungle:ChaosWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "red",
+          "point": {
+            "x": 0.7412897201346801,
+            "y": 0.43519136680134674
+          }
+        },
+        {
+          "id": "jungle:ChaosVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "red",
+          "point": {
+            "x": 0.5378449205387206,
+            "y": 0.36219604902356906
+          }
+        },
+        {
+          "id": "jungle:ChaosRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "red",
+          "point": {
+            "x": 0.4782403461952862,
+            "y": 0.2659564393939394
+          }
+        },
+        {
+          "id": "jungle:ChaosGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "red",
+          "point": {
+            "x": 0.42539341986531987,
+            "y": 0.18205669979797978
+          }
+        },
+        {
+          "id": "jungle:ChaosOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "red",
+          "point": {
+            "x": 0.855463225993266,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:DragonEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.7070707070707071,
+            "y": 0.6518518518518519
+          }
+        },
+        {
+          "id": "jungle:BaronEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.2962962962962963,
+            "y": 0.3535353535353535
+          }
+        }
+      ]
+    },
+    {
+      "id": "targets-map11-swiftplay",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "SWIFTPLAY",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": [
+        {
+          "id": "dragon-pit",
+          "kind": "dragon",
+          "labelKey": "minimap.dragon",
+          "point": {
+            "x": 0.6643871002020202,
+            "y": 0.7027599892255892
+          }
+        },
+        {
+          "id": "baron-pit",
+          "kind": "baron",
+          "labelKey": "minimap.baron",
+          "point": {
+            "x": 0.3371800688888889,
+            "y": 0.29485210175084176
+          }
+        },
+        {
+          "id": "inhib:T1:L",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "blue",
+          "lane": "L",
+          "point": null
+        },
+        {
+          "id": "inhib:T1:C",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "blue",
+          "lane": "C",
+          "point": null
+        },
+        {
+          "id": "inhib:T1:R",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "blue",
+          "lane": "R",
+          "point": null
+        },
+        {
+          "id": "inhib:T2:L",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "red",
+          "lane": "L",
+          "point": null
+        },
+        {
+          "id": "inhib:T2:C",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "red",
+          "lane": "C",
+          "point": null
+        },
+        {
+          "id": "inhib:T2:R",
+          "kind": "inhibitor",
+          "labelKey": "minimap.inhibitor",
+          "side": "red",
+          "lane": "R",
+          "point": null
+        },
+        {
+          "id": "jungle:OrderBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.25733929461279464,
+            "y": 0.4679424781818182
+          }
+        },
+        {
+          "id": "jungle:OrderWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "blue",
+          "point": {
+            "x": 0.2545877393939394,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:OrderVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "blue",
+          "point": {
+            "x": 0.45162816316498317,
+            "y": 0.6282125289562289
+          }
+        },
+        {
+          "id": "jungle:OrderRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.5229120633670034,
+            "y": 0.7292803358922559
+          }
+        },
+        {
+          "id": "jungle:OrderGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "blue",
+          "point": {
+            "x": 0.5712101483501684,
+            "y": 0.8177812795959596
+          }
+        },
+        {
+          "id": "jungle:OrderOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "blue",
+          "point": {
+            "x": 0.14212982693602694,
+            "y": 0.4309101430976431
+          }
+        },
+        {
+          "id": "jungle:ChaosBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "red",
+          "point": {
+            "x": 0.7428773411447811,
+            "y": 0.5292360782491583
+          }
+        },
+        {
+          "id": "jungle:ChaosWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "red",
+          "point": {
+            "x": 0.7412897201346801,
+            "y": 0.43519136680134674
+          }
+        },
+        {
+          "id": "jungle:ChaosVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "red",
+          "point": {
+            "x": 0.5378449205387206,
+            "y": 0.36219604902356906
+          }
+        },
+        {
+          "id": "jungle:ChaosRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "red",
+          "point": {
+            "x": 0.4782403461952862,
+            "y": 0.2659564393939394
+          }
+        },
+        {
+          "id": "jungle:ChaosGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "red",
+          "point": {
+            "x": 0.42539341986531987,
+            "y": 0.18205669979797978
+          }
+        },
+        {
+          "id": "jungle:ChaosOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "red",
+          "point": {
+            "x": 0.855463225993266,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:DragonEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.7070707070707071,
+            "y": 0.6518518518518519
+          }
+        },
+        {
+          "id": "jungle:BaronEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.2962962962962963,
+            "y": 0.3535353535353535
+          }
+        }
+      ]
+    },
+    {
+      "id": "targets-map12-map-number-undefined",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "KIWI",
+          "mapId": 12,
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "targets-map12-map-number-null",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "KIWI",
+          "mapId": 12,
+          "mapNumber": null,
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "targets-map12-map-number-12",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "KIWI",
+          "mapId": 12,
+          "mapNumber": "12",
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "targets-map12-map-number-11",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "KIWI",
+          "mapId": 12,
+          "mapNumber": 11,
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "targets-map11-map-number-undefined",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": [
+        {
+          "id": "dragon-pit",
+          "kind": "dragon",
+          "labelKey": "minimap.dragon",
+          "point": {
+            "x": 0.6643871002020202,
+            "y": 0.7027599892255892
+          }
+        },
+        {
+          "id": "baron-pit",
+          "kind": "baron",
+          "labelKey": "minimap.baron",
+          "point": {
+            "x": 0.3371800688888889,
+            "y": 0.29485210175084176
+          }
+        },
+        {
+          "id": "jungle:OrderBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.25733929461279464,
+            "y": 0.4679424781818182
+          }
+        },
+        {
+          "id": "jungle:OrderWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "blue",
+          "point": {
+            "x": 0.2545877393939394,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:OrderVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "blue",
+          "point": {
+            "x": 0.45162816316498317,
+            "y": 0.6282125289562289
+          }
+        },
+        {
+          "id": "jungle:OrderRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.5229120633670034,
+            "y": 0.7292803358922559
+          }
+        },
+        {
+          "id": "jungle:OrderGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "blue",
+          "point": {
+            "x": 0.5712101483501684,
+            "y": 0.8177812795959596
+          }
+        },
+        {
+          "id": "jungle:OrderOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "blue",
+          "point": {
+            "x": 0.14212982693602694,
+            "y": 0.4309101430976431
+          }
+        },
+        {
+          "id": "jungle:ChaosBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "red",
+          "point": {
+            "x": 0.7428773411447811,
+            "y": 0.5292360782491583
+          }
+        },
+        {
+          "id": "jungle:ChaosWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "red",
+          "point": {
+            "x": 0.7412897201346801,
+            "y": 0.43519136680134674
+          }
+        },
+        {
+          "id": "jungle:ChaosVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "red",
+          "point": {
+            "x": 0.5378449205387206,
+            "y": 0.36219604902356906
+          }
+        },
+        {
+          "id": "jungle:ChaosRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "red",
+          "point": {
+            "x": 0.4782403461952862,
+            "y": 0.2659564393939394
+          }
+        },
+        {
+          "id": "jungle:ChaosGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "red",
+          "point": {
+            "x": 0.42539341986531987,
+            "y": 0.18205669979797978
+          }
+        },
+        {
+          "id": "jungle:ChaosOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "red",
+          "point": {
+            "x": 0.855463225993266,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:DragonEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.7070707070707071,
+            "y": 0.6518518518518519
+          }
+        },
+        {
+          "id": "jungle:BaronEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.2962962962962963,
+            "y": 0.3535353535353535
+          }
+        }
+      ]
+    },
+    {
+      "id": "targets-map11-map-number-null",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": null,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": [
+        {
+          "id": "dragon-pit",
+          "kind": "dragon",
+          "labelKey": "minimap.dragon",
+          "point": {
+            "x": 0.6643871002020202,
+            "y": 0.7027599892255892
+          }
+        },
+        {
+          "id": "baron-pit",
+          "kind": "baron",
+          "labelKey": "minimap.baron",
+          "point": {
+            "x": 0.3371800688888889,
+            "y": 0.29485210175084176
+          }
+        },
+        {
+          "id": "jungle:OrderBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.25733929461279464,
+            "y": 0.4679424781818182
+          }
+        },
+        {
+          "id": "jungle:OrderWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "blue",
+          "point": {
+            "x": 0.2545877393939394,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:OrderVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "blue",
+          "point": {
+            "x": 0.45162816316498317,
+            "y": 0.6282125289562289
+          }
+        },
+        {
+          "id": "jungle:OrderRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.5229120633670034,
+            "y": 0.7292803358922559
+          }
+        },
+        {
+          "id": "jungle:OrderGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "blue",
+          "point": {
+            "x": 0.5712101483501684,
+            "y": 0.8177812795959596
+          }
+        },
+        {
+          "id": "jungle:OrderOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "blue",
+          "point": {
+            "x": 0.14212982693602694,
+            "y": 0.4309101430976431
+          }
+        },
+        {
+          "id": "jungle:ChaosBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "red",
+          "point": {
+            "x": 0.7428773411447811,
+            "y": 0.5292360782491583
+          }
+        },
+        {
+          "id": "jungle:ChaosWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "red",
+          "point": {
+            "x": 0.7412897201346801,
+            "y": 0.43519136680134674
+          }
+        },
+        {
+          "id": "jungle:ChaosVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "red",
+          "point": {
+            "x": 0.5378449205387206,
+            "y": 0.36219604902356906
+          }
+        },
+        {
+          "id": "jungle:ChaosRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "red",
+          "point": {
+            "x": 0.4782403461952862,
+            "y": 0.2659564393939394
+          }
+        },
+        {
+          "id": "jungle:ChaosGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "red",
+          "point": {
+            "x": 0.42539341986531987,
+            "y": 0.18205669979797978
+          }
+        },
+        {
+          "id": "jungle:ChaosOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "red",
+          "point": {
+            "x": 0.855463225993266,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:DragonEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.7070707070707071,
+            "y": 0.6518518518518519
+          }
+        },
+        {
+          "id": "jungle:BaronEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.2962962962962963,
+            "y": 0.3535353535353535
+          }
+        }
+      ]
+    },
+    {
+      "id": "targets-map11-map-number-11",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": "11",
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": [
+        {
+          "id": "dragon-pit",
+          "kind": "dragon",
+          "labelKey": "minimap.dragon",
+          "point": {
+            "x": 0.6643871002020202,
+            "y": 0.7027599892255892
+          }
+        },
+        {
+          "id": "baron-pit",
+          "kind": "baron",
+          "labelKey": "minimap.baron",
+          "point": {
+            "x": 0.3371800688888889,
+            "y": 0.29485210175084176
+          }
+        },
+        {
+          "id": "jungle:OrderBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.25733929461279464,
+            "y": 0.4679424781818182
+          }
+        },
+        {
+          "id": "jungle:OrderWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "blue",
+          "point": {
+            "x": 0.2545877393939394,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:OrderVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "blue",
+          "point": {
+            "x": 0.45162816316498317,
+            "y": 0.6282125289562289
+          }
+        },
+        {
+          "id": "jungle:OrderRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.5229120633670034,
+            "y": 0.7292803358922559
+          }
+        },
+        {
+          "id": "jungle:OrderGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "blue",
+          "point": {
+            "x": 0.5712101483501684,
+            "y": 0.8177812795959596
+          }
+        },
+        {
+          "id": "jungle:OrderOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "blue",
+          "point": {
+            "x": 0.14212982693602694,
+            "y": 0.4309101430976431
+          }
+        },
+        {
+          "id": "jungle:ChaosBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "red",
+          "point": {
+            "x": 0.7428773411447811,
+            "y": 0.5292360782491583
+          }
+        },
+        {
+          "id": "jungle:ChaosWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "red",
+          "point": {
+            "x": 0.7412897201346801,
+            "y": 0.43519136680134674
+          }
+        },
+        {
+          "id": "jungle:ChaosVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "red",
+          "point": {
+            "x": 0.5378449205387206,
+            "y": 0.36219604902356906
+          }
+        },
+        {
+          "id": "jungle:ChaosRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "red",
+          "point": {
+            "x": 0.4782403461952862,
+            "y": 0.2659564393939394
+          }
+        },
+        {
+          "id": "jungle:ChaosGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "red",
+          "point": {
+            "x": 0.42539341986531987,
+            "y": 0.18205669979797978
+          }
+        },
+        {
+          "id": "jungle:ChaosOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "red",
+          "point": {
+            "x": 0.855463225993266,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:DragonEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.7070707070707071,
+            "y": 0.6518518518518519
+          }
+        },
+        {
+          "id": "jungle:BaronEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.2962962962962963,
+            "y": 0.3535353535353535
+          }
+        }
+      ]
+    },
+    {
+      "id": "targets-map11-map-number-12",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 11,
+          "mapNumber": 12,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": [
+        {
+          "id": "dragon-pit",
+          "kind": "dragon",
+          "labelKey": "minimap.dragon",
+          "point": {
+            "x": 0.6643871002020202,
+            "y": 0.7027599892255892
+          }
+        },
+        {
+          "id": "baron-pit",
+          "kind": "baron",
+          "labelKey": "minimap.baron",
+          "point": {
+            "x": 0.3371800688888889,
+            "y": 0.29485210175084176
+          }
+        },
+        {
+          "id": "jungle:OrderBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.25733929461279464,
+            "y": 0.4679424781818182
+          }
+        },
+        {
+          "id": "jungle:OrderWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "blue",
+          "point": {
+            "x": 0.2545877393939394,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:OrderVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "blue",
+          "point": {
+            "x": 0.45162816316498317,
+            "y": 0.6282125289562289
+          }
+        },
+        {
+          "id": "jungle:OrderRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "blue",
+          "point": {
+            "x": 0.5229120633670034,
+            "y": 0.7292803358922559
+          }
+        },
+        {
+          "id": "jungle:OrderGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "blue",
+          "point": {
+            "x": 0.5712101483501684,
+            "y": 0.8177812795959596
+          }
+        },
+        {
+          "id": "jungle:OrderOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "blue",
+          "point": {
+            "x": 0.14212982693602694,
+            "y": 0.4309101430976431
+          }
+        },
+        {
+          "id": "jungle:ChaosBlueBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.blueBuff",
+          "side": "red",
+          "point": {
+            "x": 0.7428773411447811,
+            "y": 0.5292360782491583
+          }
+        },
+        {
+          "id": "jungle:ChaosWolves1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.wolves",
+          "side": "red",
+          "point": {
+            "x": 0.7412897201346801,
+            "y": 0.43519136680134674
+          }
+        },
+        {
+          "id": "jungle:ChaosVultures1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.raptors",
+          "side": "red",
+          "point": {
+            "x": 0.5378449205387206,
+            "y": 0.36219604902356906
+          }
+        },
+        {
+          "id": "jungle:ChaosRedBuff1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.redBuff",
+          "side": "red",
+          "point": {
+            "x": 0.4782403461952862,
+            "y": 0.2659564393939394
+          }
+        },
+        {
+          "id": "jungle:ChaosGolems1",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.krugs",
+          "side": "red",
+          "point": {
+            "x": 0.42539341986531987,
+            "y": 0.18205669979797978
+          }
+        },
+        {
+          "id": "jungle:ChaosOwlBear",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.gromp",
+          "side": "red",
+          "point": {
+            "x": 0.855463225993266,
+            "y": 0.5660616911111112
+          }
+        },
+        {
+          "id": "jungle:DragonEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.7070707070707071,
+            "y": 0.6518518518518519
+          }
+        },
+        {
+          "id": "jungle:BaronEelCamp",
+          "kind": "jungle",
+          "manual": true,
+          "labelKey": "minimap.riverCamp",
+          "side": null,
+          "point": {
+            "x": 0.2962962962962963,
+            "y": 0.3535353535353535
+          }
+        }
+      ]
+    },
+    {
+      "id": "targets-map11-map-id-differs",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "URF",
+          "mapId": 11,
+          "mapNumber": 11,
+          "queueId": 420,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "targets-map12-other-mode",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "CLASSIC",
+          "mapId": 12,
+          "mapNumber": 12,
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "targets-map14",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {
+          "inGame": true,
+          "gameId": 42,
+          "sessionKey": "lcd:42:1",
+          "gameTime": 600,
+          "gameMode": "KIWI",
+          "mapId": 14,
+          "mapNumber": 14,
+          "queueId": 3270,
+          "mapTerrain": "Default",
+          "gamePatch": "16.20",
+          "observedAtUnixMs": 100000,
+          "players": [],
+          "events": []
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "targets-no-live",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        null
+      ],
+      "result": []
+    },
+    {
+      "id": "targets-empty-live",
+      "fn": "Date.__timersOracle",
+      "args": [
+        "targets",
+        {}
+      ],
+      "result": []
+    }
+  ]
+}

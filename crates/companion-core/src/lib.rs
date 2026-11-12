@@ -13,6 +13,7 @@ pub mod i18n;
 pub mod items;
 pub mod layout;
 pub mod minimap;
+pub mod overlay;
 pub mod overlay_control;
 pub mod prefs;
 pub mod profile;
