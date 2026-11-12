@@ -14,6 +14,7 @@ Stand: 2026-11-11 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-sup
 |---|---|---|---|
 | D1 | Laufen die Backend-Tests (`src-tauri`) lokal, etwa unter wine? | Ticket 02 | nein — Lib-Tests 133/0/0 unter wine, Bin-Target scheitert an fehlender WebView2Loader.dll (c0000135). Folge: Tickets 40–44 vor Phase 2, Ticket 07 nach Ticket 40. |
 | D2 | egui-Renderer: wgpu oder glow | Ticket 08 + Windows-CI | offen |
+| D4 | `cargo check --workspace` nativ auf Linux bricht in `windows-future` 0.2.1 (`IMarshal` fehlt), ausgelöst durch `windows` 0.61.3 neben `windows` 0.62.2 aus dem egui-Lock (Ticket 08). Betrifft nur `lol-companion`, die neutralen Crates bauen. Die Gates prüfen das Windows-Target und sind grün. | offen, vor Ticket 04 zu klären | offen |
 | D3 | `companion-app` im selben Workspace wie `src-tauri` (wry/tao-Konflikt)? | Ticket 09 | nein — webkit2gtk-sys `links`-Konflikt degradiert tauri auf 2.9.5, tauri-runtime-wry 2.9.3 kompiliert nicht gegen wry 0.53.5. `companion-app` ist aus dem Workspace excluded und hat ein eigenes Lockfile (`rewrite/t09`, `3134e48`). |
 
 Fällt D1 negativ aus, zieht der Orchestrator Phase 4 (Tickets 40–44) vor Phase 2, damit das Backend
