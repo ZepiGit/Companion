@@ -9,15 +9,42 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+#[cfg(windows)]
+use std::sync::{Arc, Mutex, OnceLock};
+
 use companion_overlay::app::OverlayApp;
 use companion_overlay::preview::{self, Scenario};
 use companion_overlay::store::OverlayState;
 use eframe::egui;
 
+#[cfg(windows)]
+use companion_core::prefs::{Mutation, WriteCommand};
+#[cfg(windows)]
+use companion_ipc::commands::{
+    CommandName, SetOverlayMoveModeArgs, StorageRemoveArgs, StorageSetArgs,
+};
+#[cfg(windows)]
+use companion_ipc::protocol::message::WindowTarget;
+#[cfg(windows)]
+use companion_ipc::protocol::session::{ClientSession, WindowMessage};
+#[cfg(windows)]
+use companion_overlay::app::Shell;
+
 mod selftest;
 
 /// Window title of the main overlay viewport.
 pub(crate) const OVERLAY_TITLE: &str = "LoL Companion Overlay";
+
+/// The pref-store identity the shell writes under. The store ignores an echo
+/// of its own source, so a drag's position write must leave through `Shell`
+/// instead of waiting for the `app-storage-changed` event.
+#[cfg(windows)]
+const OVERLAY_SOURCE_ID: &str = "overlay";
+
+/// How often a pending `Window` command is retried while the eframe window
+/// is still being created.
+#[cfg(windows)]
+const WINDOW_RETRY: Duration = Duration::from_millis(200);
 
 /// Which rendering backend eframe should use. Parsed from `--renderer`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -176,17 +203,134 @@ fn pipe_app() -> OverlayApp {
     OverlayApp::new(OverlayState::new(), false)
 }
 
+/// The host commands of the overlay shell, sent over the live session. The
+/// writes confirm their pref-store ticket once the host answered, the finish
+/// button is fire-and-forget like the JS `invoke` (ui/overlay.js:1127).
+#[cfg(windows)]
+struct PipeShell {
+    session: ClientSession<companion_ipc::pipe::PipeClient>,
+    runtime: tokio::runtime::Handle,
+    shared: Arc<Mutex<OverlayState>>,
+}
+
+#[cfg(windows)]
+impl Shell for PipeShell {
+    fn save_panel_pos(&self, mutation: Mutation) {
+        let (cmd, args) = match &mutation.write {
+            WriteCommand::Set { key, value } => (
+                mutation.write.command(),
+                serde_json::to_value(StorageSetArgs {
+                    key: key.clone(),
+                    value: value.clone(),
+                    source_id: OVERLAY_SOURCE_ID.to_owned(),
+                })
+                .expect("storage_set args serialize"),
+            ),
+            WriteCommand::Remove { key } => (
+                mutation.write.command(),
+                serde_json::to_value(StorageRemoveArgs {
+                    key: key.clone(),
+                    source_id: OVERLAY_SOURCE_ID.to_owned(),
+                })
+                .expect("storage_remove args serialize"),
+            ),
+        };
+        let session = self.session.clone();
+        let shared = Arc::clone(&self.shared);
+        self.runtime.spawn(async move {
+            let outcome = session
+                .invoke(cmd, args)
+                .await
+                .map_err(|error| error.to_string());
+            // The ticket confirmation is the pref store's write chain:
+            // success settles the queue, failure rolls the value back.
+            let mut state = shared
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            match outcome {
+                Ok(_value) => state.prefs_mut().write_succeeded(&mutation.ticket),
+                Err(_error) => {
+                    state.prefs_mut().write_failed(&mutation.ticket);
+                }
+            }
+        });
+    }
+
+    fn finish_move_mode(&self) {
+        let session = self.session.clone();
+        self.runtime.spawn(async move {
+            if let Err(error) = session
+                .invoke(
+                    CommandName::SetOverlayMoveMode.as_str(),
+                    serde_json::to_value(SetOverlayMoveModeArgs { enable: false })
+                        .expect("set_overlay_move_mode args serialize"),
+                )
+                .await
+            {
+                eprintln!("set_overlay_move_mode failed: {error}");
+            }
+        });
+    }
+}
+
+/// The shell commands reach the session only after the pipe connect, but the
+/// app is built before that; the trait object forwards once the pipe side
+/// installs the real shell.
+#[cfg(windows)]
+struct LateShell {
+    inner: OnceLock<Arc<dyn Shell>>,
+}
+
+#[cfg(windows)]
+impl Shell for LateShell {
+    fn save_panel_pos(&self, mutation: Mutation) {
+        if let Some(shell) = self.inner.get() {
+            shell.save_panel_pos(mutation);
+        }
+    }
+
+    fn finish_move_mode(&self) {
+        if let Some(shell) = self.inner.get() {
+            shell.finish_move_mode();
+        }
+    }
+}
+
+/// Applies the pending overlay `Window` command once its window exists; the
+/// ticker retries until then, because the connect runs before eframe creates
+/// the window.
+#[cfg(windows)]
+fn apply_pending_window(pending: &mut Option<WindowMessage>) {
+    let Some(command) = pending else {
+        return;
+    };
+    if let Some(hwnd) = companion_overlay::window::hwnd_by_title(OVERLAY_TITLE) {
+        companion_overlay::window::apply(hwnd, command);
+        *pending = None;
+    }
+}
+
 /// Connects in the background and pushes every accepted event into the shared
-/// state. The app reads that state each frame.
+/// state, and every mirrored `Window` message onto the overlay window. The
+/// app reads that state each frame.
 #[cfg(windows)]
 fn spawn_pipe_app() -> OverlayApp {
     let state = std::sync::Arc::new(std::sync::Mutex::new(OverlayState::new()));
     let shared = std::sync::Arc::clone(&state);
+    // The app is built before the connect; the pipe side installs the real
+    // shell into this slot once the session exists.
+    let late_shell = Arc::new(LateShell {
+        inner: OnceLock::new(),
+    });
+    let shell_for_pipe = Arc::clone(&late_shell);
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .expect("the overlay runtime starts");
+        // The handle is cloned before block_on consumes the runtime, so the
+        // spawned shell tasks can re-enter it while block_on runs the loop.
+        let handle = runtime.handle().clone();
         runtime.block_on(async move {
             let pipe = match companion_ipc::pipe::connect().await {
                 Ok(pipe) => pipe,
@@ -204,6 +348,11 @@ fn spawn_pipe_app() -> OverlayApp {
                     return;
                 }
             };
+            let _ = shell_for_pipe.inner.set(Arc::new(PipeShell {
+                session: backend.session().clone(),
+                runtime: handle,
+                shared: Arc::clone(&shared),
+            }));
             // The await stays outside the lock: the host's reply can take the
             // invoke timeout, and a held guard would stall the frame thread.
             match backend.startup_snapshots().await {
@@ -215,22 +364,48 @@ fn spawn_pipe_app() -> OverlayApp {
                 }
                 Err(error) => eprintln!("pipe startup failed: {error}"),
             }
-            let mut events = backend.session().events();
-            let Some(events) = events.as_mut() else {
-                return;
+            // Both streams are taken here, together: a missing one means the
+            // session already ended, and a stream left untaken would end the
+            // session on its first message.
+            let (mut events, mut windows) = match (backend.session().events(), backend.windows()) {
+                (Some(events), Some(windows)) => (events, windows),
+                _ => return,
             };
-            while let Some(item) = events.next().await {
-                let Ok(event) = item else { break };
-                let mut state = shared
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                state.apply(&event, Duration::from_millis(now_millis()));
+            // The latest overlay `Window` message, retried until its window
+            // exists. The loadscreen viewport follows in ticket 38, so its
+            // mirror has nothing to land on yet.
+            let mut pending_window: Option<WindowMessage> = None;
+            let mut retry = tokio::time::interval(WINDOW_RETRY);
+            loop {
+                tokio::select! {
+                    item = events.next() => match item {
+                        Some(Ok(event)) => {
+                            let mut state = shared
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+                            state.apply(&event, Duration::from_millis(now_millis()));
+                        }
+                        _ => break,
+                    },
+                    item = windows.next() => match item {
+                        Some(Ok(window)) => {
+                            if window.target == WindowTarget::Overlay {
+                                pending_window = Some(window);
+                                apply_pending_window(&mut pending_window);
+                            }
+                        }
+                        _ => break,
+                    },
+                    _ = retry.tick() => apply_pending_window(&mut pending_window),
+                }
             }
         });
     });
     // The app copies the shared state in each frame. Until the first event
     // arrives it paints nothing, which is what the JS does before overlayReady.
-    OverlayApp::new(OverlayState::new(), false).with_shared(state)
+    OverlayApp::new(OverlayState::new(), false)
+        .with_shared(state)
+        .with_shell(late_shell)
 }
 
 #[cfg(windows)]

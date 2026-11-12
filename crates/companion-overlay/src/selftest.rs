@@ -4,9 +4,12 @@
 //! (LAYERED, TRANSPARENT, TOPMOST plus the hand-set TOOLWINDOW|NOACTIVATE
 //! hardening), click-through toggling via `ViewportCommand::MousePassthrough`,
 //! desktop transparency through a `BitBlt` capture, and a second viewport
-//! with its own HWND. Prints a JSON report and exits 0 on success, 1 on
-//! failure. The Linux build machine only cross-compiles this; the Windows CI
-//! runs `companion-overlay.exe --selftest` with both renderers.
+//! with its own HWND. Ticket 27 adds the `Window`-message phases: simulated
+//! mirrors drive `window::apply` and the check then pins rect, visibility and
+//! ex-styles on real Win32, with and without interactivity. Prints a JSON
+//! report and exits 0 on success, 1 on failure. The Linux build machine only
+//! cross-compiles this; the Windows CI runs `companion-overlay.exe
+//! --selftest` with both renderers.
 
 #[cfg(not(windows))]
 pub fn run(_renderer: super::RendererChoice) -> i32 {
@@ -35,10 +38,15 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GetWindowLongPtrW,
-        GetWindowRect, RegisterClassW, SetWindowLongPtrW, ShowWindow, GWLP_HINSTANCE, GWL_EXSTYLE,
-        HCURSOR, HICON, SW_SHOW, WINDOW_EX_STYLE, WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        GetWindowRect, IsWindowVisible, RegisterClassW, SetWindowLongPtrW, ShowWindow,
+        GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR, HICON, SW_SHOW, WINDOW_EX_STYLE, WNDCLASSW,
+        WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        WS_EX_TRANSPARENT, WS_POPUP,
     };
+
+    use companion_ipc::protocol::session::WindowMessage;
+    use companion_ipc::protocol::{WindowRect, WindowTarget};
+    use companion_overlay::window;
 
     use super::super::RendererChoice;
 
@@ -46,8 +54,8 @@ mod imp {
     const OVERLAY_TITLE: PCWSTR = w!("Companion Selftest Overlay");
     const SECOND_TITLE: PCWSTR = w!("Companion Selftest Loadscreen");
 
-    /// All checks of ticket 08 steps 3c-3f; every field must be true for the
-    /// selftest to exit 0.
+    /// All checks of ticket 08 steps 3c-3f plus the ticket 27 window-apply
+    /// phases; every field must be true for the selftest to exit 0.
     #[derive(Clone, Copy, Default)]
     struct Checks {
         layered: bool,
@@ -60,6 +68,14 @@ mod imp {
         center_green: bool,
         edge_magenta: bool,
         second_viewport: bool,
+        // Ticket 27: one simulated `Window` message per phase, checked on
+        // real Win32 (rect, visibility and ex-styles).
+        window_rect_while_hidden: bool,
+        window_hidden: bool,
+        window_rect: bool,
+        window_shown: bool,
+        window_hardened: bool,
+        window_interactive: bool,
     }
 
     impl Checks {
@@ -74,6 +90,12 @@ mod imp {
                 && self.center_green
                 && self.edge_magenta
                 && self.second_viewport
+                && self.window_rect_while_hidden
+                && self.window_hidden
+                && self.window_rect
+                && self.window_shown
+                && self.window_hardened
+                && self.window_interactive
         }
     }
 
@@ -95,8 +117,23 @@ mod imp {
         Capture,
         /// 3f: verify the second viewport has its own HWND, finish.
         SecondViewport,
+        /// 27: a simulated `Window` message with visible=false must hide the
+        /// window and still set its rect.
+        WindowHide,
+        /// 27: visible=false → true shows the window without activation and
+        /// the non-interactive ex-styles must all be set.
+        WindowShow,
+        /// 27: interactive=true clears TRANSPARENT and NOACTIVATE, keeps
+        /// TOOLWINDOW and TOPMOST.
+        WindowInteractive,
+        /// 27: evaluates the interactive-phase check, finish.
+        WindowFinalCheck,
         Done,
     }
+
+    /// One deferred ex-style/rect check, run two frames after the `Window`
+    /// message it probes landed.
+    type WindowCheck = Box<dyn FnOnce(&mut Checks, HWND)>;
 
     struct SelftestApp {
         checks: Arc<Mutex<Checks>>,
@@ -105,6 +142,7 @@ mod imp {
         retries: u32,
         overlay_hwnd: Option<HWND>,
         helper_hwnd: Option<HWND>,
+        pending_check: Option<WindowCheck>,
     }
 
     impl SelftestApp {
@@ -116,6 +154,7 @@ mod imp {
                 retries: 0,
                 overlay_hwnd: None,
                 helper_hwnd: None,
+                pending_check: None,
             }
         }
 
@@ -242,7 +281,109 @@ mod imp {
                 }
             }
             self.helper_hwnd = None;
-            self.set_phase(Phase::Done, 0);
+            self.set_phase(Phase::WindowHide, 0);
+        }
+
+        /// 27: drives one simulated `Window` message through the same
+        /// `window::apply` the pipe reader calls, then the next phase checks
+        /// the result the way the mirror consumer would see it.
+        fn apply_window_message(&self, visible: bool, rect: WindowRect, interactive: bool) {
+            if let Some(hwnd) = self.overlay_hwnd {
+                window::apply(
+                    hwnd,
+                    &WindowMessage {
+                        target: WindowTarget::Overlay,
+                        visible,
+                        rect,
+                        interactive,
+                    },
+                );
+            }
+        }
+
+        fn window_rect(hwnd: HWND) -> Option<(i32, i32, u32, u32)> {
+            let mut rect = RECT::default();
+            unsafe { GetWindowRect(hwnd, &mut rect) }.ok()?;
+            Some((
+                rect.left,
+                rect.top,
+                (rect.right - rect.left) as u32,
+                (rect.bottom - rect.top) as u32,
+            ))
+        }
+
+        fn step_window_hide(&mut self) {
+            // Hide while parked elsewhere: the rect must still move, so a
+            // hidden overlay comes back at the mirrored position. Like the
+            // helper window below, the comparison assumes 100% display scale
+            // (the Windows CI): the mirror carries physical pixels and
+            // GetWindowRect answers in the same space.
+            let hide_rect = WindowRect {
+                x: 140,
+                y: 140,
+                width: 320,
+                height: 200,
+            };
+            self.apply_window_message(false, hide_rect, false);
+            self.pending_check = Some(Box::new(move |checks: &mut Checks, hwnd: HWND| {
+                let rect = Self::window_rect(hwnd);
+                checks.window_rect_while_hidden =
+                    rect == Some((hide_rect.x, hide_rect.y, hide_rect.width, hide_rect.height));
+                checks.window_hidden = !unsafe { IsWindowVisible(hwnd) }.as_bool();
+            }));
+            self.set_phase(Phase::WindowShow, 2);
+        }
+
+        fn step_window_show(&mut self) {
+            let show_rect = WindowRect {
+                x: 120,
+                y: 120,
+                width: 280,
+                height: 180,
+            };
+            self.apply_window_message(true, show_rect, false);
+            self.pending_check = Some(Box::new(move |checks: &mut Checks, hwnd: HWND| {
+                let style = ex_style(hwnd);
+                checks.window_rect = Self::window_rect(hwnd)
+                    == Some((show_rect.x, show_rect.y, show_rect.width, show_rect.height));
+                checks.window_shown = unsafe { IsWindowVisible(hwnd) }.as_bool();
+                checks.window_hardened = style & WS_EX_TOOLWINDOW.0 != 0
+                    && style & WS_EX_NOACTIVATE.0 != 0
+                    && style & WS_EX_TRANSPARENT.0 != 0
+                    && style & WS_EX_TOPMOST.0 != 0;
+            }));
+            self.set_phase(Phase::WindowInteractive, 2);
+        }
+
+        fn step_window_interactive(&mut self) {
+            let show_rect = WindowRect {
+                x: 120,
+                y: 120,
+                width: 280,
+                height: 180,
+            };
+            self.apply_window_message(true, show_rect, true);
+            self.pending_check = Some(Box::new(move |checks: &mut Checks, hwnd: HWND| {
+                let style = ex_style(hwnd);
+                // Move mode clears both bits by hand (the NOACTIVATE clears
+                // with focusable(true) in the tauri flow); TOOLWINDOW and
+                // TOPMOST must survive.
+                checks.window_interactive = style & WS_EX_TRANSPARENT.0 == 0
+                    && style & WS_EX_NOACTIVATE.0 == 0
+                    && style & WS_EX_TOOLWINDOW.0 != 0
+                    && style & WS_EX_TOPMOST.0 != 0
+                    && unsafe { IsWindowVisible(hwnd) }.as_bool();
+            }));
+            self.set_phase(Phase::WindowFinalCheck, 2);
+        }
+
+        fn run_pending_check(&mut self) {
+            if let Some(check) = self.pending_check.take() {
+                if let Some(hwnd) = self.overlay_hwnd {
+                    let mut checks = self.checks.lock().expect("checks mutex poisoned");
+                    check(&mut checks, hwnd);
+                }
+            }
         }
     }
 
@@ -269,6 +410,19 @@ mod imp {
                     }
                     Phase::Capture => self.step_capture(&ctx),
                     Phase::SecondViewport => self.step_second_viewport(),
+                    // The window phases check the previous message first: two
+                    // frames have passed since it was applied, so winit and
+                    // DWM have settled.
+                    Phase::WindowHide => self.step_window_hide(),
+                    Phase::WindowShow => {
+                        self.run_pending_check();
+                        self.step_window_show();
+                    }
+                    Phase::WindowInteractive => {
+                        self.run_pending_check();
+                        self.step_window_interactive();
+                    }
+                    Phase::WindowFinalCheck => self.run_pending_check(),
                     Phase::Done => {}
                 }
             }
@@ -323,6 +477,14 @@ mod imp {
                 "edge_magenta": checks.edge_magenta,
             },
             "second_viewport": { "own_hwnd": checks.second_viewport },
+            "window_apply": {
+                "rect_while_hidden": checks.window_rect_while_hidden,
+                "hidden": checks.window_hidden,
+                "rect": checks.window_rect,
+                "shown": checks.window_shown,
+                "hardened": checks.window_hardened,
+                "interactive": checks.window_interactive,
+            },
             "renderer": match renderer {
                 RendererChoice::Wgpu => "wgpu",
                 RendererChoice::Glow => "glow",

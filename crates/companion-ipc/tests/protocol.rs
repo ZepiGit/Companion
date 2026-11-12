@@ -263,7 +263,9 @@ async fn a_foreign_protocol_version_ends_with_bye() {
 
 /// A window command the host mirrors must arrive at the client as a `Window`
 /// message. Wrapping it in an event would end the session: the client treats
-/// anything but `Event`, `Response` and `Bye` as unexpected.
+/// anything but `Event`, `Response` and `Bye` as unexpected. The line is read
+/// off the wire to pin the exact byte form; the client-side handling has its
+/// own test below (`the_client_yields_windows_and_stays_alive`).
 #[tokio::test]
 async fn mirrored_windows_arrive_as_window_messages() {
     let (mut client_io, server_io) = tokio::io::duplex(64 * 1024);
@@ -290,11 +292,9 @@ async fn mirrored_windows_arrive_as_window_messages() {
             )
             .await
     });
-    // Read the raw line off the wire instead of through the client: the
-    // client's reader ends the session on a `Window` message, which is exactly
-    // the bug this guards against. The handshake is completed by hand (same
-    // byte form as case 1) because a real `ClientSession` would consume the
-    // stream and end the session on the window message.
+    // Read the raw line off the wire instead of through the client, so the
+    // byte form is pinned even if the client-side stream shape changes.
+    // The handshake is completed by hand (same byte form as case 1).
     client_io
         .write_all(
             encode(&Message::Hello {
@@ -323,6 +323,76 @@ async fn mirrored_windows_arrive_as_window_messages() {
         }
         other => panic!("the mirror must arrive as a Window message, got {other:?}"),
     }
+}
+
+/// Ticket 27: a real `ClientSession` must survive a `Window` message. The
+/// client routes the mirror into its window stream, and the session keeps
+/// carrying events and answering requests afterwards.
+#[tokio::test]
+async fn the_client_yields_windows_and_stays_alive() {
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    let rect = WindowRect {
+        x: -192,
+        y: 0,
+        width: 1920,
+        height: 1080,
+    };
+    let windows = FixedWindows::new([Message::Window {
+        target: WindowTarget::Overlay,
+        visible: true,
+        rect,
+        interactive: false,
+    }]);
+    let events = FixedEvents::new([AppEvent {
+        name: EventName::GlobalKey,
+        payload: raw(r#"{"key":"Tab","down":true}"#),
+    }]);
+    tokio::spawn(async move {
+        let session = ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds");
+        session
+            .serve_with_windows(
+                |_cmd: String, _args: Value| async { Ok::<_, String>(json!({})) },
+                events,
+                windows,
+            )
+            .await
+    });
+    let session = ClientSession::new(client_io)
+        .await
+        .expect("the client handshake succeeds");
+
+    let mut windows = session
+        .windows()
+        .expect("the window stream is taken exactly once");
+    let window = windows
+        .next()
+        .await
+        .expect("the window message arrives")
+        .expect("the window message decodes");
+    assert_eq!(window.target, WindowTarget::Overlay);
+    assert_eq!(window.rect, rect);
+    assert!(window.visible);
+    assert!(!window.interactive);
+
+    // The session is alive after the Window message: events still flow and
+    // requests are still answered. This is what used to break — the reader
+    // ended the session on the first `Window` message.
+    let mut events = session
+        .events()
+        .expect("the event stream is taken exactly once");
+    let event = events
+        .next()
+        .await
+        .expect("events still flow after a window message")
+        .expect("the event decodes");
+    assert_eq!(event.name, EventName::GlobalKey);
+    let answer = session
+        .invoke("get_overlay_control", json!({}))
+        .await
+        .expect("an invoke still works after a window message");
+    assert_eq!(answer, json!({}));
 }
 
 async fn read_line_from<S>(stream: &mut S, buffer: &mut Vec<u8>) -> String
