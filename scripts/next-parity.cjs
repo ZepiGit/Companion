@@ -19,11 +19,15 @@ function selectNextRuns(specs) {
 }
 
 // The title filter for one file's registered tests. Playwright's grep matches
-// the "<file path> <describe> <title>" string, so the pattern is an
-// unanchored, exactly escaped union — anchored patterns never match and
-// unescaped ones would reinterpret parentheses and pipes as syntax.
+// the "<file path> <describe> <title>" string, so a plain ^-anchor never
+// matches; the pattern anchors each escaped title at its end instead — a
+// longer title that only extends a registered one stays out. An empty list
+// selects nothing: the empty pattern would match every test of the file.
 function titleRegExp(titles) {
-  return new RegExp(titles.map(escapeRegExp).join("|"));
+  if (!titles.length) {
+    return new RegExp("(?!)");
+  }
+  return new RegExp(titles.map((title) => `${escapeRegExp(title)}$`).join("|"));
 }
 
 module.exports = { escapeRegExp, selectNextRuns, titleRegExp };

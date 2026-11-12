@@ -82,15 +82,44 @@ describe("titleRegExp", () => {
     assert.equal(pattern.source.includes("GitHub URL\\)"), true);
   });
 
-  it("escapes pipes and brackets that titles may carry", () => {
-    const pattern = titleRegExp(["c|d", "a [b]"]);
-    assert.equal(pattern.source, "c\\|d|a \\[b\\]");
+  it("does not select a longer title that extends a registered one", () => {
+    // The grep title is "<file path> <describe> <title>" — an unanchored
+    // pattern would also match every longer title sharing the registered one
+    // as a prefix, so the pattern anchors at the title's end.
+    const pattern = titleRegExp(["main navigation fits the minimum Tauri viewport"]);
+    assert.equal(pattern.test("tests/preview/preview.spec.js main navigation fits the minimum Tauri viewport"), true);
+    assert.equal(
+      pattern.test("tests/preview/preview.spec.js main navigation fits the minimum Tauri viewport when zoomed"),
+      false
+    );
+    assert.equal(
+      pattern.test("tests/preview/preview.spec.js main navigation fits the minimum Tauri viewport and the topbar"),
+      false
+    );
   });
 
-  it("matches the unanchored grep title form", () => {
+  it("selects nothing for an empty title list", () => {
+    // The empty pattern would match every test of the file; an explicitly
+    // empty registration must keep the file's tests out of the run.
+    const pattern = titleRegExp([]);
+    assert.equal(pattern.test("tests/preview/versions.spec.js tests hit the local preview server on the configured test port (not a remote/GitHub URL)"), false);
+    assert.equal(pattern.test("tests/preview/next/shell.spec.js arrow keys move the active tab and the roving focus together"), false);
+    assert.equal(pattern.test(""), false);
+    assert.equal(pattern.source, "(?!)");
+  });
+
+  it("escapes pipes and brackets that titles may carry", () => {
+    const pattern = titleRegExp(["c|d", "a [b]"]);
+    assert.equal(pattern.source, "c\\|d$|a \\[b\\]$");
+  });
+
+  it("matches the grep title form with the title terminal anchor", () => {
     const pattern = titleRegExp(["unknown preview scenarios use the disconnected fixture"]);
     assert.equal(pattern.test("tests/preview/preview.spec.js unknown preview scenarios use the disconnected fixture"), true);
     assert.equal(pattern.test("tests/preview/preview.spec.js every main tab activates"), false);
+    // A describe block between path and title keeps the terminal anchor
+    // working: the grep title still ends with the test title.
+    assert.equal(pattern.test("tests/preview/preview.spec.js suite unknown preview scenarios use the disconnected fixture"), true);
   });
 });
 

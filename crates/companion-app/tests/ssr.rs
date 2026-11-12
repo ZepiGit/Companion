@@ -167,11 +167,30 @@ fn ssr_binds_the_wrapper_height_chain() {
     // The embedded UI CSS binds heights from <body>; the shell renders inside
     // the mount root, so its wrapper rules continue the chain and keep the
     // rail full height, the settings entry at the bottom edge and #main the
-    // only scroll container.
+    // only scroll container. The oracle binds to the exact declarations — a
+    // selector-only or empty rule block would render but do nothing.
+    const WRAPPER_CSS: &str = companion_app::app::WRAPPER_CSS;
+    for wrapper in ["#dioxus-root", ".companion-root"] {
+        assert!(
+            WRAPPER_CSS.contains(wrapper),
+            "the wrapper rule misses the `{wrapper}` wrapper: {WRAPPER_CSS}"
+        );
+    }
+    for declaration in [
+        "height: 100%",
+        "min-height: 0",
+        "display: flex",
+        "flex-direction: column",
+    ] {
+        assert!(
+            WRAPPER_CSS.contains(declaration),
+            "the wrapper rule misses the `{declaration}` declaration: {WRAPPER_CSS}"
+        );
+    }
     let html = render(|| rsx! { App {} });
     assert!(
-        html.contains("#dioxus-root, .companion-root"),
-        "missing the wrapper height chain rules in SSR output: {html}"
+        html.contains(WRAPPER_CSS),
+        "the wrapper rule must reach the SSR output verbatim: {html}"
     );
 }
 

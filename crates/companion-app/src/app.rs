@@ -22,8 +22,10 @@ use crate::topbar::Topbar;
 /// shell root, or the rail would only grow with its content, the settings
 /// entry would never reach the bottom edge and `#main` would have no bounded
 /// scroll area. The rules describe the Dioxus mount, not the old UI's markup,
-/// which is why they live here instead of `ui/*.css`.
-const WRAPPER_CSS: &str = "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; }";
+/// which is why they live here instead of `ui/*.css`. Public so the SSR oracle
+/// can pin every declaration of the rule against the rendered output.
+pub const WRAPPER_CSS: &str =
+    "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; }";
 
 /// The stylesheets of the real UI, embedded as one `<style>` element in the
 /// order of ui/index.html's head (tokens, style, themes, variants, terminal)
