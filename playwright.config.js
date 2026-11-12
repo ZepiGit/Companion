@@ -18,12 +18,14 @@ const runsNextProject = process.env.PLAYWRIGHT_NEXT === "1";
 // Das Projekt "next" führt genau die Specs aus, die in
 // tests/preview/next-parity.json gegen die Dioxus-UI registriert sind. Je
 // Manifest-Eintrag entsteht ein Projekt der Familie "next:<datei>", das seine
-// Datei und — bei Titellisten — deren exakt escapte Titel-Regex selektiert;
-// ein "all"-Eintrag ohne Titel-Regex läuft vollständig. Datei und Titel müssen
-// gemeinsam selektiert werden: ein globaler Union-Grep über alle Einträge
-// würde die "all"-Datei abschneiden, ein global weggelassener Filter liefe
-// unregistrierte Tests mit. Die Runner-Aufrufe (scripts/next-test.mjs)listen
-// die Projekte der Familie explizit auf.
+// Datei als testMatch und — bei Titellisten — die voll exakt verankerte
+// Titel-Regex (vorn am fixen Projekt-/Dateipräfix, hinten am Titel) als grep
+// selektiert; ein "all"-Eintrag ohne Titel-Regex läuft vollständig, eine
+// leere Liste selektiert nichts. Datei und Titel müssen gemeinsam selektiert
+// werden: ein globaler Union-Grep über alle Einträge würde die "all"-Datei
+// abschneiden, ein global weggelassener Filter liefe unregistrierte Tests mit.
+// Die Runner-Aufrufe (scripts/next-test.mjs) listen die Projekte der Familie
+// explizit auf.
 // Playwright transpiles this config to CJS, where import.meta is invalid —
 // der Manifestpfad läuft daher über den Aufrufort (npm-Skripte laufen an der
 // Repo-Wurzel).
@@ -67,7 +69,7 @@ export default defineConfig({
       ? selectNextRuns(nextManifest.specs).map(({ file, titles }) => ({
           name: `next:${file}`,
           testMatch: [new RegExp(`tests/preview/${file.replace(/\./g, "\\.")}$`)],
-          grep: titles ? titleRegExp(titles) : undefined,
+          grep: titles ? titleRegExp(file, titles) : undefined,
           use: {
             ...devices["Desktop Chrome"],
             launchOptions: executablePath ? { executablePath } : {},

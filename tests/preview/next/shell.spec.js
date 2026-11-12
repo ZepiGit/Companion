@@ -42,8 +42,8 @@ test("digits 1-5 switch tabs, move the focus and respect every form field type",
 
   // Keys typed into form fields never route tabs — over every guarded element
   // type (input, textarea, select) — and the fields keep their normal input
-  // behaviour: the digit lands in the field, the active tab and the focus
-  // stay untouched.
+  // behaviour: the digit lands in the field, the select moves its native
+  // selection, and the active tab and the focus stay untouched.
   await page.evaluate(() => {
     const input = document.createElement("input");
     input.id = "shell-guard-input";
@@ -51,6 +51,16 @@ test("digits 1-5 switch tabs, move the focus and respect every form field type",
     textarea.id = "shell-guard-textarea";
     const select = document.createElement("select");
     select.id = "shell-guard-select";
+    // The option text starts with the typed digit: Chromium's select typeahead
+    // matches on the option text, not its value.
+    for (const [value, label] of [["alpha", "Alpha"], ["second", "2nd option"]]) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      select.append(option);
+    }
+    // Defined starting selection: the first option, not the typeahead target.
+    select.value = "alpha";
     document.getElementById("main").append(input, textarea, select);
   });
 
@@ -70,6 +80,10 @@ test("digits 1-5 switch tabs, move the focus and respect every form field type",
   await page.keyboard.press("2");
   await expect(page.locator("#tab-live")).toHaveClass(/active/);
   await expect(page.locator("#shell-guard-select")).toBeFocused();
+  // The native select behaviour survives: the typeahead moved the selection
+  // from the starting option to the one starting with the typed digit.
+  expect(await page.locator("#shell-guard-select").inputValue()).toBe("second");
+  expect(await page.evaluate(() => document.getElementById("shell-guard-select").selectedIndex)).toBe(1);
 
   await page.evaluate(() => {
     for (const id of ["shell-guard-input", "shell-guard-textarea", "shell-guard-select"]) {
