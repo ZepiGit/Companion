@@ -4,6 +4,14 @@
 //! natively on Linux with `egui_kittest` (see `tests/smoke.rs`). Window
 //! mechanics (transparency, click-through, topmost) live in the bin.
 
+pub mod app;
+pub mod backend_pipe;
+pub mod gate;
+pub mod panels;
+pub mod preview;
+pub mod store;
+pub mod theme;
+
 /// Draws the demo panel: a gold readout plus a filled swatch.
 ///
 /// Spike placeholder for the real in-game overlay panels (tickets 28-38):

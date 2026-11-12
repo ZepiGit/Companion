@@ -1,16 +1,20 @@
 //! `companion-overlay.exe`: borderless transparent overlay windows.
 //!
-//! Normal start: one always-on-top, click-through overlay window rendering
-//! the demo panel. `--selftest` (Windows only) builds its own windows and
-//! checks transparency, ex-styles, click-through toggling and a second
-//! viewport (see `selftest.rs`).
+//! Normal start connects to the main process over the user-bound named pipe,
+//! pulls the storage snapshot, the master switch and a runtime replay, and
+//! paints from the events that follow. `--preview <scenario>` skips the pipe
+//! and plays a recorded scenario into the same shell, in a normal opaque
+//! window. `--selftest` (Windows only) probes the window styles.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
-mod selftest;
-
-use companion_overlay::demo_panel;
+use companion_overlay::app::OverlayApp;
+use companion_overlay::preview::{self, Scenario};
+use companion_overlay::store::OverlayState;
 use eframe::egui;
+
+mod selftest;
 
 /// Window title of the main overlay viewport.
 pub(crate) const OVERLAY_TITLE: &str = "LoL Companion Overlay";
@@ -44,12 +48,18 @@ impl RendererChoice {
 struct Args {
     selftest: bool,
     renderer: RendererChoice,
+    /// `--preview <scenario>`: play a recorded scenario instead of connecting.
+    preview: Option<String>,
+    /// `--fixtures <dir>`: where the scenario files live.
+    fixtures: Option<PathBuf>,
 }
 
 fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
     let mut parsed = Args {
         selftest: false,
         renderer: RendererChoice::default(),
+        preview: None,
+        fixtures: None,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -61,9 +71,21 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
                 parsed.renderer = RendererChoice::parse(&value)
                     .ok_or_else(|| format!("unknown renderer {value:?}: use wgpu or glow"))?;
             }
+            "--preview" => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| "--preview needs a scenario name".to_string())?;
+                parsed.preview = Some(value);
+            }
+            "--fixtures" => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| "--fixtures needs a directory".to_string())?;
+                parsed.fixtures = Some(PathBuf::from(value));
+            }
             other => {
                 return Err(format!(
-                    "unknown argument {other:?}: use --selftest and --renderer wgpu|glow"
+                    "unknown argument {other:?}: use --selftest, --renderer wgpu|glow, --preview <scenario>, --fixtures <dir>"
                 ))
             }
         }
@@ -87,16 +109,134 @@ fn main() -> eframe::Result<()> {
         std::process::exit(code);
     }
 
+    let (app, opaque) = match &args.preview {
+        Some(scenario) => (preview_app(&args, scenario), true),
+        None => (pipe_app(), false),
+    };
+
     let options = eframe::NativeOptions {
-        viewport: overlay_builder(OVERLAY_TITLE),
+        viewport: if opaque {
+            preview_builder(OVERLAY_TITLE)
+        } else {
+            overlay_builder(OVERLAY_TITLE)
+        },
         renderer: args.renderer.into_eframe(),
         ..Default::default()
     };
     eframe::run_native(
         "companion-overlay",
         options,
-        Box::new(|_cc| Ok(Box::new(OverlayApp))),
+        Box::new(move |cc| {
+            install_fonts(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
     )
+}
+
+fn preview_app(args: &Args, scenario: &str) -> OverlayApp {
+    let dir = preview::fixtures_dir(
+        args.fixtures.as_deref(),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../companion-core/tests/fixtures/scenarios")
+            .as_path(),
+    );
+    let loaded = Scenario::load(&dir, scenario).unwrap_or_else(|error| {
+        eprintln!("{error}");
+        std::process::exit(2);
+    });
+    let mut state = OverlayState::new();
+    loaded.play_into(&mut state, Duration::from_millis(0));
+    OverlayApp::new(state, true)
+}
+
+/// The pipe connect is Windows-only. On any other target there is no main
+/// process to talk to, so the shell starts empty; `--preview` is the way to
+/// see panels without it.
+#[cfg(windows)]
+fn pipe_app() -> OverlayApp {
+    spawn_pipe_app()
+}
+
+#[cfg(not(windows))]
+fn pipe_app() -> OverlayApp {
+    eprintln!("no named pipe on this platform; start with --preview <scenario>");
+    OverlayApp::new(OverlayState::new(), false)
+}
+
+/// Connects in the background and pushes every accepted event into the shared
+/// state. The app reads that state each frame.
+#[cfg(windows)]
+fn spawn_pipe_app() -> OverlayApp {
+    let state = std::sync::Arc::new(std::sync::Mutex::new(OverlayState::new()));
+    let shared = std::sync::Arc::clone(&state);
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("the overlay runtime starts");
+        runtime.block_on(async move {
+            let pipe = match companion_ipc::pipe::connect().await {
+                Ok(pipe) => pipe,
+                Err(error) => {
+                    eprintln!("pipe connect failed: {error}");
+                    return;
+                }
+            };
+            // Handshake only. The startup commands need the store, and they
+            // must run exactly once.
+            let backend = match companion_overlay::backend_pipe::PipeBackend::connect(pipe).await {
+                Ok(backend) => backend,
+                Err(error) => {
+                    eprintln!("pipe session failed: {error}");
+                    return;
+                }
+            };
+            // The await stays outside the lock: the host's reply can take the
+            // invoke timeout, and a held guard would stall the frame thread.
+            match backend.startup_snapshots().await {
+                Ok(snapshots) => {
+                    let mut state = shared
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    snapshots.apply(&mut state);
+                }
+                Err(error) => eprintln!("pipe startup failed: {error}"),
+            }
+            let mut events = backend.session().events();
+            let Some(events) = events.as_mut() else {
+                return;
+            };
+            while let Some(item) = events.next().await {
+                let Ok(event) = item else { break };
+                let mut state = shared
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                state.apply(&event, Duration::from_millis(now_millis()));
+            }
+        });
+    });
+    // The app copies the shared state in each frame. Until the first event
+    // arrives it paints nothing, which is what the JS does before overlayReady.
+    OverlayApp::new(OverlayState::new(), false).with_shared(state)
+}
+
+#[cfg(windows)]
+fn now_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Preview window: normal, opaque, not click-through. The live overlay keeps
+/// the hardening; the preview has to be readable on its own.
+fn preview_builder(title: &str) -> egui::ViewportBuilder {
+    egui::ViewportBuilder::default()
+        .with_title(format!("{title} (preview)"))
+        .with_inner_size(egui::vec2(1280.0, 720.0))
+        .with_decorations(true)
+        .with_resizable(true)
+        .with_transparent(false)
 }
 
 /// Borderless, transparent, topmost, no taskbar entry, click-through: the
@@ -116,22 +256,11 @@ fn overlay_builder(title: &str) -> egui::ViewportBuilder {
         .with_mouse_passthrough(true)
 }
 
-struct OverlayApp;
-
-impl eframe::App for OverlayApp {
-    // eframe 0.37 hands us the root Ui directly, without margin or background,
-    // so the demo panel can paint onto the transparent window as-is.
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        demo_panel(ui, 415);
-        // Until the IPC to the main process lands (tickets 20+), a slow tick
-        // keeps the window rendering.
-        ui.ctx().request_repaint_after(Duration::from_millis(250));
-    }
-
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        // Fully transparent background: the game shows through everywhere the
-        // panel does not paint. Required for ViewportBuilder::with_transparent
-        // to have any visible effect.
-        [0.0; 4]
+fn install_fonts(ctx: &egui::Context) {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/assets/fonts");
+    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).unwrap_or_default();
+    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).unwrap_or_default();
+    if !regular.is_empty() {
+        companion_overlay::theme::install_fonts(ctx, regular, bold);
     }
 }

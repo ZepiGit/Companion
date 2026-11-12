@@ -359,6 +359,19 @@ pub struct EventStream {
 }
 
 impl EventStream {
+    /// An event stream over an existing channel. The overlay backend uses this
+    /// when `events()` was already taken: a second subscriber gets a receiver
+    /// whose sender is already dropped, so the stream ends at once instead of
+    /// the session panicking.
+    pub fn from_receiver(receiver: mpsc::Receiver<AppEvent>) -> Self {
+        let (_tx, closed) = watch::channel(None);
+        Self {
+            receiver,
+            closed,
+            terminal_reported: false,
+        }
+    }
+
     /// Awaits the next event. The crate ships futures-core, the trait only,
     /// so this inherent method saves consumers from adding a stream-util
     /// crate just for a `next`.
