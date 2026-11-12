@@ -5,16 +5,21 @@
 //! payloads for what the overlay and main windows read (`payloads`), the
 //! runtime-neutral `Backend` seam (`backend`), and the overlay wire protocol
 //! (`protocol`): messages, JSON-lines codec and the client/server sessions
-//! over any byte transport. The crate does no I/O of its own — the pipe
-//! backend arrives with ticket 23 — and compiles unchanged for native and
-//! `wasm32-unknown-unknown`; only `protocol::session` is native-only.
+//! over any byte transport. On Windows that transport is the user-bound named
+//! pipe in `pipe`; every other target has no pipe and no Win32 calls.
+//!
+//! The crate compiles for native and `wasm32-unknown-unknown`. `protocol::session`
+//! is native-only, `pipe` is Windows-only, and the `forbid(unsafe_code)` lint
+//! stops at `pipe`, which has to call the SID and pipe-security APIs.
 
-#![forbid(unsafe_code)]
+#![cfg_attr(not(windows), forbid(unsafe_code))]
 
 pub mod backend;
 pub mod commands;
 pub mod events;
 pub mod payloads;
+#[cfg(windows)]
+pub mod pipe;
 pub mod protocol;
 
 // The wire vocabulary at the crate root: UI tickets and backends reach the
