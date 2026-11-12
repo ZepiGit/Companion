@@ -18,4 +18,5 @@ pub mod overlay;
 pub mod overlay_control;
 pub mod prefs;
 pub mod profile;
+pub mod shell;
 pub mod trends;

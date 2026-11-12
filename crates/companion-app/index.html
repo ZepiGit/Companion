@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <!-- Custom web index for the Dioxus shell (dx picks up crate-root index.html).
-     Theme attributes on <html> mirror ui/index.html so the embedded terminal
-     CSS (:root[data-theme="terminal"]) applies. The mount root #dioxus-root is
-     distinct from the shell's own <main id="main"> (dioxus default is #main).
-     dx injects the wasm loader script automatically. -->
-<html data-theme="terminal" data-tight="1">
+     Root attributes mirror ui/index.html so the embedded terminal CSS applies
+     (:root[data-theme], :root[data-variant="terminal"] in variants.css, the
+     tight mark). The mount root #dioxus-root is distinct from the shell's own
+     <main id="main"> (dioxus default is #main). dx injects the wasm loader
+     script automatically; vite.next.config.mjs injects the preview mock before
+     the app. -->
+<html lang="en" data-theme="terminal" data-variant="terminal" data-tight="1">
     <head>
         <title>{app_title}</title>
         <meta content="text/html;charset=utf-8" http-equiv="Content-Type">

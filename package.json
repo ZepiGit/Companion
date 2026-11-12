@@ -17,7 +17,7 @@
     "test:ui:debug": "playwright test --debug",
     "test:ui:watch": "playwright test --ui",
     "next:build": "node scripts/next-build.mjs",
-    "next:serve": "node scripts/serve-next.mjs",
+    "next:serve": "vite --config vite.next.config.mjs",
     "test:next": "node scripts/next-test.mjs",
     "verify": "npm run test && npm run test:hmr && npm run test:ui && npm run standalone",
     "oracle": "node tools/oracle/export-i18n.mjs && node tools/oracle/run.mjs && node tools/oracle/export-fixtures.mjs",

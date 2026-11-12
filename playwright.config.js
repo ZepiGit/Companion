@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { selectNextRuns, titleRegExp } from "./scripts/next-parity.cjs";
 
 const port = Number(process.env.VITE_PORT || process.env.PORT || 5173);
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:${port}`;
@@ -11,6 +14,24 @@ const nextBaseURL = process.env.NEXT_BASE_URL || "http://127.0.0.1:5174";
 // CLI-Argv) entscheidet, weil Playwright die Config in jedem Worker neu
 // auswertet und dort das Argv nicht sichtbar ist.
 const runsNextProject = process.env.PLAYWRIGHT_NEXT === "1";
+
+// Das Projekt "next" führt genau die Specs aus, die in
+// tests/preview/next-parity.json gegen die Dioxus-UI registriert sind. Je
+// Manifest-Eintrag entsteht ein Projekt der Familie "next:<datei>", das seine
+// Datei als testMatch und — bei Titellisten — die voll exakt verankerte
+// Titel-Regex (vorn am fixen Projekt-/Dateipräfix, hinten am Titel) als grep
+// selektiert; ein "all"-Eintrag ohne Titel-Regex läuft vollständig, eine
+// leere Liste selektiert nichts. Datei und Titel müssen gemeinsam selektiert
+// werden: ein globaler Union-Grep über alle Einträge würde die "all"-Datei
+// abschneiden, ein global weggelassener Filter liefe unregistrierte Tests mit.
+// Die Runner-Aufrufe (scripts/next-test.mjs) listen die Projekte der Familie
+// explizit auf.
+// Playwright transpiles this config to CJS, where import.meta is invalid —
+// der Manifestpfad läuft daher über den Aufrufort (npm-Skripte laufen an der
+// Repo-Wurzel).
+const nextManifest = runsNextProject
+  ? JSON.parse(readFileSync(resolve("tests/preview/next-parity.json"), "utf8"))
+  : { specs: {} };
 
 // Default: Playwrights gebündeltes Chromium (identisch mit CI).
 // Optionaler Browser-Wechsel über PLAYWRIGHT_EXECUTABLE (falls benötigt).
@@ -35,7 +56,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      // tests/preview/next/ gehört ausschließlich zum Projekt "next"
+      // tests/preview/next/ gehört ausschließlich zur Projekt-Familie "next"
       // (statischer Dioxus-Build); das Verzeichnis ist neu, das Verhalten der
       // bestehenden Specs ändert sich nicht.
       testIgnore: /tests\/preview\/next\//,
@@ -45,17 +66,16 @@ export default defineConfig({
       },
     },
     ...(runsNextProject
-      ? [
-          {
-            name: "next",
-            testMatch: /tests\/preview\/next\/.*\.spec\.js/,
-            use: {
-              ...devices["Desktop Chrome"],
-              launchOptions: executablePath ? { executablePath } : {},
-              baseURL: nextBaseURL,
-            },
+      ? selectNextRuns(nextManifest.specs).map(({ file, titles }) => ({
+          name: `next:${file}`,
+          testMatch: [new RegExp(`tests/preview/${file.replace(/\./g, "\\.")}$`)],
+          grep: titles ? titleRegExp(file, titles) : undefined,
+          use: {
+            ...devices["Desktop Chrome"],
+            launchOptions: executablePath ? { executablePath } : {},
+            baseURL: nextBaseURL,
           },
-        ]
+        }))
       : []),
   ],
   webServer: runsNextProject

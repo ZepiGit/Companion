@@ -1,0 +1,162 @@
+//! The app shell: composes titlebar, tab rail, topbar, the five tab hulls and
+//! the toast, provides the app state and drives the boot + event pump. The
+//! component is renderer-agnostic: the web build mounts it through
+//! `dioxus::web` (with the preview mock behind `WebMockBackend`), the Windows
+//! exe through `dioxus::desktop`, and the SSR oracle renders it headless.
+
+use dioxus::prelude::*;
+
+#[cfg(target_arch = "wasm32")]
+use crate::router::install_document_shortcuts;
+use crate::router::{TabPanels, TabRail};
+use crate::state::AppState;
+use crate::theme;
+use crate::titlebar::Titlebar;
+use crate::toast::Toast;
+use crate::topbar::Topbar;
+
+/// The wrapper chain rules of the Dioxus build. The embedded UI CSS binds
+/// heights from `<body>` (`html, body { height: 100% }` plus the flex column)
+/// and sizes the shell with `flex: 1 1 auto` — but the shell renders inside
+/// the mount root, so the chain must continue through `#dioxus-root` and the
+/// shell root, or the rail would only grow with its content, the settings
+/// entry would never reach the bottom edge and `#main` would have no bounded
+/// scroll area. The rules describe the Dioxus mount, not the old UI's markup,
+/// which is why they live here instead of `ui/*.css`. Public so the SSR oracle
+/// can pin every declaration of the rule against the rendered output.
+pub const WRAPPER_CSS: &str =
+    "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; }";
+
+/// The stylesheets of the real UI, embedded as one `<style>` element in the
+/// order of ui/index.html's head (tokens, style, themes, variants, terminal)
+/// followed by the wrapper chain rules. ui/ itself stays untouched; the
+/// terminal block must stay behind style.css to keep the old cascade.
+const SHELL_CSS: &str = concat!(
+    include_str!("../../../ui/tokens.css"),
+    include_str!("../../../ui/style.css"),
+    include_str!("../../../ui/themes.css"),
+    include_str!("../../../ui/variants.css"),
+    include_str!("../../../ui/terminal.css"),
+);
+
+#[component]
+pub fn App() -> Element {
+    let state = use_hook(AppState::new);
+    use_context_provider(|| state.clone());
+
+    // Boot + event pump: one task, like storage.js boot() plus the listen
+    // wiring of main.js. Tasks do not run in SSR, so the oracle renders the
+    // boot state.
+    use_hook(|| {
+        let state = state.clone();
+        spawn(async move { state.boot_and_pump().await })
+    });
+
+    // Theme switches follow the store: uiAnim_v1 and uiAutoscale_v1 apply on
+    // boot and on every storage change.
+    theme::use_theme(&state);
+
+    // The digit shortcuts listen on the document — the keydown target is
+    // <body> whenever nothing inside the shell tree holds the focus, so the
+    // rail's own handler never sees those events. use_hook installs the
+    // listener exactly once (an effect could re-run and stack listeners); in
+    // SSR nothing runs and the call is compiled out on the desktop renderer,
+    // which routes its own input layer.
+    #[cfg(target_arch = "wasm32")]
+    use_hook(|| install_document_shortcuts(state.clone()));
+
+    // Mount gate of the preview server (vite.next.config.mjs): the injected
+    // stylesheet keeps the page's load event open until the mounted app
+    // reports readiness, so the Live Suite's bare page.evaluate calls see the
+    // rendered shell. Without the gate (desktop, SSR) the link does not exist
+    // and the beacon is skipped. The beacon is issued from a timer instead of
+    // the eval's synchronous body: a request started inside it gets aborted
+    // right away (observed net::ERR_ABORTED), which the suite's runtime
+    // failure collector would flag. Tasks do not run in SSR.
+    use_effect(|| {
+        spawn(async move {
+            let _ = dioxus::document::eval(
+                r#"(() => {
+    const link = document.querySelector("link[data-mount-gate]");
+    if (!link) return "no-gate";
+    const gate = new URL(link.href).searchParams.get("gate");
+    window.setTimeout(() => {
+        const beacon = new Image();
+        beacon.src = "/dev/mount-ready?gate=" + gate;
+        window.__companionMountBeacon = beacon;
+    }, 0);
+    return "scheduled";
+})()"#,
+            )
+            .await;
+        });
+    });
+
+    // The boot screen fades out once the storage snapshot arrived, like
+    // storage.js boot() removes the loader.
+    use_effect(move || {
+        if !state.boot_ready() {
+            return;
+        }
+        spawn(async move {
+            let _ = dioxus::document::eval(
+                r#"(() => {
+    const loader = document.getElementById("app-loading-screen");
+    if (!loader) return;
+    loader.classList.add("fade-out");
+    setTimeout(() => loader.remove(), 600);
+})()"#,
+            )
+            .await;
+        });
+    });
+
+    rsx! {
+        // Shell root: carries data-theme like <html data-theme="terminal"> in
+        // ui/index.html. The real <html> attributes are set by the platform
+        // entry points (index.html / with_custom_index), because the CSS uses
+        // :root selectors.
+        div {
+            class: "companion-root",
+            "data-theme": "terminal",
+
+            style { dangerous_inner_html: "{SHELL_CSS}{WRAPPER_CSS}" }
+
+            Titlebar {}
+
+            // Skip links remain the first keyboard-focusable content.
+            a { href: "#main", class: "sr-only skip-link", "Skip to main content" }
+            a { href: "#tabs-nav", class: "sr-only skip-link", "Skip to navigation" }
+
+            // The boot screen covers the shell until the storage snapshot is
+            // in, exactly like ui/index.html's loading hull.
+            LoadingScreen {}
+
+            div { class: "app-shell",
+                TabRail {}
+                div { class: "app-content",
+                    Topbar {}
+                    TabPanels {}
+                }
+            }
+
+            Toast {}
+        }
+    }
+}
+
+/// The `#app-loading-screen` hull with the startup text; it fades out via the
+/// boot effect above.
+#[component]
+fn LoadingScreen() -> Element {
+    let state = use_context::<AppState>();
+    let lang = state.lang();
+    rsx! {
+        div { id: "app-loading-screen", class: "app-loading-screen",
+            div { class: "loading-content",
+                img { class: "loading-logo", src: "assets/brand-mark.svg", alt: "", width: 64, height: 64 }
+                div { class: "loading-text", "data-i18n": "loading.startup", {crate::i18n_ctx::tr(lang, "loading.startup").as_ref()} }
+            }
+        }
+    }
+}

@@ -1,4 +1,4 @@
-//! Binary entry points for the Dioxus shell spike (Ticket 09).
+//! Binary entry points for the Dioxus shell.
 //!
 //! Platform layout:
 //! - wasm32 (`dx build --platform web`): mounts the shell into `#dioxus-root`.
@@ -33,12 +33,13 @@ fn main() {
         }
     }
 
-    // Mirrors ui/index.html: theme attributes on <html>, a distinct mount root
+    // Mirrors ui/index.html: root attributes on <html> (theme, terminal
+    // variant for variants.css, tight mark, language), a distinct mount root
     // (#dioxus-root) so the shell's own <main id="main"> stays unique. The
     // custom index must keep </head> and </body>; dioxus injects its module
     // loader before </body>.
     let index = r#"<!DOCTYPE html>
-<html data-theme="terminal" data-tight="1">
+<html lang="en" data-theme="terminal" data-variant="terminal" data-tight="1">
     <head>
         <title>LoL Companion</title>
         <meta content="text/html;charset=utf-8" http-equiv="Content-Type">
