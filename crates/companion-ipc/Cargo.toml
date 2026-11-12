@@ -18,3 +18,9 @@ companion-core = { path = "../companion-core" }
 # trait-only crate (no executor, no I/O) and is already in the workspace lock
 # through tauri, so no new supply-chain surface is introduced.
 futures-core = "0.3"
+
+# `protocol::session` (ticket 22) drives the JSON-lines framing over any byte
+# transport. The wasm build ships only `message` and `codec`, which need no
+# async runtime, so tokio stays behind the non-wasm target gate.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1", features = ["io-util", "sync", "time", "rt", "macros"] }
