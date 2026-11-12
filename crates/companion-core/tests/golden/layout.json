@@ -1,0 +1,545 @@
+{
+  "module": "layout",
+  "cases": [
+    {
+      "id": "sanitize-empty-keeps-default",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "sanitize",
+          "candidate": [],
+          "cards": [
+            "live-runes-card",
+            "live-skills-card",
+            "live-matchups",
+            "live-card",
+            "live-spells-card",
+            "live-power-card"
+          ]
+        }
+      ],
+      "result": [
+        "live-runes-card",
+        "live-skills-card",
+        "live-matchups",
+        "live-card",
+        "live-spells-card",
+        "live-power-card"
+      ]
+    },
+    {
+      "id": "sanitize-null-keeps-default",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "sanitize",
+          "candidate": null,
+          "cards": [
+            "live-runes-card",
+            "live-skills-card",
+            "live-matchups",
+            "live-card",
+            "live-spells-card",
+            "live-power-card"
+          ]
+        }
+      ],
+      "result": [
+        "live-runes-card",
+        "live-skills-card",
+        "live-matchups",
+        "live-card",
+        "live-spells-card",
+        "live-power-card"
+      ]
+    },
+    {
+      "id": "sanitize-full-reorder",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "sanitize",
+          "candidate": [
+            "live-power-card",
+            "live-spells-card",
+            "live-card",
+            "live-matchups",
+            "live-skills-card",
+            "live-runes-card"
+          ],
+          "cards": [
+            "live-runes-card",
+            "live-skills-card",
+            "live-matchups",
+            "live-card",
+            "live-spells-card",
+            "live-power-card"
+          ]
+        }
+      ],
+      "result": [
+        "live-power-card",
+        "live-spells-card",
+        "live-card",
+        "live-matchups",
+        "live-skills-card",
+        "live-runes-card"
+      ]
+    },
+    {
+      "id": "sanitize-unknown-and-duplicates",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "sanitize",
+          "candidate": [
+            "live-card",
+            "live-card",
+            "bogus-widget",
+            "live-runes-card"
+          ],
+          "cards": [
+            "live-runes-card",
+            "live-skills-card",
+            "live-matchups",
+            "live-card",
+            "live-spells-card",
+            "live-power-card"
+          ]
+        }
+      ],
+      "result": [
+        "live-card",
+        "live-runes-card",
+        "live-skills-card",
+        "live-matchups",
+        "live-spells-card",
+        "live-power-card"
+      ]
+    },
+    {
+      "id": "sanitize-subset-cards",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "sanitize",
+          "candidate": [
+            "live-power-card",
+            "live-runes-card"
+          ],
+          "cards": [
+            "live-runes-card",
+            "live-card",
+            "live-power-card"
+          ]
+        }
+      ],
+      "result": [
+        "live-power-card",
+        "live-runes-card",
+        "live-card"
+      ]
+    },
+    {
+      "id": "sanitize-partial-candidate",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "sanitize",
+          "candidate": [
+            "live-spells-card"
+          ],
+          "cards": [
+            "live-runes-card",
+            "live-skills-card",
+            "live-matchups",
+            "live-card",
+            "live-spells-card",
+            "live-power-card"
+          ]
+        }
+      ],
+      "result": [
+        "live-spells-card",
+        "live-runes-card",
+        "live-skills-card",
+        "live-matchups",
+        "live-card",
+        "live-power-card"
+      ]
+    },
+    {
+      "id": "customize-cycle",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "scenario",
+          "steps": [
+            "setup",
+            "customize",
+            {
+              "op": "removeCard",
+              "index": 1
+            },
+            {
+              "op": "addBack"
+            },
+            {
+              "op": "drag",
+              "index": 2
+            },
+            "moveUpLast",
+            "escape",
+            "reset"
+          ]
+        }
+      ],
+      "result": {
+        "snapshots": [
+          {
+            "order": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "hidden": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "storage": {
+              "liveLayout_v1": null,
+              "liveHidden_v1": null
+            }
+          },
+          {
+            "order": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "hidden": [],
+            "storage": {
+              "liveLayout_v1": null,
+              "liveHidden_v1": null
+            }
+          },
+          {
+            "order": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "hidden": [
+              "live-skills-card"
+            ],
+            "storage": {
+              "liveLayout_v1": "[\"live-runes-card\",\"live-skills-card\",\"live-matchups\",\"live-card\",\"live-spells-card\",\"live-power-card\"]",
+              "liveHidden_v1": "[\"live-skills-card\"]"
+            }
+          },
+          {
+            "order": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "hidden": [],
+            "storage": {
+              "liveLayout_v1": "[\"live-runes-card\",\"live-skills-card\",\"live-matchups\",\"live-card\",\"live-spells-card\",\"live-power-card\"]",
+              "liveHidden_v1": "[]"
+            }
+          },
+          {
+            "order": [
+              "live-matchups",
+              "live-runes-card",
+              "live-skills-card",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "hidden": [],
+            "storage": {
+              "liveLayout_v1": "[\"live-matchups\",\"live-runes-card\",\"live-skills-card\",\"live-card\",\"live-spells-card\",\"live-power-card\"]",
+              "liveHidden_v1": "[]"
+            }
+          },
+          {
+            "order": [
+              "live-matchups",
+              "live-runes-card",
+              "live-skills-card",
+              "live-card",
+              "live-power-card",
+              "live-spells-card"
+            ],
+            "hidden": [],
+            "storage": {
+              "liveLayout_v1": "[\"live-matchups\",\"live-runes-card\",\"live-skills-card\",\"live-card\",\"live-power-card\",\"live-spells-card\"]",
+              "liveHidden_v1": "[]"
+            }
+          },
+          {
+            "order": [
+              "live-matchups",
+              "live-runes-card",
+              "live-skills-card",
+              "live-card",
+              "live-power-card",
+              "live-spells-card"
+            ],
+            "hidden": [
+              "live-matchups",
+              "live-runes-card",
+              "live-skills-card",
+              "live-card",
+              "live-power-card",
+              "live-spells-card"
+            ],
+            "storage": {
+              "liveLayout_v1": "[\"live-matchups\",\"live-runes-card\",\"live-skills-card\",\"live-card\",\"live-power-card\",\"live-spells-card\"]",
+              "liveHidden_v1": "[]"
+            }
+          },
+          {
+            "order": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "hidden": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "storage": {
+              "liveLayout_v1": null,
+              "liveHidden_v1": null
+            }
+          }
+        ],
+        "logs": [
+          "Layout zurückgesetzt."
+        ]
+      }
+    },
+    {
+      "id": "stored-order-applies-on-boot",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "scenario",
+          "steps": [
+            "setup"
+          ],
+          "storageSeed": {
+            "liveLayout_v1": "[\"live-power-card\",\"live-spells-card\",\"live-card\",\"live-matchups\",\"live-skills-card\",\"live-runes-card\"]",
+            "liveHidden_v1": "[\"live-skills-card\"]"
+          }
+        }
+      ],
+      "result": {
+        "snapshots": [
+          {
+            "order": [
+              "live-power-card",
+              "live-spells-card",
+              "live-card",
+              "live-matchups",
+              "live-skills-card",
+              "live-runes-card"
+            ],
+            "hidden": [
+              "live-power-card",
+              "live-spells-card",
+              "live-card",
+              "live-matchups",
+              "live-skills-card",
+              "live-runes-card"
+            ],
+            "storage": {
+              "liveLayout_v1": "[\"live-power-card\",\"live-spells-card\",\"live-card\",\"live-matchups\",\"live-skills-card\",\"live-runes-card\"]",
+              "liveHidden_v1": "[\"live-skills-card\"]"
+            }
+          }
+        ],
+        "logs": []
+      }
+    },
+    {
+      "id": "damaged-order-falls-back",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "scenario",
+          "steps": [
+            "setup"
+          ],
+          "storageSeed": {
+            "liveLayout_v1": "[\"bogus-widget\"]"
+          }
+        }
+      ],
+      "result": {
+        "snapshots": [
+          {
+            "order": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "hidden": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "storage": {
+              "liveLayout_v1": "[\"bogus-widget\"]",
+              "liveHidden_v1": null
+            }
+          }
+        ],
+        "logs": []
+      }
+    },
+    {
+      "id": "stored-partial-order-with-hidden",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "scenario",
+          "steps": [
+            "setup"
+          ],
+          "storageSeed": {
+            "liveLayout_v1": "[\"live-card\"]",
+            "liveHidden_v1": "[\"live-skills-card\"]"
+          }
+        }
+      ],
+      "result": {
+        "snapshots": [
+          {
+            "order": [
+              "live-skills-card",
+              "live-card",
+              "live-runes-card",
+              "live-matchups",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "hidden": [
+              "live-skills-card",
+              "live-card",
+              "live-runes-card",
+              "live-matchups",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "storage": {
+              "liveLayout_v1": "[\"live-card\"]",
+              "liveHidden_v1": "[\"live-skills-card\"]"
+            }
+          }
+        ],
+        "logs": []
+      }
+    },
+    {
+      "id": "apply-explicit-order",
+      "fn": "Date.__layoutOracle",
+      "args": [
+        {
+          "op": "scenario",
+          "steps": [
+            "setup",
+            {
+              "op": "apply",
+              "saved": [
+                "live-card",
+                "live-runes-card"
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "snapshots": [
+          {
+            "order": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "hidden": [
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-card",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "storage": {
+              "liveLayout_v1": null,
+              "liveHidden_v1": null
+            }
+          },
+          {
+            "order": [
+              "live-card",
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "hidden": [
+              "live-card",
+              "live-runes-card",
+              "live-skills-card",
+              "live-matchups",
+              "live-spells-card",
+              "live-power-card"
+            ],
+            "storage": {
+              "liveLayout_v1": null,
+              "liveHidden_v1": null
+            }
+          }
+        ],
+        "logs": []
+      }
+    }
+  ]
+}

@@ -7,6 +7,11 @@
 #![forbid(unsafe_code)]
 
 pub mod context;
+pub mod format;
 pub mod i18n;
+pub mod layout;
 pub mod minimap;
+pub mod overlay_control;
 pub mod prefs;
+pub mod profile;
+pub mod trends;
