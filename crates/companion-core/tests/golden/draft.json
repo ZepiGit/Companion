@@ -1,0 +1,5998 @@
+{
+  "module": "draft",
+  "cases": [
+    {
+      "id": "draft-intel-01",
+      "fn": "LolData.draftTraitRows",
+      "args": [
+        {
+          "engage": 2,
+          "frontline": 1,
+          "peel": 1,
+          "scaling": 3,
+          "burst": 2
+        }
+      ],
+      "result": [
+        {
+          "key": "engage",
+          "count": 2
+        },
+        {
+          "key": "frontline",
+          "count": 1
+        },
+        {
+          "key": "peel",
+          "count": 1
+        },
+        {
+          "key": "scaling",
+          "count": 3
+        },
+        {
+          "key": "burst",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "draft-intel-02",
+      "fn": "LolData.draftTraitRows",
+      "args": [
+        {
+          "engage": 2
+        }
+      ],
+      "result": [
+        {
+          "key": "engage",
+          "count": 2
+        },
+        {
+          "key": "frontline",
+          "count": 0
+        },
+        {
+          "key": "peel",
+          "count": 0
+        },
+        {
+          "key": "scaling",
+          "count": 0
+        },
+        {
+          "key": "burst",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "id": "draft-intel-03",
+      "fn": "LolData.draftTraitRows",
+      "args": [
+        {
+          "engage": "x",
+          "burst": null
+        }
+      ],
+      "result": [
+        {
+          "key": "engage",
+          "count": 0
+        },
+        {
+          "key": "frontline",
+          "count": 0
+        },
+        {
+          "key": "peel",
+          "count": 0
+        },
+        {
+          "key": "scaling",
+          "count": 0
+        },
+        {
+          "key": "burst",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "id": "draft-intel-04a",
+      "fn": "LolData.draftTraitRows",
+      "args": [
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-04b",
+      "fn": "LolData.draftTraitRows",
+      "args": [
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-04c",
+      "fn": "LolData.draftTraitRows",
+      "args": [
+        "nope"
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-05a",
+      "fn": "LolData.draftTeamKnown",
+      "args": [
+        {
+          "known": 5
+        }
+      ],
+      "result": 5
+    },
+    {
+      "id": "draft-intel-05b",
+      "fn": "LolData.draftTeamKnown",
+      "args": [
+        null
+      ],
+      "result": 0
+    },
+    {
+      "id": "draft-intel-05c",
+      "fn": "LolData.draftTeamKnown",
+      "args": [
+        {}
+      ],
+      "result": 0
+    },
+    {
+      "id": "draft-intel-05d",
+      "fn": "LolData.draftTeamUnknown",
+      "args": [
+        {
+          "unknown": 2
+        }
+      ],
+      "result": 2
+    },
+    {
+      "id": "draft-intel-05e",
+      "fn": "LolData.draftTeamUnknown",
+      "args": [
+        null
+      ],
+      "result": 0
+    },
+    {
+      "id": "draft-intel-06a",
+      "fn": "LolData.matchupVerdictClass",
+      "args": [
+        "FAVORED"
+      ],
+      "result": "verdict-favored"
+    },
+    {
+      "id": "draft-intel-06b",
+      "fn": "LolData.matchupVerdictClass",
+      "args": [
+        "UNFAVORED"
+      ],
+      "result": "verdict-unfavored"
+    },
+    {
+      "id": "draft-intel-06c",
+      "fn": "LolData.matchupVerdictClass",
+      "args": [
+        "EVEN"
+      ],
+      "result": "verdict-even"
+    },
+    {
+      "id": "draft-intel-07a",
+      "fn": "LolData.matchupVerdictClass",
+      "args": [
+        "HUH"
+      ],
+      "result": "verdict-even"
+    },
+    {
+      "id": "draft-intel-07b",
+      "fn": "LolData.matchupVerdictClass",
+      "args": [
+        null
+      ],
+      "result": "verdict-even"
+    },
+    {
+      "id": "draft-intel-08",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "heuristic": true,
+          "ally": {
+            "engage": 2,
+            "known": 5,
+            "unknown": 0
+          },
+          "enemy": {
+            "engage": 1,
+            "known": 5,
+            "unknown": 0
+          },
+          "matchups": [
+            {
+              "championId": 238,
+              "name": "Zed",
+              "verdict": "FAVORED",
+              "early": 1,
+              "late": -1
+            }
+          ]
+        }
+      ],
+      "result": {
+        "heuristic": true,
+        "ally": {
+          "engage": 2,
+          "known": 5,
+          "unknown": 0
+        },
+        "enemy": {
+          "engage": 1,
+          "known": 5,
+          "unknown": 0
+        },
+        "matchups": [
+          {
+            "championId": 238,
+            "name": "Zed",
+            "verdict": "FAVORED",
+            "early": 1,
+            "late": -1
+          }
+        ],
+        "allyKnown": 5,
+        "enemyKnown": 5,
+        "warnings": []
+      }
+    },
+    {
+      "id": "draft-intel-09",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "heuristic": true,
+          "ally": {
+            "known": 3,
+            "physical": 3,
+            "magic": 0
+          },
+          "enemy": {
+            "known": 1
+          },
+          "matchups": [],
+          "warnings": [
+            "comp.noAp",
+            "",
+            12,
+            "comp.noFrontline"
+          ]
+        }
+      ],
+      "result": {
+        "heuristic": true,
+        "ally": {
+          "known": 3,
+          "physical": 3,
+          "magic": 0
+        },
+        "enemy": {
+          "known": 1
+        },
+        "matchups": [],
+        "allyKnown": 3,
+        "enemyKnown": 1,
+        "warnings": [
+          "comp.noAp",
+          "comp.noFrontline"
+        ]
+      }
+    },
+    {
+      "id": "draft-intel-10a",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-10b",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-10c",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        "nope"
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-11",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "heuristic": true,
+          "ally": {
+            "known": 0,
+            "unknown": 0
+          },
+          "enemy": {
+            "known": 0,
+            "unknown": 0
+          },
+          "matchups": []
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-12",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "ally": {
+            "engage": 1,
+            "known": 3
+          },
+          "enemy": {
+            "known": 0
+          },
+          "matchups": []
+        }
+      ],
+      "result": {
+        "heuristic": false,
+        "ally": {
+          "engage": 1,
+          "known": 3
+        },
+        "enemy": {
+          "known": 0
+        },
+        "matchups": [],
+        "allyKnown": 3,
+        "enemyKnown": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "draft-intel-13",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "ally": {
+            "known": 0
+          },
+          "enemy": {
+            "known": 0
+          },
+          "matchups": [
+            {
+              "championId": 238,
+              "name": "Zed",
+              "verdict": "EVEN",
+              "early": 0,
+              "late": 0
+            }
+          ]
+        }
+      ],
+      "result": {
+        "heuristic": false,
+        "ally": {
+          "known": 0
+        },
+        "enemy": {
+          "known": 0
+        },
+        "matchups": [
+          {
+            "championId": 238,
+            "name": "Zed",
+            "verdict": "EVEN",
+            "early": 0,
+            "late": 0
+          }
+        ],
+        "allyKnown": 0,
+        "enemyKnown": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "draft-intel-14",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "ally": {
+            "known": 5
+          },
+          "enemy": {
+            "known": 5
+          },
+          "matchups": [
+            {
+              "championId": 238,
+              "name": "Zed",
+              "verdict": "FAVORED"
+            },
+            {
+              "name": "NoId",
+              "verdict": "EVEN"
+            },
+            {
+              "championId": 99,
+              "name": "NoVerdict"
+            },
+            null
+          ]
+        }
+      ],
+      "result": {
+        "heuristic": false,
+        "ally": {
+          "known": 5
+        },
+        "enemy": {
+          "known": 5
+        },
+        "matchups": [
+          {
+            "championId": 238,
+            "name": "Zed",
+            "verdict": "FAVORED"
+          }
+        ],
+        "allyKnown": 5,
+        "enemyKnown": 5,
+        "warnings": []
+      }
+    },
+    {
+      "id": "draft-intel-15",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "ally": {
+            "known": 4
+          },
+          "enemy": {
+            "known": 4
+          }
+        }
+      ],
+      "result": {
+        "heuristic": false,
+        "ally": {
+          "known": 4
+        },
+        "enemy": {
+          "known": 4
+        },
+        "matchups": [],
+        "allyKnown": 4,
+        "enemyKnown": 4,
+        "warnings": []
+      }
+    },
+    {
+      "id": "draft-intel-16",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "matchups": [
+            {
+              "championId": 1,
+              "name": "A",
+              "verdict": "UNFAVORED"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "heuristic": false,
+        "ally": null,
+        "enemy": null,
+        "matchups": [
+          {
+            "championId": 1,
+            "name": "A",
+            "verdict": "UNFAVORED"
+          }
+        ],
+        "allyKnown": 0,
+        "enemyKnown": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "draft-intel-17",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "utility",
+        {}
+      ],
+      "result": {
+        "trinket": "sweeper",
+        "reasonKey": "draft.trinket.reason.visionControl"
+      }
+    },
+    {
+      "id": "draft-intel-18",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "jungle",
+        {}
+      ],
+      "result": {
+        "trinket": "sweeper",
+        "reasonKey": "draft.trinket.reason.jungleTracking"
+      }
+    },
+    {
+      "id": "draft-intel-19a",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "top",
+        {
+          "burst": 1
+        }
+      ],
+      "result": {
+        "trinket": "yellow",
+        "reasonKey": "draft.trinket.reason.standard"
+      }
+    },
+    {
+      "id": "draft-intel-19b",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "middle",
+        {
+          "burst": 1
+        }
+      ],
+      "result": {
+        "trinket": "yellow",
+        "reasonKey": "draft.trinket.reason.standard"
+      }
+    },
+    {
+      "id": "draft-intel-19c",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "bottom",
+        {
+          "burst": 1
+        }
+      ],
+      "result": {
+        "trinket": "yellow",
+        "reasonKey": "draft.trinket.reason.standard"
+      }
+    },
+    {
+      "id": "draft-intel-20a",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "middle",
+        {
+          "burst": 2
+        }
+      ],
+      "result": {
+        "trinket": "sweeper",
+        "reasonKey": "draft.trinket.reason.burstSwap"
+      }
+    },
+    {
+      "id": "draft-intel-20b",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "top",
+        {
+          "burst": 3
+        }
+      ],
+      "result": {
+        "trinket": "sweeper",
+        "reasonKey": "draft.trinket.reason.burstSwap"
+      }
+    },
+    {
+      "id": "draft-intel-21a",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "utility",
+        {
+          "burst": 5
+        }
+      ],
+      "result": {
+        "trinket": "sweeper",
+        "reasonKey": "draft.trinket.reason.visionControl"
+      }
+    },
+    {
+      "id": "draft-intel-21b",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "jungle",
+        {
+          "burst": 5
+        }
+      ],
+      "result": {
+        "trinket": "sweeper",
+        "reasonKey": "draft.trinket.reason.jungleTracking"
+      }
+    },
+    {
+      "id": "draft-intel-22a",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "",
+        {}
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-22b",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        null,
+        {}
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-22c",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        null,
+        {}
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-22d",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "unknown-role",
+        {}
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-23a",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "UTILITY",
+        {}
+      ],
+      "result": {
+        "trinket": "sweeper",
+        "reasonKey": "draft.trinket.reason.visionControl"
+      }
+    },
+    {
+      "id": "draft-intel-23b",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "Middle",
+        {
+          "burst": 2
+        }
+      ],
+      "result": {
+        "trinket": "sweeper",
+        "reasonKey": "draft.trinket.reason.burstSwap"
+      }
+    },
+    {
+      "id": "draft-intel-24a",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "bottom",
+        null
+      ],
+      "result": {
+        "trinket": "yellow",
+        "reasonKey": "draft.trinket.reason.standard"
+      }
+    },
+    {
+      "id": "draft-intel-24b",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "bottom",
+        null
+      ],
+      "result": {
+        "trinket": "yellow",
+        "reasonKey": "draft.trinket.reason.standard"
+      }
+    },
+    {
+      "id": "draft-intel-24c",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "bottom",
+        {
+          "burst": "x"
+        }
+      ],
+      "result": {
+        "trinket": "yellow",
+        "reasonKey": "draft.trinket.reason.standard"
+      }
+    },
+    {
+      "id": "draft-intel-25a",
+      "fn": "LolData.wardTips",
+      "args": [
+        "top",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.top.riverBush",
+        "draft.ward.top.triBush",
+        "draft.ward.top.flank"
+      ]
+    },
+    {
+      "id": "draft-intel-25b",
+      "fn": "LolData.wardTips",
+      "args": [
+        "jungle",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.jungle.buffEntrances",
+        "draft.ward.jungle.objectivePits",
+        "draft.ward.jungle.crossmap"
+      ]
+    },
+    {
+      "id": "draft-intel-25c",
+      "fn": "LolData.wardTips",
+      "args": [
+        "middle",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.middle.sideBushes",
+        "draft.ward.middle.riverEntrances",
+        "draft.ward.middle.roamTracking"
+      ]
+    },
+    {
+      "id": "draft-intel-25d",
+      "fn": "LolData.wardTips",
+      "args": [
+        "bottom",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.bottom.riverBush",
+        "draft.ward.bottom.triBush",
+        "draft.ward.bottom.dragonSetup"
+      ]
+    },
+    {
+      "id": "draft-intel-25e",
+      "fn": "LolData.wardTips",
+      "args": [
+        "utility",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.utility.laneBushes",
+        "draft.ward.utility.riverControl",
+        "draft.ward.utility.roamCoverage"
+      ]
+    },
+    {
+      "id": "draft-intel-26a",
+      "fn": "LolData.wardTips",
+      "args": [
+        "top",
+        {
+          "engage": 2
+        }
+      ],
+      "result": [
+        "draft.ward.top.riverBush",
+        "draft.ward.top.triBush",
+        "draft.ward.top.flank",
+        "draft.ward.engage.defensive"
+      ]
+    },
+    {
+      "id": "draft-intel-26b",
+      "fn": "LolData.wardTips",
+      "args": [
+        "bottom",
+        {
+          "engage": 9
+        }
+      ],
+      "result": [
+        "draft.ward.bottom.riverBush",
+        "draft.ward.bottom.triBush",
+        "draft.ward.bottom.dragonSetup",
+        "draft.ward.engage.defensive"
+      ]
+    },
+    {
+      "id": "draft-intel-27",
+      "fn": "LolData.wardTips",
+      "args": [
+        "middle",
+        {
+          "engage": 3
+        }
+      ],
+      "result": [
+        "draft.ward.middle.sideBushes",
+        "draft.ward.middle.riverEntrances",
+        "draft.ward.middle.roamTracking",
+        "draft.ward.engage.defensive"
+      ]
+    },
+    {
+      "id": "draft-intel-28a",
+      "fn": "LolData.wardTips",
+      "args": [
+        "",
+        {
+          "engage": 3
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "draft-intel-28b",
+      "fn": "LolData.wardTips",
+      "args": [
+        null,
+        {}
+      ],
+      "result": []
+    },
+    {
+      "id": "draft-intel-28c",
+      "fn": "LolData.wardTips",
+      "args": [
+        "unknown-role",
+        {
+          "engage": 3
+        }
+      ],
+      "result": []
+    },
+    {
+      "id": "draft-intel-29a",
+      "fn": "LolData.wardTips",
+      "args": [
+        "jungle",
+        null
+      ],
+      "result": [
+        "draft.ward.jungle.buffEntrances",
+        "draft.ward.jungle.objectivePits",
+        "draft.ward.jungle.crossmap"
+      ]
+    },
+    {
+      "id": "draft-intel-29b",
+      "fn": "LolData.wardTips",
+      "args": [
+        "jungle",
+        null
+      ],
+      "result": [
+        "draft.ward.jungle.buffEntrances",
+        "draft.ward.jungle.objectivePits",
+        "draft.ward.jungle.crossmap"
+      ]
+    },
+    {
+      "id": "draft-intel-29c",
+      "fn": "LolData.wardTips",
+      "args": [
+        "jungle",
+        {
+          "engage": "x"
+        }
+      ],
+      "result": [
+        "draft.ward.jungle.buffEntrances",
+        "draft.ward.jungle.objectivePits",
+        "draft.ward.jungle.crossmap"
+      ]
+    },
+    {
+      "id": "draft-intel-30",
+      "fn": "LolData.wardTips",
+      "args": [
+        "UTILITY",
+        {}
+      ],
+      "result": [
+        "draft.ward.utility.laneBushes",
+        "draft.ward.utility.riverControl",
+        "draft.ward.utility.roamCoverage"
+      ]
+    },
+    {
+      "id": "draft-intel-31-MID-trinket",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "MID",
+        {
+          "burst": 1
+        }
+      ],
+      "result": {
+        "trinket": "yellow",
+        "reasonKey": "draft.trinket.reason.standard"
+      }
+    },
+    {
+      "id": "draft-intel-31-MID-trinket-alias",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "middle",
+        {
+          "burst": 1
+        }
+      ],
+      "result": {
+        "trinket": "yellow",
+        "reasonKey": "draft.trinket.reason.standard"
+      }
+    },
+    {
+      "id": "draft-intel-31-MID-tips",
+      "fn": "LolData.wardTips",
+      "args": [
+        "MID",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.middle.sideBushes",
+        "draft.ward.middle.riverEntrances",
+        "draft.ward.middle.roamTracking"
+      ]
+    },
+    {
+      "id": "draft-intel-31-MID-tips-alias",
+      "fn": "LolData.wardTips",
+      "args": [
+        "middle",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.middle.sideBushes",
+        "draft.ward.middle.riverEntrances",
+        "draft.ward.middle.roamTracking"
+      ]
+    },
+    {
+      "id": "draft-intel-31-MID-tips-engage",
+      "fn": "LolData.wardTips",
+      "args": [
+        "MID",
+        {
+          "engage": 2
+        }
+      ],
+      "result": [
+        "draft.ward.middle.sideBushes",
+        "draft.ward.middle.riverEntrances",
+        "draft.ward.middle.roamTracking",
+        "draft.ward.engage.defensive"
+      ]
+    },
+    {
+      "id": "draft-intel-31-ADC-trinket",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "ADC",
+        {
+          "burst": 1
+        }
+      ],
+      "result": {
+        "trinket": "yellow",
+        "reasonKey": "draft.trinket.reason.standard"
+      }
+    },
+    {
+      "id": "draft-intel-31-ADC-trinket-alias",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "bottom",
+        {
+          "burst": 1
+        }
+      ],
+      "result": {
+        "trinket": "yellow",
+        "reasonKey": "draft.trinket.reason.standard"
+      }
+    },
+    {
+      "id": "draft-intel-31-ADC-tips",
+      "fn": "LolData.wardTips",
+      "args": [
+        "ADC",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.bottom.riverBush",
+        "draft.ward.bottom.triBush",
+        "draft.ward.bottom.dragonSetup"
+      ]
+    },
+    {
+      "id": "draft-intel-31-ADC-tips-alias",
+      "fn": "LolData.wardTips",
+      "args": [
+        "bottom",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.bottom.riverBush",
+        "draft.ward.bottom.triBush",
+        "draft.ward.bottom.dragonSetup"
+      ]
+    },
+    {
+      "id": "draft-intel-31-ADC-tips-engage",
+      "fn": "LolData.wardTips",
+      "args": [
+        "ADC",
+        {
+          "engage": 2
+        }
+      ],
+      "result": [
+        "draft.ward.bottom.riverBush",
+        "draft.ward.bottom.triBush",
+        "draft.ward.bottom.dragonSetup",
+        "draft.ward.engage.defensive"
+      ]
+    },
+    {
+      "id": "draft-intel-31-SUPPORT-trinket",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "SUPPORT",
+        {
+          "burst": 1
+        }
+      ],
+      "result": {
+        "trinket": "sweeper",
+        "reasonKey": "draft.trinket.reason.visionControl"
+      }
+    },
+    {
+      "id": "draft-intel-31-SUPPORT-trinket-alias",
+      "fn": "LolData.trinketAdvice",
+      "args": [
+        "utility",
+        {
+          "burst": 1
+        }
+      ],
+      "result": {
+        "trinket": "sweeper",
+        "reasonKey": "draft.trinket.reason.visionControl"
+      }
+    },
+    {
+      "id": "draft-intel-31-SUPPORT-tips",
+      "fn": "LolData.wardTips",
+      "args": [
+        "SUPPORT",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.utility.laneBushes",
+        "draft.ward.utility.riverControl",
+        "draft.ward.utility.roamCoverage"
+      ]
+    },
+    {
+      "id": "draft-intel-31-SUPPORT-tips-alias",
+      "fn": "LolData.wardTips",
+      "args": [
+        "utility",
+        {
+          "engage": 1
+        }
+      ],
+      "result": [
+        "draft.ward.utility.laneBushes",
+        "draft.ward.utility.riverControl",
+        "draft.ward.utility.roamCoverage"
+      ]
+    },
+    {
+      "id": "draft-intel-31-SUPPORT-tips-engage",
+      "fn": "LolData.wardTips",
+      "args": [
+        "SUPPORT",
+        {
+          "engage": 2
+        }
+      ],
+      "result": [
+        "draft.ward.utility.laneBushes",
+        "draft.ward.utility.riverControl",
+        "draft.ward.utility.roamCoverage",
+        "draft.ward.engage.defensive"
+      ]
+    },
+    {
+      "id": "draft-intel-32",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "engage": 3,
+          "burst": 2,
+          "scaling": 0,
+          "known": 5
+        },
+        {
+          "engage": 0,
+          "burst": 1,
+          "scaling": 4,
+          "known": 5
+        }
+      ],
+      "result": {
+        "early": 1,
+        "late": -1,
+        "tipKey": "draft.pred.tip.endEarly"
+      }
+    },
+    {
+      "id": "draft-intel-33",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "engage": 0,
+          "burst": 0,
+          "scaling": 3,
+          "known": 5
+        },
+        {
+          "engage": 2,
+          "burst": 2,
+          "scaling": 1,
+          "known": 5
+        }
+      ],
+      "result": {
+        "early": -1,
+        "late": 1,
+        "tipKey": "draft.pred.tip.scaleSafe"
+      }
+    },
+    {
+      "id": "draft-intel-34a",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "engage": 2,
+          "burst": 1,
+          "scaling": 2,
+          "known": 5
+        },
+        {
+          "engage": 1,
+          "burst": 0,
+          "scaling": 2,
+          "known": 5
+        }
+      ],
+      "result": {
+        "early": 1,
+        "late": 0,
+        "tipKey": "draft.pred.tip.pressLead"
+      }
+    },
+    {
+      "id": "draft-intel-34b",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "engage": 0,
+          "burst": 0,
+          "scaling": 2,
+          "known": 5
+        },
+        {
+          "engage": 2,
+          "burst": 1,
+          "scaling": 2,
+          "known": 5
+        }
+      ],
+      "result": {
+        "early": -1,
+        "late": 0,
+        "tipKey": "draft.pred.tip.playCareful"
+      }
+    },
+    {
+      "id": "draft-intel-35",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "engage": 1,
+          "burst": 1,
+          "scaling": 2,
+          "known": 5
+        },
+        {
+          "engage": 2,
+          "burst": 0,
+          "scaling": 2,
+          "known": 5
+        }
+      ],
+      "result": {
+        "early": 0,
+        "late": 0,
+        "tipKey": "draft.pred.tip.even"
+      }
+    },
+    {
+      "id": "draft-intel-36a",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "engage": 2,
+          "known": 0
+        },
+        {
+          "engage": 1,
+          "known": 5
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-36b",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "engage": 2,
+          "known": 5
+        },
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "draft-intel-36c",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        null,
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "level-plan-01",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        1,
+        -1
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 2,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 3,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 4,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 5,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 6,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 8,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 13,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 14,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 15,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 16,
+          "advantage": -1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 18,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-02",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        1,
+        -1
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 2,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 3,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 4,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 5,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 6,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 8,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 13,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 14,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 15,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 16,
+          "advantage": -1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 18,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-03",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        1,
+        -1
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 2,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 3,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 4,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 5,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 6,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 8,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 13,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 14,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 15,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 16,
+          "advantage": -1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 18,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-04a",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        1,
+        1
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 2,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 3,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 4,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 5,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 6,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 8,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 9,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 13,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 14,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 15,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 16,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 18,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-04b",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        -1,
+        -1
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 2,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 3,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 4,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 5,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 6,
+          "advantage": -1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 8,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 9,
+          "advantage": -1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": -1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 13,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 14,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 15,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 16,
+          "advantage": -1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 18,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-05",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        1,
+        0
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 2,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 3,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 4,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 5,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 6,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 8,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 13,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 14,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 15,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 16,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 18,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-06",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        5,
+        -3
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 2,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 3,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 4,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 5,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 6,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 8,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 13,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 14,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 15,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 16,
+          "advantage": -1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 18,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-07",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        0,
+        0
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 2,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 3,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 4,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 5,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 6,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 8,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 13,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 14,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 15,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 16,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 18,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-08",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "W",
+          "W",
+          "W"
+        ],
+        0,
+        0
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 2,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 3,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 4,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 5,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 6,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 8,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 13,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 14,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 15,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 16,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 17,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 18,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-09",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        1,
+        -1
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 2,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 3,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 4,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 5,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 6,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 8,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 13,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 14,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 15,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 16,
+          "advantage": -1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        },
+        {
+          "level": 18,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateDefensive"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-10a",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        -1,
+        1
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 2,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 3,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 4,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 5,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 6,
+          "advantage": -1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 8,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 13,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 14,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 15,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 16,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 18,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-10b",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        0,
+        0
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 2,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 3,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 4,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 5,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 6,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 8,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyFarm"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 13,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 14,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 15,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 16,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 18,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        }
+      ]
+    },
+    {
+      "id": "level-plan-11a",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        null,
+        1,
+        1
+      ],
+      "result": null
+    },
+    {
+      "id": "level-plan-11b",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        null,
+        1,
+        1
+      ],
+      "result": null
+    },
+    {
+      "id": "level-plan-11c",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [],
+        1,
+        1
+      ],
+      "result": null
+    },
+    {
+      "id": "level-plan-11d",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E"
+        ],
+        1,
+        1
+      ],
+      "result": null
+    },
+    {
+      "id": "level-plan-11e",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        "QWERQWER",
+        1,
+        1
+      ],
+      "result": null
+    },
+    {
+      "id": "level-plan-11f",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "X",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        1,
+        1
+      ],
+      "result": null
+    },
+    {
+      "id": "level-plan-12",
+      "fn": "LolData.aggregateMatchupAdv",
+      "args": [
+        [
+          {
+            "early": 1,
+            "late": -1
+          },
+          {
+            "early": 1,
+            "late": -1
+          },
+          {
+            "early": -1,
+            "late": 0
+          }
+        ]
+      ],
+      "result": {
+        "earlyAdv": 1,
+        "lateAdv": -1
+      }
+    },
+    {
+      "id": "level-plan-13a",
+      "fn": "LolData.aggregateMatchupAdv",
+      "args": [
+        []
+      ],
+      "result": {
+        "earlyAdv": 0,
+        "lateAdv": 0
+      }
+    },
+    {
+      "id": "level-plan-13b",
+      "fn": "LolData.aggregateMatchupAdv",
+      "args": [
+        null
+      ],
+      "result": {
+        "earlyAdv": 0,
+        "lateAdv": 0
+      }
+    },
+    {
+      "id": "level-plan-13c",
+      "fn": "LolData.aggregateMatchupAdv",
+      "args": [
+        [
+          {
+            "early": 1,
+            "late": 1
+          },
+          {
+            "early": -1,
+            "late": -1
+          }
+        ]
+      ],
+      "result": {
+        "earlyAdv": 0,
+        "lateAdv": 0
+      }
+    },
+    {
+      "id": "live-matchup-01a",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": false
+        },
+        {}
+      ],
+      "result": null
+    },
+    {
+      "id": "live-matchup-01b",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        null,
+        {}
+      ],
+      "result": null
+    },
+    {
+      "id": "live-matchup-02",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Unknown",
+          "team": "ORDER",
+          "position": "TOP",
+          "players": []
+        },
+        {}
+      ],
+      "result": null
+    },
+    {
+      "id": "live-matchup-03",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Renekton",
+          "team": "ORDER",
+          "position": "TOP",
+          "players": [
+            {
+              "champion": "Renekton",
+              "team": "ORDER",
+              "position": "TOP"
+            },
+            {
+              "champion": "Darius",
+              "team": "CHAOS",
+              "position": "TOP"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS",
+              "position": "MID"
+            }
+          ]
+        },
+        {
+          "Renekton": 58,
+          "Darius": 122,
+          "Ahri": 103
+        }
+      ],
+      "result": {
+        "ownId": 58,
+        "role": "TOP",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 58,
+            "role": "TOP"
+          }
+        ],
+        "opponents": [
+          {
+            "id": 122,
+            "role": "TOP"
+          }
+        ]
+      }
+    },
+    {
+      "id": "live-matchup-04",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Jinx",
+          "team": "ORDER",
+          "position": "ADC",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER",
+              "position": "ADC"
+            },
+            {
+              "champion": "Braum",
+              "team": "ORDER",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Caitlyn",
+              "team": "CHAOS",
+              "position": "ADC"
+            },
+            {
+              "champion": "Lulu",
+              "team": "CHAOS",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS",
+              "position": "MID"
+            }
+          ]
+        },
+        {
+          "Jinx": 222,
+          "Braum": 201,
+          "Caitlyn": 51,
+          "Lulu": 117,
+          "Ahri": 103
+        }
+      ],
+      "result": {
+        "ownId": 222,
+        "role": "ADC",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 222,
+            "role": "ADC"
+          },
+          {
+            "id": 201,
+            "role": "SUPPORT"
+          }
+        ],
+        "opponents": [
+          {
+            "id": 51,
+            "role": ""
+          },
+          {
+            "id": 117,
+            "role": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "live-matchup-05",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Braum",
+          "team": "ORDER",
+          "position": "SUPPORT",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER",
+              "position": "ADC"
+            },
+            {
+              "champion": "Braum",
+              "team": "ORDER",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Caitlyn",
+              "team": "CHAOS",
+              "position": "ADC"
+            },
+            {
+              "champion": "Lulu",
+              "team": "CHAOS",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS",
+              "position": "MID"
+            }
+          ]
+        },
+        {
+          "Jinx": 222,
+          "Braum": 201,
+          "Caitlyn": 51,
+          "Lulu": 117,
+          "Ahri": 103
+        }
+      ],
+      "result": {
+        "ownId": 201,
+        "role": "SUPPORT",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 201,
+            "role": "SUPPORT"
+          },
+          {
+            "id": 222,
+            "role": "ADC"
+          }
+        ],
+        "opponents": [
+          {
+            "id": 51,
+            "role": ""
+          },
+          {
+            "id": 117,
+            "role": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "live-matchup-06",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Jinx",
+          "team": "ORDER",
+          "position": "",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS"
+            },
+            {
+              "champion": "Darius",
+              "team": "CHAOS"
+            }
+          ]
+        },
+        {
+          "Jinx": 222,
+          "Ahri": 103,
+          "Darius": 122
+        }
+      ],
+      "result": {
+        "ownId": 222,
+        "role": "",
+        "hasLane": false,
+        "allies": [
+          {
+            "id": 222,
+            "role": ""
+          }
+        ],
+        "opponents": [
+          {
+            "id": 103,
+            "role": ""
+          },
+          {
+            "id": 122,
+            "role": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "live-matchup-07",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Renekton",
+          "team": "ORDER",
+          "position": "TOP",
+          "players": [
+            {
+              "champion": "Renekton",
+              "team": "ORDER",
+              "position": "TOP"
+            }
+          ]
+        },
+        {
+          "Renekton": 58
+        }
+      ],
+      "result": {
+        "ownId": 58,
+        "role": "TOP",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 58,
+            "role": "TOP"
+          }
+        ],
+        "opponents": []
+      }
+    },
+    {
+      "id": "live-matchup-08",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Jinx",
+          "team": "ORDER",
+          "position": "",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER"
+            },
+            {
+              "champion": "UnknownEnemy",
+              "team": "CHAOS"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS"
+            }
+          ]
+        },
+        {
+          "Jinx": 222,
+          "Ahri": 103
+        }
+      ],
+      "result": {
+        "ownId": 222,
+        "role": "",
+        "hasLane": false,
+        "allies": [
+          {
+            "id": 222,
+            "role": ""
+          }
+        ],
+        "opponents": [
+          {
+            "id": 103,
+            "role": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "live-matchup-09",
+      "fn": "LiveMatchup.key",
+      "args": [
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "live-matchup-10a",
+      "fn": "LiveMatchup.key",
+      "args": [
+        {
+          "ownId": 1,
+          "hasLane": true,
+          "allies": [
+            {
+              "id": 1
+            },
+            {
+              "id": 2
+            }
+          ],
+          "opponents": [
+            {
+              "id": 3
+            },
+            {
+              "id": 4
+            }
+          ]
+        }
+      ],
+      "result": "1|1,2|3,4|lane"
+    },
+    {
+      "id": "live-matchup-10b",
+      "fn": "LiveMatchup.key",
+      "args": [
+        {
+          "ownId": 1,
+          "hasLane": true,
+          "allies": [
+            {
+              "id": 2
+            },
+            {
+              "id": 1
+            }
+          ],
+          "opponents": [
+            {
+              "id": 4
+            },
+            {
+              "id": 3
+            }
+          ]
+        }
+      ],
+      "result": "1|1,2|3,4|lane"
+    },
+    {
+      "id": "live-matchup-11a",
+      "fn": "LiveMatchup.key",
+      "args": [
+        {
+          "ownId": 1,
+          "hasLane": true,
+          "allies": [
+            {
+              "id": 1
+            }
+          ],
+          "opponents": [
+            {
+              "id": 2
+            }
+          ]
+        }
+      ],
+      "result": "1|1|2|lane"
+    },
+    {
+      "id": "live-matchup-11b",
+      "fn": "LiveMatchup.key",
+      "args": [
+        {
+          "ownId": 5,
+          "hasLane": true,
+          "allies": [
+            {
+              "id": 1
+            }
+          ],
+          "opponents": [
+            {
+              "id": 2
+            }
+          ]
+        }
+      ],
+      "result": "5|1|2|lane"
+    },
+    {
+      "id": "live-matchup-11c",
+      "fn": "LiveMatchup.key",
+      "args": [
+        {
+          "ownId": 1,
+          "hasLane": false,
+          "allies": [
+            {
+              "id": 1
+            }
+          ],
+          "opponents": [
+            {
+              "id": 2
+            }
+          ]
+        }
+      ],
+      "result": "1|1|2|team"
+    },
+    {
+      "id": "extra-bot-duo-01",
+      "fn": "LolData.deriveBotDuo",
+      "args": [
+        [
+          {
+            "championId": 63,
+            "name": "Brand",
+            "position": "UTILITY"
+          },
+          {
+            "championId": 222,
+            "name": "Jinx",
+            "position": "BOTTOM"
+          },
+          {
+            "championId": 42,
+            "name": "Corki",
+            "position": "MIDDLE"
+          }
+        ]
+      ],
+      "result": {
+        "carry": {
+          "championId": 222,
+          "name": "Jinx",
+          "position": "BOTTOM"
+        },
+        "support": {
+          "championId": 63,
+          "name": "Brand",
+          "position": "UTILITY"
+        },
+        "pair": [
+          {
+            "championId": 222,
+            "name": "Jinx",
+            "position": "BOTTOM"
+          },
+          {
+            "championId": 63,
+            "name": "Brand",
+            "position": "UTILITY"
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-bot-duo-02",
+      "fn": "LolData.deriveBotDuo",
+      "args": [
+        [
+          {
+            "championId": 1,
+            "position": "BOT"
+          },
+          {
+            "championId": 2,
+            "position": "UTILITY"
+          }
+        ]
+      ],
+      "result": {
+        "carry": {
+          "championId": 1,
+          "position": "BOT"
+        },
+        "support": {
+          "championId": 2,
+          "position": "UTILITY"
+        },
+        "pair": [
+          {
+            "championId": 1,
+            "position": "BOT"
+          },
+          {
+            "championId": 2,
+            "position": "UTILITY"
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-bot-duo-03",
+      "fn": "LolData.deriveBotDuo",
+      "args": [
+        [
+          {
+            "championId": 1,
+            "position": "TOP"
+          }
+        ]
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-bot-duo-04",
+      "fn": "LolData.deriveBotDuo",
+      "args": [
+        []
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-bot-duo-05",
+      "fn": "LolData.deriveBotDuo",
+      "args": [
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-bot-duo-06",
+      "fn": "LolData.deriveBotDuo",
+      "args": [
+        [
+          null,
+          {
+            "championId": 9,
+            "position": 7
+          },
+          {
+            "championId": 1,
+            "position": "bottom"
+          },
+          {
+            "championId": 2,
+            "position": "adc"
+          },
+          {
+            "championId": 3,
+            "position": "utility"
+          },
+          {
+            "championId": 4,
+            "position": "SUPPORT"
+          }
+        ]
+      ],
+      "result": {
+        "carry": {
+          "championId": 1,
+          "position": "bottom"
+        },
+        "support": {
+          "championId": 3,
+          "position": "utility"
+        },
+        "pair": [
+          {
+            "championId": 1,
+            "position": "bottom"
+          },
+          {
+            "championId": 3,
+            "position": "utility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-scope-01",
+      "fn": "LolData.scopeMatchups",
+      "args": [
+        {
+          "position": "TOP",
+          "counters": [
+            {
+              "championId": 1,
+              "position": "TOP"
+            },
+            {
+              "championId": 2,
+              "position": "JUNGLE"
+            },
+            {
+              "championId": 3,
+              "position": "top"
+            }
+          ],
+          "synergies": []
+        },
+        "TOP"
+      ],
+      "result": {
+        "role": "TOP",
+        "synergies": [],
+        "favored": [],
+        "counters": [
+          {
+            "championId": 1,
+            "position": "TOP"
+          },
+          {
+            "championId": 3,
+            "position": "top"
+          }
+        ],
+        "matchups": []
+      }
+    },
+    {
+      "id": "extra-scope-02",
+      "fn": "LolData.scopeMatchups",
+      "args": [
+        {
+          "position": "BOTTOM",
+          "counters": [
+            {
+              "championId": 9,
+              "position": "BOT"
+            }
+          ],
+          "synergies": [
+            {
+              "championId": 1,
+              "position": "SUPPORT"
+            },
+            {
+              "championId": 2,
+              "position": "UTILITY"
+            },
+            {
+              "championId": 3,
+              "position": "MID"
+            },
+            {
+              "championId": 4
+            }
+          ]
+        },
+        "ADC"
+      ],
+      "result": {
+        "role": "ADC",
+        "synergies": [
+          {
+            "championId": 1,
+            "position": "SUPPORT"
+          },
+          {
+            "championId": 2,
+            "position": "UTILITY"
+          }
+        ],
+        "favored": [],
+        "counters": [
+          {
+            "championId": 9,
+            "position": "BOT"
+          }
+        ],
+        "matchups": []
+      }
+    },
+    {
+      "id": "extra-scope-03",
+      "fn": "LolData.scopeMatchups",
+      "args": [
+        {
+          "counters": [
+            {
+              "championId": 1,
+              "position": "TOP"
+            },
+            {
+              "championId": 2,
+              "position": "MID"
+            }
+          ]
+        },
+        "ARAM"
+      ],
+      "result": {
+        "role": "ARAM",
+        "synergies": [],
+        "favored": [],
+        "counters": [
+          {
+            "championId": 1,
+            "position": "TOP"
+          },
+          {
+            "championId": 2,
+            "position": "MID"
+          }
+        ],
+        "matchups": []
+      }
+    },
+    {
+      "id": "extra-scope-04",
+      "fn": "LolData.scopeMatchups",
+      "args": [
+        {
+          "counters": [
+            {
+              "championId": 1,
+              "position": "TOP"
+            },
+            {
+              "championId": 2,
+              "position": "MID"
+            }
+          ]
+        },
+        "ARENA"
+      ],
+      "result": {
+        "role": "ARENA",
+        "synergies": [],
+        "favored": [],
+        "counters": [
+          {
+            "championId": 1,
+            "position": "TOP"
+          },
+          {
+            "championId": 2,
+            "position": "MID"
+          }
+        ],
+        "matchups": []
+      }
+    },
+    {
+      "id": "extra-scope-05",
+      "fn": "LolData.scopeMatchups",
+      "args": [
+        null,
+        "MID"
+      ],
+      "result": {
+        "role": "",
+        "synergies": [],
+        "favored": [],
+        "counters": [],
+        "matchups": []
+      }
+    },
+    {
+      "id": "extra-scope-06",
+      "fn": "LolData.scopeMatchups",
+      "args": [
+        {
+          "position": "middle",
+          "favored": [
+            {
+              "championId": 1
+            },
+            {
+              "championId": 2,
+              "position": "TOP"
+            },
+            null
+          ],
+          "counters": [
+            {
+              "championId": 3,
+              "position": "MIDDLE"
+            }
+          ],
+          "matchups": [
+            {
+              "championId": 4,
+              "position": "mid"
+            }
+          ],
+          "synergies": [
+            {
+              "championId": 5,
+              "position": "SUPPORT"
+            }
+          ]
+        },
+        ""
+      ],
+      "result": {
+        "role": "MID",
+        "synergies": [
+          {
+            "championId": 5,
+            "position": "SUPPORT"
+          }
+        ],
+        "favored": [
+          {
+            "championId": 1
+          },
+          null
+        ],
+        "counters": [
+          {
+            "championId": 3,
+            "position": "MIDDLE"
+          }
+        ],
+        "matchups": [
+          {
+            "championId": 4,
+            "position": "mid"
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-scope-07",
+      "fn": "LolData.scopeMatchups",
+      "args": [
+        {
+          "favored": "x",
+          "counters": {
+            "a": 1
+          },
+          "matchups": [
+            {
+              "championId": 1,
+              "position": "TOP"
+            }
+          ]
+        },
+        null
+      ],
+      "result": {
+        "role": "",
+        "synergies": [],
+        "favored": [],
+        "counters": [],
+        "matchups": [
+          {
+            "championId": 1,
+            "position": "TOP"
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-win-rates-01",
+      "fn": "LolData.matchupWinRates",
+      "args": [
+        {
+          "position": "MID",
+          "matchups": [
+            {
+              "championId": 157,
+              "position": "MID",
+              "winRate": 0.482,
+              "games": 1204
+            },
+            {
+              "championId": 1,
+              "position": "MID",
+              "winRate": 0.61,
+              "games": 300
+            },
+            {
+              "championId": 7,
+              "position": "TOP",
+              "winRate": 0.9,
+              "games": 10
+            }
+          ],
+          "favored": [
+            {
+              "championId": 1,
+              "position": "MID",
+              "winRate": 0.6,
+              "games": 300
+            }
+          ],
+          "counters": [
+            {
+              "championId": 55,
+              "position": "MID",
+              "winRate": 0.44,
+              "games": 800
+            }
+          ]
+        },
+        "MID"
+      ],
+      "result": {
+        "1": {
+          "winRate": 0.61,
+          "games": 300
+        },
+        "55": {
+          "winRate": 0.44,
+          "games": 800
+        },
+        "157": {
+          "winRate": 0.482,
+          "games": 1204
+        }
+      }
+    },
+    {
+      "id": "extra-win-rates-02",
+      "fn": "LolData.matchupWinRates",
+      "args": [
+        {
+          "position": "TOP",
+          "favored": [
+            {
+              "championId": 86,
+              "position": "TOP",
+              "winRate": 0.552,
+              "games": 8420
+            }
+          ],
+          "counters": [
+            {
+              "championId": 122,
+              "position": "TOP",
+              "winRate": 0.47,
+              "games": 5000
+            }
+          ]
+        },
+        "TOP"
+      ],
+      "result": {
+        "86": {
+          "winRate": 0.552,
+          "games": 8420
+        },
+        "122": {
+          "winRate": 0.47,
+          "games": 5000
+        }
+      }
+    },
+    {
+      "id": "extra-win-rates-03",
+      "fn": "LolData.matchupWinRates",
+      "args": [
+        null,
+        "MID"
+      ],
+      "result": {}
+    },
+    {
+      "id": "extra-win-rates-04",
+      "fn": "LolData.matchupWinRates",
+      "args": [
+        {
+          "position": "MID",
+          "matchups": [
+            {
+              "championId": "157",
+              "winRate": "0.5",
+              "games": "12"
+            },
+            {
+              "championId": 2,
+              "winRate": null
+            },
+            {
+              "championId": 3,
+              "winRate": "abc"
+            },
+            {
+              "championId": 4
+            },
+            {
+              "championId": 0,
+              "winRate": 0.5
+            },
+            {
+              "championId": "x",
+              "winRate": 0.5
+            },
+            {
+              "championId": 5,
+              "winRate": 0.55
+            },
+            null,
+            {
+              "championId": 6,
+              "winRate": 0.4,
+              "games": "n/a"
+            }
+          ]
+        },
+        "MID"
+      ],
+      "result": {
+        "2": {
+          "winRate": 0,
+          "games": 0
+        },
+        "5": {
+          "winRate": 0.55,
+          "games": 0
+        },
+        "6": {
+          "winRate": 0.4,
+          "games": 0
+        },
+        "157": {
+          "winRate": 0.5,
+          "games": 12
+        }
+      }
+    },
+    {
+      "id": "extra-win-rates-05",
+      "fn": "LolData.matchupWinRates",
+      "args": [
+        {
+          "position": "MID",
+          "matchups": [
+            {
+              "championId": 8,
+              "winRate": "abc"
+            }
+          ],
+          "favored": [
+            {
+              "championId": 8,
+              "winRate": 0.51,
+              "games": 3
+            }
+          ],
+          "counters": [
+            {
+              "championId": 8,
+              "winRate": 0.3,
+              "games": 9
+            }
+          ]
+        },
+        "MID"
+      ],
+      "result": {
+        "8": {
+          "winRate": 0.51,
+          "games": 3
+        }
+      }
+    },
+    {
+      "id": "extra-lane-01",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "MID",
+        [
+          {
+            "championId": 157,
+            "name": "Yasuo",
+            "position": "middle"
+          },
+          {
+            "championId": 51,
+            "name": "Caitlyn",
+            "position": "bottom"
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 157,
+          "name": "Yasuo",
+          "role": "MID"
+        }
+      ]
+    },
+    {
+      "id": "extra-lane-02",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "MIDDLE",
+        [
+          {
+            "championId": 157,
+            "name": "Yasuo",
+            "position": "middle"
+          },
+          {
+            "championId": 51,
+            "name": "Caitlyn",
+            "position": "bottom"
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 157,
+          "name": "Yasuo",
+          "role": "MID"
+        }
+      ]
+    },
+    {
+      "id": "extra-lane-03",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "TOP",
+        [
+          {
+            "championId": 157,
+            "name": "Yasuo",
+            "position": "middle"
+          },
+          {
+            "championId": 51,
+            "name": "Caitlyn",
+            "position": "bottom"
+          }
+        ]
+      ],
+      "result": []
+    },
+    {
+      "id": "extra-lane-04",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "ADC",
+        [
+          {
+            "championId": 117,
+            "name": "Lulu",
+            "position": "utility"
+          },
+          {
+            "championId": 51,
+            "name": "Caitlyn",
+            "position": "bottom"
+          },
+          {
+            "championId": 157,
+            "name": "Yasuo",
+            "position": "middle"
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 51,
+          "name": "Caitlyn",
+          "role": "ADC"
+        },
+        {
+          "championId": 117,
+          "name": "Lulu",
+          "role": "SUPPORT"
+        }
+      ]
+    },
+    {
+      "id": "extra-lane-05",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "SUPPORT",
+        [
+          {
+            "championId": 117,
+            "name": "Lulu",
+            "position": "utility"
+          },
+          {
+            "championId": 51,
+            "name": "Caitlyn",
+            "position": "bottom"
+          },
+          {
+            "championId": 157,
+            "name": "Yasuo",
+            "position": "middle"
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 51,
+          "name": "Caitlyn",
+          "role": "ADC"
+        },
+        {
+          "championId": 117,
+          "name": "Lulu",
+          "role": "SUPPORT"
+        }
+      ]
+    },
+    {
+      "id": "extra-lane-06",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "ADC",
+        [
+          {
+            "championId": 117,
+            "name": "Lulu",
+            "position": "utility"
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 117,
+          "name": "Lulu",
+          "role": "SUPPORT"
+        }
+      ]
+    },
+    {
+      "id": "extra-lane-07",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "ARAM",
+        [
+          {
+            "championId": 157,
+            "name": "Yasuo",
+            "position": ""
+          }
+        ]
+      ],
+      "result": []
+    },
+    {
+      "id": "extra-lane-08",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "",
+        [
+          {
+            "championId": 157,
+            "name": "Yasuo",
+            "position": ""
+          }
+        ]
+      ],
+      "result": []
+    },
+    {
+      "id": "extra-lane-09",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "MID",
+        null
+      ],
+      "result": []
+    },
+    {
+      "id": "extra-lane-10",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "MID",
+        [
+          {
+            "championId": 0,
+            "position": "middle"
+          }
+        ]
+      ],
+      "result": []
+    },
+    {
+      "id": "extra-lane-11",
+      "fn": "LolData.laneOpponents",
+      "args": [
+        "TOP",
+        [
+          null,
+          {
+            "championId": "86",
+            "position": "TOP"
+          },
+          {
+            "championId": 122,
+            "name": "Darius",
+            "position": "top"
+          },
+          {
+            "championId": "x",
+            "position": "TOP"
+          }
+        ]
+      ],
+      "result": [
+        {
+          "championId": 86,
+          "name": "",
+          "role": "TOP"
+        },
+        {
+          "championId": 122,
+          "name": "Darius",
+          "role": "TOP"
+        }
+      ]
+    },
+    {
+      "id": "extra-trait-compare-01",
+      "fn": "LolData.draftTraitCompare",
+      "args": [
+        {
+          "engage": 2,
+          "frontline": 1,
+          "peel": 0,
+          "scaling": 1,
+          "burst": 3
+        },
+        {
+          "engage": 1,
+          "frontline": 1,
+          "peel": 2,
+          "scaling": 1,
+          "burst": 0
+        }
+      ],
+      "result": [
+        {
+          "key": "engage",
+          "ally": 2,
+          "enemy": 1,
+          "edge": 1
+        },
+        {
+          "key": "frontline",
+          "ally": 1,
+          "enemy": 1,
+          "edge": 0
+        },
+        {
+          "key": "peel",
+          "ally": 0,
+          "enemy": 2,
+          "edge": -1
+        },
+        {
+          "key": "scaling",
+          "ally": 1,
+          "enemy": 1,
+          "edge": 0
+        },
+        {
+          "key": "burst",
+          "ally": 3,
+          "enemy": 0,
+          "edge": 1
+        }
+      ]
+    },
+    {
+      "id": "extra-trait-compare-02",
+      "fn": "LolData.draftTraitCompare",
+      "args": [
+        null,
+        {
+          "engage": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-trait-compare-03",
+      "fn": "LolData.draftTraitCompare",
+      "args": [
+        {
+          "engage": 1
+        },
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-trait-compare-04",
+      "fn": "LolData.draftTraitCompare",
+      "args": [
+        [],
+        {
+          "engage": "2",
+          "burst": 1.5
+        }
+      ],
+      "result": [
+        {
+          "key": "engage",
+          "ally": 0,
+          "enemy": 2,
+          "edge": -1
+        },
+        {
+          "key": "frontline",
+          "ally": 0,
+          "enemy": 0,
+          "edge": 0
+        },
+        {
+          "key": "peel",
+          "ally": 0,
+          "enemy": 0,
+          "edge": 0
+        },
+        {
+          "key": "scaling",
+          "ally": 0,
+          "enemy": 0,
+          "edge": 0
+        },
+        {
+          "key": "burst",
+          "ally": 0,
+          "enemy": 1.5,
+          "edge": -1
+        }
+      ]
+    },
+    {
+      "id": "extra-intel-01",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "heuristic": "yes",
+          "ally": [],
+          "enemy": "str",
+          "matchups": [
+            {
+              "championId": 1,
+              "verdict": "EVEN"
+            }
+          ],
+          "warnings": "no"
+        }
+      ],
+      "result": {
+        "heuristic": true,
+        "ally": [],
+        "enemy": null,
+        "matchups": [
+          {
+            "championId": 1,
+            "verdict": "EVEN"
+          }
+        ],
+        "allyKnown": 0,
+        "enemyKnown": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "extra-intel-04",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "heuristic": "yes",
+          "ally": [],
+          "enemy": "str",
+          "matchups": "no",
+          "warnings": "no"
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-intel-02",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        {
+          "ally": {
+            "known": "3",
+            "unknown": 1
+          },
+          "enemy": {
+            "known": "x"
+          },
+          "matchups": [
+            {
+              "championId": 0,
+              "verdict": "EVEN"
+            },
+            {
+              "championId": null,
+              "verdict": "EVEN"
+            },
+            {
+              "championId": 5,
+              "verdict": 1
+            }
+          ]
+        }
+      ],
+      "result": {
+        "heuristic": false,
+        "ally": {
+          "known": "3",
+          "unknown": 1
+        },
+        "enemy": {
+          "known": "x"
+        },
+        "matchups": [
+          {
+            "championId": 0,
+            "verdict": "EVEN"
+          }
+        ],
+        "allyKnown": 3,
+        "enemyKnown": 0,
+        "warnings": []
+      }
+    },
+    {
+      "id": "extra-intel-03",
+      "fn": "LolData.normalizeDraftIntel",
+      "args": [
+        []
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-plan-01",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W",
+          "Q",
+          "Q"
+        ],
+        1,
+        1
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 2,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 3,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 4,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 5,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 6,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 8,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 9,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 13,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 14,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 15,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 16,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 18,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        }
+      ]
+    },
+    {
+      "id": "extra-plan-02",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "Q",
+          "E",
+          "Q",
+          "R",
+          "Q",
+          "E",
+          "Q",
+          "E",
+          "R",
+          "E",
+          "E",
+          "W",
+          "W",
+          "R",
+          "W",
+          "W"
+        ],
+        "3",
+        null
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 2,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 3,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 4,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 5,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 6,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 7,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 8,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 13,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 14,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 15,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 16,
+          "advantage": 0,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 18,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        }
+      ]
+    },
+    {
+      "id": "extra-plan-03",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "Q",
+          "W",
+          "E",
+          "Q",
+          "W",
+          "E",
+          "Q",
+          "W",
+          "E",
+          "Q",
+          "W",
+          "E",
+          "Q",
+          "W",
+          "E",
+          "Q",
+          "W",
+          "E"
+        ],
+        -2,
+        2
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 2,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 3,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 4,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 5,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 6,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 7,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 8,
+          "advantage": -1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlySafe"
+        },
+        {
+          "level": 9,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 10,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 0,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 12,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 13,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 14,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 15,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 16,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 17,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 18,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        }
+      ]
+    },
+    {
+      "id": "extra-plan-04",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "W",
+          "W",
+          "W",
+          "W",
+          "W",
+          "Q",
+          "R",
+          "E",
+          "E",
+          "E",
+          "R",
+          "Q",
+          "Q",
+          "Q",
+          "E",
+          "R",
+          "Q",
+          "E"
+        ],
+        1,
+        1
+      ],
+      "result": [
+        {
+          "level": 1,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 2,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 3,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 4,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 5,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikePower"
+        },
+        {
+          "level": 6,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 7,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 8,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.earlyAggro"
+        },
+        {
+          "level": 9,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 10,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.midRotate"
+        },
+        {
+          "level": 11,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 12,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 13,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 14,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 15,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 16,
+          "advantage": 1,
+          "spike": true,
+          "actionKey": "draft.plan.action.spikeUlt"
+        },
+        {
+          "level": 17,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        },
+        {
+          "level": 18,
+          "advantage": 1,
+          "spike": false,
+          "actionKey": "draft.plan.action.lateGroup"
+        }
+      ]
+    },
+    {
+      "id": "extra-plan-05",
+      "fn": "LolData.generateLevelPlan",
+      "args": [
+        [
+          "q",
+          "w",
+          "q",
+          "e",
+          "q",
+          "r",
+          "q",
+          "e",
+          "q",
+          "e",
+          "r",
+          "e",
+          "e",
+          "w",
+          "w",
+          "r",
+          "w",
+          "w"
+        ],
+        1,
+        1
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-adv-01",
+      "fn": "LolData.aggregateMatchupAdv",
+      "args": [
+        [
+          {
+            "early": "2",
+            "late": "x"
+          },
+          null,
+          {
+            "early": -1,
+            "late": 0.5
+          },
+          7
+        ]
+      ],
+      "result": {
+        "earlyAdv": 1,
+        "lateAdv": 1
+      }
+    },
+    {
+      "id": "extra-adv-02",
+      "fn": "LolData.aggregateMatchupAdv",
+      "args": [
+        "nope"
+      ],
+      "result": {
+        "earlyAdv": 0,
+        "lateAdv": 0
+      }
+    },
+    {
+      "id": "extra-pred-01",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "known": "2",
+          "engage": "3"
+        },
+        {
+          "known": 1,
+          "engage": 1
+        }
+      ],
+      "result": {
+        "early": 1,
+        "late": 0,
+        "tipKey": "draft.pred.tip.pressLead"
+      }
+    },
+    {
+      "id": "extra-pred-02",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "known": 1
+        },
+        {
+          "known": 1
+        }
+      ],
+      "result": {
+        "early": 0,
+        "late": 0,
+        "tipKey": "draft.pred.tip.even"
+      }
+    },
+    {
+      "id": "extra-pred-03",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "known": 5,
+          "scaling": 4
+        },
+        {
+          "known": 5,
+          "scaling": 1,
+          "burst": 9
+        }
+      ],
+      "result": {
+        "early": -1,
+        "late": 1,
+        "tipKey": "draft.pred.tip.scaleSafe"
+      }
+    },
+    {
+      "id": "extra-pred-04",
+      "fn": "LolData.gamePrediction",
+      "args": [
+        {
+          "known": 5,
+          "scaling": 2,
+          "engage": 1
+        },
+        {
+          "known": 5,
+          "scaling": 4
+        }
+      ],
+      "result": {
+        "early": 1,
+        "late": -1,
+        "tipKey": "draft.pred.tip.endEarly"
+      }
+    },
+    {
+      "id": "extra-resolve-01",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Jinx",
+          "team": "ORDER",
+          "position": "BOTTOM",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER",
+              "position": "ADC"
+            },
+            {
+              "champion": "Braum",
+              "team": "ORDER",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Caitlyn",
+              "team": "CHAOS",
+              "position": "ADC"
+            },
+            {
+              "champion": "Lulu",
+              "team": "CHAOS",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS",
+              "position": "MID"
+            }
+          ]
+        },
+        {
+          "Jinx": 222,
+          "Braum": 201,
+          "Caitlyn": 51,
+          "Lulu": 117,
+          "Ahri": 103
+        }
+      ],
+      "result": {
+        "ownId": 222,
+        "role": "BOTTOM",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 222,
+            "role": "BOTTOM"
+          },
+          {
+            "id": 201,
+            "role": "SUPPORT"
+          }
+        ],
+        "opponents": [
+          {
+            "id": 51,
+            "role": ""
+          },
+          {
+            "id": 117,
+            "role": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-resolve-02",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Braum",
+          "team": "ORDER",
+          "position": "UTILITY",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER",
+              "position": "ADC"
+            },
+            {
+              "champion": "Braum",
+              "team": "ORDER",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Caitlyn",
+              "team": "CHAOS",
+              "position": "ADC"
+            },
+            {
+              "champion": "Lulu",
+              "team": "CHAOS",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS",
+              "position": "MID"
+            }
+          ]
+        },
+        {
+          "Jinx": 222,
+          "Braum": 201,
+          "Caitlyn": 51,
+          "Lulu": 117,
+          "Ahri": 103
+        }
+      ],
+      "result": {
+        "ownId": 201,
+        "role": "UTILITY",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 201,
+            "role": "UTILITY"
+          },
+          {
+            "id": 222,
+            "role": "ADC"
+          }
+        ],
+        "opponents": [
+          {
+            "id": 51,
+            "role": ""
+          },
+          {
+            "id": 117,
+            "role": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-resolve-03",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Jinx",
+          "team": "ORDER",
+          "position": "MID",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER",
+              "position": "ADC"
+            },
+            {
+              "champion": "Braum",
+              "team": "ORDER",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Caitlyn",
+              "team": "CHAOS",
+              "position": "ADC"
+            },
+            {
+              "champion": "Lulu",
+              "team": "CHAOS",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS",
+              "position": "MID"
+            }
+          ]
+        },
+        {
+          "Jinx": 222,
+          "Braum": 201,
+          "Caitlyn": 51,
+          "Lulu": 117,
+          "Ahri": 103
+        }
+      ],
+      "result": {
+        "ownId": 222,
+        "role": "MID",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 222,
+            "role": "MID"
+          }
+        ],
+        "opponents": [
+          {
+            "id": 103,
+            "role": "MID"
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-resolve-04",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Jinx",
+          "team": "ORDER",
+          "position": "ADC",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER",
+              "position": "ADC"
+            },
+            {
+              "champion": "Braum",
+              "team": "ORDER",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Caitlyn",
+              "team": "CHAOS",
+              "position": "ADC"
+            },
+            {
+              "champion": "Lulu",
+              "team": "CHAOS",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS",
+              "position": "MID"
+            }
+          ]
+        },
+        {
+          "Jinx": 222,
+          "Caitlyn": 51
+        }
+      ],
+      "result": {
+        "ownId": 222,
+        "role": "ADC",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 222,
+            "role": "ADC"
+          }
+        ],
+        "opponents": [
+          {
+            "id": 51,
+            "role": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-resolve-05",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Jinx",
+          "team": "ORDER",
+          "position": "ADC",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER",
+              "position": "ADC"
+            },
+            {
+              "champion": "Braum",
+              "team": "ORDER",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Caitlyn",
+              "team": "CHAOS",
+              "position": "ADC"
+            },
+            {
+              "champion": "Lulu",
+              "team": "CHAOS",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS",
+              "position": "MID"
+            }
+          ]
+        },
+        {
+          "Jinx": 222
+        }
+      ],
+      "result": {
+        "ownId": 222,
+        "role": "ADC",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 222,
+            "role": "ADC"
+          }
+        ],
+        "opponents": []
+      }
+    },
+    {
+      "id": "extra-resolve-06",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Jinx",
+          "team": "ORDER",
+          "position": "JUNGLE",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER",
+              "position": "ADC"
+            },
+            {
+              "champion": "Braum",
+              "team": "ORDER",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Caitlyn",
+              "team": "CHAOS",
+              "position": "ADC"
+            },
+            {
+              "champion": "Lulu",
+              "team": "CHAOS",
+              "position": "SUPPORT"
+            },
+            {
+              "champion": "Ahri",
+              "team": "CHAOS",
+              "position": "MID"
+            }
+          ]
+        },
+        {
+          "Jinx": 222,
+          "Braum": 201,
+          "Caitlyn": 51,
+          "Lulu": 117,
+          "Ahri": 103
+        }
+      ],
+      "result": {
+        "ownId": 222,
+        "role": "JUNGLE",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 222,
+            "role": "JUNGLE"
+          }
+        ],
+        "opponents": []
+      }
+    },
+    {
+      "id": "extra-resolve-07",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Ahri",
+          "position": "MID",
+          "players": [
+            {
+              "champion": "Ahri",
+              "team": "ORDER",
+              "position": "MID"
+            },
+            {
+              "champion": "Zed",
+              "team": "CHAOS",
+              "position": "MID"
+            },
+            {
+              "champion": "Zed",
+              "position": "MID"
+            },
+            null
+          ]
+        },
+        {
+          "Ahri": 103,
+          "Zed": 238
+        }
+      ],
+      "result": {
+        "ownId": 103,
+        "role": "MID",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 103,
+            "role": "MID"
+          }
+        ],
+        "opponents": [
+          {
+            "id": 103,
+            "role": "MID"
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-resolve-08",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Ahri",
+          "team": "ORDER",
+          "position": "MID",
+          "players": [
+            {
+              "champion": "Zed",
+              "team": "CHAOS",
+              "position": "MID"
+            },
+            {
+              "champion": "Syndra",
+              "team": "CHAOS",
+              "position": "MID"
+            },
+            {
+              "team": "CHAOS",
+              "position": "MID"
+            }
+          ]
+        },
+        {
+          "Ahri": 103,
+          "Zed": 238,
+          "Syndra": 134
+        }
+      ],
+      "result": {
+        "ownId": 103,
+        "role": "MID",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 103,
+            "role": "MID"
+          }
+        ],
+        "opponents": [
+          {
+            "id": 238,
+            "role": "MID"
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-resolve-09",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Jinx",
+          "team": "ORDER",
+          "position": "",
+          "players": [
+            {
+              "champion": "Jinx",
+              "team": "ORDER"
+            }
+          ]
+        },
+        {
+          "Jinx": 222
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-resolve-10",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "team": "ORDER",
+          "position": "TOP",
+          "players": []
+        },
+        {}
+      ],
+      "result": null
+    },
+    {
+      "id": "extra-resolve-11",
+      "fn": "Date.__liveMatchupResolve",
+      "args": [
+        {
+          "inGame": true,
+          "champion": "Jinx",
+          "team": "ORDER",
+          "position": "ADC"
+        },
+        {
+          "Jinx": 222
+        }
+      ],
+      "result": {
+        "ownId": 222,
+        "role": "ADC",
+        "hasLane": true,
+        "allies": [
+          {
+            "id": 222,
+            "role": "ADC"
+          }
+        ],
+        "opponents": []
+      }
+    },
+    {
+      "id": "extra-key-01",
+      "fn": "LiveMatchup.key",
+      "args": [
+        {
+          "ownId": 3,
+          "hasLane": true,
+          "allies": [
+            {
+              "id": 10
+            },
+            {
+              "id": 9
+            },
+            {
+              "id": 100
+            }
+          ],
+          "opponents": []
+        }
+      ],
+      "result": "3|9,10,100||lane"
+    }
+  ]
+}
