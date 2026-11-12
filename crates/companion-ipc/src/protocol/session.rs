@@ -1,0 +1,637 @@
+//! Client and server sessions of the overlay protocol over any byte
+//! transport. Both sides open with `Hello` and refuse a foreign protocol
+//! version with `Bye` and an error. The client matches responses to requests
+//! by id and exposes the host's events as a stream; the server runs a command
+//! handler and an event source. Everything here is transport-agnostic — the
+//! named pipe that connects the two processes arrives with ticket 23.
+
+use crate::events::AppEvent;
+use crate::protocol::codec::{decode, encode, CodecError, MAX_LINE_BYTES};
+use crate::protocol::message::{Message, Role, PROTOCOL};
+use futures_core::Stream;
+use serde_json::value::RawValue;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context, Poll};
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
+use tokio::sync::{mpsc, oneshot, watch, Mutex as AsyncMutex};
+
+/// How long an invoke waits for its matching `Response` before giving up.
+pub const INVOKE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How many events may sit unread before the reader stops draining the
+/// transport and lets its backpressure do the throttling.
+const EVENT_BUFFER: usize = 64;
+
+/// How many finished handler tasks may queue their responses. Handlers are
+/// short-lived, so a small bound keeps memory flat without blocking spawns.
+const RESPONSE_BUFFER: usize = 16;
+
+/// How many bytes the reader pulls from the transport per step.
+const READ_CHUNK: usize = 8 * 1024;
+
+/// Responses the client still waits for, keyed by request id.
+type PendingMap = HashMap<u64, oneshot::Sender<Result<Value, SessionError>>>;
+
+/// Why a session ended or a call on it failed. Deliberately no `PartialEq`:
+/// the transport variant carries a real `std::io::Error`, which cannot be
+/// compared; callers match on the variants instead.
+#[derive(Clone, Debug)]
+pub enum SessionError {
+    /// The peer answered `Hello` with a different protocol version; we sent
+    /// `Bye` and ended the session.
+    Version { ours: u32, theirs: u32 },
+    /// The peer closed the stream before completing the handshake.
+    ClosedDuringHandshake,
+    /// A received line violated the codec contract (too long, not JSON).
+    Codec(CodecError),
+    /// The transport itself failed.
+    Io(Arc<std::io::Error>),
+    /// The peer ended the session (`Bye` or stream end) while we waited.
+    Closed,
+    /// No matching `Response` arrived within [`INVOKE_TIMEOUT`].
+    Timeout,
+    /// The peer sent a message that has no meaning for our role.
+    Unexpected(String),
+    /// The server-side handler rejected the command with this error string.
+    Command(String),
+}
+
+impl std::fmt::Display for SessionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Version { ours, theirs } => {
+                write!(f, "protocol version mismatch: ours {ours}, theirs {theirs}")
+            }
+            Self::ClosedDuringHandshake => write!(f, "peer closed the stream during the handshake"),
+            Self::Codec(error) => write!(f, "{error}"),
+            Self::Io(error) => write!(f, "transport failed: {error}"),
+            Self::Closed => write!(f, "the peer ended the session"),
+            Self::Timeout => {
+                write!(f, "no response within {} ms", INVOKE_TIMEOUT.as_millis())
+            }
+            Self::Unexpected(received) => write!(f, "unexpected message: {received}"),
+            Self::Command(message) => write!(f, "command failed: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for SessionError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Codec(error) => Some(error),
+            Self::Io(error) => Some(error.as_ref()),
+            _ => None,
+        }
+    }
+}
+
+/// The overlay-process side of a session. Cheap to clone; `invoke` and
+/// `events` share one background reader through the `Arc`.
+pub struct ClientSession<S> {
+    shared: Arc<ClientShared<S>>,
+}
+
+struct ClientShared<S> {
+    writer: AsyncMutex<WriteHalf<S>>,
+    pending: Arc<Mutex<PendingMap>>,
+    next_id: AtomicU64,
+    closed_tx: watch::Sender<Option<SessionError>>,
+    closed_rx: watch::Receiver<Option<SessionError>>,
+    events: Mutex<Option<mpsc::Receiver<AppEvent>>>,
+}
+
+impl<S> Clone for ClientSession<S> {
+    fn clone(&self) -> Self {
+        Self {
+            shared: Arc::clone(&self.shared),
+        }
+    }
+}
+
+impl<S> std::fmt::Debug for ClientSession<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClientSession").finish_non_exhaustive()
+    }
+}
+
+impl<S> ClientSession<S>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    /// Performs the `Hello` handshake as the overlay process and starts the
+    /// background reader that demultiplexes responses and events. Fails with
+    /// [`SessionError::Version`] when the host speaks another protocol
+    /// version; the `Bye` has been sent by then.
+    pub async fn new(stream: S) -> Result<Self, SessionError> {
+        let mut stream = stream;
+        let leftover = handshake(&mut stream, Role::Overlay).await?;
+        let (reader, writer) = tokio::io::split(stream);
+        let (event_tx, event_rx) = mpsc::channel(EVENT_BUFFER);
+        let (closed_tx, closed_rx) = watch::channel::<Option<SessionError>>(None);
+        let pending: Arc<Mutex<PendingMap>> = Arc::new(Mutex::new(HashMap::new()));
+        tokio::spawn(reader_task(
+            reader,
+            leftover,
+            Arc::clone(&pending),
+            closed_tx.clone(),
+            event_tx,
+        ));
+        Ok(Self {
+            shared: Arc::new(ClientShared {
+                writer: AsyncMutex::new(writer),
+                pending,
+                next_id: AtomicU64::new(1),
+                closed_tx,
+                closed_rx,
+                events: Mutex::new(Some(event_rx)),
+            }),
+        })
+    }
+
+    /// Runs one command on the host and resolves to its JSON result, or to
+    /// the error the host's handler reported ([`SessionError::Command`]).
+    /// Gives up after [`INVOKE_TIMEOUT`]; a dead session reports why instead
+    /// of waiting.
+    pub async fn invoke(&self, cmd: impl Into<String>, args: Value) -> Result<Value, SessionError> {
+        // Fast path: the session is already dead; report why.
+        if let Some(error) = self.shared.closed_rx.borrow().clone() {
+            return Err(error);
+        }
+        let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
+        let (sender, receiver) = oneshot::channel();
+        self.shared
+            .pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, sender);
+        // The reader may have died between the two checks; re-check with the
+        // entry registered so a dead session never waits for a response.
+        if let Some(error) = self.shared.closed_rx.borrow().clone() {
+            self.shared
+                .pending
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&id);
+            return Err(error);
+        }
+
+        let args = RawValue::from_string(args.to_string()).expect("a Value is always valid JSON");
+        let request = encode(&Message::Request {
+            id,
+            cmd: cmd.into(),
+            args,
+        });
+        let write = async {
+            self.shared
+                .writer
+                .lock()
+                .await
+                .write_all(request.as_bytes())
+                .await
+        };
+        match tokio::time::timeout(INVOKE_TIMEOUT, write).await {
+            // A write that does not drain within the timeout means the peer
+            // has stopped reading. A cancelled write may have left a partial
+            // line behind, so the session ends instead of corrupting the
+            // framing further.
+            Err(_) => {
+                finish(
+                    &self.shared.pending,
+                    &self.shared.closed_tx,
+                    Some(SessionError::Timeout),
+                );
+                return Err(SessionError::Timeout);
+            }
+            Ok(Err(error)) => {
+                self.shared
+                    .pending
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&id);
+                return Err(SessionError::Io(Arc::new(error)));
+            }
+            Ok(Ok(())) => {}
+        }
+        match tokio::time::timeout(INVOKE_TIMEOUT, receiver).await {
+            Err(_) => {
+                self.shared
+                    .pending
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&id);
+                Err(SessionError::Timeout)
+            }
+            Ok(Ok(outcome)) => outcome,
+            // The sender is gone: the reader ended the session; report why.
+            Ok(Err(_)) => Err(self
+                .shared
+                .closed_rx
+                .borrow()
+                .clone()
+                .unwrap_or(SessionError::Closed)),
+        }
+    }
+
+    /// Takes the event stream. A session yields it exactly once; later calls
+    /// return `None`.
+    pub fn events(&self) -> Option<EventStream> {
+        let receiver = self
+            .shared
+            .events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()?;
+        Some(EventStream {
+            receiver,
+            closed: self.shared.closed_rx.clone(),
+            terminal_reported: false,
+        })
+    }
+}
+
+/// Reads lines until the transport ends, demultiplexing responses into the
+/// pending map and events into the stream. Ends the session when the peer
+/// says `Bye`, when a line violates the codec, or when nobody listens
+/// anymore; every waiter learns the reason.
+async fn reader_task<S>(
+    mut reader: ReadHalf<S>,
+    mut buffer: Vec<u8>,
+    pending: Arc<Mutex<PendingMap>>,
+    closed_tx: watch::Sender<Option<SessionError>>,
+    event_tx: mpsc::Sender<AppEvent>,
+) where
+    S: AsyncRead + Unpin,
+{
+    loop {
+        let line = match next_line(&mut reader, &mut buffer).await {
+            Ok(Some(line)) => line,
+            Ok(None) => {
+                finish(&pending, &closed_tx, None);
+                return;
+            }
+            Err(error) => {
+                finish(&pending, &closed_tx, Some(error));
+                return;
+            }
+        };
+        let text = match line_text(&line) {
+            Ok(text) => text,
+            Err(error) => {
+                finish(&pending, &closed_tx, Some(error));
+                return;
+            }
+        };
+        match decode(text) {
+            Ok(Message::Response { id, ok, err }) => {
+                let outcome = match err {
+                    Some(message) => Err(SessionError::Command(message)),
+                    None => Ok(ok.unwrap_or_default()),
+                };
+                if let Some(sender) = pending
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&id)
+                {
+                    let _ = sender.send(outcome);
+                }
+                // A response with no waiter is a late answer after a timeout.
+            }
+            Ok(Message::Event { name, payload }) => {
+                if event_tx.send(AppEvent { name, payload }).await.is_err() {
+                    // The consumer dropped its stream; nobody is listening.
+                    finish(&pending, &closed_tx, None);
+                    return;
+                }
+            }
+            Ok(Message::Bye { .. }) => {
+                finish(&pending, &closed_tx, None);
+                return;
+            }
+            Ok(other) => {
+                finish(
+                    &pending,
+                    &closed_tx,
+                    Some(SessionError::Unexpected(format!(
+                        "the client session received {other:?}"
+                    ))),
+                );
+                return;
+            }
+            Err(error) => {
+                finish(&pending, &closed_tx, Some(SessionError::Codec(error)));
+                return;
+            }
+        }
+    }
+}
+
+/// Marks the session dead and wakes every waiter with the reason. `None`
+/// means a clean end: the peer said `Bye` or the stream ran out.
+fn finish(
+    pending: &Mutex<PendingMap>,
+    closed_tx: &watch::Sender<Option<SessionError>>,
+    error: Option<SessionError>,
+) {
+    let error = error.unwrap_or(SessionError::Closed);
+    let _ = closed_tx.send(Some(error.clone()));
+    for (_, sender) in pending
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .drain()
+    {
+        let _ = sender.send(Err(error.clone()));
+    }
+}
+
+/// The event half of a client session: every `Event` the host sends, in
+/// order. If the session dies with a codec or transport error, the stream
+/// yields that error once before ending; a clean end (`Bye`, EOF) just ends.
+pub struct EventStream {
+    receiver: mpsc::Receiver<AppEvent>,
+    closed: watch::Receiver<Option<SessionError>>,
+    terminal_reported: bool,
+}
+
+impl EventStream {
+    /// Awaits the next event. The crate ships futures-core, the trait only,
+    /// so this inherent method saves consumers from adding a stream-util
+    /// crate just for a `next`.
+    pub async fn next(&mut self) -> Option<Result<AppEvent, SessionError>> {
+        std::future::poll_fn(|cx| Pin::new(&mut *self).poll_next(cx)).await
+    }
+}
+
+impl Stream for EventStream {
+    type Item = Result<AppEvent, SessionError>;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        match this.receiver.poll_recv(cx) {
+            Poll::Ready(Some(event)) => Poll::Ready(Some(Ok(event))),
+            Poll::Ready(None) => {
+                if this.terminal_reported {
+                    return Poll::Ready(None);
+                }
+                this.terminal_reported = true;
+                match this.closed.borrow().clone() {
+                    Some(error) if !matches!(error, SessionError::Closed) => {
+                        Poll::Ready(Some(Err(error)))
+                    }
+                    _ => Poll::Ready(None),
+                }
+            }
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+/// The host-process side of a session.
+pub struct ServerSession<S> {
+    stream: S,
+    buffer: Vec<u8>,
+}
+
+impl<S> std::fmt::Debug for ServerSession<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerSession").finish_non_exhaustive()
+    }
+}
+
+impl<S> ServerSession<S>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    /// Performs the `Hello` handshake as the host process. Fails with
+    /// [`SessionError::Version`] when the overlay speaks another protocol
+    /// version; the `Bye` has been sent by then.
+    pub async fn new(stream: S) -> Result<Self, SessionError> {
+        let mut stream = stream;
+        let buffer = handshake(&mut stream, Role::Host).await?;
+        Ok(Self { stream, buffer })
+    }
+
+    /// Serves until the session ends: requests go to `handler` (run
+    /// concurrently, answered by id as they finish), the items of `events`
+    /// are forwarded as `Event` messages. Returns `Ok` on a clean end — the
+    /// peer said `Bye` or the stream ran out — and `Err` on a codec or
+    /// transport death.
+    pub async fn serve<H, Fut, E>(self, handler: H, events: E) -> Result<(), SessionError>
+    where
+        H: Fn(String, Value) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Value, String>> + Send + 'static,
+        E: Stream<Item = AppEvent> + Unpin,
+    {
+        let handler = Arc::new(handler);
+        let mut events = events;
+        let (mut reader, mut writer) = tokio::io::split(self.stream);
+        let mut buffer = self.buffer;
+        let (response_tx, mut response_rx) = mpsc::channel::<Message>(RESPONSE_BUFFER);
+        // A `None` from the event source only ends the event supply, not the
+        // session; without the flag select! would spin on the empty stream.
+        let mut events_open = true;
+        loop {
+            tokio::select! {
+                line = next_line(&mut reader, &mut buffer) => match line? {
+                    Some(line) => {
+                        let text = line_text(&line)?;
+                        match decode(text) {
+                            Ok(Message::Request { id, cmd, args }) => {
+                                dispatch(id, cmd, args, &handler, &response_tx).await;
+                            }
+                            // The overlay process said goodbye; a clean end.
+                            Ok(Message::Bye { .. }) => return Ok(()),
+                            Ok(other) => {
+                                return Err(SessionError::Unexpected(format!(
+                                    "the server session received {other:?}"
+                                )));
+                            }
+                            Err(error) => return Err(SessionError::Codec(error)),
+                        }
+                    }
+                    None => return Ok(()),
+                },
+                response = response_rx.recv() => {
+                    // serve holds the only sender, so the channel never closes.
+                    let response = response.expect("response channel stays open");
+                    write_message(&mut writer, &response).await?;
+                }
+                event = next_event(&mut events), if events_open => match event {
+                    Some(app_event) => {
+                        let message = Message::Event {
+                            name: app_event.name,
+                            payload: app_event.payload,
+                        };
+                        write_message(&mut writer, &message).await?;
+                    }
+                    None => events_open = false,
+                },
+            }
+        }
+    }
+}
+
+/// Hands one request to its own task so a slow handler cannot stall the
+/// event pump or a later request; the answer reaches the client through the
+/// response channel, in whatever order the handlers finish.
+async fn dispatch<H, Fut>(
+    id: u64,
+    cmd: String,
+    args: Box<RawValue>,
+    handler: &Arc<H>,
+    response_tx: &mpsc::Sender<Message>,
+) where
+    H: Fn(String, Value) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<Value, String>> + Send + 'static,
+{
+    // RawValue text is always valid JSON, so this cannot fail in practice;
+    // if it ever did, the request gets an error answer instead of a panic.
+    let args = match serde_json::from_str::<Value>(args.get()) {
+        Ok(args) => args,
+        Err(error) => {
+            let reply = Message::Response {
+                id,
+                ok: None,
+                err: Some(format!("invalid arguments: {error}")),
+            };
+            let _ = response_tx.send(reply).await;
+            return;
+        }
+    };
+    let task_handler = Arc::clone(handler);
+    let task_tx = response_tx.clone();
+    tokio::spawn(async move {
+        let outcome = task_handler(cmd, args).await;
+        let (ok, err) = match outcome {
+            Ok(value) => (Some(value), None),
+            Err(message) => (None, Some(message)),
+        };
+        let reply = Message::Response { id, ok, err };
+        // If the session ended meanwhile, nobody wants the answer anymore.
+        let _ = task_tx.send(reply).await;
+    });
+}
+
+/// Awaits the event source's next item — `futures_util` is not a dependency,
+/// so the `Stream::poll_next` adapter stands in for `StreamExt::next`.
+fn next_event<E>(events: &mut E) -> NextEvent<'_, E>
+where
+    E: Stream<Item = AppEvent> + Unpin,
+{
+    NextEvent(events)
+}
+
+struct NextEvent<'a, E>(&'a mut E);
+
+impl<E> Future for NextEvent<'_, E>
+where
+    E: Stream<Item = AppEvent> + Unpin,
+{
+    type Output = Option<AppEvent>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        Pin::new(&mut *self.get_mut().0).poll_next(cx)
+    }
+}
+
+async fn write_message<S>(writer: &mut WriteHalf<S>, message: &Message) -> Result<(), SessionError>
+where
+    S: AsyncWrite + Unpin,
+{
+    writer
+        .write_all(encode(message).as_bytes())
+        .await
+        .map_err(|error| SessionError::Io(Arc::new(error)))
+}
+
+/// Sends this side's `Hello` and waits for the peer's. Returns the bytes
+/// that arrived pipelined behind the peer's `Hello` so the session reader
+/// can pick them up. A foreign protocol version gets a `Bye` and yields
+/// [`SessionError::Version`].
+async fn handshake<S>(stream: &mut S, role: Role) -> Result<Vec<u8>, SessionError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let hello = Message::Hello {
+        protocol: PROTOCOL,
+        role,
+        pid: std::process::id(),
+        hwnds: Vec::new(),
+    };
+    stream
+        .write_all(encode(&hello).as_bytes())
+        .await
+        .map_err(|error| SessionError::Io(Arc::new(error)))?;
+    let mut buffer = Vec::with_capacity(READ_CHUNK);
+    let Some(line) = next_line(stream, &mut buffer).await? else {
+        return Err(SessionError::ClosedDuringHandshake);
+    };
+    let text = line_text(&line)?;
+    match decode(text) {
+        Ok(Message::Hello { protocol, .. }) if protocol == PROTOCOL => Ok(buffer),
+        Ok(Message::Hello { protocol, .. }) => {
+            // Best effort: the peer may already be gone; the error is the
+            // result that matters.
+            let bye = encode(&Message::Bye {
+                reason: format!(
+                    "protocol version {protocol} unsupported, this side speaks {PROTOCOL}"
+                ),
+            });
+            let _ = stream.write_all(bye.as_bytes()).await;
+            Err(SessionError::Version {
+                ours: PROTOCOL,
+                theirs: protocol,
+            })
+        }
+        Ok(other) => Err(SessionError::Unexpected(format!(
+            "the handshake expects hello, got {other:?}"
+        ))),
+        Err(error) => Err(SessionError::Codec(error)),
+    }
+}
+
+/// Reads the next newline-terminated line from the transport. Cancellation
+/// safe by construction: partial bytes stay in `buffer`, so a cancelled call
+/// resumes where it stopped. `Ok(None)` is a clean end of stream. The reader
+/// caps its buffer at [`MAX_LINE_BYTES`] — a longer line never reaches the
+/// codec and ends with [`CodecError::TooLong`] instead of growing unbounded.
+async fn next_line<R>(reader: &mut R, buffer: &mut Vec<u8>) -> Result<Option<Vec<u8>>, SessionError>
+where
+    R: AsyncRead + Unpin,
+{
+    loop {
+        if let Some(end) = buffer.iter().position(|&byte| byte == b'\n') {
+            let mut line: Vec<u8> = buffer.drain(..=end).collect();
+            line.pop(); // drop the framing newline
+            return Ok(Some(line));
+        }
+        if buffer.len() > MAX_LINE_BYTES {
+            return Err(SessionError::Codec(CodecError::TooLong));
+        }
+        let mut chunk = [0u8; READ_CHUNK];
+        let read = reader
+            .read(&mut chunk)
+            .await
+            .map_err(|error| SessionError::Io(Arc::new(error)))?;
+        if read == 0 {
+            if buffer.is_empty() {
+                return Ok(None);
+            }
+            return Err(SessionError::Unexpected(
+                "the stream ended in the middle of a line".to_owned(),
+            ));
+        }
+        buffer.extend_from_slice(&chunk[..read]);
+    }
+}
+
+/// A line must be UTF-8 before the codec can look at it.
+fn line_text(line: &[u8]) -> Result<&str, SessionError> {
+    std::str::from_utf8(line)
+        .map_err(|_| SessionError::Codec(CodecError::Json("line is not valid utf-8".to_owned())))
+}

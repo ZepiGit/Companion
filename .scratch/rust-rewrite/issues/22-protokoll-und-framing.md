@@ -1,5 +1,5 @@
 # 22 — Overlay-Protokoll: Nachrichten, Framing, Sitzungslogik
-Status: ready
+Status: resolved
 Blocked by: 20
 Phase: P2
 Type: task

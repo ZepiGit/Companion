@@ -1,0 +1,532 @@
+//! Oracle for the overlay protocol: the seven session cases from the ticket,
+//! driven over `tokio::io::duplex`, plus the exact wire form of every message.
+//! The wire spellings (`{"t":"hello",…}`) are part of the contract; the golden
+//! strings below pin them byte for byte.
+
+use companion_ipc::protocol::{
+    decode, encode, ClientSession, CodecError, Message, ServerSession, SessionError, WindowRect,
+    WindowTarget, INVOKE_TIMEOUT, MAX_LINE_BYTES, PROTOCOL,
+};
+use companion_ipc::{AppEvent, EventName};
+use futures_core::Stream;
+use serde_json::value::RawValue;
+use serde_json::{json, Value};
+use std::collections::VecDeque;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::mpsc;
+
+/// Raw JSON text for the payload/args fields that travel untouched.
+fn raw(text: &str) -> Box<RawValue> {
+    RawValue::from_string(text.to_owned()).expect("the test helper only feeds valid JSON")
+}
+
+async fn write_line<W: tokio::io::AsyncWrite + Unpin>(stream: &mut W, line: &str) {
+    stream
+        .write_all(line.as_bytes())
+        .await
+        .expect("the manual peer can write");
+}
+
+/// Reads one newline-terminated line the way the manual peer sees it, the
+/// framing newline included.
+async fn read_line<R: tokio::io::AsyncRead + Unpin>(stream: &mut R) -> Option<String> {
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 512];
+    loop {
+        if let Some(end) = buffer.iter().position(|&byte| byte == b'\n') {
+            let line: Vec<u8> = buffer.drain(..=end).collect();
+            return Some(String::from_utf8(line).expect("the peer sends utf-8"));
+        }
+        let read = stream
+            .read(&mut chunk)
+            .await
+            .expect("the manual peer can read");
+        if read == 0 {
+            return None;
+        }
+        buffer.extend_from_slice(&chunk[..read]);
+    }
+}
+
+/// A fixed event source for `serve`; the tests need no stream combinator
+/// crate, so a `VecDeque` stands in for the backend's real event pump.
+struct FixedEvents(VecDeque<AppEvent>);
+
+impl FixedEvents {
+    fn new(events: impl IntoIterator<Item = AppEvent>) -> Self {
+        Self(events.into_iter().collect())
+    }
+}
+
+impl Stream for FixedEvents {
+    type Item = AppEvent;
+
+    fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<AppEvent>> {
+        Poll::Ready(self.get_mut().0.pop_front())
+    }
+}
+
+/// Case 1: both sides open with `Hello` in the pinned byte form, and every
+/// message encodes/decodes exactly as the contract spells it.
+#[tokio::test]
+async fn hello_is_exchanged_in_the_pinned_wire_form() {
+    // Client side: the overlay process says hello first.
+    let (client_io, mut peer_io) = tokio::io::duplex(64 * 1024);
+    let client = tokio::spawn(async move {
+        ClientSession::new(client_io)
+            .await
+            .expect("the client handshake succeeds")
+    });
+    let expected_hello = format!(
+        "{{\"t\":\"hello\",\"protocol\":{PROTOCOL},\"role\":\"overlay\",\"pid\":{},\"hwnds\":[]}}\n",
+        std::process::id()
+    );
+    assert_eq!(
+        read_line(&mut peer_io).await.as_deref(),
+        Some(expected_hello.as_str()),
+        "the client opens with its own hello line"
+    );
+    write_line(
+        &mut peer_io,
+        &format!(
+            "{{\"t\":\"hello\",\"protocol\":{PROTOCOL},\"role\":\"host\",\"pid\":4242,\"hwnds\":[11,22]}}\n"
+        ),
+    )
+    .await;
+    drop(client.await.expect("the client task joins"));
+
+    // Server side: the host announces itself the same way, with the host role.
+    let (mut peer_io, server_io) = tokio::io::duplex(64 * 1024);
+    let server = tokio::spawn(async move {
+        ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds")
+    });
+    let expected_hello = format!(
+        "{{\"t\":\"hello\",\"protocol\":{PROTOCOL},\"role\":\"host\",\"pid\":{},\"hwnds\":[]}}\n",
+        std::process::id()
+    );
+    assert_eq!(
+        read_line(&mut peer_io).await.as_deref(),
+        Some(expected_hello.as_str()),
+        "the server opens with its own hello line"
+    );
+    write_line(
+        &mut peer_io,
+        &format!(
+            "{{\"t\":\"hello\",\"protocol\":{PROTOCOL},\"role\":\"overlay\",\"pid\":7,\"hwnds\":[]}}\n"
+        ),
+    )
+    .await;
+    drop(server.await.expect("the server task joins"));
+
+    // The remaining messages, pinned byte for byte.
+    let request = Message::Request {
+        id: 3,
+        cmd: "get_overlay_control".to_owned(),
+        args: raw("{}"),
+    };
+    assert_eq!(
+        encode(&request),
+        "{\"t\":\"request\",\"id\":3,\"cmd\":\"get_overlay_control\",\"args\":{}}\n"
+    );
+    let response = Message::Response {
+        id: 3,
+        ok: Some(json!({ "enabled": true, "revision": 0 })),
+        err: None,
+    };
+    assert_eq!(
+        encode(&response),
+        "{\"t\":\"response\",\"id\":3,\"ok\":{\"enabled\":true,\"revision\":0},\"err\":null}\n"
+    );
+    let event = Message::Event {
+        name: EventName::RelicTimers,
+        payload: raw("[1,2]"),
+    };
+    assert_eq!(
+        encode(&event),
+        "{\"t\":\"event\",\"name\":\"relic-timers\",\"payload\":[1,2]}\n"
+    );
+    let window = Message::Window {
+        target: WindowTarget::Loadscreen,
+        visible: true,
+        rect: WindowRect {
+            x: -8,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        },
+        interactive: false,
+    };
+    assert_eq!(
+        encode(&window),
+        "{\"t\":\"window\",\"target\":\"loadscreen\",\"visible\":true,\"rect\":{\"x\":-8,\"y\":0,\
+         \"width\":1920,\"height\":1080},\"interactive\":false}\n"
+    );
+    let bye = Message::Bye {
+        reason: "protocol version 9 unsupported".to_owned(),
+    };
+    assert_eq!(
+        encode(&bye),
+        "{\"t\":\"bye\",\"reason\":\"protocol version 9 unsupported\"}\n"
+    );
+
+    // Decoding round-trips the same shapes and keeps raw JSON untouched —
+    // the payload still carries the sender's exact spacing.
+    let decoded = decode("{\"t\":\"event\",\"name\":\"relic-timers\",\"payload\":[1, 2]}")
+        .expect("an event line decodes");
+    match decoded {
+        Message::Event { name, payload } => {
+            assert_eq!(name, EventName::RelicTimers);
+            assert_eq!(payload.get(), "[1, 2]", "the payload stays byte-identical");
+        }
+        other => panic!("expected an event, got {other:?}"),
+    }
+    let decoded = decode(
+        "{\"t\":\"request\",\"id\":9,\"cmd\":\"storage_set\",\"args\":{\"key\":\"timers_v1\",\"value\":\"1\",\"sourceId\":\"overlay\"}}",
+    )
+    .expect("a request line decodes");
+    match decoded {
+        Message::Request { id, cmd, args } => {
+            assert_eq!(id, 9);
+            assert_eq!(cmd, "storage_set");
+            assert_eq!(
+                args.get(),
+                "{\"key\":\"timers_v1\",\"value\":\"1\",\"sourceId\":\"overlay\"}"
+            );
+        }
+        other => panic!("expected a request, got {other:?}"),
+    }
+}
+
+/// Case 2: a peer that answers `Hello` with a foreign protocol version gets
+/// `Bye` and the session ends with `Version` — on both sides.
+#[tokio::test]
+async fn a_foreign_protocol_version_ends_with_bye() {
+    // Client side: the host speaks protocol 2.
+    let (client_io, mut peer_io) = tokio::io::duplex(64 * 1024);
+    let client = tokio::spawn(async move { ClientSession::new(client_io).await });
+    let _ = read_line(&mut peer_io).await;
+    write_line(
+        &mut peer_io,
+        "{\"t\":\"hello\",\"protocol\":2,\"role\":\"host\",\"pid\":1,\"hwnds\":[]}\n",
+    )
+    .await;
+    let error = client
+        .await
+        .expect("the client task joins")
+        .expect_err("a foreign version must fail the handshake");
+    // Patterns, not equality: SessionError carries a real io::Error and so
+    // cannot implement PartialEq. The golden hello lines pin PROTOCOL = 1.
+    assert!(
+        matches!(error, SessionError::Version { ours: 1, theirs: 2 }),
+        "expected Version {{ ours: 1, theirs: 2 }}, got {error:?}"
+    );
+    let bye = read_line(&mut peer_io)
+        .await
+        .expect("the client says bye before giving up");
+    match decode(&bye) {
+        Ok(Message::Bye { reason }) => {
+            assert!(reason.contains('2'), "bye names the version: {reason}")
+        }
+        other => panic!("expected a bye, got {other:?}"),
+    }
+
+    // Server side: the overlay child speaks protocol 0.
+    let (mut peer_io, server_io) = tokio::io::duplex(64 * 1024);
+    let server = tokio::spawn(async move { ServerSession::new(server_io).await });
+    let _ = read_line(&mut peer_io).await;
+    write_line(
+        &mut peer_io,
+        "{\"t\":\"hello\",\"protocol\":0,\"role\":\"overlay\",\"pid\":1,\"hwnds\":[]}\n",
+    )
+    .await;
+    let error = server
+        .await
+        .expect("the server task joins")
+        .expect_err("a foreign version must fail the handshake");
+    assert!(
+        matches!(error, SessionError::Version { ours: 1, theirs: 0 }),
+        "expected Version {{ ours: 1, theirs: 0 }}, got {error:?}"
+    );
+    let bye = read_line(&mut peer_io)
+        .await
+        .expect("the server says bye before giving up");
+    assert!(
+        matches!(decode(&bye), Ok(Message::Bye { .. })),
+        "the server ends the handshake with bye"
+    );
+}
+
+/// Case 3: events the server pumps into its source arrive on the client's
+/// event stream with name and payload untouched, and the session keeps
+/// serving requests after the source ran dry.
+#[tokio::test]
+async fn server_events_reach_the_client_stream() {
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    let events = FixedEvents::new([
+        AppEvent {
+            name: EventName::RelicTimers,
+            payload: raw("{\"timers\":[]}"),
+        },
+        AppEvent {
+            name: EventName::GlobalKey,
+            payload: raw("{\"key\":\"F8\",\"down\":true}"),
+        },
+    ]);
+    tokio::spawn(async move {
+        let session = ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds");
+        session
+            .serve(
+                |_cmd: String, _args: Value| async {
+                    Ok::<_, String>(json!({ "enabled": true, "revision": 1 }))
+                },
+                events,
+            )
+            .await
+    });
+    let client = ClientSession::new(client_io)
+        .await
+        .expect("the client handshake succeeds");
+
+    let mut events = client.events().expect("the event stream is still untaken");
+    let first = events
+        .next()
+        .await
+        .expect("the first event arrives")
+        .expect("the first event is not an error");
+    assert_eq!(first.name, EventName::RelicTimers);
+    assert_eq!(first.payload.get(), "{\"timers\":[]}");
+    let second = events
+        .next()
+        .await
+        .expect("the second event arrives")
+        .expect("the second event is not an error");
+    assert_eq!(second.name, EventName::GlobalKey);
+    assert_eq!(second.payload.get(), "{\"key\":\"F8\",\"down\":true}");
+
+    // The source has ended by now, but the session itself still works.
+    let value = client
+        .invoke("get_overlay_control", json!({}))
+        .await
+        .expect("requests keep working after the event source ended");
+    assert_eq!(value, json!({ "enabled": true, "revision": 1 }));
+}
+
+/// Case 4: two requests in flight, answered in the opposite order — the
+/// client matches `Response` to `Request` by id, not by arrival order.
+#[tokio::test]
+async fn responses_are_matched_by_id_even_when_reordered() {
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(async move {
+        let session = ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds");
+        session
+            .serve(
+                |cmd: String, _args: Value| async move {
+                    match cmd.as_str() {
+                        // Slow enough that the fast answer overtakes it.
+                        "get_jungle_route" => {
+                            tokio::time::sleep(Duration::from_millis(150)).await;
+                            Ok(json!({ "which": "slow" }))
+                        }
+                        "get_relic_timers_snapshot" => Ok(json!({ "which": "fast" })),
+                        other => Err(format!("unknown command: {other}")),
+                    }
+                },
+                FixedEvents(VecDeque::new()),
+            )
+            .await
+    });
+    let client = std::sync::Arc::new(
+        ClientSession::new(client_io)
+            .await
+            .expect("the client handshake succeeds"),
+    );
+
+    let (tx, mut rx) = mpsc::channel(2);
+    let fast_tx = tx.clone();
+    let slow_client = std::sync::Arc::clone(&client);
+    let slow = tokio::spawn(async move {
+        let value = slow_client
+            .invoke("get_jungle_route", json!({ "championId": 234 }))
+            .await
+            .expect("the slow invoke succeeds");
+        tx.send(("slow", value)).await.expect("the receiver lives");
+    });
+    // Give the slow request a head start so it is written first.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let fast_client = std::sync::Arc::clone(&client);
+    let fast = tokio::spawn(async move {
+        let value = fast_client
+            .invoke("get_relic_timers_snapshot", json!({}))
+            .await
+            .expect("the fast invoke succeeds");
+        fast_tx
+            .send(("fast", value))
+            .await
+            .expect("the receiver lives");
+    });
+    let _ = tokio::join!(slow, fast);
+
+    let (first_kind, first_value) = rx.recv().await.expect("the first invoke completes");
+    assert_eq!(first_kind, "fast", "the fast answer overtakes the slow one");
+    assert_eq!(first_value, json!({ "which": "fast" }));
+    let (second_kind, second_value) = rx.recv().await.expect("the second invoke completes");
+    assert_eq!(second_kind, "slow");
+    assert_eq!(second_value, json!({ "which": "slow" }));
+}
+
+/// Case 5: an invoke whose response never comes gives up after the 5 s
+/// timeout instead of waiting forever.
+#[tokio::test]
+async fn invoke_gives_up_after_five_seconds() {
+    assert_eq!(INVOKE_TIMEOUT, Duration::from_secs(5));
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(async move {
+        let session = ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds");
+        session
+            .serve(
+                |cmd: String, _args: Value| async move {
+                    if cmd == "never" {
+                        // A handler that hangs: the client must not wait forever.
+                        std::future::pending::<Result<Value, String>>().await
+                    } else {
+                        Ok(json!({}))
+                    }
+                },
+                FixedEvents(VecDeque::new()),
+            )
+            .await
+    });
+    let client = ClientSession::new(client_io)
+        .await
+        .expect("the client handshake succeeds");
+
+    let started = std::time::Instant::now();
+    let error = client
+        .invoke("never", json!({}))
+        .await
+        .expect_err("the invoke times out");
+    assert!(matches!(error, SessionError::Timeout), "got {error:?}");
+    assert!(
+        started.elapsed() >= INVOKE_TIMEOUT,
+        "the wait covered the whole timeout"
+    );
+}
+
+/// Case 6: lines beyond `MAX_LINE_BYTES` are rejected — inclusive limit at
+/// the codec level, and a session ends with `TooLong` when a peer sends one.
+#[tokio::test]
+async fn lines_beyond_four_mib_are_rejected() {
+    // Codec level: exactly 4 MiB still decode, one byte more do not.
+    let prefix = "{\"t\":\"event\",\"name\":\"status\",\"payload\":\"";
+    let suffix = "\"}";
+    let padding = MAX_LINE_BYTES - prefix.len() - suffix.len();
+    let at_limit = format!("{prefix}{}{suffix}", "x".repeat(padding));
+    assert_eq!(at_limit.len(), MAX_LINE_BYTES);
+    assert!(
+        matches!(decode(&at_limit), Ok(Message::Event { .. })),
+        "a line of exactly MAX_LINE_BYTES decodes"
+    );
+    let one_over = format!("{at_limit}x");
+    assert_eq!(one_over.len(), MAX_LINE_BYTES + 1);
+    assert!(
+        matches!(decode(&one_over), Err(CodecError::TooLong)),
+        "a longer line reports TooLong"
+    );
+
+    // Session level: the peer sends a 4 MiB + 1 line and the client session
+    // ends with the codec error instead of buffering forever.
+    let (client_io, mut peer_io) = tokio::io::duplex(6 * 1024 * 1024);
+    let client = tokio::spawn(async move { ClientSession::new(client_io).await });
+    let _ = read_line(&mut peer_io).await;
+    // A valid handshake first, so the oversized line reaches the reader.
+    write_line(
+        &mut peer_io,
+        "{\"t\":\"hello\",\"protocol\":1,\"role\":\"host\",\"pid\":1,\"hwnds\":[]}\n",
+    )
+    .await;
+    write_line(
+        &mut peer_io,
+        &format!("{}\n", "a".repeat(MAX_LINE_BYTES + 1)),
+    )
+    .await;
+    let client = client
+        .await
+        .expect("the client task joins")
+        .expect("the handshake itself succeeded");
+    let mut events = client.events().expect("the event stream is still untaken");
+    let error = events
+        .next()
+        .await
+        .expect("the terminal error is yielded")
+        .expect_err("the oversized line kills the session");
+    assert!(
+        matches!(error, SessionError::Codec(CodecError::TooLong)),
+        "got {error:?}"
+    );
+    assert!(
+        events.next().await.is_none(),
+        "the stream ends after the terminal error"
+    );
+    // A later invoke reports the same death instead of hanging.
+    let error = client
+        .invoke("get_overlay_control", json!({}))
+        .await
+        .expect_err("the session is dead");
+    assert!(
+        matches!(error, SessionError::Codec(CodecError::TooLong)),
+        "got {error:?}"
+    );
+}
+
+/// Case 7: a line that is not JSON ends the session with an error — no panic,
+/// and both the event stream and later invokes report it.
+#[tokio::test]
+async fn broken_json_ends_the_session_with_an_error_not_a_panic() {
+    let (client_io, mut peer_io) = tokio::io::duplex(64 * 1024);
+    let client = tokio::spawn(async move { ClientSession::new(client_io).await });
+    let _ = read_line(&mut peer_io).await;
+    // A valid handshake first, so the broken line reaches the reader.
+    write_line(
+        &mut peer_io,
+        "{\"t\":\"hello\",\"protocol\":1,\"role\":\"host\",\"pid\":1,\"hwnds\":[]}\n",
+    )
+    .await;
+    write_line(&mut peer_io, "{\"t\":\"event\",\"name\":\"status\",oops}\n").await;
+    let client = client
+        .await
+        .expect("the client task joins")
+        .expect("the handshake itself succeeded");
+    let mut events = client.events().expect("the event stream is still untaken");
+    let error = events
+        .next()
+        .await
+        .expect("the terminal error is yielded")
+        .expect_err("broken JSON kills the session");
+    assert!(
+        matches!(error, SessionError::Codec(CodecError::Json(_))),
+        "expected a codec error, got {error:?}"
+    );
+    assert!(
+        events.next().await.is_none(),
+        "the stream ends after the terminal error"
+    );
+    let error = client
+        .invoke("get_overlay_control", json!({}))
+        .await
+        .expect_err("the session is dead");
+    assert!(
+        matches!(error, SessionError::Codec(CodecError::Json(_))),
+        "later invokes report the same error, got {error:?}"
+    );
+}
