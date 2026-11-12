@@ -4,10 +4,18 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Companion backend without Tauri: static Data Dragon and CommunityDragon data, disk cache, image cache"
+description = "Companion backend without Tauri: static Data Dragon and CommunityDragon data, disk cache, image cache, app state, settings and SQLite storage"
+
+[features]
+# Enables the in-memory test helpers (storage::initialize_in_memory,
+# storage::test_connection) for tests in dependent crates. src-tauri turns it
+# on via its dev-dependencies; release builds carry no test code.
+test-util = []
 
 [dependencies]
 companion-core = { path = "../companion-core" }
+# Event names and the AppEvent envelope for the event bus (events.rs).
+companion-ipc = { path = "../companion-ipc" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Same version and features as src-tauri, so the lockfile gains no new reqwest.
@@ -17,6 +25,10 @@ sha2 = "0.10"
 base64 = "0.22"
 thiserror = "2.0"
 anyhow = "1"
+# Same version and features as src-tauri (state.sqlite3 with bundled SQLite).
+rusqlite = { version = "0.32", features = ["bundled"] }
+# Logging for the moved storage mirror warnings, same crate as src-tauri uses.
+tracing = "0.1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros", "time", "sync"] }

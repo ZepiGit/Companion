@@ -4,6 +4,7 @@ use crate::data_dragon::ChampMap;
 use crate::lock_ext::{LockExt, RwLockExt};
 use crate::state::AppState;
 use crate::storage::Storage;
+use companion_backend::events::EventBus;
 use lol_companion::augment_vision::Rect;
 use lol_companion::jungle_estimator::{Estimator, Input, JunglerFacts, ProbabilityFrame, Sighting};
 use lol_companion::jungle_vision::{Detector, Template};
@@ -268,7 +269,10 @@ pub(crate) fn set_jungle_tracker_config(
     // `set_owned` also mirrors the value into every AppStorage copy.
     let write = tracker.config_write.lock_recover();
     let text = serde_json::to_string(&config).map_err(|error| error.to_string())?;
-    app.state::<Storage>().set_owned(&app, CONFIG_KEY, &text)?;
+    // set_owned publishes `app-storage-changed` on the event bus (ticket 40);
+    // the forwarder in main.rs mirrors it to the webviews.
+    app.state::<Storage>()
+        .set_owned(&app.state::<EventBus>(), CONFIG_KEY, &text)?;
     let snapshot = {
         let mut inner = tracker.inner.lock_recover();
         inner.initialized = true;

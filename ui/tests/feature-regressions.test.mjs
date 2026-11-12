@@ -768,7 +768,7 @@ test("Phase 2: Riot-Backfill und Gold-Kurve bleiben ohne Key-Eingabe verdrahtet"
   assert.match(riotRust, /pub\(crate\) fn parse_match_v5_row/);
   assert.match(riotRust, /pub\(crate\) fn parse_v5_timeline/);
   assert.match(riotRust, /X-Riot-Token/);
-  const storageRust = read("src-tauri", "src", "storage.rs");
+  const storageRust = read("crates", "companion-backend", "src", "storage.rs");
   assert.match(storageRust, /CREATE TABLE match_timelines_v5/);
   const mainRust = read("src-tauri", "src", "main.rs");
   assert.doesNotMatch(mainRust, /riot_api::riot_api_status/);

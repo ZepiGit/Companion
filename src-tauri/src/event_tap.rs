@@ -7,6 +7,7 @@
 
 use companion_ipc::{AppEvent, EventName};
 use serde_json::value::RawValue;
+use std::cell::Cell;
 use std::sync::Arc;
 use tauri::{AppHandle, Listener, Runtime};
 use tokio::sync::broadcast;
@@ -14,6 +15,31 @@ use tokio::sync::broadcast;
 /// Slots in the channel. A subscriber that falls further behind than this
 /// loses the oldest events (`RecvError::Lagged`) instead of stalling emitters.
 const CAPACITY: usize = 256;
+
+thread_local! {
+    /// Set while the bus forwarder (`main.rs`) re-emits a bus event through
+    /// `app.emit` on this thread. Tauri runs `listen_any` handlers synchronously
+    /// on the emitting thread (`emit_filter` in tauri's event listener), so the
+    /// mark is visible exactly during that re-emit. The tap then skips the
+    /// event: it was published on the event bus, and tapping it would hand it
+    /// to the pipe a second time.
+    ///
+    /// One gap stays: if the emit loses `emit_filter`'s `try_lock` race, Tauri
+    /// defers it (`insert_pending`) and flushes it later on another thread,
+    /// where the mark is gone. Such an event reaches the pipe once — today that
+    /// is exactly the wanted delivery, and the store's revision rules absorb
+    /// the duplicates this could cause once the pipe is fed from the bus.
+    static BUS_REEMIT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `f` with the bus re-emit mark set. This is the adapter side; the tap
+/// skips marked events (see `BUS_REEMIT`).
+pub fn as_bus_reemit<R>(f: impl FnOnce() -> R) -> R {
+    BUS_REEMIT.with(|mark| mark.set(true));
+    let result = f();
+    BUS_REEMIT.with(|mark| mark.set(false));
+    result
+}
 
 /// Broadcast hub for backend events, kept as Tauri managed state.
 ///
@@ -59,6 +85,11 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, tap: &EventTap) {
     for name in EventName::ALL {
         let tap = tap.clone();
         app.listen_any(name.as_str(), move |event| {
+            if BUS_REEMIT.with(Cell::get) {
+                // Re-emitted from the event bus; it reaches the pipe from the
+                // bus, not from here (see `BUS_REEMIT`).
+                return;
+            }
             if let Some(app_event) = wrap(name, event.payload()) {
                 tap.publish(app_event);
             }
@@ -113,5 +144,13 @@ mod tests {
     #[test]
     fn publish_without_subscriber_is_harmless() {
         EventTap::new().publish(wrap(EventName::Locale, r#""de""#).unwrap());
+    }
+
+    #[test]
+    fn as_bus_reemit_sets_and_clears_the_mark() {
+        assert!(!BUS_REEMIT.with(Cell::get));
+        let seen = as_bus_reemit(|| BUS_REEMIT.with(Cell::get));
+        assert!(seen, "innerhalb der Markierung ist das Kennzeichen gesetzt");
+        assert!(!BUS_REEMIT.with(Cell::get), "danach ist es zurückgesetzt");
     }
 }

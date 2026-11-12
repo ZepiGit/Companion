@@ -2,7 +2,7 @@
 //!
 //! A URL is fetched only when its host is on the allowlist and the scheme is
 //! `https`. The allowlist is the CSP `img-src` hosts from
-//! `src-tauri/tauri.conf.json` plus `cdn.communitydragon.org`, which the CSP
+//! the Tauri config (bundle identifier) plus `cdn.communitydragon.org`, which the CSP
 //! keeps out of `img-src` on purpose (`get_collection_asset` is the SSRF gate
 //! for that host). The cache file is `cache/img/<sha256(url)>`.
 
