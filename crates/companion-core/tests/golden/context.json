@@ -96,6 +96,875 @@
         "Blade of Ruins"
       ],
       "result": "bladeofruins"
+    },
+    {
+      "id": "role-alias-bot",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "BOT"
+      ],
+      "result": "ADC"
+    },
+    {
+      "id": "role-alias-bottom",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "BOTTOM"
+      ],
+      "result": "ADC"
+    },
+    {
+      "id": "role-alias-utility",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "UTILITY"
+      ],
+      "result": "SUPPORT"
+    },
+    {
+      "id": "role-alias-middle",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "MIDDLE"
+      ],
+      "result": "MID"
+    },
+    {
+      "id": "role-canonical-top",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "TOP"
+      ],
+      "result": "TOP"
+    },
+    {
+      "id": "role-canonical-jungle",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "JUNGLE"
+      ],
+      "result": "JUNGLE"
+    },
+    {
+      "id": "role-canonical-mid",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "MID"
+      ],
+      "result": "MID"
+    },
+    {
+      "id": "role-canonical-adc",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "ADC"
+      ],
+      "result": "ADC"
+    },
+    {
+      "id": "role-canonical-support",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "SUPPORT"
+      ],
+      "result": "SUPPORT"
+    },
+    {
+      "id": "role-champ-select-top",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "top"
+      ],
+      "result": "TOP"
+    },
+    {
+      "id": "role-champ-select-jungle",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "jungle"
+      ],
+      "result": "JUNGLE"
+    },
+    {
+      "id": "role-champ-select-middle",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "middle"
+      ],
+      "result": "MID"
+    },
+    {
+      "id": "role-champ-select-bottom",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "bottom"
+      ],
+      "result": "ADC"
+    },
+    {
+      "id": "role-champ-select-utility",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "utility"
+      ],
+      "result": "SUPPORT"
+    },
+    {
+      "id": "role-trims-and-folds",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "  Bottom "
+      ],
+      "result": "ADC"
+    },
+    {
+      "id": "role-empty-string",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        ""
+      ],
+      "result": ""
+    },
+    {
+      "id": "role-null-input",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        null
+      ],
+      "result": ""
+    },
+    {
+      "id": "role-unknown-passes-through",
+      "fn": "LolData.normalizeRole",
+      "args": [
+        "AUTO"
+      ],
+      "result": "AUTO"
+    },
+    {
+      "id": "fixture-01",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 720,
+          "gameMode": "ARAM",
+          "position": "TOP"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "ARAM",
+        "queueId": 720,
+        "gameMode": "ARAM",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-02",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 720,
+          "gameMode": "CLASSIC"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "UNKNOWN",
+        "queueId": 720,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-03",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 480,
+          "gameMode": "CLASSIC"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "RIFT",
+        "queueId": 480,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-04",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 480,
+          "gameMode": "SWIFTPLAY",
+          "mapId": 11,
+          "position": "BOTTOM"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "RIFT",
+        "queueId": 480,
+        "gameMode": "SWIFTPLAY",
+        "modeVariant": null,
+        "mapId": 11,
+        "role": "ADC",
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-05",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 420,
+          "gameMode": "SWIFTPLAY",
+          "mapId": 11
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "UNKNOWN",
+        "queueId": 420,
+        "gameMode": "SWIFTPLAY",
+        "modeVariant": null,
+        "mapId": 11,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-06",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 870,
+          "gameMode": "CLASSIC"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "RIFT",
+        "queueId": 870,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-07",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 880,
+          "gameMode": "CLASSIC"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "RIFT",
+        "queueId": 880,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-08",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 890,
+          "gameMode": "CLASSIC"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "RIFT",
+        "queueId": 890,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-09",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 420,
+          "gameMode": "CLASSIC",
+          "championId": 131,
+          "position": "MIDDLE"
+        }
+      ],
+      "result": {
+        "championId": 131,
+        "mode": "RIFT",
+        "queueId": 420,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": null,
+        "role": "MID",
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-10",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 450,
+          "gameMode": "ARAM",
+          "position": "TOP"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "ARAM",
+        "queueId": 450,
+        "gameMode": "ARAM",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-11",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "gameMode": "ARAM"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "ARAM",
+        "queueId": null,
+        "gameMode": "ARAM",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-12",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 2400,
+          "gameMode": "KIWI",
+          "position": "TOP"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "MAYHEM",
+        "queueId": 2400,
+        "gameMode": "KIWI",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": true
+      }
+    },
+    {
+      "id": "fixture-13",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 3270,
+          "gameMode": "KIWI"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "MAYHEM",
+        "queueId": 3270,
+        "gameMode": "KIWI",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": true
+      }
+    },
+    {
+      "id": "fixture-14",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 2400,
+          "gameMode": "ARAM"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "MAYHEM",
+        "queueId": 2400,
+        "gameMode": "ARAM",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": true
+      }
+    },
+    {
+      "id": "fixture-15",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 1700,
+          "gameMode": "CHERRY"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "ARENA",
+        "queueId": 1700,
+        "gameMode": "CHERRY",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": true
+      }
+    },
+    {
+      "id": "fixture-16",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 1710,
+          "gameMode": "CHERRY"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "ARENA",
+        "queueId": 1710,
+        "gameMode": "CHERRY",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": true
+      }
+    },
+    {
+      "id": "fixture-17",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 1740,
+          "gameMode": "CHERRY",
+          "position": "MIDDLE"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "ARENA",
+        "queueId": 1740,
+        "gameMode": "CHERRY",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": true
+      }
+    },
+    {
+      "id": "fixture-18",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 2400,
+          "gameMode": "CHERRY"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "UNKNOWN",
+        "queueId": 2400,
+        "gameMode": "CHERRY",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-19",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 9999,
+          "gameMode": "CLASSIC"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "UNKNOWN",
+        "queueId": 9999,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-20",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "gameMode": "CLASSIC"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "UNKNOWN",
+        "queueId": null,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-21",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 0,
+          "gameMode": "CLASSIC"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "UNKNOWN",
+        "queueId": 0,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-22",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "gameMode": "KIWI"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "MAYHEM",
+        "queueId": null,
+        "gameMode": "KIWI",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": true
+      }
+    },
+    {
+      "id": "fixture-23",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "gameMode": "CHERRY",
+          "sourcePatch": null
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "ARENA",
+        "queueId": null,
+        "gameMode": "CHERRY",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": true
+      }
+    },
+    {
+      "id": "fixture-24",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 420,
+          "gameMode": "URF"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "UNKNOWN",
+        "queueId": 420,
+        "gameMode": "URF",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-25",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "gameMode": "CLASSIC",
+          "mapId": 11
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "RIFT",
+        "queueId": null,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": 11,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "fixture-26",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "queueId": 9999,
+          "gameMode": "CLASSIC",
+          "mapId": 11
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "UNKNOWN",
+        "queueId": 9999,
+        "gameMode": "CLASSIC",
+        "modeVariant": null,
+        "mapId": 11,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "augment-aram-null",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "gameMode": "ARAM"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "ARAM",
+        "queueId": null,
+        "gameMode": "ARAM",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": true,
+        "augmentsApplicable": false
+      }
+    },
+    {
+      "id": "augment-kiwi-mayhem",
+      "fn": "LolData.normalizeContext",
+      "args": [
+        {
+          "gameMode": "KIWI"
+        }
+      ],
+      "result": {
+        "championId": null,
+        "mode": "MAYHEM",
+        "queueId": null,
+        "gameMode": "KIWI",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": true
+      }
+    },
+    {
+      "id": "no-input-default",
+      "fn": "LolData.normalizeContext",
+      "args": [],
+      "result": {
+        "championId": null,
+        "mode": "UNKNOWN",
+        "queueId": null,
+        "gameMode": "",
+        "modeVariant": null,
+        "mapId": null,
+        "role": null,
+        "region": null,
+        "tier": null,
+        "sourcePatch": null,
+        "assetVersion": null,
+        "runesApplicable": false,
+        "augmentsApplicable": false
+      }
     }
   ]
 }
