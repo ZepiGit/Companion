@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/ZepiGit/Companion"
-description = "Dioxus shell spike (Ticket 09): the Companion titlebar as a web build and a Windows desktop exe"
+description = "Dioxus app shell (Ticket 46): the Companion main window as a web build against the preview mock and a Windows desktop exe"
 
 [dependencies]
 # Renderer-free Dioxus core: rsx, components, hooks. The renderers are switched
@@ -17,10 +17,28 @@ dioxus = { version = "0.7", default-features = false, features = [
     "hooks",
     "html",
     "launch",
+    # document::eval is the WebMockBackend's bridge to window.__TAURI__ and the
+    # way the shell applies <html>/<body> attributes (theme, autoscale).
+    "document",
 ] }
+# The shell view models (routing, banner line, autoscale) and the PrefStore
+# storage mirror come from companion-core; the Backend seam with the wire names
+# and payloads comes from companion-ipc. Both are the same sources the
+# workspace crates use (path dependencies resolve to the workspace copies).
+companion-core = { path = "../companion-core" }
+companion-ipc = { path = "../companion-ipc" }
+serde_json = "1"
+# StreamExt drives the event pump over `Backend::subscribe`; futures-util is
+# already in this crate's lock through dioxus.
+futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 dioxus = { version = "0.7", default-features = false, features = ["web"] }
+# The dioxus "document" feature pulls dioxus-web's history provider, whose
+# calls need these web-sys traits; dioxus-web's own default features (which
+# carry them) stay off in this crate. web-sys is already in the lock through
+# dioxus-web — this only unifies the feature set.
+web-sys = { version = "0.3", features = ["Location", "History"] }
 
 [target.'cfg(windows)'.dependencies]
 dioxus = { version = "0.7", default-features = false, features = ["desktop"] }

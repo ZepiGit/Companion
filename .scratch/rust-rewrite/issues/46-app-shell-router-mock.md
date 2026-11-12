@@ -1,5 +1,5 @@
 # 46 — Dioxus: Shell, Router, Topbar, `WebMockBackend`, Paritäts-Manifest
-Status: ready
+Status: resolved
 Blocked by: 09, 19, 20
 Phase: P5
 Type: task
@@ -41,3 +41,43 @@ Die Dioxus-App zeigt Titelleiste, Tab-Leiste, Topbar und fünf leere Tab-Fläche
 Tab-Inhalte folgen in 48–61. `ui/` bleibt unverändert.
 
 ## Answer
+
+## Answer
+
+CHANGELOG-Zeile: - **Dioxus-Shell (Ticket 46):** Die Dioxus-App zeigt Titelleiste, Tab-Leiste mit Roving-Focus, Topbar und fünf leere Tab-Flächen mit den ids der alten UI; im Web-Build spricht sie über `WebMockBackend` mit dem Preview-Mock, und die ersten Specs der Live Suite laufen als Paritäts-Manifest (`next-parity.json`, Projekt `next` liest es) gegen sie. Warum: Strangler-Start des Dioxus-Hauptfensters (Phase P5), die naht bleibt der bestehende IPC-Vertrag. Gates: rust, win, next, js — alle grün; `next` führt genau diese Specs aus: versions.spec.js ("tests hit the local preview server …", "preview runtime advertises the same version …") und preview.spec.js ("unknown preview scenarios use the disconnected fixture", "main navigation fits the minimum Tauri viewport", "main navigation fits the native Tauri viewport").
+
+### Umsetzung
+- `crates/companion-core/src/shell.rs` (neu): View-Models als Port der JS-Originale — `Mode`/`normalize_mode` (tab-router.js), `TabId`/`MAIN_TABS`, Roving-Focus (`roving_next`) und Ziffern-Shortcuts (`digit_target`), die zweite Banner-Zeile (`banner_line`, Whitelist + Modus-Map-Label aus main.js `applyBannerSecondLine`), die Autoscale-Formel `autoscale_zoom` (porting-map Abschnitt 1, D-48-Breitenkappe), `anim_enabled`/`autoscale_enabled` (theme.js) und `badge_is_on` (main.js listen("status")). Die Formel stand noch nicht in `layout.rs`, sie liegt jetzt hier mit Golden-Fällen in `crates/companion-core/tests/shell.rs` (1280×720 → 1.07 ist der Wert, den preview.spec.js im Terminal-Test festnagelt; dazu D-48, Rundung, Kappen).
+- `crates/companion-app/src/{app,titlebar,topbar,router,state,i18n_ctx,theme,state_card,toast,backend_web}.rs`: Shell nach ui/index.html — Titelleiste (jetzt mit Brand-Mark und `#patch-pill`), `nav#tabs-nav` mit Roving-Focus (tabindex 0 aktiv, Pfeiltasten/Home/End über `core::shell`), Topbar-Hülle mit `#champ`, `#champ-vs`, `#banner-matchup`, `#phase`, `#mode-control` (Rift + ARAM-&-Arena-Gruppe), `#customize-btn`, `#badge-lcu`, `#badge-live`, `#update-badge`, `#overlay-hint-badge`, `main#main` mit den fünf leeren `#tab-*`-Flächen, `#app-loading-screen` und `#dashboard-toast` als Hüllen, Skip-Links. CSS bleibt `include_str!` aus `ui/*.css` (jetzt in der Kopf-Reihenfolge von ui/index.html: tokens, style, themes, variants, terminal), `ui/` unberührt.
+- `state.rs`: `PrefStore` als Kontext — `storage_initialize` füllt den Spiegel, `app-storage-changed` synkt ihn (Echo/Rollback über `apply_remote_change`/`write_succeeded`/`write_failed`), `mode_v1` wird beim Moduswechsel geschrieben, Sprache kommt aus `uiLang_v1`; `status`/`gameflow`/`live`/`locale` treiben Badges und Phase.
+- `backend_web.rs`: `WebMockBackend` implementiert `companion_ipc::Backend` — `invoke` per `document::eval` gegen `window.__TAURI__.core.invoke` (Fehler über Marker-Objekt), `subscribe` registriert alle 18 Events per `window.__TAURI__.event.listen` und reicht Payloads über den Eval-Kanal als `AppEvent` weiter (Mock übergibt Objekte, echtes Tauri Strings — beides wird normalisiert). Nicht-wasm-Ziele erhalten einen `StubBackend`, damit die Shell bis Ticket 62 baut; das Trait ist wegen RPITIT nicht objektsicher, daher ein Typ-Alias statt `Rc<dyn Backend>`.
+- `vite.next.config.mjs` (neu): serviert `dist-next/` auf 5174, dieselben Pfade wie vite.config.mjs (`/dev/preview-runtime.js` = fixtures.js + mock-bootstrap.js vor der App injiziert, `/tests/fixtures/*`, `/dev-preview.html`, leeres `/favicon.ico`) plus `/assets/*`-Fallback auf `ui/assets` (dx besitzt `dist-next/assets`, der Fallback liefert nur fehlende Shell-Assets: Brand-Mark, JetBrains Mono).
+- `tests/preview/next-parity.json` + `playwright.config.js`: das Projekt `next` liest das Manifest und führt genau die eingetragenen Specs aus (testMatch = Manifest-Dateien, grep = exakt escapte Titel-Regexes). `scripts/next-test.mjs` exportiert `VITE_PORT` aus `NEXT_BASE_URL` (versions.spec vergleicht den Seitenport dagegen), `package.json` ersetzt `next:serve` durch die neue Vite-Konfiguration. `scripts/gates.sh` brauchte keine Änderung.
+- Tests: `crates/companion-core/tests/shell.rs` (8 Unit-/Golden-Fälle) und `crates/companion-app/tests/ssr.rs` (Shell, Topbar, StateCard, Window-Chrome) — beide vor der Implementierung rot gesehen.
+
+### Eingetragene Specs (alle grün über `scripts/gates.sh next`, 5 passed)
+- `versions.spec.js`: "tests hit the local preview server on the configured test port (not a remote/GitHub URL)", "preview runtime advertises the same version to the app and to the badge".
+- `preview.spec.js`: "unknown preview scenarios use the disconnected fixture" (Badge- und Phase-Orakel aus Schritt 4), "main navigation fits the minimum Tauri viewport", "main navigation fits the native Tauri viewport".
+
+Nicht eintragbar in diesem Ticket und deshalb bewusst offen: der Settings-Version-Fall von versions.spec.js und die Tab-Klick-Fälle von preview.spec.js ("every main tab activates…" verlangt die Overlay-Einstellungskarten aus Ticket 49, "main preview boots…" verlangt `#live-empty` und einen Screenshot-Baseline-Vergleich) — sie folgen mit den Tab-Tickets 48–61 in dieses Manifest.
+
+### Mutationsproben
+1. Tab-id `recs` → `rec` (companion-core/src/shell.rs): `ssr_renders_the_shell_hulls` rot (kein registrierter Spec klickt Tabs — die Tab-Klickfälle kommen mit 48–61), wiederhergestellt.
+2. id `customize-btn` → `customize-button` (topbar.rs): `ssr_renders_the_topbar_ids` rot UND `scripts/gates.sh next` rot (exit 1, beide "main navigation fits …"-Fälle), wiederhergestellt; danach alle vier Gates erneut grün.
+
+### Begründete Zusatzdateien/-änderungen
+- `crates/companion-core/src/shell.rs`, `crates/companion-core/tests/shell.rs`: vom Ticket gefordert (Schritt 5: View-Model pur in companion-core mit Tests; Autoscale mit Golden-Fall).
+- `crates/companion-app/index.html` + `src/main.rs`: die Wurzel-Attribute `lang`, `data-variant="terminal"` (variants.css braucht sie) — Ticket 09 hatte nur `data-theme` gesetzt.
+- `crates/companion-app/Cargo.toml`: `companion-core`/`companion-ipc` (Pfad, Naht), `serde_json`, `futures-util` (Event-Pump über `Backend::subscribe`), dioxus-Feature `document` (eval ist die Naht des Web-Builds); wasm32: `web-sys` mit `Location`/`History` — dioxus-web's document-Feature zieht dessen History-Provider, dessen web-sys-Features sonst fehlen (beide Crates sind bereits im Lock).
+- `tests/preview/next/hello.spec.js` gelöscht: das Ticket-09-Spike-Orakel (Platzhalter-Text "Companion next") ist durch das Paritäts-Manifest und die erweiterten SSR-Tests abgelöst; das Projekt `next` matcht jetzt die Manifest-Dateien.
+- `scripts/serve-next.mjs` bleibt unangetastet im Repo, wird aber nicht mehr referenziert.
+
+### Dioxus-0.7-Quellen (API-Fragen, Regel 10)
+- `document::eval`/`Eval` (join/send/recv) und PROMISE_WRAPPER (Skript läuft in async-IIFE, Top-level-await/return): docs.rs dioxus 0.7 `dioxus_document::eval` + eval.md, verifiziert gegen die Crate-Quellen dioxus-document-0.7.10/src/eval.rs und dioxus-web-0.7.10/src/document.rs (https://docs.rs/dioxus/0.7.10/dioxus/document/fn.eval.html).
+- `provide_context`/`use_context` (`use_context_provider(FnOnce)`), `spawn`, `Signal` (Copy-Handles; `set`/`write` über den `Writable`-Trait mit `&mut`-Handle) und `KeyboardData::key() -> keyboard_types::Key`: Crate-Quellen dioxus-core-0.7.10/src/global_context.rs, dioxus-hooks-0.7.10/src/use_context.rs, dioxus-signals-0.7.10/src/write.rs, dioxus-html-0.7.10/src/events/keyboard.rs (https://docs.rs/dioxus/0.7.10/dioxus/prelude/index.html).
+
+### Abweichungen im Detail
+- Mount-Gate in `vite.next.config.mjs`: der Web-Build mountet asynchron (wasm), die Live Suite ruft aber nach `goto` nackte `page.evaluate` auf (die alte UI baute ihr DOM synchron). Ein pro Seitenladung tokenisiertes Stylesheet hält das load-Event offen, bis die gemountete App einen Bild-Beacon (`/dev/mount-ready`) sendet; die Freigabe verzögert 150 ms, damit der Beacon vor dem load-Event sauber abschließt. Ein App-Fehler macht sich als goto-Timeout lautstärkemäßig bemerkbar.
+- Ziffern-Shortcuts (1–5) sind als Modell in `core::shell` getestet, aber nicht im DOM verdrahtet: die alte UI hört auf `document`-Ebene, Dioxus-Komponenten empfangen Keydowns nur aus dem eigenen Teilbaum — die Tastatur-Parität des Rails (Roving-Focus) ist abgedeckt, die globalen Shortcuts folgen mit einer späteren Shell-Ebene.
+- Fenstertasten (minimize/maximize/close) bleiben unverbunden wie im Spike; die alte UI steuert sie über `window.__TAURI__.window`, nicht über `invoke` — die Desktop-Verdrahtung kommt mit Ticket 62.
+- Der Legacy-Storage-Import wird mit leeren Feldern gemeldet (das Mock-Backend ignoriert die Felder; localStorage-Vorgeschichte existiert im Web-Build nicht).
