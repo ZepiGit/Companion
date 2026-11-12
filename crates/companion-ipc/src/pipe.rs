@@ -98,9 +98,15 @@ impl PipeServer {
             self.first_instance = false;
             let pipe = create_server(&self.name, &self.sid, first)?;
             if let Err(error) = pipe.connect().await {
-                // The instance is spent; drop it and try again rather than
-                // reporting a connect that never completed.
+                // The instance is spent either way. A client that vanished
+                // mid-connect, or one the ACL turned away, must not end the
+                // wait: drop it and listen again. Only a failure that will not
+                // change by waiting (the pipe name rejected, access to create
+                // it denied) is the caller's to see.
                 drop(pipe);
+                if is_retryable(&error) {
+                    continue;
+                }
                 return Err(error);
             }
             if client_pid(&pipe) == Some(expected_pid) {

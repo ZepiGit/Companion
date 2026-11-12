@@ -107,12 +107,13 @@ async fn a_client_with_the_wrong_pid_is_rejected() {
     let client = connect()
         .await
         .expect("the client opens the pipe; the PID check happens after connect");
+    // `Io` is what a client sees when the server task has died. Accepting it
+    // here would let the test pass even if the PID check were removed and the
+    // server had stopped listening, so only a handshake that started and was
+    // then cut off counts as a rejection.
     let handshake = ClientSession::new(client).await;
     assert!(
-        matches!(
-            handshake,
-            Err(SessionError::ClosedDuringHandshake | SessionError::Io(_))
-        ),
+        matches!(handshake, Err(SessionError::ClosedDuringHandshake)),
         "a rejected client gets no Hello back, got {handshake:?}"
     );
 
