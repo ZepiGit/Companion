@@ -1,0 +1,6 @@
+# dx CLI configuration for the Dioxus shell spike (Ticket 09).
+# `dx build --platform web` writes to target/dx/companion-app/debug/web/public;
+# the npm script next:build (scripts/next-build.mjs) stages that as dist-next/,
+# which the Playwright project "next" serves on port 5174.
+[web.app]
+title = "LoL Companion"
