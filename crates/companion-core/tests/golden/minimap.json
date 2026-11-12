@@ -1,0 +1,2080 @@
+{
+  "module": "minimap",
+  "cases": [
+    {
+      "id": "rect-1920-m1-right-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 1,
+          "flip": false,
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        }
+      }
+    },
+    {
+      "id": "rect-1920-m1-flip-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 1,
+          "flip": true,
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 0,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 0,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        }
+      }
+    },
+    {
+      "id": "rect-1920-m1-dpi1-25",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 1,
+          "flip": false,
+          "dpi": 1.25
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 1312,
+          "y": 640,
+          "width": 224,
+          "height": 224
+        }
+      }
+    },
+    {
+      "id": "rect-1920-m1-dpi1-5",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 1,
+          "flip": false,
+          "dpi": 1.5
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 1093.3333333333333,
+          "y": 533.3333333333334,
+          "width": 186.66666666666666,
+          "height": 186.66666666666666
+        }
+      }
+    },
+    {
+      "id": "rect-1920-m1-dpi2",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 1,
+          "flip": false,
+          "dpi": 2
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 820,
+          "y": 400,
+          "width": 140,
+          "height": 140
+        }
+      }
+    },
+    {
+      "id": "rect-1920-m0-right-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 0,
+          "flip": false,
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 1710,
+          "y": 870,
+          "width": 210,
+          "height": 210
+        },
+        "css": {
+          "x": 1710,
+          "y": 870,
+          "width": 210,
+          "height": 210
+        }
+      }
+    },
+    {
+      "id": "rect-1920-m0-flip-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 0,
+          "flip": true,
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 0,
+          "y": 870,
+          "width": 210,
+          "height": 210
+        },
+        "css": {
+          "x": 0,
+          "y": 870,
+          "width": 210,
+          "height": 210
+        }
+      }
+    },
+    {
+      "id": "rect-1920-m3-right-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 3,
+          "flip": false,
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 1500,
+          "y": 660,
+          "width": 420,
+          "height": 420
+        },
+        "css": {
+          "x": 1500,
+          "y": 660,
+          "width": 420,
+          "height": 420
+        }
+      }
+    },
+    {
+      "id": "rect-1920-m3-flip-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 3,
+          "flip": true,
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 0,
+          "y": 660,
+          "width": 420,
+          "height": 420
+        },
+        "css": {
+          "x": 0,
+          "y": 660,
+          "width": 420,
+          "height": 420
+        }
+      }
+    },
+    {
+      "id": "rect-2560-m1-right-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 2560,
+            "height": 1440
+          },
+          "minimapScale": 1,
+          "flip": false,
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 2186.6666666666665,
+          "y": 1066.6666666666667,
+          "width": 373.3333333333333,
+          "height": 373.3333333333333
+        },
+        "css": {
+          "x": 2186.6666666666665,
+          "y": 1066.6666666666667,
+          "width": 373.3333333333333,
+          "height": 373.3333333333333
+        }
+      }
+    },
+    {
+      "id": "rect-2560-m1-flip-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 2560,
+            "height": 1440
+          },
+          "minimapScale": 1,
+          "flip": true,
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 0,
+          "y": 1066.6666666666667,
+          "width": 373.3333333333333,
+          "height": 373.3333333333333
+        },
+        "css": {
+          "x": 0,
+          "y": 1066.6666666666667,
+          "width": 373.3333333333333,
+          "height": 373.3333333333333
+        }
+      }
+    },
+    {
+      "id": "rect-2560-m1-47-right-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 2560,
+            "height": 1440
+          },
+          "minimapScale": 1.47,
+          "flip": false,
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 2142.8,
+          "y": 1022.8,
+          "width": 417.2,
+          "height": 417.2
+        },
+        "css": {
+          "x": 2142.8,
+          "y": 1022.8,
+          "width": 417.2,
+          "height": 417.2
+        }
+      }
+    },
+    {
+      "id": "rect-3840-m1-right-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 3840,
+            "height": 2160
+          },
+          "minimapScale": 1,
+          "flip": false,
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 3280,
+          "y": 1600,
+          "width": 560,
+          "height": 560
+        },
+        "css": {
+          "x": 3280,
+          "y": 1600,
+          "width": 560,
+          "height": 560
+        }
+      }
+    },
+    {
+      "id": "rect-3840-m1-flip-dpi2",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 3840,
+            "height": 2160
+          },
+          "minimapScale": 1,
+          "flip": true,
+          "dpi": 2
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 0,
+          "y": 1600,
+          "width": 560,
+          "height": 560
+        },
+        "css": {
+          "x": 0,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        }
+      }
+    },
+    {
+      "id": "rect-moved-client-dpi2",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": -1920,
+            "y": 100,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 1,
+          "flip": false,
+          "dpi": 2
+        }
+      ],
+      "result": {
+        "physical": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 820,
+          "y": 400,
+          "width": 140,
+          "height": 140
+        }
+      }
+    },
+    {
+      "id": "rect-wider-than-client-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 200,
+            "height": 1080
+          },
+          "minimapScale": 1,
+          "flip": false,
+          "dpi": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "rect-negative-scale-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": -0.001,
+          "flip": false,
+          "dpi": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "rect-dpi-zero-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.minimapRect",
+        {
+          "clientRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "minimapScale": 1,
+          "flip": false,
+          "dpi": 0
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "world-origin",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectWorld",
+        {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "x": 0,
+          "z": 0
+        },
+        11
+      ],
+      "result": {
+        "x": 1640,
+        "y": 1080
+      }
+    },
+    {
+      "id": "world-corner",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectWorld",
+        {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "x": 14850,
+          "z": 14850
+        },
+        11
+      ],
+      "result": {
+        "x": 1920,
+        "y": 800
+      }
+    },
+    {
+      "id": "world-center",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectWorld",
+        {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "x": 7425,
+          "z": 7425
+        },
+        11
+      ],
+      "result": {
+        "x": 1780,
+        "y": 940
+      }
+    },
+    {
+      "id": "world-fractional",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectWorld",
+        {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "x": 3821.488525,
+          "z": 7901.054199
+        },
+        11
+      ],
+      "result": {
+        "x": 1712.0550024915824,
+        "y": 931.0238938909091
+      }
+    },
+    {
+      "id": "world-flip-rect",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectWorld",
+        {
+          "x": 0,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "x": 0,
+          "z": 0
+        },
+        11
+      ],
+      "result": {
+        "x": 0,
+        "y": 1080
+      }
+    },
+    {
+      "id": "world-map12-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectWorld",
+        {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "x": 100,
+          "z": 100
+        },
+        12
+      ],
+      "result": null
+    },
+    {
+      "id": "world-out-of-world-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectWorld",
+        {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "x": 14850.001,
+          "z": 0
+        },
+        11
+      ],
+      "result": null
+    },
+    {
+      "id": "world-negative-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectWorld",
+        {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "x": -0.001,
+          "z": 0
+        },
+        11
+      ],
+      "result": null
+    },
+    {
+      "id": "anchor-order-top",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectAnchor280",
+        {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "left": 21,
+          "top": 202,
+          "width": 24
+        }
+      ],
+      "result": {
+        "left": 1661,
+        "top": 1002,
+        "width": 24,
+        "centerX": 1673
+      }
+    },
+    {
+      "id": "anchor-chaos-bot",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectAnchor280",
+        {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "left": 236,
+          "top": 66,
+          "width": 24
+        }
+      ],
+      "result": {
+        "left": 1876,
+        "top": 866,
+        "width": 24,
+        "centerX": 1888
+      }
+    },
+    {
+      "id": "anchor-non-square-rect",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectAnchor280",
+        {
+          "x": 10,
+          "y": 20,
+          "width": 280,
+          "height": 560
+        },
+        {
+          "left": 21,
+          "top": 202,
+          "width": 24
+        }
+      ],
+      "result": {
+        "left": 31,
+        "top": 424,
+        "width": 24,
+        "centerX": 43
+      }
+    },
+    {
+      "id": "anchor-top-edge-280",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectAnchor280",
+        {
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "left": 256,
+          "top": 280,
+          "width": 24
+        }
+      ],
+      "result": {
+        "left": 256,
+        "top": 280,
+        "width": 24,
+        "centerX": 268
+      }
+    },
+    {
+      "id": "anchor-off-label-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.projectAnchor280",
+        {
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 280
+        },
+        {
+          "left": 257,
+          "top": 0,
+          "width": 24
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "key-map11",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.layoutKey",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": "11:Default:1920:1080:1000:550:0"
+    },
+    {
+      "id": "key-map12-measured",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.layoutKey",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": "12:Default:2560:1440:1470:550:0"
+    },
+    {
+      "id": "key-moved-window",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.layoutKey",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": -1920,
+              "y": 77,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": "12:Default:2560:1440:1470:550:0"
+    },
+    {
+      "id": "key-flip",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.layoutKey",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": true,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": "12:Default:2560:1440:1470:550:1"
+    },
+    {
+      "id": "key-terrain-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.layoutKey",
+        {
+          "mapId": 11,
+          "mapTerrain": null,
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "key-scale-zero",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.layoutKey",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 0,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "key-client-too-small",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.layoutKey",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 639,
+              "height": 1080
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "ref-valid-user-entry",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.validReference",
+        {
+          "rect": {
+            "x": 100,
+            "y": 100,
+            "width": 200,
+            "height": 200
+          },
+          "anchors": {
+            "heal:1": {
+              "x": 0.25,
+              "y": 0.75
+            }
+          }
+        },
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": {
+        "rect": {
+          "x": 100,
+          "y": 100,
+          "width": 200,
+          "height": 200
+        },
+        "anchors": {
+          "heal:1": {
+            "x": 0.25,
+            "y": 0.75
+          }
+        }
+      }
+    },
+    {
+      "id": "ref-invalid-anchors-dropped",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.validReference",
+        {
+          "rect": {
+            "x": 100,
+            "y": 100,
+            "width": 200,
+            "height": 200
+          },
+          "anchors": {
+            "a": {
+              "x": 1.01,
+              "y": 0.5
+            },
+            "b": {
+              "x": 0,
+              "y": 1
+            },
+            "c": {
+              "x": 0.5,
+              "y": -0.01
+            }
+          }
+        },
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": {
+        "rect": {
+          "x": 100,
+          "y": 100,
+          "width": 200,
+          "height": 200
+        },
+        "anchors": {
+          "b": {
+            "x": 0,
+            "y": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "ref-rect-too-small-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.validReference",
+        {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 63,
+            "height": 100
+          },
+          "anchors": {}
+        },
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "ref-rect-out-of-client-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.validReference",
+        {
+          "rect": {
+            "x": 2497,
+            "y": 0,
+            "width": 64,
+            "height": 64
+          },
+          "anchors": {}
+        },
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "ref-bounds-1200-ok",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.validReference",
+        {
+          "rect": {
+            "x": 1360,
+            "y": 240,
+            "width": 1200,
+            "height": 1200
+          },
+          "anchors": {}
+        },
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        }
+      ],
+      "result": {
+        "rect": {
+          "x": 1360,
+          "y": 240,
+          "width": 1200,
+          "height": 1200
+        },
+        "anchors": {}
+      }
+    },
+    {
+      "id": "geo-map11-formula-1920-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": "11:Default:1920:1080:1000:550:0",
+        "source": "formula",
+        "physical": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "anchors": {}
+      }
+    },
+    {
+      "id": "geo-map11-formula-1920-dpi2",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 2
+        }
+      ],
+      "result": {
+        "key": "11:Default:1920:1080:1000:550:0",
+        "source": "formula",
+        "physical": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 820,
+          "y": 400,
+          "width": 140,
+          "height": 140
+        },
+        "anchors": {}
+      }
+    },
+    {
+      "id": "geo-map11-formula-2560-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": "11:Default:2560:1440:1000:550:0",
+        "source": "formula",
+        "physical": {
+          "x": 2186.6666666666665,
+          "y": 1066.6666666666667,
+          "width": 373.3333333333333,
+          "height": 373.3333333333333
+        },
+        "css": {
+          "x": 2186.6666666666665,
+          "y": 1066.6666666666667,
+          "width": 373.3333333333333,
+          "height": 373.3333333333333
+        },
+        "anchors": {}
+      }
+    },
+    {
+      "id": "geo-map11-formula-3840-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 3840,
+              "height": 2160
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": "11:Default:3840:2160:1000:550:0",
+        "source": "formula",
+        "physical": {
+          "x": 3280,
+          "y": 1600,
+          "width": 560,
+          "height": 560
+        },
+        "css": {
+          "x": 3280,
+          "y": 1600,
+          "width": 560,
+          "height": 560
+        },
+        "anchors": {}
+      }
+    },
+    {
+      "id": "geo-map11-formula-3840-dpi1-25",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 3840,
+              "height": 2160
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 1.25
+        }
+      ],
+      "result": {
+        "key": "11:Default:3840:2160:1000:550:0",
+        "source": "formula",
+        "physical": {
+          "x": 3280,
+          "y": 1600,
+          "width": 560,
+          "height": 560
+        },
+        "css": {
+          "x": 2624,
+          "y": 1280,
+          "width": 448,
+          "height": 448
+        },
+        "anchors": {}
+      }
+    },
+    {
+      "id": "geo-map11-formula-flip",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "flipMinimap": true,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": "11:Default:1920:1080:1000:550:1",
+        "source": "formula",
+        "physical": {
+          "x": 0,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 0,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "anchors": {}
+      }
+    },
+    {
+      "id": "geo-map11-formula-terrain-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": null,
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": null,
+        "source": "formula",
+        "physical": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "anchors": {}
+      }
+    },
+    {
+      "id": "geo-map11-formula-global-scale-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": null
+          }
+        },
+        {},
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": null,
+        "source": "formula",
+        "physical": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "css": {
+          "x": 1640,
+          "y": 800,
+          "width": 280,
+          "height": 280
+        },
+        "anchors": {}
+      }
+    },
+    {
+      "id": "geo-map11-formula-scale-milli-0",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 0,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": null,
+        "source": "formula",
+        "physical": {
+          "x": 1710,
+          "y": 870,
+          "width": 210,
+          "height": 210
+        },
+        "css": {
+          "x": 1710,
+          "y": 870,
+          "width": 210,
+          "height": 210
+        },
+        "anchors": {}
+      }
+    },
+    {
+      "id": "geo-map11-user-wins",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        },
+        {
+          "11:Default:1920:1080:1000:550:0": {
+            "rect": {
+              "x": 100,
+              "y": 100,
+              "width": 200,
+              "height": 200
+            },
+            "anchors": {
+              "heal:1": {
+                "x": 0.25,
+                "y": 0.75
+              }
+            }
+          }
+        },
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": "11:Default:1920:1080:1000:550:0",
+        "source": "user",
+        "physical": {
+          "x": 100,
+          "y": 100,
+          "width": 200,
+          "height": 200
+        },
+        "css": {
+          "x": 100,
+          "y": 100,
+          "width": 200,
+          "height": 200
+        },
+        "anchors": {
+          "heal:1": {
+            "x": 0.25,
+            "y": 0.75
+          }
+        }
+      }
+    },
+    {
+      "id": "geo-map12-measured-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": "12:Default:2560:1440:1470:550:0",
+        "source": "measured",
+        "physical": {
+          "x": 2164,
+          "y": 1042,
+          "width": 381,
+          "height": 383
+        },
+        "css": {
+          "x": 2164,
+          "y": 1042,
+          "width": 381,
+          "height": 383
+        },
+        "anchors": {
+          "inhib:T1:C": {
+            "x": 0.24146981627296588,
+            "y": 0.741514360313316
+          },
+          "inhib:T2:C": {
+            "x": 0.7506561679790026,
+            "y": 0.2506527415143603
+          },
+          "heal:1": {
+            "x": 0.37270341207349084,
+            "y": 0.6840731070496083
+          },
+          "heal:2": {
+            "x": 0.45931758530183725,
+            "y": 0.5887728459530026
+          },
+          "heal:3": {
+            "x": 0.5879265091863517,
+            "y": 0.4621409921671018
+          },
+          "heal:4": {
+            "x": 0.6876640419947506,
+            "y": 0.3785900783289817
+          }
+        }
+      }
+    },
+    {
+      "id": "geo-map12-measured-dpi2",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 2
+        }
+      ],
+      "result": {
+        "key": "12:Default:2560:1440:1470:550:0",
+        "source": "measured",
+        "physical": {
+          "x": 2164,
+          "y": 1042,
+          "width": 381,
+          "height": 383
+        },
+        "css": {
+          "x": 1082,
+          "y": 521,
+          "width": 190.5,
+          "height": 191.5
+        },
+        "anchors": {
+          "inhib:T1:C": {
+            "x": 0.24146981627296588,
+            "y": 0.741514360313316
+          },
+          "inhib:T2:C": {
+            "x": 0.7506561679790026,
+            "y": 0.2506527415143603
+          },
+          "heal:1": {
+            "x": 0.37270341207349084,
+            "y": 0.6840731070496083
+          },
+          "heal:2": {
+            "x": 0.45931758530183725,
+            "y": 0.5887728459530026
+          },
+          "heal:3": {
+            "x": 0.5879265091863517,
+            "y": 0.4621409921671018
+          },
+          "heal:4": {
+            "x": 0.6876640419947506,
+            "y": 0.3785900783289817
+          }
+        }
+      }
+    },
+    {
+      "id": "geo-map12-user-dpi1",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        },
+        {
+          "12:Default:2560:1440:1470:550:0": {
+            "rect": {
+              "x": 100,
+              "y": 100,
+              "width": 200,
+              "height": 200
+            },
+            "anchors": {
+              "heal:1": {
+                "x": 0.25,
+                "y": 0.75
+              }
+            }
+          }
+        },
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": "12:Default:2560:1440:1470:550:0",
+        "source": "user",
+        "physical": {
+          "x": 100,
+          "y": 100,
+          "width": 200,
+          "height": 200
+        },
+        "css": {
+          "x": 100,
+          "y": 100,
+          "width": 200,
+          "height": 200
+        },
+        "anchors": {
+          "heal:1": {
+            "x": 0.25,
+            "y": 0.75
+          }
+        }
+      }
+    },
+    {
+      "id": "geo-map12-user-dpi2",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        },
+        {
+          "12:Default:2560:1440:1470:550:0": {
+            "rect": {
+              "x": 100,
+              "y": 100,
+              "width": 200,
+              "height": 200
+            },
+            "anchors": {
+              "heal:1": {
+                "x": 0.25,
+                "y": 0.75
+              }
+            }
+          }
+        },
+        {
+          "dpi": 2
+        }
+      ],
+      "result": {
+        "key": "12:Default:2560:1440:1470:550:0",
+        "source": "user",
+        "physical": {
+          "x": 100,
+          "y": 100,
+          "width": 200,
+          "height": 200
+        },
+        "css": {
+          "x": 50,
+          "y": 50,
+          "width": 100,
+          "height": 100
+        },
+        "anchors": {
+          "heal:1": {
+            "x": 0.25,
+            "y": 0.75
+          }
+        }
+      }
+    },
+    {
+      "id": "geo-map12-user-flip-key",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": true,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        },
+        {
+          "12:Default:2560:1440:1470:550:1": {
+            "rect": {
+              "x": 100,
+              "y": 100,
+              "width": 200,
+              "height": 200
+            },
+            "anchors": {
+              "heal:1": {
+                "x": 0.25,
+                "y": 0.75
+              }
+            }
+          }
+        },
+        {
+          "dpi": 1
+        }
+      ],
+      "result": {
+        "key": "12:Default:2560:1440:1470:550:1",
+        "source": "user",
+        "physical": {
+          "x": 100,
+          "y": 100,
+          "width": 200,
+          "height": 200
+        },
+        "css": {
+          "x": 100,
+          "y": 100,
+          "width": 200,
+          "height": 200
+        },
+        "anchors": {
+          "heal:1": {
+            "x": 0.25,
+            "y": 0.75
+          }
+        }
+      }
+    },
+    {
+      "id": "geo-map12-damaged-user-blocks",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        },
+        {
+          "12:Default:2560:1440:1470:550:0": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 63,
+              "height": 100
+            },
+            "anchors": {}
+          }
+        },
+        {
+          "dpi": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "geo-map12-no-key-no-formula",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1000,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "geo-dpi-zero-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 12,
+          "mapTerrain": "Default",
+          "hud": {
+            "gameClientRectPx": {
+              "x": 0,
+              "y": 0,
+              "width": 2560,
+              "height": 1440
+            },
+            "flipMinimap": false,
+            "minimapScaleMilli": 1470,
+            "globalScaleMilli": 550
+          }
+        },
+        {},
+        {
+          "dpi": 0
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "geo-map11-hud-null",
+      "fn": "Date.__minimapOracle",
+      "args": [
+        "MinimapGeometry.resolveGeometry",
+        {
+          "mapId": 11,
+          "mapTerrain": "Default",
+          "hud": null
+        },
+        {},
+        {
+          "dpi": 1
+        }
+      ],
+      "result": null
+    }
+  ]
+}
