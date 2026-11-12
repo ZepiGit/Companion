@@ -18,6 +18,8 @@ serde_json = "1"
 companion-core = { path = "../crates/companion-core" }
 # Event names and the AppEvent envelope for the event tap (event_tap.rs).
 companion-ipc = { path = "../crates/companion-ipc" }
+# Static catalogs and the image cache (ticket 25). Path dependency only.
+companion-backend = { path = "../crates/companion-backend" }
 rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1", features = ["time", "fs", "net", "io-util", "sync", "process", "rt"] }
 tokio-tungstenite = { version = "0.23", features = ["native-tls"] }

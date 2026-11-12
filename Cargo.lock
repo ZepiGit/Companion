@@ -891,6 +891,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "companion-backend"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "companion-core",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.18",
+ "tokio",
+]
+
+[[package]]
 name = "companion-core"
 version = "0.1.0"
 dependencies = [
@@ -3263,6 +3278,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "companion-backend",
  "companion-core",
  "companion-ipc",
  "futures-util",

@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # Cargo runs from the workspace root once it exists, from src-tauri before that.
 if [ -f "$ROOT/Cargo.toml" ]; then CARGO_DIR="$ROOT"; else CARGO_DIR="$ROOT/src-tauri"; fi
 # Crates that build and test natively on Linux. Each ticket that adds one extends this list.
-NEUTRAL_CRATES=(companion-core companion-overlay companion-ipc)
+NEUTRAL_CRATES=(companion-core companion-overlay companion-ipc companion-backend)
 # D3 (Ticket 09): companion-app is excluded from the workspace and checked from
 # its own directory (see the comment in Cargo.toml).
 APP_DIR="$ROOT/crates/companion-app"

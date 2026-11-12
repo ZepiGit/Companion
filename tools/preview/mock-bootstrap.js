@@ -500,6 +500,42 @@
       // and counts matter, not the asset. The Rust path is the CSP-free route in production.
       case "get_collection_asset":
         return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+      // Ticket 25. The preview has no Rust loader, so the handlers answer from
+      // the fixtures the page already ships. The JS still loads Data Dragon
+      // itself; these commands exist so a caller can ask the backend shape.
+      case "get_item_db": {
+        const metadata = await itemMetadata();
+        const data = metadata.dataDragon;
+        const items = {};
+        for (const [id, raw] of Object.entries(data.data || {})) {
+          items[id] = {
+            name: raw.name, gold: raw.gold?.total, image: raw.image?.full,
+            maps: { ...(raw.maps || {}) }, sr: raw.maps?.["11"] === true,
+            from: (raw.from || []).map(Number), tags: raw.tags || [],
+          };
+        }
+        return items;
+      }
+      case "get_static_meta": {
+        const metadata = await itemMetadata();
+        const version = metadata.dataDragon.version;
+        const champs = {};
+        for (const champ of Object.values(champions)) {
+          champs[champ.key] = { slug: champ.id, name: champ.name, title: champ.title, tags: champ.tags || [] };
+        }
+        const runeIndex = {};
+        for (const tree of runes) {
+          runeIndex[tree.id] = { icon: tree.icon, name: tree.name };
+          for (const slot of tree.slots || []) {
+            for (const rune of slot.runes || []) runeIndex[rune.id] = { icon: rune.icon, name: rune.name, tree: tree.id };
+          }
+        }
+        const spellIndex = {};
+        for (const spell of Object.values(spells)) spellIndex[spell.key] = { img: spell.image.full, name: spell.name };
+        return { version, champions: champs, runes: runeIndex, spells: spellIndex };
+      }
+      case "get_image":
+        return "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
       case "get_loadscreen_enabled": return true;
       // The live-tab loading view is on only in its dedicated scenario (default off).
       case "get_loadscreen_live_enabled": return loadscreenLive;
