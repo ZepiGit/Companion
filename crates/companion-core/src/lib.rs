@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod context;
+pub mod draft;
 pub mod format;
 pub mod i18n;
 pub mod layout;
