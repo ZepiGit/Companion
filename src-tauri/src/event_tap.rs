@@ -86,15 +86,24 @@ impl EventTap {
     /// handlers synchronously, but a delivery can also sit in the pending
     /// queue and flush later — the identity travels with the event, not with
     /// the thread, so exactly this delivery is skipped and nothing else.
-    pub fn forward_bus_event<R: Runtime>(&self, app: &AppHandle<R>, event: Arc<AppEvent>) {
+    ///
+    /// The pipe feed stays best effort. The error of the webview emit is
+    /// returned, so a caller that waits for the delivery (the replay command)
+    /// sees it; the queued forwarder logs it.
+    pub fn forward_bus_event<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        event: Arc<AppEvent>,
+    ) -> Result<(), String> {
         self.reemits.register(event.name, event.payload.get());
         let _ = self.tx.send(Arc::clone(&event));
-        if let Err(error) = app.emit(event.name.as_str(), event.payload.as_ref()) {
-            // No delivery will follow, so the registration must not swallow a
-            // later identical event.
-            self.reemits.unregister(event.name, event.payload.get());
-            tracing::warn!("Bus-Event {} nicht weitergeleitet: {error}", event.name);
-        }
+        app.emit(event.name.as_str(), event.payload.as_ref())
+            .map_err(|error| {
+                // No delivery will follow, so the registration must not swallow a
+                // later identical event.
+                self.reemits.unregister(event.name, event.payload.get());
+                error.to_string()
+            })
     }
 }
 

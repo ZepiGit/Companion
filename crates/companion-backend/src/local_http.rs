@@ -9,9 +9,9 @@
 
 use std::time::Duration;
 
-/// `url_encode` lives in `companion-backend`, next to the history and provider
-/// modules that also need it; the LCU callers keep this path.
-pub(crate) use companion_backend::url::url_encode;
+/// `url_encode` lives in `url`, next to the history and provider modules that
+/// also need it; the LCU callers keep this path.
+pub(crate) use crate::url::url_encode;
 
 /// Client for the LCU and Live Client APIs. Riot serves them with self-signed
 /// certificates, and requests only go to 127.0.0.1.

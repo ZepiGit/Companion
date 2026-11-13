@@ -35,6 +35,10 @@ futures-util = "0.3"
 rusqlite = { version = "0.41", features = ["bundled"] }
 # Logging for the moved storage mirror warnings, same crate as src-tauri uses.
 tracing = "0.1"
+# Same versions and features as src-tauri (already in the lockfile): the LCU
+# WebSocket accepts Riot's self-signed certificate through native-tls.
+tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
+native-tls = "0.2"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros", "time", "sync"] }

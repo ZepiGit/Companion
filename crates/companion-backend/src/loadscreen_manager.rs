@@ -4,6 +4,7 @@
 //! reasons. There is no minimum or maximum duration, and no positive game clock
 //! stands in as proof.
 
+use crate::host::{Handle, LoadingTarget, LoadingTargetProbe, RectPx};
 use crate::lcu_client::lcu_get;
 use crate::local_http::url_encode;
 use crate::lock_ext::LockExt;
@@ -12,14 +13,13 @@ use crate::state::{
     AppState, Lcu, LoadingDraftIdentity, LoadingEndCause, LoadingLifecycle, LoadingPresentation,
     LoadingReason, LoadingRequestTicket, LoadingStartCause, LoadingState,
 };
-use crate::win_overlay::{LoadingTarget, LoadingTargetProbe, RectPx};
+use companion_ipc::EventName;
 use futures_util::{stream, StreamExt};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::future::Future;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Listener, Manager};
 
 // Absolute timestamps, not the cumulative 150 + 400 ms of the external sources
 // (OP.GG 3.1.4 main.js:54575-54601; Blitz liveClient.js:168-176, Spec spec-loadscreen.md).
@@ -45,7 +45,7 @@ fn loading_phase(phase: &str) -> LoadingPhase {
     }
 }
 
-pub(crate) fn enabled(state: &AppState) -> bool {
+pub fn enabled(state: &AppState) -> bool {
     (state.overlays_enabled() && state.loadscreen_on.load(Ordering::Relaxed))
         || state.loadscreen_live.load(Ordering::Relaxed)
 }
@@ -69,27 +69,30 @@ fn matches_ticket(loading: &LoadingState, expected: LoadingRequestTicket) -> boo
     ticket(loading) == expected
 }
 
-pub(crate) fn request_ticket(app: &AppHandle) -> LoadingRequestTicket {
-    ticket(&app.state::<AppState>().loading.lock_recover())
+pub(crate) fn request_ticket(app: &Handle) -> LoadingRequestTicket {
+    ticket(&app.backend().state.loading.lock_recover())
 }
 
-pub(crate) fn request_is_current(app: &AppHandle, expected: LoadingRequestTicket) -> bool {
-    let state = app.state::<AppState>();
+pub(crate) fn request_is_current(app: &Handle, expected: LoadingRequestTicket) -> bool {
+    let state = app.backend().state;
     state.queue_generation.load(Ordering::SeqCst) == expected.queue_generation
         && matches_ticket(&state.loading.lock_recover(), expected)
 }
 
-fn emit_and_sync(app: &AppHandle, value: Value) {
-    let _ = app.emit("loading-screen", value);
+fn emit_and_sync(app: &Handle, value: Value) {
+    let _ = app
+        .backend()
+        .events
+        .publish_sync(EventName::LoadingScreen, value);
     sync_window(app);
 }
 
 fn commit(
-    app: &AppHandle,
+    app: &Handle,
     expected: LoadingRequestTicket,
     update: impl FnOnce(&mut LoadingState) -> bool,
 ) -> bool {
-    let state = app.state::<AppState>();
+    let state = app.backend().state;
     if state.queue_generation.load(Ordering::SeqCst) != expected.queue_generation {
         return false;
     }
@@ -111,9 +114,12 @@ fn commit(
     true
 }
 
-pub(crate) fn replay_loading_screen(app: &AppHandle) {
-    let value = payload(&app.state::<AppState>().loading.lock_recover());
-    let _ = app.emit("loading-screen", value);
+pub fn replay_loading_screen(app: &Handle) {
+    let value = payload(&app.backend().state.loading.lock_recover());
+    let _ = app
+        .backend()
+        .events
+        .publish_sync(EventName::LoadingScreen, value);
 }
 
 fn terminal(loading: &mut LoadingState, cause: LoadingEndCause) -> bool {
@@ -136,12 +142,8 @@ fn terminal(loading: &mut LoadingState, cause: LoadingEndCause) -> bool {
     true
 }
 
-fn finish_matching(
-    app: &AppHandle,
-    expected: Option<LoadingRequestTicket>,
-    cause: LoadingEndCause,
-) {
-    let state = app.state::<AppState>();
+fn finish_matching(app: &Handle, expected: Option<LoadingRequestTicket>, cause: LoadingEndCause) {
+    let state = app.backend().state;
     let value = {
         let mut loading = state.loading.lock_recover();
         if expected.is_some_and(|t| {
@@ -157,8 +159,8 @@ fn finish_matching(
 }
 
 // The existing settings caller is unchanged. Master off with live on is not an opt-out.
-pub(crate) fn finish_loading(app: &AppHandle) {
-    if !enabled(&app.state::<AppState>()) {
+pub fn finish_loading(app: &Handle) {
+    if !enabled(app.backend().state) {
         finish_matching(app, None, LoadingEndCause::UserOptOut);
     }
 }
@@ -226,8 +228,8 @@ fn apply_loading_start(loading: &mut LoadingState, evidence: &LoadingStartEviden
     true
 }
 
-pub(crate) fn observe_loading_start(app: &AppHandle, evidence: LoadingStartEvidence<'_>) -> bool {
-    let state = app.state::<AppState>();
+pub(crate) fn observe_loading_start(app: &Handle, evidence: LoadingStartEvidence<'_>) -> bool {
+    let state = app.backend().state;
     if state.queue_generation.load(Ordering::SeqCst) != evidence.ticket.queue_generation {
         return false;
     }
@@ -246,8 +248,8 @@ pub(crate) fn observe_loading_start(app: &AppHandle, evidence: LoadingStartEvide
     true
 }
 
-pub(crate) fn arm_loading_draft(app: &AppHandle, draft: &Value) {
-    let state = app.state::<AppState>();
+pub(crate) fn arm_loading_draft(app: &Handle, draft: &Value) {
+    let state = app.backend().state;
     let generation = state.queue_generation.load(Ordering::SeqCst);
     if state.gameflow_phase.lock_recover().as_str() != "ChampSelect" {
         return;
@@ -286,8 +288,8 @@ pub(crate) fn arm_loading_draft(app: &AppHandle, draft: &Value) {
     });
 }
 
-pub(crate) fn observe_loading_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
-    let state = app.state::<AppState>();
+pub(crate) fn observe_loading_phase(app: &Handle, lcu: &Lcu, phase: &str) {
+    let state = app.backend().state;
     let first = !state.loadscreen_bootstrap_seen.swap(true, Ordering::AcqRel);
     if first {
         state.loadscreen_late_attach_candidate.store(
@@ -398,9 +400,9 @@ fn activate(
     };
 }
 
-pub(crate) fn start_loading(app: &AppHandle, lcu: &Lcu) {
-    let state = app.state::<AppState>();
-    let data_enabled = enabled(&state);
+pub fn start_loading(app: &Handle, lcu: &Lcu) {
+    let state = app.backend().state;
+    let data_enabled = enabled(state);
     let queue = state.queue_mode.lock_recover().clone();
     let queue_generation = state.queue_generation.load(Ordering::SeqCst);
     let known_id = (queue.generation == queue_generation)
@@ -509,27 +511,30 @@ pub(crate) fn start_loading(app: &AppHandle, lcu: &Lcu) {
         }
     };
     if let Some(value) = old_terminal {
-        let _ = app.emit("loading-screen", value);
+        let _ = app
+            .backend()
+            .events
+            .publish_sync(EventName::LoadingScreen, value);
     }
     // No network, database or profile reply is ahead of this first envelope and UI command.
     emit_and_sync(app, value);
     if start_worker {
         initialize_calibration(app);
         let handle = app.clone();
-        tauri::async_runtime::spawn(run_loading(handle, generation));
+        app.runtime().spawn(run_loading(handle, generation));
     }
 }
 
-fn current(app: &AppHandle, generation: u64) -> bool {
-    let state = app.state::<AppState>();
+fn current(app: &Handle, generation: u64) -> bool {
+    let state = app.backend().state;
     let loading = state.loading.lock_recover();
     loading.active
         && loading.generation == generation
         && loading.queue_generation == state.queue_generation.load(Ordering::SeqCst)
 }
 
-fn request_context(app: &AppHandle, generation: u64) -> Option<(Lcu, LoadingRequestTicket)> {
-    let state = app.state::<AppState>();
+fn request_context(app: &Handle, generation: u64) -> Option<(Lcu, LoadingRequestTicket)> {
+    let state = app.backend().state;
     let loading = state.loading.lock_recover();
     (loading.active
         && loading.generation == generation
@@ -546,7 +551,7 @@ fn request_context(app: &AppHandle, generation: u64) -> Option<(Lcu, LoadingRequ
 }
 
 pub(crate) fn observe_loading_session(
-    app: &AppHandle,
+    app: &Handle,
     lcu: &Lcu,
     expected: LoadingRequestTicket,
     session: &Value,
@@ -562,7 +567,7 @@ pub(crate) fn observe_loading_session(
     if !matches!(phase, LoadingPhase::Running | LoadingPhase::Reconnect) {
         return true;
     }
-    let state = app.state::<AppState>();
+    let state = app.backend().state;
     let previous = state.loading.lock_recover().game_id;
     if let Some(id) = positive_game_id(session) {
         let mut loading = state.loading.lock_recover();
@@ -575,7 +580,7 @@ pub(crate) fn observe_loading_session(
     }
     if positive_game_id(session).is_some_and(|id| previous > 0 && previous != id) {
         finish_matching(app, Some(expected), LoadingEndCause::NewGame);
-        if crate::lcu_client::replace_loading_gameflow(&state, expected.queue_generation, session) {
+        if crate::lcu_client::replace_loading_gameflow(state, expected.queue_generation, session) {
             state
                 .loadscreen_late_attach_candidate
                 .store(false, Ordering::Release);
@@ -798,13 +803,13 @@ fn matching_draft(
     })
 }
 
-async fn collect_roster(app: &AppHandle, generation: u64) {
+async fn collect_roster(app: &Handle, generation: u64) {
     let mut seeded_revision = None;
     loop {
         let Some((lcu, expected)) = request_context(app, generation) else {
             return;
         };
-        let state = app.state::<AppState>();
+        let state = app.backend().state;
         let game_id = state.loading.lock_recover().game_id;
         let draft = matching_draft(
             state.loading_draft.lock_recover().clone(),
@@ -875,7 +880,7 @@ async fn collect_roster(app: &AppHandle, generation: u64) {
                 });
                 if request_is_current(app, expected) {
                     crate::lcu_client::observe_gameflow_session(
-                        &state,
+                        state,
                         expected.queue_generation,
                         &session,
                     );
@@ -890,19 +895,20 @@ async fn collect_roster(app: &AppHandle, generation: u64) {
     }
 }
 
-async fn collect_identity(app: &AppHandle, generation: u64) {
+async fn collect_identity(app: &Handle, generation: u64) {
     loop {
         let Some((lcu, expected)) = request_context(app, generation) else {
             return;
         };
-        let own = app.state::<AppState>().own_puuid.lock_recover().clone();
+        let own = app.backend().state.own_puuid.lock_recover().clone();
         if own.is_some() {
             commit(app, expected, |loading| {
                 merge_roster(loading, &Value::Null, own)
             });
         }
         let known = app
-            .state::<AppState>()
+            .backend()
+            .state
             .loading
             .lock_recover()
             .own_puuid
@@ -953,8 +959,8 @@ fn apply_player_patch(
     changed
 }
 
-fn player_current(app: &AppHandle, expected: LoadingRequestTicket, key: &LoadingPlayerKey) -> bool {
-    let state = app.state::<AppState>();
+fn player_current(app: &Handle, expected: LoadingRequestTicket, key: &LoadingPlayerKey) -> bool {
+    let state = app.backend().state;
     if state.queue_generation.load(Ordering::SeqCst) != expected.queue_generation {
         return false;
     }
@@ -965,7 +971,7 @@ fn player_current(app: &AppHandle, expected: LoadingRequestTicket, key: &Loading
 }
 
 fn commit_player_patch(
-    app: &AppHandle,
+    app: &Handle,
     expected: LoadingRequestTicket,
     key: &LoadingPlayerKey,
     patch: Map<String, Value>,
@@ -976,7 +982,7 @@ fn commit_player_patch(
 }
 
 async fn player_request(
-    app: &AppHandle,
+    app: &Handle,
     lcu: &Lcu,
     expected: LoadingRequestTicket,
     key: &LoadingPlayerKey,
@@ -993,7 +999,7 @@ async fn player_request(
 }
 
 async fn publish_player_stats(
-    app: &AppHandle,
+    app: &Handle,
     lcu: &Lcu,
     expected: LoadingRequestTicket,
     player: &Value,
@@ -1190,14 +1196,14 @@ where
     }
 }
 
-async fn enrich_roster(app: &AppHandle, generation: u64) {
+async fn enrich_roster(app: &Handle, generation: u64) {
     let mut done = HashSet::new();
     loop {
         let Some((lcu, expected)) = request_context(app, generation) else {
             return;
         };
         let rows = {
-            let state = app.state::<AppState>();
+            let state = app.backend().state;
             let loading = state.loading.lock_recover();
             loading
                 .players
@@ -1232,7 +1238,7 @@ async fn enrich_roster(app: &AppHandle, generation: u64) {
 // observe_loading_session → start_loading → spawn(run_loading)). The explicit Send
 // bound allows the match change from the worker.
 #[allow(clippy::manual_async_fn)]
-fn run_loading(app: AppHandle, generation: u64) -> impl Future<Output = ()> + Send {
+fn run_loading(app: Handle, generation: u64) -> impl Future<Output = ()> + Send {
     async move {
         // No session or identity await runs before the independent supervisor.
         let work = async {
@@ -1259,13 +1265,13 @@ fn next_missing_process_checks(previous: u8, bound: bool, probe: &LoadingTargetP
     }
 }
 
-async fn supervise(app: &AppHandle, generation: u64) {
+async fn supervise(app: &Handle, generation: u64) {
     let mut tick = 0u32;
     loop {
         if !current(app, generation) {
             return;
         }
-        if !enabled(&app.state::<AppState>()) {
+        if !enabled(app.backend().state) {
             finish_loading(app);
             return;
         }
@@ -1274,10 +1280,10 @@ async fn supervise(app: &AppHandle, generation: u64) {
             let Some((lcu, expected)) = request_context(app, generation) else {
                 return;
             };
-            let previous = remembered_target(&app.state::<AppState>().loading.lock_recover());
-            let probe = crate::win_overlay::probe_loading_target(previous);
+            let previous = remembered_target(&app.backend().state.loading.lock_recover());
+            let probe = app.loadscreen_window().probe_loading_target(previous);
             let ended = {
-                let state = app.state::<AppState>();
+                let state = app.backend().state;
                 let mut loading = state.loading.lock_recover();
                 if !matches_ticket(&loading, expected) {
                     false
@@ -1333,31 +1339,33 @@ fn calibration_value(raw: Option<&str>) -> bool {
         .is_some_and(|v| v["enabled"] == true)
 }
 
-fn initialize_calibration(app: &AppHandle) {
-    let state = app.state::<AppState>();
+fn initialize_calibration(app: &Handle) {
+    let state = app.backend().state;
     if !state
         .loading_storage_listener_installed
         .swap(true, Ordering::AcqRel)
     {
         let handle = app.clone();
-        app.listen("app-storage-changed", move |event| {
-            let Ok(change) = serde_json::from_str::<Value>(event.payload()) else {
+        app.on_app_storage_changed(move |payload| {
+            let Ok(change) = serde_json::from_str::<Value>(payload) else {
                 return;
             };
             if change["key"].as_str() != Some("loadingCalibration_v1") {
                 return;
             }
             *handle
-                .state::<AppState>()
+                .backend()
+                .state
                 .loading_calibration_enabled
                 .lock_recover() = Some(calibration_value(change["value"].as_str()));
             sync_window(&handle);
         });
     }
     let handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    app.runtime().spawn_blocking(move || {
         let enabled = handle
-            .state::<crate::storage::Storage>()
+            .backend()
+            .storage
             .with_connection(|db| {
                 db.query_row(
                     "SELECT value FROM app_state WHERE key = 'loadingCalibration_v1'",
@@ -1369,7 +1377,7 @@ fn initialize_calibration(app: &AppHandle) {
             .ok()
             .is_some_and(|value| calibration_value(Some(&value)));
         {
-            let state = handle.state::<AppState>();
+            let state = handle.backend().state;
             let mut cache = state.loading_calibration_enabled.lock_recover();
             if cache.is_none() {
                 *cache = Some(enabled);
@@ -1541,37 +1549,37 @@ fn pulse_is_current(loading: &LoadingState, token: PulseToken) -> bool {
         && loading.target_foreground
 }
 
-fn schedule_pulses(app: &AppHandle, token: PulseToken) {
+fn schedule_pulses(app: &Handle, token: PulseToken) {
     let origin = tokio::time::Instant::now();
     for delay in LOADSCREEN_TOPMOST_PULSE_MS {
         let handle = app.clone();
-        tauri::async_runtime::spawn(async move {
+        app.runtime().spawn(async move {
             tokio::time::sleep_until(origin + Duration::from_millis(delay)).await;
             let app = handle.clone();
             let _ = handle.run_on_main_thread(move || {
-                let state = app.state::<AppState>();
+                let state = app.backend().state;
                 let eligible = state.overlays_enabled() && state.loadscreen_on.load(Ordering::Acquire)
                     && !(state.loadscreen_live.load(Ordering::Acquire) && state.loadscreen_live_only.load(Ordering::Acquire));
                 if !eligible || !pulse_is_current(&state.loading.lock_recover(), token) { return; }
-                if matches!(crate::win_overlay::probe_loading_target(Some(token.target)),
+                if matches!(app.loadscreen_window().probe_loading_target(Some(token.target)),
                     LoadingTargetProbe::Present { target, bounds: Some(_), foreground: true } if target == token.target) {
-                    crate::win_overlay::reassert_loading_topmost(&app);
-                    crate::win_overlay::reassert_hardening(&app);
+                    app.loadscreen_window().reassert_topmost();
+                    app.loadscreen_window().reassert_hardening();
                 }
             });
         });
     }
 }
 
-pub(crate) fn sync_window(app: &AppHandle) {
+pub fn sync_window(app: &Handle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let state = handle.state::<AppState>();
+        let state = handle.backend().state;
         let (generation, revision, previous) = {
             let loading = state.loading.lock_recover();
             (loading.generation, loading.revision, remembered_target(&loading))
         };
-        let probe = crate::win_overlay::probe_loading_target(previous);
+        let probe = handle.loadscreen_window().probe_loading_target(previous);
         let calibration = *state.loading_calibration_enabled.lock_recover();
         let native = state.overlays_enabled() && state.loadscreen_on.load(Ordering::Acquire);
         let live_only = state.loadscreen_live.load(Ordering::Acquire) && state.loadscreen_live_only.load(Ordering::Acquire);
@@ -1600,7 +1608,7 @@ pub(crate) fn sync_window(app: &AppHandle) {
             (changed.then(|| payload(&loading)), token, bounds, presentation)
         };
         // The presentation commit emits, but deliberately queues no further sync.
-        if let Some(value) = value { let _ = handle.emit("loading-screen", value); }
+        if let Some(value) = value { let _ = handle.backend().events.publish_sync(EventName::LoadingScreen, value); }
         if presentation == LoadingPresentation::Visible {
             let still_visible = {
                 let loading = state.loading.lock_recover();
@@ -1612,7 +1620,7 @@ pub(crate) fn sync_window(app: &AppHandle) {
                 hide_loadscreen(&handle); return;
             }
             let target = remembered_target(&state.loading.lock_recover());
-            if !matches!(crate::win_overlay::probe_loading_target(target),
+            if !matches!(handle.loadscreen_window().probe_loading_target(target),
                 LoadingTargetProbe::Present { target: current, bounds: Some(_), foreground: true } if Some(current) == target) {
                 hide_loadscreen(&handle);
                 return;
@@ -1628,14 +1636,15 @@ pub(crate) fn sync_window(app: &AppHandle) {
                 }
             }
         } else { hide_loadscreen(&handle); }
-        crate::win_overlay::reassert_hardening(&handle);
+        handle.loadscreen_window().reassert_hardening();
     });
 }
 
-fn show_at_bounds(app: &AppHandle, bounds: RectPx) -> Result<bool, String> {
-    let w = app
-        .get_webview_window("loadscreen")
-        .ok_or("Loadscreen-Fenster fehlt")?;
+fn show_at_bounds(app: &Handle, bounds: RectPx) -> Result<bool, String> {
+    let w = app.loadscreen_window();
+    if !w.exists() {
+        return Err("Loadscreen-Fenster fehlt".into());
+    }
     let width = u32::try_from(bounds.right - bounds.left).map_err(|e| e.to_string())?;
     let height = u32::try_from(bounds.bottom - bounds.top).map_err(|e| e.to_string())?;
     if width == 0 || height == 0 {
@@ -1643,36 +1652,35 @@ fn show_at_bounds(app: &AppHandle, bounds: RectPx) -> Result<bool, String> {
     }
     let position_changed = w
         .outer_position()
-        .map(|p| p.x != bounds.left || p.y != bounds.top)
+        .map(|(x, y)| x != bounds.left || y != bounds.top)
         .unwrap_or(true);
     let size_changed = w
         .inner_size()
-        .map(|s| s.width != width || s.height != height)
+        .map(|(inner_width, inner_height)| inner_width != width || inner_height != height)
         .unwrap_or(true);
     let shown = !w.is_visible().unwrap_or(false);
     if position_changed {
-        let _ = w.set_position(tauri::PhysicalPosition::new(bounds.left, bounds.top));
+        w.set_position(bounds.left, bounds.top);
     }
     if size_changed {
-        let _ = w.set_size(tauri::PhysicalSize::new(width, height));
+        w.set_size(width, height);
     }
     if position_changed || size_changed || shown {
-        let _ = w.set_ignore_cursor_events(true);
+        w.set_ignore_cursor_events(true);
     }
     if shown {
-        w.show().map_err(|e| e.to_string())?;
+        w.show()?;
     }
     // A geometry no-op is never a z-order no-op. There is no false/true toggle.
-    crate::win_overlay::reassert_loading_topmost(app);
-    crate::win_overlay::reassert_hardening(app);
+    w.reassert_topmost();
+    w.reassert_hardening();
     Ok(position_changed || size_changed || shown)
 }
 
-pub fn hide_loadscreen(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("loadscreen") {
-        if w.is_visible().unwrap_or(true) {
-            let _ = w.hide();
-        }
+pub fn hide_loadscreen(app: &Handle) {
+    let w = app.loadscreen_window();
+    if w.exists() && w.is_visible().unwrap_or(true) {
+        w.hide();
     }
 }
 
@@ -2457,5 +2465,129 @@ mod master_tests {
         assert!(!enabled(&state));
         state.set_overlay_control(true);
         assert!(enabled(&state));
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+    use crate::host::fake::{handle, FakeWindow};
+
+    fn bounds() -> RectPx {
+        RectPx {
+            left: 10,
+            top: 20,
+            right: 1930,
+            bottom: 1100,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_hidden_window_is_moved_resized_and_shown_in_that_order() {
+        let (app, log) = handle(FakeWindow {
+            position: Some((0, 0)),
+            size: Some((100, 100)),
+            visible: Some(false),
+            ..Default::default()
+        });
+        assert_eq!(show_at_bounds(&app, bounds()), Ok(true));
+        assert_eq!(
+            *log.lock().unwrap(),
+            [
+                "set_position(10,20)",
+                "set_size(1920,1080)",
+                "set_ignore_cursor_events(true)",
+                "show",
+                "reassert_topmost",
+                "reassert_hardening",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unchanged_window_is_a_geometry_no_op_but_never_a_z_order_no_op() {
+        let (app, log) = handle(FakeWindow {
+            position: Some((10, 20)),
+            size: Some((1920, 1080)),
+            visible: Some(true),
+            ..Default::default()
+        });
+        assert_eq!(show_at_bounds(&app, bounds()), Ok(false));
+        assert_eq!(
+            *log.lock().unwrap(),
+            ["reassert_topmost", "reassert_hardening"]
+        );
+    }
+
+    #[tokio::test]
+    async fn unreadable_window_geometry_counts_as_changed() {
+        let (app, log) = handle(FakeWindow {
+            visible: Some(true),
+            ..Default::default()
+        });
+        assert_eq!(show_at_bounds(&app, bounds()), Ok(true));
+        let log = log.lock().unwrap();
+        assert!(log.contains(&"set_position(10,20)".to_string()));
+        assert!(log.contains(&"set_size(1920,1080)".to_string()));
+        assert!(!log.contains(&"show".to_string()));
+    }
+
+    #[tokio::test]
+    async fn a_missing_window_or_an_empty_game_area_is_an_error_without_window_calls() {
+        let (app, log) = handle(FakeWindow {
+            missing: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            show_at_bounds(&app, bounds()),
+            Err("Loadscreen-Fenster fehlt".to_string())
+        );
+        let (app, empty_log) = handle(FakeWindow::default());
+        let empty = RectPx {
+            right: 10,
+            bottom: 20,
+            ..bounds()
+        };
+        assert_eq!(
+            show_at_bounds(&app, empty),
+            Err("Kein sichtbarer Spielbereich".to_string())
+        );
+        let inverted = RectPx {
+            right: 0,
+            ..bounds()
+        };
+        assert!(show_at_bounds(&app, inverted).is_err());
+        assert!(log.lock().unwrap().is_empty());
+        assert!(empty_log.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn hiding_touches_only_a_window_that_is_not_known_to_be_hidden() {
+        for (visible, hidden) in [(Some(true), true), (None, true), (Some(false), false)] {
+            let (app, log) = handle(FakeWindow {
+                visible,
+                ..Default::default()
+            });
+            hide_loadscreen(&app);
+            assert_eq!(log.lock().unwrap().contains(&"hide".to_string()), hidden);
+        }
+        let (app, log) = handle(FakeWindow {
+            missing: true,
+            ..Default::default()
+        });
+        hide_loadscreen(&app);
+        assert!(log.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_loading_screen_replay_goes_out_on_the_event_bus() {
+        let (app, _log) = handle(FakeWindow::default());
+        let mut events = app.backend().events.subscribe();
+        replay_loading_screen(&app);
+        let event = events.try_recv().unwrap();
+        assert_eq!(event.name, EventName::LoadingScreen);
+        let payload: Value = serde_json::from_str(&event.payload.to_string()).unwrap();
+        assert_eq!(payload["active"], false);
+        assert_eq!(payload["players"], json!([]));
     }
 }

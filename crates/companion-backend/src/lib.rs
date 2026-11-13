@@ -15,6 +15,7 @@
 pub const LOG_DIRECTIVE: &str = "companion_backend=info";
 
 pub mod augment_catalog;
+pub mod augment_picks;
 pub mod augment_provider;
 pub mod augment_tiers;
 pub mod augment_vision;
@@ -24,8 +25,14 @@ pub mod draft_intel;
 pub mod events;
 pub mod fetch;
 pub mod game_context;
+pub mod game_watcher;
+pub mod host;
 pub mod image_cache;
 pub mod jungle_route;
+pub mod lcu_client;
+pub mod live_client;
+pub mod loadscreen_manager;
+pub mod local_http;
 pub mod lock_ext;
 pub mod lolalytics_direct;
 pub mod match_history;
