@@ -7,7 +7,7 @@
 
 use crate::events::AppEvent;
 use crate::protocol::codec::{decode, encode, CodecError, MAX_LINE_BYTES};
-use crate::protocol::message::{Message, Role, PROTOCOL};
+use crate::protocol::message::{Message, Role, WindowRect, WindowTarget, PROTOCOL};
 use futures_core::Stream;
 use serde_json::value::RawValue;
 use serde_json::Value;
@@ -91,6 +91,18 @@ impl std::error::Error for SessionError {
     }
 }
 
+/// One `Window` message decoded into plain fields, the shape
+/// [`ClientSession::windows`] yields. The host mirrors an anchor window's
+/// full state (position, visibility, interactivity), so every message is a
+/// snapshot, not a delta.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowMessage {
+    pub target: WindowTarget,
+    pub visible: bool,
+    pub rect: WindowRect,
+    pub interactive: bool,
+}
+
 /// The overlay-process side of a session. Cheap to clone; `invoke` and
 /// `events` share one background reader through the `Arc`.
 pub struct ClientSession<S> {
@@ -104,6 +116,7 @@ struct ClientShared<S> {
     closed_tx: watch::Sender<Option<SessionError>>,
     closed_rx: watch::Receiver<Option<SessionError>>,
     events: Mutex<Option<mpsc::Receiver<AppEvent>>>,
+    windows: Mutex<Option<mpsc::Receiver<WindowMessage>>>,
 }
 
 impl<S> Clone for ClientSession<S> {
@@ -133,6 +146,7 @@ where
         let leftover = handshake(&mut stream, Role::Overlay).await?;
         let (reader, writer) = tokio::io::split(stream);
         let (event_tx, event_rx) = mpsc::channel(EVENT_BUFFER);
+        let (window_tx, window_rx) = mpsc::channel(EVENT_BUFFER);
         let (closed_tx, closed_rx) = watch::channel::<Option<SessionError>>(None);
         let pending: Arc<Mutex<PendingMap>> = Arc::new(Mutex::new(HashMap::new()));
         tokio::spawn(reader_task(
@@ -141,6 +155,7 @@ where
             Arc::clone(&pending),
             closed_tx.clone(),
             event_tx,
+            window_tx,
         ));
         Ok(Self {
             shared: Arc::new(ClientShared {
@@ -150,6 +165,7 @@ where
                 closed_tx,
                 closed_rx,
                 events: Mutex::new(Some(event_rx)),
+                windows: Mutex::new(Some(window_rx)),
             }),
         })
     }
@@ -253,6 +269,26 @@ where
             terminal_reported: false,
         })
     }
+
+    /// Takes the window stream: every `Window` message the host mirrors, in
+    /// order. A session yields it exactly once; later calls return `None`.
+    ///
+    /// Like the event stream, the window stream has exactly one consumer —
+    /// the reader ends the session when nobody takes it and a message
+    /// arrives, exactly like an event nobody takes.
+    pub fn windows(&self) -> Option<WindowStream> {
+        let receiver = self
+            .shared
+            .windows
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()?;
+        Some(WindowStream {
+            receiver,
+            closed: self.shared.closed_rx.clone(),
+            terminal_reported: false,
+        })
+    }
 }
 
 /// Reads lines until the transport ends, demultiplexing responses into the
@@ -265,6 +301,7 @@ async fn reader_task<S>(
     pending: Arc<Mutex<PendingMap>>,
     closed_tx: watch::Sender<Option<SessionError>>,
     event_tx: mpsc::Sender<AppEvent>,
+    window_tx: mpsc::Sender<WindowMessage>,
 ) where
     S: AsyncRead + Unpin,
 {
@@ -305,6 +342,25 @@ async fn reader_task<S>(
             Ok(Message::Event { name, payload }) => {
                 if event_tx.send(AppEvent { name, payload }).await.is_err() {
                     // The consumer dropped its stream; nobody is listening.
+                    finish(&pending, &closed_tx, None);
+                    return;
+                }
+            }
+            Ok(Message::Window {
+                target,
+                visible,
+                rect,
+                interactive,
+            }) => {
+                let message = WindowMessage {
+                    target,
+                    visible,
+                    rect,
+                    interactive,
+                };
+                if window_tx.send(message).await.is_err() {
+                    // Same rule as a dropped event stream: nobody consumes
+                    // windows anymore, so the session has nobody to serve.
                     finish(&pending, &closed_tx, None);
                     return;
                 }
@@ -387,6 +443,56 @@ impl Stream for EventStream {
         let this = self.get_mut();
         match this.receiver.poll_recv(cx) {
             Poll::Ready(Some(event)) => Poll::Ready(Some(Ok(event))),
+            Poll::Ready(None) => {
+                if this.terminal_reported {
+                    return Poll::Ready(None);
+                }
+                this.terminal_reported = true;
+                match this.closed.borrow().clone() {
+                    Some(error) if !matches!(error, SessionError::Closed) => {
+                        Poll::Ready(Some(Err(error)))
+                    }
+                    _ => Poll::Ready(None),
+                }
+            }
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+/// The window half of a client session: every `Window` message the host
+/// mirrors, in order, with the same error shape as [`EventStream`].
+pub struct WindowStream {
+    receiver: mpsc::Receiver<WindowMessage>,
+    closed: watch::Receiver<Option<SessionError>>,
+    terminal_reported: bool,
+}
+
+impl WindowStream {
+    /// A window stream over an existing channel, for callers that need a
+    /// stream whose source is already gone; it ends at once.
+    pub fn from_receiver(receiver: mpsc::Receiver<WindowMessage>) -> Self {
+        let (_tx, closed) = watch::channel(None);
+        Self {
+            receiver,
+            closed,
+            terminal_reported: false,
+        }
+    }
+
+    /// Awaits the next window message, mirroring [`EventStream::next`].
+    pub async fn next(&mut self) -> Option<Result<WindowMessage, SessionError>> {
+        std::future::poll_fn(|cx| Pin::new(&mut *self).poll_next(cx)).await
+    }
+}
+
+impl Stream for WindowStream {
+    type Item = Result<WindowMessage, SessionError>;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        match this.receiver.poll_recv(cx) {
+            Poll::Ready(Some(message)) => Poll::Ready(Some(Ok(message))),
             Poll::Ready(None) => {
                 if this.terminal_reported {
                     return Poll::Ready(None);

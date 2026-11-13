@@ -315,9 +315,10 @@ async fn run_child(_app: &AppHandle, executable: &std::path::Path) -> std::io::R
 /// Serves one accepted pipe: overlay events in, the fifteen commands answered,
 /// anchor windows mirrored every 100 ms.
 ///
-/// The session writes exactly one stream, so the mirror does not send on its
-/// own. Each anchor change becomes a `Window` message wrapped as an event the
-/// session already knows how to forward, and the child unwraps it.
+/// The mirror flows through `serve_with_windows` as the `Window` message it
+/// already is (the child routes it to its window stream); folding it into the
+/// event stream would make the child see a `move-mode` event whose payload is
+/// a whole window command, which it drops the session for.
 #[cfg(windows)]
 async fn serve_session(app: AppHandle, pipe: companion_ipc::pipe::PipeClient) {
     use companion_ipc::protocol::session::ServerSession;
@@ -339,8 +340,10 @@ async fn serve_session(app: AppHandle, pipe: companion_ipc::pipe::PipeClient) {
     };
     let app_for_mirror = app.clone();
     let mirror = tokio::spawn(async move { mirror_loop(app_for_mirror, mirror_tx).await });
-    let events = merged_events(receiver, mirror_rx);
-    let _ = session.serve(handler, events).await;
+    let events = tapped_events(receiver);
+    let _ = session
+        .serve_with_windows(handler, events, MirrorStream { inner: mirror_rx })
+        .await;
     mirror.abort();
 }
 
@@ -349,7 +352,7 @@ async fn serve_session(app: AppHandle, pipe: companion_ipc::pipe::PipeClient) {
 #[cfg(windows)]
 async fn mirror_loop(
     app: AppHandle,
-    sender: tokio::sync::mpsc::Sender<companion_ipc::events::AppEvent>,
+    sender: tokio::sync::mpsc::Sender<companion_ipc::protocol::Message>,
 ) {
     let mut overlay_anchor = None;
     let mut loadscreen_anchor = None;
@@ -362,25 +365,10 @@ async fn mirror_loop(
             let Some(message) = mirror_of(&app, label, previous) else {
                 continue;
             };
-            let event = window_event(message);
-            if sender.send(event).await.is_err() {
+            if sender.send(message).await.is_err() {
                 return;
             }
         }
-    }
-}
-
-/// Packs a `Window` message into the event envelope the session forwards. The
-/// name is `move-mode` only as a carrier; the payload is the encoded `Window`
-/// message, which is what the child dispatches on.
-#[cfg(windows)]
-fn window_event(message: companion_ipc::protocol::Message) -> companion_ipc::events::AppEvent {
-    let encoded = companion_ipc::protocol::encode(&message);
-    let payload = serde_json::value::RawValue::from_string(encoded.trim_end().to_owned())
-        .expect("an encoded message is one JSON value");
-    companion_ipc::events::AppEvent {
-        name: EventName::MoveMode,
-        payload,
     }
 }
 
@@ -407,27 +395,24 @@ fn mirror_of(
     mirror_message(target, current, previous)
 }
 
-/// The session's one event stream: tapped backend events the overlay listens
-/// for, interleaved with the anchor mirror. A lag on the tap drops the missed
-/// events; the mirror channel never lags because it is read here directly.
+/// The session's event stream: tapped backend events the overlay listens for.
+/// A lag on the tap drops the missed events.
 #[cfg(windows)]
-fn merged_events(
+fn tapped_events(
     tapped: tokio::sync::broadcast::Receiver<std::sync::Arc<companion_ipc::events::AppEvent>>,
-    mirrored: tokio::sync::mpsc::Receiver<companion_ipc::events::AppEvent>,
 ) -> impl futures_util::Stream<Item = companion_ipc::events::AppEvent> {
-    MergedEvents { tapped, mirrored }
+    TappedEvents { tapped }
 }
 
-/// Hand-rolled merge. `async_stream` is not a dependency, and the session only
-/// needs `Stream`, so the two sources are polled in one struct.
+/// Hand-rolled stream. `async_stream` is not a dependency, and the session
+/// only needs `Stream`, so the tap is polled in one struct.
 #[cfg(windows)]
-struct MergedEvents {
+struct TappedEvents {
     tapped: tokio::sync::broadcast::Receiver<std::sync::Arc<companion_ipc::events::AppEvent>>,
-    mirrored: tokio::sync::mpsc::Receiver<companion_ipc::events::AppEvent>,
 }
 
 #[cfg(windows)]
-impl futures_util::Stream for MergedEvents {
+impl futures_util::Stream for TappedEvents {
     type Item = companion_ipc::events::AppEvent;
 
     fn poll_next(
@@ -435,13 +420,6 @@ impl futures_util::Stream for MergedEvents {
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Option<Self::Item>> {
         let this = self.get_mut();
-        // The mirror first: a window change is rare and must not wait behind a
-        // burst of live events.
-        match this.mirrored.poll_recv(cx) {
-            std::task::Poll::Ready(Some(event)) => return std::task::Poll::Ready(Some(event)),
-            std::task::Poll::Ready(None) => return std::task::Poll::Ready(None),
-            std::task::Poll::Pending => {}
-        }
         loop {
             // `poll_recv` registers the waker, so a later event wakes the
             // session. `try_recv` would not, and the stream would stall.
@@ -459,6 +437,27 @@ impl futures_util::Stream for MergedEvents {
                 std::task::Poll::Pending => return std::task::Poll::Pending,
             }
         }
+    }
+}
+
+/// The mirror channel as the `Stream<Item = Message>` `serve_with_windows`
+/// wants. `tokio::mpsc::Receiver` is only a `Stream` behind the `stream`
+/// feature, which this crate does not ship — the same two-line wrapper the
+/// session itself uses for its event source.
+#[cfg(windows)]
+struct MirrorStream {
+    inner: tokio::sync::mpsc::Receiver<companion_ipc::protocol::Message>,
+}
+
+#[cfg(windows)]
+impl futures_util::Stream for MirrorStream {
+    type Item = companion_ipc::protocol::Message;
+
+    fn poll_next(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
+        self.get_mut().inner.poll_recv(cx)
     }
 }
 

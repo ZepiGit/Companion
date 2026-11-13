@@ -13,4 +13,7 @@ pub mod session;
 pub use codec::{decode, encode, CodecError, MAX_LINE_BYTES};
 pub use message::{Message, Role, WindowRect, WindowTarget, PROTOCOL};
 #[cfg(not(target_arch = "wasm32"))]
-pub use session::{ClientSession, EventStream, ServerSession, SessionError, INVOKE_TIMEOUT};
+pub use session::{
+    ClientSession, EventStream, ServerSession, SessionError, WindowMessage, WindowStream,
+    INVOKE_TIMEOUT,
+};

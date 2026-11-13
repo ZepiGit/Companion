@@ -12,7 +12,7 @@ use companion_ipc::commands::{
     CommandName, GetOverlayControlArgs, ReplayRuntimeSnapshotArgs, StorageInitializeArgs,
 };
 use companion_ipc::events::AppEvent;
-use companion_ipc::protocol::session::{ClientSession, EventStream, SessionError};
+use companion_ipc::protocol::session::{ClientSession, EventStream, SessionError, WindowStream};
 use futures_core::Stream;
 use serde_json::{Map, Value};
 
@@ -94,6 +94,14 @@ where
 
     pub fn session(&self) -> &ClientSession<S> {
         &self.session
+    }
+
+    /// The host's mirrored `Window` messages, taken exactly once. The shell
+    /// applies them to its windows (ticket 27); `None` when the stream was
+    /// already taken — a second subscriber sees nothing rather than ending
+    /// the session.
+    pub fn windows(&self) -> Option<WindowStream> {
+        self.session.windows()
     }
 }
 

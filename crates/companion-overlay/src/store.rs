@@ -305,6 +305,15 @@ impl OverlayState {
         &self.prefs
     }
 
+    /// Mutable access for the shell's own writes (`AppStorage.setItem` of
+    /// overlay.js:185-189). An echo of the overlay's own `storage_set` is
+    /// ignored by the pref store, so a drag's position write must go through
+    /// here instead of waiting for the event. The caller reports the returned
+    /// mutation's ticket with `write_succeeded`/`write_failed`.
+    pub fn prefs_mut(&mut self) -> &mut PrefStore {
+        &mut self.prefs
+    }
+
     pub fn down_keys(&self) -> &BTreeSet<String> {
         &self.down_keys
     }

@@ -2,22 +2,68 @@
 //! panels. The panels are empty until tickets 28-38; the shell still decides
 //! which of them may paint.
 //!
-//! Opacity comes from `overlayOpacity_v1` (default 55, ui/overlay.js:70). The
-//! plate alpha follows the slider formula in `theme::Theme::plate_alpha`.
+//! Panels sit absolutely positioned like the JS ones: the start position per
+//! panel comes from `layout` (anchors, saved `overlayPanelPos_v1`, stack).
+//! In move mode every movable panel shows its move chrome (dashed frame plus
+//! name, ui/overlay.html:73-87), drags through `drag`, and a "Fertig" button
+//! ends the mode. Hold panels stay hidden until their key is down: the gate
+//! resolves each panel's `overlayHold_v1` entry through
+//! `PanelGate::hold_for` and only opens while the `global-key` set has it.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use companion_core::prefs::{keys, OverlayHold};
+use companion_core::i18n::{t as tr, Lang};
+use companion_core::overlay::panels::{read_panel_pos, PanelPos};
+use companion_core::prefs::{keys, Mutation, OverlayHold};
 use egui::Color32;
 
+use crate::drag::PanelDrag;
 use crate::gate::{GateInput, Panel, PanelGate};
+use crate::layout;
 use crate::panels::{self, PanelCtx, PanelModel};
 use crate::store::OverlayState;
 use crate::theme::Theme;
 
 /// Default of the opacity slider when the key is absent (ui/overlay.js:70).
 pub const DEFAULT_OPACITY_PERCENT: f64 = 55.0;
+
+/// What the shell needs from its host process: the two things
+/// `ui/overlay.js` invokes that the overlay process must send itself. The
+/// pipe side implements it over the session; preview and the test harness
+/// pass `None`, exactly like the pages before a backend exists.
+pub trait Shell: Send + Sync {
+    /// `AppStorage.setItem(POS_KEY, …)` (overlay.js:185-189): the queue's
+    /// write goes out as `storage_set`, and the pref-store ticket is
+    /// confirmed or rolled back once the host answered.
+    fn save_panel_pos(&self, mutation: Mutation);
+    /// The "Fertig" button of move mode (ui/overlay.js:1127).
+    fn finish_move_mode(&self);
+}
+
+/// `OVERLAY_PANELS`' nameKey per panel (ui/shared.js:900-911), for the
+/// move-mode hint. Only the movable panels carry a name; the layer panels
+/// render inside others and have none.
+fn name_key(panel: Panel) -> Option<&'static str> {
+    match panel {
+        Panel::Items => Some("overlay.panel.items"),
+        Panel::Skills => Some("overlay.panel.skills"),
+        Panel::ItemDiff => Some("overlay.panel.itemdiff"),
+        Panel::Wards => Some("overlay.panel.wards"),
+        Panel::Timers => Some("overlay.panel.timers"),
+        Panel::Jungler => Some("jungle.panel.title"),
+        Panel::JungleRoute => Some("jungleRoute.title"),
+        _ => None,
+    }
+}
+
+/// The language of a panel string. `uiLang_v1` stores a two-letter code, the
+/// locale event may carry `de_DE`; the JS selector validates the same way and
+/// falls back to English (i18n.js `LANGS.some`).
+fn lang_of(language: &str) -> Lang {
+    let code = language.split('_').next().unwrap_or(language);
+    Lang::from_code(code).unwrap_or(Lang::En)
+}
 
 /// The shell. `state` is replaced wholesale by whoever feeds it (the pipe
 /// reader, or the preview loader); the app only reads it.
@@ -30,6 +76,10 @@ pub struct OverlayApp {
     gate: PanelGate,
     /// Set by the pipe reader. The frame copies it in; preview leaves it empty.
     shared: Option<Arc<Mutex<OverlayState>>>,
+    /// Host commands; the pipe side installs one, preview runs without.
+    shell: Option<Arc<dyn Shell>>,
+    /// The one drag at a time the JS pointer handlers allow.
+    drag: PanelDrag,
 }
 
 impl OverlayApp {
@@ -40,12 +90,20 @@ impl OverlayApp {
             opaque,
             gate: PanelGate::new(),
             shared: None,
+            shell: None,
+            drag: PanelDrag::new(),
         }
     }
 
     /// The pipe thread writes here; each frame copies the latest state in.
     pub fn with_shared(mut self, shared: Arc<Mutex<OverlayState>>) -> Self {
         self.shared = Some(shared);
+        self
+    }
+
+    /// The host command plumbing the pipe side installs.
+    pub fn with_shell(mut self, shell: Arc<dyn Shell>) -> Self {
+        self.shell = Some(shell);
         self
     }
 
@@ -139,6 +197,188 @@ impl OverlayApp {
             _ => self.state.live().map(|received| received.received_at),
         }
     }
+
+    /// `AppStorage.setItem(POS_KEY, …)` (overlay.js:185-189): read the map,
+    /// set the panel's entry, save. The write goes through the shared store,
+    /// because an echo of the overlay's own `storage_set` is ignored and
+    /// would never reach it; the shell's `Shell::save_panel_pos` carries the
+    /// queued write out to the host.
+    fn save_panel_pos(&mut self, panel: Panel, pos: PanelPos) {
+        let Some(shared) = &self.shared else {
+            return;
+        };
+        let Ok(mut state) = shared.lock() else {
+            return;
+        };
+        let mut saved: serde_json::Map<String, serde_json::Value> = state
+            .prefs()
+            .get_json(keys::OVERLAY_PANEL_POS_V1)
+            .unwrap_or_default();
+        saved.insert(
+            panel.hold_id().to_owned(),
+            serde_json::json!({ "x": pos.x, "y": pos.y }),
+        );
+        let value = serde_json::Value::Object(saved).to_string();
+        if let Some(mutation) = state
+            .prefs_mut()
+            .set_item(keys::OVERLAY_PANEL_POS_V1, &value)
+        {
+            if let Some(shell) = &self.shell {
+                shell.save_panel_pos(mutation);
+            }
+        }
+    }
+
+    /// The pointer handlers of overlay.js (:159-193): start on press, follow
+    /// the pointer clamped to the viewport, save on release. `move_to`
+    /// returns `false`-shaped `None` while nothing is dragged, and the
+    /// repaint keeps the dragged panel under the pointer between frames.
+    /// Public so the oracle drives the exact pointer → shell wiring.
+    pub fn wire_drag(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        panel: Panel,
+        view: (f64, f64),
+    ) {
+        let response = ui.interact(
+            rect,
+            egui::Id::unique(("panel_drag", panel.hold_id())),
+            egui::Sense::drag(),
+        );
+        if response.drag_started() {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                self.drag.start(
+                    panel,
+                    PanelPos {
+                        x: rect.left() as f64,
+                        y: rect.top() as f64,
+                    },
+                    (pointer.x as f64, pointer.y as f64),
+                );
+            }
+        }
+        if response.dragged() {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                if self
+                    .drag
+                    .move_to(
+                        (pointer.x as f64, pointer.y as f64),
+                        layout::DEFAULT_PANEL_SIZE,
+                        view,
+                    )
+                    .is_some()
+                {
+                    ui.ctx().request_repaint();
+                }
+            }
+        }
+        if response.drag_stopped() {
+            // The release frame clears DRAGGED, so a release at a position no
+            // move frame has seen would save the previous frame's position —
+            // or the drag start, when the move landed in the release frame.
+            // The final pointer position is still on the response; take it
+            // before ending (ui/storage.js saves `el.style.left/top`, which
+            // the browser updated on every move).
+            if let Some(pointer) = response.interact_pointer_pos() {
+                self.drag.move_to(
+                    (pointer.x as f64, pointer.y as f64),
+                    layout::DEFAULT_PANEL_SIZE,
+                    view,
+                );
+            }
+            if let Some((panel, pos)) = self.drag.end() {
+                self.save_panel_pos(panel, pos);
+            }
+        }
+    }
+
+    /// `body.moving` chrome (ui/overlay.html:73-87): a dashed accent outline
+    /// and, on the empty placeholder panels, the `⠿ <name>` hint. The
+    /// placeholder panels of this shell are always empty until the panel
+    /// tickets land, so every movable panel shows the hint.
+    fn paint_move_chrome(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        panel: Panel,
+        language: &str,
+    ) {
+        paint_move_chrome(ui, rect, panel, &self.theme, language);
+    }
+
+    /// The move-mode finish button. The settings card of the main window
+    /// flips its own button text to "Save position" while the mode is on
+    /// (overlay-cards.js:779); the overlay process needs its own copy,
+    /// because the game covers the card.
+    fn paint_finish_button(&self, ui: &mut egui::Ui, language: &str) {
+        paint_finish_button(ui, language, self.shell.as_ref());
+    }
+}
+
+/// `body.moving` chrome (ui/overlay.html:73-87). Free function so the kittest
+/// oracle drives the exact code the shell runs. The hint is a label, not
+/// painter text, so AccessKit can find the panel name like the JS
+/// `textContent` assertion can.
+pub fn paint_move_chrome(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    panel: Panel,
+    theme: &Theme,
+    language: &str,
+) {
+    // color-mix(in srgb, var(--accent) 80%, transparent) — accent at 80%
+    // alpha, painted inside the border like the CSS outline.
+    let accent = theme.accent;
+    let outline = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 204);
+    ui.painter().rect_stroke(
+        rect,
+        0.0,
+        egui::Stroke::new(2.0, outline),
+        egui::StrokeKind::Inside,
+    );
+    if let Some(key) = name_key(panel) {
+        // The drag-handle dots of the JS hint (`⠿`, overlay.js:257) are
+        // painted instead of typed: the shipped JetBrains Mono has no
+        // braille glyph (U+283F), and a missing glyph would render as tofu.
+        // The label carries the panel name alone, which is exactly what the
+        // JS test matches (`textContent` vs the title).
+        let dots = rect.left_top() + egui::vec2(6.0, 6.0);
+        for column in 0..2 {
+            for row in 0..3 {
+                ui.painter().circle_filled(
+                    dots + egui::vec2(column as f32 * 4.0, row as f32 * 4.0),
+                    1.0,
+                    theme.accent2,
+                );
+            }
+        }
+        let mut hint = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect.translate(egui::vec2(16.0, 3.0)))
+                .id_salt(("move_hint", panel.hold_id())),
+        );
+        hint.label(
+            egui::RichText::new(tr(key, lang_of(language)))
+                .color(theme.accent2)
+                .size(theme.font_size_sm),
+        );
+    }
+}
+
+/// The move-mode finish button. Free function so the kittest oracle clicks
+/// the exact code the shell runs.
+pub fn paint_finish_button(ui: &mut egui::Ui, language: &str, shell: Option<&Arc<dyn Shell>>) {
+    let label = tr("settings.moveSave", lang_of(language)).to_string();
+    egui::Area::new(egui::Id::unique("move_finish"))
+        .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-8.0, 8.0))
+        .show(ui.ctx(), |ui| {
+            if ui.button(label).clicked() {
+                if let Some(shell) = shell {
+                    shell.finish_move_mode();
+                }
+            }
+        });
 }
 
 impl eframe::App for OverlayApp {
@@ -152,17 +392,77 @@ impl eframe::App for OverlayApp {
         let now = ui.input(|input| input.time);
         let now = Duration::from_secs_f64(now);
         let language = self.state.language();
+        let model = PanelModel;
+
+        // The viewport in CSS px is the window's logical size; the host
+        // mirrors the physical window rect, and egui scales it for us.
+        let view = ui.max_rect();
+        let view_size = (view.width() as f64, view.height() as f64);
+        let moving = self.state.moving();
+
+        // Movable panels: one positioned slot each, the shared `stackY` of
+        // one `applyPanelPositions` pass (overlay.js:128-152).
+        let saved: serde_json::Map<String, serde_json::Value> = self
+            .state
+            .prefs()
+            .get_json(keys::OVERLAY_PANEL_POS_V1)
+            .unwrap_or_default();
+        let mut stack = layout::Stack::new(view_size.0);
+        for panel in Panel::MOVABLE {
+            let mut pos = layout::position(
+                panel,
+                read_panel_pos(&saved, panel.hold_id()),
+                layout::DEFAULT_PANEL_SIZE,
+                view_size,
+                &mut stack,
+            );
+            // overlay.js:179-180 — a dragged panel follows the pointer, not
+            // the layout table, until it is dropped.
+            if self.drag.active() == Some(panel) {
+                pos = self.drag.pos().expect("the active drag has a position");
+            }
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(pos.x as f32, pos.y as f32),
+                egui::vec2(
+                    layout::DEFAULT_PANEL_SIZE.0 as f32,
+                    layout::DEFAULT_PANEL_SIZE.1 as f32,
+                ),
+            );
+            if moving {
+                self.paint_move_chrome(ui, rect, panel, &language);
+                self.wire_drag(ui, rect, panel, view_size);
+            } else if self.gate.visible(panel, &self.gate_input(panel, now)) {
+                // The PanelCtx borrows the theme, so it lives exactly for
+                // this call: the drag wiring above borrows the shell itself.
+                let ctx = PanelCtx {
+                    theme: &self.theme,
+                    language: &language,
+                    scale: ui.ctx().pixels_per_point(),
+                };
+                paint_panel_at(ui, rect, panel, &model, &ctx);
+            }
+        }
+
+        // The layer panels (inhibitors, minimap, live evidence) render inside
+        // other panels or layers; until those tickets land the shell paints
+        // the placeholders in flow.
         let ctx = PanelCtx {
             theme: &self.theme,
             language: &language,
             scale: ui.ctx().pixels_per_point(),
         };
-        let model = PanelModel;
         for panel in Panel::ALL {
-            if self.gate.visible(panel, &self.gate_input(panel, now)) {
+            if !Panel::MOVABLE.contains(&panel)
+                && self.gate.visible(panel, &self.gate_input(panel, now))
+            {
                 panels::paint(ui, panel, &model, &ctx);
             }
         }
+
+        if moving {
+            self.paint_finish_button(ui, &language);
+        }
+
         // The pipe reader pushes state from another thread; a slow tick keeps
         // the window current until that push requests its own repaint.
         ui.ctx().request_repaint_after(Duration::from_millis(250));
@@ -171,6 +471,23 @@ impl eframe::App for OverlayApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         self.clear()
     }
+}
+
+/// Paints one panel inside its positioned slot. A child Ui on the fixed rect
+/// is the `el.style.left/top` of the JS panel.
+fn paint_panel_at(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    panel: Panel,
+    model: &PanelModel,
+    ctx: &PanelCtx<'_>,
+) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", panel.hold_id())),
+    );
+    panels::paint(&mut panel_ui, panel, model, ctx);
 }
 
 /// Plate colour at the default opacity, for the snapshot test. Kept here so
