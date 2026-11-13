@@ -25,7 +25,7 @@ Michel hat die Phasen P0–P5 gepusht, die Windows-CI ist grün, und in `STATE.m
 2. Friere die Golden-Dateien ein: sie sind ab jetzt die Referenz; `oracle:check` entfällt.
 3. Entferne die Tauri-Shell und die JS-UI. Die Includes der App zeigen auf `crates/companion-app/assets/`.
 4. Defaults: `overlayRenderer_v1` fehlt → `native`.
-5. Paket: `dx bundle` erzeugt den NSIS-Installer mit beiden exe; `scripts/launch-latest.ps1` und `npm run live:build` bauen und legen nach `%OUT%` ab; `LOLCOMPANION_BUILD_NUMBER` wird weiter eingebettet.
+5. Paket: `dx bundle` erzeugt den NSIS-Installer mit beiden exe; `scripts/launch-latest.ps1` und `npm run live:build` bauen und legen nach `%OUT%` ab; `LOLCOMPANION_BUILD_NUMBER` wird weiter eingebettet. Die Produktversion hat danach genau eine Quelle, `crates/companion-app/Cargo.toml` (seit Ticket 48 gleich `src-tauri/Cargo.toml` und `tauri.conf.json`); Installer, Über-Anzeige und Update-Prüfung (`updates.rs`) lesen sie von dort.
 6. CI: der Job `windows` baut und testet den Workspace; `native-smoke` fährt Selbsttest und CDP-Smoke; Playwright läuft nur noch als Projekt `next` (umbenannt zu `app`).
 
 ## Orakel
