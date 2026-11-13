@@ -22,7 +22,7 @@ use crate::lock_ext::LockExt;
 
 /// One finished entry: season (year), optional split, and rank.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ArchiveEntry {
+pub struct ArchiveEntry {
     pub season: String,
     pub split: Option<u8>,
     pub tier: String,
@@ -181,7 +181,7 @@ pub(crate) fn flight_stream(html: &str) -> String {
 
 /// Season ranks (solo/duo) in the frontend format. Each season's final rank has
 /// no `split`. Earlier splits of the same season become child rows.
-pub(crate) fn to_rows(entries: &[ArchiveEntry]) -> Vec<Value> {
+pub fn to_rows(entries: &[ArchiveEntry]) -> Vec<Value> {
     let mut by_season: HashMap<&str, Vec<&ArchiveEntry>> = HashMap::new();
     for e in entries {
         by_season.entry(e.season.as_str()).or_default().push(e);
@@ -249,7 +249,7 @@ fn fetch_lock(key: &str) -> std::sync::Arc<futures_util::lock::Mutex<()>> {
 
 /// Loads the archive for `gameName#tagLine` in `region`, cached for 6 hours.
 /// Errors and unknown regions return an empty list. The LCU ranks are unaffected.
-pub(crate) async fn fetch(region: &str, game_name: &str, tag_line: &str) -> Vec<ArchiveEntry> {
+pub async fn fetch(region: &str, game_name: &str, tag_line: &str) -> Vec<ArchiveEntry> {
     let Some(prefix) = opgg_region(region) else {
         return Vec::new();
     };
@@ -273,8 +273,8 @@ pub(crate) async fn fetch(region: &str, game_name: &str, tag_line: &str) -> Vec<
     }
     let url = format!(
         "https://op.gg/lol/summoners/{prefix}/{}-{}",
-        crate::local_http::url_encode(game_name.trim()),
-        crate::local_http::url_encode(tag_line.trim())
+        crate::url::url_encode(game_name.trim()),
+        crate::url::url_encode(tag_line.trim())
     );
     let html = match crate::recommendations::http()
         .get(&url)

@@ -7,13 +7,38 @@
 
 #![forbid(unsafe_code)]
 
+/// Filter directive for this crate's diagnostics. `tracing` targets default to
+/// the module path, so everything that moved here logs under
+/// `companion_backend::…`; a shell filter that only names its own crate would
+/// silently drop those lines. Info is the level the same code had as part of
+/// the shell.
+pub const LOG_DIRECTIVE: &str = "companion_backend=info";
+
+pub mod augment_catalog;
+pub mod augment_provider;
+pub mod augment_tiers;
+pub mod augment_vision;
 pub mod backend;
+pub mod data_dragon;
+pub mod draft_intel;
 pub mod events;
 pub mod fetch;
+pub mod game_context;
 pub mod image_cache;
+pub mod jungle_route;
 pub mod lock_ext;
+pub mod lolalytics_direct;
+pub mod match_history;
+pub mod mayhem;
+pub mod mobalytics_direct;
 pub mod paths;
+pub mod pick_advisor;
+pub mod profile_parser;
+pub mod recommendations;
+pub mod riot_api;
+pub mod season_archive;
 pub mod settings;
 pub mod state;
 pub mod static_data;
 pub mod storage;
+pub mod url;

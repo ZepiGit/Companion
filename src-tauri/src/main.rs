@@ -1,36 +1,38 @@
 // Hide the console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[path = "shims/augment_catalog.rs"]
 mod augment_catalog;
 mod augment_overlay;
 mod augment_picks;
+#[path = "shims/augment_provider.rs"]
 mod augment_provider;
+mod commands;
+#[path = "shims/data_dragon.rs"]
 mod data_dragon;
-mod draft_intel;
 mod event_tap;
 mod game_config;
+#[path = "shims/game_context.rs"]
 mod game_context;
 mod game_watcher;
 mod hold_keys;
-mod jungle_route;
 mod jungle_tracker;
 mod lcu_client;
 mod live_client;
 mod loadscreen_manager;
 mod local_http;
 mod lock_ext;
-mod lolalytics_direct;
+#[path = "shims/match_history.rs"]
 mod match_history;
-mod mayhem;
-mod mobalytics_direct;
 mod native_overlay_bridge;
 mod overlay_host;
 mod overlay_window;
-mod pick_advisor;
+#[path = "shims/profile_parser.rs"]
 mod profile_parser;
+#[path = "shims/recommendations.rs"]
 mod recommendations;
 mod relic_tracker;
-mod riot_api;
+#[path = "shims/season_archive.rs"]
 mod season_archive;
 mod settings;
 mod state;
@@ -142,25 +144,6 @@ fn set_relic_tracker_enabled(
     let snapshot = relic_tracker::set_enabled(&app, enabled)?;
     publish_relic_snapshot(&app, &snapshot);
     Ok(snapshot)
-}
-
-/// Returns the static jungle route for a champion and side. The only inputs are
-/// the champion and side. There is no game or tracker source. The request runs in
-/// Rust through the shared HTTP client, and the frontend is the only caller. The
-/// process cache survives across games. The chosen route stays bound to the
-/// frontend session. Tauri 2 requires async commands with a `State<'_>` parameter
-/// to return a `Result` (E0277). The provider cannot fail, since errors become
-/// `unavailable`. So the managed cache is read through the owned `AppHandle`, and
-/// the response is returned without an error channel.
-#[tauri::command]
-async fn get_jungle_route(
-    app: AppHandle,
-    champion_key: String,
-    side: jungle_route::JungleRouteSide,
-) -> jungle_route::JungleRouteResponse {
-    app.state::<jungle_route::JungleRouteCache>()
-        .fetch_route(recommendations::http(), &champion_key, side)
-        .await
 }
 
 /// Drag mode. Shows the overlay and makes it interactive (captures clicks instead
@@ -537,7 +520,7 @@ async fn dispatch_overlay(
         "get_jungle_route" => {
             let champion_key = arg(&args, "championKey")?;
             let side = arg(&args, "side")?;
-            let response = get_jungle_route(app.clone(), champion_key, side).await;
+            let response = commands::get_jungle_route(app.clone(), champion_key, side).await;
             serde_json::to_value(response).map_err(|error| error.to_string())
         }
         "get_relic_timers_snapshot" => serde_json::to_value(get_relic_timers_snapshot(app.state()))
@@ -660,10 +643,18 @@ fn log_file_writer(
         .build(directory)
 }
 
+/// Filter used when `RUST_LOG` is unset. The backend crate needs its own
+/// directive because its log targets are `companion_backend::…`.
+fn default_log_filter() -> String {
+    format!(
+        "off,lol_companion=info,lol_companion::game_config=warn,{}",
+        companion_backend::LOG_DIRECTIVE
+    )
+}
+
 fn log_filter() -> tracing_subscriber::EnvFilter {
-    tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        tracing_subscriber::EnvFilter::new("off,lol_companion=info,lol_companion::game_config=warn")
-    })
+    tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_log_filter()))
 }
 
 fn initialize_logging(app: &AppHandle) {
@@ -726,11 +717,11 @@ fn initialize_logging(app: &AppHandle) {
 fn main() {
     tauri::Builder::default()
         .manage(recommendations::RecCache::default())
-        .manage(mayhem::MayhemTiers::default())
+        .manage(companion_backend::mayhem::MayhemTiers::default())
         .manage(augment_provider::AugmentTierCache::default())
         .manage(augment_overlay::AugmentOverlay::default())
         .manage(jungle_tracker::JungleTracker::default())
-        .manage(jungle_route::JungleRouteCache::default())
+        .manage(companion_backend::jungle_route::JungleRouteCache::default())
         .manage(relic_tracker::RelicTracker::default())
         .manage(native_overlay_bridge::NativeOverlayBridge::default())
         .manage::<data_dragon::ChampMap>(Default::default())
@@ -752,13 +743,13 @@ fn main() {
             set_borderless_windowed,
             restore_game_config,
             replay_runtime_snapshot,
-            augment_provider::fetch_champion_augment_tiers,
+            commands::fetch_champion_augment_tiers,
             augment_overlay::get_augment_selection_snapshot,
             augment_overlay::set_augment_overlay_enabled,
             jungle_tracker::get_jungle_tracker_snapshot,
             jungle_tracker::set_jungle_tracker_config,
             jungle_tracker::detect_jungle_tracker_calibration,
-            get_jungle_route,
+            commands::get_jungle_route,
             get_relic_timers_snapshot,
             set_relic_tracker_enabled,
             game_watcher::get_profile,
@@ -771,22 +762,22 @@ fn main() {
             game_watcher::get_season_ranks,
             game_watcher::get_collection,
             game_watcher::get_collection_asset,
-            match_history::sync_match_history,
-            match_history::get_match_history,
-            match_history::get_match_details,
-            match_history::get_profile_stats,
-            match_history::get_rank_history,
-            recommendations::fetch_recommendations,
-            recommendations::fetch_synergies,
-            recommendations::fetch_champion_trends,
-            recommendations::fetch_tier_list,
-            recommendations::fetch_probuilds,
-            recommendations::fetch_mayhem_augments,
-            draft_intel::get_draft_intel,
-            pick_advisor::get_pick_suggestions,
-            mayhem::get_mayhem_tiers,
-            riot_api::riot_backfill,
-            riot_api::get_match_v5_timeline,
+            commands::sync_match_history,
+            commands::get_match_history,
+            commands::get_match_details,
+            commands::get_profile_stats,
+            commands::get_rank_history,
+            commands::fetch_recommendations,
+            commands::fetch_synergies,
+            commands::fetch_champion_trends,
+            commands::fetch_tier_list,
+            commands::fetch_probuilds,
+            commands::fetch_mayhem_augments,
+            commands::get_draft_intel,
+            commands::get_pick_suggestions,
+            commands::get_mayhem_tiers,
+            commands::riot_backfill,
+            commands::get_match_v5_timeline,
             updates::check_update,
             updates::open_release,
             storage::storage_initialize,
@@ -807,7 +798,7 @@ fn main() {
             // The backend aggregate is built without Tauri; its parts stay
             // managed individually, exactly as before (ticket 40). The
             // forwarder starts before anything can publish on the bus.
-            let backend = companion_backend::backend::Backend::default();
+            let backend = companion_backend::backend::BackendParts::default();
             app.manage(backend.state);
             app.manage(backend.settings);
             app.manage(backend.storage);
@@ -892,13 +883,16 @@ fn main() {
                 let _ = std::fs::create_dir_all(&dir);
                 app.state::<recommendations::RecCache>()
                     .init_persistence(dir.join("rec_cache.json"));
-                app.state::<mayhem::MayhemTiers>()
+                app.state::<companion_backend::mayhem::MayhemTiers>()
                     .init(dir.join("mayhem_tiers.json"));
             }
             // Match history needs no setup here. Its tables are migration v2 in the
             // same state.sqlite3, created by the storage_initialize run above.
             // Preload augment tiers once at startup (cache, then live).
-            tauri::async_runtime::spawn(mayhem::preload(app.handle().clone()));
+            let preload_app = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                companion_backend::mayhem::preload(&commands::backend(&preload_app)).await
+            });
 
             let handle = app.handle().clone();
             // Share the champion map as managed state. The watcher fills it from
@@ -972,6 +966,16 @@ fn main() {
 
 #[cfg(test)]
 mod window_tests {
+    #[test]
+    fn default_log_filter_names_the_backend_crate() {
+        let filter = super::default_log_filter();
+        assert!(
+            filter.contains(companion_backend::LOG_DIRECTIVE),
+            "{filter}"
+        );
+        assert!(filter.contains("lol_companion=info"), "{filter}");
+    }
+
     #[test]
     fn rotating_log_writer_initializes_temp_directory_and_bounds_retention() {
         use std::io::Write;

@@ -5,12 +5,14 @@
 //! from storage, silent fallback to de_DE), so ko and es users do not see
 //! German names in an otherwise localized UI.
 
+use crate::backend::Backend;
 use crate::lock_ext::RwLockExt;
+use crate::storage::Storage;
+use companion_ipc::events::EventName;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
 
 /// Data Dragon fields per champion that the UI and the draft heuristic need.
 /// `tags` are Riot's class labels (e.g. ["Fighter","Tank"]). The `info_*` values
@@ -29,7 +31,7 @@ pub struct ChampInfo {
 
 pub type ChampMap = Arc<RwLock<HashMap<i64, ChampInfo>>>;
 
-pub async fn load(map: ChampMap, app: AppHandle) {
+pub async fn load(backend: &Backend<'_>) {
     loop {
         // No expect() here: the task must never panic. A panic during client
         // build (in practice only TLS backend init) would kill the loader without
@@ -41,8 +43,8 @@ pub async fn load(map: ChampMap, app: AppHandle) {
         {
             Ok(http) => http,
             Err(e) => {
-                let _ = app.emit(
-                    "status",
+                let _ = backend.events.publish(
+                    EventName::Status,
                     serde_json::json!({ "source": "ddragon", "state": format!("Laden fehlgeschlagen ({e}), Retry in 15s") }),
                 );
                 tokio::time::sleep(Duration::from_secs(15)).await;
@@ -53,20 +55,20 @@ pub async fn load(map: ChampMap, app: AppHandle) {
         // frontend boot that initializes storage, so the first attempt often falls
         // back silently and only a later retry sees uiLang_v1. After the first
         // success the names are fixed, and a language change applies on next start.
-        let locale = ddragon_locale(&ui_locale(&app));
+        let locale = ddragon_locale(&ui_locale(backend.storage));
         match fetch_champions(&http, locale).await {
             Ok(champs) => {
                 let count = champs.len();
-                *map.write_recover() = champs;
-                let _ = app.emit(
-                    "status",
+                *backend.champions.write_recover() = champs;
+                let _ = backend.events.publish(
+                    EventName::Status,
                     serde_json::json!({ "source": "ddragon", "state": format!("{count} Champions geladen") }),
                 );
                 return;
             }
             Err(e) => {
-                let _ = app.emit(
-                    "status",
+                let _ = backend.events.publish(
+                    EventName::Status,
                     serde_json::json!({ "source": "ddragon", "state": format!("Laden fehlgeschlagen ({e}), Retry in 15s") }),
                 );
                 tokio::time::sleep(Duration::from_secs(15)).await;
@@ -78,19 +80,16 @@ pub async fn load(map: ChampMap, app: AppHandle) {
 /// Reads the UI language synchronously from storage (uiLang_v1: "en"|"de"|"es"|"ko").
 /// Returns an empty string on failure, and ddragon_locale then falls back to de_DE.
 /// This must never block the champion load, so it fails silently.
-fn ui_locale(app: &AppHandle) -> String {
-    let Ok(value) = app
-        .state::<crate::storage::Storage>()
-        .with_connection(|connection| {
-            connection
-                .query_row(
-                    "SELECT value FROM app_state WHERE key = 'uiLang_v1'",
-                    [],
-                    |row| row.get::<_, String>(0),
-                )
-                .map_err(|e| e.to_string())
-        })
-    else {
+fn ui_locale(storage: &Storage) -> String {
+    let Ok(value) = storage.with_connection(|connection| {
+        connection
+            .query_row(
+                "SELECT value FROM app_state WHERE key = 'uiLang_v1'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .map_err(|e| e.to_string())
+    }) else {
         return String::new();
     };
     // The renderer stores the raw value ("de"). Trimming and stripping quotes

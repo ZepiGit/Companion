@@ -230,19 +230,16 @@ mod tests {
         let entries = parse_mode_metadata(&fixtures["arenaMetadata"]).unwrap();
         assert_eq!(entries[0].id, 1325);
         assert_eq!(entries[0].name, "Glass Cannon");
-        let names = lol_companion::augment_vision::catalog_from_mode_metadata(
+        let names = crate::augment_vision::catalog_from_mode_metadata(
             entries.into_iter().map(|entry| (entry.id, entry.name)),
         );
         assert_eq!(
-            lol_companion::augment_vision::match_card(&["Glass Cannon".into()], &names)
+            crate::augment_vision::match_card(&["Glass Cannon".into()], &names)
                 .unwrap()
                 .id,
             1325
         );
-        assert!(
-            lol_companion::augment_vision::match_card(&["Unverified Item".into()], &names)
-                .is_none()
-        );
+        assert!(crate::augment_vision::match_card(&["Unverified Item".into()], &names).is_none());
         assert!(parse_mode_metadata(&json!({"1325":{"id":1326,"displayName":"Wrong"}})).is_none());
         assert!(parse_mode_metadata(
             &json!({"1":{"id":1,"displayName":"A"},"01":{"id":1,"displayName":"B"}})

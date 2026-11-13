@@ -18,12 +18,11 @@
 //!
 //! Read-only toward Riot. The app never writes to the Riot API.
 
+use crate::backend::Backend;
 use crate::lock_ext::LockExt;
-use crate::state::AppState;
 use crate::storage::Storage;
 use serde_json::{json, Value};
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
 
 /// AppStorage key for the Riot API key. The frontend writes it through storage_set.
 const RIOT_KEY_STORAGE: &str = "riotApiKey_v1";
@@ -82,8 +81,8 @@ fn riot_v5_match_id(platform_code: &str, game_id: i64) -> String {
 fn riot_by_riot_id_path(game_name: &str, tag_line: &str) -> String {
     format!(
         "{}/{}",
-        crate::local_http::url_encode(game_name),
-        crate::local_http::url_encode(tag_line)
+        crate::url::url_encode(game_name),
+        crate::url::url_encode(tag_line)
     )
 }
 
@@ -362,15 +361,14 @@ fn store_backfill_match(
 /// DB. It uses the player's Riot ID (gameName#tagLine from the summoner event) and the
 /// currently selected region. Writes go through the existing `upsert_game` into the
 /// `matches` table, so the stats, profile, and pick advisor pick them up right away.
-#[tauri::command]
 pub async fn riot_backfill(
-    app: AppHandle,
+    backend: &Backend<'_>,
     region: String,
     count: Option<u32>,
 ) -> Result<Value, String> {
-    let storage = app.state::<Storage>();
-    let app_state = app.state::<AppState>();
-    let Some(key) = riot_key(&storage) else {
+    let storage = backend.storage;
+    let app_state = backend.state;
+    let Some(key) = riot_key(storage) else {
         return Err("Kein Riot-API-Key gesetzt (Settings → App)".into());
     };
 
@@ -490,9 +488,11 @@ pub async fn riot_backfill(
 /// V5 timeline of a match for the gold curve view. It reads through the v5 cache in
 /// its own table (migration v7). The live fetch runs only on a cache miss, and only
 /// when a key is set.
-#[tauri::command]
-pub async fn get_match_v5_timeline(app: AppHandle, game_id: i64) -> Result<Option<Value>, String> {
-    let storage = app.state::<Storage>();
+pub async fn get_match_v5_timeline(
+    backend: &Backend<'_>,
+    game_id: i64,
+) -> Result<Option<Value>, String> {
+    let storage = backend.storage;
 
     // Cache hit: the reduced frontend contract is already stored.
     if let Ok(Some(cached)) = storage.cached_v5_timeline(game_id) {
@@ -500,7 +500,7 @@ pub async fn get_match_v5_timeline(app: AppHandle, game_id: i64) -> Result<Optio
     }
 
     // No key means None on purpose. The UI hides the gold panel and nothing breaks.
-    let Some(key) = riot_key(&storage) else {
+    let Some(key) = riot_key(storage) else {
         return Ok(None);
     };
 

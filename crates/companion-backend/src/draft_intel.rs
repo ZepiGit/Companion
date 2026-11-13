@@ -32,11 +32,11 @@
 //! `early` and `late` of a matchup are in {-1, 0, 1}. They are the advantage of
 //! my champion in that phase against this opponent: my lean minus the opponent's lean.
 
-use crate::data_dragon::{ChampInfo, ChampMap};
+use crate::backend::Backend;
+use crate::data_dragon::ChampInfo;
 use crate::lock_ext::RwLockExt;
 use serde::Serialize;
 use std::collections::HashMap;
-use tauri::State;
 
 /// Trait contributions of one champion. Each `true` adds +1 to the team sum.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -272,16 +272,15 @@ fn compute(
     }
 }
 
-/// Tauri command: team traits and lane matchups from the loaded champion data.
+/// Command: team traits and lane matchups from the loaded champion data.
 /// Read-only, with no live query. See `DraftIntel` for the response shape.
-#[tauri::command]
-pub fn get_draft_intel(
+pub async fn get_draft_intel(
+    backend: &Backend<'_>,
     my_champion_id: i64,
     ally_ids: Vec<i64>,
     enemy_ids: Vec<i64>,
-    champs: State<ChampMap>,
 ) -> DraftIntel {
-    let map = champs.read_recover();
+    let map = backend.champions.read_recover();
     compute(my_champion_id, &ally_ids, &enemy_ids, &map)
 }
 

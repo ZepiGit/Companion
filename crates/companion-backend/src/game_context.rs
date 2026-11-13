@@ -5,19 +5,19 @@
 //! `crates/companion-core/tests/context.rs`.
 use serde_json::Value;
 
-pub(crate) fn mode(queue: Option<i64>, raw: &str) -> &'static str {
+pub fn mode(queue: Option<i64>, raw: &str) -> &'static str {
     companion_core::context::mode(queue, raw)
 }
 
-pub(crate) fn mode_with_map(queue: Option<i64>, raw: &str, map: Option<i64>) -> &'static str {
+pub fn mode_with_map(queue: Option<i64>, raw: &str, map: Option<i64>) -> &'static str {
     companion_core::context::mode_with_map(queue, raw, map)
 }
 
-pub(crate) fn role(raw: &str) -> Option<&'static str> {
+pub fn role(raw: &str) -> Option<&'static str> {
     companion_core::context::canonical_role(raw)
 }
 
-pub(crate) fn normalize(input: &Value) -> Value {
+pub fn normalize(input: &Value) -> Value {
     serde_json::to_value(companion_core::context::normalize_context(input))
         .expect("GameContext serializes to JSON")
 }

@@ -19,15 +19,38 @@
 //! degradation rule applies throughout: a missing field is omitted or stored as
 //! NULL, never made up.
 
+use crate::backend::Backend;
 use crate::lock_ext::LockExt;
-use crate::state::AppState;
 use crate::storage::Storage;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
-use tauri::State;
+
+/// Result of a match detail fetch for backfill cooling. Only `Permanent` may
+/// set the 24 h block.
+pub enum DetailFetch {
+    Available(Value),
+    /// The endpoint answered and does not know the match (404). Permanent,
+    /// because old LCU details never come back.
+    Permanent,
+    /// Transport, server, or JSON error, or the client is not connected. Says
+    /// nothing about the match itself; the next sync retries.
+    Transient,
+}
+
+/// Read access to the League client for the sync. The client itself stays in
+/// the shell until the LCU moves into this crate, so the sync takes it as a
+/// parameter and never holds credentials.
+pub trait LcuReader {
+    /// GET against the LCU. `None` means the client is not connected or the
+    /// request failed.
+    fn fetch(&self, path: &str) -> impl Future<Output = Option<Value>> + Send;
+    /// Match-detail GET with the classification the backfill cooldown needs.
+    fn fetch_detail(&self, path: &str) -> impl Future<Output = DetailFetch> + Send;
+}
 
 /// Page size for the LCU match-history query. The endpoint takes begIndex and
 /// endIndex. 20 is the size the client itself uses.
@@ -743,8 +766,8 @@ fn participant_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
 }
 
 /// Reads the account's own puuid from the LCU. `None` means the client is not connected.
-async fn current_puuid(app_state: &AppState) -> Option<String> {
-    crate::game_watcher::lcu_fetch(app_state, "/lol-summoner/v1/current-summoner").await?["puuid"]
+async fn current_puuid(lcu: &impl LcuReader) -> Option<String> {
+    lcu.fetch("/lol-summoner/v1/current-summoner").await?["puuid"]
         .as_str()
         .filter(|s| !s.is_empty())
         .map(String::from)
@@ -865,8 +888,8 @@ fn detail_backfill_candidates(
 /// disconnected or the DB is not ready. Never panics, because a failed sync must not
 /// take the app down. The DB lock is never held across an await. This is the same
 /// rule as the LCU locks in game_watcher.
-pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String> {
-    let Some(puuid) = current_puuid(app_state).await else {
+pub async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value, String> {
+    let Some(puuid) = current_puuid(lcu).await else {
         return Err("disconnected".into());
     };
     // Storage initialization runs in a blocking task at startup. If it has not
@@ -885,9 +908,10 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
         let end = beg + PAGE - 1;
         let path = format!(
             "/lol-match-history/v1/products/lol/{}/matches?begIndex={beg}&endIndex={end}",
-            crate::local_http::url_encode(&puuid)
+            crate::url::url_encode(&puuid)
         );
-        let mh = crate::game_watcher::lcu_fetch(app_state, &path)
+        let mh = lcu
+            .fetch(&path)
             .await
             .ok_or_else(|| "LCU-Match-History-Abfrage fehlgeschlagen".to_string())?;
         let games: &[Value] = match mh["games"]["games"].as_array() {
@@ -923,18 +947,16 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
         // that answers (404) earns the 24-hour cooldown. Transport, server, and JSON
         // errors are transient and stay in the candidate list. Otherwise a dropped
         // connection in the middle of the backfill would lock out all remaining games.
-        let detail = match crate::game_watcher::lcu_detail_fetch(
-            app_state,
-            &format!("/lol-match-history/v1/games/{game_id}"),
-        )
-        .await
+        let detail = match lcu
+            .fetch_detail(&format!("/lol-match-history/v1/games/{game_id}"))
+            .await
         {
-            crate::lcu_client::DetailFetch::Available(detail) => detail,
-            crate::lcu_client::DetailFetch::Permanent => {
+            DetailFetch::Available(detail) => detail,
+            DetailFetch::Permanent => {
                 note_detail_failure(game_id);
                 continue;
             }
-            crate::lcu_client::DetailFetch::Transient => continue,
+            DetailFetch::Transient => continue,
         };
         let has_participants = detail["participants"]
             .as_array()
@@ -975,13 +997,12 @@ pub async fn sync(state: &Storage, app_state: &AppState) -> Result<Value, String
     )
 }
 
-/// Tauri command: pulls match history from the LCU.
-#[tauri::command]
+/// Command: pulls match history from the LCU through `lcu`.
 pub async fn sync_match_history(
-    state: State<'_, Storage>,
-    app_state: State<'_, AppState>,
+    backend: &Backend<'_>,
+    lcu: &impl LcuReader,
 ) -> Result<Value, String> {
-    sync(&state, &app_state).await
+    sync(backend.storage, lcu).await
 }
 
 /// Tauri command: reads filtered history from the DB, newest first. `queue_id = None`
@@ -989,14 +1010,13 @@ pub async fn sync_match_history(
 /// not flood the frontend. An empty list means nothing has been synced yet. The
 /// frontend then keeps showing the live list from the profile fetch. Tauri camelCases
 /// the arguments, so the frontend calls invoke("get_match_history", { limit, offset, queueId }).
-#[tauri::command]
-pub fn get_match_history(
-    state: State<'_, Storage>,
+pub async fn get_match_history(
+    backend: &Backend<'_>,
     limit: u32,
     offset: u32,
     queue_id: Option<u32>,
 ) -> Result<Value, String> {
-    state.with_connection(|conn| {
+    backend.storage.with_connection(|conn| {
         let Some(puuid) = latest_puuid(conn)? else {
             return Ok(json!([])); // Never synced.
         };
@@ -1027,9 +1047,8 @@ pub fn get_match_history(
 /// Tauri command: participants of both teams for one game, from the DB. Returns
 /// `null` if nothing is stored for that gameId. The frontend then falls back to
 /// `get_match_detail` (LCU).
-#[tauri::command]
-pub fn get_match_details(state: State<'_, Storage>, game_id: i64) -> Result<Value, String> {
-    state.with_connection(|conn| {
+pub async fn get_match_details(backend: &Backend<'_>, game_id: i64) -> Result<Value, String> {
+    backend.storage.with_connection(|conn| {
         let mut stmt = conn
             .prepare(
                 "SELECT * FROM match_participants WHERE game_id = ?1
@@ -1391,7 +1410,7 @@ fn profile_stats_impl(conn: &Connection, puuid: &str, limit: u32) -> Result<Valu
 /// `puuid = None` (or empty) resolves to the most recently synced account, the same
 /// as `get_match_history`, so the frontend does not need to know the puuid. Returns
 /// (camelCase):
-/// ```
+/// ```text
 /// {
 ///   "championPerformance": [{ championId, games, wins, kills, deaths, assists,
 ///                             csPerMin, damagePerMin, goldPerMin }…], // sorted by games, max 20
@@ -1403,13 +1422,12 @@ fn profile_stats_impl(conn: &Connection, puuid: &str, limit: u32) -> Result<Valu
 /// `kills`, `deaths`, and `assists` are per-game averages (KDA). `csPerMin`,
 /// `damagePerMin`, and `goldPerMin` are rates. `goldPerMin` appears only when the rows
 /// carry gold, since old syncs have none. `win` is always a bool.
-#[tauri::command]
-pub fn get_profile_stats(
-    state: State<'_, Storage>,
+pub async fn get_profile_stats(
+    backend: &Backend<'_>,
     puuid: Option<String>,
     limit: u32,
 ) -> Result<Value, String> {
-    state.with_connection(|conn| {
+    backend.storage.with_connection(|conn| {
         let puuid = match puuid.as_deref() {
             Some(p) if !p.is_empty() => p.to_string(),
             _ => latest_puuid(conn)?.ok_or("noch nie synchronisiert")?,
@@ -1536,14 +1554,15 @@ fn rank_history_impl(
 }
 
 /// Tauri command: rank history for one queue, oldest first. `limit` is capped at 200.
-#[tauri::command]
-pub fn get_rank_history(
-    state: State<'_, Storage>,
+pub async fn get_rank_history(
+    backend: &Backend<'_>,
     puuid: String,
     queue: String,
     limit: u32,
 ) -> Result<Value, String> {
-    state.with_connection(|conn| rank_history_impl(conn, &puuid, &queue, limit))
+    backend
+        .storage
+        .with_connection(|conn| rank_history_impl(conn, &puuid, &queue, limit))
 }
 
 #[cfg(test)]
@@ -3035,5 +3054,204 @@ mod tests {
         assert_eq!(arena[0]["tier"], json!("CHALLENGER"));
         // division NULL, so the field is absent (no null entry).
         assert!(arena[0].get("division").is_none());
+    }
+
+    /// What the fake client answers for one match-detail path.
+    enum FakeDetail {
+        Available(Value),
+        Permanent,
+        Transient,
+    }
+
+    /// Scripted League client. Records every path it is asked for, in order,
+    /// so the tests pin the requests the sync really sends.
+    struct FakeLcu {
+        puuid: Option<&'static str>,
+        /// Response per list page (index = begIndex / PAGE); `None` = request failed.
+        pages: Vec<Option<Value>>,
+        details: HashMap<i64, FakeDetail>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl FakeLcu {
+        fn new(puuid: Option<&'static str>) -> Self {
+            Self {
+                puuid,
+                pages: Vec::new(),
+                details: HashMap::new(),
+                calls: Mutex::new(Vec::new()),
+            }
+        }
+
+        fn page(games: Vec<Value>) -> Option<Value> {
+            Some(json!({ "games": { "games": games } }))
+        }
+
+        fn calls(&self) -> Vec<String> {
+            self.calls.lock().unwrap().clone()
+        }
+
+        fn clear_calls(&self) {
+            self.calls.lock().unwrap().clear();
+        }
+    }
+
+    impl LcuReader for FakeLcu {
+        async fn fetch(&self, path: &str) -> Option<Value> {
+            self.calls.lock().unwrap().push(path.to_string());
+            if path == "/lol-summoner/v1/current-summoner" {
+                return self.puuid.map(|puuid| json!({ "puuid": puuid }));
+            }
+            let beg: i64 = path
+                .split("begIndex=")
+                .nth(1)?
+                .split('&')
+                .next()?
+                .parse()
+                .ok()?;
+            self.pages.get((beg / PAGE) as usize).cloned().flatten()
+        }
+
+        async fn fetch_detail(&self, path: &str) -> DetailFetch {
+            self.calls.lock().unwrap().push(path.to_string());
+            let game_id: i64 = path.rsplit('/').next().unwrap().parse().unwrap();
+            match self.details.get(&game_id) {
+                Some(FakeDetail::Available(detail)) => DetailFetch::Available(detail.clone()),
+                Some(FakeDetail::Permanent) => DetailFetch::Permanent,
+                _ => DetailFetch::Transient,
+            }
+        }
+    }
+
+    fn memory_storage() -> Storage {
+        let storage = Storage::default();
+        storage.initialize_in_memory().unwrap();
+        storage
+    }
+
+    fn detail_paths(calls: &[String]) -> Vec<&str> {
+        calls
+            .iter()
+            .map(String::as_str)
+            .filter(|path| path.starts_with("/lol-match-history/v1/games/"))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn sync_requests_the_documented_paths_and_reports_what_it_stored() {
+        let storage = memory_storage();
+        // The puuid carries a space, so the path also pins the percent-encoding.
+        let mut lcu = FakeLcu::new(Some("me id"));
+        lcu.pages = vec![
+            FakeLcu::page(vec![
+                list_game_only_self(9101, "me id"),
+                list_game_only_self(9102, "me id"),
+            ]),
+            FakeLcu::page(vec![]),
+        ];
+        lcu.details.insert(
+            9101,
+            FakeDetail::Available(detail_game(9101, "me id", "buddy")),
+        );
+        lcu.details.insert(
+            9102,
+            FakeDetail::Available(detail_game(9102, "me id", "buddy")),
+        );
+
+        let result = sync(&storage, &lcu).await.unwrap();
+
+        assert_eq!(
+            lcu.calls(),
+            [
+                "/lol-summoner/v1/current-summoner",
+                "/lol-match-history/v1/products/lol/me%20id/matches?begIndex=0&endIndex=19",
+                "/lol-match-history/v1/products/lol/me%20id/matches?begIndex=20&endIndex=39",
+                // Newest game first, as `detail_backfill_candidates` orders them.
+                "/lol-match-history/v1/games/9102",
+                "/lol-match-history/v1/games/9101",
+            ]
+        );
+        assert_eq!(
+            result,
+            json!({ "synced": 2, "total": 2, "detailBackfilled": 2 })
+        );
+        storage
+            .with_connection(|conn| {
+                assert_eq!(count_participants(conn, 9101), 10);
+                assert_eq!(count_participants(conn, 9102), 10);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn sync_without_a_client_or_with_broken_pages_fails_cleanly() {
+        let storage = memory_storage();
+
+        let disconnected = FakeLcu::new(None);
+        assert_eq!(
+            sync(&storage, &disconnected).await.unwrap_err(),
+            "disconnected"
+        );
+        assert_eq!(disconnected.calls(), ["/lol-summoner/v1/current-summoner"]);
+
+        let mut failing = FakeLcu::new(Some("me"));
+        failing.pages = vec![None];
+        assert_eq!(
+            sync(&storage, &failing).await.unwrap_err(),
+            "LCU-Match-History-Abfrage fehlgeschlagen"
+        );
+
+        let mut malformed = FakeLcu::new(Some("me"));
+        malformed.pages = vec![Some(json!({ "games": {} }))];
+        assert_eq!(
+            sync(&storage, &malformed).await.unwrap_err(),
+            "LCU lieferte kein gueltiges Match-History-Format"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_permanent_detail_miss_is_cooled_down_but_a_transient_one_is_retried() {
+        let storage = memory_storage();
+        let mut lcu = FakeLcu::new(Some("me"));
+        lcu.pages = vec![
+            FakeLcu::page(vec![
+                list_game_only_self(9201, "me"),
+                list_game_only_self(9202, "me"),
+                list_game_only_self(9203, "me"),
+            ]),
+            // The first sync of an empty database pages on until an empty page.
+            FakeLcu::page(vec![]),
+        ];
+        lcu.details.insert(9201, FakeDetail::Permanent);
+        lcu.details.insert(9202, FakeDetail::Transient);
+        lcu.details.insert(
+            9203,
+            FakeDetail::Available(detail_game(9203, "me", "buddy")),
+        );
+
+        let first = sync(&storage, &lcu).await.unwrap();
+        assert_eq!(first["synced"], json!(3));
+        assert_eq!(first["detailBackfilled"], json!(1), "only 9203 resolved");
+        assert_eq!(
+            detail_paths(&lcu.calls()),
+            [
+                "/lol-match-history/v1/games/9203",
+                "/lol-match-history/v1/games/9202",
+                "/lol-match-history/v1/games/9201",
+            ]
+        );
+
+        // Second run: the list brings nothing new, 9203 is complete. 9201 answered
+        // 404 and sits in the 24 h cooldown; 9202 only failed in transit and is asked
+        // again.
+        lcu.clear_calls();
+        let second = sync(&storage, &lcu).await.unwrap();
+        assert_eq!(second["synced"], json!(0));
+        assert_eq!(second["detailBackfilled"], json!(0));
+        assert_eq!(
+            detail_paths(&lcu.calls()),
+            ["/lol-match-history/v1/games/9202"]
+        );
     }
 }
