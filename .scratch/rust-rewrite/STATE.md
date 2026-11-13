@@ -40,6 +40,7 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 | 25 Statische Daten | resolved | `260763d` | Locale-Kette, Versions-TTL/Backoff ab Fehlzeitpunkt, Retry-After via max(), In-Flight-Merge; zwei sol-Review-Runden (erste CHANGES_REQUIRED, zweite APPROVED). 13 Tests, rust/win grün. |
 | 46 Dioxus-Shell | resolved | `cad25b5` | Shell, Router, Topbar, WebMockBackend, Paritäts-Manifest. Vier Review-Runden: Titelselektion exakt (empirisch verifizierte Titelzeile), Formfeld-Ausnahme mit nativer Eingabewirkung, Höhenkette gebunden. 9 Specs im next-Gate, 720 js-Tests. |
 | 40 Backend-Gerüst | resolved | `7cf13f8` | state/settings/storage/lock_ext nach companion-backend; EventBus mit ReemitFilter (Identität statt Thread-local), ein geordneter Storage-Auslieferungsweg, `spawn_forwarder` mit Startgrenzen-Orakel. Vier sol-Review-Runden. 62 Backend-Tests. |
+| 27 Overlay-Fenster | resolved | `2e8847c` | Window-Nachrichten per Win32, Move-Mode mit FIFO-Schreibkette, Hold-Gating; Host auf `serve_with_windows` umgestellt (die Ticket-24-Verpackung als move-mode-Event ist weg). Drei sol-Review-Runden. Offen bis Push: erweiterter `--selftest`, Hello-HWNDs (an Ticket 38 übergeben). |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 
