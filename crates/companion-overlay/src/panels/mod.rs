@@ -2,6 +2,8 @@
 //! panel may paint and then calls it. An empty panel still has an accessible
 //! name, so the snapshot test can find it.
 
+pub mod loadscreen;
+
 use crate::gate::Panel;
 use crate::theme::Theme;
 

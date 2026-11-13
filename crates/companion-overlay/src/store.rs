@@ -1,21 +1,29 @@
 //! Overlay state built from the events contract.md section 3 lists.
 //!
 //! `apply` is pure: the caller hands in the event and the receipt time, and
-//! the store records both. It owns no clock. Storage values live in the
-//! `PrefStore` from `companion_core::prefs`; the master switch follows the
-//! revision rule of `companion_core::overlay_control`.
+//! the store records both. The one thing it times itself is the loadscreen
+//! page's render, see [`PageClock`]. Storage values live in the `PrefStore`
+//! from `companion_core::prefs`; the master switch follows the revision rule of
+//! `companion_core::overlay_control`.
 
 use std::collections::BTreeSet;
-use std::time::Duration;
+use std::fmt;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
+use companion_core::overlay::loadscreen::{
+    Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
+};
 use companion_core::overlay_control::OverlayControl;
-use companion_core::prefs::{PrefStore, RemoteChange};
+use companion_core::prefs::{keys, PrefStore, RemoteChange};
 use companion_ipc::events::{AppEvent, EventName};
 use companion_ipc::payloads::{
     GlobalKeyPayload, LocalePayload, MoveModePayload, OverlayControlPayload,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+
+use crate::window::LOADSCREEN_INITIAL_SIZE;
 
 /// One received event plus the time the caller says it arrived.
 #[derive(Clone, Debug, PartialEq)]
@@ -128,6 +136,37 @@ impl Parsed<RawPayload> {
     }
 }
 
+/// The clock of the loadscreen page: seconds on one monotonic line that both
+/// the thread applying events (the page renders there) and the frame painting
+/// the window read. The receipt time of `apply` is not that line (the pipe
+/// thread stamps wall-clock time, egui counts from its own start), and the
+/// fly-in has to be measured from the render to the paint.
+#[derive(Clone)]
+pub struct PageClock(Arc<dyn Fn() -> f64 + Send + Sync>);
+
+impl PageClock {
+    /// Seconds since the first read in this process.
+    pub fn monotonic() -> Self {
+        static START: OnceLock<Instant> = OnceLock::new();
+        Self::from_fn(|| START.get_or_init(Instant::now).elapsed().as_secs_f64())
+    }
+
+    /// Any source of seconds; tests use it to move time by hand.
+    pub fn from_fn(now: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
+        Self(Arc::new(now))
+    }
+
+    pub fn now(&self) -> f64 {
+        (self.0)()
+    }
+}
+
+impl fmt::Debug for PageClock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PageClock")
+    }
+}
+
 /// The overlay's view of the world. One field per event the overlay window
 /// consumes, each carrying the receipt time of the last accepted event.
 #[derive(Clone, Debug)]
@@ -144,6 +183,13 @@ pub struct OverlayState {
     app_storage_changed: Option<Received<Parsed<RawPayload>>>,
     prefs: PrefStore,
     control: OverlayControl,
+    /// The loadscreen page: generation/revision rule, last accepted snapshot
+    /// and the renders its events cause; `loading_screen` above only records
+    /// the raw receipt.
+    loadscreen: LoadscreenController,
+    /// The window's size as a frame last saw it; none until the first frame.
+    loadscreen_view: Option<(f64, f64)>,
+    page_clock: PageClock,
     down_keys: BTreeSet<String>,
 }
 
@@ -170,12 +216,21 @@ impl OverlayState {
             app_storage_changed: None,
             prefs: PrefStore::new("overlay"),
             control: OverlayControl::new(),
+            loadscreen: LoadscreenController::new(),
+            loadscreen_view: None,
+            page_clock: PageClock::monotonic(),
             down_keys: BTreeSet::new(),
         }
     }
 
+    /// Replaces the clock the loadscreen page renders on.
+    pub fn with_page_clock(mut self, clock: PageClock) -> Self {
+        self.page_clock = clock;
+        self
+    }
+
     /// Records `event` as received at `now`. Events the overlay does not
-    /// consume are ignored. Pure: same inputs, same store.
+    /// consume are ignored. Same inputs, same store, up to the page clock.
     pub fn apply(&mut self, event: &AppEvent, now: Duration) {
         let raw = serde_json::from_str::<Value>(event.payload.get()).unwrap_or(Value::Null);
         match event.name {
@@ -198,6 +253,13 @@ impl OverlayState {
             EventName::OverlayControl => self.apply_overlay_control(raw, now),
             EventName::GlobalKey => self.apply_global_key(raw, now),
             EventName::LoadingScreen => {
+                // The revision rule decides what the window paints; a dropped
+                // snapshot still counts as received. An accepted one is
+                // rendered now, as `receive` does in the page, and not when
+                // the window next paints.
+                if self.loadscreen.receive(&raw) {
+                    self.render_loadscreen();
+                }
                 self.loading_screen = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::AppStorageChanged => self.apply_storage(raw, now),
@@ -209,7 +271,19 @@ impl OverlayState {
     /// Applies the `get_overlay_control` reply through the revision rule, so a
     /// stale snapshot cannot override an event that arrived first.
     pub fn apply_control_snapshot(&mut self, value: &Value) {
-        let _ = self.control.accept(value);
+        let _ = self.accept_control(value);
+    }
+
+    /// `overlayControl.accept` plus the page's `onChange(render)`: every
+    /// notification renders the page, even one that leaves the switch as it
+    /// was.
+    fn accept_control(&mut self, value: &Value) -> bool {
+        let notifications = self.control.emissions();
+        let accepted = self.control.accept(value);
+        if self.control.emissions() != notifications {
+            self.render_loadscreen();
+        }
+        accepted
     }
 
     /// Replaces the pref map with the `storage_initialize` snapshot. Values are
@@ -226,7 +300,7 @@ impl OverlayState {
     fn apply_overlay_control(&mut self, raw: Value, now: Duration) {
         // The revision rule lives in companion_core. A stale reply is dropped
         // there and must not refresh the receipt time either.
-        if self.control.accept(&raw) {
+        if self.accept_control(&raw) {
             self.overlay_control = Some(received(Parsed::<OverlayControlPayload>::parse(raw), now));
         }
     }
@@ -253,7 +327,15 @@ impl OverlayState {
             // ui/overlay.js:223-227 — a hold-config change resets the poll,
             // and the backend reports the baseline "no keys held".
             let resets_keys = change.key == companion_core::prefs::keys::OVERLAY_HOLD_V1;
-            self.prefs.apply_remote_change(&change);
+            // ui/loadscreen.js:171-173 — the page re-renders for every visible
+            // change of these keys, whether or not the effective value moved.
+            let renders = self
+                .prefs
+                .apply_remote_change(&change)
+                .is_some_and(|changed| renders_loadscreen(&changed.key));
+            if renders {
+                self.render_loadscreen();
+            }
             if resets_keys {
                 self.down_keys.clear();
             }
@@ -299,6 +381,61 @@ impl OverlayState {
 
     pub fn app_storage_changed(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.app_storage_changed.as_ref()
+    }
+
+    /// The loadscreen state the window renders from.
+    pub fn loadscreen(&self) -> &LoadscreenController {
+        &self.loadscreen
+    }
+
+    /// Seconds on the clock the loadscreen page renders on.
+    pub fn page_now(&self) -> f64 {
+        self.page_clock.now()
+    }
+
+    /// Everything the loadscreen page reads at render time besides the
+    /// snapshot: the `lsField_*` switches, `loadingCalibration_v1` and the
+    /// master switch, for a window of `width` x `height` CSS px.
+    pub fn loadscreen_env(&self, width: f64, height: f64) -> LoadscreenEnv {
+        LoadscreenEnv {
+            width,
+            height,
+            calibration: Calibration::from_pref(self.prefs.get(keys::LOADING_CALIBRATION_V1)),
+            fields: FieldSwitches::from_lookup(|key| self.prefs.get(key)),
+            enabled: self.overlays_allowed(),
+        }
+    }
+
+    /// The window's size as the last frame reported it.
+    pub fn loadscreen_view(&self) -> Option<(f64, f64)> {
+        self.loadscreen_view
+    }
+
+    /// A frame reports the window's size. The first report only tells the page
+    /// how big its window has been all along; a later, different size is the
+    /// page's `resize` event and renders. The frame reports before it paints,
+    /// so the frame already shows the page after the render.
+    pub fn set_loadscreen_view(&mut self, width: f64, height: f64) {
+        let resized = self
+            .loadscreen_view
+            .is_some_and(|view| view != (width, height));
+        self.loadscreen_view = Some((width, height));
+        if resized {
+            self.render_loadscreen();
+        }
+    }
+
+    /// The page's `render()` for the event that just happened, at the size the
+    /// window is known to have: the viewport's initial size before a frame has
+    /// reported one.
+    fn render_loadscreen(&mut self) {
+        let (width, height) = self.loadscreen_view.unwrap_or((
+            f64::from(LOADSCREEN_INITIAL_SIZE.0),
+            f64::from(LOADSCREEN_INITIAL_SIZE.1),
+        ));
+        let env = self.loadscreen_env(width, height);
+        let now = self.page_clock.now();
+        self.loadscreen.render_event(&env, now);
     }
 
     pub fn prefs(&self) -> &PrefStore {
@@ -349,6 +486,11 @@ impl OverlayState {
             })
             .unwrap_or_else(|| "en".to_owned())
     }
+}
+
+/// The keys the page's storage listener answers with a render.
+fn renders_loadscreen(key: &str) -> bool {
+    key.starts_with("lsField_") || key == keys::UI_LANG_V1 || key == keys::LOADING_CALIBRATION_V1
 }
 
 fn received<T>(value: T, received_at: Duration) -> Received<T> {

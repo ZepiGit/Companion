@@ -10,7 +10,8 @@ use common::{assert_json_close, load_scenario, repo_root, scenario_names};
 
 use companion_ipc::{
     AppStorageChangedPayload, EventName, GameflowPayload, GlobalKeyPayload, LivePayload,
-    LocalePayload, MoveModePayload, OverlayControlPayload, StatusPayload, SummonerPayload,
+    LoadingScreenSnapshot, LocalePayload, MoveModePayload, OverlayControlPayload, StatusPayload,
+    SummonerPayload,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -48,6 +49,7 @@ fn scenario_events_with_typed_payloads_roundtrip() {
                 EventName::MoveMode => roundtrip::<MoveModePayload>(&payload),
                 EventName::GlobalKey => roundtrip::<GlobalKeyPayload>(&payload),
                 EventName::AppStorageChanged => roundtrip::<AppStorageChangedPayload>(&payload),
+                EventName::LoadingScreen => roundtrip::<LoadingScreenSnapshot>(&payload),
                 // No typed payload yet; UI tickets add their types here.
                 _ => {}
             }
@@ -120,4 +122,43 @@ fn scenarios_exist_for_this_oracle() {
             .join("crates/companion-core/tests/fixtures/scenarios")
             .display()
     );
+}
+
+/// The typed `loading-screen` snapshot must read the recorded sessions, not
+/// merely survive a lossless roundtrip of nothing: the live scenario carries
+/// ten placed players, the ended one an inactive snapshot without players.
+#[test]
+fn loading_screen_scenarios_decode_into_the_typed_snapshot() {
+    use companion_ipc::{LoadingLifecycle, LoadingPresentation, LoadingReason};
+
+    let snapshot = |scenario: &str| -> LoadingScreenSnapshot {
+        let (_, payload) = load_scenario(scenario)
+            .into_iter()
+            .find(|(event, _)| event == "loading-screen")
+            .unwrap_or_else(|| panic!("{scenario} records a loading-screen event"));
+        serde_json::from_value(payload).expect("the snapshot deserializes")
+    };
+
+    for scenario in ["loading-live", "loadscreen"] {
+        let live = snapshot(scenario);
+        assert!(live.active);
+        assert_eq!((live.generation, live.revision), (1, 2));
+        assert_eq!(live.lifecycle, LoadingLifecycle::Loading);
+        assert_eq!(live.presentation, LoadingPresentation::Visible);
+        assert_eq!(live.reason, None);
+        assert_eq!(live.mode.as_deref(), Some("CLASSIC"));
+        assert_eq!(live.players.len(), 10);
+        assert_eq!(live.players.iter().filter(|p| p.is_self).count(), 1);
+        assert!(
+            live.players.iter().any(|p| p.champ_kda.is_some()),
+            "the profile fields are typed, not dropped"
+        );
+    }
+
+    let ended = snapshot("loading-ended");
+    assert!(!ended.active);
+    assert_eq!(ended.lifecycle, LoadingLifecycle::Ended);
+    assert_eq!(ended.presentation, LoadingPresentation::Hidden);
+    assert_eq!(ended.reason, Some(LoadingReason::SessionEnded));
+    assert!(ended.players.is_empty());
 }

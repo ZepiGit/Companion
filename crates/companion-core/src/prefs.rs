@@ -597,21 +597,9 @@ pub struct PanelPos {
 /// The full `overlayPanelPos_v1` value: position per panel id.
 pub type OverlayPanelPositions = BTreeMap<String, PanelPos>;
 
-/// Value of `loadingCalibration_v1` (ui/loading-view.js): field weights in
-/// percent plus the on switch.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
-pub struct LoadingCalibration {
-    #[serde(default)]
-    pub enabled: bool,
-    #[serde(default)]
-    pub top: f64,
-    #[serde(default)]
-    pub bottom: f64,
-    #[serde(default)]
-    pub left: f64,
-    #[serde(default)]
-    pub right: f64,
-}
+/// Value of `loadingCalibration_v1`: the switch plus scale, x and y in
+/// percent. One definition with the loadscreen's reader.
+pub use crate::overlay::loadscreen::Calibration as LoadingCalibration;
 
 /// Value of `relicTracker_v1`: the backend-owned heal-relic opt-in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
