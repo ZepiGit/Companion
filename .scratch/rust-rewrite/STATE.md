@@ -4,7 +4,7 @@ Stand: 2026-11-11 · Branch: `rewrite/p0-fundament` (gestapelt auf `chore/ci-sup
 
 ## Vorgaben von Michel
 
-- Umsetzung durch `worker-glm`-Subagenten (GLM-5.3-Flash, effort max), einer zur Zeit; die Hauptsitzung orchestriert.
+- Umsetzung durch `worker-glm`-Subagenten (GLM-5.3-Flash, effort max); ist GLM nicht erreichbar, Fallback claude-sonnet-5-5 (high). Reviews durch gpt-6.1-sol, Fallback grok-4.7-fast. Die Hauptsitzung orchestriert und committet für Worker ohne Git-Schreibrecht.
 - Kein Push. Tickets enden bei lokalen Gates und Commit.
 - Overlay als eigener Prozess. Volle Parität, nichts entfällt.
 
@@ -39,6 +39,7 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 | 04 CI-Ausbau | resolved | `c58f0cc` | `linux-core` und `native-smoke` in verify.yml, companion-app aus seinem eigenen Verzeichnis gebaut. Offen bis Push: erste CI-Läufe. |
 | 25 Statische Daten | resolved | `260763d` | Locale-Kette, Versions-TTL/Backoff ab Fehlzeitpunkt, Retry-After via max(), In-Flight-Merge; zwei sol-Review-Runden (erste CHANGES_REQUIRED, zweite APPROVED). 13 Tests, rust/win grün. |
 | 46 Dioxus-Shell | resolved | `cad25b5` | Shell, Router, Topbar, WebMockBackend, Paritäts-Manifest. Vier Review-Runden: Titelselektion exakt (empirisch verifizierte Titelzeile), Formfeld-Ausnahme mit nativer Eingabewirkung, Höhenkette gebunden. 9 Specs im next-Gate, 720 js-Tests. |
+| 40 Backend-Gerüst | resolved | `7cf13f8` | state/settings/storage/lock_ext nach companion-backend; EventBus mit ReemitFilter (Identität statt Thread-local), ein geordneter Storage-Auslieferungsweg, `spawn_forwarder` mit Startgrenzen-Orakel. Vier sol-Review-Runden. 62 Backend-Tests. |
 
 ## Wartet auf Windows-CI (bis Michel pusht)
 
