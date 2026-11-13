@@ -32,7 +32,7 @@ anyhow = "1"
 # and share futures.
 futures-util = "0.3"
 # Same version and features as src-tauri (state.sqlite3 with bundled SQLite).
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 # Logging for the moved storage mirror warnings, same crate as src-tauri uses.
 tracing = "0.1"
 
