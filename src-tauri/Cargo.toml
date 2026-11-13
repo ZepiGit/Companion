@@ -79,6 +79,10 @@ windows = { version = "0.61", features = [
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 tempfile = "3"
+# The storage test helpers (test_connection, initialize_in_memory) live behind
+# the test-util feature of companion-backend (ticket 40); tests in riot_api,
+# match_history, relic_tracker and game_watcher use them.
+companion-backend = { path = "../crates/companion-backend", features = ["test-util"] }
 
 # [patch.crates-io] and [profile.release] live only at the workspace root
 # (../Cargo.toml); Cargo ignores them in member manifests.

@@ -3,6 +3,7 @@
 use crate::lock_ext::LockExt;
 use crate::state::{AppState, OverlayControl};
 use crate::storage::Storage;
+use companion_backend::events::EventBus;
 use lol_companion::augment_vision::Rect;
 use lol_companion::relic_vision::{self, Observation, RelicGeometry, RELIC_IDS};
 use rusqlite::OptionalExtension;
@@ -420,7 +421,10 @@ pub(crate) fn set_enabled(app: &AppHandle, enabled: bool) -> Result<RelicTimersS
     let _write = tracker.config_write.lock_recover();
     let config = Config { enabled };
     let text = serde_json::to_string(&config).map_err(|error| error.to_string())?;
-    app.state::<Storage>().set_owned(app, CONFIG_KEY, &text)?;
+    // set_owned publishes `app-storage-changed` on the event bus (ticket 40);
+    // the forwarder in main.rs mirrors it to the webviews.
+    app.state::<Storage>()
+        .set_owned(&app.state::<EventBus>(), CONFIG_KEY, &text)?;
     let snapshot = tracker.inner.lock_recover().apply_config(Ok(config));
     snapshot
 }

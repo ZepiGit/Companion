@@ -251,7 +251,7 @@ fn set_overlay_control(
         &app.state::<relic_tracker::RelicTracker>(),
         &mut guard,
         enabled,
-        |desired| settings::save(&app, desired),
+        |desired| settings::save(&config_dir(&app)?, desired),
     )?;
     // Invalidate while the change is still serialized. A quick off/on must not
     // end the previous session only after the new one has started.
@@ -300,7 +300,7 @@ fn set_loadscreen_enabled(
     let mut guard = settings_state.0.lock_recover();
     let mut desired = *guard;
     desired.loadscreen = enable;
-    settings::save(&app, desired)?;
+    settings::save(&config_dir(&app)?, desired)?;
     *guard = desired;
     app_state
         .loadscreen_on
@@ -356,7 +356,7 @@ fn set_loadscreen_live_enabled(
     if !enable {
         desired.loadscreen_live_only = false;
     }
-    settings::save(&app, desired)?;
+    settings::save(&config_dir(&app)?, desired)?;
     *guard = desired;
     app_state.loadscreen_live_only.store(
         desired.loadscreen_live_only,
@@ -397,7 +397,7 @@ fn set_loadscreen_live_only_enabled(
     }
     let mut desired = *guard;
     desired.loadscreen_live_only = enable;
-    settings::save(&app, desired)?;
+    settings::save(&config_dir(&app)?, desired)?;
     *guard = desired;
     // Store under the same lock as persistence. Parallel settings commands must not
     // write back an older runtime value after the lock is released.
@@ -564,7 +564,7 @@ async fn dispatch_overlay(
         }
         "storage_set" => {
             storage::storage_set(
-                app.clone(),
+                app.state::<companion_backend::events::EventBus>(),
                 app.state(),
                 arg(&args, "key")?,
                 arg(&args, "value")?,
@@ -574,7 +574,7 @@ async fn dispatch_overlay(
         }
         "storage_remove" => {
             storage::storage_remove(
-                app.clone(),
+                app.state::<companion_backend::events::EventBus>(),
                 app.state(),
                 arg(&args, "key")?,
                 arg(&args, "sourceId")?,
@@ -607,6 +607,36 @@ async fn dispatch_overlay(
         }
         _ => Err(COMMAND_REFUSED.to_owned()),
     }
+}
+
+/// The app config directory (`settings.json`, `state.sqlite3`). The moved
+/// modules take the directory as a parameter (ticket 40); Tauri resolves it
+/// from the bundle identifier.
+fn config_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())
+}
+
+/// Forwards every backend bus event through the event tap: the pipe is fed
+/// from the bus (in bus order, exactly once) and the webviews receive the
+/// event through `app.emit`. See `EventTap::forward_bus_event` for how the
+/// tap's own listener keeps the re-emit from reaching the pipe twice without
+/// dropping any foreign event delivered in the same window.
+fn start_bus_forwarder(app: AppHandle) {
+    let tap = app.state::<event_tap::EventTap>().inner().clone();
+    let app_for_events = app.clone();
+    // `block_on` enters the async runtime's context, so spawn_forwarder can
+    // spawn its task from the setup hook. The subscription is taken inside
+    // spawn_forwarder, synchronously — before that task is ever scheduled
+    // (see its doc and the `a_forwarder_publish_to_before_its_first_scheduling`
+    // oracle, which fails if the subscription moves back into the task).
+    tauri::async_runtime::block_on(async {
+        companion_backend::events::spawn_forwarder(
+            app.state::<companion_backend::events::EventBus>().inner(),
+            move |event| tap.forward_bus_event(&app_for_events, event),
+        );
+    });
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -695,9 +725,6 @@ fn initialize_logging(app: &AppHandle) {
 
 fn main() {
     tauri::Builder::default()
-        .manage(settings::Settings(Mutex::new(Default::default())))
-        .manage(storage::Storage::default())
-        .manage(state::AppState::default())
         .manage(recommendations::RecCache::default())
         .manage(mayhem::MayhemTiers::default())
         .manage(augment_provider::AugmentTierCache::default())
@@ -777,6 +804,15 @@ fn main() {
             let tap = event_tap::EventTap::new();
             event_tap::start(app.handle(), &tap);
             app.manage(tap);
+            // The backend aggregate is built without Tauri; its parts stay
+            // managed individually, exactly as before (ticket 40). The
+            // forwarder starts before anything can publish on the bus.
+            let backend = companion_backend::backend::Backend::default();
+            app.manage(backend.state);
+            app.manage(backend.settings);
+            app.manage(backend.storage);
+            app.manage(backend.events);
+            start_bus_forwarder(app.handle().clone());
             // Stays idle unless the renderer switch is `native`. The webview
             // path is unchanged when it is not.
             overlay_host::start(app.handle());
@@ -830,10 +866,10 @@ fn main() {
                 }
             });
 
-            let mut loaded = settings::load(app.handle());
+            let mut loaded = settings::load(&config_dir);
             if loaded.loadscreen_live_only && !loaded.loadscreen_live {
                 loaded.loadscreen_live_only = false;
-                settings::save(app.handle(), loaded).map_err(std::io::Error::other)?;
+                settings::save(&config_dir, loaded).map_err(std::io::Error::other)?;
             }
             *app.state::<settings::Settings>().0.lock_recover() = loaded;
             app.state::<state::AppState>()
