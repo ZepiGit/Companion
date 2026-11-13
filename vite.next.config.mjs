@@ -12,7 +12,8 @@ import { defineConfig } from "vite";
 const port = Number(process.env.NEXT_PORT || process.env.VITE_PORT || 5174);
 const root = resolve(process.env.NEXT_DIST_DIR || "dist-next");
 const previewRoot = fileURLToPath(new URL("./tools/preview/", import.meta.url));
-const fixturesRoot = fileURLToPath(new URL("./tests/fixtures/", import.meta.url));
+// The old UI server roots at ui/, so its /tests/fixtures/ URL maps to ui/tests/fixtures/.
+const fixturesRoot = fileURLToPath(new URL("./ui/tests/fixtures/", import.meta.url));
 const uiAssetsRoot = fileURLToPath(new URL("./ui/assets/", import.meta.url));
 // Mount-gate tokens, one per served index.html (see configureServer below).
 let mountGateCounter = 0;

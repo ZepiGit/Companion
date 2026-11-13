@@ -7,6 +7,7 @@
 
 pub mod app;
 pub mod backend_web;
+pub mod data;
 pub mod i18n_ctx;
 pub mod router;
 pub mod state;
