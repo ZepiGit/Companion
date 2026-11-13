@@ -16,6 +16,7 @@
 
 pub mod inhibitors;
 pub mod item_diff;
+pub mod loadscreen;
 pub mod relics;
 pub mod timers;
 pub mod wards;

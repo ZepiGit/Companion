@@ -186,6 +186,23 @@ pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
         .entry(FontFamily::Proportional)
         .or_default()
         .insert(0, "JetBrainsMono".to_owned());
+    definitions.families.insert(
+        FontFamily::Name(BOLD_FAMILY.into()),
+        vec!["JetBrainsMono-Bold".to_owned()],
+    );
     ctx.set_fonts(definitions);
-    let _ = bold;
+}
+
+/// Name of the family that carries the bold face (`font-weight: 600`). A
+/// context without the bundled fonts (tests, a missing file) has no such
+/// family; `FontId`s for it must be checked with `has_bold`.
+pub const BOLD_FAMILY: &str = "JetBrainsMono-Bold";
+
+/// Whether the bold family was installed on `ctx`.
+pub fn has_bold(ctx: &egui::Context) -> bool {
+    ctx.fonts(|fonts| {
+        fonts
+            .families()
+            .contains(&FontFamily::Name(BOLD_FAMILY.into()))
+    })
 }

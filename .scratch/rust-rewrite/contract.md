@@ -148,7 +148,7 @@ Keys werden nie umbenannt. Werte sind Strings; JSON steht als String darin. „R
 |---|---|
 | Overlay-Schalter (`"1"`/`"0"`) | `timers_v1`, `inhibitors_v1`, `skills_v1`, `itemdiff_v1`, `wards_v1`, `jungleRoute_v1`, `mayhemTier_v1`, `itemProgress_v1` |
 | Overlay-Darstellung | `overlayOpacity_v1` (`"0"`–`"100"`, Default `"55"`), `overlayHold_v1` (JSON `{panelId: key}`, R), `overlayItemMode_v1` (`name`/`gold`), `targetMode_v1` (`build`/`item`), `buildHotkeys_v1` (JSON `{previous, next}`), `overlayPanelPos_v1` (JSON `{panelId: {x, y}}`) |
-| Minimap und Loadscreen | `minimapCalibration_v1` (JSON `{enabled, x, y, size, mode}`), `minimapDuration_v1` (Zahl-String), `loadingCalibration_v1` (JSON `{enabled, top, bottom, left, right}`, R), `lsField_<field>` (`"1"`/`"0"`) |
+| Minimap und Loadscreen | `minimapCalibration_v1` (JSON `{enabled, x, y, size, mode}`), `minimapDuration_v1` (Zahl-String), `loadingCalibration_v1` (JSON `{enabled, scale, x, y}`, R; scale 25–200, x/y ±50, wie `LolData.loadingCalibration()` liest und `ui/loading-view.js` schreibt), `lsField_<field>` (`"1"`/`"0"`) |
 | Tracker | `jungleTracker_v1` (JSON `Config`, R), `relicTracker_v1` (JSON `{enabled}`, R) |
 | Geheimnisse | `riotApiKey_v1` (R, nie exportiert), `parsebotApiKey_v1` (Legacy, R) |
 | Sprache, Region | `uiLang_v1` (R), `recRegion_v1` (R), `recTier_v1`, `recProvider_v1`, `mode_v1`, `locale_v1` |

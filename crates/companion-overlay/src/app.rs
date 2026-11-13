@@ -60,7 +60,7 @@ fn name_key(panel: Panel) -> Option<&'static str> {
 /// The language of a panel string. `uiLang_v1` stores a two-letter code, the
 /// locale event may carry `de_DE`; the JS selector validates the same way and
 /// falls back to English (i18n.js `LANGS.some`).
-fn lang_of(language: &str) -> Lang {
+pub(crate) fn lang_of(language: &str) -> Lang {
     let code = language.split('_').next().unwrap_or(language);
     Lang::from_code(code).unwrap_or(Lang::En)
 }
@@ -80,6 +80,9 @@ pub struct OverlayApp {
     shell: Option<Arc<dyn Shell>>,
     /// The one drag at a time the JS pointer handlers allow.
     drag: PanelDrag,
+    /// The loadscreen viewport; only the live process, which has a host to
+    /// place it, opens one.
+    loadscreen: Option<panels::loadscreen::LoadscreenWindow>,
 }
 
 impl OverlayApp {
@@ -92,7 +95,14 @@ impl OverlayApp {
             shared: None,
             shell: None,
             drag: PanelDrag::new(),
+            loadscreen: None,
         }
+    }
+
+    /// Opens the loadscreen viewport next to the overlay window.
+    pub fn with_loadscreen_window(mut self) -> Self {
+        self.loadscreen = Some(panels::loadscreen::LoadscreenWindow::new());
+        self
     }
 
     /// The pipe thread writes here; each frame copies the latest state in.
@@ -195,6 +205,18 @@ impl OverlayApp {
                 .map(|received| received.received_at),
             Panel::Skills | Panel::Wards => None,
             _ => self.state.live().map(|received| received.received_at),
+        }
+    }
+
+    /// The loadscreen window has this size. The frame already told its local
+    /// copy of the state; the shared store, which the next frame copies back
+    /// and the pipe thread renders events on, has to learn it too. A size it
+    /// already knows changes nothing there.
+    pub fn report_loadscreen_view(&mut self, width: f64, height: f64) {
+        if let Some(shared) = &self.shared {
+            if let Ok(mut state) = shared.lock() {
+                state.set_loadscreen_view(width, height);
+            }
         }
     }
 
@@ -461,6 +483,11 @@ impl eframe::App for OverlayApp {
 
         if moving {
             self.paint_finish_button(ui, &language);
+        }
+
+        if let Some(window) = &mut self.loadscreen {
+            let (width, height) = window.show(ui.ctx(), &mut self.state, &self.theme, &language);
+            self.report_loadscreen_view(width, height);
         }
 
         // The pipe reader pushes state from another thread; a slow tick keeps

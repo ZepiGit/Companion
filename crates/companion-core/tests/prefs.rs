@@ -252,12 +252,13 @@ fn typed_reads_round_trip_the_documented_shapes() {
     assert_eq!(store.get_number(keys::OVERLAY_OPACITY_V1), Some(55.0));
     assert_eq!(store.get_number(keys::MINIMAP_DURATION_V1), None);
 
+    // The shape ui/shared.js `loadingCalibration()` reads and
+    // ui/loading-view.js writes: the switch plus scale/x/y in percent.
     let calibration = LoadingCalibration {
         enabled: true,
-        top: 10.0,
-        bottom: 20.0,
-        left: 5.0,
-        right: 15.0,
+        scale: 80.0,
+        x: -12.5,
+        y: 3.25,
     };
     store.set_json(keys::LOADING_CALIBRATION_V1, &calibration);
     assert_eq!(
@@ -266,7 +267,19 @@ fn typed_reads_round_trip_the_documented_shapes() {
     );
     assert_eq!(
         store.get(keys::LOADING_CALIBRATION_V1),
-        Some(r#"{"enabled":true,"top":10.0,"bottom":20.0,"left":5.0,"right":15.0}"#)
+        Some(r#"{"enabled":true,"scale":80.0,"x":-12.5,"y":3.25}"#)
+    );
+    // A value written with fields missing reads with the reader's defaults
+    // (scale 100 %, no offset), not with zeros.
+    store.set_item(keys::LOADING_CALIBRATION_V1, r#"{"enabled":true}"#);
+    assert_eq!(
+        store.get_json::<LoadingCalibration>(keys::LOADING_CALIBRATION_V1),
+        Some(LoadingCalibration {
+            enabled: true,
+            scale: 100.0,
+            x: 0.0,
+            y: 0.0,
+        })
     );
 
     // A corrupt value reads as None and the store does not mutate on read

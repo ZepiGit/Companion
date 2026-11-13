@@ -29,6 +29,8 @@ use companion_ipc::protocol::message::WindowTarget;
 use companion_ipc::protocol::session::{ClientSession, WindowMessage};
 #[cfg(windows)]
 use companion_overlay::app::Shell;
+#[cfg(windows)]
+use companion_overlay::window::LOADSCREEN_TITLE;
 
 mod selftest;
 
@@ -308,23 +310,23 @@ impl Shell for LateShell {
     }
 }
 
-/// Applies the pending overlay `Window` command once its window exists; the
-/// ticker retries until then, because the connect runs before eframe creates
-/// the window.
+/// Applies a pending `Window` command once its window exists; the ticker
+/// retries until then, because the connect runs before eframe creates the
+/// windows (the loadscreen viewport only appears with the first frame).
 #[cfg(windows)]
-fn apply_pending_window(pending: &mut Option<WindowMessage>) {
+fn apply_pending_window(pending: &mut Option<WindowMessage>, title: &str) {
     let Some(command) = pending else {
         return;
     };
-    if let Some(hwnd) = companion_overlay::window::hwnd_by_title(OVERLAY_TITLE) {
+    if let Some(hwnd) = companion_overlay::window::hwnd_by_title(title) {
         companion_overlay::window::apply(hwnd, command);
         *pending = None;
     }
 }
 
 /// Connects in the background and pushes every accepted event into the shared
-/// state, and every mirrored `Window` message onto the overlay window. The
-/// app reads that state each frame.
+/// state, and every mirrored `Window` message onto the window of its target
+/// (overlay or loadscreen). The app reads that state each frame.
 #[cfg(windows)]
 fn spawn_pipe_app() -> OverlayApp {
     let state = std::sync::Arc::new(std::sync::Mutex::new(OverlayState::new()));
@@ -407,10 +409,10 @@ fn spawn_pipe_app() -> OverlayApp {
                 (Some(events), Some(windows)) => (events, windows),
                 _ => return,
             };
-            // The latest overlay `Window` message, retried until its window
-            // exists. The loadscreen viewport follows in ticket 38, so its
-            // mirror has nothing to land on yet.
+            // The latest `Window` message per window, retried until that
+            // window exists.
             let mut pending_window: Option<WindowMessage> = None;
+            let mut pending_loadscreen: Option<WindowMessage> = None;
             let mut retry = tokio::time::interval(WINDOW_RETRY);
             loop {
                 tokio::select! {
@@ -424,15 +426,24 @@ fn spawn_pipe_app() -> OverlayApp {
                         _ => break,
                     },
                     item = windows.next() => match item {
-                        Some(Ok(window)) => {
-                            if window.target == WindowTarget::Overlay {
+                        Some(Ok(window)) => match window.target {
+                            WindowTarget::Overlay => {
                                 pending_window = Some(window);
-                                apply_pending_window(&mut pending_window);
+                                apply_pending_window(&mut pending_window, OVERLAY_TITLE);
                             }
-                        }
+                            // Always click-through, whatever the host mirrors.
+                            WindowTarget::Loadscreen => {
+                                pending_loadscreen =
+                                    Some(companion_overlay::window::loadscreen_message(&window));
+                                apply_pending_window(&mut pending_loadscreen, LOADSCREEN_TITLE);
+                            }
+                        },
                         _ => break,
                     },
-                    _ = retry.tick() => apply_pending_window(&mut pending_window),
+                    _ = retry.tick() => {
+                        apply_pending_window(&mut pending_window, OVERLAY_TITLE);
+                        apply_pending_window(&mut pending_loadscreen, LOADSCREEN_TITLE);
+                    }
                 }
             }
         });
@@ -442,6 +453,7 @@ fn spawn_pipe_app() -> OverlayApp {
     OverlayApp::new(OverlayState::new(), false)
         .with_shared(state)
         .with_shell(late_shell)
+        .with_loadscreen_window()
 }
 
 #[cfg(windows)]
