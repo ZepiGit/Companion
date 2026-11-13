@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
-use companion_core::prefs::{PrefStore, RemoteChange, WriteCommand};
+use companion_core::prefs::{Mutation, PrefStore, RemoteChange, WriteCommand};
 use companion_core::shell::{normalize_mode, Mode, TabId};
 use companion_ipc::backend::Backend;
 use companion_ipc::payloads::{
@@ -21,6 +21,7 @@ use dioxus::prelude::*;
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 
+use crate::data::{DataLayer, StoreAccess};
 use crate::i18n_ctx;
 
 #[cfg(target_arch = "wasm32")]
@@ -53,6 +54,8 @@ pub struct AppState {
     /// The active rail tab. Session-only, exactly like tab-router.js: a manual
     /// rail click pins the tab, storage keeps only the mode.
     pub active_tab: Signal<TabId>,
+    /// Static catalogs and the champion selection; shares the backend.
+    pub data: DataLayer,
 }
 
 impl Default for AppState {
@@ -63,8 +66,10 @@ impl Default for AppState {
 
 impl AppState {
     pub fn new() -> Self {
+        let backend = Rc::new(AppBackend::new());
         Self {
-            backend: Rc::new(AppBackend::new()),
+            data: DataLayer::new(backend.clone()),
+            backend,
             prefs: Signal::new(PrefStore::new(SOURCE_ID)),
             lcu_connected: Signal::new(false),
             in_game: Signal::new(false),
@@ -131,6 +136,28 @@ impl AppState {
         let Some(mutation) = prefs.write().set_item(key, value) else {
             return;
         };
+        self.flush_mutation(mutation);
+    }
+
+    /// Runs storage helpers against the mirror and flushes every write they
+    /// caused. The data layer's bridges (`data::builds`, `data::champion`)
+    /// read and write in one breath and hand their mutations back; the store
+    /// guard is dropped before the flush tasks spawn.
+    pub fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R {
+        let mut prefs = self.prefs;
+        let (result, mutations) = {
+            let mut guard = prefs.write();
+            let mut access = StoreAccess::new(&mut guard);
+            let result = apply(&mut access);
+            (result, access.into_mutations())
+        };
+        for mutation in mutations {
+            self.flush_mutation(mutation);
+        }
+        result
+    }
+
+    fn flush_mutation(&self, mutation: Mutation) {
         let (command, args) = match &mutation.write {
             WriteCommand::Set { key, value } => (
                 CommandName::StorageSet,
@@ -186,6 +213,9 @@ impl AppState {
             }
             Err(error) => log_error(&format!("storage_initialize failed: {error}")),
         }
+        // The start restore of main.js: the last pick comes back before the
+        // first render of any tab surface.
+        self.data.champion.restore(&self);
         self.boot_ready.set(true);
 
         let mut events = std::pin::pin!(self.backend.subscribe());
@@ -229,6 +259,9 @@ impl AppState {
             }
             EventName::Locale => {
                 if let Ok(payload) = serde_json::from_str::<LocalePayload>(payload) {
+                    // `LolData.setLocale` stores the raw client locale before
+                    // it reloads the catalogs.
+                    self.store_set(PrefKeys::LOCALE_V1, &payload.locale);
                     let mut locale = self.locale;
                     locale.set(payload.locale);
                 }

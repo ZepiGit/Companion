@@ -1,0 +1,2843 @@
+{
+  "module": "assets_url",
+  "cases": [
+    {
+      "id": "icon-empty-state",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "iconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        3074
+      ],
+      "result": null
+    },
+    {
+      "id": "icon-loaded",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "iconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        3074
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/3074.png"
+    },
+    {
+      "id": "icon-item-asset-version-wins",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "iconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        3040
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.17.1/img/item/3040.png"
+    },
+    {
+      "id": "icon-falls-back-to-item-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "iconUrl",
+        {
+          "itemVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            }
+          }
+        },
+        1053
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/1053.png"
+    },
+    {
+      "id": "icon-falls-back-to-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "iconUrl",
+        {
+          "version": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            }
+          }
+        },
+        1053
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/1053.png"
+    },
+    {
+      "id": "icon-empty-image-is-null",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "iconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        3133
+      ],
+      "result": null
+    },
+    {
+      "id": "icon-unknown-item",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "iconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        999999
+      ],
+      "result": null
+    },
+    {
+      "id": "icon-no-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "iconUrl",
+        {
+          "items": {
+            "3074": {
+              "image": "3074.png"
+            }
+          }
+        },
+        3074
+      ],
+      "result": null
+    },
+    {
+      "id": "itemicon-by-id-alone",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "itemIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        999999
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/999999.png"
+    },
+    {
+      "id": "itemicon-item-asset-version-wins",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "itemIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        3040
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.17.1/img/item/3040.png"
+    },
+    {
+      "id": "itemicon-zero",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "itemIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        0
+      ],
+      "result": null
+    },
+    {
+      "id": "itemicon-negative",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "itemIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        -1
+      ],
+      "result": null
+    },
+    {
+      "id": "itemicon-no-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "itemIconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        3074
+      ],
+      "result": null
+    },
+    {
+      "id": "champ-by-id-direct",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champById",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        131
+      ],
+      "result": {
+        "slug": "Diana",
+        "name": "Diana",
+        "title": "Scorn of the Moon",
+        "abilities": {
+          "Q": "DianaQ.png",
+          "W": "DianaW.png"
+        }
+      }
+    },
+    {
+      "id": "champ-by-id-unknown",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champById",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        999
+      ],
+      "result": null
+    },
+    {
+      "id": "champ-by-id-jade-offset",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champById",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        60015
+      ],
+      "result": {
+        "slug": "Sivir",
+        "name": "Sivir",
+        "title": "the Battle Mistress",
+        "abilities": {}
+      }
+    },
+    {
+      "id": "champ-by-id-jade-unknown-base",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champById",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        60999
+      ],
+      "result": null
+    },
+    {
+      "id": "champ-by-id-below-offset",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champById",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        59999
+      ],
+      "result": null
+    },
+    {
+      "id": "champ-by-id-jade-window-end",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champById",
+        {
+          "champs": {
+            "999": {
+              "slug": "Edge",
+              "name": "Edge",
+              "title": "",
+              "abilities": {}
+            }
+          }
+        },
+        60999
+      ],
+      "result": {
+        "slug": "Edge",
+        "name": "Edge",
+        "title": "",
+        "abilities": {}
+      }
+    },
+    {
+      "id": "champ-by-id-past-jade-window",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champById",
+        {
+          "champs": {
+            "1000": {
+              "slug": "Past",
+              "name": "Past",
+              "title": "",
+              "abilities": {}
+            }
+          }
+        },
+        61000
+      ],
+      "result": null
+    },
+    {
+      "id": "champ-by-id-zero",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champById",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        0
+      ],
+      "result": null
+    },
+    {
+      "id": "champ-by-id-no-champs",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champById",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        131
+      ],
+      "result": null
+    },
+    {
+      "id": "champicon-loaded",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        131
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Diana.png"
+    },
+    {
+      "id": "champicon-unknown",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        999
+      ],
+      "result": null
+    },
+    {
+      "id": "champicon-meta-version-wins",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champIconUrl",
+        {
+          "version": "16.19.1",
+          "metaVersion": "16.18.1",
+          "champs": {
+            "131": {
+              "slug": "Diana"
+            }
+          }
+        },
+        131
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Diana.png"
+    },
+    {
+      "id": "champicon-falls-back-to-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champIconUrl",
+        {
+          "version": "16.18.1",
+          "champs": {
+            "131": {
+              "slug": "Diana"
+            }
+          }
+        },
+        131
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Diana.png"
+    },
+    {
+      "id": "champicon-no-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "champIconUrl",
+        {
+          "champs": {
+            "131": {
+              "slug": "Diana"
+            }
+          }
+        },
+        131
+      ],
+      "result": null
+    },
+    {
+      "id": "ability-by-id-lowercase-key",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "abilityIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        131,
+        "q"
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/spell/DianaQ.png"
+    },
+    {
+      "id": "ability-by-id-uppercase-key",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "abilityIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        131,
+        "W"
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/spell/DianaW.png"
+    },
+    {
+      "id": "ability-by-id-missing-key",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "abilityIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        131,
+        "R"
+      ],
+      "result": null
+    },
+    {
+      "id": "ability-by-id-null-key",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "abilityIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        131,
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "ability-by-id-unknown-champ",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "abilityIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        999,
+        "q"
+      ],
+      "result": null
+    },
+    {
+      "id": "ability-by-id-no-abilities",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "abilityIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        222,
+        "q"
+      ],
+      "result": null
+    },
+    {
+      "id": "ability-object-path",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "abilityIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        {
+          "slug": "Jinx",
+          "abilities": {
+            "W": "JinxW.png"
+          }
+        },
+        "w"
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/spell/JinxW.png"
+    },
+    {
+      "id": "ability-object-path-missing-key",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "abilityIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        {
+          "slug": "Jinx"
+        },
+        "q"
+      ],
+      "result": null
+    },
+    {
+      "id": "ability-falls-back-to-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "abilityIconUrl",
+        {
+          "version": "16.18.1",
+          "champs": {
+            "131": {
+              "slug": "Diana",
+              "abilities": {
+                "Q": "DianaQ.png"
+              }
+            }
+          }
+        },
+        131,
+        "q"
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/spell/DianaQ.png"
+    },
+    {
+      "id": "ability-no-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "abilityIconUrl",
+        {
+          "champs": {
+            "131": {
+              "slug": "Diana",
+              "abilities": {
+                "Q": "DianaQ.png"
+              }
+            }
+          }
+        },
+        131,
+        "q"
+      ],
+      "result": null
+    },
+    {
+      "id": "rune-loaded",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        8112
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/Electrocute/Electrocute.png"
+    },
+    {
+      "id": "rune-unknown",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        9999
+      ],
+      "result": null
+    },
+    {
+      "id": "rune-builds-without-any-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeIconUrl",
+        {
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          }
+        },
+        8112
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/Electrocute/Electrocute.png"
+    },
+    {
+      "id": "shard-5001",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeShardIconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        5001
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png"
+    },
+    {
+      "id": "shard-5002",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeShardIconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        5002
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsArmorIcon.png"
+    },
+    {
+      "id": "shard-5003",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeShardIconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        5003
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMagicResIcon.png"
+    },
+    {
+      "id": "shard-5005",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeShardIconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        5005
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAttackSpeedIcon.png"
+    },
+    {
+      "id": "shard-5007",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeShardIconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        5007
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsCDRScalingIcon.png"
+    },
+    {
+      "id": "shard-5008",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeShardIconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        5008
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png"
+    },
+    {
+      "id": "shard-5010",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeShardIconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        5010
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMovementSpeedIcon.png"
+    },
+    {
+      "id": "shard-5011",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeShardIconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        5011
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png"
+    },
+    {
+      "id": "shard-5013",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeShardIconUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        5013
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsTenacityIcon.png"
+    },
+    {
+      "id": "shard-unknown",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "runeShardIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        9999
+      ],
+      "result": null
+    },
+    {
+      "id": "spell-loaded",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "spellIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        14
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/spell/SummonerIgnite.png"
+    },
+    {
+      "id": "spell-unknown",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "spellIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        21
+      ],
+      "result": null
+    },
+    {
+      "id": "spell-falls-back-to-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "spellIconUrl",
+        {
+          "version": "16.18.1",
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        14
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/spell/SummonerIgnite.png"
+    },
+    {
+      "id": "spell-no-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "spellIconUrl",
+        {
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        14
+      ],
+      "result": null
+    },
+    {
+      "id": "profileicon-loaded",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        3
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/profileicon/3.png"
+    },
+    {
+      "id": "profileicon-zero",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        0
+      ],
+      "result": null
+    },
+    {
+      "id": "profileicon-negative",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileIconUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        -1
+      ],
+      "result": null
+    },
+    {
+      "id": "profileicon-ignores-meta-version",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileIconUrl",
+        {
+          "metaVersion": "16.18.1"
+        },
+        3
+      ],
+      "result": null
+    },
+    {
+      "id": "profileicon-fallback",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileIconFallbackUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        3
+      ],
+      "result": "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/3.jpg"
+    },
+    {
+      "id": "profileicon-fallback-zero",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileIconFallbackUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        0
+      ],
+      "result": null
+    },
+    {
+      "id": "splash-skin-zero",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileBackgroundUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        {
+          "backgroundSkinId": 222000
+        }
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Jinx_0.jpg"
+    },
+    {
+      "id": "splash-skin-hundred",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileBackgroundUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        {
+          "backgroundSkinId": 131001
+        }
+      ],
+      "result": "https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Diana_1.jpg"
+    },
+    {
+      "id": "splash-unknown-champ",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileBackgroundUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        {
+          "backgroundSkinId": 999000
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "splash-id-zero",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileBackgroundUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        {
+          "backgroundSkinId": 0
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "splash-id-negative",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileBackgroundUrl",
+        {
+          "version": "16.18.1",
+          "itemVersion": "16.18.1",
+          "metaVersion": "16.18.1",
+          "items": {
+            "1053": {
+              "image": "1053.png"
+            },
+            "3040": {
+              "image": "3040.png",
+              "assetVersion": "16.17.1"
+            },
+            "3074": {
+              "image": "3074.png",
+              "assetVersion": "16.18.1"
+            },
+            "3133": {
+              "image": ""
+            }
+          },
+          "champs": {
+            "15": {
+              "slug": "Sivir",
+              "name": "Sivir",
+              "title": "the Battle Mistress",
+              "abilities": {}
+            },
+            "131": {
+              "slug": "Diana",
+              "name": "Diana",
+              "title": "Scorn of the Moon",
+              "abilities": {
+                "Q": "DianaQ.png",
+                "W": "DianaW.png"
+              }
+            },
+            "222": {
+              "slug": "Jinx",
+              "name": "Jinx",
+              "title": "the Loose Cannon"
+            }
+          },
+          "runes": {
+            "8112": {
+              "icon": "perk-images/Styles/Domination/Electrocute/Electrocute.png"
+            }
+          },
+          "spells": {
+            "14": {
+              "img": "SummonerIgnite.png"
+            }
+          }
+        },
+        {
+          "backgroundSkinId": -1
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "splash-no-champs",
+      "fn": "Date.__assetsUrlOracle",
+      "args": [
+        "profileBackgroundUrl",
+        {
+          "version": null,
+          "itemVersion": null,
+          "metaVersion": null
+        },
+        {
+          "backgroundSkinId": 222000
+        }
+      ],
+      "result": null
+    }
+  ]
+}

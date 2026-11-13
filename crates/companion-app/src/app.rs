@@ -56,6 +56,10 @@ pub fn App() -> Element {
     // boot and on every storage change.
     theme::use_theme(&state);
 
+    // Item DB and static meta load once the storage snapshot is in and again
+    // on every language switch.
+    crate::data::static_data::use_catalog_loader(&state);
+
     // The digit shortcuts listen on the document — the keydown target is
     // <body> whenever nothing inside the shell tree holds the focus, so the
     // rail's own handler never sees those events. use_hook installs the
