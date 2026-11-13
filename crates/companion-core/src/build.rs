@@ -161,7 +161,11 @@ pub struct NextTargets {
 
 /// One component row of the live gold card. `gold` is the component's price,
 /// `cost` what is left to pay after owned sub-components, `gold_before` the
-/// purse this row was priced against.
+/// purse this row was priced against and `missing` what the purse lacks for
+/// `cost`. Prices are whole numbers, but the purse is a double (the Live
+/// Client reports gold with a fraction), so the two purse-derived fields are
+/// `f64`: a bar and a rounded shortfall computed from a truncated purse would
+/// differ from the JS.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GoldRow {
     pub id: i64,
@@ -170,8 +174,23 @@ pub struct GoldRow {
     pub cost: i64,
     pub owned: bool,
     pub affordable: bool,
-    pub missing: i64,
-    pub gold_before: i64,
+    pub missing: f64,
+    pub gold_before: f64,
+}
+
+/// A double that serializes the way `JSON.stringify` prints a JS number: a
+/// whole value without the `.0`, so a row built from a whole purse is the same
+/// bytes the JS writes.
+struct JsNumber(f64);
+
+impl Serialize for JsNumber {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.0.fract() == 0.0 && self.0.abs() < 9_007_199_254_740_992.0 {
+            serializer.serialize_i64(self.0 as i64)
+        } else {
+            serializer.serialize_f64(self.0)
+        }
+    }
 }
 
 impl Serialize for GoldRow {
@@ -186,8 +205,8 @@ impl Serialize for GoldRow {
         row.serialize_field("cost", &self.cost)?;
         row.serialize_field("owned", &self.owned)?;
         row.serialize_field("affordable", &self.affordable)?;
-        row.serialize_field("missing", &self.missing)?;
-        row.serialize_field("goldBefore", &self.gold_before)?;
+        row.serialize_field("missing", &JsNumber(self.missing))?;
+        row.serialize_field("goldBefore", &JsNumber(self.gold_before))?;
         row.end()
     }
 }
@@ -424,12 +443,12 @@ pub fn component_gold_rows(
     let Some(target) = db.item(target_id) else {
         return Vec::new();
     };
-    // The purse is an integer number of gold. The JS computes it as a double
-    // and only ever sees integer item prices, so truncating toward zero after
-    // the `|| 0` fallback matches it for every value the oracle records.
+    // The purse stays a double all the way: prices are whole, but what is left
+    // after buying a cheaper component keeps the fraction of the live gold, and
+    // the bar and the rounded shortfall of the row read it.
     let start = gold
         .filter(|value| value.is_finite() && *value > 0.0)
-        .unwrap_or(0.0) as i64;
+        .unwrap_or(0.0);
     let mut owned = owned_counts(owned_ids);
     let mut components: Vec<i64> = target.from.clone();
     // Stable: equal net costs keep the recipe order, as `Array#sort` does.
@@ -454,11 +473,15 @@ pub fn component_gold_rows(
         } else {
             (component.gold - component_discount(db, id, &mut owned)).max(0)
         };
-        let affordable = already_owned || purse >= cost;
-        let missing = if affordable { 0 } else { (cost - purse).max(0) };
+        let affordable = already_owned || purse >= cost as f64;
+        let missing = if affordable {
+            0.0
+        } else {
+            (cost as f64 - purse).max(0.0)
+        };
         let gold_before = purse;
         if !already_owned && affordable {
-            purse -= cost;
+            purse -= cost as f64;
         }
         rows.push(GoldRow {
             id,

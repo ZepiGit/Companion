@@ -6,8 +6,10 @@
 
 pub mod app;
 pub mod backend_pipe;
+pub mod catalog;
 pub mod drag;
 pub mod gate;
+pub mod icons;
 pub mod layout;
 pub mod panels;
 pub mod preview;

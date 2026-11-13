@@ -170,6 +170,44 @@ fn app_storage_changed_feeds_the_pref_store() {
     );
 }
 
+/// The UI language is `I18N.getLang()` (ui/i18n.js:22): the stored
+/// `uiLang_v1` while it is a language code, English otherwise. The client
+/// `locale` event never becomes the UI language, so a German client with no
+/// stored choice still reads English.
+#[test]
+fn the_ui_language_ignores_the_client_locale() {
+    let mut state = OverlayState::new();
+    state.apply(&event(EventName::Locale, r#"{"locale":"de_DE"}"#), at(100));
+    assert_eq!(state.language(), "en", "no uiLang_v1: English");
+
+    state.apply_storage_snapshot([("uiLang_v1", "ko")]);
+    assert_eq!(state.language(), "ko", "a stored code wins");
+}
+
+#[test]
+fn an_invalid_ui_language_value_reads_as_english() {
+    for stored in ["xx", "de_DE", "DE", "", " de", "deutsch"] {
+        let mut state = OverlayState::new();
+        state.apply(&event(EventName::Locale, r#"{"locale":"de_DE"}"#), at(100));
+        state.apply_storage_snapshot([("uiLang_v1", stored)]);
+        assert_eq!(state.language(), "en", "{stored:?} is no language code");
+    }
+}
+
+#[test]
+fn a_ui_language_change_from_the_main_window_is_followed() {
+    let mut state = OverlayState::new();
+    state.apply_storage_snapshot([("uiLang_v1", "en")]);
+    state.apply(
+        &event(
+            EventName::AppStorageChanged,
+            r#"{"key":"uiLang_v1","value":"es","sourceId":"main"}"#,
+        ),
+        at(100),
+    );
+    assert_eq!(state.language(), "es");
+}
+
 #[test]
 fn a_storage_snapshot_seeds_the_pref_store() {
     let mut state = OverlayState::new();

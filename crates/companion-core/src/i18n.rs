@@ -45,6 +45,28 @@ impl Lang {
             _ => None,
         }
     }
+
+    /// The code `uiLang_v1` stores for this language.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::De => "de",
+            Self::Fr => "fr",
+            Self::Ko => "ko",
+            Self::Es => "es",
+        }
+    }
+}
+
+/// `I18N.getLang()` (ui/i18n.js:22): the stored `uiLang_v1` while it is
+/// exactly one of the `LANGS` codes, English otherwise. A regional code such
+/// as `de_DE` (the shape of the client `locale` event) is not a language
+/// code, and the client locale is never a fallback.
+pub fn ui_lang(prefs: &crate::prefs::PrefStore) -> Lang {
+    prefs
+        .get(crate::prefs::keys::UI_LANG_V1)
+        .and_then(Lang::from_code)
+        .unwrap_or(Lang::En)
 }
 
 /// One dictionary entry: a translation per language, `None` where the source

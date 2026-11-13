@@ -18,17 +18,23 @@ use companion_overlay::store::OverlayState;
 use eframe::egui;
 
 #[cfg(windows)]
+use companion_core::overlay::next_buy::in_game;
+#[cfg(windows)]
 use companion_core::prefs::{Mutation, WriteCommand};
 #[cfg(windows)]
 use companion_ipc::commands::{
     CommandName, SetOverlayMoveModeArgs, StorageRemoveArgs, StorageSetArgs,
 };
 #[cfg(windows)]
+use companion_ipc::events::EventName;
+#[cfg(windows)]
 use companion_ipc::protocol::message::WindowTarget;
 #[cfg(windows)]
 use companion_ipc::protocol::session::{ClientSession, WindowMessage};
 #[cfg(windows)]
-use companion_overlay::app::Shell;
+use companion_overlay::app::{apply_event, Shell};
+#[cfg(windows)]
+use companion_overlay::catalog::{CatalogSync, Followed, LoadTicket};
 #[cfg(windows)]
 use companion_overlay::window::LOADSCREEN_TITLE;
 
@@ -303,6 +309,12 @@ impl Shell for LateShell {
         }
     }
 
+    fn save_pref(&self, mutation: Mutation) {
+        if let Some(shell) = self.inner.get() {
+            shell.save_pref(mutation);
+        }
+    }
+
     fn finish_move_mode(&self) {
         if let Some(shell) = self.inner.get() {
             shell.finish_move_mode();
@@ -337,6 +349,11 @@ fn spawn_pipe_app() -> OverlayApp {
         inner: OnceLock::new(),
     });
     let shell_for_pipe = Arc::clone(&late_shell);
+    // The item table and the icons come from the host once the pipe is up.
+    let catalog = companion_overlay::catalog::ItemCatalog::new();
+    let catalog_for_pipe = catalog.clone();
+    let (icons, icon_requests) = companion_overlay::icons::IconCache::new();
+    let icons_for_pipe = icons.clone();
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -370,6 +387,13 @@ fn spawn_pipe_app() -> OverlayApp {
             let write_host = Arc::new(SessionWriteHost {
                 session: backend.session().clone(),
             });
+            // Icons and the item table ride the same session. The table loads
+            // on its own task: the first fetch can take seconds, and the event
+            // loop below must not wait for it. It loads once with the host's
+            // stored locale and again for every `locale` event that changes it.
+            tokio::spawn(icons_for_pipe.serve(icon_requests, Arc::clone(&write_host) as _));
+            let catalog_sync = CatalogSync::new(catalog_for_pipe, Arc::clone(&write_host) as _);
+            spawn_catalog_load(&catalog_sync, catalog_sync.request(None));
             let shared_for_writer = Arc::clone(&shared);
             tokio::spawn(companion_overlay::writes::WriteChain::run(
                 write_receiver,
@@ -391,6 +415,10 @@ fn spawn_pipe_app() -> OverlayApp {
                 session: backend.session().clone(),
                 runtime: handle,
             }));
+            // The events below are applied with this shell: a build hotkey
+            // saves its target when its key event arrives, into the same
+            // write chain the frame's own writes use.
+            let shell: &dyn Shell = &*shell_for_pipe;
             // The await stays outside the lock: the host's reply can take the
             // invoke timeout, and a held guard would stall the frame thread.
             match backend.startup_snapshots().await {
@@ -418,10 +446,38 @@ fn spawn_pipe_app() -> OverlayApp {
                 tokio::select! {
                     item = events.next() => match item {
                         Some(Ok(event)) => {
-                            let mut state = shared
-                                .lock()
-                                .unwrap_or_else(|poisoned| poisoned.into_inner());
-                            state.apply(&event, Duration::from_millis(now_millis()));
+                            // Everything an event decides is decided here, in
+                            // the order the events arrive and under the
+                            // store's lock: the hotkeys against the table of
+                            // this moment (main.js:5889), their writes into
+                            // the chain, and the load tickets.
+                            let ticket = {
+                                let mut state = shared
+                                    .lock()
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                apply_event(
+                                    &mut state,
+                                    &event,
+                                    Duration::from_millis(now_millis()),
+                                    catalog_sync.catalog().get().as_deref(),
+                                    shell,
+                                );
+                                match event.name {
+                                    // ui/overlay.js:74 — the client's language
+                                    // decides which item table is loaded.
+                                    EventName::Locale => state
+                                        .locale()
+                                        .and_then(|locale| locale.value.locale.clone())
+                                        .and_then(|locale| catalog_sync.request(Some(locale))),
+                                    // ui/overlay.js:753-761 — a tick of a game
+                                    // asks again for a table that is missing.
+                                    EventName::Live => catalog_sync.on_live(
+                                        state.live().is_some_and(|live| in_game(&live.value.raw)),
+                                    ),
+                                    _ => None,
+                                }
+                            };
+                            spawn_catalog_load(&catalog_sync, ticket);
                         }
                         _ => break,
                     },
@@ -454,6 +510,30 @@ fn spawn_pipe_app() -> OverlayApp {
         .with_shared(state)
         .with_shell(late_shell)
         .with_loadscreen_window()
+        .with_catalog(catalog)
+        .with_icons(icons)
+}
+
+/// Fetches the table `ticket` asks for on a task of its own. The ticket was
+/// taken where the event arrived, in the order of the events; tasks can start in
+/// any order on the multi-thread runtime, and the ticket is what keeps the
+/// newest request. No ticket (the locale already asked for, no retry due) does
+/// nothing.
+#[cfg(windows)]
+fn spawn_catalog_load(sync: &CatalogSync, ticket: Option<LoadTicket>) {
+    let Some(ticket) = ticket else {
+        return;
+    };
+    let sync = sync.clone();
+    tokio::spawn(async move {
+        match sync.load(&ticket).await {
+            Ok(Followed::Installed {
+                meta_error: Some(error),
+            }) => eprintln!("get_static_meta failed: {error}"),
+            Ok(_) => {}
+            Err(error) => eprintln!("get_item_db failed: {error}"),
+        }
+    });
 }
 
 #[cfg(windows)]
