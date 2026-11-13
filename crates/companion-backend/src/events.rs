@@ -119,9 +119,8 @@ impl ReemitFilter {
     }
 }
 
-/// One delivered bus event: the channel's `Arc`, handed to the closure as-is.
-/// `AppEvent` is deliberately not `Clone` (ticket 21: the channel carries
-/// `Arc` for exactly that reason), so the forwarder never copies a payload.
+/// One delivered bus event: the channel's `Arc`, handed to the closure as-is,
+/// so the forwarder never copies a payload and the channel format is kept.
 pub type DeliveredEvent = Arc<AppEvent>;
 
 /// Handle of a spawned forwarder. The subscription exists from the moment
@@ -246,7 +245,7 @@ mod tests {
         );
     }
 
-    /// The oracle at the productive startup edge (fourth review round): the
+    /// The oracle at the productive startup edge: the
     /// forwarder is spawned and a publish happens IMMEDIATELY, before any
     /// yield. The test runtime is current-thread, so the spawned task cannot
     /// run before the first await — the delivery must come from the
