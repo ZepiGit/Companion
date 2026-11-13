@@ -1,10 +1,11 @@
 use crate::data_dragon::ChampMap;
 
+use crate::host::Handle;
 use crate::local_http::local_client;
 use crate::lock_ext::{LockExt, RwLockExt};
 use crate::state::{AppState, Lcu, QueueModeState};
+use companion_ipc::EventName;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager};
 
 use crate::game_watcher::{emit_status, lcu_auth, lcu_idle_backoff, spawn_history_sync};
 
@@ -16,9 +17,9 @@ use std::time::Duration;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
-fn emit_runtime_event(app: &AppHandle, event: &str, mut payload: Value) {
-    let state = app.state::<AppState>();
-    if event == "champ-select" {
+fn emit_runtime_event(app: &Handle, event: EventName, mut payload: Value) {
+    let state = app.backend().state;
+    if event == EventName::ChampSelect {
         {
             let queue = state.queue_mode.lock_recover();
             let mut runtime = state.runtime.lock_recover();
@@ -32,19 +33,19 @@ fn emit_runtime_event(app: &AppHandle, event: &str, mut payload: Value) {
             payload["seq"] = json!(state.champ_select_seq.fetch_add(1, Ordering::AcqRel) + 1);
             runtime.champ_select = Some(payload.clone());
         }
-        let _ = app.emit(event, payload);
+        let _ = app.backend().events.publish_sync(event, payload);
         return;
     }
     {
         let mut runtime = state.runtime.lock_recover();
         match event {
-            "gameflow" => runtime.gameflow = Some(payload.clone()),
-            "locale" => runtime.locale = Some(payload.clone()),
-            "summoner" => runtime.summoner = Some(payload.clone()),
+            EventName::Gameflow => runtime.gameflow = Some(payload.clone()),
+            EventName::Locale => runtime.locale = Some(payload.clone()),
+            EventName::Summoner => runtime.summoner = Some(payload.clone()),
             _ => {}
         }
     }
-    let _ = app.emit(event, payload);
+    let _ = app.backend().events.publish_sync(event, payload);
 }
 
 fn begin_queue_session(state: &AppState) -> u64 {
@@ -325,8 +326,8 @@ fn refresh_draft_context(state: &AppState, queue: &QueueModeState) -> Option<Val
     Some(payload.clone())
 }
 
-pub(crate) async fn lcu_lifecycle(app: AppHandle, champs: ChampMap) {
-    let state = app.state::<AppState>();
+pub(crate) async fn lcu_lifecycle(app: Handle, champs: ChampMap) {
+    let state = app.backend().state;
     let mut idle_streak: u32 = 0;
     loop {
         let candidates = find_lockfiles();
@@ -426,8 +427,8 @@ where
     None
 }
 
-pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> anyhow::Result<()> {
-    let state = app.state::<AppState>();
+pub(crate) async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyhow::Result<()> {
+    let state = app.backend().state;
     let auth = lcu_auth(lcu);
     let http = local_client();
 
@@ -444,7 +445,7 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
         .await?;
     let reconnecting_to_draft =
         phase == "ChampSelect" && state.gameflow_phase.lock_recover().as_str() == "ChampSelect";
-    emit_runtime_event(app, "gameflow", json!({ "phase": phase }));
+    emit_runtime_event(app, EventName::Gameflow, json!({ "phase": phase }));
     handle_phase(app, lcu, phase.as_str().unwrap_or(""));
     if reconnecting_to_draft {
         // Disconnect clears the queue mode but not the phase, so the normal phase
@@ -467,7 +468,7 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
     {
         if let Ok(v) = resp.json::<Value>().await {
             if let Some(loc) = v["locale"].as_str() {
-                emit_runtime_event(app, "locale", json!({ "locale": loc }));
+                emit_runtime_event(app, EventName::Locale, json!({ "locale": loc }));
             }
         }
     }
@@ -494,13 +495,14 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
     // Keep the credentials for ad-hoc queries (get_profile). Report the logged-in
     // player's identity to the frontend right away, including on reconnect.
     *state.current_lcu.lock_recover() = Some(lcu.clone());
-    tauri::async_runtime::spawn(emit_summoner(app.clone(), lcu.clone()));
+    app.runtime().spawn(emit_summoner(app.clone(), lcu.clone()));
     if matches!(
         phase.as_str(),
         Some("GameStart" | "InProgress" | "Reconnect")
     ) {
         let generation = state.queue_generation.load(Ordering::SeqCst);
-        tauri::async_runtime::spawn(fetch_queue_mode(app.clone(), lcu.clone(), generation));
+        app.runtime()
+            .spawn(fetch_queue_mode(app.clone(), lcu.clone(), generation));
     }
 
     // WAMP-style protocol: opcode 5 = SUBSCRIBE
@@ -537,10 +539,10 @@ pub(crate) async fn run_lcu(app: &AppHandle, lcu: &Lcu, champs: &ChampMap) -> an
     Ok(())
 }
 
-fn spawn_augment_picks(app: &AppHandle, lcu: &Lcu) {
+fn spawn_augment_picks(app: &Handle, lcu: &Lcu) {
     let app = app.clone();
     let lcu = lcu.clone();
-    tauri::async_runtime::spawn(async move {
+    app.runtime().spawn(async move {
         for path in [
             "/lol-end-of-game/v1/eog-stats-block",
             "/lol-end-of-game/v1/gameclient-eog-stats-block",
@@ -552,14 +554,17 @@ fn spawn_augment_picks(app: &AppHandle, lcu: &Lcu) {
                 continue;
             };
             let value = crate::augment_picks::with_catalog_names(picks.to_json()).await;
-            let _ = app.emit("augment-picks", value);
+            let _ = app
+                .backend()
+                .events
+                .publish_sync(EventName::AugmentPicks, value);
             return;
         }
     });
 }
 
-pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
-    let state = app.state::<AppState>();
+pub(crate) fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) {
+    let state = app.backend().state;
     let previous = std::mem::replace(&mut *state.gameflow_phase.lock_recover(), phase.to_string());
     if phase != "ChampSelect" && previous == "ChampSelect" {
         clear_champ_select(app);
@@ -568,17 +573,18 @@ pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
         "ChampSelect" => {
             if previous != "ChampSelect" {
                 state.game_started.store(false, Ordering::Release);
-                let generation = begin_queue_session(&state);
-                observe_queue_phase(&state, "ChampSelect");
+                let generation = begin_queue_session(state);
+                observe_queue_phase(state, "ChampSelect");
                 crate::loadscreen_manager::observe_loading_phase(app, lcu, phase);
-                crate::win_overlay::reset_fullscreen_hint(app);
-                tauri::async_runtime::spawn(fetch_queue_mode(app.clone(), lcu.clone(), generation));
+                app.reset_fullscreen_hint();
+                app.runtime()
+                    .spawn(fetch_queue_mode(app.clone(), lcu.clone(), generation));
             } else {
-                observe_queue_phase(&state, phase);
+                observe_queue_phase(state, phase);
             }
         }
         "GameStart" | "InProgress" | "Reconnect" => {
-            observe_queue_phase(&state, phase);
+            observe_queue_phase(state, phase);
             crate::loadscreen_manager::observe_loading_phase(app, lcu, phase);
         }
         _ => {
@@ -592,7 +598,7 @@ pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
                 || (!loading_bound
                     && !matches!(previous.as_str(), "GameStart" | "InProgress" | "Reconnect"))
             {
-                invalidate_queue_session(&state);
+                invalidate_queue_session(state);
             }
             // The live API does not know the offered augments. Chosen IDs appear in
             // one of the two EOG blocks only shortly after the match ends, and the
@@ -609,11 +615,11 @@ pub(crate) fn handle_phase(app: &AppHandle, lcu: &Lcu, phase: &str) {
     }
 }
 
-fn clear_champ_select(app: &AppHandle) {
-    let state = app.state::<AppState>();
+fn clear_champ_select(app: &Handle) {
+    let state = app.backend().state;
     emit_runtime_event(
         app,
-        "champ-select",
+        EventName::ChampSelect,
         json!({"active":false,"championId":0,
         "contextGeneration":state.queue_generation.load(Ordering::SeqCst),
         "mode":"UNKNOWN","gameMode":null,"queueId":null,"mapId":null,"gameId":null,"gamePatch":null,"modeVariant":null,
@@ -730,7 +736,7 @@ fn draft_snapshot(
 /// Timer changes are cheap snapshots. The UI decouples network queries through
 /// its own input signatures, so the pick clock does not freeze at 22 seconds.
 pub(crate) fn handle_lcu_event(
-    app: &AppHandle,
+    app: &Handle,
     lcu: &Lcu,
     raw: &str,
     state: &mut ChampSelectState,
@@ -751,7 +757,7 @@ pub(crate) fn handle_lcu_event(
             if phase == "ChampSelect" {
                 *state = ChampSelectState::default();
             }
-            emit_runtime_event(app, "gameflow", json!({"phase":phase}));
+            emit_runtime_event(app, EventName::Gameflow, json!({"phase":phase}));
             handle_phase(app, lcu, phase);
         }
         "OnJsonApiEvent_lol-champ-select_v1_session" => {
@@ -761,12 +767,12 @@ pub(crate) fn handle_lcu_event(
                 *state = ChampSelectState::default();
                 return;
             }
-            let app_state = app.state::<AppState>();
+            let app_state = app.backend().state;
             if app_state.gameflow_phase.lock_recover().as_str() != "ChampSelect" {
                 return;
             }
             crate::loadscreen_manager::arm_loading_draft(app, data);
-            observe_draft_champion(&app_state, data);
+            observe_draft_champion(app_state, data);
             let queue = app_state.queue_mode.lock_recover().clone();
             let snapshot = {
                 let map = champs.read_recover();
@@ -778,7 +784,7 @@ pub(crate) fn handle_lcu_event(
             state.champ = snapshot["championId"].as_i64().unwrap_or(0);
             state.mode = current_select_mode(&queue).into();
             state.snapshot = snapshot.clone();
-            emit_runtime_event(app, "champ-select", snapshot);
+            emit_runtime_event(app, EventName::ChampSelect, snapshot);
         }
         _ => {}
     }
@@ -788,7 +794,7 @@ pub(crate) fn handle_lcu_event(
 /// the LCU connection is up, and on every reconnect. Best effort: if the call
 /// fails, nothing is reported and the "status" event carries the connection
 /// state. Source: /lol-summoner/v1/current-summoner.
-pub(crate) async fn emit_summoner(app: AppHandle, lcu: Lcu) {
+pub(crate) async fn emit_summoner(app: Handle, lcu: Lcu) {
     let Some(s) = lcu_get(&lcu, "/lol-summoner/v1/current-summoner").await else {
         return;
     };
@@ -796,7 +802,7 @@ pub(crate) async fn emit_summoner(app: AppHandle, lcu: Lcu) {
     // from a connection that has since been replaced (different port or token)
     // must not overwrite the identity of the current login.
     {
-        let state = app.state::<AppState>();
+        let state = app.backend().state;
         let guard = state.current_lcu.lock_recover();
         let still_current = matches!(&*guard, Some(current) if current.port == lcu.port && current.token == lcu.token);
         if !still_current {
@@ -805,13 +811,13 @@ pub(crate) async fn emit_summoner(app: AppHandle, lcu: Lcu) {
     }
     // Newer clients keep gameName separate from the tag. If it is empty, the
     // combined displayName is used as the display name.
-    *app.state::<AppState>().own_puuid.lock_recover() = s["puuid"]
+    *app.backend().state.own_puuid.lock_recover() = s["puuid"]
         .as_str()
         .filter(|p| !p.is_empty())
         .map(str::to_string);
-    let own = app.state::<AppState>().own_puuid.lock_recover().clone();
+    let own = app.backend().state.own_puuid.lock_recover().clone();
     if let Some(own) = own {
-        let state = app.state::<AppState>();
+        let state = app.backend().state;
         let generation = state.queue_generation.load(Ordering::SeqCst);
         let mut cache = state.loading_draft.lock_recover();
         if let Some(draft) = cache
@@ -828,7 +834,7 @@ pub(crate) async fn emit_summoner(app: AppHandle, lcu: Lcu) {
         .unwrap_or("");
     emit_runtime_event(
         &app,
-        "summoner",
+        EventName::Summoner,
         json!({
             "puuid": s["puuid"].as_str().unwrap_or(""),
             "gameName": name,
@@ -842,16 +848,24 @@ pub(crate) async fn emit_summoner(app: AppHandle, lcu: Lcu) {
     // to 200 matches). Later runs only add matches played since the last run,
     // including those played outside this app. Best effort, in the background.
     // A failure has no effect; the profile view then shows the live LCU list.
-    let storage = app.state::<crate::storage::Storage>();
-    let app_state = app.state::<AppState>();
-    let payload = match crate::match_history::sync(&storage, &app_state).await {
+    let storage = app.backend().storage;
+    let app_state = app.backend().state;
+    let payload = match crate::match_history::sync(
+        storage,
+        &crate::game_watcher::WatcherLcu(app_state),
+    )
+    .await
+    {
         Ok(value) => value,
         Err(error) => json!({ "error": error }),
     };
-    let _ = app.emit("match-history", payload);
+    let _ = app
+        .backend()
+        .events
+        .publish_sync(EventName::MatchHistory, payload);
 }
 
-pub(crate) async fn lcu_get(lcu: &Lcu, path: &str) -> Option<Value> {
+pub async fn lcu_get(lcu: &Lcu, path: &str) -> Option<Value> {
     local_client()
         .get(format!("https://127.0.0.1:{}{}", lcu.port, path))
         .header("Authorization", format!("Basic {}", lcu_auth(lcu)))
@@ -909,9 +923,9 @@ pub(crate) async fn lcu_detail_fetch(lcu: &Lcu, path: &str) -> DetailFetch {
 /// The existing gameflow query returns the full occupied session context. A
 /// late response also corrects the replay snapshot, but never a newer
 /// generation. Missing fields stay unknown.
-pub(crate) async fn fetch_queue_mode(app: AppHandle, lcu: Lcu, generation: u64) {
+pub(crate) async fn fetch_queue_mode(app: Handle, lcu: Lcu, generation: u64) {
     let loading_ticket = crate::loadscreen_manager::request_ticket(&app);
-    let state = app.state::<AppState>();
+    let state = app.backend().state;
     let auth = lcu_auth(&lcu);
     let Ok(resp) = local_client()
         .get(format!(
@@ -944,9 +958,12 @@ pub(crate) async fn fetch_queue_mode(app: AppHandle, lcu: Lcu, generation: u64) 
             {
                 return;
             }
-            if let Some(context) = observe_gameflow_session(&state, generation, &v) {
-                if let Some(payload) = refresh_draft_context(&state, &context) {
-                    let _ = app.emit("champ-select", payload);
+            if let Some(context) = observe_gameflow_session(state, generation, &v) {
+                if let Some(payload) = refresh_draft_context(state, &context) {
+                    let _ = app
+                        .backend()
+                        .events
+                        .publish_sync(EventName::ChampSelect, payload);
                 }
             }
         }
@@ -1397,5 +1414,79 @@ mod tests {
     #[test]
     fn enemy_positions_are_empty_without_their_team() {
         assert_eq!(parse_enemy_positions(&json!({})), Vec::<EnemyPos>::new());
+    }
+
+    /// What the relic reset in the shell compares: the terminal phase of the
+    /// event against the phase the runtime holds when the listener runs.
+    fn terminal_matches_runtime(delivery: &crate::host::fake::Delivery) -> bool {
+        let payload: Value = serde_json::from_str(&delivery.payload).unwrap();
+        let phase = payload["phase"].as_str();
+        matches!(
+            phase,
+            Some("PreEndOfGame" | "EndOfGame" | "TerminatedInError")
+        ) && delivery.runtime_phase.as_deref() == phase
+    }
+
+    /// The listener must see a terminal gameflow event while the runtime still
+    /// holds that phase. If the event is delivered later, the next phase has
+    /// already replaced it and the relic session is never closed.
+    #[tokio::test]
+    async fn a_terminal_gameflow_is_seen_with_the_runtime_phase_it_was_published_under() {
+        let (app, _log) = crate::host::fake::handle(Default::default());
+        let seen = crate::host::fake::wire_shell(&app);
+        emit_runtime_event(&app, EventName::Gameflow, json!({ "phase": "EndOfGame" }));
+        emit_runtime_event(
+            &app,
+            EventName::Gameflow,
+            json!({ "phase": "WaitingForStats" }),
+        );
+        crate::host::fake::settle().await;
+
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(
+            terminal_matches_runtime(&seen[0]),
+            "the terminal event saw {:?}",
+            seen[0].runtime_phase
+        );
+        assert_eq!(seen[1].runtime_phase.as_deref(), Some("WaitingForStats"));
+    }
+
+    /// Same, when the connection drops right after the terminal event:
+    /// `lcu_lifecycle` clears the runtime gameflow as soon as `run_lcu` returns.
+    #[tokio::test]
+    async fn a_terminal_gameflow_is_seen_before_a_disconnect_clears_the_runtime() {
+        let (app, _log) = crate::host::fake::handle(Default::default());
+        let seen = crate::host::fake::wire_shell(&app);
+        emit_runtime_event(&app, EventName::Gameflow, json!({ "phase": "EndOfGame" }));
+        app.backend().state.runtime.lock_recover().gameflow = None;
+        crate::host::fake::settle().await;
+
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert!(
+            terminal_matches_runtime(&seen[0]),
+            "the terminal event saw {:?}",
+            seen[0].runtime_phase
+        );
+    }
+
+    /// A burst far beyond the channel capacity reaches the shell complete and in
+    /// order: the runtime path has no lossy channel in front of it.
+    #[tokio::test]
+    async fn a_burst_of_runtime_events_reaches_the_shell_without_loss() {
+        let (app, _log) = crate::host::fake::handle(Default::default());
+        let seen = crate::host::fake::wire_shell(&app);
+        let burst = 1000;
+        for n in 0..burst {
+            emit_runtime_event(&app, EventName::Locale, json!({ "locale": n }));
+        }
+        crate::host::fake::settle().await;
+
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), burst);
+        for (n, delivery) in seen.iter().enumerate() {
+            assert_eq!(delivery.payload, format!(r#"{{"locale":{n}}}"#));
+        }
     }
 }

@@ -474,7 +474,10 @@ test("Live-Render-Pfade respektieren per Customize ausgeblendete Dashboard-Karte
 
 test("Runtime-Startzustand wird erst nach Registrierung der UI-Listener replayt", () => {
   assert.match(backend_main, /replay_runtime_snapshot/);
-  assert.match(backend_main, /"gameflow"[\s\S]*"locale"[\s\S]*"summoner"[\s\S]*"champ-select"/);
+  assert.match(
+    read("crates", "companion-backend", "src", "host.rs"),
+    /EventName::Gameflow[\s\S]*EventName::Locale[\s\S]*EventName::Summoner[\s\S]*EventName::ChampSelect/
+  );
   assert.match(main, /UI bereit[\s\S]*invoke\("replay_runtime_snapshot"\)/);
 });
 test("Lokaler Multi-Account-Viewer nutzt PUUIDs, begrenzt Snapshots und kennzeichnet Offline-Daten", () => {
@@ -500,7 +503,7 @@ test("Lokaler Multi-Account-Viewer nutzt PUUIDs, begrenzt Snapshots und kennzeic
   assert.match(main, /function renderProfile\(d, isForeign = false, isCached = false\)/);
   // The multi-account viewer does not need a rank snapshot.
   assert.match(read("crates", "companion-backend", "src", "profile_parser.rs"), /out\.insert\("puuid"\.into\(\), json!\(puuid\)\)/);
-  assert.match(read("src-tauri", "src", "lcu_client.rs"), /"puuid": s\["puuid"\]/);
+  assert.match(read("crates", "companion-backend", "src", "lcu_client.rs"), /"puuid": s\["puuid"\]/);
   assert.match(css, /\.profile-recent-account\s*\{/);
   assert.match(css, /\.profile-cache-notice\s*\{/);
 });

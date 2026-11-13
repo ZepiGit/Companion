@@ -11,6 +11,7 @@ use companion_backend::backend::Backend;
 use companion_backend::data_dragon::ChampMap;
 use companion_backend::draft_intel::{self, DraftIntel};
 use companion_backend::events::EventBus;
+use companion_backend::game_watcher;
 use companion_backend::jungle_route::{
     self, JungleRouteCache, JungleRouteResponse, JungleRouteSide,
 };
@@ -166,8 +167,7 @@ pub async fn get_jungle_route(
 #[tauri::command]
 pub async fn sync_match_history(app: AppHandle) -> Result<Value, String> {
     let backend = backend(&app);
-    match_history::sync_match_history(&backend, &crate::match_history::WatcherLcu(backend.state))
-        .await
+    match_history::sync_match_history(&backend, &game_watcher::WatcherLcu(backend.state)).await
 }
 
 /// Reads filtered history from the database, newest first. `queue_id = None`
@@ -249,4 +249,74 @@ pub async fn riot_backfill(
 #[tauri::command]
 pub async fn get_match_v5_timeline(app: AppHandle, game_id: i64) -> Result<Option<Value>, String> {
     riot_api::get_match_v5_timeline(&backend(&app), game_id).await
+}
+
+/// Full summoner profile for the profile view; `null` while the client is not
+/// connected. The current rank is logged as a snapshot.
+#[tauri::command]
+pub async fn get_profile(app: AppHandle) -> Option<Value> {
+    game_watcher::get_profile(&backend(&app)).await
+}
+
+/// Detail data for one match from the LCU.
+#[tauri::command]
+pub async fn get_match_detail(app: AppHandle, game_id: i64) -> Option<Value> {
+    game_watcher::get_match_detail(&backend(&app), game_id).await
+}
+
+/// Item and skill timeline of a match from the LCU.
+#[tauri::command]
+pub async fn get_match_timeline(app: AppHandle, game_id: i64) -> Option<Value> {
+    game_watcher::get_match_timeline(&backend(&app), game_id).await
+}
+
+/// Searches another summoner by Riot ID or name.
+#[tauri::command]
+pub async fn search_summoner(app: AppHandle, query: String) -> Option<Value> {
+    game_watcher::search_summoner(&backend(&app), query).await
+}
+
+/// Profile of another summoner by puuid.
+#[tauri::command]
+pub async fn get_profile_for(app: AppHandle, puuid: String) -> Option<Value> {
+    game_watcher::get_profile_for(&backend(&app), puuid).await
+}
+
+/// Writes one rune page to the League client; only ever runs on the user's
+/// explicit import.
+#[tauri::command]
+pub async fn import_runes(
+    app: AppHandle,
+    name: String,
+    primary_style: i64,
+    sub_style: i64,
+    perks: Vec<i64>,
+) -> Result<(), String> {
+    game_watcher::import_runes(&backend(&app), name, primary_style, sub_style, perks).await
+}
+
+/// Writes the summoner spells to the League client; only ever runs on the
+/// user's explicit import.
+#[tauri::command]
+pub async fn import_spells(app: AppHandle, spell1: i64, spell2: i64) -> Result<(), String> {
+    game_watcher::import_spells(&backend(&app), spell1, spell2).await
+}
+
+/// Season ranks for the profile: current rank, previous season end and the
+/// earlier seasons.
+#[tauri::command]
+pub async fn get_season_ranks(app: AppHandle, puuid: Option<String>) -> Value {
+    game_watcher::get_season_ranks(&backend(&app), puuid).await
+}
+
+/// The account's collection: skins, icons, ward skins and emotes.
+#[tauri::command]
+pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Option<bool>) -> Value {
+    game_watcher::get_collection(&backend(&app), puuid, catalog).await
+}
+
+/// Loads a collection image from the CDragon CDN as a data URI.
+#[tauri::command]
+pub async fn get_collection_asset(app: AppHandle, url: String) -> Result<String, String> {
+    game_watcher::get_collection_asset(&backend(&app), url).await
 }
