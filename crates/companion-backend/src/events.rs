@@ -119,6 +119,57 @@ impl ReemitFilter {
     }
 }
 
+/// One delivered bus event: the channel's `Arc`, handed to the closure as-is.
+/// `AppEvent` is deliberately not `Clone` (ticket 21: the channel carries
+/// `Arc` for exactly that reason), so the forwarder never copies a payload.
+pub type DeliveredEvent = Arc<AppEvent>;
+
+/// Handle of a spawned forwarder. The subscription exists from the moment
+/// [`spawn_forwarder`] returns; dropping the `EventBus` closes the channel
+/// and ends the task, which [`BusReceiver::join`] awaits.
+pub struct BusReceiver {
+    handle: tokio::task::JoinHandle<()>,
+}
+
+impl BusReceiver {
+    /// Awaits the end of the forwarder task. The task ends once the channel
+    /// closes (the bus was dropped); one that only ever receives runs forever.
+    pub async fn join(self) {
+        let _ = self.handle.await;
+    }
+}
+
+/// Spawns the bus forwarder: subscribes synchronously, then runs a task that
+/// hands every event to `on_event`, in publish order.
+///
+/// The subscription is taken HERE, before the task exists — the startup
+/// contract this function exists for. The very first write can publish before
+/// the task is first scheduled, and a publish without a subscriber is dropped
+/// by design (`a_publish_without_any_subscriber_never_reaches_a_later_receiver`);
+/// a receiver created inside the task would open exactly that window. The
+/// oracle `a_forwarder_publish_to_before_its_first_scheduling_receives_the_event`
+/// fails if the subscription moves back into the task. Callers must run this
+/// inside a tokio runtime context (`tokio::spawn`); the Tauri shell enters one
+/// with `async_runtime::block_on` from its setup hook.
+pub fn spawn_forwarder<F>(bus: &EventBus, on_event: F) -> BusReceiver
+where
+    F: Fn(DeliveredEvent) + Send + 'static,
+{
+    let mut receiver = bus.subscribe();
+    let handle = tokio::spawn(async move {
+        loop {
+            match receiver.recv().await {
+                Ok(event) => on_event(event),
+                Err(broadcast::error::RecvError::Lagged(count)) => {
+                    tracing::warn!("Event-Bus hat {count} Events verworfen");
+                }
+                Err(broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    });
+    BusReceiver { handle }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,6 +244,54 @@ mod tests {
             rx.try_recv().is_err(),
             "verlorene Events kommen nicht zurück"
         );
+    }
+
+    /// The oracle at the productive startup edge (fourth review round): the
+    /// forwarder is spawned and a publish happens IMMEDIATELY, before any
+    /// yield. The test runtime is current-thread, so the spawned task cannot
+    /// run before the first await — the delivery must come from the
+    /// subscription that `spawn_forwarder` takes synchronously. Moving that
+    /// subscription into the task fails this test.
+    #[tokio::test]
+    async fn a_forwarder_publish_to_before_its_first_scheduling_receives_the_event() {
+        let bus = EventBus::new();
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&received);
+        let receiver = spawn_forwarder(&bus, move |event| {
+            sink.lock()
+                .unwrap()
+                .push((event.name, event.payload.get().to_owned()));
+        });
+        // No await between spawn_forwarder and this publish: the task has not
+        // run yet. This is the window the previous wiring had.
+        bus.publish(
+            EventName::AppStorageChanged,
+            json!({ "key": "uiTheme_v1", "value": "oled", "sourceId": "backend" }),
+        )
+        .unwrap();
+        // Bounded hand-off: every yield lets the runtime run the task, which
+        // finds the event already buffered by its synchronous subscription.
+        for _ in 0..64 {
+            if !received.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        let got: Vec<_> = received.lock().unwrap().clone();
+        assert_eq!(
+            got,
+            vec![(
+                EventName::AppStorageChanged,
+                r#"{"key":"uiTheme_v1","value":"oled","sourceId":"backend"}"#.to_owned()
+            )],
+            "ein Publish vor der ersten Planung muss ankommen"
+        );
+        // Termination proof: dropping the bus closes the channel and ends the
+        // task. (The assert above fails before this join — a wiring that
+        // subscribes inside the task loses the event here, red instead of a
+        // hang.)
+        drop(bus);
+        receiver.join().await;
     }
 
     #[test]

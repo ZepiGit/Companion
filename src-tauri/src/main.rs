@@ -624,26 +624,18 @@ fn config_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 /// tap's own listener keeps the re-emit from reaching the pipe twice without
 /// dropping any foreign event delivered in the same window.
 fn start_bus_forwarder(app: AppHandle) {
-    // The receiver is created synchronously, BEFORE the task exists. The very
-    // first storage write can run before the task is first scheduled, and a
-    // publish without a subscriber is dropped by design — a receiver created
-    // inside the task would open exactly that window (see the EventBus tests
-    // `a_publish_*` in companion-backend).
     let tap = app.state::<event_tap::EventTap>().inner().clone();
-    let mut receiver = app
-        .state::<companion_backend::events::EventBus>()
-        .inner()
-        .subscribe();
-    tauri::async_runtime::spawn(async move {
-        loop {
-            match receiver.recv().await {
-                Ok(event) => tap.forward_bus_event(&app, event),
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(count)) => {
-                    tracing::warn!("Event-Bus hat {count} Events verworfen");
-                }
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-            }
-        }
+    let app_for_events = app.clone();
+    // `block_on` enters the async runtime's context, so spawn_forwarder can
+    // spawn its task from the setup hook. The subscription is taken inside
+    // spawn_forwarder, synchronously — before that task is ever scheduled
+    // (see its doc and the `a_forwarder_publish_to_before_its_first_scheduling`
+    // oracle, which fails if the subscription moves back into the task).
+    tauri::async_runtime::block_on(async {
+        companion_backend::events::spawn_forwarder(
+            app.state::<companion_backend::events::EventBus>().inner(),
+            move |event| tap.forward_bus_event(&app_for_events, event),
+        );
     });
 }
 
