@@ -41,6 +41,7 @@
 //! OP.GG trends page embeds its historical series server-side and is normalized
 //! here into a small provider-independent contract.
 
+use crate::backend::Backend;
 use crate::lock_ext::{LockExt, RwLockExt};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -48,7 +49,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{Manager, State};
 
 /// Cache for provider responses. They barely change within a patch. The cache is
 /// persisted to disk with epoch-based TTLs instead of process-local Instants, so
@@ -170,7 +170,7 @@ pub(crate) const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebK
 /// Shared HTTP client (connection pool and TLS session reuse). Built once instead
 /// of per request, which saves handshakes and allocations on bursts of calls.
 /// The update check (updates.rs) uses it too.
-pub(crate) fn http() -> &'static reqwest::Client {
+pub fn http() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
@@ -1452,9 +1452,8 @@ async fn build_candidate(
 }
 
 /// Automatic selection by patch, completeness, real context and sample size.
-#[tauri::command]
 pub async fn fetch_recommendations(
-    app: tauri::AppHandle,
+    backend: &Backend<'_>,
     slug: String,
     champion_id: i64,
     position: String,
@@ -1462,7 +1461,7 @@ pub async fn fetch_recommendations(
     region: Option<String>,
     mode_variant: Option<String>,
 ) -> Result<Value, String> {
-    let cache = app.state::<RecCache>();
+    let cache = backend.rec_cache;
     let tier = trends_tier(tier.as_deref());
     let reg = normalize_region(&region);
     let position = position.to_ascii_uppercase();
@@ -1474,7 +1473,7 @@ pub async fn fetch_recommendations(
     }
     let requested = json!({"championId":champion_id,"mode":rec_mode(&position),"modeVariant":mode_variant,"role":if rec_queue(&position)=="SR" { Some(position.as_str()) } else { None },"position":position,"queue":rec_queue(&position),"tier":tier,"region":reg});
     let key = recommendation_cache_key(None, &requested);
-    if let Some(value) = auto_cached(&cache, &key, &requested, false) {
+    if let Some(value) = auto_cached(cache, &key, &requested, false) {
         return Ok(value);
     }
     let mut candidates = Vec::new();
@@ -1482,15 +1481,15 @@ pub async fn fetch_recommendations(
     // public page may fail admission while genuine item-tier sections survive.
     if position == "MAYHEM" {
         let (opgg, blitz) = futures_util::join!(
-            build_candidate(&cache, "opgg", &slug, &requested),
-            build_candidate(&cache, "blitz", &slug, &requested)
+            build_candidate(cache, "opgg", &slug, &requested),
+            build_candidate(cache, "blitz", &slug, &requested)
         );
         candidates.extend(opgg);
         candidates.extend(blitz);
     } else {
         let (opgg, lola) = futures_util::join!(
-            build_candidate(&cache, "opgg", &slug, &requested),
-            build_candidate(&cache, "lolalytics", &slug, &requested)
+            build_candidate(cache, "opgg", &slug, &requested),
+            build_candidate(cache, "lolalytics", &slug, &requested)
         );
         candidates.extend(opgg);
         candidates.extend(lola);
@@ -1505,20 +1504,20 @@ pub async fn fetch_recommendations(
     if !sufficient && position != "MAYHEM" {
         if rec_queue(&position) == "SR" {
             let (moba, deep, blitz) = futures_util::join!(
-                build_candidate(&cache, "mobalytics", &slug, &requested),
-                build_candidate(&cache, "deeplol", &slug, &requested),
-                build_candidate(&cache, "blitz", &slug, &requested)
+                build_candidate(cache, "mobalytics", &slug, &requested),
+                build_candidate(cache, "deeplol", &slug, &requested),
+                build_candidate(cache, "blitz", &slug, &requested)
             );
             candidates.extend(moba);
             candidates.extend(deep);
             candidates.extend(blitz);
         } else {
-            candidates.extend(build_candidate(&cache, "mobalytics", &slug, &requested).await);
+            candidates.extend(build_candidate(cache, "mobalytics", &slug, &requested).await);
         }
     }
     // Deeplol matchups already come from the build payload. Partner IDs from the
     // unspecific teams field are used only after the ChampMap join.
-    let champions = app.state::<crate::data_dragon::ChampMap>();
+    let champions = backend.champions;
     for candidate in &candidates {
         // Legacy synergy requests have no variant argument. Never publish a
         // variant-qualified population under their unqualified cache keys.
@@ -1550,16 +1549,16 @@ pub async fn fetch_recommendations(
                 ));
             }
             for syn_key in keys {
-                cache_put_resolved(&cache, syn_key, matchups.clone());
+                cache_put_resolved(cache, syn_key, matchups.clone());
             }
         }
     }
-    let current = current_patch(&cache).await;
+    let current = current_patch(cache).await;
     let diagnostics: Vec<Value> = ["opgg", "lolalytics", "mobalytics", "deeplol", "blitz"]
         .iter()
         .filter_map(|source| {
             cache_get_ttl(
-                &cache,
+                cache,
                 &format!(
                     "{}:failure",
                     recommendation_cache_key(Some(source), &requested)
@@ -1578,7 +1577,7 @@ pub async fn fetch_recommendations(
     result["diagnostics"] = json!(diagnostics);
     result["resolvedAt"] = json!(now_secs());
     if result["stale"] != true {
-        cache_put_resolved(&cache, key, result.clone());
+        cache_put_resolved(cache, key, result.clone());
     }
     Ok(result)
 }
@@ -1586,24 +1585,24 @@ pub async fn fetch_recommendations(
 /// Recent pro matches on a champion (probuildstats.com; probuilds.net is gone).
 /// The page embeds its Apollo GraphQL cache in the SSR HTML. The full match list
 /// comes from there, including runes, spells, skill order and the timestamped item path.
-#[tauri::command]
 pub async fn fetch_probuilds(
-    cache: State<'_, RecCache>,
+    backend: &Backend<'_>,
     slug: String,
     champion_id: i64,
 ) -> Result<Value, String> {
+    let cache = backend.rec_cache;
     let key = format!("pb:{champion_id}");
     // Single-flight: parallel calls for the same champion wait here. The cache check
     // below is the second check, after the wait.
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
-    if let Some(v) = cache_get(&cache, &key) {
+    if let Some(v) = cache_get(cache, &key) {
         return Ok(v);
     }
     let res = match probuildstats(&slug, champion_id).await {
         Ok(v) => v,
         Err(e) => {
-            if let Some(mut stale) = cache_get_stale(&cache, &key) {
+            if let Some(mut stale) = cache_get_stale(cache, &key) {
                 if let Some(obj) = stale.as_object_mut() {
                     obj.insert("stale".into(), json!(true));
                 }
@@ -1612,7 +1611,7 @@ pub async fn fetch_probuilds(
             return Err(format!("probuildstats: {e}"));
         }
     };
-    cache_put(&cache, key, res.clone());
+    cache_put(cache, key, res.clone());
     Ok(res)
 }
 
@@ -1620,34 +1619,33 @@ pub async fn fetch_probuilds(
 /// win rates. If op.gg fails, the Deeplol KR matchups from the build payload take
 /// over (labeled as context.region "KR"). With no data source at all, only the
 /// stale cache remains. The origin is always shown.
-#[tauri::command]
 pub async fn fetch_synergies(
-    app: tauri::AppHandle,
+    backend: &Backend<'_>,
     slug: String,
     position: String,
     tier: Option<String>,
     region: Option<String>,
 ) -> Result<Value, String> {
-    let cache = app.state::<RecCache>();
+    let cache = backend.rec_cache;
     let tier = tier.unwrap_or_else(|| "emerald".into());
     let reg = normalize_region(&region);
     let key = format!("syn:{slug}:{position}:{tier}:{reg}");
     // Single-flight, same pattern as fetch_probuilds. The UI path coalesces.
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
-    if let Some(v) = cache_get(&cache, &key) {
+    if let Some(v) = cache_get(cache, &key) {
         return Ok(v);
     }
     match opgg_synergies(&slug, &position, &tier, reg).await {
         Ok(v) => {
-            cache_put(&cache, key, v.clone());
+            cache_put(cache, key, v.clone());
             Ok(v)
         }
         Err(opgg_error) => {
             // Deeplol KR fallback: the Deeplol path stores matchups under both the requested
             // and the actual position, so this lookup hits after AUTO resolutions too.
             let syn_key = format!("{AUTO_EPOCH}:syn-data:{slug}:{position}:{tier}:{reg}");
-            if let Some(mut candidate) = cache_get_stale(&cache, &syn_key).filter(|candidate| {
+            if let Some(mut candidate) = cache_get_stale(cache, &syn_key).filter(|candidate| {
                 candidate["matchups"]
                     .as_array()
                     .is_some_and(|rows| !rows.is_empty())
@@ -1659,7 +1657,7 @@ pub async fn fetch_synergies(
                 }
                 return Ok(candidate);
             }
-            if let Some(mut stale) = cache_get_stale(&cache, &key) {
+            if let Some(mut stale) = cache_get_stale(cache, &key) {
                 if let Some(obj) = stale.as_object_mut() {
                     obj.insert("stale".into(), json!(true));
                 }
@@ -1814,15 +1812,15 @@ fn checked_opgg_api_trends(
 /// identity has been verified. Callers without an ID use the public Rift SSR path
 /// in a separate cache namespace. Arena uses the all-rank population of the public
 /// Lolalytics daily series; requested ranks do not trigger separate requests.
-#[tauri::command]
 pub async fn fetch_champion_trends(
-    cache: State<'_, RecCache>,
+    backend: &Backend<'_>,
     slug: String,
     position: String,
     tier: Option<String>,
     region: Option<String>,
     champion_id: Option<i64>,
 ) -> Result<Value, String> {
+    let cache = backend.rec_cache;
     if champion_id.is_some_and(|id| id <= 0) {
         return Err("context-mismatch: invalid champion ID".into());
     }
@@ -1834,7 +1832,7 @@ pub async fn fetch_champion_trends(
         let key = trends_cache_key(&slug, &position, tier, reg, champion_id);
         let request_lock = source_lock(&key);
         let _guard = request_lock.lock().await;
-        if let Some(value) = cached_trends(&cache, &key, champion_id) {
+        if let Some(value) = cached_trends(cache, &key, champion_id) {
             return Ok(value);
         }
         let fetched = if position == "MAYHEM" {
@@ -1852,7 +1850,7 @@ pub async fn fetch_champion_trends(
         let result =
             fetched.unwrap_or_else(|error| unavailable_trends(&position, failure_reason(&error)));
         if result["status"] == "available" {
-            cache_put(&cache, key, result.clone());
+            cache_put(cache, key, result.clone());
         }
         return Ok(result);
     }
@@ -1865,7 +1863,7 @@ pub async fn fetch_champion_trends(
     let key = trends_cache_key(&slug, &api_position, provider_tier, reg, champion_id);
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
-    if let Some(v) = cached_trends(&cache, &key, champion_id) {
+    if let Some(v) = cached_trends(cache, &key, champion_id) {
         return Ok(v);
     }
 
@@ -1881,7 +1879,7 @@ pub async fn fetch_champion_trends(
     let trends = match fetched {
         Ok(v) => v,
         Err(error) => {
-            if let Some(mut stale) = cache_get_stale(&cache, &key)
+            if let Some(mut stale) = cache_get_stale(cache, &key)
                 .filter(|value| validate_trend_champion(value, champion_id).is_ok())
             {
                 if let Some(obj) = stale.as_object_mut() {
@@ -1892,7 +1890,7 @@ pub async fn fetch_champion_trends(
             return Err(format!("OP.GG Trends: {error}"));
         }
     };
-    cache_put(&cache, key, trends.clone());
+    cache_put(cache, key, trends.clone());
     Ok(trends)
 }
 
@@ -1975,15 +1973,14 @@ async fn tier_candidate(
     Some(value)
 }
 
-#[tauri::command]
 pub async fn fetch_tier_list(
-    app: tauri::AppHandle,
+    backend: &Backend<'_>,
     queue: String,
     role: Option<String>,
     tier: Option<String>,
     region: Option<String>,
 ) -> Result<Value, String> {
-    let cache = app.state::<RecCache>();
+    let cache = backend.rec_cache;
     let queue = tier_queue(&queue).map_err(|error| error.to_string())?;
     let role = if queue == "SR" {
         tier_role(role.as_deref()).map_err(|error| error.to_string())?
@@ -2001,16 +1998,13 @@ pub async fn fetch_tier_list(
     // inside the lock instead of fetching again.
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
-    if let Some(value) = auto_cached(&cache, &key, &requested, true) {
+    if let Some(value) = auto_cached(cache, &key, &requested, true) {
         return Ok(value);
     }
-    let map = app
-        .state::<crate::data_dragon::ChampMap>()
-        .read_recover()
-        .clone();
+    let map = backend.champions.read_recover().clone();
     let (opgg, lola) = futures_util::join!(
-        tier_candidate(&cache, "opgg", queue, role, tier, reg, &map),
-        tier_candidate(&cache, "lolalytics", queue, role, tier, reg, &map)
+        tier_candidate(cache, "opgg", queue, role, tier, reg, &map),
+        tier_candidate(cache, "lolalytics", queue, role, tier, reg, &map)
     );
     let mut candidates: Vec<Value> = opgg.into_iter().chain(lola).collect();
     if !candidates.iter().any(|value| {
@@ -2021,15 +2015,15 @@ pub async fn fetch_tier_list(
                 .as_array()
                 .is_some_and(|rows| rows.len() >= 20)
     }) {
-        candidates.extend(tier_candidate(&cache, "mobalytics", queue, role, tier, reg, &map).await);
+        candidates.extend(tier_candidate(cache, "mobalytics", queue, role, tier, reg, &map).await);
     }
-    let current = current_patch(&cache).await;
+    let current = current_patch(cache).await;
     let mut result = choose_candidate(candidates, &requested, true, current).ok_or_else(|| {
         "Keine kompatible Tier-Liste verfügbar (alle Quellen fehlgeschlagen)".to_string()
     })?;
     result["resolvedAt"] = json!(now_secs());
     if result["stale"] != true {
-        cache_put(&cache, key, result.clone());
+        cache_put(cache, key, result.clone());
     }
     Ok(result)
 }
@@ -2058,7 +2052,7 @@ fn mm_tier_rank(tier: &str) -> u8 {
 /// conflicting tiers stay explicitly unknown.
 fn parse_mayhem_champion_cards(html: &str) -> Vec<Value> {
     let mut entries =
-        lol_companion::augment_tiers::parse_champion_tiers(html, "mayhem").unwrap_or_default();
+        crate::augment_tiers::parse_champion_tiers(html, "mayhem").unwrap_or_default();
     // Names listed with conflicting tiers stay unknown. One source cannot rate
     // the same card as both S and B.
     let mut seen: HashMap<String, Option<String>> = HashMap::new();
@@ -2090,12 +2084,12 @@ fn parse_mayhem_champion_cards(html: &str) -> Vec<Value> {
 /// `slug` is the Data-Dragon slug (e.g. "MissFortune", "BelVeth"). blitz uses the
 /// same slug in lowercase. A 404 returns None (the champion has no Mayhem page,
 /// e.g. the sample size is too small).
-#[tauri::command]
 pub async fn fetch_mayhem_augments(
-    cache: State<'_, RecCache>,
+    backend: &Backend<'_>,
     slug: String,
     champion_id: i64,
 ) -> Result<Value, String> {
+    let cache = backend.rec_cache;
     let slug_lower = slug.trim().to_lowercase();
     if slug_lower.is_empty()
         || !slug_lower
@@ -2105,7 +2099,7 @@ pub async fn fetch_mayhem_augments(
         return Err("ungültiger Champion-Slug".into());
     }
     let key = format!("mayhem-champ:{champion_id}:{slug_lower}");
-    if let Some(v) = cache_get(&cache, &key).filter(|cached| {
+    if let Some(v) = cache_get(cache, &key).filter(|cached| {
         cached["championId"] == champion_id
             && cached["slug"] == slug_lower
             && cached["mode"] == "aram-mayhem"
@@ -2144,7 +2138,7 @@ pub async fn fetch_mayhem_augments(
         "slug": slug_lower,
         "augments": augments,
     });
-    cache_put(&cache, key, result.clone());
+    cache_put(cache, key, result.clone());
     Ok(result)
 }
 

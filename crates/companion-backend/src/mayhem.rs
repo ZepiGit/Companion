@@ -4,14 +4,15 @@
 //! separate URLs, cache entries, timestamps, and error states. No client
 //! memory, input automation, or offered-augment detection is involved.
 
+use crate::backend::Backend;
 use crate::lock_ext::LockExt;
 use crate::recommendations::{now_secs, UA};
+use companion_ipc::events::EventName;
 use futures_util::lock::Mutex as AsyncMutex;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
 
 const ARAM_URL: &str = "https://blitz.gg/lol/aram-mayhem-augments";
 const ARENA_URL: &str = "https://blitz.gg/lol/arena-augments";
@@ -331,8 +332,8 @@ fn merge_pool(
 
 /// Awaitable command: a cold-start caller waits for the same refresh as
 /// preload, so an early empty snapshot cannot become a permanent UI state.
-#[tauri::command]
-pub async fn get_mayhem_tiers(state: State<'_, MayhemTiers>) -> Result<Value, String> {
+pub async fn get_mayhem_tiers(backend: &Backend<'_>) -> Result<Value, String> {
+    let state = backend.mayhem_tiers;
     let report = state.refresh_if_needed().await;
     if report.any_ready() {
         Ok(state.snapshot())
@@ -344,12 +345,11 @@ pub async fn get_mayhem_tiers(state: State<'_, MayhemTiers>) -> Result<Value, St
 /// Warm both pools at startup and notify already-mounted webviews. The command
 /// above remains authoritative if this event is emitted before a listener is
 /// registered.
-pub async fn preload(app: AppHandle) {
-    let state = app.state::<MayhemTiers>();
-    let report = state.refresh_if_needed().await;
+pub async fn preload(backend: &Backend<'_>) {
+    let report = backend.mayhem_tiers.refresh_if_needed().await;
     let error = (!report.any_ready()).then(|| report.error_message());
-    let _ = app.emit(
-        "mayhem-tiers",
+    let _ = backend.events.publish(
+        EventName::MayhemTiers,
         json!({
             "ready": report.any_ready(),
             "cached": report.fully_cached(),
@@ -421,7 +421,7 @@ async fn fetch_pool(url: &str) -> anyhow::Result<FetchedPool> {
 }
 
 fn parse_svelte_cards(html: &str) -> Vec<Value> {
-    let mut augments = lol_companion::augment_tiers::parse_mode_tiers(html);
+    let mut augments = crate::augment_tiers::parse_mode_tiers(html);
     augments.sort_by(|a, b| {
         tier_rank(a["tier"].as_str().unwrap_or(""))
             .cmp(&tier_rank(b["tier"].as_str().unwrap_or("")))

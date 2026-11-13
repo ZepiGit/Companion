@@ -2567,8 +2567,10 @@ mod tests {
 
     #[test]
     fn real_jinx_champion_json_takes_precedence_over_general_for_same_augment_id() {
-        let fixtures: Value =
-            serde_json::from_str(include_str!("fixtures/blitz-json-regressions.json")).unwrap();
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../crates/companion-backend/src/fixtures/blitz-json-regressions.json"
+        ))
+        .unwrap();
         let now = crate::augment_provider::generated_at(
             fixtures["jinxMayhem"]["meta"]["generated_at"]
                 .as_str()
@@ -2618,8 +2620,10 @@ mod tests {
     fn arena_control_fraction_survives_catalog_join_rating_and_snapshot() {
         // Shortened control sample from docs/research/overlays/2026-10-16/
         // spec-augments.md §4.1. The catalog is test-local only.
-        let fixtures: Value =
-            serde_json::from_str(include_str!("fixtures/blitz-json-regressions.json")).unwrap();
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../crates/companion-backend/src/fixtures/blitz-json-regressions.json"
+        ))
+        .unwrap();
         let body = &fixtures["aatroxArenaPickRate"];
         let now =
             crate::augment_provider::generated_at(body["meta"]["generated_at"].as_str().unwrap())
@@ -2795,8 +2799,10 @@ mod tests {
 
     #[test]
     fn provider_unknown_and_duplicate_rows_block_fallback_but_missing_ids_do_not() {
-        let fixtures: Value =
-            serde_json::from_str(include_str!("fixtures/blitz-json-regressions.json")).unwrap();
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../crates/companion-backend/src/fixtures/blitz-json-regressions.json"
+        ))
+        .unwrap();
         let body = &fixtures["aatroxArenaPickRate"];
         let now =
             crate::augment_provider::generated_at(body["meta"]["generated_at"].as_str().unwrap())

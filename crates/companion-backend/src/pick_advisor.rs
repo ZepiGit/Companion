@@ -11,15 +11,13 @@
 //!
 //! Read-only like the rest of this module: no LCU writes, the advisor only displays.
 
-use crate::data_dragon::{ChampInfo, ChampMap};
+use crate::backend::Backend;
+use crate::data_dragon::ChampInfo;
 use crate::lock_ext::{LockExt, RwLockExt};
-use crate::recommendations::{normalize_region, RecCache};
-use crate::state::AppState;
-use crate::storage::Storage;
+use crate::recommendations::normalize_region;
 use futures_util::{stream, StreamExt};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use tauri::{AppHandle, Manager};
 
 /// Score weights, summing to 1.0. Constants on purpose, with no settings UI.
 /// Tune them here based on usage feedback.
@@ -161,16 +159,15 @@ fn build_candidates(
 /// and `region` control the meta share. Response shape:
 /// `{ suggestions: [{championId, name, score, ownWinRate, ownGames,
 ///    metaWinRate?, heuristic}], enemyKnown, poolSize }`
-#[tauri::command]
 pub async fn get_pick_suggestions(
-    app: AppHandle,
+    backend: &Backend<'_>,
     enemy_ids: Vec<i64>,
     position: Option<String>,
     tier: Option<String>,
     region: Option<String>,
 ) -> Result<Value, String> {
-    let storage = app.state::<Storage>();
-    let app_state = app.state::<AppState>();
+    let storage = backend.storage;
+    let app_state = backend.state;
 
     // Take the player's puuid from the last summoner event. Without an account there is no history.
     let puuid = {
@@ -193,8 +190,7 @@ pub async fn get_pick_suggestions(
     let enemy_known = !enemy_ids.is_empty();
 
     let mut candidates = {
-        let champs = app.state::<ChampMap>();
-        let map = champs.read_recover();
+        let map = backend.champions.read_recover();
         build_candidates(&performance, &enemy_ids, &map)
     };
 
@@ -211,8 +207,7 @@ pub async fn get_pick_suggestions(
         let pos = position.unwrap_or_else(|| "AUTO".into());
         // Collect the slugs first. The ChampMap lock must NOT be held across an await.
         let slugs: Vec<(usize, String)> = {
-            let champs = app.state::<ChampMap>();
-            let map = champs.read_recover();
+            let map = backend.champions.read_recover();
             candidates
                 .iter()
                 .take(META_TOP_K)
@@ -224,13 +219,13 @@ pub async fn get_pick_suggestions(
                 })
                 .collect()
         };
-        let cache = app.state::<RecCache>();
+        let cache = backend.rec_cache;
         // Enrich independent candidates with at most four requests in flight. The
         // index keeps each result matched to its candidate when responses arrive out
         // of order. Failed fetches stay as neutral meta values.
         let jobs = stream::iter(slugs)
             .map(|(index, slug)| {
-                let (cache, pos, tier, region) = (&*cache, &pos, &tier, &region_norm);
+                let (cache, pos, tier, region) = (cache, &pos, &tier, &region_norm);
                 async move {
                     let synergies =
                         crate::recommendations::synergies_cached(cache, &slug, pos, tier, region)
@@ -251,8 +246,7 @@ pub async fn get_pick_suggestions(
     }
 
     let suggestions: Vec<Value> = {
-        let champs = app.state::<ChampMap>();
-        let map = champs.read_recover();
+        let map = backend.champions.read_recover();
         candidates
             .iter()
             .take(SUGGESTION_LIMIT)

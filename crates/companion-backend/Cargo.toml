@@ -28,6 +28,9 @@ sha2 = "0.10"
 base64 = "0.22"
 thiserror = "2.0"
 anyhow = "1"
+# Same version as src-tauri (already in the lockfile): the provider modules join
+# and share futures.
+futures-util = "0.3"
 # Same version and features as src-tauri (state.sqlite3 with bundled SQLite).
 rusqlite = { version = "0.32", features = ["bundled"] }
 # Logging for the moved storage mirror warnings, same crate as src-tauri uses.
@@ -35,3 +38,6 @@ tracing = "0.1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros", "time", "sync"] }
+# Same version and features as src-tauri: the log-filter test installs a real
+# EnvFilter.
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

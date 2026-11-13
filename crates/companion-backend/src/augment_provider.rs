@@ -1,12 +1,12 @@
 //! Per-mode champion base ratings, independent of selection evidence.
-use crate::data_dragon::{ChampInfo, ChampMap};
+use crate::backend::Backend;
+use crate::data_dragon::ChampInfo;
 use crate::lock_ext::{LockExt, RwLockExt};
 use futures_util::future::{BoxFuture, FutureExt, Shared};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager};
 
 const MAX_BODY: usize = 4_000_000;
 const MAX_ENTRIES: usize = 32;
@@ -214,7 +214,7 @@ async fn cached_fetch(
     // A separate bounded task finishes the fetch even if the webview aborts.
     if start_driver {
         let work = pending.clone();
-        tauri::async_runtime::spawn(async move {
+        tokio::spawn(async move {
             let _ = work.await;
         });
     }
@@ -259,7 +259,7 @@ pub(crate) fn fingerprint(html: &str) -> String {
 
 /// The provider returns UTC with optional fractional seconds. A full time library
 /// is not used for this narrow, validated source contract.
-pub(crate) fn generated_at(value: &str) -> Option<u64> {
+pub fn generated_at(value: &str) -> Option<u64> {
     let (date, time) = value.strip_suffix('Z')?.split_once('T')?;
     let (clock, fraction) = time
         .split_once('.')
@@ -543,10 +543,10 @@ async fn fetch(context: Context, champion: ChampInfo) -> Result<Value, String> {
     Ok(result)
 }
 
-pub(crate) async fn general_tiers(app: &AppHandle, mode: &str) -> Result<Value, String> {
+pub async fn general_tiers(backend: &Backend<'_>, mode: &str) -> Result<Value, String> {
     let mut context = Context::new(1, "mode", mode, None)?;
     context.champion_id = 0;
-    let cache = app.state::<AugmentTierCache>().0.clone();
+    let cache = backend.augment_tiers.0.clone();
     cached_fetch(cache, context.clone(), move || {
         fetch(context, ChampInfo::default()).boxed().shared()
     })
@@ -555,38 +555,38 @@ pub(crate) async fn general_tiers(app: &AppHandle, mode: &str) -> Result<Value, 
 
 /// Champion model for one mode, served from the same bounded cache as the command.
 /// The card overlay also uses it.
-pub(crate) async fn champion_tiers(
-    app: &AppHandle,
+pub async fn champion_tiers(
+    backend: &Backend<'_>,
     champion_id: i64,
     mode: &str,
     mode_variant: Option<&str>,
 ) -> Result<Value, String> {
-    let champion = app
-        .state::<ChampMap>()
+    let champion = backend
+        .champions
         .read_recover()
         .get(&champion_id)
         .cloned()
         .ok_or("Champion-ID nicht verifiziert")?;
     let context = Context::new(champion_id, &champion.slug, mode, mode_variant)?;
-    let cache = app.state::<AugmentTierCache>().0.clone();
+    let cache = backend.augment_tiers.0.clone();
     cached_fetch(cache, context.clone(), move || {
         fetch(context, champion).boxed().shared()
     })
     .await
 }
 
-#[tauri::command]
 pub async fn fetch_champion_augment_tiers(
-    app: AppHandle,
+    backend: &Backend<'_>,
     champion_id: i64,
     mode: String,
     mode_variant: Option<String>,
 ) -> Result<Value, String> {
-    champion_tiers(&app, champion_id, &mode, mode_variant.as_deref()).await
+    champion_tiers(backend, champion_id, &mode, mode_variant.as_deref()).await
 }
 
-#[cfg(test)]
-pub(crate) fn normalize_sample(
+/// Test hook for the overlay tests of the shell crate, enabled by `test-util`.
+#[cfg(any(test, feature = "test-util"))]
+pub fn normalize_sample(
     body: &Value,
     champion_id: i64,
     mode: &str,

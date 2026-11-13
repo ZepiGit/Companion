@@ -18,9 +18,12 @@
 //! successfully read root stays in use (stale-on-error), and its original source
 //! time remains visible.
 //!
-//! The module depends only on `serde`, `serde_json`, `tokio`, and `reqwest`. The
-//! HTTP client is injected by the caller.
+//! `JungleRouteCache::fetch_route` depends only on `serde`, `serde_json`,
+//! `tokio`, and `reqwest`; its HTTP client is injected by the caller.
+//! `get_jungle_route` is the command logic and supplies the shared provider
+//! client.
 
+use crate::backend::Backend;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::future::Future;
@@ -249,6 +252,22 @@ impl JungleRouteCache {
             None => JungleRouteResponse::unavailable(None),
         }
     }
+}
+
+/// Returns the static jungle route for a champion and side. The only inputs are
+/// the champion and side. There is no game or tracker source. The request runs
+/// through the shared HTTP client, and the frontend is the only caller. The
+/// process cache survives across games. The provider cannot fail, since errors
+/// become `unavailable`, so the response has no error channel.
+pub async fn get_jungle_route(
+    backend: &Backend<'_>,
+    champion_key: String,
+    side: JungleRouteSide,
+) -> JungleRouteResponse {
+    backend
+        .jungle_route
+        .fetch_route(crate::recommendations::http(), &champion_key, side)
+        .await
 }
 
 /// One read-only GET. Errors are dropped without logging response content.

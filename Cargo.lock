@@ -898,6 +898,7 @@ dependencies = [
  "base64 0.22.1",
  "companion-core",
  "companion-ipc",
+ "futures-util",
  "reqwest 0.12.28",
  "rusqlite",
  "serde",
@@ -906,6 +907,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

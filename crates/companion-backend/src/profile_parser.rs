@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 /// read-only). Form is the win rate of the last 10 games. Win rate and average
 /// KDA are computed on the currently picked champion, from the most recent games.
 /// A missing value is left out, never invented.
-pub(crate) fn parse_match_history(mh: &Value, puuid: &str, champion_id: i64) -> Value {
+pub fn parse_match_history(mh: &Value, puuid: &str, champion_id: i64) -> Value {
     let Some(games) = mh["games"]["games"].as_array() else {
         return Value::Null;
     };
@@ -105,7 +105,7 @@ pub(crate) fn parse_match_history(mh: &Value, puuid: &str, champion_id: i64) -> 
 /// ("", "NONE" or "UNRANKED") gives `None`, so the whole queue is dropped. Missing
 /// fields are omitted. "NA" as a division counts as missing, because Master and
 /// above have no division.
-pub(crate) fn ranked_queue(q: &Value) -> Option<Value> {
+pub fn ranked_queue(q: &Value) -> Option<Value> {
     let tier = q["tier"].as_str().unwrap_or("");
     if tier.is_empty() || tier == "NONE" || tier == "UNRANKED" {
         return None;
@@ -164,7 +164,7 @@ pub(crate) fn ranked_queue(q: &Value) -> Option<Value> {
 /// sends a tree for each rune. Shard order in the contract is
 /// [offense, flex, defense], the same as the recommendation column. If nothing
 /// is present, the result is `None`, so the field is omitted entirely.
-pub(crate) fn parse_participant_runes(p: &Value) -> Option<Value> {
+pub fn parse_participant_runes(p: &Value) -> Option<Value> {
     // Match-V5 names both trees. An incomplete primary page must therefore never
     // shift secondary runes into primary slots.
     if let Some(styles) = p["perks"]["styles"]
@@ -322,7 +322,7 @@ pub(crate) fn parse_participant_runes(p: &Value) -> Option<Value> {
 /// found through participantIdentities and participantId, as in
 /// `parse_match_history`. A game without a match is dropped. A missing field is
 /// omitted. CS is computed only from two filled minion fields.
-pub(crate) fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
+pub fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
     let Some(games) = mh["games"]["games"].as_array() else {
         return Vec::new();
     };
@@ -467,7 +467,7 @@ pub(crate) fn parse_profile_matches(mh: &Value, puuid: &str) -> Vec<Value> {
 /// and runes. It is pure and testable. It does no I/O, since the network part
 /// lives in `fetch_match_detail`. Degradation rule throughout: a missing field is
 /// OMITTED, never invented. Empty or zero item, spell and perk slots are dropped.
-pub(crate) fn parse_match_detail(game: &Value) -> Value {
+pub fn parse_match_detail(game: &Value) -> Value {
     let mut out = serde_json::Map::new();
     if let Some(id) = game["gameId"].as_i64() {
         out.insert("gameId".into(), json!(id));
@@ -644,7 +644,7 @@ pub(crate) fn parse_match_detail(game: &Value) -> Value {
 /// League client (image 6). The field name matches the documented LCU response.
 /// It still needs verification on the first live run. If it is missing, the
 /// frontend uses its neutral fallback.
-pub(crate) fn insert_summoner_identity(out: &mut serde_json::Map<String, Value>, summoner: &Value) {
+pub fn insert_summoner_identity(out: &mut serde_json::Map<String, Value>, summoner: &Value) {
     // The PUUID is the stable local profile ID. Riot IDs can change, so a frontend
     // cache must never merge accounts by display name. If it is empty or missing,
     // it is omitted like every other optional field.
@@ -680,7 +680,7 @@ pub(crate) fn insert_summoner_identity(out: &mut serde_json::Map<String, Value>,
 /// is not guaranteed, so it is sorted explicitly. An entry without a championId is
 /// dropped, since nothing is invented. level and points are each optional. It is
 /// pure and testable, and both the own and the foreign profile use it.
-pub(crate) fn parse_mastery_top5(mastery: &Value) -> Vec<Value> {
+pub fn parse_mastery_top5(mastery: &Value) -> Vec<Value> {
     let Some(arr) = mastery.as_array() else {
         return Vec::new();
     };
@@ -710,7 +710,7 @@ pub(crate) fn parse_mastery_top5(mastery: &Value) -> Vec<Value> {
 /// Returns `None` when neither queue is placed. Foreign profiles use this endpoint
 /// instead of current-ranked-stats (the queues array), which is why it has its own
 /// decomposition. It is pure and testable.
-pub(crate) fn parse_ranked_by_queuemap(ranked: &Value) -> Option<Value> {
+pub fn parse_ranked_by_queuemap(ranked: &Value) -> Option<Value> {
     let mut r = serde_json::Map::new();
     if let Some(entry) = ranked_queue(&ranked["queueMap"]["RANKED_SOLO_5x5"]) {
         r.insert("solo".into(), entry);
@@ -732,7 +732,7 @@ pub(crate) fn parse_ranked_by_queuemap(ranked: &Value) -> Option<Value> {
 /// in queueMap form, through `parse_ranked_by_queuemap`, instead of
 /// current-ranked-stats. Mastery and matches share their decomposition with the own
 /// profile. If a section is missing (None or empty), its key is omitted.
-pub(crate) fn build_foreign_profile(
+pub fn build_foreign_profile(
     summoner: &Value,
     ranked: Option<&Value>,
     mastery: Option<&Value>,
