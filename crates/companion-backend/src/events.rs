@@ -203,7 +203,7 @@ mod tests {
             .is_ok());
     }
 
-    /// The startup guarantee the forwarder relies on (third review round):
+    /// The startup guarantee the forwarder relies on:
     /// the receiver exists before the first publish, so the very first
     /// storage event is received. `main.rs` therefore creates the receiver
     /// synchronously before it spawns the forwarder task.
