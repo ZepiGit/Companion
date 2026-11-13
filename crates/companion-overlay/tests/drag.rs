@@ -179,3 +179,120 @@ fn the_finish_button_clicks_the_shell() {
         "the click must end move mode through the shell"
     );
 }
+
+// The pointer → shell wiring: real egui input processing drives the drag
+// machine, and the recording shell (which used to be a stub) carries the
+// mutation the release saves.
+
+/// The recording shell, now real: `save_panel_pos` keeps the stored map's
+/// JSON so the test can read the saved position back.
+#[derive(Default)]
+struct RecordingPositionShell {
+    saved: Mutex<Vec<(String, String)>>,
+}
+
+impl companion_overlay::app::Shell for RecordingPositionShell {
+    fn save_panel_pos(&self, mutation: companion_core::prefs::Mutation) {
+        match &mutation.write {
+            companion_core::prefs::WriteCommand::Set { key, value } => {
+                self.saved
+                    .lock()
+                    .expect("recording mutex poisoned")
+                    .push((key.clone(), value.clone()));
+            }
+            companion_core::prefs::WriteCommand::Remove { .. } => {}
+        }
+    }
+
+    fn finish_move_mode(&self) {}
+}
+
+/// A release at a pointer position no move frame has seen must save that
+/// final position, not the previous frame's. The reviewer's case is even
+/// sharper: the move and the release land in the SAME egui frame, where
+/// `DRAGGED` is gone but `interact_pointer_pos` still carries the release
+/// position.
+#[test]
+fn a_release_frame_saves_the_final_pointer_position() {
+    let rect = egui::Rect::from_min_size(egui::pos2(50.0, 50.0), egui::vec2(160.0, 60.0));
+    let view = (1920.0, 1080.0);
+    let shared = Arc::new(Mutex::new(companion_overlay::store::OverlayState::new()));
+    let recording = Arc::new(RecordingPositionShell::default());
+    let recording_assert = Arc::clone(&recording);
+    // The unsize coercion happens on the moved value.
+    let shell: Arc<dyn companion_overlay::app::Shell> = recording;
+    let mut app = companion_overlay::app::OverlayApp::new(
+        companion_overlay::store::OverlayState::new(),
+        true,
+    )
+    .with_shared(shared)
+    .with_shell(shell);
+
+    let ctx = egui::Context::default();
+    let input_of = |events: Vec<egui::Event>, time: f64| egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1920.0, 1080.0),
+        )),
+        events,
+        time: Some(time),
+        ..Default::default()
+    };
+
+    // Warmup: egui hit-tests against the widget rects of the PREVIOUS pass,
+    // so the panel must have been interacted with once before the press.
+    let mut output = ctx.run_ui(input_of(vec![], 0.0), |ui| {
+        app.wire_drag(ui, rect, Panel::Items, view)
+    });
+    // A headless run never paints, so the texture updates are dropped.
+    output.textures_delta.clear();
+
+    // Press inside the panel starts the drag; the grab offset is
+    // (80 - 50, 80 - 50) = (30, 30).
+    let pressed = input_of(
+        vec![egui::Event::PointerButton {
+            pos: egui::pos2(80.0, 80.0),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::default(),
+        }],
+        1.0,
+    );
+    let mut output = ctx.run_ui(pressed, |ui| app.wire_drag(ui, rect, Panel::Items, view));
+    output.textures_delta.clear();
+
+    // The pointer moves to (200, 100) and releases at (260, 160) in the
+    // SAME frame — one pointer event frame never sees the release pos, so
+    // only the release response still carries it.
+    let moved_and_released = input_of(
+        vec![
+            egui::Event::PointerMoved(egui::pos2(200.0, 100.0)),
+            egui::Event::PointerButton {
+                pos: egui::pos2(260.0, 160.0),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::default(),
+            },
+        ],
+        2.0,
+    );
+    let mut output = ctx.run_ui(moved_and_released, |ui| {
+        app.wire_drag(ui, rect, Panel::Items, view)
+    });
+    output.textures_delta.clear();
+
+    // The release position is what gets saved: (260 - 30, 160 - 30).
+    let saved = recording_assert
+        .saved
+        .lock()
+        .expect("recording mutex poisoned");
+    assert_eq!(saved.len(), 1, "one release saves one position");
+    assert_eq!(saved[0].0, "overlayPanelPos_v1");
+    let map: serde_json::Value =
+        serde_json::from_str(&saved[0].1).expect("the saved map is valid JSON");
+    assert_eq!(
+        map["panel"],
+        serde_json::json!({ "x": 230.0, "y": 130.0 }),
+        "the release position (not the previous frame's) is saved"
+    );
+}

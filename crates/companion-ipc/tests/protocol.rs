@@ -430,6 +430,98 @@ impl Stream for FixedWindows {
     }
 }
 
+/// The product wiring of `src-tauri/src/overlay_host.rs` `serve_session`:
+/// the anchor mirror flows through an `mpsc` channel as the third parameter
+/// of `serve_with_windows` — as the `Window` message it already is, never as
+/// a wrapped event — while the tapped backend events stay the second stream.
+/// Regression for the ticket-24 review follow-up that stayed behind: the host
+/// used to pack the mirror into a `move-mode` event, which the client routed
+/// as a plain event and dropped the session on.
+#[tokio::test]
+async fn the_host_mirror_channel_reaches_the_client_window_stream() {
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    let (mirror_tx, mirror_rx) = mpsc::channel::<Message>(8);
+    let rect = WindowRect {
+        x: -192,
+        y: 0,
+        width: 1920,
+        height: 1080,
+    };
+    let tapped = FixedEvents::new([AppEvent {
+        name: EventName::GlobalKey,
+        payload: raw(r#"{"key":"Tab","down":true}"#),
+    }]);
+    tokio::spawn(async move {
+        let session = ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds");
+        session
+            .serve_with_windows(
+                |_cmd: String, _args: Value| async { Ok::<_, String>(json!({})) },
+                tapped,
+                MirrorChannel { inner: mirror_rx },
+            )
+            .await
+    });
+    let session = ClientSession::new(client_io)
+        .await
+        .expect("the client handshake succeeds");
+
+    // The mirror goes out over the real channel, like `mirror_loop` does.
+    mirror_tx
+        .send(Message::Window {
+            target: WindowTarget::Overlay,
+            visible: true,
+            rect,
+            interactive: false,
+        })
+        .await
+        .expect("the mirror channel accepts the anchor change");
+
+    let mut windows = session
+        .windows()
+        .expect("the window stream is taken exactly once");
+    let window = windows
+        .next()
+        .await
+        .expect("the mirrored window arrives")
+        .expect("the mirrored window decodes");
+    assert_eq!(window.target, WindowTarget::Overlay);
+    assert_eq!(window.rect, rect);
+
+    // The client took the message as a window, not as a `move-mode` event:
+    // the session is alive, events still flow and invokes still work.
+    let mut events = session
+        .events()
+        .expect("the event stream is taken exactly once");
+    let event = events
+        .next()
+        .await
+        .expect("events still flow after the mirror")
+        .expect("the event decodes");
+    assert_eq!(event.name, EventName::GlobalKey);
+    let answer = session
+        .invoke("get_overlay_control", json!({}))
+        .await
+        .expect("an invoke still works after the mirror");
+    assert_eq!(answer, json!({}));
+}
+
+/// The same two-line wrapper the product's `MirrorStream` uses: tokio's
+/// `Receiver` is only a `Stream` behind the `stream` feature, which neither
+/// this crate nor the product ships.
+struct MirrorChannel {
+    inner: mpsc::Receiver<Message>,
+}
+
+impl Stream for MirrorChannel {
+    type Item = Message;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Message>> {
+        self.get_mut().inner.poll_recv(cx)
+    }
+}
+
 /// Case 3: events the server pumps into its source arrive on the client's
 /// event stream with name and payload untouched, and the session keeps
 /// serving requests after the source ran dry.

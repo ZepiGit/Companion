@@ -233,7 +233,14 @@ impl OverlayApp {
     /// the pointer clamped to the viewport, save on release. `move_to`
     /// returns `false`-shaped `None` while nothing is dragged, and the
     /// repaint keeps the dragged panel under the pointer between frames.
-    fn wire_drag(&mut self, ui: &egui::Ui, rect: egui::Rect, panel: Panel, view: (f64, f64)) {
+    /// Public so the oracle drives the exact pointer → shell wiring.
+    pub fn wire_drag(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        panel: Panel,
+        view: (f64, f64),
+    ) {
         let response = ui.interact(
             rect,
             egui::Id::unique(("panel_drag", panel.hold_id())),
@@ -267,6 +274,19 @@ impl OverlayApp {
             }
         }
         if response.drag_stopped() {
+            // The release frame clears DRAGGED, so a release at a position no
+            // move frame has seen would save the previous frame's position —
+            // or the drag start, when the move landed in the release frame.
+            // The final pointer position is still on the response; take it
+            // before ending (ui/storage.js saves `el.style.left/top`, which
+            // the browser updated on every move).
+            if let Some(pointer) = response.interact_pointer_pos() {
+                self.drag.move_to(
+                    (pointer.x as f64, pointer.y as f64),
+                    layout::DEFAULT_PANEL_SIZE,
+                    view,
+                );
+            }
             if let Some((panel, pos)) = self.drag.end() {
                 self.save_panel_pos(panel, pos);
             }

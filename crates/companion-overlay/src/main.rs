@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 #[cfg(windows)]
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 use companion_overlay::app::OverlayApp;
 use companion_overlay::preview::{self, Scenario};
@@ -203,14 +203,40 @@ fn pipe_app() -> OverlayApp {
     OverlayApp::new(OverlayState::new(), false)
 }
 
-/// The host commands of the overlay shell, sent over the live session. The
-/// writes confirm their pref-store ticket once the host answered, the finish
-/// button is fire-and-forget like the JS `invoke` (ui/overlay.js:1127).
+/// The chain's host calls ride the live session, one boxed future per write.
+#[cfg(windows)]
+struct SessionWriteHost {
+    session: ClientSession<companion_ipc::pipe::PipeClient>,
+}
+
+#[cfg(windows)]
+impl companion_overlay::writes::WriteHost for SessionWriteHost {
+    fn invoke(
+        &self,
+        command: &'static str,
+        args: serde_json::Value,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<serde_json::Value, String>> + Send>,
+    > {
+        let session = self.session.clone();
+        Box::pin(async move {
+            session
+                .invoke(command, args)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+}
+
+/// The host commands of the overlay shell. The storage writes go through the
+/// FIFO chain (one out at a time, in issue order — ui/storage.js:133-160),
+/// the finish button is fire-and-forget like the JS `invoke`
+/// (ui/overlay.js:1127) and stays a plain session call.
 #[cfg(windows)]
 struct PipeShell {
+    writes: companion_overlay::writes::WriteChain,
     session: ClientSession<companion_ipc::pipe::PipeClient>,
     runtime: tokio::runtime::Handle,
-    shared: Arc<Mutex<OverlayState>>,
 }
 
 #[cfg(windows)]
@@ -235,24 +261,10 @@ impl Shell for PipeShell {
                 .expect("storage_remove args serialize"),
             ),
         };
-        let session = self.session.clone();
-        let shared = Arc::clone(&self.shared);
-        self.runtime.spawn(async move {
-            let outcome = session
-                .invoke(cmd, args)
-                .await
-                .map_err(|error| error.to_string());
-            // The ticket confirmation is the pref store's write chain:
-            // success settles the queue, failure rolls the value back.
-            let mut state = shared
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            match outcome {
-                Ok(_value) => state.prefs_mut().write_succeeded(&mutation.ticket),
-                Err(_error) => {
-                    state.prefs_mut().write_failed(&mutation.ticket);
-                }
-            }
+        self.writes.push(companion_overlay::writes::QueuedWrite {
+            command: cmd,
+            args,
+            ticket: mutation.ticket,
         });
     }
 
@@ -348,10 +360,34 @@ fn spawn_pipe_app() -> OverlayApp {
                     return;
                 }
             };
+            // The storage write chain (ui/storage.js:133-160): writes leave
+            // one at a time, in issue order, each settled before the next
+            // goes out. The confirm reports the ticket through the pref
+            // store: success settles the queue, failure rolls the value back.
+            let (write_chain, write_receiver) = companion_overlay::writes::WriteChain::new();
+            let write_host = Arc::new(SessionWriteHost {
+                session: backend.session().clone(),
+            });
+            let shared_for_writer = Arc::clone(&shared);
+            tokio::spawn(companion_overlay::writes::WriteChain::run(
+                write_receiver,
+                write_host,
+                move |ticket, outcome| {
+                    let mut state = shared_for_writer
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    match outcome {
+                        Ok(_value) => state.prefs_mut().write_succeeded(ticket),
+                        Err(_error) => {
+                            state.prefs_mut().write_failed(ticket);
+                        }
+                    }
+                },
+            ));
             let _ = shell_for_pipe.inner.set(Arc::new(PipeShell {
+                writes: write_chain,
                 session: backend.session().clone(),
                 runtime: handle,
-                shared: Arc::clone(&shared),
             }));
             // The await stays outside the lock: the host's reply can take the
             // invoke timeout, and a held guard would stall the frame thread.

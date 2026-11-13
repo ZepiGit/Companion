@@ -13,10 +13,13 @@ pub mod panels;
 pub mod preview;
 pub mod store;
 pub mod theme;
-/// Window mechanics are Windows-only; the lib keeps them out of the neutral
-/// build, exactly like the bin keeps its pipe plumbing behind `cfg(windows)`.
-#[cfg(windows)]
+/// Window mechanics are Windows-only behind `native`, but the hardened
+/// ex-style computation is pure and stays out of the gate so the
+/// non-interactive → interactive transition runs its oracle natively.
 pub mod window;
+/// The shell's storage write chain (ui/storage.js:133-160), pure async so
+/// the FIFO order runs its oracle natively.
+pub mod writes;
 
 /// Draws the demo panel: a gold readout plus a filled swatch.
 ///

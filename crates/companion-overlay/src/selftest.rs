@@ -422,7 +422,13 @@ mod imp {
                         self.run_pending_check();
                         self.step_window_interactive();
                     }
-                    Phase::WindowFinalCheck => self.run_pending_check(),
+                    Phase::WindowFinalCheck => {
+                        self.run_pending_check();
+                        // The phases are done: always report and close, so a
+                        // failed check still prints JSON and exits 1 instead
+                        // of hanging the CI step.
+                        self.set_phase(Phase::Done, 0);
+                    }
                     Phase::Done => {}
                 }
             }
