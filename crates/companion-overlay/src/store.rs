@@ -8,8 +8,10 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use companion_core::items::ItemDb;
+use companion_core::overlay::next_buy::press_build_hotkey;
 use companion_core::overlay_control::OverlayControl;
-use companion_core::prefs::{PrefStore, RemoteChange};
+use companion_core::prefs::{Mutation, PrefStore, RemoteChange};
 use companion_ipc::events::{AppEvent, EventName};
 use companion_ipc::payloads::{
     GlobalKeyPayload, LocalePayload, MoveModePayload, OverlayControlPayload,
@@ -176,8 +178,32 @@ impl OverlayState {
 
     /// Records `event` as received at `now`. Events the overlay does not
     /// consume are ignored. Pure: same inputs, same store.
+    ///
+    /// No item table is known here, so a build hotkey does nothing, as in the
+    /// JS before `LolData.items` exists. The pipe loop uses
+    /// [`apply_with`](Self::apply_with).
     pub fn apply(&mut self, event: &AppEvent, now: Duration) {
+        // Without a table no press writes anything, so nothing is dropped here.
+        let _ = self.apply_with(event, now, None);
+    }
+
+    /// [`apply`](Self::apply) with the item table of this moment, for the
+    /// events in the order they arrive. A `global-key` press runs the build
+    /// hotkey of ui/main.js:5886 right here, against the live payload, the
+    /// stored bindings and the target exactly as the events before it left
+    /// them: the JS handler runs at the event, not at the next frame. The
+    /// target and mode it sets are in the prefs when this returns, so the next
+    /// event sees them; the returned mutations are what the caller hands to
+    /// its write chain, in order, under the lock that guards this store.
+    #[must_use = "the returned writes still have to leave through the write chain"]
+    pub fn apply_with(
+        &mut self,
+        event: &AppEvent,
+        now: Duration,
+        items: Option<&ItemDb>,
+    ) -> Vec<Mutation> {
         let raw = serde_json::from_str::<Value>(event.payload.get()).unwrap_or(Value::Null);
+        let mut writes = Vec::new();
         match event.name {
             EventName::Live => self.live = Some(received(Parsed::<RawPayload>::parse(raw), now)),
             EventName::Locale => {
@@ -196,7 +222,7 @@ impl OverlayState {
                 self.move_mode = Some(received(Parsed::<MoveModePayload>::parse(raw), now));
             }
             EventName::OverlayControl => self.apply_overlay_control(raw, now),
-            EventName::GlobalKey => self.apply_global_key(raw, now),
+            EventName::GlobalKey => writes = self.apply_global_key(raw, now, items),
             EventName::LoadingScreen => {
                 self.loading_screen = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
@@ -204,6 +230,7 @@ impl OverlayState {
             // status, gameflow, summoner and the rest go to the main window.
             _ => {}
         }
+        writes
     }
 
     /// Applies the `get_overlay_control` reply through the revision rule, so a
@@ -231,20 +258,37 @@ impl OverlayState {
         }
     }
 
-    fn apply_global_key(&mut self, raw: Value, now: Duration) {
+    fn apply_global_key(
+        &mut self,
+        raw: Value,
+        now: Duration,
+        items: Option<&ItemDb>,
+    ) -> Vec<Mutation> {
         let parsed = Parsed::<GlobalKeyPayload>::parse(raw);
+        let mut writes = Vec::new();
         // ui/overlay.js:214 — an edge without a key is ignored.
         if let (Some(key), Some(down)) = (parsed.key.clone(), parsed.down) {
             if key.is_empty() {
-                return;
+                return writes;
             }
             if down {
+                // The handler of ui/main.js:5886 reads `wasInGame`, the owned
+                // items, the table and the stored target and bindings as they
+                // are at this event, and saves before the next event is
+                // handled; the live payload is the latest one received.
+                writes = press_build_hotkey(
+                    &mut self.prefs,
+                    items,
+                    self.live.as_ref().map(|live| &live.value.raw),
+                    &key,
+                );
                 self.down_keys.insert(key);
             } else {
                 self.down_keys.remove(&key);
             }
         }
         self.global_key = Some(received(parsed, now));
+        writes
     }
 
     fn apply_storage(&mut self, raw: Value, now: Duration) {
@@ -335,19 +379,13 @@ impl OverlayState {
                 .unwrap_or(false)
     }
 
-    /// Language the panels should render in. The storage key wins over the
-    /// last `locale` event, matching the main window's `uiLang_v1` override.
-    /// Owned because the two sources borrow different parts of the store.
+    /// Language the panels should render in: `I18N.getLang()` of
+    /// ui/i18n.js:22, the stored `uiLang_v1` while it is one of the language
+    /// codes and English otherwise. The `locale` event is the game client's
+    /// language; it only decides which item catalog is loaded and never
+    /// becomes the UI language.
     pub fn language(&self) -> String {
-        self.prefs
-            .get(companion_core::prefs::keys::UI_LANG_V1)
-            .map(str::to_owned)
-            .or_else(|| {
-                self.locale
-                    .as_ref()
-                    .and_then(|locale| locale.value.locale.clone())
-            })
-            .unwrap_or_else(|| "en".to_owned())
+        companion_core::i18n::ui_lang(&self.prefs).code().to_owned()
     }
 }
 

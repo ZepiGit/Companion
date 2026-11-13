@@ -34,6 +34,12 @@ futures-core = "0.3"
 # The pipe backend drives ClientSession on a runtime of its own; the UI thread
 # only reads the shared state. `rt-multi-thread` is what the ticket names.
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "io-util"] }
+# `get_image` answers base64 (Data Dragon item icons); 0.22.1 is the version
+# the backend crate already locks.
+base64 = "0.22"
+# Decodes the icon PNG into an egui texture; 0.18.1 is the version egui's own
+# renderer stack already locks, so no second copy joins the graph.
+png = "0.18"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [
@@ -43,6 +49,9 @@ windows = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
-# `snapshot` + `wgpu` so the empty-panel snapshot can render on lavapipe
-# (ticket 26 step 7). AccessKit queries still work without a GPU.
-egui_kittest = { version = "0.37", features = ["snapshot", "wgpu"] }
+# `snapshot` + `wgpu` so the panel snapshots can render on lavapipe. AccessKit
+# queries still work without a GPU. `eframe` lets the shell tests run the app
+# the way eframe does, with the whole window as its Ui; the plain Ui harness
+# insets it by 8 px, which moves every edge the position tests measure. It only
+# enables the optional eframe dependency that is already locked.
+egui_kittest = { version = "0.37", features = ["snapshot", "wgpu", "eframe"] }

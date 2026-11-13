@@ -932,12 +932,14 @@ dependencies = [
 name = "companion-overlay"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "companion-core",
  "companion-ipc",
  "eframe",
  "egui",
  "egui_kittest",
  "futures-core",
+ "png 0.18.1",
  "serde",
  "serde_json",
  "tokio",

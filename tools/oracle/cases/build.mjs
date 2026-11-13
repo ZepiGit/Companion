@@ -282,6 +282,12 @@ export default {
       [1],
       10000,
     ),
+    // The live purse is a double. What is left after a cheaper component keeps
+    // the fraction, and so do `goldBefore` and `missing`.
+    op("extra-rows-fractional-just-under", "componentGoldRows", FIXTURE, 10, [], 299.5),
+    op("extra-rows-fractional-between", "componentGoldRows", FIXTURE, 10, [], 500.5),
+    op("extra-rows-fractional-both", "componentGoldRows", FIXTURE, 10, [], 700.25),
+    op("extra-rows-fractional-with-owned", "componentGoldRows", FIXTURE, 10, [1], 150.75),
     // Negative, non-numeric and absent gold all price against an empty purse.
     op("extra-rows-negative-gold", "componentGoldRows", FIXTURE, 10, [], -50),
     op("extra-rows-non-numeric-gold", "componentGoldRows", FIXTURE, 10, [], "nope"),
