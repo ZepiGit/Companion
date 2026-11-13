@@ -20,38 +20,59 @@ use tokio::sync::oneshot;
 /// test.
 type Gates = Arc<Mutex<Vec<oneshot::Receiver<Result<Value, String>>>>>;
 
+/// One observed step of the chain. Both writes use the same command, so the
+/// step carries what tells them apart: the stored value for an invoke, the
+/// ticket's label for a confirm.
+#[derive(Debug, Clone, PartialEq)]
+enum Step {
+    Invoke(&'static str, Value),
+    Confirm(&'static str),
+}
+
 /// The test's observation of the chain, one entry per step.
-type Log = Arc<Mutex<Vec<&'static str>>>;
+type Log = Arc<Mutex<Vec<Step>>>;
 
 /// A host whose answers are released by the test, one gate per write, so the
 /// order the chain sends them in is observable while an answer is pending.
+/// It also stores what a successful write persisted, like the database would.
 struct GateHost {
     log: Log,
     gates: Gates,
+    persisted: Arc<Mutex<Option<Value>>>,
 }
 
 impl WriteHost for GateHost {
     fn invoke(
         &self,
         command: &'static str,
-        _args: Value,
+        args: Value,
     ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + Send>> {
         let receiver = self.gates.lock().expect("gates mutex poisoned").remove(0);
-        self.log.lock().expect("log mutex poisoned").push(command);
+        let value = args.get("value").cloned().unwrap_or(Value::Null);
+        self.log
+            .lock()
+            .expect("log mutex poisoned")
+            .push(Step::Invoke(command, value.clone()));
+        let persisted = Arc::clone(&self.persisted);
         Box::pin(async move {
-            match receiver.await {
+            let answer = match receiver.await {
                 Ok(answer) => answer,
                 Err(_) => Err("gate dropped".to_owned()),
+            };
+            if answer.is_ok() {
+                *persisted.lock().expect("persisted mutex poisoned") = Some(value);
             }
+            answer
         })
     }
 }
 
-/// The shared store of the confirm callback, recording the confirm order in
-/// the same log the host writes into.
+/// The shared store of the confirm callback, recording each confirm under the
+/// label of the ticket it settled, in the same log the host writes into.
 fn confirm_into(
     store: Arc<Mutex<PrefStore>>,
     log: Log,
+    labels: Vec<(WriteTicket, &'static str)>,
 ) -> impl Fn(&WriteTicket, &Result<Value, String>) {
     move |ticket, outcome| {
         let mut prefs = store.lock().expect("store mutex poisoned");
@@ -61,7 +82,13 @@ fn confirm_into(
                 prefs.write_failed(ticket);
             }
         }
-        log.lock().expect("log mutex poisoned").push("confirm");
+        let label = labels
+            .iter()
+            .find(|(known, _)| known == ticket)
+            .map_or("unknown ticket", |(_, label)| *label);
+        log.lock()
+            .expect("log mutex poisoned")
+            .push(Step::Confirm(label));
     }
 }
 
@@ -115,32 +142,40 @@ async fn wait_for_log(log: &Log, at_least: usize) {
 async fn two_pending_writes_settle_in_issue_order() {
     let store = Arc::new(Mutex::new(PrefStore::new("overlay")));
     let log = Arc::new(Mutex::new(Vec::new()));
+    let persisted = Arc::new(Mutex::new(None));
     let (gate_one, gate_two) = (oneshot::channel(), oneshot::channel());
     let host = Arc::new(GateHost {
         log: Arc::clone(&log),
         gates: Arc::new(Mutex::new(vec![gate_one.1, gate_two.1])),
+        persisted: Arc::clone(&persisted),
     });
-    let confirm = confirm_into(Arc::clone(&store), Arc::clone(&log));
 
     let (chain, receiver) = WriteChain::new();
-    let (write_one, write_two, _first, second) = queued_writes(&store);
+    let (write_one, write_two, first, second) = queued_writes(&store);
+    let labels = vec![
+        (write_one.ticket.clone(), "first"),
+        (write_two.ticket.clone(), "second"),
+    ];
+    let confirm = confirm_into(Arc::clone(&store), Arc::clone(&log), labels);
+    let first_invoke = Step::Invoke("storage_set", Value::String(first.to_string()));
+    let second_invoke = Step::Invoke("storage_set", Value::String(second.to_string()));
     // Both writes are queued before any answer arrives — the race the review
     // flagged: two spawned invokes could persist in either order.
     chain.push(write_one);
     chain.push(write_two);
     tokio::spawn(WriteChain::run(receiver, host, confirm));
 
-    // While the first answer is pending, the second write must wait in the
-    // queue, not race ahead.
+    // While the first answer is pending, only the FIRST position is out; the
+    // second write waits in the queue instead of racing ahead.
     wait_for_log(&log, 1).await;
     assert_eq!(
-        log.lock().expect("log mutex poisoned").len(),
-        1,
-        "only the first write is out while its answer is pending"
+        log.lock().expect("log mutex poisoned").clone(),
+        vec![first_invoke.clone()],
+        "only the first position is out while its answer is pending"
     );
 
-    // Releasing the first answer must confirm it BEFORE the second write
-    // leaves: exactly the serialized chain of ui/storage.js.
+    // Releasing the first answer must confirm the first ticket BEFORE the
+    // second position leaves: exactly the serialized chain of ui/storage.js.
     gate_one
         .0
         .send(Ok(Value::Null))
@@ -148,11 +183,15 @@ async fn two_pending_writes_settle_in_issue_order() {
     wait_for_log(&log, 3).await;
     assert_eq!(
         log.lock().unwrap().clone(),
-        vec!["storage_set", "confirm", "storage_set"],
-        "confirm of write one, then write two — never reordered"
+        vec![
+            first_invoke.clone(),
+            Step::Confirm("first"),
+            second_invoke.clone()
+        ],
+        "first position, its confirm, then the second position — never reordered"
     );
 
-    // And the second answer settles the whole queue.
+    // The second answer settles the second ticket.
     gate_two
         .0
         .send(Ok(Value::Null))
@@ -160,11 +199,17 @@ async fn two_pending_writes_settle_in_issue_order() {
     wait_for_log(&log, 4).await;
     assert_eq!(
         log.lock().unwrap().clone(),
-        vec!["storage_set", "confirm", "storage_set", "confirm"]
+        vec![
+            first_invoke,
+            Step::Confirm("first"),
+            second_invoke,
+            Step::Confirm("second")
+        ]
     );
+    // The storing fake holds what the host persisted last: the newer map.
     assert_eq!(
-        store.lock().unwrap().get("overlayPanelPos_v1"),
-        Some(second.to_string().as_str()),
+        persisted.lock().unwrap().clone(),
+        Some(Value::String(second.to_string())),
         "the newest position is the one the database keeps"
     );
 }
@@ -173,25 +218,30 @@ async fn two_pending_writes_settle_in_issue_order() {
 async fn a_failed_write_rolls_back_when_no_newer_write_is_pending() {
     let store = Arc::new(Mutex::new(PrefStore::new("overlay")));
     let log = Arc::new(Mutex::new(Vec::new()));
+    let persisted = Arc::new(Mutex::new(None));
     let (gate_sender, gate_receiver) = oneshot::channel();
     let host = Arc::new(GateHost {
         log: Arc::clone(&log),
         gates: Arc::new(Mutex::new(vec![gate_receiver])),
+        persisted: Arc::clone(&persisted),
     });
-    let confirm = confirm_into(Arc::clone(&store), Arc::clone(&log));
 
     let (chain, receiver) = WriteChain::new();
-    {
-        let mut prefs = store.lock().expect("store mutex poisoned");
-        let mutation = prefs
-            .set_item("overlayPanelPos_v1", r#"{"panel":{"x":1.0,"y":2.0}}"#)
-            .expect("the write queues");
-        chain.push(QueuedWrite {
-            command: mutation.write.command(),
-            args: json!({ "key": "overlayPanelPos_v1" }),
-            ticket: mutation.ticket,
-        });
-    }
+    let mutation = store
+        .lock()
+        .expect("store mutex poisoned")
+        .set_item("overlayPanelPos_v1", r#"{"panel":{"x":1.0,"y":2.0}}"#)
+        .expect("the write queues");
+    let confirm = confirm_into(
+        Arc::clone(&store),
+        Arc::clone(&log),
+        vec![(mutation.ticket.clone(), "only")],
+    );
+    chain.push(QueuedWrite {
+        command: mutation.write.command(),
+        args: json!({ "key": "overlayPanelPos_v1" }),
+        ticket: mutation.ticket,
+    });
     tokio::spawn(WriteChain::run(receiver, host, confirm));
 
     // The host rejects the write: the optimistic value rolls back and the
@@ -200,6 +250,16 @@ async fn a_failed_write_rolls_back_when_no_newer_write_is_pending() {
         .send(Err("storage failed".to_owned()))
         .expect("the gate is open");
     wait_for_log(&log, 2).await;
+    assert_eq!(
+        log.lock().unwrap().last(),
+        Some(&Step::Confirm("only")),
+        "the rejected write still settles its own ticket"
+    );
+    assert_eq!(
+        persisted.lock().unwrap().clone(),
+        None,
+        "a rejected write persists nothing"
+    );
     let mut prefs = store.lock().unwrap();
     assert_eq!(
         prefs.get("overlayPanelPos_v1"),
