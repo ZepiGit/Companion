@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-const SR_QUEUES: [f64; 6] = [400.0, 420.0, 430.0, 440.0, 490.0, 700.0];
-const BRIDGE_QUEUES: [f64; 4] = [450.0, 720.0, 2400.0, 3270.0];
+pub(crate) const SR_QUEUES: [f64; 6] = [400.0, 420.0, 430.0, 440.0, 490.0, 700.0];
+pub(crate) const BRIDGE_QUEUES: [f64; 4] = [450.0, 720.0, 2400.0, 3270.0];
 const DRAGON_TYPES: [&str; 6] = ["Fire", "Water", "Air", "Earth", "Hextech", "Chemtech"];
 
 /// `clockText(seconds)`: `m:ss` after one ceil, clamped at 0.
