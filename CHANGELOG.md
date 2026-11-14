@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [Unveröffentlicht — CI: Toolchain-Pin, Supply-Chain-Gates, Advisory-Sanierung] - 2026-11-11
+
+Branch `chore/ci-supply-chain-gates`, nicht gepusht.
+
+- **Was:** `src-tauri/rust-toolchain.toml` pinnt Stable 1.99.1 (`profile = "minimal"`, Komponenten `clippy` + `rustfmt`); `verify.yml` installiert diese Version explizit und ruft `cargo` ohne `+stable` auf, sodass die Pin-Datei die Toolchain wählt (rustup installiert bei Drift automatisch nach). Neuer Job `supply-chain` (ubuntu-latest, ~15 min Budget) mit `cargo deny check` und `cargo audit --ignore RUSTSEC-2026-0459` via `taiki-e/install-action` (SHA-gepinnt, v2.90.3). Neu `src-tauri/deny.toml`: Lizenz-Allowlist (grün ohne Nacharbeit), `bans.multiple-versions = "warn"`, `sources` auf crates.io plus den plist-Git-Pin beschränkt.
+- **Warum:** Clippy bekommt in jedem Stable-Release neue Lints, und `clippy -D warnings` macht jeden davon rot — der Pin macht Versionssprünge bewusst (Bump mit CHANGELOG-Eintrag, im 6-Wochen-Takt) statt implizit über ein schwebendes `stable`. `verify.yml` war als Subset der alten Pipeline ohne `cargo audit` dokumentiert (LIVE_SUITE.md); das Supply-Chain-Gate kommt als eigener schneller Linux-Job parallel zum Windows-Job dazu. Die Adressen der GitHub-Actions sind wie im Bestand per Commit-SHA gepinnt.
+- **Advisory-Sanierung (nur `Cargo.lock`, semver-kompatibel, keine `Cargo.toml`-Änderung):** rustls 0.23.45 → 0.23.46 (RUSTSEC-2026-0346/0347/0348/0349), rustls-webpki 0.103.15 → 0.103.16 (RUSTSEC-2026-0382), tokio 1.52.3 → 1.54.1 (RUSTSEC-2026-0386), anyhow 1.0.102 → 1.0.104 (RUSTSEC-2026-0190), rustix 1.1.4 → 1.1.6 (RUSTSEC-2026-0486).
+- **Begründete Ignores (`deny.toml`, jeweils transitiv über den Tauri-Stack ohne Upgrade-Pfad):** die unmaintained-Familie unic-* (RUSTSEC-2025-0075/0080/0081/0098/0100) und proc-macro-error (RUSTSEC-2024-0370); glib 0.18 (RUSTSEC-2024-0429) ist erst ab 0.20 gepatcht — Major-Bump des Linux-only-WebKit-Stacks, den das Windows-Target nie kompiliert; libsqlite3-sys 0.30 (RUSTSEC-2026-0459, gebündeltes C-SQLite-CVE) braucht den rusqlite-Bump 0.32 → 0.39 und folgt als eigenes Ticket mit MSVC-Gates, nicht als Lockfile-Update.
+- **Gates:** `cargo deny check` (advisories/bans/licenses/sources) und `cargo audit --ignore RUSTSEC-2026-0459` grün auf dieser Linux-VM (Standalone-Binaries cargo-deny 0.20.2, cargo-audit 0.23.0; Toolchain 1.99.1 über den neuen Pin, dessen Auto-Install damit ebenfalls real verifiziert ist). `cargo check/test/clippy` sind auf dieser VM nicht lauffähig (keine gcc-, webkit2gtk-, libssl-Systemdeps); die fünf Lockfile-Updates sind Patch-/Minor-Sprünge, ihre Compile- und Testbestätigung holt der erste CI-Lauf bzw. die MSVC-Maschine nach. Keine Frontend-Änderung, npm-Gates nicht betroffen.
+
 ## [Unveröffentlicht — Ponytail-Pass 2: toter Code, Vereinfachung, Hintergrundlast] - 2026-10-28
 
 Branch `refactor/ponytail-pass-2`, nicht gepusht.
