@@ -44,9 +44,17 @@ pub const DEFAULT_OPACITY_PERCENT: f64 = companion_core::overlay::next_buy::DEFA
 /// The frame interval while nothing is due earlier.
 const IDLE_REPAINT: Duration = Duration::from_millis(250);
 
-/// Added to the time left of the evidence: the boundary itself is still
-/// fresh, so the frame has to land after it (`+ 1` of ui/overlay.js:975).
+/// Added to the whole milliseconds left of the evidence: the boundary itself
+/// is still fresh, so the frame has to land after it (`+ 1` of
+/// ui/overlay.js:976).
 const EXPIRY_MARGIN: Duration = Duration::from_millis(1);
+
+/// `duration` rounded down to whole milliseconds, the `Math.floor` of
+/// ui/overlay.js:976. Down plus the margin still lands after the boundary
+/// (199.5 ms left asks for 200 ms); rounding up first would ask for 201 ms.
+fn whole_ms(duration: Duration) -> Duration {
+    Duration::from_millis(duration.as_millis() as u64)
+}
 
 /// What the shell needs from its host process: the two things
 /// `ui/overlay.js` invokes that the overlay process must send itself. The
@@ -291,7 +299,7 @@ impl OverlayApp {
         Panel::ALL
             .into_iter()
             .filter_map(|panel| self.gate.next_expiry(panel, &self.gate_input(panel, now)))
-            .map(|left| left + EXPIRY_MARGIN)
+            .map(|left| whole_ms(left) + EXPIRY_MARGIN)
             .fold(IDLE_REPAINT, Duration::min)
     }
 

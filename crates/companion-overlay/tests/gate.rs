@@ -615,9 +615,27 @@ fn only_the_inhibitor_group_of_the_timeline_ages_out() {
     assert!(!decide(Panel::Inhibitors, nothing));
 }
 
-/// Panels whose visibility depends on the age of their evidence and that keep
-/// the boundary at exactly the TTL.
-const AGING: [Panel; 4] = INCLUSIVE;
+/// Every panel that carries an age rule: one or more per `Freshness` variant
+/// other than `None`.
+const AGING: [Panel; 6] = [
+    Panel::Inhibitors,
+    Panel::JungleRoute,
+    Panel::Augments,
+    Panel::Minimap,
+    Panel::Live,
+    Panel::Relics,
+];
+
+/// `base()` with the receipt `age` before now.
+fn received_ago(age: Duration) -> GateInput {
+    let mut input = base();
+    input.received_at = Some(NOW - age);
+    input
+}
+
+fn ms(millis: u64) -> Duration {
+    Duration::from_millis(millis)
+}
 
 fn expiry(panel: Panel, input: &GateInput) -> Option<Duration> {
     PanelGate::new().next_expiry(panel, input)
@@ -628,24 +646,167 @@ fn a_visible_evidence_panel_expires_when_the_ttl_is_used_up() {
     // overlay.js:944-948 — `EVIDENCE_TTL_MS - monotonic` is what the page
     // plans its repaint with (overlay.js:966-976).
     for panel in AGING {
+        // The augment cards live on the 1000 ms lifetimes of `base()`.
+        let left = if panel == Panel::Augments { 900 } else { 1_100 };
         assert_eq!(
             expiry(panel, &base()),
-            Some(TTL - Duration::from_millis(100)),
-            "{panel:?} has 1100 ms of its evidence left"
+            Some(ms(left)),
+            "{panel:?} has {left} ms of its evidence left"
         );
     }
 }
 
 #[test]
-fn the_expiry_is_zero_on_the_boundary_where_the_panel_is_still_visible() {
-    // An age of exactly 1200 ms is still fresh, so the panel is on screen and
-    // the very next instant takes it away.
-    let mut input = base();
-    input.received_at = Some(NOW - TTL);
-    for panel in AGING {
-        assert!(decide(panel, input.clone()));
-        assert_eq!(expiry(panel, &input), Some(Duration::ZERO), "{panel:?}");
+fn an_inclusive_panel_is_visible_with_a_rest_of_zero_and_gone_one_millisecond_later() {
+    // Freshness::Both(Inclusive) and LiveAndOwn: `monotonic <= TTL && unix <=
+    // TTL` (overlay.js:955) keeps an age of exactly 1200 ms on screen, so the
+    // expiry is zero there and nothing follows it.
+    for panel in INCLUSIVE {
+        let on_boundary = received_ago(TTL);
+        assert!(decide(panel, on_boundary.clone()), "{panel:?} monotonic");
+        assert_eq!(expiry(panel, &on_boundary), Some(Duration::ZERO));
+
+        let mut unix = base();
+        unix.observed = observed(1_200.0);
+        assert!(decide(panel, unix.clone()), "{panel:?} unix");
+        assert_eq!(expiry(panel, &unix), Some(Duration::ZERO));
+
+        let past = received_ago(TTL + ms(1));
+        assert!(!decide(panel, past.clone()), "{panel:?} monotonic past");
+        assert_eq!(expiry(panel, &past), None);
+
+        let mut unix_past = base();
+        unix_past.observed = observed(1_201.0);
+        assert!(!decide(panel, unix_past.clone()), "{panel:?} unix past");
+        assert_eq!(expiry(panel, &unix_past), None);
     }
+}
+
+#[test]
+fn the_minimap_frame_is_gone_at_a_rest_of_zero() {
+    // Freshness::Both(Exclusive): `< TTL` on both halves (minimap-timers.js:116),
+    // so a rest of zero is already expired and one millisecond more is the
+    // last the marker frame shows.
+    let boundary = received_ago(TTL);
+    assert!(!decide(Panel::Minimap, boundary.clone()));
+    assert_eq!(expiry(Panel::Minimap, &boundary), None);
+    let last = received_ago(TTL - ms(1));
+    assert!(decide(Panel::Minimap, last.clone()));
+    assert_eq!(expiry(Panel::Minimap, &last), Some(ms(1)));
+
+    let mut unix_boundary = base();
+    unix_boundary.observed = observed(1_200.0);
+    assert!(!decide(Panel::Minimap, unix_boundary.clone()));
+    assert_eq!(expiry(Panel::Minimap, &unix_boundary), None);
+    let mut unix_last = base();
+    unix_last.observed = observed(1_199.0);
+    assert!(decide(Panel::Minimap, unix_last.clone()));
+    assert_eq!(expiry(Panel::Minimap, &unix_last), Some(ms(1)));
+}
+
+#[test]
+fn the_augment_cards_are_gone_at_a_rest_of_zero_of_the_smaller_lifetime() {
+    // Freshness::Remaining: augment-selection.js:209 compares both deadlines
+    // with `<`, so the smaller lifetime minus the age leaves nothing at zero.
+    let at = |age: u64, evidence: u64, visibility: Option<u64>| {
+        let mut input = received_ago(ms(age));
+        input.deadlines = Some(Deadlines {
+            evidence: ms(evidence),
+            visibility: visibility.map(ms),
+        });
+        input
+    };
+    let cases = [
+        // (age, evidence, visibility, left): the evidence lifetime is the smaller.
+        (199, 200, Some(1_000), Some(ms(1))),
+        (200, 200, Some(1_000), None),
+        // The visibility lifetime is the smaller.
+        (199, 1_000, Some(200), Some(ms(1))),
+        (200, 1_000, Some(200), None),
+        // Nothing is left from the start, or there is no visibility lifetime.
+        (0, 0, Some(1_000), None),
+        (0, 1_000, None, None),
+        // The smaller of the two counts, not the evidence one.
+        (0, 1_000, Some(200), Some(ms(200))),
+        (0, 200, Some(1_000), Some(ms(200))),
+        // Both lifetimes alike: what the age leaves of either.
+        (100, 1_000, Some(1_000), Some(ms(900))),
+    ];
+    for (age, evidence, visibility, left) in cases {
+        let input = at(age, evidence, visibility);
+        assert_eq!(
+            expiry(Panel::Augments, &input),
+            left,
+            "age {age}, evidence {evidence}, visibility {visibility:?}"
+        );
+        assert_eq!(
+            decide(Panel::Augments, input),
+            left.is_some(),
+            "age {age}, evidence {evidence}, visibility {visibility:?}"
+        );
+    }
+}
+
+#[test]
+fn a_panel_with_both_halves_expires_with_the_nearer_one() {
+    for panel in [
+        Panel::Inhibitors,
+        Panel::JungleRoute,
+        Panel::Minimap,
+        Panel::Live,
+    ] {
+        // Receipt 300 ms from the end, observation 700 ms from it ...
+        let mut monotonic_first = received_ago(ms(900));
+        monotonic_first.observed = observed(500.0);
+        assert_eq!(expiry(panel, &monotonic_first), Some(ms(300)), "{panel:?}");
+        // ... and the other way round.
+        let mut unix_first = received_ago(ms(500));
+        unix_first.observed = observed(900.0);
+        assert_eq!(expiry(panel, &unix_first), Some(ms(300)), "{panel:?}");
+    }
+}
+
+#[test]
+fn the_unix_half_keeps_the_fraction_of_a_millisecond() {
+    let mut input = received_ago(ms(100));
+    input.observed = observed(1_199.5);
+    let left = expiry(Panel::Live, &input).expect("0.5 ms are left");
+    assert!((left.as_secs_f64() - 0.0005).abs() < 1e-9, "left: {left:?}");
+}
+
+#[test]
+fn the_heal_relics_expire_with_the_nearer_of_their_two_streams() {
+    // Freshness::LiveAndOwn: the live stream and the relic stream each keep
+    // their own stamps, and the layer ends with whichever runs out first.
+    let live_after = |age: Duration, observed_ms: f64| Stamp {
+        received_at: NOW - age,
+        observed: observed(observed_ms),
+    };
+    let mut live_first = received_ago(ms(500));
+    live_first.live = Some(live_after(ms(900), 100.0));
+    assert_eq!(expiry(Panel::Relics, &live_first), Some(ms(300)));
+
+    let mut own_first = received_ago(ms(900));
+    own_first.live = Some(live_after(ms(500), 100.0));
+    assert_eq!(expiry(Panel::Relics, &own_first), Some(ms(300)));
+
+    let mut live_unix_first = base();
+    live_unix_first.live = Some(live_after(ms(100), 900.0));
+    assert_eq!(expiry(Panel::Relics, &live_unix_first), Some(ms(300)));
+
+    // The live stream on its boundary holds the relics there as well, and
+    // one millisecond later takes them away.
+    let mut live_on_boundary = base();
+    live_on_boundary.live = Some(live_after(TTL, 100.0));
+    assert!(decide(Panel::Relics, live_on_boundary.clone()));
+    assert_eq!(
+        expiry(Panel::Relics, &live_on_boundary),
+        Some(Duration::ZERO)
+    );
+    let mut live_past = base();
+    live_past.live = Some(live_after(TTL + ms(1), 100.0));
+    assert!(!decide(Panel::Relics, live_past.clone()));
+    assert_eq!(expiry(Panel::Relics, &live_past), None);
 }
 
 #[test]
@@ -671,6 +832,32 @@ fn panels_without_an_evidence_ttl_never_expire() {
 }
 
 #[test]
+fn a_panel_without_an_age_check_stays_visible_on_evidence_that_hides_the_others() {
+    // Freshness::None is fresh by definition: the old, the missing and the
+    // never observed evidence all leave the panel up, and none of them plans
+    // an expiry for it.
+    let mut stale = received_ago(TTL + ms(1));
+    stale.observed = observed(60_000.0);
+    stale.live = None;
+    stale.deadlines = None;
+    let mut nothing = base();
+    nothing.received_at = None;
+    nothing.observed = None;
+    nothing.live = None;
+    nothing.deadlines = None;
+    for panel in NO_AGE {
+        for input in [&stale, &nothing] {
+            assert!(decide(panel, input.clone()), "{panel:?} stays visible");
+            assert_eq!(expiry(panel, input), None, "{panel:?} plans no expiry");
+        }
+    }
+    for panel in AGING {
+        assert!(!decide(panel, stale.clone()), "{panel:?} is hidden by it");
+        assert!(!decide(panel, nothing.clone()), "{panel:?} is hidden by it");
+    }
+}
+
+#[test]
 fn a_panel_the_other_gates_hide_has_nothing_to_expire() {
     let closed: [fn(&mut GateInput); 4] = [
         |input| input.master_enabled = false,
@@ -691,10 +878,12 @@ fn a_panel_the_other_gates_hide_has_nothing_to_expire() {
 fn move_mode_takes_the_evidence_out_of_the_movable_panels_only() {
     // `body.moving` shows the movable panels whatever their evidence says, so
     // their age is no reason to draw again; the inhibitor rows are not movable.
+    // The jungle route is the movable panel that carries an age rule.
     let mut input = base();
     input.moving = true;
+    assert!(Panel::MOVABLE.contains(&Panel::JungleRoute));
+    assert_eq!(expiry(Panel::JungleRoute, &input), None);
     assert_eq!(expiry(Panel::Items, &input), None);
-    assert_eq!(expiry(Panel::ItemDiff, &input), None);
     assert_eq!(
         expiry(Panel::Inhibitors, &input),
         Some(Duration::from_millis(1_100))

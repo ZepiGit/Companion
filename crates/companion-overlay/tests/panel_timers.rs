@@ -847,16 +847,18 @@ fn snapshot_german() {
 struct ShellRig {
     harness: Harness<'static, OverlayApp>,
     shared: Arc<Mutex<OverlayState>>,
-    /// The monotonic clock of the store, in milliseconds: the frame reads its
-    /// age on it (`OverlayState::evidence_now`), so a test moves it by hand.
+    /// The monotonic clock of the store, in milliseconds as the bits of an
+    /// `f64` (a frame can land between two whole milliseconds): the frame
+    /// reads its age on it (`OverlayState::evidence_now`), so a test moves it
+    /// by hand.
     clock_ms: Arc<AtomicU64>,
 }
 
 fn shell_rig_sized(state: OverlayState, size: egui::Vec2) -> ShellRig {
-    let clock_ms = Arc::new(AtomicU64::new(0));
+    let clock_ms = Arc::new(AtomicU64::new(0.0_f64.to_bits()));
     let clock = Arc::clone(&clock_ms);
     let state = state.with_page_clock(PageClock::from_fn(move || {
-        clock.load(Ordering::SeqCst) as f64 / 1000.0
+        f64::from_bits(clock.load(Ordering::SeqCst)) / 1000.0
     }));
     let shared = Arc::new(Mutex::new(state.clone()));
     let app = OverlayApp::new(state, true).with_shared(Arc::clone(&shared));
@@ -938,11 +940,15 @@ fn the_inhibitor_rows_leave_with_their_evidence_and_the_timer_rows_stay() {
     rig.harness.get_by_label("4:00 BARON");
 }
 
-/// One frame at the store clock `secs`. No frame moves the clock on its own.
-fn frame_at(rig: &mut ShellRig, secs: f64) {
-    rig.clock_ms
-        .store((secs * 1000.0).round() as u64, Ordering::SeqCst);
+/// One frame at the store clock `ms`. No frame moves the clock on its own.
+fn frame_at_ms(rig: &mut ShellRig, ms: f64) {
+    rig.clock_ms.store(ms.to_bits(), Ordering::SeqCst);
     rig.harness.step();
+}
+
+/// [`frame_at_ms`] for a whole number of milliseconds given in seconds.
+fn frame_at(rig: &mut ShellRig, secs: f64) {
+    frame_at_ms(rig, (secs * 1000.0).round());
 }
 
 /// When the last frame asked to be drawn again, with no other event.
@@ -993,6 +999,23 @@ fn the_shell_draws_again_one_millisecond_after_the_evidence_expires() {
     assert!(!inhibitor_row(&rig));
     rig.harness.get_by_label("2:40 DRACHE");
     assert_eq!(repaint_delay(&rig), IDLE, "nothing is left to expire");
+}
+
+#[test]
+fn a_fraction_of_a_millisecond_left_is_rounded_down_before_the_margin() {
+    // overlay.js:976 — `Math.floor(Math.min(...pending)) + 1`. 199.5 ms left
+    // is 199 ms and a margin of 1 ms: 200 ms. Rounding the rest up first would
+    // ask for 201 ms, and not rounding it for 200.5 ms.
+    let mut rig = shell_rig(mid_with_evidence());
+    frame_at_ms(&mut rig, 1_000.5);
+    frame_at_ms(&mut rig, 1_000.5);
+    assert!(inhibitor_row(&rig));
+    assert_eq!(repaint_delay(&rig), Duration::from_millis(200));
+
+    // Less than a millisecond left: the margin alone.
+    frame_at_ms(&mut rig, 1_199.5);
+    assert!(inhibitor_row(&rig));
+    assert_eq!(repaint_delay(&rig), Duration::from_millis(1));
 }
 
 #[test]
