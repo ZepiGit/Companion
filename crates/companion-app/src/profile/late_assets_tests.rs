@@ -24,6 +24,7 @@ use super::history::state::PanelLoad;
 use super::identity::Hero;
 use super::teammates::TeammatesCard;
 use super::AssetsMemo;
+use crate::data::static_data::CatalogState;
 use crate::dom_tests::Page;
 use crate::state::AppState;
 
@@ -405,13 +406,22 @@ fn publish_patch(page: &mut Page, handle: &Catalog, version: &str) {
         .expect("the page rendered once");
     page.update(|| {
         let mut data = app.data.static_data.state;
-        let mut catalog = data.write();
-        let seq = catalog.start();
-        let meta = companion_core::assets_url::StaticMeta {
+        data.write().meta = CatalogState::Ready(companion_core::assets_url::StaticMeta {
             version: version.to_owned(),
             ..Default::default()
-        };
-        catalog.apply_meta(seq, Ok(meta));
+        });
+    });
+}
+
+fn fail_meta(page: &mut Page, handle: &Catalog) {
+    let app = handle
+        .state
+        .borrow()
+        .clone()
+        .expect("the page rendered once");
+    page.update(|| {
+        let mut data = app.data.static_data.state;
+        data.write().meta = CatalogState::Error("CDN HTTP 503".to_owned());
     });
 }
 
@@ -428,9 +438,14 @@ fn the_rail_chip_builds_its_source_once_per_icon() {
         },
         || rsx! { crate::router::ProfileChipAvatar {} },
     );
-    // The patch is unknown: the CDragon source only.
-    assert_eq!(count(&page.html(), ICON_FALLBACK), 1, "{}", page.html());
+    // The patch is unknown: `updateProfileChip` waits for `loadMeta()` and sets
+    // no source at all, not even the CDragon one.
+    assert_eq!(count(&page.html(), ICON_FALLBACK), 0, "{}", page.html());
     assert_eq!(count(&page.html(), "/profileicon/"), 0);
+    assert_eq!(count(&page.html(), "src="), 0, "{}", page.html());
+    // A failed catalog load leaves it empty (`.catch(() => {})`).
+    fail_meta(&mut page, &handle);
+    assert_eq!(count(&page.html(), "src="), 0, "{}", page.html());
     // The icon is set once when the patch arrives (`loadMeta().then(setIcon)`).
     publish_patch(&mut page, &handle, "16.1.1");
     assert_eq!(count(&page.html(), ICON_V1), 1, "{}", page.html());

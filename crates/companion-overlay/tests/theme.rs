@@ -35,13 +35,10 @@ fn every_adopted_token_matches_the_css_file() {
     let tokens = css("tokens.css");
     let theme = Theme::terminal();
 
-    // Tokens the terminal block does not replace. `text`, `accent`, `gold`,
-    // `line` and `card` are checked against themes.css below.
-    let adopted = [
-        ("muted", theme.muted),
-        ("off", theme.off),
-        ("warn", theme.warn),
-    ];
+    // Tokens the terminal block does not replace. The ones it does replace
+    // (`bg`, `bg2`, `card`, `text`, `muted`, `line`, `accent`, `gold`) are
+    // checked against themes.css below.
+    let adopted = [("off", theme.off), ("warn", theme.warn)];
     for (token, color) in adopted {
         let hex = token_hex(&tokens, token);
         assert_eq!(color, css_color(&hex), "--{token} drifted from tokens.css");
@@ -60,8 +57,11 @@ fn the_terminal_theme_overrides_the_base_tokens() {
 
     let overridden = [
         ("bg", theme.bg),
+        ("bg2", theme.bg2),
         ("card", theme.card),
         ("text", theme.text),
+        ("muted", theme.muted),
+        ("line", theme.line),
         ("accent", theme.accent),
         ("gold", theme.gold),
     ];

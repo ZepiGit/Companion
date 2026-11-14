@@ -12,6 +12,23 @@ use companion_core::shell::{anim_enabled, autoscale_enabled, autoscale_zoom};
 
 use crate::state::AppState;
 
+/// Mirrors the selected mode onto `<body data-mode>` (tab-router.js sets
+/// `document.body.dataset.mode` at start and on every mode switch); the
+/// stylesheet keys the mode specific visibility on it.
+pub fn use_body_mode(state: &AppState) {
+    let state = state.clone();
+    use_effect(move || {
+        let mode = state.mode();
+        spawn(async move {
+            let _ = dioxus::document::eval(&format!(
+                "document.body.dataset.mode = \"{}\";",
+                mode.as_str()
+            ))
+            .await;
+        });
+    });
+}
+
 /// The `?scale=0|1` query flag of the page (theme.js `urlFlag`). The theme and
 /// the autoscale switch of the settings both derive the effective value from
 /// it, as `autoscaleOn()` feeds both in the old UI. The page's query does not

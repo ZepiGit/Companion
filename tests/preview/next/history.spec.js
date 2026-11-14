@@ -315,15 +315,18 @@ test("the chart draws the two series of the selection, one dot per game", async 
 // A failed image is reported twice: as a failed request and as a console
 // error naming the same URL.
 test("a row image that fails once is retried with a cache-buster", async ({ page, runtimeFailures }) => {
+  // An item icon: the champions tab lists every champion from the first render,
+  // so a champion icon is asked for long before the history exists (and the
+  // row reuses the loaded image), while only a row asks for this item.
   const requests = [];
-  await page.route(/\/img\/champion\/Jinx\.png/, (route) => {
+  await page.route(/\/img\/item\/3153\.png/, (route) => {
     requests.push(route.request().url());
     return requests.length === 1 ? route.abort("failed") : route.fallback();
   });
   await page.goto("/?preview=dashboard");
   await expect.poll(() => page.evaluate(() => window.__companionData?.version ?? "")).toMatch(/^\d+\.\d+\.\d+$/);
   const version = await page.evaluate(() => window.__companionData.version);
-  const plain = `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/Jinx.png`;
+  const plain = `https://ddragon.leagueoflegends.com/cdn/${version}/img/item/3153.png`;
   await runtimeFailures.expect({ type: "requestfailed", resourceType: "image", url: plain }, () =>
     runtimeFailures.expect({ type: "console.error", url: plain }, async () => {
       await page.locator('.tab[data-tab="profile"]').click();

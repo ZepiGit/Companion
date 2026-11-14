@@ -9,12 +9,14 @@
 pub mod assets_url;
 pub mod build;
 pub mod builds_model;
+pub mod champs_model;
 pub mod context;
 pub mod draft;
 pub mod format;
 pub mod i18n;
 pub mod items;
 pub mod layout;
+pub mod meta_chain;
 pub mod minimap;
 pub mod overlay;
 pub mod overlay_control;
