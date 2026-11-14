@@ -242,3 +242,49 @@ Tests (`tests/minimap_tool.rs`, gemeinsame Helfer `beside_and_onto`, `slide`, `a
 **Offen bis Push (zusätzlich).** Der Windows-Lauf von `verify.yml` (`cargo test --workspace`) mit den echten Schriften des Runners.
 
 CHANGELOG-Zeile (ersetzt die obigen): - **Minimap-Layer (Ticket 33):** das egui-Overlay zeigt auf der Minimap wie das Webview-Overlay die Drachen-/Baron-Marker und manuell gestarteten Camp-Timer („M“) auf einem bestätigten Rahmen, die beobachteten Inhibitor-Countdowns (`EventTime + 300 s`, Map 11 nach Formel oder Punkt, Map 12 nach Messprofil oder Punkt) und die Heilrelikt-Countdowns (nur beobachtetes present→absent, D-66), jeweils hinter ihren Schaltern, Hold-Tasten und der Frische auf der einen monotonen Uhr, in den Farben des Overlay-Dokuments (Browser-Orakel) und den Schriften ihrer CSS-Stapel (Consolas Bold, die `sans-serif`-Schrift der WebView, Consolas – zur Laufzeit aus dem System, installiert mit den eingebetteten Schriften); im Move-Mode setzt das Kalibrierwerkzeug Rahmen und Punkte (`minimapCalibration_v1`, höchstens 20 HUD-Layouts) und startet Camps mit eigener Dauer (`minimapDuration_v1`), wobei ein Druck wie im Browser bis zum Loslassen dem gehört, was an der Druckstelle oben liegt, auch wenn Druck, Ziehen und Loslassen in einem Frame ankommen; der Marker-Frame geht wie bei `overlay.js` an jeder Render-Stelle und beim Evidenzablauf, dedupliziert und ohne auf frühere Antworten zu warten, in Reihenfolge über `publish_native_overlay_minimap` an die Bridge. Logik als pure Funktionen in `companion-core`, gepinnt an 30 Orakelfälle (255 Ops) der echten Overlay-Seite in jsdom; dabei korrigiert: „Master aus“ beendet im Store wie im JS Move-Mode und gehaltene Tasten. **Warum:** das Webview-Overlay entfällt mit dem Cutover. **Gates:** `scripts/gates.sh rust`, `win` und `js` grün. Drei Review-Runden.
+
+#### Runde 4
+
+**Ein Druckmodell für Rahmen und Zielknöpfe.** Beide Befunde dieser Runde (Zielklick hing an egui's Klickgrenzen; der Besitzer überlebte Abbrüche) löst ein Modell in `panels/minimap_tool.rs`, das die Eingabe-Events eines Frames in ihrer Reihenfolge abarbeitet (`Gesture::of`):
+- Druck: der Besitzer ist das oberste Element an der Druckstelle (`PressOwner::at`, unverändert aus Runde 3: Ebene, oberster Zielknopf, Rahmen, sonst nichts). Gehört der Druck dem Rahmen, geht er als `PointerDown` an den Store.
+- Loslassen: ein Zielknopf klickt, wenn ihm der Druck gehörte und dieselbe Prüfung an der Loslass-Stelle wieder ihn ergibt. Das ist der DOM-`click` der Seite (ui/minimap-timers.js:250), ohne egui's 6 pt und 0,8 s. Danach ist der Druck verbraucht.
+- Abbruch: `WindowFocused(false)` oder `PointerGone` löschen den Besitzer und beenden einen Rahmenzug wie `pointercancel` (ui/minimap-timers.js:280). Ein Druck danach im selben Stapel gilt wieder.
+- Haltbarkeit: der Besitzer überlebt einen Frame nur, wenn das Werkzeug ihn im vorigen Durchlauf gesehen hat (`cumulative_pass_nr`). Jeder Frame ohne Werkzeug (Move-Mode aus) oder ohne gültigen Rahmen verwirft ihn, ohne dass `app.rs` etwas davon wissen muss.
+- Tastatur und Barrierefreiheit: egui's Klick zählt nur noch, wenn ihn kein Zeiger ausgelöst hat (`clicked() && !clicked_by(Primary)`), also für Leertaste/Enter und `accesskit::Action::Click`.
+
+Die Hilfsfunktionen `press_owner` und `primary_press` von Runde 3 entfallen.
+
+Tests (`tests/minimap_tool.rs`, Helfer `camps`, `frame_with`, `selected`, `assert_the_press_is_cancelled_by`):
+- `a_target_clicks_whatever_the_pointer_did_between_press_and_release_on_it`: 10 pt innerhalb von „Blue Wolves“, im selben und im geteilten Frame, und eine Sekunde gehalten: je ein Camp. Rot vorher: „10 pt within the button (split: false)“, `left: 0, right: 1`.
+- `a_target_press_released_beside_it_clicks_nothing`: 2 pt innen gedrückt, 2 pt außen losgelassen, innerhalb von egui's Klickdistanz: kein Camp. Rot vorher: `left: 1, right: 0`.
+- Abbruchpfade, je mit Druck auf „Blue Wolves“, dann Abbruch, dann Barrierefreiheits-Klick auf „Red Wolves“ (startet sein Camp, Auswahl `jungle:ChaosWolves1`), dann Loslassen über „Blue Wolves“ (startet nichts): `a_lost_focus_cancels_the_press`, `a_pointer_that_leaves_the_window_cancels_the_press`, `the_end_of_move_mode_cancels_the_press` (Move-Mode aus, Werkzeug weg, wieder an) und `a_frame_that_goes_away_cancels_the_press` (Breite 10, Rahmen und Ziele weg, alte Breite zurück). Rot vorher: alle vier „Red Wolves started without the pointer“, `left: 0, right: 1`.
+- `a_lost_focus_or_a_pointer_that_leaves_ends_a_frame_drag`: nach dem Abbruch ist der Rahmen nicht mehr gehalten, eine weitere Bewegung verschiebt ihn nicht. Rot vorher: „WindowFocused(false) ends the drag“.
+- Wächter, vorher und nachher grün: `a_release_without_its_press_clicks_nothing` (ein Loslassen allein und ein zweites nach einem ganzen Klick klicken nichts) und `a_press_after_a_cancellation_in_the_same_batch_holds`.
+- Alle Tests der Runden 1 bis 3 zu Rahmen, Zielen und Stapeln bleiben unverändert grün (37 Tests in der Datei).
+
+**Mutationsproben dieser Runde** (je per Skript ersetzt, getestet, per `cmp` zurückgeprüft):
+
+| Mutation | Rot |
+|---|---|
+| Loslassen klickt das Druck-Ziel, wo auch immer | `a_target_press_released_beside_it…` |
+| Zielklick wieder über egui's Klick | fünf Tests, u. a. `a_target_clicks_whatever_the_pointer_did…`, `…beside_it…`, `…released_a_frame_later_is_the_frames` |
+| Kein Tastatur-/Barrierefreiheitsweg | `a_target_activated_without_the_pointer…` und die vier Abbruchpfade |
+| Keine Durchlaufkette | `the_end_of_move_mode_cancels…`, `a_frame_that_goes_away_cancels…` |
+| Abbruch lässt den Besitzer stehen | `a_lost_focus_cancels…`, `a_pointer_that_leaves_the_window_cancels…` |
+| Abbruch beendet keinen Rahmenzug | `a_lost_focus_or_a_pointer_that_leaves_ends_a_frame_drag` |
+| Nur Fokusverlust bricht ab | `a_pointer_that_leaves_the_window_cancels…`, `…ends_a_frame_drag` |
+| Druck nach Abbruch bleibt abgebrochen | `a_press_after_a_cancellation_in_the_same_batch_holds` |
+| Besitzer nach dem Loslassen behalten | `a_release_without_its_press_clicks_nothing` |
+| Keine Ebenenprüfung | `a_drag_inside_one_batch_from_the_tool_panel…` |
+| Unterster statt oberster Zielknopf | `a_press_where_targets_overlap…` |
+| Jeder Druck gehört dem Rahmen | `…from_beside_the_frame…`, `a_press_just_outside_the_frame…` |
+
+Eine explizite Löschung beim Verschwinden des Rahmens war neben der Durchlaufkette überzählig: eine Probe ohne sie blieb grün. Sie ist entfernt, die Kette ist der eine Mechanismus für Move-Mode-Ende und Rahmenverlust.
+
+**Dateien dieser Runde:** `crates/companion-overlay/src/panels/minimap_tool.rs`, `tests/minimap_tool.rs`, dieses Ticket. Kein Snapshot geändert, keine neue Dependency, keine gesperrte Datei, `app.rs` unverändert.
+
+**Abweichungen dieser Runde** (ersetzen die von Runde 3). `PointerGone` beendet einen Rahmenzug; die Seite hält mit `setPointerCapture` den Zeiger und zöge außerhalb des Fensters weiter. Das Overlay-Fenster deckt den Spiel-Client ab, und der Rahmen bleibt ohnehin im Client. Ebenen- und Knopfflächen stammen wie bei egui selbst aus dem Vorframe.
+
+**Offen bis Push (zusätzlich).** Unter Windows: ob egui-winit beim Verlassen des Fensters während eines gehaltenen Drucks `PointerGone` meldet, und Fokuswechsel (Alt-Tab) mitten im Ziehen.
+
+CHANGELOG-Zeile (ersetzt die obigen): - **Minimap-Layer (Ticket 33):** das egui-Overlay zeigt auf der Minimap wie das Webview-Overlay die Drachen-/Baron-Marker und manuell gestarteten Camp-Timer („M“) auf einem bestätigten Rahmen, die beobachteten Inhibitor-Countdowns (`EventTime + 300 s`, Map 11 nach Formel oder Punkt, Map 12 nach Messprofil oder Punkt) und die Heilrelikt-Countdowns (nur beobachtetes present→absent, D-66), jeweils hinter ihren Schaltern, Hold-Tasten und der Frische auf der einen monotonen Uhr, in den Farben des Overlay-Dokuments (Browser-Orakel) und den Schriften ihrer CSS-Stapel (Consolas Bold, die `sans-serif`-Schrift der WebView, Consolas – zur Laufzeit aus dem System, installiert mit den eingebetteten Schriften); im Move-Mode setzt das Kalibrierwerkzeug Rahmen und Punkte (`minimapCalibration_v1`, höchstens 20 HUD-Layouts) und startet Camps mit eigener Dauer (`minimapDuration_v1`). Dabei folgen Drücke dem Modell des Browsers: ein Druck gehört dem obersten Element an der Druckstelle, auch wenn Druck, Ziehen und Loslassen in einem Frame ankommen; ein Zielknopf klickt bei Druck und Loslassen auf ihm, gleich wie weit und wie lange; Fokusverlust, ein Zeiger außerhalb des Fensters, das Ende des Move-Modes oder ein verschwundener Rahmen brechen den Druck ab; Tastatur und Barrierefreiheit bleiben eigene Wege. Der Marker-Frame geht wie bei `overlay.js` an jeder Render-Stelle und beim Evidenzablauf, dedupliziert und ohne auf frühere Antworten zu warten, in Reihenfolge über `publish_native_overlay_minimap` an die Bridge. Logik als pure Funktionen in `companion-core`, gepinnt an 30 Orakelfälle (255 Ops) der echten Overlay-Seite in jsdom; dabei korrigiert: „Master aus“ beendet im Store wie im JS Move-Mode und gehaltene Tasten. **Warum:** das Webview-Overlay entfällt mit dem Cutover. **Gates:** `scripts/gates.sh rust`, `win` und `js` grün. Vier Review-Runden.

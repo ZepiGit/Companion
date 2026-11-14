@@ -685,6 +685,211 @@ fn a_press_where_targets_overlap_is_the_later_ones() {
     assert_eq!(view.selected.as_deref(), Some("jungle:DragonEelCamp"));
 }
 
+/// How many manual camps of `manual-camp-order`'s stored 30 s are running.
+fn camps(rig: &mut ShellRig) -> usize {
+    rig.harness.run_steps(2);
+    rig.harness.query_all_by_label("M 0:30").count()
+}
+
+/// Pushes `events` and runs one frame.
+fn frame_with(rig: &mut ShellRig, events: &[egui::Event]) {
+    rig.harness.input_mut().events.extend_from_slice(events);
+    rig.harness.step();
+}
+
+#[test]
+fn a_target_clicks_whatever_the_pointer_did_between_press_and_release_on_it() {
+    // The page's `click` (ui/minimap-timers.js:250) fires when press and
+    // release land on the same button, however far apart and however long
+    // the press; egui's own click ends at 6 pt and 0.8 s.
+    let rig_ = || rig_after("manual-camp-order", 2, (1920.0, 1080.0));
+    let mut rig = rig_();
+    let target = rig.harness.get_by_label("Blue Wolves").rect();
+    let from = egui::pos2(target.left() + 6.0, target.center().y);
+    let to = from + egui::vec2(10.0, 0.0);
+    assert!(target.contains(to) && to.distance(from) > 6.0);
+    for split in [false, true] {
+        let mut rig = rig_();
+        slide(&mut rig, from, to, split);
+        assert_eq!(
+            camps(&mut rig),
+            1,
+            "10 pt within the button (split: {split})"
+        );
+    }
+    // Held for a second: four frames of 0.25 s.
+    let at = target.center();
+    frame_with(
+        &mut rig,
+        &[egui::Event::PointerMoved(at), primary(at, true)],
+    );
+    rig.harness.run_steps(4);
+    frame_with(&mut rig, &[primary(at, false)]);
+    assert_eq!(camps(&mut rig), 1, "held past egui's click duration");
+}
+
+#[test]
+fn a_target_press_released_beside_it_clicks_nothing() {
+    // 4 pt from the press, inside egui's click distance, but off the button.
+    let mut rig = rig_after("manual-camp-order", 2, (1920.0, 1080.0));
+    let target = rig.harness.get_by_label("Blue Wolves").rect();
+    let from = egui::pos2(target.right() - 2.0, target.center().y);
+    let to = egui::pos2(target.right() + 2.0, target.center().y);
+    assert!(free_of_targets(&rig, to), "the release lies on bare frame");
+    frame_with(
+        &mut rig,
+        &[egui::Event::PointerMoved(from), primary(from, true)],
+    );
+    frame_with(
+        &mut rig,
+        &[egui::Event::PointerMoved(to), primary(to, false)],
+    );
+    assert_eq!(camps(&mut rig), 0);
+}
+
+fn selected(rig: &ShellRig) -> Option<String> {
+    rig.shared
+        .lock()
+        .expect("state")
+        .minimap_tool()
+        .view(None, None, Lang::En)
+        .selected
+}
+
+#[test]
+fn a_release_without_its_press_clicks_nothing() {
+    // The press went down outside the window, or its click is already done.
+    let mut rig = rig_after("manual-camp-order", 2, (1920.0, 1080.0));
+    let blue = rig.centre_of("Blue Wolves");
+    frame_with(
+        &mut rig,
+        &[egui::Event::PointerMoved(blue), primary(blue, false)],
+    );
+    assert_eq!(camps(&mut rig), 0, "a release alone");
+    frame_with(&mut rig, &[primary(blue, true)]);
+    frame_with(&mut rig, &[primary(blue, false)]);
+    assert_eq!(camps(&mut rig), 1, "a whole click");
+    rig.harness
+        .get(by().label("Red Wolves").role(Role::Button))
+        .click_accesskit();
+    assert_eq!(camps(&mut rig), 2);
+    assert_eq!(selected(&rig).as_deref(), Some("jungle:ChaosWolves1"));
+    frame_with(&mut rig, &[primary(blue, false)]);
+    rig.harness.run_steps(2);
+    assert_eq!(
+        selected(&rig).as_deref(),
+        Some("jungle:ChaosWolves1"),
+        "a second release over Blue Wolves clicks nothing"
+    );
+}
+
+#[test]
+fn a_press_after_a_cancellation_in_the_same_batch_holds() {
+    // The pointer leaves and comes back to press within one frame: the new
+    // press drags the frame.
+    let mut rig = rig_after("tool-drag-and-resize", 2, (1280.0, 720.0));
+    let press = egui::pos2(1030.0, 470.0);
+    frame_with(
+        &mut rig,
+        &[
+            egui::Event::PointerGone,
+            egui::Event::PointerMoved(press),
+            primary(press, true),
+        ],
+    );
+    rig.harness.run_steps(2);
+    rig.harness.hover_at(press - egui::vec2(100.0, 50.0));
+    rig.harness.run_steps(2);
+    assert_eq!(
+        (field(&rig, "X"), field(&rig, "Y")),
+        ("1370".into(), "605".into())
+    );
+}
+
+/// "Blue Wolves" pressed with the pointer, then `cancel` before any release.
+/// The press is over: "Red Wolves" starts its camp from the accessibility
+/// tree, and a release over "Blue Wolves" afterwards starts nothing.
+fn assert_the_press_is_cancelled_by(cancel: impl FnOnce(&mut ShellRig)) {
+    let mut rig = rig_after("manual-camp-order", 2, (1920.0, 1080.0));
+    let blue = rig.centre_of("Blue Wolves");
+    frame_with(
+        &mut rig,
+        &[egui::Event::PointerMoved(blue), primary(blue, true)],
+    );
+    cancel(&mut rig);
+    rig.harness.run_steps(2);
+    rig.harness
+        .get(by().label("Red Wolves").role(Role::Button))
+        .click_accesskit();
+    rig.harness.run_steps(2);
+    assert_eq!(camps(&mut rig), 1, "Red Wolves started without the pointer");
+    assert_eq!(selected(&rig).as_deref(), Some("jungle:ChaosWolves1"));
+    frame_with(
+        &mut rig,
+        &[egui::Event::PointerMoved(blue), primary(blue, false)],
+    );
+    assert_eq!(camps(&mut rig), 1, "the cancelled press clicks nothing");
+}
+
+#[test]
+fn a_lost_focus_cancels_the_press() {
+    assert_the_press_is_cancelled_by(|rig| frame_with(rig, &[egui::Event::WindowFocused(false)]));
+}
+
+#[test]
+fn a_pointer_that_leaves_the_window_cancels_the_press() {
+    assert_the_press_is_cancelled_by(|rig| frame_with(rig, &[egui::Event::PointerGone]));
+}
+
+#[test]
+fn the_end_of_move_mode_cancels_the_press() {
+    assert_the_press_is_cancelled_by(|rig| {
+        rig.play(&serde_json::json!({ "op": "move", "on": false }));
+        assert!(!rig.painted(&en("minimap.title")), "the tool is gone");
+        rig.play(&serde_json::json!({ "op": "move", "on": true }));
+        assert!(rig.painted("Blue Wolves"));
+    });
+}
+
+#[test]
+fn a_frame_that_goes_away_cancels_the_press() {
+    assert_the_press_is_cancelled_by(|rig| {
+        let width = field(rig, "Width");
+        type_into(rig, "Width", "10");
+        assert!(!rig.painted("Blue Wolves"), "no frame, no targets");
+        type_into(rig, "Width", &width);
+        assert!(rig.painted("Blue Wolves"));
+    });
+}
+
+#[test]
+fn a_lost_focus_or_a_pointer_that_leaves_ends_a_frame_drag() {
+    // Like the page's `pointercancel` (ui/minimap-timers.js:280).
+    for cancel in [egui::Event::WindowFocused(false), egui::Event::PointerGone] {
+        let mut rig = rig_after("tool-drag-and-resize", 2, (1280.0, 720.0));
+        let press = egui::pos2(1030.0, 470.0);
+        assert!(free_of_targets(&rig, press));
+        rig.harness.drag_at(press);
+        rig.harness.run_steps(2);
+        rig.harness.hover_at(press - egui::vec2(100.0, 50.0));
+        rig.harness.run_steps(2);
+        assert!(rig.shared.lock().expect("state").minimap_tool().dragging());
+        frame_with(&mut rig, std::slice::from_ref(&cancel));
+        rig.harness.run_steps(2);
+        assert!(
+            !rig.shared.lock().expect("state").minimap_tool().dragging(),
+            "{cancel:?} ends the drag"
+        );
+        rig.harness.hover_at(press - egui::vec2(150.0, 80.0));
+        rig.harness.run_steps(2);
+        assert_eq!(
+            (field(&rig, "X"), field(&rig, "Y")),
+            ("1370".into(), "605".into()),
+            "{cancel:?}"
+        );
+    }
+}
+
 #[test]
 fn done_ends_move_mode_through_the_host() {
     let mut rig = rig_after("tool-map12-measured", 2, (2560.0, 1440.0));

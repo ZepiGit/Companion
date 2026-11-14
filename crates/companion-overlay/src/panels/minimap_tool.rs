@@ -98,30 +98,29 @@ pub fn paint_frame(
         .iter()
         .map(|(target, rect, _)| (target.id.as_str(), *rect))
         .collect();
-    let press = ui.input(|input| primary_press(&input.events));
-    let owner = press_owner(ui, press, frame_rect(frame), &boxes);
-    let frame_press = press.filter(|_| owner == Some(PressOwner::Frame));
-    let mut actions = frame_box(ui, frame, frame_press, dragging, palette, lang);
+    let gesture = Gesture::of(ui, frame_rect(frame), &boxes);
+    let mut actions = frame_box(
+        ui,
+        frame,
+        gesture.frame_press,
+        gesture.cancelled,
+        dragging,
+        palette,
+        lang,
+    );
     for (target, rect, galley) in targets {
-        // egui's click counts for the target the press went down on; a click
-        // without a pointer press (keyboard, accessibility) stands as it is.
-        let owns_press = match &owner {
-            Some(PressOwner::Target(id)) => *id == target.id,
-            Some(_) => false,
-            None => true,
-        };
-        target_button(ui, target, rect, galley, owns_press, palette, &mut actions);
+        let clicked = gesture.clicked.contains(&target.id);
+        target_button(ui, target, rect, galley, clicked, palette, &mut actions);
     }
     actions
 }
 
-/// Who a press of the primary button went down on. The page hit-tests its
-/// `pointerdown` once, at the press, against the exact boxes, and a click
-/// belongs to the element the press went down on. egui's own hit test
-/// cannot stand in: it runs once a frame, where the pointer is at the end of
-/// the batch (somewhere else when the pointer went on from the press in the
-/// same batch), and it reaches past a widget's edge by its interaction
-/// radius.
+/// What a press of the primary button went down on: the topmost element
+/// under it, hit-tested at the press against the exact boxes like the page's
+/// `pointerdown`. egui's own hit test cannot stand in: it runs once a frame,
+/// where the pointer is at the end of the batch (somewhere else when the
+/// pointer went on from the press in the same batch), and it reaches past a
+/// widget's edge by its interaction radius.
 #[derive(Clone, Debug, PartialEq)]
 enum PressOwner {
     /// The frame or its resize handle.
@@ -150,29 +149,100 @@ impl PressOwner {
     }
 }
 
-/// The owner of the press this frame made, holds or released: decided at a
-/// press of this frame, else kept from the frame that had it until the
-/// button is up. `None` when no pointer press is known.
-fn press_owner(
-    ui: &egui::Ui,
-    press: Option<Pos2>,
-    frame: Rect,
-    targets: &[(&str, Rect)],
-) -> Option<PressOwner> {
-    let id = Id::unique("minimap-press-owner");
-    let owner = match press {
-        Some(at) => Some(PressOwner::at(ui, at, frame, targets)),
-        None => ui.ctx().data(|data| data.get_temp::<PressOwner>(id)),
-    };
-    let down = ui.input(|input| input.pointer.primary_down());
-    ui.ctx().data_mut(|data| {
-        if let Some(owner) = owner.as_ref().filter(|_| down) {
-            data.insert_temp(id, owner.clone());
-        } else {
-            data.remove::<PressOwner>(id);
+/// The press held from an earlier frame, with the pass that last saw it.
+#[derive(Clone)]
+struct HeldPress {
+    owner: PressOwner,
+    pass: u64,
+}
+
+fn held_press_id() -> Id {
+    Id::unique("minimap-held-press")
+}
+
+/// What the pointer did to the frame and its targets this frame, by the
+/// page's rules, from the input events in their order (a batch can hold a
+/// whole gesture):
+/// - a press belongs to the [`PressOwner`] under it;
+/// - a release clicks a target when the press went down on that target and
+///   the release is on it too, the topmost element there: the `click` the
+///   browser fires for press and release on one button, however far apart
+///   in distance and time;
+/// - a lost focus or a pointer that left the window cancels the press, like
+///   `pointercancel`.
+///
+/// A press is held only while the tool sees every frame of it: a frame
+/// without the tool (move mode ended) or without a valid frame lets it go.
+struct Gesture {
+    /// Where the first press of this frame went down on the frame.
+    frame_press: Option<Pos2>,
+    /// Whether the last press, or the one held, was cancelled this frame.
+    cancelled: bool,
+    /// The targets a release of this frame clicked.
+    clicked: Vec<String>,
+}
+
+impl Gesture {
+    fn of(ui: &egui::Ui, frame: Rect, targets: &[(&str, Rect)]) -> Self {
+        let id = held_press_id();
+        let pass = ui.ctx().cumulative_pass_nr();
+        let mut held = ui
+            .ctx()
+            .data(|data| data.get_temp::<HeldPress>(id))
+            .filter(|held| held.pass + 1 == pass)
+            .map(|held| held.owner);
+        let mut gesture = Self {
+            frame_press: None,
+            cancelled: false,
+            clicked: Vec::new(),
+        };
+        // Cloned, so the hit tests below do not read the context while the
+        // input is borrowed.
+        let events = ui.input(|input| input.events.clone());
+        for event in &events {
+            match event {
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    ..
+                } => {
+                    let owner = PressOwner::at(ui, *pos, frame, targets);
+                    if owner == PressOwner::Frame && gesture.frame_press.is_none() {
+                        gesture.frame_press = Some(*pos);
+                    }
+                    gesture.cancelled = false;
+                    held = Some(owner);
+                }
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    ..
+                } => {
+                    if let Some(PressOwner::Target(target)) = held.take() {
+                        let under = PressOwner::at(ui, *pos, frame, targets);
+                        if under == PressOwner::Target(target.clone()) {
+                            gesture.clicked.push(target);
+                        }
+                    }
+                }
+                egui::Event::WindowFocused(false) | egui::Event::PointerGone => {
+                    held = None;
+                    gesture.cancelled = true;
+                }
+                _ => {}
+            }
         }
-    });
-    owner
+        ui.ctx().data_mut(|data| {
+            if let Some(owner) = held {
+                data.insert_temp(id, HeldPress { owner, pass });
+            } else {
+                data.remove::<HeldPress>(id);
+            }
+        });
+        gesture
+    }
 }
 
 /// The tool panel at its fixed place above everything (`z-index: 30`).
@@ -210,11 +280,12 @@ pub fn handle_rect(frame: FrameView) -> Rect {
 
 /// The frame and its resize handle. `pressed_here` is where a press of this
 /// frame went down on them, like the page's pointerdown listener hears only
-/// its own.
+/// its own; `cancelled` ends the press like `pointercancel`.
 fn frame_box(
     ui: &mut egui::Ui,
     frame: FrameView,
     pressed_here: Option<Pos2>,
+    cancelled: bool,
     dragging: bool,
     palette: &MinimapPalette,
     lang: Lang,
@@ -296,7 +367,7 @@ fn frame_box(
                 });
             }
         }
-        if released || !down {
+        if released || !down || cancelled {
             actions.push(ToolAction::PointerUp);
         }
     }
@@ -309,21 +380,6 @@ fn on_layer_of(ui: &egui::Ui, at: Pos2) -> bool {
     ui.ctx()
         .layer_id_at(at)
         .is_none_or(|layer| layer == ui.layer_id())
-}
-
-/// Where the primary button went down during this frame, if it did. Read
-/// from the events, because a release in the same batch has already cleared
-/// the pointer's own press state by the time the frame runs.
-fn primary_press(events: &[egui::Event]) -> Option<Pos2> {
-    events.iter().find_map(|event| match event {
-        egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            ..
-        } => Some(*pos),
-        _ => None,
-    })
 }
 
 fn target_galley(ui: &egui::Ui, target: &TargetButton, palette: &MinimapPalette) -> Arc<Galley> {
@@ -347,7 +403,7 @@ fn target_button(
     target: &TargetButton,
     rect: Rect,
     galley: Arc<Galley>,
-    owns_press: bool,
+    clicked: bool,
     palette: &MinimapPalette,
     actions: &mut Vec<ToolAction>,
 ) {
@@ -376,10 +432,11 @@ fn target_button(
     response.widget_info(|| {
         WidgetInfo::labeled(egui::accesskit::Role::Button, true, target.label.as_str())
     });
-    // egui clicks the widget the pointer was over at the end of the press's
-    // batch; a press that went down beside the target and slid onto it is
-    // not the target's click, in that frame or a later one.
-    if response.clicked() && owns_press {
+    // The pointer's click is the `Gesture`'s; egui's stands only for the
+    // keyboard and the accessibility tree, which press no pointer.
+    let pressed_without_pointer =
+        response.clicked() && !response.clicked_by(egui::PointerButton::Primary);
+    if clicked || pressed_without_pointer {
         actions.push(ToolAction::Target(target.id.clone()));
     }
 }
