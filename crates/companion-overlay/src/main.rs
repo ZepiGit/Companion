@@ -7,10 +7,11 @@
 //! window. `--selftest` (Windows only) probes the window styles.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 #[cfg(windows)]
 use std::sync::{Arc, OnceLock};
+#[cfg(windows)]
+use std::time::Duration;
 
 use companion_overlay::app::OverlayApp;
 use companion_overlay::preview::{self, Scenario};
@@ -32,7 +33,7 @@ use companion_ipc::protocol::message::WindowTarget;
 #[cfg(windows)]
 use companion_ipc::protocol::session::{ClientSession, WindowMessage};
 #[cfg(windows)]
-use companion_overlay::app::{apply_event, Shell};
+use companion_overlay::app::{receive_event, Shell};
 #[cfg(windows)]
 use companion_overlay::catalog::{CatalogSync, Followed, LoadTicket};
 #[cfg(windows)]
@@ -193,7 +194,8 @@ fn preview_app(args: &Args, scenario: &str) -> OverlayApp {
         std::process::exit(2);
     });
     let mut state = OverlayState::new();
-    loaded.play_into(&mut state, Duration::from_millis(0));
+    let now = state.evidence_now();
+    loaded.play_into(&mut state, now);
     OverlayApp::new(state, true)
 }
 
@@ -455,10 +457,9 @@ fn spawn_pipe_app() -> OverlayApp {
                                 let mut state = shared
                                     .lock()
                                     .unwrap_or_else(|poisoned| poisoned.into_inner());
-                                apply_event(
+                                receive_event(
                                     &mut state,
                                     &event,
-                                    Duration::from_millis(now_millis()),
                                     catalog_sync.catalog().get().as_deref(),
                                     shell,
                                 );
@@ -536,14 +537,6 @@ fn spawn_catalog_load(sync: &CatalogSync, ticket: Option<LoadTicket>) {
     });
 }
 
-#[cfg(windows)]
-fn now_millis() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as u64)
-        .unwrap_or(0)
-}
-
 /// Preview window: normal, opaque, not click-through. The live overlay keeps
 /// the hardening; the preview has to be readable on its own.
 fn preview_builder(title: &str) -> egui::ViewportBuilder {
@@ -574,9 +567,13 @@ fn overlay_builder(title: &str) -> egui::ViewportBuilder {
 
 fn install_fonts(ctx: &egui::Context) {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).unwrap_or_default();
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).unwrap_or_default();
-    if !regular.is_empty() {
-        companion_overlay::theme::install_fonts(ctx, regular, bold);
-    }
+    // Installed whatever was found: the item value panel follows `--font-mono`
+    // (Consolas on Windows) and needs none of the JetBrains Mono files.
+    companion_overlay::theme::install_fonts_with(
+        ctx,
+        companion_overlay::theme::read_font_files(
+            &dir,
+            companion_overlay::theme::read_system_mono(),
+        ),
+    );
 }

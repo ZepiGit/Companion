@@ -4,7 +4,8 @@
 //! (`overlaysAllowed`), the panel's own storage switch, evidence freshness
 //! (`evidenceRemainingMs`, TTL from overlay.js:18), hold-to-show
 //! (`panelHoldVisible`) and move mode, which forces the grabbable panels
-//! visible past the other gates.
+//! visible past the other gates. Which panels ask for fresh evidence, and by
+//! which rule, is [`Panel::freshness`].
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -13,9 +14,10 @@ use companion_core::prefs::{hold_config_for, HoldConfig, HoldMode, OverlayHold};
 
 /// Evidence older than this is not fresh.
 ///
-/// ui/overlay.js:18 — `const EVIDENCE_TTL_MS = 1200`. The boundary is
-/// inclusive: an age of exactly 1200 ms is still fresh (overlay.js:946,
-/// `monotonic <= EVIDENCE_TTL_MS`).
+/// ui/overlay.js:18 — `const EVIDENCE_TTL_MS = 1200`. Where the boundary
+/// lies depends on the panel, see [`Bound`]: `evidenceRemainingMs`
+/// (overlay.js:955, `monotonic <= EVIDENCE_TTL_MS`) keeps an age of exactly
+/// 1200 ms fresh.
 pub const EVIDENCE_TTL: Duration = Duration::from_millis(1_200);
 
 /// One panel the shell asks about. The ids match the DOM ids in
@@ -110,26 +112,165 @@ impl Panel {
         }
     }
 
-    /// Whether this panel consults the 1200 ms evidence TTL.
+    /// Which of the freshness checks of the JS this panel is decided by.
     ///
-    /// Skills, wards and the jungler panel render off their own snapshot,
-    /// which carries no `evidenceRemainingMs` check in overlay.js. The
-    /// dragon, baron and death rows of the timeline are the same: they render
-    /// off the last payload until one says the game is over, and only the
-    /// inhibitor rows (`liveEvidenceAllowed`, overlay.js:995) age out.
-    fn needs_evidence(self) -> bool {
-        matches!(
-            self,
+    /// Only the panels the JS ties to `evidenceRemainingMs` (overlay.js:952)
+    /// or to a TTL of their own carry an age; the rest paint whatever the
+    /// last event said, so an old observation must never hide them.
+    pub fn freshness(self) -> Freshness {
+        match self {
+            // Next buy (`render`, overlay.js:356), item diff, skills, wards,
+            // the objective and death rows of the timeline (`renderTimers`
+            // without the inhibitor rows) and the jungler panel, whose
+            // tracker snapshot has its own staleness window, never ask for
+            // evidence age.
             Self::Items
-                | Self::ItemDiff
-                | Self::Inhibitors
-                | Self::JungleRoute
-                | Self::Augments
-                | Self::Minimap
-                | Self::Live
-                | Self::Relics
-        )
+            | Self::Skills
+            | Self::ItemDiff
+            | Self::Wards
+            | Self::Timers
+            | Self::Jungler => Freshness::None,
+            // The augment cards run on the lifetimes their snapshot leaves
+            // when it arrives; the payload carries no wall-clock observation.
+            Self::Augments => Freshness::Remaining,
+            // `liveEvidenceAllowed` (inhibitor rows and layer, jungle route)
+            // and the live stream itself.
+            Self::Inhibitors | Self::JungleRoute | Self::Live => Freshness::Both(Bound::Inclusive),
+            // The marker frame of `MinimapTimers.create().fresh`
+            // (minimap-timers.js:116) compares with `<`, not `<=`.
+            Self::Minimap => Freshness::Both(Bound::Exclusive),
+            // The heal layer needs `liveEvidenceAllowed` (overlay.js:1074)
+            // and `relicRemainingMs` (:1084).
+            Self::Relics => Freshness::LiveAndOwn,
+        }
     }
+}
+
+/// Whether an age of exactly the TTL still counts as fresh.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bound {
+    /// `age <= TTL`, as `evidenceRemainingMs` compares.
+    Inclusive,
+    /// `age < TTL`, as the minimap marker frame compares.
+    Exclusive,
+}
+
+impl Bound {
+    fn admits(self, age: Duration) -> bool {
+        match self {
+            Self::Inclusive => age <= EVIDENCE_TTL,
+            Self::Exclusive => age < EVIDENCE_TTL,
+        }
+    }
+
+    /// An age that is NaN, negative (a future time) or past the TTL fails.
+    fn admits_ms(self, age_ms: f64) -> bool {
+        let ttl_ms = EVIDENCE_TTL.as_millis() as f64;
+        match self {
+            Self::Inclusive => (0.0..=ttl_ms).contains(&age_ms),
+            Self::Exclusive => age_ms >= 0.0 && age_ms < ttl_ms,
+        }
+    }
+}
+
+/// How the age of a panel's evidence is judged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Freshness {
+    /// No age check: the panel paints from the last event whatever its age.
+    None,
+    /// The time since the receipt is below both lifetimes the payload left at
+    /// its arrival ([`Deadlines`]).
+    Remaining,
+    /// The monotonic half and the Unix half of `evidenceRemainingMs`: the
+    /// payload has to carry a finite observation time, and receipt and
+    /// observation are both within the TTL.
+    Both(Bound),
+    /// The panel's own stream and the live stream each pass both halves, each
+    /// kept by its own stamps: one stream renewing does not renew the other.
+    LiveAndOwn,
+}
+
+/// The wall-clock half of the evidence check: when the payload says it was
+/// observed and what the wall clock says now, both in Unix milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WallObservation {
+    pub observed_ms: f64,
+    pub now_ms: f64,
+}
+
+impl WallObservation {
+    pub fn age_ms(self) -> f64 {
+        self.now_ms - self.observed_ms
+    }
+}
+
+/// The stamps of one evidence stream: when it arrived, on the clock of
+/// [`GateInput::now`], and what its payload says about its observation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stamp {
+    pub received_at: Duration,
+    /// `None` when the payload carries no finite `observedAtUnixMs`; a check
+    /// of the Unix half then finds no evidence.
+    pub observed: Option<WallObservation>,
+}
+
+/// How long a snapshot stays usable after its arrival, measured from the
+/// receipt on the monotonic clock. The payload reports how old its content
+/// already was when it was sent (augment-selection.js:237-254): the TTL the
+/// payload names, capped at the shell's own, minus those ages and the time
+/// the transfer took.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Deadlines {
+    /// `ttl - freshnessAgeMs - transportAge`, floored at zero.
+    pub evidence: Duration,
+    /// `ttl - max(visibilityAgeMs, identityAgeMs) - transportAge`, floored at
+    /// zero. `None` when the payload lacks either age: the JS then has no
+    /// visibility deadline and never shows the cards.
+    pub visibility: Option<Duration>,
+}
+
+impl Deadlines {
+    /// The lifetimes of an `augment-selection` payload, or `None` when its
+    /// timing fields are unusable (the JS treats such a snapshot as invalid
+    /// and shows nothing). `transport_age` is how long the snapshot spent in
+    /// transit before it was stamped: zero for an event, the request time for
+    /// a hydration reply.
+    ///
+    /// Only the timing fields are read here; the rest of the snapshot's
+    /// validity is not the gate's business. A TTL that is not a number, or
+    /// is not above zero, is unusable (the JS would also accept a numeric
+    /// string there through coercion).
+    pub fn from_payload(raw: &serde_json::Value, transport_age: Duration) -> Option<Self> {
+        let ttl_ms = EVIDENCE_TTL.as_millis() as f64;
+        let ttl_ms = match raw.get("evidenceTtlMs") {
+            None | Some(serde_json::Value::Null) => ttl_ms,
+            Some(value) => value.as_f64()?.min(ttl_ms),
+        };
+        if ttl_ms <= 0.0 {
+            return None;
+        }
+        let transport_ms = transport_age.as_secs_f64() * 1000.0;
+        let remaining = |age_ms: f64| {
+            Duration::from_secs_f64((ttl_ms - age_ms - transport_ms).max(0.0) / 1000.0)
+        };
+        let evidence = remaining(age_ms(raw, "freshnessAgeMs")?);
+        let visibility = age_ms(raw, "visibilityAgeMs")
+            .zip(age_ms(raw, "identityAgeMs"))
+            .map(|(visibility, identity)| remaining(visibility.max(identity)));
+        Some(Self {
+            evidence,
+            visibility,
+        })
+    }
+}
+
+/// An age field the JS accepts: a non-negative safe integer
+/// (augment-selection.js:5, `integer`).
+fn age_ms(raw: &serde_json::Value, key: &str) -> Option<f64> {
+    const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+    raw.get(key)?
+        .as_f64()
+        .filter(|age| age.fract() == 0.0 && (0.0..=MAX_SAFE_INTEGER).contains(age))
 }
 
 /// Everything `visible` reads. The shell fills it from the store; the gate
@@ -138,9 +279,19 @@ impl Panel {
 pub struct GateInput {
     pub master_enabled: bool,
     pub switch_on: bool,
-    /// Receipt time of the evidence the panel paints from. `None` means
-    /// nothing has arrived.
+    /// Receipt time of the evidence the panel paints from, on the same clock
+    /// as `now`. `None` means nothing has arrived.
     pub received_at: Option<Duration>,
+    /// The wall-clock observation of that evidence. `None` when the payload
+    /// carries no finite `observedAtUnixMs`; a panel that asks for both
+    /// halves then has no evidence.
+    pub observed: Option<WallObservation>,
+    /// The live stream's stamps, whichever stream the panel paints from. Only
+    /// a panel that needs the live evidence next to its own reads them.
+    pub live: Option<Stamp>,
+    /// The lifetimes the panel's payload left at its arrival, for a panel
+    /// judged by [`Freshness::Remaining`]. `None` when its timing is unusable.
+    pub deadlines: Option<Deadlines>,
     pub now: Duration,
     pub hold_mode: HoldMode,
     pub hold_key: String,
@@ -180,10 +331,7 @@ impl PanelGate {
         if !self.hold_open(input) {
             return false;
         }
-        if panel.needs_evidence() && !self.fresh(input) {
-            return false;
-        }
-        true
+        self.fresh(panel.freshness(), input)
     }
 
     /// `#timers` opens when either row group may paint (overlay.js:201-204
@@ -228,7 +376,7 @@ impl PanelGate {
     /// `floor(remaining) + 1`; without it a frame only comes with the next
     /// event or the idle tick.
     pub fn next_expiry(self, panel: Panel, input: &GateInput) -> Option<Duration> {
-        if !panel.needs_evidence() || !self.visible(panel, input) {
+        if panel.freshness() == Freshness::None || !self.visible(panel, input) {
             return None;
         }
         if input.moving && Panel::MOVABLE.contains(&panel) {
@@ -237,9 +385,8 @@ impl PanelGate {
         self.remaining(input)
     }
 
-    /// What is left of [`EVIDENCE_TTL`] for the evidence in `input`; `None`
-    /// when it is not fresh. The one place that knows the freshness boundary,
-    /// so `fresh` and the expiry cannot disagree.
+    /// What is left of [`EVIDENCE_TTL`] for the receipt in `input`; `None`
+    /// when it is not fresh.
     fn remaining(self, input: &GateInput) -> Option<Duration> {
         let received_at = input.received_at?;
         // A receipt in the future is not evidence (monotonic >= 0 fails).
@@ -247,10 +394,63 @@ impl PanelGate {
         EVIDENCE_TTL.checked_sub(age)
     }
 
-    /// ui/overlay.js:943-948, monotonic half. The Unix half needs a wall clock
-    /// the payload carries; the shell passes the tighter of the two ages as
-    /// `received_at` when it has both.
-    fn fresh(self, input: &GateInput) -> bool {
-        self.remaining(input).is_some()
+    fn fresh(self, rule: Freshness, input: &GateInput) -> bool {
+        match rule {
+            Freshness::None => true,
+            Freshness::Remaining => self.within_lifetimes(input),
+            Freshness::Both(bound) => {
+                self.stream_fresh(input.received_at, input.observed, bound, input.now)
+            }
+            Freshness::LiveAndOwn => {
+                self.stream_fresh(
+                    input.live.map(|live| live.received_at),
+                    input.live.and_then(|live| live.observed),
+                    Bound::Inclusive,
+                    input.now,
+                ) && self.stream_fresh(
+                    input.received_at,
+                    input.observed,
+                    Bound::Inclusive,
+                    input.now,
+                )
+            }
+        }
+    }
+
+    /// Both halves of `evidenceRemainingMs` (ui/overlay.js:952-956) for one
+    /// stream's stamps.
+    fn stream_fresh(
+        self,
+        received_at: Option<Duration>,
+        observed: Option<WallObservation>,
+        bound: Bound,
+        now: Duration,
+    ) -> bool {
+        // Monotonic half. Nothing received, or a receipt in the future
+        // (`monotonic >= 0` fails), is no evidence.
+        let received = received_at
+            .and_then(|received_at| now.checked_sub(received_at))
+            .is_some_and(|age| bound.admits(age));
+        // Unix half. No observation is no evidence, like a payload whose
+        // `observedAtUnixMs` is not a finite number; a NaN age is in no range,
+        // like the JS comparison chain.
+        let observed = observed.is_some_and(|wall| bound.admits_ms(wall.age_ms()));
+        received && observed
+    }
+
+    /// augment-selection.js:209 — `now() < deadline && now() < visibilityDeadline`,
+    /// both measured from the receipt on the monotonic clock.
+    fn within_lifetimes(self, input: &GateInput) -> bool {
+        let (Some(received_at), Some(deadlines)) = (input.received_at, input.deadlines) else {
+            return false;
+        };
+        // A receipt in the future is not evidence.
+        let Some(age) = input.now.checked_sub(received_at) else {
+            return false;
+        };
+        age < deadlines.evidence
+            && deadlines
+                .visibility
+                .is_some_and(|visibility| age < visibility)
     }
 }

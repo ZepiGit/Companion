@@ -12,8 +12,11 @@ use crate::augment_provider::AugmentTierCache;
 use crate::data_dragon::ChampMap;
 use crate::events::EventBus;
 use crate::jungle_route::JungleRouteCache;
+use crate::jungle_tracker::JungleTracker;
 use crate::mayhem::MayhemTiers;
+use crate::overlay_windows::NativeWindows;
 use crate::recommendations::RecCache;
+use crate::relic_tracker::RelicTracker;
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::storage::Storage;
@@ -42,6 +45,18 @@ pub struct Backend<'a> {
     pub augment_tiers: &'a AugmentTierCache,
     /// Static jungle route dataset.
     pub jungle_route: &'a JungleRouteCache,
+    /// Jungle tracker state and its observer guard.
+    pub jungle_tracker: &'a JungleTracker,
+    /// Relic tracker state and its observer guard.
+    pub relic_tracker: &'a RelicTracker,
+    /// The overlay process's windows and whether the window logic drives them.
+    pub native_windows: &'a NativeWindows,
+    /// Augment badge session; it captures the game window, so Windows only.
+    #[cfg(windows)]
+    pub augment_overlay: &'a crate::augment_overlay::AugmentOverlay,
+    /// Snapshot channel to the native DX11 renderer; Windows only.
+    #[cfg(windows)]
+    pub native_overlay: &'a crate::native_overlay_bridge::NativeOverlayBridge,
 }
 
 /// The parts the shell builds in the setup hook and registers with `manage()`

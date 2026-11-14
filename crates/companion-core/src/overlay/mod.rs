@@ -119,4 +119,5 @@ pub mod jungle_route;
 pub mod jungler;
 pub mod next_buy;
 pub mod panels;
+pub mod skills;
 pub mod timeline;

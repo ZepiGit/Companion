@@ -1,8 +1,9 @@
 //! Overlay state built from the events contract.md section 3 lists.
 //!
 //! `apply` is pure: the caller hands in the event and the receipt time, and
-//! the store records both. The one thing it times itself is the loadscreen
-//! page's render, see [`PageClock`]. Storage values live in the `PrefStore`
+//! the store records both; the receipt time is read off
+//! [`OverlayState::evidence_now`]. The one thing it times itself is the
+//! loadscreen page's render, see [`PageClock`]. Storage values live in the `PrefStore`
 //! from `companion_core::prefs`; the master switch follows the revision rule of
 //! `companion_core::overlay_control`.
 
@@ -28,7 +29,8 @@ use serde_json::Value;
 
 use crate::window::LOADSCREEN_INITIAL_SIZE;
 
-/// One received event plus the time the caller says it arrived.
+/// One received event plus the time the caller says it arrived, on the line
+/// of [`OverlayState::evidence_now`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Received<T> {
     pub value: T,
@@ -139,11 +141,12 @@ impl Parsed<RawPayload> {
     }
 }
 
-/// The clock of the loadscreen page: seconds on one monotonic line that both
-/// the thread applying events (the page renders there) and the frame painting
-/// the window read. The receipt time of `apply` is not that line (the pipe
-/// thread stamps wall-clock time, egui counts from its own start), and the
-/// fly-in has to be measured from the render to the paint.
+/// The monotonic clock of the overlay process: seconds on one line that both
+/// the thread applying events (the loadscreen page renders there, receipts are
+/// stamped there) and the frame painting the window read. Neither the Unix
+/// epoch nor egui's `input.time` (seconds since its own start) is that line,
+/// and the fly-in has to be measured from the render to the paint just as the
+/// age of evidence from its receipt to the frame.
 #[derive(Clone)]
 pub struct PageClock(Arc<dyn Fn() -> f64 + Send + Sync>);
 
@@ -170,6 +173,38 @@ impl fmt::Debug for PageClock {
     }
 }
 
+/// `Date.now()` in milliseconds: the wall clock the Unix half of the evidence
+/// check reads (ui/overlay.js:954). A payload's `observedAtUnixMs` is on this
+/// line; the monotonic age never is, so the two are kept apart.
+#[derive(Clone)]
+pub struct WallClock(Arc<dyn Fn() -> f64 + Send + Sync>);
+
+impl WallClock {
+    /// Milliseconds since the Unix epoch, from the system clock.
+    pub fn system() -> Self {
+        Self::from_fn(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0.0, |since| since.as_millis() as f64)
+        })
+    }
+
+    /// Any source of milliseconds; tests use it to move time by hand.
+    pub fn from_fn(now: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
+        Self(Arc::new(now))
+    }
+
+    pub fn now_ms(&self) -> f64 {
+        (self.0)()
+    }
+}
+
+impl fmt::Debug for WallClock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("WallClock")
+    }
+}
+
 /// The overlay's view of the world. One field per event the overlay window
 /// consumes, each carrying the receipt time of the last accepted event.
 #[derive(Clone, Debug)]
@@ -177,6 +212,8 @@ pub struct OverlayState {
     live: Option<Received<Parsed<RawPayload>>>,
     locale: Option<Received<Parsed<LocalePayload>>>,
     relic_timers: Option<Received<Parsed<RawPayload>>>,
+    /// Highest `relic-timers` revision accepted so far (`relicHighwater`).
+    relic_highwater: Option<u64>,
     jungle_tracker: Option<Received<Parsed<RawPayload>>>,
     augment_selection: Option<Received<Parsed<RawPayload>>>,
     move_mode: Option<Received<Parsed<MoveModePayload>>>,
@@ -197,7 +234,11 @@ pub struct OverlayState {
     loadscreen: LoadscreenController,
     /// The window's size as a frame last saw it; none until the first frame.
     loadscreen_view: Option<(f64, f64)>,
+    /// The one monotonic line of the process. The loadscreen page renders on
+    /// it, event receipts are stamped on it ([`evidence_now`](Self::evidence_now))
+    /// and the frame judges evidence age on it.
     page_clock: PageClock,
+    wall_clock: WallClock,
     down_keys: BTreeSet<String>,
 }
 
@@ -215,6 +256,7 @@ impl OverlayState {
             live: None,
             locale: None,
             relic_timers: None,
+            relic_highwater: None,
             jungle_tracker: None,
             augment_selection: None,
             move_mode: None,
@@ -228,14 +270,35 @@ impl OverlayState {
             loadscreen: LoadscreenController::new(),
             loadscreen_view: None,
             page_clock: PageClock::monotonic(),
+            wall_clock: WallClock::system(),
             down_keys: BTreeSet::new(),
         }
     }
 
-    /// Replaces the clock the loadscreen page renders on.
+    /// Replaces the monotonic clock: the one the loadscreen page renders on
+    /// and evidence age is judged on.
     pub fn with_page_clock(mut self, clock: PageClock) -> Self {
         self.page_clock = clock;
         self
+    }
+
+    /// Replaces the wall clock the Unix half of the evidence check reads.
+    pub fn with_wall_clock(mut self, clock: WallClock) -> Self {
+        self.wall_clock = clock;
+        self
+    }
+
+    /// Now on the line that receipts are stamped on and evidence age is
+    /// compared on. A pipe thread and the frame read the same clock, which
+    /// neither the Unix epoch nor egui's `input.time` (seconds since its own
+    /// start) is for both.
+    pub fn evidence_now(&self) -> Duration {
+        Duration::try_from_secs_f64(self.page_clock.now()).unwrap_or_default()
+    }
+
+    /// Now on the wall clock, in Unix milliseconds.
+    pub fn wall_now_ms(&self) -> f64 {
+        self.wall_clock.now_ms()
     }
 
     /// Records `event` as received at `now`. Events the overlay does not
@@ -277,9 +340,7 @@ impl OverlayState {
             EventName::Locale => {
                 self.locale = Some(received(Parsed::<LocalePayload>::parse(raw), now))
             }
-            EventName::RelicTimers => {
-                self.relic_timers = Some(received(Parsed::<RawPayload>::parse(raw), now));
-            }
+            EventName::RelicTimers => self.apply_relic_timers(raw, now),
             EventName::JungleTracker => {
                 self.jungle_tracker = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
@@ -335,6 +396,22 @@ impl OverlayState {
         V: Into<String>,
     {
         self.prefs = PrefStore::with_snapshot("overlay", snapshot);
+    }
+
+    /// ui/overlay.js:1022 `acceptRelicSnapshot`: a snapshot of the wrong shape
+    /// or with a revision at or below the highwater is dropped, and a dropped
+    /// one neither replaces the state nor renews the arrival stamp. The
+    /// highwater is never lowered, as the JS keeps it for the life of the page
+    /// and this store lives as long as the process.
+    fn apply_relic_timers(&mut self, raw: Value, now: Duration) {
+        let Some(revision) = accepted_relic_revision(&raw) else {
+            return;
+        };
+        if self.relic_highwater.is_some_and(|seen| revision <= seen) {
+            return;
+        }
+        self.relic_highwater = Some(revision);
+        self.relic_timers = Some(received(Parsed::<RawPayload>::parse(raw), now));
     }
 
     fn apply_overlay_control(&mut self, raw: Value, now: Duration) {
@@ -552,4 +629,72 @@ fn renders_loadscreen(key: &str) -> bool {
 
 fn received<T>(value: T, received_at: Duration) -> Received<T> {
     Received { value, received_at }
+}
+
+/// `Number.MAX_SAFE_INTEGER`, the bound of `Number.isSafeInteger`.
+const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+const RELIC_KEYS: [&str; 7] = [
+    "schemaVersion",
+    "sessionKey",
+    "revision",
+    "status",
+    "reason",
+    "relics",
+    "observedAtUnixMs",
+];
+const RELIC_ROW_KEYS: [&str; 5] = [
+    "id",
+    "state",
+    "pickupGameTime",
+    "nextSpawnGameTime",
+    "assumption",
+];
+const RELIC_STATUSES: [&str; 5] = [
+    "off",
+    "waiting",
+    "needs_calibration",
+    "tracking",
+    "unavailable",
+];
+const RELIC_STATES: [&str; 3] = ["present", "absent", "unknown"];
+
+/// `validRelicSnapshot` (ui/overlay.js:1008): the revision of a snapshot that
+/// has exactly the shape the overlay accepts, nothing for any other.
+fn accepted_relic_revision(snapshot: &Value) -> Option<u64> {
+    let object = snapshot.as_object()?;
+    let has_exactly = |object: &serde_json::Map<String, Value>, keys: &[&str]| {
+        object.len() == keys.len() && keys.iter().all(|key| object.contains_key(*key))
+    };
+    if !has_exactly(object, &RELIC_KEYS) {
+        return None;
+    }
+    let revision = object["revision"].as_f64().filter(|revision| {
+        revision.fract() == 0.0 && (0.0..=MAX_SAFE_INTEGER).contains(revision)
+    })?;
+    let nullable_number = |value: &Value| value.is_null() || value.as_f64().is_some();
+    let nullable_string = |value: &Value| value.is_null() || value.is_string();
+    let status_known = object["status"]
+        .as_str()
+        .is_some_and(|status| RELIC_STATUSES.contains(&status));
+    let rows = object["relics"].as_array().filter(|rows| rows.len() == 4)?;
+    let rows_valid = rows.iter().enumerate().all(|(index, row)| {
+        row.as_object().is_some_and(|row| {
+            has_exactly(row, &RELIC_ROW_KEYS)
+                && row["id"].as_str() == Some(format!("heal:{}", index + 1).as_str())
+                && row["state"]
+                    .as_str()
+                    .is_some_and(|state| RELIC_STATES.contains(&state))
+                && nullable_number(&row["pickupGameTime"])
+                && nullable_number(&row["nextSpawnGameTime"])
+                && (row["assumption"].is_null()
+                    || row["assumption"].as_str() == Some("wiki-beam-2.5s"))
+        })
+    });
+    let valid = object["schemaVersion"].as_f64() == Some(1.0)
+        && status_known
+        && nullable_string(&object["sessionKey"])
+        && nullable_string(&object["reason"])
+        && nullable_number(&object["observedAtUnixMs"])
+        && rows_valid;
+    valid.then_some(revision as u64)
 }

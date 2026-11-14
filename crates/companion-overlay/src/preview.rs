@@ -65,10 +65,40 @@ impl Scenario {
     /// Plays every event into `state` at `now`. Events the overlay does not
     /// consume are skipped by the store, so a scenario may carry main-window
     /// events without the preview having to filter them.
+    ///
+    /// The recorded `live` and `relic-timers` payloads carry no usable
+    /// `observedAtUnixMs`, and a payload without one is no evidence. The JS
+    /// preview builds its scenario payloads when it sends them, with the wall
+    /// clock of that moment; the same stamp is set here, on the copy that is
+    /// played, so the gate itself stays as strict as in the live process.
     pub fn play_into(&self, state: &mut OverlayState, now: Duration) {
+        let observed_at = state.wall_now_ms();
         for event in &self.events {
-            state.apply(event, now);
+            state.apply(&observed_now(event, observed_at), now);
         }
+    }
+}
+
+/// `event` with `observedAtUnixMs` set to `observed_at` when it is one of the
+/// two evidence streams that carry the field and its payload is an object.
+fn observed_now(event: &AppEvent, observed_at: f64) -> AppEvent {
+    if !matches!(event.name, EventName::Live | EventName::RelicTimers) {
+        return event.clone();
+    }
+    let Ok(Value::Object(mut payload)) = serde_json::from_str::<Value>(event.payload.get()) else {
+        return event.clone();
+    };
+    // Whole milliseconds, as the host writes the field.
+    payload.insert(
+        "observedAtUnixMs".to_owned(),
+        Value::from(observed_at as u64),
+    );
+    match serde_json::value::to_raw_value(&Value::Object(payload)) {
+        Ok(payload) => AppEvent {
+            name: event.name,
+            payload,
+        },
+        Err(_) => event.clone(),
     }
 }
 

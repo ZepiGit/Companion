@@ -16,8 +16,10 @@ use std::time::Duration;
 
 use companion_core::i18n::{t as tr, Lang};
 use companion_core::items::ItemDb;
+use companion_core::overlay::item_diff::view::ItemDiffView;
 use companion_core::overlay::next_buy::NextBuyModel;
 use companion_core::overlay::panels::{read_panel_pos, PanelPos};
+use companion_core::overlay::skills::SkillsModel;
 use companion_core::overlay::timeline::{self, Timeline, TimelineInput};
 use companion_core::prefs::{keys, Mutation, OverlayHold};
 use companion_ipc::events::AppEvent;
@@ -25,13 +27,15 @@ use egui::Color32;
 
 use crate::catalog::ItemCatalog;
 use crate::drag::PanelDrag;
-use crate::gate::{GateInput, Panel, PanelGate};
+use crate::gate::{Deadlines, GateInput, Panel, PanelGate, Stamp, WallObservation};
 use crate::icons::IconCache;
 use crate::layout;
+use crate::panels::item_diff;
 use crate::panels::next_buy;
+use crate::panels::skills;
 use crate::panels::timers;
 use crate::panels::{self, PanelCtx, PanelModel};
-use crate::store::OverlayState;
+use crate::store::{OverlayState, Parsed, RawPayload, Received};
 use crate::theme::Theme;
 
 /// Default of the opacity slider when the key is absent (ui/overlay.js:70).
@@ -78,6 +82,15 @@ fn name_key(panel: Panel) -> Option<&'static str> {
         Panel::JungleRoute => Some("jungleRoute.title"),
         _ => None,
     }
+}
+
+/// `observedAtUnixMs` of an evidence payload (ui/overlay.js:953). Anything but
+/// a finite number is no observation, and a panel that asks for the wall-clock
+/// half then has no evidence, exactly as `evidenceRemainingMs` returns null.
+fn observed_at_unix_ms(raw: &serde_json::Value) -> Option<f64> {
+    raw.get("observedAtUnixMs")?
+        .as_f64()
+        .filter(|observed| observed.is_finite())
 }
 
 /// The language of a panel string. `OverlayState::language` already holds a
@@ -196,6 +209,7 @@ impl OverlayApp {
     }
 
     fn gate_input(&self, panel: Panel, now: Duration) -> GateInput {
+        let evidence = self.evidence(panel);
         let hold = self
             .state
             .prefs()
@@ -222,7 +236,21 @@ impl OverlayApp {
         GateInput {
             master_enabled: self.state.overlays_allowed(),
             switch_on: self.gate.switch_on(panel, stored),
-            received_at: self.evidence_at(panel),
+            received_at: evidence.map(|received| received.received_at),
+            observed: evidence.and_then(|received| self.observation(received)),
+            live: self.state.live().map(|received| Stamp {
+                received_at: received.received_at,
+                observed: self.observation(received),
+            }),
+            // An event carries no transfer time: the JS counts one only for
+            // the reply of a snapshot request, which this process never makes.
+            deadlines: if panel == Panel::Augments {
+                evidence.and_then(|received| {
+                    Deadlines::from_payload(&received.value.raw, Duration::ZERO)
+                })
+            } else {
+                None
+            },
             now,
             hold_mode: config.mode,
             hold_key: config.key,
@@ -267,24 +295,25 @@ impl OverlayApp {
             .fold(IDLE_REPAINT, Duration::min)
     }
 
-    /// Receipt time of the evidence the panel paints from. Panels without an
-    /// evidence stream report nothing; the gate ignores it for those.
-    fn evidence_at(&self, panel: Panel) -> Option<Duration> {
+    /// What the payload says about when it was observed, against the wall
+    /// clock of this moment.
+    fn observation(&self, received: &Received<Parsed<RawPayload>>) -> Option<WallObservation> {
+        Some(WallObservation {
+            observed_ms: observed_at_unix_ms(&received.value.raw)?,
+            now_ms: self.state.wall_now_ms(),
+        })
+    }
+
+    /// The evidence the panel paints from. Panels without an evidence stream
+    /// report nothing; `Panel::freshness` decides whether and how the age of
+    /// what is reported counts.
+    fn evidence(&self, panel: Panel) -> Option<&Received<Parsed<RawPayload>>> {
         match panel {
-            Panel::Relics => self
-                .state
-                .relic_timers()
-                .map(|received| received.received_at),
-            Panel::Augments => self
-                .state
-                .augment_selection()
-                .map(|received| received.received_at),
-            Panel::Jungler => self
-                .state
-                .jungle_tracker()
-                .map(|received| received.received_at),
+            Panel::Relics => self.state.relic_timers(),
+            Panel::Augments => self.state.augment_selection(),
+            Panel::Jungler => self.state.jungle_tracker(),
             Panel::Skills | Panel::Wards => None,
-            _ => self.state.live().map(|received| received.received_at),
+            _ => self.state.live(),
         }
     }
 
@@ -434,6 +463,20 @@ pub fn apply_event(
     }
 }
 
+/// An event the pipe loop has just received: stamped with the store's own
+/// clock and applied by [`apply_event`]. The frame judges the age of that
+/// stamp on the same clock, and the loop and the tests share this entry, so
+/// the stamp a frame later compares against is the one production writes.
+pub fn receive_event(
+    state: &mut OverlayState,
+    event: &AppEvent,
+    items: Option<&ItemDb>,
+    shell: &dyn Shell,
+) {
+    let now = state.evidence_now();
+    apply_event(state, event, now, items, shell);
+}
+
 /// `body.moving` chrome (ui/overlay.html:73-87). Free function so the kittest
 /// oracle drives the exact code the shell runs. The hint is a label, not
 /// painter text, so AccessKit can find the panel name like the JS
@@ -507,13 +550,30 @@ impl eframe::App for OverlayApp {
             }
         }
         self.theme.apply(ui.ctx());
-        let now = ui.input(|input| input.time);
-        let now = Duration::from_secs_f64(now);
+        // Not `input.time`: that counts from egui's own start, while the
+        // receipts were stamped on the store's clock.
+        let now = self.state.evidence_now();
         let language = self.state.language();
         let model = PanelModel;
         let next_buy_model = NextBuyModel::build(
             self.state.live().map(|live| &live.value.raw),
             self.catalog.get().as_deref(),
+            self.state.prefs(),
+        );
+        // The champion table loads apart from the item table: the portraits and
+        // the skill panel need it with or without items.
+        let champions = self.catalog.champions();
+        let item_table = self.catalog.get();
+        let item_diff_view = ItemDiffView::build(
+            self.state.live().map(|live| &live.value.raw),
+            item_table.as_deref(),
+            champions.as_deref(),
+            &self.catalog.asset_versions(),
+            self.state.prefs(),
+        );
+        let skills_model = SkillsModel::build(
+            self.state.live().map(|live| &live.value.raw),
+            champions.as_deref(),
             self.state.prefs(),
         );
 
@@ -552,6 +612,19 @@ impl eframe::App for OverlayApp {
                 if let Some(axis) = &timeline.axis {
                     let (width, height) = axis.size();
                     self.sizes.insert(panel, (width.ceil(), height.ceil()));
+                }
+            }
+            if panel == Panel::ItemDiff {
+                if let Some(view) = &item_diff_view {
+                    let size = item_diff::panel_size(ui, view);
+                    self.sizes
+                        .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
+                }
+            }
+            if panel == Panel::Skills {
+                if let Some(size) = skills::plate_size(ui, &skills_model) {
+                    self.sizes
+                        .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
                 }
             }
             let size = self
@@ -593,6 +666,12 @@ impl eframe::App for OverlayApp {
                 };
                 if panel == Panel::Items {
                     paint_next_buy_at(ui, rect, &next_buy_model, &ctx, &self.icons);
+                } else if panel == Panel::ItemDiff {
+                    if let Some(view) = &item_diff_view {
+                        paint_item_diff_at(ui, rect, view, &self.icons);
+                    }
+                } else if panel == Panel::Skills {
+                    paint_skills_at(ui, rect, &skills_model, &ctx);
                 } else {
                     paint_panel_at(ui, rect, panel, &model, &ctx);
                 }
@@ -664,6 +743,26 @@ fn paint_next_buy_at(
             .id_salt(("panel_at", Panel::Items.hold_id())),
     );
     next_buy::paint(&mut panel_ui, model, ctx, icons);
+}
+
+/// Paints the item value plate inside its positioned slot.
+fn paint_item_diff_at(ui: &mut egui::Ui, rect: egui::Rect, view: &ItemDiffView, icons: &IconCache) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::ItemDiff.hold_id())),
+    );
+    item_diff::paint(&mut panel_ui, view, icons);
+}
+
+/// Paints the skill order plate inside its positioned slot.
+fn paint_skills_at(ui: &mut egui::Ui, rect: egui::Rect, model: &SkillsModel, ctx: &PanelCtx<'_>) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::Skills.hold_id())),
+    );
+    skills::paint(&mut panel_ui, model, ctx);
 }
 
 /// Paints the timeline axis inside its positioned slot, the same child Ui on

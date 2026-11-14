@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -21,7 +22,7 @@ use companion_ipc::events::{AppEvent, EventName};
 use companion_overlay::app::OverlayApp;
 use companion_overlay::panels::timers;
 use companion_overlay::preview::Scenario;
-use companion_overlay::store::OverlayState;
+use companion_overlay::store::{OverlayState, PageClock, WallClock};
 use companion_overlay::theme::{install_fonts, Theme};
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
@@ -35,6 +36,16 @@ fn event(name: EventName, payload: Value) -> AppEvent {
         name,
         payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
     }
+}
+
+/// The wall clock of every store in this file. It stands still: the Unix half
+/// of the inhibitor gate (`liveEvidenceAllowed`) then never runs out on the
+/// real time a slow test machine takes, and the monotonic half, which the
+/// tests move by hand, alone decides.
+const WALL_MS: u64 = 1_800_000_000_000;
+
+fn new_state() -> OverlayState {
+    OverlayState::new().with_wall_clock(WallClock::from_fn(|| WALL_MS as f64))
 }
 
 /// Both row groups always visible, the way `overlay-w2.spec.js:59` sets them.
@@ -82,7 +93,7 @@ fn play(
     edit(&mut live[1]);
     let edited = Scenario::parse(scenario, &serde_json::to_string(&pairs).expect("pairs"))
         .expect("the edited scenario parses");
-    let mut state = OverlayState::new();
+    let mut state = new_state();
     state.apply_storage_snapshot(prefs);
     state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
     edited.play_into(&mut state, received);
@@ -95,11 +106,13 @@ fn scenario(name: &str) -> OverlayState {
 
 /// What the minimap layer and the timeline need besides the events: a game id,
 /// the default terrain and the game in the foreground (the fields the w2
-/// fixture of tools/preview/fixtures.js carries).
+/// fixture of tools/preview/fixtures.js carries), and the observation time the
+/// Unix half of the evidence check asks for.
 fn with_evidence(live: &mut Value) {
     live["gameId"] = json!(42);
     live["mapTerrain"] = json!("Default");
     live["hud"] = json!({ "gameForeground": true });
+    live["observedAtUnixMs"] = json!(WALL_MS);
 }
 
 fn inhibitor_event(name: &str, team: &str, lane: &str, time: f64) -> Value {
@@ -477,7 +490,7 @@ fn the_clock_direction_is_judged_between_consecutive_events() {
         with_evidence(&mut payload);
         event(EventName::Live, payload)
     };
-    let mut state = OverlayState::new();
+    let mut state = new_state();
     state.apply_storage_snapshot(base_prefs());
     state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
     for time in [900.0, 950.0, 940.0] {
@@ -506,7 +519,7 @@ fn a_session_change_is_not_a_backwards_clock() {
             json!({ "inGame": true, "sessionKey": session, "gameTime": time }),
         )
     };
-    let mut state = OverlayState::new();
+    let mut state = new_state();
     state.apply(&live("a", 900.0), Duration::ZERO);
     state.apply(&live("b", 100.0), Duration::ZERO);
     assert!(!state.live_clock_backwards());
@@ -537,7 +550,7 @@ fn the_gates_open_exactly_the_rows_the_js_shows() {
                     .collect()
             })
             .unwrap_or_default();
-        let mut state = OverlayState::new();
+        let mut state = new_state();
         state.apply_storage_snapshot(store);
         state.apply_control_snapshot(
             &json!({ "enabled": spec["master"].as_bool().unwrap_or(true), "revision": 1 }),
@@ -548,10 +561,11 @@ fn the_gates_open_exactly_the_rows_the_js_shows() {
                 Duration::ZERO,
             );
         }
-        state.apply(
-            &event(EventName::Live, spec["lives"][0].clone()),
-            Duration::ZERO,
-        );
+        // The recorded payloads predate the observation field; the JS case
+        // tested the monotonic age (`fresh`) alone.
+        let mut live = spec["lives"][0].clone();
+        live["observedAtUnixMs"] = json!(WALL_MS);
+        state.apply(&event(EventName::Live, live), Duration::ZERO);
         let age = if spec["fresh"].as_bool().unwrap_or(true) {
             100
         } else {
@@ -833,12 +847,19 @@ fn snapshot_german() {
 struct ShellRig {
     harness: Harness<'static, OverlayApp>,
     shared: Arc<Mutex<OverlayState>>,
+    /// The monotonic clock of the store, in milliseconds: the frame reads its
+    /// age on it (`OverlayState::evidence_now`), so a test moves it by hand.
+    clock_ms: Arc<AtomicU64>,
 }
 
 fn shell_rig_sized(state: OverlayState, size: egui::Vec2) -> ShellRig {
+    let clock_ms = Arc::new(AtomicU64::new(0));
+    let clock = Arc::clone(&clock_ms);
+    let state = state.with_page_clock(PageClock::from_fn(move || {
+        clock.load(Ordering::SeqCst) as f64 / 1000.0
+    }));
     let shared = Arc::new(Mutex::new(state.clone()));
     let app = OverlayApp::new(state, true).with_shared(Arc::clone(&shared));
-    // 50 ms frames: the 1200 ms evidence life lasts about twenty of them.
     let harness = Harness::builder()
         .with_size(size)
         .with_step_dt(0.05)
@@ -846,7 +867,11 @@ fn shell_rig_sized(state: OverlayState, size: egui::Vec2) -> ShellRig {
             install_test_fonts(&cc.egui_ctx);
             app
         });
-    ShellRig { harness, shared }
+    ShellRig {
+        harness,
+        shared,
+        clock_ms,
+    }
 }
 
 fn shell_rig(state: OverlayState) -> ShellRig {
@@ -903,8 +928,8 @@ fn the_inhibitor_rows_leave_with_their_evidence_and_the_timer_rows_stay() {
         .harness
         .query_by_label("4:00 INHIBITOR BLUE MID")
         .is_some());
-    // 30 frames of 50 ms without a live event.
-    rig.harness.run_steps(30);
+    // 1.3 s without a live event.
+    frame_at(&mut rig, 1.3);
     assert!(rig
         .harness
         .query_by_label("4:00 INHIBITOR BLUE MID")
@@ -913,10 +938,10 @@ fn the_inhibitor_rows_leave_with_their_evidence_and_the_timer_rows_stay() {
     rig.harness.get_by_label("4:00 BARON");
 }
 
-/// One frame at the test clock `secs`. The harness keeps a time that is set
-/// on its input, so no frame moves the clock on its own.
+/// One frame at the store clock `secs`. No frame moves the clock on its own.
 fn frame_at(rig: &mut ShellRig, secs: f64) {
-    rig.harness.input_mut().time = Some(secs);
+    rig.clock_ms
+        .store((secs * 1000.0).round() as u64, Ordering::SeqCst);
     rig.harness.step();
 }
 
@@ -972,8 +997,8 @@ fn the_shell_draws_again_one_millisecond_after_the_evidence_expires() {
 
 #[test]
 fn the_expiry_of_any_gated_panel_brings_the_next_frame() {
-    // Not the timeline alone: with the inhibitor rows off, the item plate
-    // (itemProgress_v1) still ages out with the same evidence.
+    // Not the timeline alone: with the inhibitor rows off, the live evidence
+    // panel (itemProgress_v1) still ages out with the same evidence.
     let mut rig = shell_rig(play(
         "ingame-mid",
         with_prefs(&[("inhibitors_v1", "0")]),
@@ -1012,7 +1037,7 @@ fn the_shell_paints_no_axis_without_a_row_to_show() {
     // overlay.js:545 — no payload yet, a game with nothing on the clock and
     // a finished game all leave `#timers` hidden, not an empty line.
     let fresh = || {
-        let mut state = OverlayState::new();
+        let mut state = new_state();
         state.apply_storage_snapshot(base_prefs());
         state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
         state
