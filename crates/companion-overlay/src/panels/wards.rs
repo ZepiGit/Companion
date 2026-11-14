@@ -19,7 +19,7 @@ use egui::{
 
 use super::PanelCtx;
 use crate::icons::{Icon, IconCache};
-use crate::theme::{css_color, has_bold, BOLD_FAMILY};
+use crate::theme::{has_bold, Theme, BOLD_FAMILY};
 
 /// `.ward-counter { width: 140px; box-sizing: border-box }`.
 pub const WIDTH: f32 = 140.0;
@@ -58,9 +58,10 @@ const ROW_PITCH: f32 = SQUARE + ROW_GAP;
 const ROW_WIDTH: f32 = 2.0 * SQUARE + PORTRAIT_GAP;
 
 /// The colours of the `.ward-counter` rules. They are the terminal tokens the
-/// CSS names (`--line`, `--bg2`, `--text`, `--muted`, `--card`, `--bg`), not
-/// the translucent plate of the other panels; `tests/panel_wards.rs` reads
-/// the CSS and compares each one.
+/// CSS names (`--line`, `--bg2`, `--text`, `--muted`, `--card`, `--bg`), taken
+/// from the shell's [`Theme`] like every other panel's, but on an opaque plate
+/// instead of the translucent one; `tests/panel_wards.rs` reads the CSS and
+/// compares each one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Colors {
     pub border: Color32,
@@ -72,14 +73,14 @@ pub struct Colors {
 }
 
 impl Colors {
-    pub fn css() -> Self {
+    pub fn from_theme(theme: &Theme) -> Self {
         Self {
-            border: css_color("#222222"),
-            background: css_color("#000000"),
-            text: css_color("#FFFFFF"),
-            muted: css_color("#8c8c8c"),
-            field: css_color("#0A0A0A"),
-            badge: css_color("#000000"),
+            border: theme.line,
+            background: theme.bg2,
+            text: theme.text,
+            muted: theme.muted,
+            field: theme.card,
+            badge: theme.bg,
         }
     }
 }
@@ -113,11 +114,10 @@ fn text_job(text: &str, font: FontId, color: Color32, line: f32) -> LayoutJob {
     job
 }
 
-/// What the plate needs before anything is placed: the wrapped texts, and the
-/// height they and the rows add up to.
+/// What the plate needs before anything is placed: the height of the wrapped
+/// texts, and the height they and the rows add up to. The wrapping does not
+/// depend on a colour, so the size is known without a theme.
 struct Plan {
-    title: LayoutJob,
-    hint: LayoutJob,
     title_height: f32,
     hint_height: f32,
     size: Vec2,
@@ -127,11 +127,13 @@ fn lines(galley: &Arc<Galley>, line: f32) -> f32 {
     galley.rows.len() as f32 * line
 }
 
-fn plan(ui: &egui::Ui, model: &WardsModel, colors: &Colors) -> Plan {
-    let title = text_job(&model.title, title_font(ui.ctx()), colors.text, TITLE_LINE);
-    let hint = text_job(&model.hint, mono(HINT_FONT), colors.muted, HINT_LINE);
-    let title_height = lines(&ui.painter().layout_job(title.clone()), TITLE_LINE);
-    let hint_height = lines(&ui.painter().layout_job(hint.clone()), HINT_LINE);
+fn plan(ui: &egui::Ui, model: &WardsModel) -> Plan {
+    let measured = |text: &str, font: FontId, line: f32| {
+        let job = text_job(text, font, Color32::PLACEHOLDER, line);
+        lines(&ui.painter().layout_job(job), line)
+    };
+    let title_height = measured(&model.title, title_font(ui.ctx()), TITLE_LINE);
+    let hint_height = measured(&model.hint, mono(HINT_FONT), HINT_LINE);
     let height = 2.0 * (BORDER + PADDING)
         + title_height
         + HINT_GAP
@@ -140,8 +142,6 @@ fn plan(ui: &egui::Ui, model: &WardsModel, colors: &Colors) -> Plan {
         + model.rows.len() as f32 * ROW_PITCH
         + LIST_BOTTOM;
     Plan {
-        title,
-        hint,
         title_height,
         hint_height,
         size: Vec2::new(WIDTH, height),
@@ -152,26 +152,21 @@ fn plan(ui: &egui::Ui, model: &WardsModel, colors: &Colors) -> Plan {
 /// panel, so the position and the clamp use the real size, the
 /// `offsetWidth`/`offsetHeight` the JS positions with.
 pub fn plate_size(ui: &egui::Ui, model: &WardsModel) -> Vec2 {
-    plan(ui, model, &Colors::css()).size
+    plan(ui, model).size
 }
 
 /// Paints the plate and its rows at the top left of `ui`'s cursor and returns
-/// the plate. The colours are the CSS tokens of the counter, so the panel
-/// takes nothing from the shell's `PanelCtx`.
-pub fn paint(
-    ui: &mut egui::Ui,
-    model: &WardsModel,
-    _ctx: &PanelCtx<'_>,
-    icons: &IconCache,
-) -> Rect {
-    let colors = Colors::css();
+/// the plate. The colours are the terminal tokens of `ctx.theme`; only the
+/// plate is opaque where the other panels are translucent.
+pub fn paint(ui: &mut egui::Ui, model: &WardsModel, ctx: &PanelCtx<'_>, icons: &IconCache) -> Rect {
+    let colors = Colors::from_theme(ctx.theme);
     let Plan {
-        title,
-        hint,
         title_height,
         hint_height,
         size,
-    } = plan(ui, model, &colors);
+    } = plan(ui, model);
+    let title = text_job(&model.title, title_font(ui.ctx()), colors.text, TITLE_LINE);
+    let hint = text_job(&model.hint, mono(HINT_FONT), colors.muted, HINT_LINE);
     let (plate, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().rect(
         plate,

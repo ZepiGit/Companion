@@ -10,9 +10,6 @@ use std::fmt;
 /// ui/shared.js:321 — the provenance schema tag stamped on every item.
 const PROVENANCE_SCHEMA: &str = "dd-item+cdragon-itemdata-v1";
 
-/// Where the Data Dragon images of every patch live.
-const DDRAGON_CDN: &str = "https://ddragon.leagueoflegends.com/cdn";
-
 /// Largest key JS keeps in numeric order (array-index keys end at 2^32 - 2);
 /// the item table is ordered by id, so larger keys cannot be mirrored.
 const MAX_ITEM_KEY: u64 = 4_294_967_294;
@@ -112,6 +109,7 @@ pub struct ItemDb {
     pub(super) name_index: BTreeMap<String, Vec<i64>>,
     pub(super) version: Option<String>,
     pub(super) item_version: Option<String>,
+    pub(super) meta_version: Option<String>,
     pub(super) champion_slugs: BTreeMap<i64, String>,
 }
 
@@ -136,6 +134,13 @@ impl ItemDb {
         self
     }
 
+    /// `LolData.metaVersion`: the patch of the champion snapshot, which the
+    /// champion portraits are named after.
+    pub fn with_meta_version(mut self, meta_version: Option<String>) -> Self {
+        self.meta_version = meta_version;
+        self
+    }
+
     /// `LolData.champs` reduced to what items read: champion id -> slug.
     pub fn with_champion_slugs(mut self, champion_slugs: BTreeMap<i64, String>) -> Self {
         self.champion_slugs = champion_slugs;
@@ -146,6 +151,28 @@ impl ItemDb {
         &self.items
     }
 
+    /// `LolData.version`, `None` while unset or empty (the JS reads both as
+    /// absent).
+    pub fn version(&self) -> Option<&str> {
+        self.version
+            .as_deref()
+            .filter(|version| !version.is_empty())
+    }
+
+    /// `LolData.itemVersion`, `None` while unset or empty.
+    pub fn item_version(&self) -> Option<&str> {
+        self.item_version
+            .as_deref()
+            .filter(|version| !version.is_empty())
+    }
+
+    /// `LolData.metaVersion`, `None` while unset or empty.
+    pub fn meta_version(&self) -> Option<&str> {
+        self.meta_version
+            .as_deref()
+            .filter(|version| !version.is_empty())
+    }
+
     pub fn item(&self, id: i64) -> Option<&Item> {
         self.items.get(&id)
     }
@@ -154,36 +181,6 @@ impl ItemDb {
     /// (the mode twins of one item); the context decides which one is legal.
     pub fn name_index(&self) -> &BTreeMap<String, Vec<i64>> {
         &self.name_index
-    }
-
-    /// `LolData.itemIconUrl(id)` (ui/shared.js:429): the Data Dragon file named
-    /// by the id, at the patch the item was normalized for, else the installed
-    /// item patch, else the latest one. `None` while no patch is known.
-    pub fn item_icon_url(&self, id: i64) -> Option<String> {
-        let known = |version: &Option<String>| version.clone().filter(|v| !v.is_empty());
-        let version = self
-            .items
-            .get(&id)
-            .map(|item| item.asset_version.clone())
-            .filter(|version| !version.is_empty())
-            .or_else(|| known(&self.item_version))
-            .or_else(|| known(&self.version))?;
-        (id > 0).then(|| format!("{DDRAGON_CDN}/{version}/img/item/{id}.png"))
-    }
-
-    /// `LolData.champIconUrl` for the champion with exactly this slug: the
-    /// champion table has to hold the slug (a slug is never guessed from a
-    /// name), and the latest patch has to be known. The meta patch of the JS
-    /// is not in the table, so the latest patch stands in for it.
-    pub fn champion_icon_url(&self, slug: &str) -> Option<String> {
-        if !self.champion_slugs.values().any(|known| known == slug) {
-            return None;
-        }
-        let version = self
-            .version
-            .as_deref()
-            .filter(|version| !version.is_empty())?;
-        Some(format!("{DDRAGON_CDN}/{version}/img/champion/{slug}.png"))
     }
 
     /// ui/shared.js:287 `normalizeItemData`: builds the table from Data Dragon's

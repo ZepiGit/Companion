@@ -5,8 +5,8 @@
 //! expect is disconnected, so a foreign process that guessed the name still
 //! gets no session.
 //!
-//! The SID and SDDL helpers are copied from `native_overlay_bridge.rs`. That
-//! file stays untouched; ticket 43 is where the two copies meet.
+//! The SID, SDDL and client-PID helpers are the single copy both pipes use:
+//! this one and the native overlay bridge's snapshot pipe.
 
 use std::io;
 use std::os::windows::io::AsRawHandle;
@@ -207,8 +207,6 @@ impl AsyncWrite for PipeClient {
     }
 }
 
-// --- copied from native_overlay_bridge.rs; ticket 43 merges the two copies ---
-
 struct ProcessToken(HANDLE);
 impl Drop for ProcessToken {
     fn drop(&mut self) {
@@ -223,7 +221,9 @@ impl Drop for LocalAllocation {
     }
 }
 
-fn current_user_sid() -> Result<String, &'static str> {
+/// The current user's SID as a string (`S-1-5-21-…`), read from the process
+/// token.
+pub fn current_user_sid() -> Result<String, &'static str> {
     let mut handle = HANDLE::default();
     unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut handle) }
         .map_err(|_| "identity_unavailable")?;
@@ -252,7 +252,9 @@ fn current_user_sid() -> Result<String, &'static str> {
     unsafe { text.to_string() }.map_err(|_| "identity_unavailable")
 }
 
-fn security_sddl(sid: &str) -> Result<String, &'static str> {
+/// The descriptor that grants `sid` alone read and write access. Anything but
+/// a plain SID is refused, so no ACE can be smuggled in.
+pub fn security_sddl(sid: &str) -> Result<String, &'static str> {
     if !sid.starts_with("S-1-")
         || sid.len() > 184
         || !sid[4..].bytes().all(|b| b.is_ascii_digit() || b == b'-')
@@ -266,6 +268,26 @@ fn security_sddl(sid: &str) -> Result<String, &'static str> {
 /// SID may read or write. `first` sets `FILE_FLAG_FIRST_PIPE_INSTANCE`, which
 /// Windows only accepts on the very first instance of the name.
 fn create_server(name: &str, sid: &str, first: bool) -> io::Result<NamedPipeServer> {
+    // The builder methods return `&mut Self`, so the chain needs a binding.
+    // Duplex: the session sends both ways. One instance, remote clients
+    // refused, and the SDDL is the only ACL.
+    let mut options = ServerOptions::new();
+    options
+        .access_inbound(true)
+        .access_outbound(true)
+        .reject_remote_clients(true)
+        .first_pipe_instance(first)
+        .max_instances(1);
+    create_with_user_acl(&options, name, sid)
+}
+
+/// Creates one instance of the pipe `name` with `options`, under the security
+/// descriptor of [`security_sddl`] for `sid`.
+pub fn create_with_user_acl(
+    options: &ServerOptions,
+    name: &str,
+    sid: &str,
+) -> io::Result<NamedPipeServer> {
     let sddl = security_sddl(sid).map_err(io::Error::other)?;
     let mut descriptor = PSECURITY_DESCRIPTOR::default();
     unsafe {
@@ -283,16 +305,6 @@ fn create_server(name: &str, sid: &str, first: bool) -> io::Result<NamedPipeServ
         lpSecurityDescriptor: descriptor.0,
         bInheritHandle: false.into(),
     };
-    // The builder methods return `&mut Self`, so the chain needs a binding.
-    // Duplex: the session sends both ways. One instance, remote clients
-    // refused, and the SDDL above is the only ACL.
-    let mut options = ServerOptions::new();
-    options
-        .access_inbound(true)
-        .access_outbound(true)
-        .reject_remote_clients(true)
-        .first_pipe_instance(first)
-        .max_instances(1);
     unsafe {
         options.create_with_security_attributes_raw(
             name,
@@ -301,7 +313,9 @@ fn create_server(name: &str, sid: &str, first: bool) -> io::Result<NamedPipeServ
     }
 }
 
-fn client_pid(pipe: &NamedPipeServer) -> Option<u32> {
+/// Process id of the client connected to `pipe`; `None` when Windows cannot
+/// tell or reports 0.
+pub fn client_pid(pipe: &NamedPipeServer) -> Option<u32> {
     let mut pid = 0;
     // `AsRawHandle` yields `*mut c_void`; the windows crate wraps it in `HANDLE`.
     unsafe { GetNamedPipeClientProcessId(HANDLE(pipe.as_raw_handle().cast()), &mut pid) }.ok()?;

@@ -1,21 +1,25 @@
-//! The seam between the watcher modules and the shell that runs them.
+//! The seam between the backend modules and the shell that runs them.
 //!
-//! The LCU, live client, game watcher and loading-screen modules were written
-//! against Tauri's `AppHandle`: it looked up state, emitted events, spawned
-//! tasks, ran closures on the UI thread and reached the overlay windows. The
-//! backend must not depend on Tauri, so those modules take a [`Handle`]
-//! instead. State and events come from [`Backend`], everything that only the
-//! shell can do (windows, Win32 probes, the trackers that have not moved yet)
-//! is a method of [`Host`], which the shell implements once.
+//! The LCU, live client, game watcher, loading-screen, tracker and overlay
+//! modules were written against Tauri's `AppHandle`: it looked up state,
+//! emitted events, spawned tasks, ran closures on the UI thread and reached the
+//! overlay windows. The backend must not depend on Tauri, so those modules
+//! take a [`Handle`] instead. State and events come from [`Backend`];
+//! everything that only the shell can do (its windows, the Win32 layer, its
+//! directories) is a method of [`Host`], which the shell implements once.
 //!
-//! The hook list shrinks as the remaining shell modules move into the backend.
+//! The calls into modules that live in this crate are methods of [`Handle`]
+//! itself. They keep the names the hooks had, so their callers did not change
+//! when the modules moved in.
 
 use crate::backend::Backend;
 use crate::lock_ext::LockExt;
+use crate::overlay_windows::{shell_state, LoadscreenSwitch, OverlaySwitch, OverlayWindows};
 use crate::state::OverlayControl;
 use companion_ipc::EventName;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::ops::Deref;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Screen rectangle in pixels, the shell-independent twin of the Win32 layer's
@@ -66,6 +70,9 @@ pub trait LoadscreenWindow: Send + Sync {
     fn exists(&self) -> bool;
     fn outer_position(&self) -> Option<(i32, i32)>;
     fn inner_size(&self) -> Option<(u32, u32)>;
+    /// The size the anchor mirror read; the same as `inner_size` for this
+    /// undecorated window.
+    fn outer_size(&self) -> Option<(u32, u32)>;
     fn is_visible(&self) -> Option<bool>;
     fn set_position(&self, x: i32, y: i32);
     fn set_size(&self, width: u32, height: u32);
@@ -78,55 +85,42 @@ pub trait LoadscreenWindow: Send + Sync {
     fn reassert_hardening(&self);
 }
 
-/// Everything the watcher modules need from the process that hosts them.
+/// Everything the backend modules need from the process that hosts them.
 pub trait Host: Send + Sync + 'static {
     /// Borrowed view over the backend state and the event bus.
     fn backend(&self) -> Backend<'_>;
-    fn loadscreen_window(&self) -> &dyn LoadscreenWindow;
+    /// The shell's own loading-screen window, used while the webview renderer
+    /// paints. [`Handle::loadscreen_window`] picks between it and the overlay
+    /// process's window.
+    fn shell_loadscreen_window(&self) -> &dyn LoadscreenWindow;
+    /// The shell's own overlay window, used while the webview renderer paints.
+    /// [`Handle::overlay_windows`] picks between it and the overlay process's
+    /// window.
+    fn shell_overlay_window(&self) -> &dyn OverlayWindows;
     /// Runs `job` on the thread that owns the windows. `Err` when that thread
     /// is gone.
     fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
     /// Calls `handler` with the JSON payload of every `app-storage-changed`
     /// event from now on.
     fn on_app_storage_changed_boxed(&self, handler: Box<dyn Fn(&str) + Send + Sync>);
+    /// The app cache directory (asset caches).
+    fn app_cache_dir(&self) -> Result<PathBuf, String>;
 
     /// Re-arms the fullscreen hint for the next match.
     fn reset_fullscreen_hint(&self);
-    fn show_overlay(&self);
-    fn hide_overlay(&self);
-    fn assert_overlay_on_top(&self);
     fn league_game_is_foreground(&self) -> bool;
     /// Reasserts the overlay in the topmost band and checks for fullscreen.
     /// `false` when no game window was found.
     fn reassert_and_check(&self) -> bool;
-    /// Game client geometry and `game.cfg` HUD values; `None` while either is
-    /// unknown.
-    fn minimap_hud(&self) -> Option<Value>;
-
-    fn jungle_poll_ticket(&self) -> u64;
-    fn jungle_on_game_end(&self);
-    fn jungle_on_live(&self, raw: &Arc<Value>, context: &Value);
-    fn relic_generation(&self) -> u64;
-    fn reset_relic_tracker(&self, reset: RelicReset);
-    fn observe_relics(&self, raw: &Arc<Value>, context: &Value, ticket: u64);
-    fn native_overlay_invalidate(&self);
-    /// The evidence binding of this live reply, already serialized; `None`
-    /// when the bridge did not accept it.
-    fn native_overlay_record_live(
-        &self,
-        requested_control: OverlayControl,
-        context: &Value,
-        observed: Option<u64>,
-        hud: Option<&Value>,
-    ) -> Option<Value>;
-    fn augment_overlay_on_live(
-        &self,
-        game_mode: &str,
-        champion: &str,
-        raw_champion: &str,
-        context: &Value,
-    );
-    fn augment_overlay_on_game_end(&self);
+    /// Reapplies the window styles that keep both overlay windows out of
+    /// Alt-Tab. Runs on the UI thread after a window change.
+    fn reassert_hardening(&self);
+    /// Process id that owns the game window; `None` without one.
+    fn league_game_pid(&self) -> Option<u32>;
+    /// Client area of the game window in screen pixels.
+    fn league_game_client_bounds(&self) -> Option<RectPx>;
+    /// The monitor the game window is on.
+    fn league_monitor_rect(&self) -> Option<RectPx>;
 }
 
 /// Cloneable, `'static` stand-in for the shell's app handle: the long-running
@@ -157,6 +151,188 @@ impl Handle {
 
     pub fn on_app_storage_changed(&self, handler: impl Fn(&str) + Send + Sync + 'static) {
         self.host.on_app_storage_changed_boxed(Box::new(handler));
+    }
+
+    /// The overlay window the window logic acts on: the shell's while the
+    /// webview renderer paints, the overlay process's once it does.
+    pub fn overlay_windows(&self) -> Box<dyn OverlayWindows + '_> {
+        let native = self.backend().native_windows;
+        Box::new(OverlaySwitch {
+            shell: self.host.shell_overlay_window(),
+            native: native.is_active().then_some(&native.overlay),
+        })
+    }
+
+    /// [`Handle::overlay_windows`], or `None` when the overlay window does not
+    /// exist.
+    pub fn overlay_window(&self) -> Option<Box<dyn OverlayWindows + '_>> {
+        let windows = self.overlay_windows();
+        windows.exists().then_some(windows)
+    }
+
+    /// The loading-screen window, picked like [`Handle::overlay_windows`].
+    pub fn loadscreen_window(&self) -> Box<dyn LoadscreenWindow + '_> {
+        let native = self.backend().native_windows;
+        Box::new(LoadscreenSwitch {
+            shell: self.host.shell_loadscreen_window(),
+            native: native.is_active().then_some(&native.loadscreen),
+        })
+    }
+
+    /// Hands both overlay windows to the overlay process when the native
+    /// renderer starts. On the UI thread, where the window logic makes its
+    /// window changes, so none of them falls between reading the shell's
+    /// windows and switching: the overlay process's windows take over the shell
+    /// windows' current state and send it right away (what the anchor mirror
+    /// sent when a session started), the window logic drives them from then on,
+    /// and only then are the shell's windows hidden — their pages draw nothing
+    /// under the native renderer. A second call changes nothing.
+    pub fn activate_native_windows(&self) -> Result<(), String> {
+        let handle = self.clone();
+        self.run_on_main_thread(move || handle.switch_to_native_windows())
+    }
+
+    fn switch_to_native_windows(&self) {
+        let native = self.backend().native_windows;
+        if native.is_active() {
+            return;
+        }
+        let overlay = self.host.shell_overlay_window();
+        let loadscreen = self.host.shell_loadscreen_window();
+        let move_mode = self
+            .backend()
+            .state
+            .overlay_move_mode
+            .load(std::sync::atomic::Ordering::Acquire);
+        let overlay_state = overlay
+            .exists()
+            .then(|| {
+                shell_state(
+                    overlay.is_visible(),
+                    overlay.outer_position(),
+                    overlay.outer_size(),
+                    move_mode,
+                )
+            })
+            .flatten();
+        let loadscreen_state = loadscreen
+            .exists()
+            .then(|| {
+                shell_state(
+                    loadscreen.is_visible(),
+                    loadscreen.outer_position(),
+                    loadscreen.outer_size(),
+                    false,
+                )
+            })
+            .flatten();
+        native.activate_with(overlay_state, loadscreen_state);
+        overlay.hide();
+        loadscreen.hide();
+    }
+
+    pub fn show_overlay(&self) {
+        crate::overlay_window::show_overlay(self);
+    }
+
+    pub fn hide_overlay(&self) {
+        crate::overlay_window::hide_overlay(self);
+    }
+
+    pub fn assert_overlay_on_top(&self) {
+        crate::overlay_window::assert_overlay_on_top(self);
+    }
+
+    /// Read-only HUD metadata and the real client geometry. The existing parser caches
+    /// game.cfg for five seconds. A missing value stays null on purpose.
+    pub fn minimap_hud(&self) -> Option<Value> {
+        let bounds = self.league_game_client_bounds()?;
+        let path = crate::game_config::find_lol_config_path().ok()?;
+        let config = crate::game_config::parse_game_config(&path).ok()?;
+        Some(json!({
+            "gameClientRectPx":{"x":bounds.left,"y":bounds.top,
+                "width":bounds.right-bounds.left,"height":bounds.bottom-bounds.top},
+            "gameForeground":self.league_game_is_foreground(),
+            "flipMinimap":config.flip_minimap,"minimapScaleMilli":config.minimap_scale_milli,
+            "globalScaleMilli":config.global_scale_milli
+        }))
+    }
+
+    pub fn jungle_poll_ticket(&self) -> u64 {
+        crate::jungle_tracker::poll_ticket(self)
+    }
+
+    pub fn jungle_on_game_end(&self) {
+        crate::jungle_tracker::on_game_end(self);
+    }
+
+    pub fn jungle_on_live(&self, raw: &Arc<Value>, context: &Value) {
+        crate::jungle_tracker::on_live(self, raw, context);
+    }
+
+    pub fn relic_generation(&self) -> u64 {
+        crate::relic_tracker::generation(self.backend().relic_tracker)
+    }
+
+    pub fn reset_relic_tracker(&self, reset: RelicReset) {
+        crate::relic_tracker::reset_relic_tracker(self, reset);
+    }
+
+    pub fn observe_relics(&self, raw: &Arc<Value>, context: &Value, ticket: u64) {
+        crate::relic_tracker::observe_relics(self, raw, context, ticket);
+    }
+
+    /// The native overlay bridge is Windows-only; elsewhere there is nothing
+    /// to invalidate.
+    pub fn native_overlay_invalidate(&self) {
+        #[cfg(windows)]
+        self.backend().native_overlay.invalidate();
+    }
+
+    /// The evidence binding of this live reply, already serialized; `None`
+    /// when the bridge did not accept it (always outside Windows).
+    pub fn native_overlay_record_live(
+        &self,
+        requested_control: OverlayControl,
+        context: &Value,
+        observed: Option<u64>,
+        hud: Option<&Value>,
+    ) -> Option<Value> {
+        #[cfg(windows)]
+        {
+            crate::native_overlay_bridge::record_live(
+                self,
+                requested_control,
+                context,
+                observed,
+                hud,
+            )
+            .and_then(|binding| serde_json::to_value(binding).ok())
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (requested_control, context, observed, hud);
+            None
+        }
+    }
+
+    /// The augment badges capture the game window, so they run on Windows only.
+    pub fn augment_overlay_on_live(
+        &self,
+        game_mode: &str,
+        champion: &str,
+        raw_champion: &str,
+        context: &Value,
+    ) {
+        #[cfg(windows)]
+        crate::augment_overlay::on_live(self, game_mode, champion, raw_champion, context);
+        #[cfg(not(windows))]
+        let _ = (game_mode, champion, raw_champion, context);
+    }
+
+    pub fn augment_overlay_on_game_end(&self) {
+        #[cfg(windows)]
+        crate::augment_overlay::on_game_end(self);
     }
 }
 
@@ -243,6 +419,9 @@ pub(crate) mod fake {
         fn inner_size(&self) -> Option<(u32, u32)> {
             self.size
         }
+        fn outer_size(&self) -> Option<(u32, u32)> {
+            self.size
+        }
         fn is_visible(&self) -> Option<bool> {
             self.visible
         }
@@ -270,6 +449,103 @@ pub(crate) mod fake {
         }
     }
 
+    /// The shell's overlay window in the tests. It logs every call into its
+    /// own log and keeps the state a real window has after it, so a test can
+    /// also read what the anchor mirror read from the shell window before.
+    #[derive(Default)]
+    pub(crate) struct FakeOverlay {
+        pub(crate) missing: bool,
+        pub(crate) primary: Option<(i32, i32, u32, u32)>,
+        pub(crate) state: Arc<Mutex<Option<crate::overlay_windows::WindowState>>>,
+        pub(crate) log: Log,
+    }
+
+    impl FakeOverlay {
+        fn note(&self, call: impl Into<String>) {
+            self.log.lock().unwrap().push(call.into());
+        }
+
+        fn change(&self, change: impl FnOnce(&mut crate::overlay_windows::WindowState)) {
+            let mut state = self.state.lock().unwrap();
+            change(state.get_or_insert(Self::FRESH));
+        }
+
+        /// A window nobody placed yet: hidden at its configured size.
+        const FRESH: crate::overlay_windows::WindowState = crate::overlay_windows::WindowState {
+            visible: false,
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            focusable: false,
+            ignore_cursor_events: false,
+        };
+
+        fn current(&self) -> crate::overlay_windows::WindowState {
+            self.state.lock().unwrap().unwrap_or(Self::FRESH)
+        }
+    }
+
+    impl OverlayWindows for FakeOverlay {
+        fn exists(&self) -> bool {
+            !self.missing
+        }
+        fn is_visible(&self) -> Option<bool> {
+            Some(self.current().visible)
+        }
+        fn outer_position(&self) -> Option<(i32, i32)> {
+            let state = self.current();
+            Some((state.x, state.y))
+        }
+        fn outer_size(&self) -> Option<(u32, u32)> {
+            let state = self.current();
+            Some((state.width, state.height))
+        }
+        fn set_position(&self, x: i32, y: i32) {
+            self.note(format!("set_position({x},{y})"));
+            self.change(|state| {
+                state.x = x;
+                state.y = y;
+            });
+        }
+        fn set_size(&self, width: u32, height: u32) {
+            self.note(format!("set_size({width},{height})"));
+            self.change(|state| {
+                state.width = width;
+                state.height = height;
+            });
+        }
+        fn set_focusable(&self, focusable: bool) {
+            self.note(format!("set_focusable({focusable})"));
+            self.change(|state| state.focusable = focusable);
+        }
+        fn set_ignore_cursor_events(&self, ignore: bool) {
+            self.note(format!("set_ignore_cursor_events({ignore})"));
+            self.change(|state| state.ignore_cursor_events = ignore);
+        }
+        fn show(&self) {
+            self.note("show");
+            self.change(|state| state.visible = true);
+        }
+        fn hide(&self) {
+            self.note("hide");
+            self.change(|state| state.visible = false);
+        }
+        fn reassert_topmost(&self) {
+            self.note("reassert_topmost");
+        }
+        fn hwnd(&self, target: companion_ipc::protocol::WindowTarget) -> Option<isize> {
+            Some(match target {
+                companion_ipc::protocol::WindowTarget::Overlay => 1,
+                companion_ipc::protocol::WindowTarget::Loadscreen => 2,
+            })
+        }
+        fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
+            self.note("primary_monitor");
+            self.primary
+        }
+    }
+
     pub(crate) struct FakeHost {
         parts: BackendParts,
         champions: ChampMap,
@@ -277,7 +553,19 @@ pub(crate) mod fake {
         mayhem_tiers: crate::mayhem::MayhemTiers,
         augment_tiers: crate::augment_provider::AugmentTierCache,
         jungle_route: crate::jungle_route::JungleRouteCache,
+        jungle_tracker: crate::jungle_tracker::JungleTracker,
+        relic_tracker: crate::relic_tracker::RelicTracker,
+        native_windows: crate::overlay_windows::NativeWindows,
+        #[cfg(windows)]
+        augment_overlay: crate::augment_overlay::AugmentOverlay,
+        #[cfg(windows)]
+        native_overlay: crate::native_overlay_bridge::NativeOverlayBridge,
         pub(crate) window: FakeWindow,
+        pub(crate) overlay: FakeOverlay,
+        /// What the Win32 probes answer; shared, so a test can change them
+        /// after the host moved into its handle.
+        pub(crate) foreground: Arc<std::sync::atomic::AtomicBool>,
+        pub(crate) monitor: Arc<Mutex<Option<RectPx>>>,
         log: Log,
     }
 
@@ -291,7 +579,17 @@ pub(crate) mod fake {
                 mayhem_tiers: Default::default(),
                 augment_tiers: Default::default(),
                 jungle_route: Default::default(),
+                jungle_tracker: Default::default(),
+                relic_tracker: Default::default(),
+                native_windows: Default::default(),
+                #[cfg(windows)]
+                augment_overlay: Default::default(),
+                #[cfg(windows)]
+                native_overlay: Default::default(),
                 window,
+                overlay: FakeOverlay::default(),
+                foreground: Default::default(),
+                monitor: Default::default(),
                 log: log.clone(),
             };
             (host, log)
@@ -314,10 +612,20 @@ pub(crate) mod fake {
                 mayhem_tiers: &self.mayhem_tiers,
                 augment_tiers: &self.augment_tiers,
                 jungle_route: &self.jungle_route,
+                jungle_tracker: &self.jungle_tracker,
+                relic_tracker: &self.relic_tracker,
+                native_windows: &self.native_windows,
+                #[cfg(windows)]
+                augment_overlay: &self.augment_overlay,
+                #[cfg(windows)]
+                native_overlay: &self.native_overlay,
             }
         }
-        fn loadscreen_window(&self) -> &dyn LoadscreenWindow {
+        fn shell_loadscreen_window(&self) -> &dyn LoadscreenWindow {
             &self.window
+        }
+        fn shell_overlay_window(&self) -> &dyn OverlayWindows {
+            &self.overlay
         }
         fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
             self.note("run_on_main_thread");
@@ -327,72 +635,32 @@ pub(crate) mod fake {
         fn on_app_storage_changed_boxed(&self, _handler: Box<dyn Fn(&str) + Send + Sync>) {
             self.note("on_app_storage_changed");
         }
+        fn app_cache_dir(&self) -> Result<PathBuf, String> {
+            Err("no cache directory in tests".into())
+        }
         fn reset_fullscreen_hint(&self) {
             self.note("reset_fullscreen_hint");
         }
-        fn show_overlay(&self) {
-            self.note("show_overlay");
-        }
-        fn hide_overlay(&self) {
-            self.note("hide_overlay");
-        }
-        fn assert_overlay_on_top(&self) {
-            self.note("assert_overlay_on_top");
-        }
         fn league_game_is_foreground(&self) -> bool {
             self.note("league_game_is_foreground");
-            false
+            self.foreground.load(std::sync::atomic::Ordering::Acquire)
         }
         fn reassert_and_check(&self) -> bool {
             self.note("reassert_and_check");
             false
         }
-        fn minimap_hud(&self) -> Option<Value> {
-            self.note("minimap_hud");
+        fn reassert_hardening(&self) {
+            self.note("host.reassert_hardening");
+        }
+        fn league_game_pid(&self) -> Option<u32> {
             None
         }
-        fn jungle_poll_ticket(&self) -> u64 {
-            0
-        }
-        fn jungle_on_game_end(&self) {
-            self.note("jungle_on_game_end");
-        }
-        fn jungle_on_live(&self, _raw: &Arc<Value>, _context: &Value) {
-            self.note("jungle_on_live");
-        }
-        fn relic_generation(&self) -> u64 {
-            0
-        }
-        fn reset_relic_tracker(&self, _reset: RelicReset) {
-            self.note("reset_relic_tracker");
-        }
-        fn observe_relics(&self, _raw: &Arc<Value>, _context: &Value, _ticket: u64) {
-            self.note("observe_relics");
-        }
-        fn native_overlay_invalidate(&self) {
-            self.note("native_overlay_invalidate");
-        }
-        fn native_overlay_record_live(
-            &self,
-            _requested_control: OverlayControl,
-            _context: &Value,
-            _observed: Option<u64>,
-            _hud: Option<&Value>,
-        ) -> Option<Value> {
-            self.note("native_overlay_record_live");
+        fn league_game_client_bounds(&self) -> Option<RectPx> {
             None
         }
-        fn augment_overlay_on_live(
-            &self,
-            _game_mode: &str,
-            _champion: &str,
-            _raw_champion: &str,
-            _context: &Value,
-        ) {
-            self.note("augment_overlay_on_live");
-        }
-        fn augment_overlay_on_game_end(&self) {
-            self.note("augment_overlay_on_game_end");
+        fn league_monitor_rect(&self) -> Option<RectPx> {
+            self.note("league_monitor_rect");
+            *self.monitor.lock().unwrap()
         }
     }
 

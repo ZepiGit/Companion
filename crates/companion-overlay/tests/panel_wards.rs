@@ -16,12 +16,14 @@ use std::time::Duration;
 
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
+use companion_core::overlay::item_diff::view::AssetVersions;
 use companion_core::overlay::next_buy::item_db_from_replies;
+use companion_core::overlay::skills::ChampionTable;
 use companion_core::overlay::wards::{Cell, WardsModel};
 use companion_core::prefs::Mutation;
 use companion_ipc::events::{AppEvent, EventName};
 use companion_overlay::app::{apply_event, OverlayApp, Shell};
-use companion_overlay::catalog::ItemCatalog;
+use companion_overlay::catalog::{asset_versions_of, ItemCatalog};
 use companion_overlay::icons::IconCache;
 use companion_overlay::panels::wards;
 use companion_overlay::panels::PanelCtx;
@@ -38,9 +40,16 @@ fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The preview catalog behind the Playwright overlay specs, with the champion
-/// table of the roster below, pushed through the reply shapes the host
-/// answers with.
+/// The `get_static_meta` reply of the roster below.
+fn meta_reply() -> Value {
+    json!({ "champions": {
+        "86": { "slug": "Garen" }, "64": { "slug": "LeeSin" }, "103": { "slug": "Ahri" },
+        "81": { "slug": "Ezreal" }, "40": { "slug": "Janna" },
+    }})
+}
+
+/// The preview catalog behind the Playwright overlay specs, pushed through the
+/// reply shape the host answers with.
 fn item_db() -> ItemDb {
     let path = repo_root().join("ui/tests/fixtures/items-preview-16.18.1.json");
     let fixture: Value =
@@ -54,11 +63,51 @@ fn item_db() -> ItemDb {
     )
     .expect("catalog normalizes");
     let items = serde_json::to_value(db.items()).expect("items serialize");
-    let meta = json!({ "champions": {
-        "86": { "slug": "Garen" }, "64": { "slug": "LeeSin" }, "103": { "slug": "Ahri" },
-        "81": { "slug": "Ezreal" }, "40": { "slug": "Janna" },
-    }});
-    item_db_from_replies(&items, Some(&meta)).expect("the reply is an item table")
+    item_db_from_replies(&items, Some(&meta_reply())).expect("the reply is an item table")
+}
+
+/// The champion table of the roster, which loads apart from the item table.
+fn champion_table() -> ChampionTable {
+    ChampionTable::from_meta(&meta_reply()).expect("the reply has champions")
+}
+
+/// What the shell hands the model next to the roster: the item table, the
+/// champion table and the patches. Each one can be missing on its own.
+struct Tables {
+    items: Option<ItemDb>,
+    champions: Option<ChampionTable>,
+    versions: AssetVersions,
+}
+
+impl Tables {
+    /// Both loads arrived, the patches are the table's.
+    fn loaded() -> Self {
+        let db = item_db();
+        let versions = asset_versions_of(&db);
+        Self {
+            items: Some(db),
+            champions: Some(champion_table()),
+            versions,
+        }
+    }
+
+    /// Nothing has loaded yet.
+    fn none() -> Self {
+        Self {
+            items: None,
+            champions: None,
+            versions: AssetVersions::default(),
+        }
+    }
+
+    /// What `catalog` holds now, the way the shell reads it.
+    fn of(catalog: &ItemCatalog) -> Self {
+        Self {
+            items: catalog.get().map(|db| (*db).clone()),
+            champions: catalog.champions().map(|table| (*table).clone()),
+            versions: catalog.asset_versions(),
+        }
+    }
 }
 
 fn event(name: EventName, payload: Value) -> AppEvent {
@@ -150,12 +199,14 @@ fn used(state: &OverlayState, key: &str) -> u64 {
 }
 
 /// The model of the store as it is, the way the shell builds it.
-fn model_in(state: &OverlayState, lang: Lang, items: Option<&ItemDb>) -> Option<WardsModel> {
+fn model_in(state: &OverlayState, lang: Lang, tables: &Tables) -> Option<WardsModel> {
     WardsModel::build(
         state.wards(),
         state.live().map(|live| &live.value.raw),
         lang,
-        items,
+        tables.items.as_ref(),
+        tables.champions.as_ref(),
+        &tables.versions,
     )
 }
 
@@ -194,7 +245,7 @@ fn a_purchase_a_placement_a_sale_and_a_support_item_play_out_in_order() {
     // step names what the inventory did; the model says what the screen shows.
     let mut state = game(prefs(&[]));
     feed(&mut state, tick(Some(1)));
-    let first = model_in(&state, Lang::En, None).expect("a roster in a game");
+    let first = model_in(&state, Lang::En, &Tables::none()).expect("a roster in a game");
     assert_eq!(
         cell(&first, ME),
         &Cell::Empty,
@@ -207,12 +258,12 @@ fn a_purchase_a_placement_a_sale_and_a_support_item_play_out_in_order() {
 
     // A placement: 2 -> 1.
     feed(&mut state, tick(Some(1)));
-    let placed = model_in(&state, Lang::En, None).expect("shown");
+    let placed = model_in(&state, Lang::En, &Tables::none()).expect("shown");
     assert_eq!(cell(&placed, ME), &used_without_icon(1));
 
     // A sale looks the same as a placement: the inventory fell by one.
     feed(&mut state, tick(Some(0)));
-    let sold = model_in(&state, Lang::En, None).expect("shown");
+    let sold = model_in(&state, Lang::En, &Tables::none()).expect("shown");
     assert_eq!(cell(&sold, ME), &used_without_icon(2));
     let row = sold.rows.iter().find(|row| row.key == ME).expect("me");
     assert_eq!(row.label, "Ahri, Control wards used: 2");
@@ -226,7 +277,7 @@ fn a_purchase_a_placement_a_sale_and_a_support_item_play_out_in_order() {
     // whatever its inventory does, and it stays one after the item is sold.
     assert_eq!(cell(&sold, SUPPORT), &Cell::Untrackable);
     feed(&mut state, tick_with("A", Some(1), vec![(2055, 0, 0)]));
-    let after_sale = model_in(&state, Lang::En, None).expect("shown");
+    let after_sale = model_in(&state, Lang::En, &Tables::none()).expect("shown");
     assert_eq!(cell(&after_sale, SUPPORT), &Cell::Untrackable);
     // The ally with a 3868 is counted like everyone else.
     assert_eq!(cell(&after_sale, "W2Ally1#EUW"), &Cell::Empty);
@@ -237,13 +288,13 @@ fn a_support_item_bought_later_takes_the_player_out_from_then_on() {
     let mut state = game(prefs(&[]));
     feed(&mut state, tick_with("A", Some(2), vec![(2055, 2, 0)]));
     feed(&mut state, tick_with("A", Some(1), vec![(2055, 1, 0)]));
-    let before = model_in(&state, Lang::En, None).expect("shown");
+    let before = model_in(&state, Lang::En, &Tables::none()).expect("shown");
     assert_eq!(cell(&before, SUPPORT), &used_without_icon(1));
     feed(
         &mut state,
         tick_with("A", Some(1), vec![(2055, 1, 0), (3877, 1, 1)]),
     );
-    let after = model_in(&state, Lang::En, None).expect("shown");
+    let after = model_in(&state, Lang::En, &Tables::none()).expect("shown");
     assert_eq!(cell(&after, SUPPORT), &Cell::Untrackable);
     assert_eq!(used(&state, SUPPORT), 1, "the counter keeps running inside");
 }
@@ -253,7 +304,7 @@ fn an_unknown_inventory_is_no_sale() {
     let mut state = game(prefs(&[]));
     feed(&mut state, tick(Some(3)));
     feed(&mut state, tick(None));
-    let unknown = model_in(&state, Lang::En, None).expect("shown");
+    let unknown = model_in(&state, Lang::En, &Tables::none()).expect("shown");
     assert_eq!(cell(&unknown, ME), &Cell::Unknown);
     assert_eq!(used(&state, ME), 0);
     feed(&mut state, tick(Some(1)));
@@ -279,7 +330,7 @@ fn a_new_game_starts_with_an_empty_counter() {
         state.wards().players[SUPPORT].trackable,
         "the exclusion of the last game is gone"
     );
-    let model = model_in(&state, Lang::En, None).expect("shown");
+    let model = model_in(&state, Lang::En, &Tables::none()).expect("shown");
     assert_eq!(cell(&model, ME), &Cell::Empty);
     assert_eq!(cell(&model, SUPPORT), &Cell::Empty);
 }
@@ -291,13 +342,13 @@ fn the_same_game_after_a_tick_outside_it_keeps_its_counters() {
     feed(&mut state, tick(Some(3)));
     feed(&mut state, json!({ "inGame": false }));
     assert_eq!(
-        model_in(&state, Lang::En, None),
+        model_in(&state, Lang::En, &Tables::none()),
         None,
         "outside a game the panel is hidden (overlay.js:718)"
     );
     feed(&mut state, tick(Some(1)));
     assert_eq!(used(&state, ME), 2);
-    assert!(model_in(&state, Lang::En, None).is_some());
+    assert!(model_in(&state, Lang::En, &Tables::none()).is_some());
 }
 
 #[test]
@@ -334,7 +385,7 @@ fn a_tick_outside_a_game_before_any_roster_leaves_the_state_empty() {
     let mut state = game(prefs(&[]));
     feed(&mut state, json!({ "inGame": false }));
     assert_eq!(state.wards(), &Default::default());
-    assert_eq!(model_in(&state, Lang::En, None), None);
+    assert_eq!(model_in(&state, Lang::En, &Tables::none()), None);
 }
 
 fn install_test_fonts(ctx: &egui::Context) {
@@ -396,7 +447,7 @@ fn running_game() -> OverlayState {
 }
 
 fn running_model() -> WardsModel {
-    model_in(&running_game(), Lang::En, Some(&item_db())).expect("a roster in a game")
+    model_in(&running_game(), Lang::En, &Tables::loaded()).expect("a roster in a game")
 }
 
 const ME_LABEL: &str = "Ahri, Control wards used: 2";
@@ -436,7 +487,7 @@ fn an_excluded_and_an_unknown_field_paint_a_dash() {
     let mut state = game(prefs(&[]));
     feed(&mut state, tick(Some(2)));
     feed(&mut state, tick(None));
-    let model = model_in(&state, Lang::En, None).expect("shown");
+    let model = model_in(&state, Lang::En, &Tables::none()).expect("shown");
     let (harness, _) = panel_harness(model, IconCache::detached(), "en");
     harness.get_by_label("Ahri, Inventory unavailable");
     harness.get_by_label(SUPPORT_LABEL);
@@ -489,7 +540,7 @@ fn the_plate_measures_what_the_css_lays_out() {
 fn a_longer_title_takes_more_lines_and_the_plate_follows() {
     // German "Kontrollaugen verbraucht" wraps like the English title, and a
     // long word cannot make the plate wider than its 140 px.
-    let model = model_in(&running_game(), Lang::De, None).expect("shown");
+    let model = model_in(&running_game(), Lang::De, &Tables::none()).expect("shown");
     let (_, painted) = panel_harness(model.clone(), IconCache::detached(), "de");
     let painted = painted.get();
     assert_eq!(painted.plate.width(), 140.0);
@@ -604,7 +655,7 @@ fn a_hidden_model_paints_nothing() {
     // `paint` is only called for a model; the shell keeps the panel off the
     // screen by building none.
     let state = game(prefs(&[]));
-    assert_eq!(model_in(&state, Lang::En, Some(&item_db())), None);
+    assert_eq!(model_in(&state, Lang::En, &Tables::loaded()), None);
 }
 
 fn snapshot(name: &str, model: WardsModel, language: &'static str, deliver: bool) {
@@ -635,7 +686,7 @@ fn snapshot_first_sight() {
     // The first inventories are baselines: every field is empty on purpose.
     let mut state = game(prefs(&[]));
     feed(&mut state, tick_with("A", Some(2), vec![(2055, 1, 0)]));
-    let model = model_in(&state, Lang::En, Some(&item_db())).expect("shown");
+    let model = model_in(&state, Lang::En, &Tables::loaded()).expect("shown");
     snapshot("wards_first-sight", model, "en", true);
 }
 
@@ -644,13 +695,13 @@ fn snapshot_unknown_and_excluded() {
     let mut state = game(prefs(&[]));
     feed(&mut state, tick(Some(2)));
     feed(&mut state, tick(None));
-    let model = model_in(&state, Lang::En, Some(&item_db())).expect("shown");
+    let model = model_in(&state, Lang::En, &Tables::loaded()).expect("shown");
     snapshot("wards_unknown-and-excluded", model, "en", true);
 }
 
 #[test]
 fn snapshot_german() {
-    let model = model_in(&running_game(), Lang::De, Some(&item_db())).expect("shown");
+    let model = model_in(&running_game(), Lang::De, &Tables::loaded()).expect("shown");
     snapshot("wards_german", model, "de", true);
 }
 
@@ -687,10 +738,110 @@ fn terminal_token(token: &str) -> egui::Color32 {
     css_color(&hex)
 }
 
+/// Every shape one frame of the panel put on the canvas under `theme`,
+/// flattened.
+fn painted_shapes(theme: &Theme, model: &WardsModel) -> Vec<egui::Shape> {
+    fn flatten(shape: egui::Shape, into: &mut Vec<egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.into_iter().for_each(|inner| flatten(inner, into)),
+            other => into.push(other),
+        }
+    }
+    let ctx = egui::Context::default();
+    install_test_fonts(&ctx);
+    let icons = IconCache::detached();
+    let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(420.0, 520.0));
+    let mut shapes = Vec::new();
+    // The fonts take effect on the second pass.
+    for _ in 0..2 {
+        shapes.clear();
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(canvas),
+                ..egui::RawInput::default()
+            },
+            |ui| {
+                theme.apply(ui.ctx());
+                let panel = PanelCtx {
+                    theme,
+                    language: "en",
+                    scale: 1.0,
+                };
+                wards::paint(ui, model, &panel, &icons);
+            },
+        );
+        let mut output = output;
+        let drawn = std::mem::take(&mut output.shapes);
+        // Nothing here renders, so the texture deltas have no taker.
+        output.drop_without_applying_deltas();
+        for clipped in drawn {
+            flatten(clipped.shape, &mut shapes);
+        }
+    }
+    shapes
+}
+
+#[test]
+fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
+    // spec.md:155 — a panel reads the shell's theme, never a hex of its own.
+    // Every token below is a distinct value that no panel has a constant for,
+    // so a swapped or hard-coded colour shows.
+    let mut theme = Theme::terminal();
+    theme.line = css_color("#112233");
+    theme.bg2 = css_color("#223344");
+    theme.text = css_color("#334455");
+    theme.muted = css_color("#445566");
+    theme.card = css_color("#556677");
+    theme.bg = css_color("#667788");
+    let model = running_model();
+    let shapes = painted_shapes(&theme, &model);
+
+    let rects: Vec<(egui::Color32, egui::Color32)> = shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Rect(rect) => Some((rect.fill, rect.stroke.color)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        rects.contains(&(theme.bg2, theme.line)),
+        "the plate is --bg2 inside a --line border: {rects:?}"
+    );
+    assert_eq!(
+        rects.iter().filter(|(fill, _)| *fill == theme.card).count(),
+        model.rows.len(),
+        "one --card field per ally"
+    );
+    assert!(
+        rects.iter().any(|(fill, _)| *fill == theme.bg),
+        "the count badge is --bg"
+    );
+
+    let text_color = |text: &str| -> egui::Color32 {
+        shapes
+            .iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(shape) if shape.galley.text() == text => {
+                    Some(shape.galley.job.sections[0].format.color)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no text {text:?} was painted"))
+    };
+    assert_eq!(text_color(&model.title), theme.text);
+    assert_eq!(text_color(&model.hint), theme.muted);
+    assert_eq!(text_color("2"), theme.text, "the count");
+    assert_eq!(
+        text_color("\u{2014}"),
+        theme.muted,
+        "the dash of an excluded field"
+    );
+}
+
 #[test]
 fn the_panel_colours_and_sizes_match_overlay_html() {
     let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
-    let colors = wards::Colors::css();
+    let colors = wards::Colors::from_theme(&Theme::terminal());
     // Every colour is a token the CSS names; the token's value in the
     // terminal block is the colour.
     let checks = [
@@ -807,18 +958,35 @@ impl ShellRig {
 }
 
 fn shell_rig_with(state: OverlayState, icons: IconCache) -> ShellRig {
-    shell_rig_loaded(state, icons, Some(item_db()))
+    shell_rig_loaded(state, icons, true)
 }
 
-/// A rig whose catalog holds `db` from the start, or nothing yet.
-fn shell_rig_loaded(state: OverlayState, icons: IconCache, db: Option<ItemDb>) -> ShellRig {
+/// Both loads of the catalog answered, as `load_item_db` installs them.
+fn load_everything(catalog: &ItemCatalog) {
+    catalog.set(item_db());
+    catalog.set_champions(champion_table());
+}
+
+/// A rig whose catalog holds both tables from the start, or nothing yet.
+fn shell_rig_loaded(state: OverlayState, icons: IconCache, loaded: bool) -> ShellRig {
+    shell_rig_set_up(state, icons, |catalog| {
+        if loaded {
+            load_everything(catalog);
+        }
+    })
+}
+
+/// A rig whose catalog `set_up` fills before the first frame.
+fn shell_rig_set_up(
+    state: OverlayState,
+    icons: IconCache,
+    set_up: impl FnOnce(&ItemCatalog),
+) -> ShellRig {
     let mut state = state;
     state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
     let shared = Arc::new(Mutex::new(state.clone()));
     let catalog = ItemCatalog::new();
-    if let Some(db) = db {
-        catalog.set(db);
-    }
+    set_up(&catalog);
     let app = OverlayApp::new(state, true)
         .with_shared(Arc::clone(&shared))
         .with_shell(Arc::new(QuietShell) as Arc<dyn Shell>)
@@ -1027,14 +1195,14 @@ fn a_catalog_that_arrives_later_is_used_by_the_next_frame() {
     let mut state = game(prefs(&[]));
     feed(&mut state, tick(Some(2)));
     feed(&mut state, tick(Some(1)));
-    let mut rig = shell_rig_loaded(state, cache, None);
+    let mut rig = shell_rig_loaded(state, cache, false);
     rig.harness.run_steps(2);
     rig.harness.get_by_label("Ahri, Control wards used: 1");
     assert!(
         requests.try_recv().is_err(),
         "no table, no address, no request"
     );
-    rig.catalog.set(item_db());
+    load_everything(&rig.catalog);
     rig.harness.run_steps(2);
     let mut asked = Vec::new();
     while let Ok(url) = requests.try_recv() {
@@ -1071,6 +1239,101 @@ fn the_shell_asks_for_the_images_the_roster_names() {
             format!("{CDN}/item/2055.png"),
         ]
     );
+}
+
+/// A rig on a running game whose catalog `set_up` fills, after two frames:
+/// the addresses the shell asked for, sorted.
+fn asked_with(set_up: impl FnOnce(&ItemCatalog)) -> Vec<String> {
+    let (cache, mut requests) = IconCache::new();
+    let mut state = game(prefs(&[]));
+    feed(&mut state, tick(Some(2)));
+    feed(&mut state, tick(Some(1)));
+    let mut rig = shell_rig_set_up(state, cache, set_up);
+    rig.harness.run_steps(2);
+    let mut asked = Vec::new();
+    while let Ok(url) = requests.try_recv() {
+        asked.push(url);
+    }
+    asked.sort();
+    asked
+}
+
+fn portraits_at(version: &str) -> Vec<String> {
+    ["Ahri", "Ezreal", "Garen", "Janna", "LeeSin"]
+        .iter()
+        .map(|slug| {
+            format!("https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{slug}.png")
+        })
+        .collect()
+}
+
+fn ward_at(version: &str) -> String {
+    format!("https://ddragon.leagueoflegends.com/cdn/{version}/img/item/2055.png")
+}
+
+fn patches(version: &str, item: &str, meta: &str) -> AssetVersions {
+    let told = |patch: &str| Some(patch.to_owned()).filter(|patch| !patch.is_empty());
+    AssetVersions {
+        version: told(version),
+        item_version: told(item),
+        meta_version: told(meta),
+    }
+}
+
+#[test]
+fn the_shell_names_the_images_after_the_three_patches_of_the_catalog() {
+    // `champIconUrl` is named after `metaVersion || version`, `itemIconUrl`
+    // after `items[id].assetVersion || itemVersion || version`: with three
+    // different patches the portraits and the icon are three different
+    // addresses, as in the item panel.
+    let asked = asked_with(|catalog| {
+        load_everything(catalog);
+        catalog.note_asset_versions(patches("16.18.1", "16.17.1", "16.16.1"));
+    });
+    let mut expected = portraits_at("16.16.1");
+    expected.push(ward_at("16.17.1"));
+    expected.sort();
+    assert_eq!(asked, expected);
+
+    let asked = asked_with(|catalog| {
+        load_everything(catalog);
+        catalog.note_asset_versions(patches("16.18.1", "16.17.1", ""));
+    });
+    let mut expected = portraits_at("16.18.1");
+    expected.push(ward_at("16.17.1"));
+    expected.sort();
+    assert_eq!(
+        asked, expected,
+        "without a champion patch the portraits take the latest one"
+    );
+}
+
+#[test]
+fn a_failed_item_load_takes_neither_the_portraits_nor_the_icon_with_it() {
+    // The item load failed and the champion load did not: the champion table
+    // and the patch it names are there, the item table is not. The portraits
+    // are asked for, and so is the icon, since the latest patch is known.
+    let asked = asked_with(|catalog| {
+        catalog.set_champions(champion_table());
+        catalog.note_asset_versions(patches("16.18.1", "", "16.16.1"));
+    });
+    let mut expected = portraits_at("16.16.1");
+    expected.push(ward_at("16.18.1"));
+    expected.sort();
+    assert_eq!(asked, expected);
+}
+
+#[test]
+fn without_any_patch_for_items_only_the_portraits_are_there() {
+    // Only the champion snapshot's patch is known (`get_static_meta` carries
+    // it, the item reply carries none): the portraits come, and the control
+    // ward icon waits for a patch (ticket 67 hands the newest manifest patch
+    // over for this case).
+    let asked = asked_with(|catalog| {
+        catalog.set_champions(champion_table());
+        catalog.note_asset_versions(patches("", "", "16.16.1"));
+    });
+    assert_eq!(asked, portraits_at("16.16.1"));
 }
 
 #[test]
@@ -1113,7 +1376,7 @@ fn a_panel_saved_near_the_bottom_edge_is_clamped_with_its_real_height() {
     let model = model_in(
         &rig.shared.lock().expect("state"),
         Lang::En,
-        rig.catalog.get().as_deref(),
+        &Tables::of(&rig.catalog),
     )
     .expect("shown");
     let (_, painted) = panel_harness(model, IconCache::detached(), "en");

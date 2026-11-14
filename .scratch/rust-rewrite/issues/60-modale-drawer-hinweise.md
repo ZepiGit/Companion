@@ -21,7 +21,8 @@ Deep-Dive-Drawer, Vollbild-Warnung, Update-Badge und Toast funktionieren wie in 
 2. Vollbild-Hinweis: Event `overlay-hint` zeigt Badge und Modal mit den Spielkonfig-Aktionen.
 3. Deep-Dive-Drawer mit Fokusfalle und Escape.
 4. Trage `interaction-contract.spec.js` und den Hauptfenster-Teil von `responsive.spec.js` ins Manifest ein und bringe sie grün: jedes interaktive Element der neuen UI ist in `interaction-manifest.js` klassifiziert, Roving-Focus und WCAG AA gelten.
-5. `docs/APP_TESTS.md`: je Fall aus `released-interactions.test.mjs` und `feature-regressions.test.mjs` der neue Test oder der Vermerk „prüft JS-Quelltext, entfällt mit `ui/*.js`" mit einem Satz Begründung.
+5. Speicherfehler-Hinweis (Übergabe aus dem Review von Ticket 50): `ui/storage.js:115–125` zeigt bei einem fehlgeschlagenen Schreibvorgang (Aufruf Zeile 155) dauerhaft `#app-storage-error` mit `role="alert"`. Die Dioxus-Shell loggt bisher nur (`crates/companion-app/src/state.rs`, Fehlerpfad der Schreibqueue aus Ticket 50). Den Hinweis mit derselben Lebensdauer, demselben Text und derselben Rolle nachbauen und an den Fehlerpfad der Schreibqueue anbinden; Test mit fehlschlagendem Schreiben.
+6. `docs/APP_TESTS.md`: je Fall aus `released-interactions.test.mjs` und `feature-regressions.test.mjs` der neue Test oder der Vermerk „prüft JS-Quelltext, entfällt mit `ui/*.js`" mit einem Satz Begründung.
 
 ## Orakel
 `interaction-contract.spec.js` und `responsive.spec.js` (Hauptfenster) gegen `next`. Mutationsprobe: entferne ein `aria-label`, sieh axe oder den Vertrags-Spec rot.

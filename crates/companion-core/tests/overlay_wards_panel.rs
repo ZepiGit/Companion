@@ -8,7 +8,8 @@
 //! The item table of a case is the preview catalog, normalized and then
 //! edited the way the case says, and it reaches the model through
 //! `item_db_from_replies`, the constructor the overlay process uses for the
-//! host's replies.
+//! host's replies. The champion table and the three patches reach it apart
+//! from the item table, as the catalog of the overlay process keeps them.
 
 mod common;
 
@@ -16,9 +17,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common::{assert_json_close, load_golden, GoldenCase};
-use companion_core::i18n::ui_lang;
-use companion_core::items::{Item, ItemDb};
+use companion_core::i18n::{ui_lang, Lang};
+use companion_core::items::ItemDb;
+use companion_core::overlay::item_diff::view::AssetVersions;
 use companion_core::overlay::next_buy::item_db_from_replies;
+use companion_core::overlay::skills::ChampionTable;
 use companion_core::overlay::wards::{self, Cell, WardState, WardTick, WardsModel};
 use companion_core::prefs::PrefStore;
 use serde_json::{json, Value};
@@ -57,52 +60,61 @@ fn apply_edits(root: &mut Value, edits: &Value) {
     }
 }
 
-/// The table a case loads: the normalized preview catalog with the edits
-/// applied, the champion table of `champs`, and the patch the kind says.
-fn catalog_of(spec: &Value) -> Option<ItemDb> {
+/// The three things the shell hands the model next to the roster: the item
+/// table, the champion table and the patches. Each can be missing on its own.
+struct Catalog {
+    items: Option<ItemDb>,
+    champions: Option<ChampionTable>,
+    versions: AssetVersions,
+}
+
+/// What a case loads: the normalized preview catalog with the edits applied
+/// (not for "meta-only"), the champion table of `champs`, and the patches the
+/// kind says, each one replaced by the `versions` of the case where it names
+/// it (`null` for unset).
+fn catalog_of(spec: &Value) -> Catalog {
     let kind = spec["catalog"].as_str().unwrap_or("full");
     if kind == "none" {
-        return None;
+        return Catalog {
+            items: None,
+            champions: None,
+            versions: AssetVersions::default(),
+        };
     }
-    let fixture = fixture();
-    let normalized = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        VERSION,
-        "en_US",
-    )
-    .expect("the preview catalog normalizes");
-    let mut items = serde_json::to_value(normalized.items()).expect("items serialize");
-    apply_edits(&mut items, &spec["itemEdits"]);
-    let meta = spec["champs"].as_object().map(|champs| {
+    let items = (kind != "meta-only").then(|| {
+        let fixture = fixture();
+        let normalized = ItemDb::from_data_dragon(
+            &fixture["dataDragon"],
+            Some(&fixture["evidence"]),
+            VERSION,
+            "en_US",
+        )
+        .expect("the preview catalog normalizes");
+        let mut items = serde_json::to_value(normalized.items()).expect("items serialize");
+        apply_edits(&mut items, &spec["itemEdits"]);
+        item_db_from_replies(&items, None).expect("the table is a catalog")
+    });
+    let champions = spec["champs"].as_object().and_then(|champs| {
         let champions: serde_json::Map<String, Value> = champs
             .iter()
             .map(|(id, slug)| (id.clone(), json!({ "slug": slug })))
             .collect();
-        json!({ "champions": champions })
+        ChampionTable::from_meta(&json!({ "champions": champions }))
     });
-    let db = item_db_from_replies(&items, meta.as_ref()).expect("the table is a catalog");
-    if kind == "no-version" {
-        // The same tables before any patch is known.
-        let items: BTreeMap<i64, Item> = db.items().clone();
-        let slugs = meta
-            .as_ref()
-            .and_then(|meta| meta["champions"].as_object())
-            .map(|champions| {
-                champions
-                    .iter()
-                    .map(|(id, champion)| {
-                        (
-                            id.parse().expect("a champion id"),
-                            champion["slug"].as_str().expect("a slug").to_owned(),
-                        )
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        return Some(ItemDb::from_parts(items, BTreeMap::new()).with_champion_slugs(slugs));
+    let patch = (kind != "no-version").then(|| VERSION.to_owned());
+    let version = |name: &str| match spec["versions"].get(name) {
+        Some(told) => told.as_str().map(str::to_owned),
+        None => patch.clone(),
+    };
+    Catalog {
+        items,
+        champions,
+        versions: AssetVersions {
+            item_version: version("itemVersion"),
+            version: version("version"),
+            meta_version: version("metaVersion"),
+        },
     }
-    Some(db)
 }
 
 fn prefs_of(spec: &Value) -> PrefStore {
@@ -170,12 +182,19 @@ fn run(case: &GoldenCase) -> Value {
         let tick: WardTick = serde_json::from_value(live.clone()).unwrap_or_default();
         state = wards::update(state, &tick);
     }
-    let db = catalog_of(spec);
+    let catalog = catalog_of(spec);
     let lang = ui_lang(&prefs_of(spec));
     // A tick that is not there (`undefined` in the JS, dropped by the JSON
     // round trip of the case) reads as no live payload.
     let last = lives.last().filter(|live| !live.is_null());
-    let model = WardsModel::build(&state, last, lang, db.as_ref());
+    let model = WardsModel::build(
+        &state,
+        last,
+        lang,
+        catalog.items.as_ref(),
+        catalog.champions.as_ref(),
+        &catalog.versions,
+    );
     panel_json(model.as_ref())
 }
 
@@ -202,58 +221,139 @@ fn the_ward_panel_model_reproduces_the_js_golden() {
     );
 }
 
+const CDN: &str = "https://ddragon.leagueoflegends.com/cdn";
+
+fn patches(version: &str, item: Option<&str>, meta: Option<&str>) -> AssetVersions {
+    AssetVersions {
+        version: Some(version.to_owned()).filter(|version| !version.is_empty()),
+        item_version: item.map(str::to_owned),
+        meta_version: meta.map(str::to_owned),
+    }
+}
+
+/// The model of one ally ("Ahri") who used one control ward, for the tables
+/// and patches given.
+fn one_used(
+    items: Option<&ItemDb>,
+    champions: Option<&ChampionTable>,
+    versions: &AssetVersions,
+) -> (Option<String>, Option<String>) {
+    let tick = |count: u64| -> WardTick {
+        serde_json::from_value(json!({
+            "inGame": true, "sessionKey": "S", "team": "ORDER",
+            "players": [{
+                "key": "a", "team": "ORDER", "champion": "Ahri", "championKey": "Ahri",
+                "items": [{ "id": 2055, "count": count, "slot": 0 }],
+            }],
+        }))
+        .expect("a tick")
+    };
+    let state = wards::update(wards::update(WardState::default(), &tick(2)), &tick(1));
+    let live = json!({ "inGame": true });
+    let model = WardsModel::build(&state, Some(&live), Lang::En, items, champions, versions)
+        .expect("a roster in a game");
+    let row = &model.rows[0];
+    let icon = match &row.cell {
+        Cell::Used { icon_url, .. } => icon_url.clone(),
+        other => panic!("the ally used a ward, the field says {other:?}"),
+    };
+    (row.portrait_url.clone(), icon)
+}
+
+fn ahri() -> ChampionTable {
+    ChampionTable::from_meta(&json!({ "champions": { "103": { "slug": "Ahri" } } }))
+        .expect("a champion table")
+}
+
 #[test]
 fn the_control_ward_icon_takes_the_first_patch_the_table_knows() {
     // ui/shared.js:429 — the patch of the item itself, else the installed item
     // patch, else the latest one. The preview table has no control ward and
-    // both patches are one value there, so the order is pinned here.
-    let ward = "https://ddragon.leagueoflegends.com/cdn";
-    let table = || ItemDb::from_parts(BTreeMap::new(), BTreeMap::new());
-    let both = table().with_versions(Some("16.18.1".into()), Some("16.17.1".into()));
-    assert_eq!(
-        both.item_icon_url(2055).as_deref(),
-        Some(format!("{ward}/16.17.1/img/item/2055.png").as_str()),
-        "the installed item patch comes before the latest one"
-    );
-    let latest = table().with_versions(Some("16.18.1".into()), None);
-    assert_eq!(
-        latest.item_icon_url(2055).as_deref(),
-        Some(format!("{ward}/16.18.1/img/item/2055.png").as_str())
-    );
-    let empty = table().with_versions(Some("16.18.1".into()), Some(String::new()));
-    assert_eq!(
-        empty.item_icon_url(2055).as_deref(),
-        Some(format!("{ward}/16.18.1/img/item/2055.png").as_str()),
-        "an empty patch reads as unknown"
-    );
-    assert_eq!(table().item_icon_url(2055), None, "no patch, no address");
-    assert_eq!(both.item_icon_url(0), None);
-    assert_eq!(both.item_icon_url(-1), None);
+    // the golden file has one value for all patches, so the order is pinned
+    // here, with the table and without it.
+    let table = ItemDb::from_parts(BTreeMap::new(), BTreeMap::new());
+    for items in [Some(&table), None] {
+        let icon = |versions: &AssetVersions| one_used(items, None, versions).1;
+        assert_eq!(
+            icon(&patches("16.18.1", Some("16.17.1"), None)).as_deref(),
+            Some(format!("{CDN}/16.17.1/img/item/2055.png").as_str()),
+            "the installed item patch comes before the latest one"
+        );
+        assert_eq!(
+            icon(&patches("16.18.1", None, None)).as_deref(),
+            Some(format!("{CDN}/16.18.1/img/item/2055.png").as_str())
+        );
+        assert_eq!(
+            icon(&patches("16.18.1", Some(""), None)).as_deref(),
+            Some(format!("{CDN}/16.18.1/img/item/2055.png").as_str()),
+            "an empty patch reads as unknown"
+        );
+        assert_eq!(
+            icon(&patches("", None, Some("16.16.1"))),
+            None,
+            "no item or latest patch, no address: the champion patch is no item patch"
+        );
+    }
 }
 
 #[test]
-fn a_champion_portrait_needs_the_slug_and_the_latest_patch() {
-    // Only an exact slug of the table resolves, at the latest patch: the
-    // installed item patch is no champion patch.
-    let slugs = BTreeMap::from([(103, "Ahri".to_owned())]);
-    let table = ItemDb::from_parts(BTreeMap::new(), BTreeMap::new())
-        .with_versions(Some("16.18.1".into()), Some("16.17.1".into()))
-        .with_champion_slugs(slugs.clone());
+fn a_champion_portrait_needs_the_slug_and_the_champion_patch() {
+    // `champIconUrl`: `metaVersion || version`, and only an exact slug of the
+    // champion table resolves. The installed item patch is no champion patch.
+    let champions = ahri();
+    let portrait = |champions: Option<&ChampionTable>, versions: &AssetVersions| {
+        one_used(None, champions, versions).0
+    };
     assert_eq!(
-        table.champion_icon_url("Ahri").as_deref(),
-        Some("https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png")
+        portrait(
+            Some(&champions),
+            &patches("16.18.1", Some("16.17.1"), Some("16.16.1"))
+        )
+        .as_deref(),
+        Some(format!("{CDN}/16.16.1/img/champion/Ahri.png").as_str()),
+        "the champion snapshot's patch comes before the latest one"
     );
-    assert_eq!(table.champion_icon_url("ahri"), None);
-    assert_eq!(table.champion_icon_url(""), None);
-    let no_patch = ItemDb::from_parts(BTreeMap::new(), BTreeMap::new())
-        .with_versions(None, Some("16.17.1".into()))
-        .with_champion_slugs(slugs);
-    assert_eq!(no_patch.champion_icon_url("Ahri"), None);
+    assert_eq!(
+        portrait(Some(&champions), &patches("16.18.1", Some("16.17.1"), None)).as_deref(),
+        Some(format!("{CDN}/16.18.1/img/champion/Ahri.png").as_str())
+    );
+    assert_eq!(
+        portrait(Some(&champions), &patches("", Some("16.17.1"), None)),
+        None
+    );
+    assert_eq!(
+        portrait(None, &patches("16.18.1", None, Some("16.16.1"))),
+        None,
+        "no champion table, no portrait"
+    );
+}
+
+#[test]
+fn the_portraits_do_not_wait_for_the_item_table() {
+    // The item load failed, the champion load did not: the portraits are
+    // there, and so is the icon once any patch is known.
+    let champions = ahri();
+    let (portrait, icon) = one_used(
+        None,
+        Some(&champions),
+        &patches("16.18.1", None, Some("16.16.1")),
+    );
+    assert_eq!(
+        portrait.as_deref(),
+        Some(format!("{CDN}/16.16.1/img/champion/Ahri.png").as_str())
+    );
+    assert_eq!(
+        icon.as_deref(),
+        Some(format!("{CDN}/16.18.1/img/item/2055.png").as_str())
+    );
+    let (portrait, icon) = one_used(None, Some(&champions), &patches("", None, Some("16.16.1")));
+    assert!(portrait.is_some(), "the champion patch alone is enough");
+    assert_eq!(icon, None, "no item patch is known yet");
 }
 
 /// Cases the port must keep; a dropped case fails here instead of silently
 /// shrinking the golden file.
-const REQUIRED_CASES: [&str; 14] = [
+const REQUIRED_CASES: [&str; 16] = [
     "hidden-without-a-tick",
     "hidden-outside-a-game",
     "hidden-empty-roster",
@@ -267,6 +367,8 @@ const REQUIRED_CASES: [&str; 14] = [
     "portrait-name-is-not-a-slug",
     "nothing-loaded",
     "control-ward-in-the-table-keeps-its-patch",
+    "patches-differ-portrait-takes-the-meta-patch",
+    "items-failed-portraits-and-icon-stay",
     "language-de-field",
 ];
 

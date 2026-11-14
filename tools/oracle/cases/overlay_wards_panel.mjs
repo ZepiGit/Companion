@@ -15,8 +15,13 @@
 //   lives      the `live` payloads, in event order; the last one is rendered
 //   catalog    "full" (default): the preview item table, the champion table of
 //              `champs` and the patch; "no-version": the same tables without a
-//              patch; "none": nothing loaded
+//              patch; "meta-only": the champion table without the item table
+//              (the item load failed, the champion load did not); "none":
+//              nothing loaded
 //   champs     { championId: slug } for LolData.champs (default: unset)
+//   versions   { version, itemVersion, metaVersion } of LolData, each one
+//              replacing the patch of the catalog kind (null = unset); the
+//              three are one value apart from it by default
 //   itemEdits  edits on LolData.items after normalization, { path, set } |
 //              { path, delete: true } | { path, copy: "<sibling key>" } on
 //              dotted paths
@@ -155,22 +160,30 @@ function contextFor(spec) {
     sandbox.__champs = spec.champs
       ? Object.fromEntries(Object.entries(spec.champs).map(([id, slug]) => [id, { slug, name: slug }]))
       : null;
-    sandbox.__version = catalog === "no-version" ? null : V;
+    const patch = catalog === "no-version" ? null : V;
+    sandbox.__versions = { version: patch, itemVersion: patch, metaVersion: patch, ...(spec.versions ?? {}) };
+    // `loadMeta` installs the champions and their patch whether or not the
+    // items arrived; `load` installs the item table and its patch.
+    sandbox.__withItems = catalog !== "meta-only";
     vm.runInContext(
       `{
-        const next = LolData.normalizeItemData(__fixture.dataDragon, __fixture.evidence, "${V}", "en_US");
-        LolData.items = next.items;
-        LolData.nameIndex = next.nameIndex;
-        LolData.version = __version;
-        LolData.itemVersion = __version;
-        LolData.metaVersion = __version;
+        if (__withItems) {
+          const next = LolData.normalizeItemData(__fixture.dataDragon, __fixture.evidence, "${V}", "en_US");
+          LolData.items = next.items;
+          LolData.nameIndex = next.nameIndex;
+        }
+        LolData.version = __versions.version;
+        LolData.itemVersion = __versions.itemVersion;
+        LolData.metaVersion = __versions.metaVersion;
         LolData.champs = __champs;
       }`,
       sandbox,
     );
-    sandbox.__edits = spec.itemEdits ?? [];
-    sandbox.__applyEdits = applyEdits;
-    vm.runInContext("__applyEdits(LolData.items, __edits)", sandbox);
+    if (sandbox.__withItems) {
+      sandbox.__edits = spec.itemEdits ?? [];
+      sandbox.__applyEdits = applyEdits;
+      vm.runInContext("__applyEdits(LolData.items, __edits)", sandbox);
+    }
   }
   return { sandbox, host };
 }
@@ -392,6 +405,49 @@ export default {
         { path: "2055", copy: "3089" },
         { path: "2055.assetVersion", set: "" },
       ],
+    }),
+
+    // Item patch, latest patch and champion patch are three values: portraits
+    // are named after `metaVersion || version`, the control ward after
+    // `items[2055].assetVersion || itemVersion || version`.
+    panel("patches-differ-portrait-takes-the-meta-patch", [feed(2), feed(1)], {
+      versions: { version: "16.18.1", itemVersion: "16.17.1", metaVersion: "16.16.1" },
+    }),
+    panel("patches-differ-portrait-without-a-meta-patch-takes-the-latest", [feed(2), feed(1)], {
+      versions: { version: "16.18.1", itemVersion: "16.17.1", metaVersion: null },
+    }),
+    panel("patches-differ-no-latest-patch-no-portrait-but-an-item-icon", [feed(2), feed(1)], {
+      versions: { version: null, itemVersion: "16.17.1", metaVersion: null },
+    }),
+    panel("patches-differ-meta-patch-alone-is-enough-for-portraits", [feed(2), feed(1)], {
+      versions: { version: null, itemVersion: null, metaVersion: "16.16.1" },
+    }),
+    panel("patches-differ-control-ward-row-keeps-its-own-patch", [feed(2), feed(1)], {
+      versions: { version: "16.18.1", itemVersion: "16.17.1", metaVersion: "16.16.1" },
+      itemEdits: [
+        { path: "2055", copy: "3089" },
+        { path: "2055.assetVersion", set: "16.15.1" },
+      ],
+    }),
+
+    // The champion table and the item table load apart: a failed item load
+    // takes neither the portraits nor, while a patch is known, the icon.
+    panel("items-failed-portraits-and-icon-stay", [feed(2), feed(1)], {
+      catalog: "meta-only",
+      versions: { version: "16.18.1", itemVersion: null, metaVersion: "16.16.1" },
+    }),
+    panel("items-failed-icon-takes-the-item-patch-when-told", [feed(2), feed(1)], {
+      catalog: "meta-only",
+      versions: { version: "16.18.1", itemVersion: "16.17.1", metaVersion: "16.16.1" },
+    }),
+    panel("items-failed-no-patch-but-the-meta-patch-no-icon", [feed(2), feed(1)], {
+      catalog: "meta-only",
+      versions: { version: null, itemVersion: null, metaVersion: "16.16.1" },
+    }),
+    panel("items-failed-and-no-champion-table-shows-the-counts-only", [feed(2), feed(1)], {
+      catalog: "meta-only",
+      champs: undefined,
+      versions: { version: "16.18.1", itemVersion: null, metaVersion: null },
     }),
 
     // Texts and names.

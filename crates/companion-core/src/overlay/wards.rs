@@ -17,7 +17,9 @@
 //! and `renderWards` of `ui/overlay.js`: the texts, the field of each player
 //! and the image addresses. The egui panel only draws it.
 
+use super::item_diff::view::{item_icon_url, portrait_url, AssetVersions};
 use super::next_buy::in_game;
+use super::skills::ChampionTable;
 use super::{js_integer, js_safe_integer, lenient, lenient_list, raw_list};
 use crate::i18n::{t as tr, Lang};
 use crate::items::ItemDb;
@@ -282,11 +284,20 @@ impl WardsModel {
     ///
     /// The texts follow `lang`, which is the one validated choice
     /// `I18N.getLang()` makes ([`crate::i18n::ui_lang`]).
+    ///
+    /// The images follow the item panel's rules, since the two tables load
+    /// apart: a portrait needs the champion table and `metaVersion ||
+    /// version`, the control ward icon needs a patch (`items[2055].assetVersion
+    /// || itemVersion || version`) but no item table. A failed item load keeps
+    /// the portraits, and the icon as far as a patch is known; the newest
+    /// manifest patch without an item table is ticket 67's.
     pub fn build(
         state: &WardState,
         live: Option<&Value>,
         lang: Lang,
         items: Option<&ItemDb>,
+        champions: Option<&ChampionTable>,
+        versions: &AssetVersions,
     ) -> Option<Self> {
         live.filter(|live| in_game(live))?;
         let players: Vec<&WardPlayer> = state
@@ -297,15 +308,12 @@ impl WardsModel {
         if players.is_empty() {
             return None;
         }
-        let ward_icon = items.and_then(|db| db.item_icon_url(CONTROL_WARD_ID as i64));
+        let ward_icon = item_icon_url(CONTROL_WARD_ID, items, versions);
         let rows = players
             .into_iter()
             .map(|player| PlayerRow {
                 key: player.key.clone(),
-                portrait_url: player
-                    .champion_key
-                    .as_deref()
-                    .and_then(|slug| items?.champion_icon_url(slug)),
+                portrait_url: portrait_url(player.champion_key.as_deref(), champions, versions),
                 cell: cell_of(player, ward_icon.as_deref()),
                 label: label_of(player, lang),
             })
