@@ -26,6 +26,7 @@ use futures_util::future::{join, join3};
 use serde_json::{json, Value};
 
 use crate::data::StoreAccess;
+use crate::profile::history::state::HistoryState;
 
 /// What the tab shows (`profileView` of ui/profile-view.js): nothing yet or
 /// the welcome card, the own profile, or a searched foreign profile. Switching
@@ -217,6 +218,9 @@ impl ProfileState {
 /// tests over plain cells.
 pub trait ProfileHost {
     fn with_state<R>(&self, apply: impl FnOnce(&mut ProfileState) -> R) -> R;
+    /// The match history of the overview: its list, note and caches live
+    /// next to the tab state, so a history answer never rebuilds the tab.
+    fn with_history<R>(&self, apply: impl FnOnce(&mut HistoryState) -> R) -> R;
     /// The storage mirror; writes are flushed by the host after the closure.
     fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R;
     /// `Date.now()`.

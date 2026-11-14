@@ -1,0 +1,172 @@
+//! The scripted backend and the fake host the load chains of the profile tab
+//! are tested against: the answers of `get_profile` & co. arrive in the order
+//! the script holds them, a parked answer resolves only when the test polls
+//! again — so a test can let a newer chain overtake an older one and check
+//! that the old answer, `Ok` or `Err`, never renders.
+
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::future::Future;
+use std::task::{Context, Poll, Waker};
+
+use companion_core::prefs::PrefStore;
+use companion_ipc::backend::Backend;
+use companion_ipc::{AppEvent, CommandName};
+use futures_util::stream::Stream;
+use serde_json::Value;
+
+use super::history::state::HistoryState;
+use super::state::{ProfileHost, ProfileState, Shown};
+use crate::data::StoreAccess;
+
+pub(super) const NOW: i64 = 1_750_050_000_000;
+
+/// One scripted answer; a parked one stays pending for exactly one poll.
+pub(super) enum Answer {
+    Now(Result<Value, String>),
+    Parked(Result<Value, String>),
+}
+
+/// Answers every command from its own queue and records the calls.
+#[derive(Default)]
+pub(super) struct Script {
+    answers: RefCell<HashMap<&'static str, VecDeque<Answer>>>,
+    pub(super) calls: RefCell<Vec<(String, Value)>>,
+}
+
+impl Script {
+    pub(super) fn answer(self, command: &'static str, answers: Vec<Answer>) -> Self {
+        self.answers.borrow_mut().insert(command, answers.into());
+        self
+    }
+
+    pub(super) fn calls_of(&self, command: &str) -> Vec<Value> {
+        self.calls
+            .borrow()
+            .iter()
+            .filter(|(name, _)| name == command)
+            .map(|(_, args)| args.clone())
+            .collect()
+    }
+}
+
+impl Backend for Script {
+    async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
+        self.calls
+            .borrow_mut()
+            .push((cmd.as_str().to_owned(), args));
+        let next = self
+            .answers
+            .borrow_mut()
+            .get_mut(cmd.as_str())
+            .and_then(VecDeque::pop_front);
+        match next {
+            Some(Answer::Now(result)) => result,
+            Some(Answer::Parked(result)) => {
+                park_once().await;
+                result
+            }
+            None => Err(format!("no scripted answer for {}", cmd.as_str())),
+        }
+    }
+
+    fn subscribe(&self) -> impl Stream<Item = AppEvent> {
+        futures_util::stream::empty()
+    }
+}
+
+async fn park_once() {
+    let mut first = true;
+    std::future::poll_fn::<(), _>(move |_| {
+        if first {
+            first = false;
+            Poll::Pending
+        } else {
+            Poll::Ready(())
+        }
+    })
+    .await;
+}
+
+/// Drives a future whose awaits all resolve within a few polls.
+pub(super) fn wait_immediate<F: Future>(future: F) -> F::Output {
+    let mut cx = Context::from_waker(Waker::noop());
+    let mut future = std::pin::pin!(future);
+    loop {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
+            return output;
+        }
+    }
+}
+
+pub(super) struct FakeHost {
+    pub(super) state: RefCell<ProfileState>,
+    pub(super) history: RefCell<HistoryState>,
+    pub(super) prefs: RefCell<PrefStore>,
+    pub(super) details: RefCell<Vec<Shown>>,
+    pub(super) tab_shown: Cell<u32>,
+}
+
+impl FakeHost {
+    pub(super) fn new() -> Self {
+        Self::with_storage(&[])
+    }
+
+    pub(super) fn with_storage(entries: &[(&str, String)]) -> Self {
+        let snapshot: BTreeMap<String, String> = entries
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), value.clone()))
+            .collect();
+        Self {
+            state: RefCell::new(ProfileState::default()),
+            history: RefCell::new(HistoryState::default()),
+            prefs: RefCell::new(PrefStore::with_snapshot("main", snapshot)),
+            details: RefCell::new(Vec::new()),
+            tab_shown: Cell::new(0),
+        }
+    }
+
+    pub(super) fn stored(&self, key: &str) -> Option<String> {
+        self.prefs.borrow().get(key).map(str::to_owned)
+    }
+
+    pub(super) fn started(&self) -> Vec<Shown> {
+        self.details.borrow().clone()
+    }
+}
+
+impl ProfileHost for FakeHost {
+    fn with_state<R>(&self, apply: impl FnOnce(&mut ProfileState) -> R) -> R {
+        apply(&mut self.state.borrow_mut())
+    }
+
+    fn with_history<R>(&self, apply: impl FnOnce(&mut HistoryState) -> R) -> R {
+        apply(&mut self.history.borrow_mut())
+    }
+
+    fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R {
+        let mut prefs = self.prefs.borrow_mut();
+        let mut access = StoreAccess::new(&mut prefs);
+        apply(&mut access)
+    }
+
+    fn now_ms(&self) -> i64 {
+        NOW
+    }
+
+    fn start_details(&self, shown: Shown) {
+        self.details.borrow_mut().push(shown);
+    }
+
+    fn show_profile_tab(&self) {
+        self.tab_shown.set(self.tab_shown.get() + 1);
+    }
+}
+
+pub(super) fn ok(value: Value) -> Answer {
+    Answer::Now(Ok(value))
+}
+
+pub(super) fn err(message: &str) -> Answer {
+    Answer::Now(Err(message.to_owned()))
+}

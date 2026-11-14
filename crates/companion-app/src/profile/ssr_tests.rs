@@ -229,7 +229,6 @@ fn the_sidebar_counts_match_the_preview_fixture() {
     );
     assert_eq!(count(&html, "teammate-avatar-fallback"), 0);
     assert_eq!(count(&html, "profile-segment-btn"), 2);
-    assert_eq!(count(&html, "recap-champ\""), 3);
     assert_eq!(
         count(&html, r#"class="profile-overview-grid profile-layout""#),
         1

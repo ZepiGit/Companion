@@ -1,0 +1,165 @@
+//! The bar above the match list: the queue filter, the manual sync and — with
+//! a Riot key set — the Riot backfill, and the status line under them
+//! (`historyBar`, `runSync`, `runRiotBackfill` of ui/main.js). The decisions
+//! (which note follows which answer, when the backfill is offered) are
+//! `companion_core::profile_history::source`; the runs are the chains here.
+//!
+//! The Riot key never reaches this code: the bar only asks whether one is set
+//! (`riotApiKey_v1`), and the backfill command carries the region and a count.
+//! The backend reads the key from its own storage and sends it to the Riot
+//! API only.
+
+use companion_core::i18n::Lang;
+use companion_core::prefs::keys as PrefKeys;
+use companion_core::profile_history::source::{
+    backfill_outcome, backfill_region, stored_region, sync_outcome, SyncAnswer, HISTORY_FILTERS,
+};
+use companion_ipc::backend::Backend;
+use companion_ipc::{CommandName, RiotBackfillArgs};
+use dioxus::prelude::*;
+use serde_json::{json, Value};
+
+use super::state::{fill_history, SyncKind};
+use super::{spawn_backfill, spawn_fill, spawn_sync};
+use crate::i18n_ctx;
+use crate::profile::state::ProfileHost;
+use crate::state::AppState;
+
+/// How many games the backfill asks Riot for.
+const BACKFILL_COUNT: u32 = 100;
+
+/// The answer of a sync command; `null` and unreadable text read as an
+/// answer without a count.
+fn read_answer(value: Value) -> SyncAnswer {
+    serde_json::from_value(value).unwrap_or_default()
+}
+
+/// `runSync`: pulls the games of the client into the local store, then
+/// reloads the list. The flag keeps a second click — on either button — from
+/// pulling the same pages twice.
+pub async fn run_sync(host: &impl ProfileHost, backend: &impl Backend, mount: u64) {
+    if !host.with_history(|history| history.begin_run(SyncKind::Lcu, mount)) {
+        return;
+    }
+    let answer = backend
+        .invoke(CommandName::SyncMatchHistory, json!({}))
+        .await
+        .map(read_answer);
+    let outcome = sync_outcome(answer);
+    host.with_history(|history| history.set_note(outcome.note));
+    if outcome.reload {
+        fill_history(host, backend, mount).await;
+    }
+    host.with_history(|history| history.end_run());
+}
+
+/// `runRiotBackfill`: pulls the full history through the Riot web API. It takes
+/// longer than the client sync (rate limits). Progress stays when a run
+/// stops on an error, because the writes are idempotent, so the list reloads
+/// after every answer.
+pub async fn run_backfill(host: &impl ProfileHost, backend: &impl Backend, mount: u64) {
+    if !host.with_history(|history| history.begin_run(SyncKind::Riot, mount)) {
+        return;
+    }
+    let region =
+        host.with_store(|store| stored_region(store.get_item(PrefKeys::REC_REGION_V1)).to_owned());
+    let args = serde_json::to_value(RiotBackfillArgs {
+        region,
+        count: BACKFILL_COUNT,
+    })
+    .expect("args serialize");
+    let answer = backend
+        .invoke(CommandName::RiotBackfill, args)
+        .await
+        .map(read_answer);
+    let outcome = backfill_outcome(answer);
+    host.with_history(|history| history.set_note(outcome.note));
+    if outcome.reload {
+        fill_history(host, backend, mount).await;
+    }
+    host.with_history(|history| history.end_run());
+}
+
+/// `.history-bar`: queue choice, the sync buttons and the status line.
+#[component]
+pub fn HistoryBar(mount: u64, lang: Lang) -> Element {
+    let app = use_context::<AppState>();
+    let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
+    let (queue_id, busy_lcu, busy_riot, note) = {
+        let history = app.profile.history.read();
+        (
+            history.queue_id,
+            history.busy(SyncKind::Lcu, mount),
+            history.busy(SyncKind::Riot, mount),
+            history.note.text(&t),
+        )
+    };
+    // The backfill needs a key and a Riot region: `GLOBAL` is not a Riot
+    // concept. Only the presence of the key matters here.
+    let offers_backfill = {
+        let prefs = app.prefs();
+        let prefs = prefs.read();
+        backfill_region(
+            prefs.get(PrefKeys::RIOT_API_KEY_V1),
+            prefs.get(PrefKeys::REC_REGION_V1),
+        )
+        .is_some()
+    };
+    let on_queue = {
+        let app = app.clone();
+        move |event: Event<FormData>| {
+            let value = event.value();
+            // The empty string is the sentinel for all queues: a select value
+            // cannot hold null.
+            let queue = if value.is_empty() {
+                None
+            } else {
+                value.parse::<i64>().ok()
+            };
+            let mut history = app.profile.history;
+            history.write().queue_id = queue;
+            spawn_fill(&app, mount);
+        }
+    };
+    let sync = {
+        let app = app.clone();
+        move |_| spawn_sync(&app, mount)
+    };
+    let backfill = {
+        let app = app.clone();
+        move |_| spawn_backfill(&app, mount)
+    };
+    rsx! {
+        div { class: "history-bar",
+            label { class: "history-filter-label", r#for: "history-queue", {t("history.filter")} }
+            select { id: "history-queue", class: "history-queue", onchange: on_queue,
+                for (id, key) in HISTORY_FILTERS {
+                    option {
+                        key: "{key}",
+                        value: id.map_or_else(String::new, |id| id.to_string()),
+                        selected: id == queue_id,
+                        {t(key)}
+                    }
+                }
+            }
+            button {
+                class: "history-sync",
+                "type": "button",
+                disabled: busy_lcu,
+                onclick: sync,
+                {t(if busy_lcu { "history.syncing" } else { "history.sync" })}
+            }
+            if offers_backfill {
+                button {
+                    id: "history-riot-backfill",
+                    class: "history-sync",
+                    "type": "button",
+                    disabled: busy_riot,
+                    onclick: backfill,
+                    {t(if busy_riot { "history.riotBackfilling" } else { "history.riotBackfill" })}
+                }
+            }
+            div { id: "history-note", class: "history-note", "aria-live": "polite", "{note}" }
+        }
+    }
+}

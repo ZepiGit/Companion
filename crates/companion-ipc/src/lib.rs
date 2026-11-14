@@ -38,6 +38,12 @@ pub use payloads::{
     LoadingRecentResult, LoadingScreenSnapshot, LocalePayload, MoveModePayload,
     OverlayControlPayload, StatusPayload, SummonerPayload,
 };
+// The match history commands (profile tab).
+pub use payloads::history::{
+    GameIdArgs, GetMatchHistoryArgs, GoldPoint, HistoryRow, MatchDetail, MatchHistoryPayload,
+    Participant, ParticipantTimeline, RiotBackfillArgs, SkillPoint, SyncAnswer, Timeline, V5Event,
+    V5Participant, V5Timeline,
+};
 // The profile commands (profile tab).
 pub use payloads::profile::{
     GetProfileForArgs, GetProfileStatsArgs, GetRankHistoryArgs, GetSeasonRanksArgs, MasteryEntry,

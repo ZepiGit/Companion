@@ -12,6 +12,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod history;
 pub mod profile;
 
 /// `status` — lifecycle of one backend source (data dragon, game watcher, LCU).

@@ -13,6 +13,8 @@ use crate::profile::{
     champion_summary_from_matches, profile_kda, profile_recap, stats_winrate, teammate_rows,
     KdaTriple, MatchRow, Recap, RecapChamp, Teammate,
 };
+use crate::profile_history::data::HistoryRow;
+use crate::profile_history::row::game_context;
 use crate::profile_overview::replace_tokens;
 
 /// The dash that stands for an unknown value.
@@ -245,6 +247,21 @@ impl RecapModel {
 pub fn recap_model(rows: &[Value]) -> RecapModel {
     let matches = match_rows(rows);
     let modes: Vec<&str> = rows.iter().map(|row| normalize_context(row).mode).collect();
+    recap_of(&matches, &modes)
+}
+
+/// `profileRecap` over the typed rows of the match history: the same
+/// aggregation, with the mode of every row from the shared context rules.
+pub fn recap_model_of_rows(rows: &[HistoryRow]) -> RecapModel {
+    let matches: Vec<MatchRow> = rows.iter().map(HistoryRow::match_row).collect();
+    let modes: Vec<&str> = rows
+        .iter()
+        .map(|row| game_context(row.queue_id, row.game_mode.as_deref(), None).mode)
+        .collect();
+    recap_of(&matches, &modes)
+}
+
+fn recap_of(matches: &[MatchRow], modes: &[&str]) -> RecapModel {
     let Recap {
         results,
         wins,
@@ -252,7 +269,7 @@ pub fn recap_model(rows: &[Value]) -> RecapModel {
         ratio,
         cs_per_min,
         top,
-    } = profile_recap(&matches, &modes);
+    } = profile_recap(matches, modes);
     let kda_games = matches
         .iter()
         .filter(|row| {

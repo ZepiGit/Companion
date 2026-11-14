@@ -1,5 +1,5 @@
 # 58 — Dioxus: Profil, Match-Historie und Match-Details
-Status: ready
+Status: resolved
 Blocked by: 57
 Phase: P5
 Type: task
@@ -40,3 +40,124 @@ Historien-Fälle der Specs im Paritäts-Manifest; Golden-Fälle für Zeilen-Mode
 Der Riot-API-Key verlässt das Gerät nur Richtung Riot-API.
 
 ## Answer
+
+### Was gebaut wurde
+
+**companion-core** (`companion_core::profile_history`, rein; Uhr, Sprache und Icon-Katalog als Argument):
+- `data`: die getypte, tolerante Form der Zeilen (`HistoryRow`), Teilnehmer (`Participant`), Details (`MatchDetail`) und beider Timelines (`Timeline`, `V5Timeline`). Ein Feld des falschen JSON-Typs liest als unbekannt (wie `profileNumber`/`Array.isArray` im JS), fehlende Felder bleiben fehlend und werden nie als `null` geschrieben (Roundtrip).
+- `row` (Zeilen-Model: Queue-Label, Ergebnis mit Arena-Platz, Lane, Badges, Rune-Vorschau, Zauber, Items, CS/Gold/Dauer/DPM/GPM, KDA), `time` (`profileTimeAgo`), `runes` (`normalizeRunes`, Vorschau, Brett, Spieler-Leiste), `perf` (Performance-Diagramm als SVG-Formen), `skills` (`fullSkillOrder`, Skill-Panel), `gold` (Gold-Kurve, `goldAt`), `detail` (Teams, Spielerzeilen, Loadout, `findSelfParticipant`), `source` (Quellenregel der Liste, Hinweiszeile, Sync-/Backfill-Ausgänge, Backfill-Sichtbarkeit), `cache` (50 Einträge in Einfügereihenfolge).
+- Kleine Eingriffe in Bestehendes: `SideGroup.chip` (ob die Team-Ergebniskarte existiert; „unbekanntes Ergebnis" ist ein Chip, `win`/`placement` allein sagen das nicht), `sidebar::recap_model_of_rows` (derselbe Recap über getypte Zeilen; `recap_model` für Roh-JSON bleibt).
+
+**companion-ipc** (`payloads/history.rs`, eigener Block, in `payloads.rs` nur `pub mod history;`, in `lib.rs` ein Re-Export-Block): `GetMatchHistoryArgs` (`queueId` wird bei „alle Queues" als explizites `null` geschrieben, wie das JS), `GameIdArgs`, `RiotBackfillArgs` (Region und Zahl, nie der Key), Re-Exporte der Core-Typen und `SyncAnswer` (Antwort von `sync_match_history` und `riot_backfill`). Roundtrip-Tests gegen sieben Fixtures im Schreibstil der Produzenten (`tests/fixtures/history/*.json`) und gegen die Preview-Fixtures.
+
+**companion-app** (`profile/history/`): `state.rs` (reiner Zustand und alle Ketten hinter `ProfileHost`: `fill_history` mit `historySeq`, `load_detail`, `ensure_timeline`, `ensure_timeline_v5`, `on_match_history`; Liste, Hinweis, offene Detail-Panels und die drei Session-Caches liegen in einem eigenen `HistoryState`/Signal neben dem Tab-Zustand), `backfill.rs` (`run_sync`, `run_backfill`, `HistoryBar`: Queue-Auswahl `#history-queue`, `.history-sync`, `#history-riot-backfill` nur mit gesetztem `riotApiKey_v1` und Riot-Region, `#history-note` mit `aria-live`), `mod.rs` (`HistorySection`, `HistoryView`, `MatchesSection` für Eigen- und Fremdprofil), `row.rs` (`MatchEntry`, Enter/Leertaste/Klick, `aria-expanded`, lazy gebautes Panel), `detail.rs` (Rune-Brett, Teams, Spieler-Leiste, nur eine offen), `timeline.rs` (Skill-Zeitleiste), `gold_curve.rs` (Gold-Kurve als SVG), `perf.rs` (Performance-Diagramm). Verdrahtet in `profile/mod.rs` (Overview, Fremdprofil-Spalte, `ProfileHandle.history`, `LiveHost::with_history`) und `state.rs` (`match-history`-Ereignis). Alle Bilder laufen über `profile/image.rs` (Retry mit Cache-Buster; neu: optionaler `alt`, damit das dekorative Zweitrunen-Icon seinen Tooltip behält).
+
+**Schritt 5 (Übergabe aus Ticket 57):**
+- Recap-Quellenregel: `select_history` — nichtleere DB-Historie hat Vorrang, das Client-Fenster ist nur Fallback (leerer, fehlender, fehlerhafter Store), dieselbe Queue-Auswahl wie die Liste. Recap, Performance-Diagramm und Liste beschreiben genau eine Auswahl (`MatchesSection`); der Zwischenstand aus Ticket 57 (Recap aus dem Client-Fenster) ist entfernt.
+- Performance-Diagramm für Eigen- und Fremdprofil (Fremdprofil: Client-Fenster dieses Spielers, bis 100 Spiele, ohne Filterleiste).
+- Fremdprofil-Match-Liste mit aufklappbaren Details.
+- Die zwei Originalfälle `profile overview v2 classifies every touchpoint with exact counts` und `profile client windows include up to 100 games and report smaller samples honestly` stehen im Paritäts-Manifest, dazu `match detail v2 renders board, skill panel, and both teams`; alle drei laufen unverändert gegen den Dioxus-Build und sind grün.
+
+**Orakel und Tests:**
+- `tools/oracle/cases/profile_history.mjs`: 261 Golden-Fälle aus dem LAUFENDEN `ui/profile-view.js`, `ui/dom.js` und zwei ausgeschnittenen Blöcken von `ui/main.js` (Historie, Timeline-Caches). `tests/profile_history.rs` (19 Tests) liest sie: Zeilen (Queue-, Ergebnis-, Zeit-, Lane-, Badge-, Rune-, Zahlen-Randfälle), Diagramm, Runen, Brett, Leiste, Skill-Reihenfolge und -Panel, Gold-Kurve, Teams, Quellenregel samt Queue-Filter, Sync-/Backfill-Hinweise, Filterleiste, Caches.
+- 20 Ketten-Tests (`history/chain_tests.rs`, die Sync-, Detail- und Timeline-Fälle liest das Golden-JSON, der gemeinsame skriptgesteuerte Backend steht jetzt in `profile/test_support.rs`), 17 SSR-Tests (`history/ssr_tests.rs`), 9 Roundtrip-Tests (`companion-ipc/tests/history_roundtrip.rs`).
+- `tests/preview/next/history.spec.js`: 25 Tests gegen den Dioxus-Build (Filter, Sync, Backfill, Quellenregel, Ereignis, Tastatur, Detail, Fehler, Diagramm, Bild-Retry, die zehn Stress-/Scroll-Fälle, Überlauf, axe).
+- Das Mock `tools/preview/mock-bootstrap.js` liefert in `get_static_meta` jetzt die `abilities` je Champion, wie das echte Backend (`static_data.rs`); ohne sie hat die Dioxus-App keine Fähigkeiten-Icons.
+
+### Rot-Belege und Mutationsproben
+
+Rot zuerst: `tests/profile_history.rs` ohne das Modul → `E0432 unresolved import companion_core::profile_history` und zehnmal `E0433` (Modul vorübergehend aus dem Baum genommen, danach zurück). Der erste grüne Lauf fand zwei Fehler im Test, keinen im Code: das deutsche Zeit-Golden (siehe Abweichung 5) und eine falsche Mindestzahl. Der erste Lauf der Playwright-Specs fand zwei Fehler der Tests (das Mock verzögert `sync_match_history` nicht; jetzt über den `invoke`-Wrapper) und einen echten Fehler des Mocks (fehlende `abilities`).
+
+Mutationsproben (je Mutation rot, danach zurückgesetzt; das Skript prüft vorher, dass jede Mutationsstelle genau einmal vorkommt):
+
+| Mutation | roter Test |
+|---|---|
+| Queue-Filter ignoriert (`.filter(\|_\| true)`) | `the_history_source_rule_reproduces_the_js_golden`, `the_queue_filter_keeps_only_the_chosen_queue_of_the_live_window`; App: `chain_tests::the_queue_filter_reaches_the_store_and_the_client_window` |
+| Recap-Quellenregel: DB nie bevorzugt | `the_history_source_rule_reproduces_the_js_golden`, `the_sync_and_backfill_notes…`; App: `chain_tests::the_store_wins_over_the_client_window`, `a_superseded_fill_never_renders`, `every_recorded_sync_run_ends_the_same_way` |
+| Queue wird nicht an den Store geschickt | `chain_tests::the_queue_filter_reaches_the_store_and_the_client_window` |
+| Recap bekommt eine andere Auswahl als die Liste | `ssr_tests::the_recap_describes_the_selection_the_list_shows` |
+| DPM mit `*` statt `/` | `match_rows_reproduce_the_js_golden` |
+| Zeitgrenze von `Date` verdoppelt; `timestamp >= 0` | `match_rows…`, `the_row_time_needs_a_real_timestamp` |
+| unbekanntes Ergebnis als Niederlage | `match_rows…`, `the_teams_of_a_detail…` |
+| Diagramm-x mit `W-15` | `the_performance_chart_reproduces_the_js_golden` |
+| Shard-Bereich `5000..6001` | `runes_normalize_like_the_js` |
+| Vorschau mit vier statt drei Primärrunen | `the_rune_preview_of_a_row_reproduces_the_js_golden` (erst mit dem Fall `runes-preview-extra-primaries` rot, vorher grün: Lücke gefunden und geschlossen) |
+| Legacy-Zweitrunen `take(1)` | `runes_normalize…`, `match_rows…`, `the_rune_board…` |
+| Skill-Gleichstand umgekehrt; Cap 6 statt 5 | `the_skill_panel…`, `the_skill_order_pads_like_dom_js` |
+| Gold-Basislinie `H-5`; Interpolation `*` statt `/` | `the_gold_curve…`, `gold_is_interpolated_between_frames` |
+| Loadout-Trenner ohne `parts`-Prüfung | `the_teams_of_a_detail…` |
+| Sync-Hinweis ab `n >= 0`; Hinweis nach leerer Liste | `the_sync_and_backfill_notes…`, `the_history_source_rule…` |
+| Backfill auch in `GLOBAL` | `the_filter_bar_reproduces_the_js_golden` |
+| Cache-Obergrenze 51 | `the_session_caches_keep_fifty_entries_in_insertion_order` |
+| Items ohne ganzzahlige Prüfung | `match_rows…`, `the_teams_of_a_detail…`, `the_typed_rows_read_leniently…` |
+| `queueId` bei „alle" nicht geschrieben (ipc) | `the_arguments_match_the_calls_the_old_ui_makes` |
+| `historySeq`-Guard entfernt | `chain_tests::a_superseded_fill_never_renders` (Ok und Err) |
+| Host muss nicht eingehängt sein | `chain_tests::a_fill_for_a_host_that_left_the_page_renders_nothing` |
+| Timeline ohne Dedupe | `concurrent_panels_of_one_game_ask_for_its_timeline_once` |
+| Riot-Fehler nicht als „nicht verfügbar" gecacht | `a_failed_riot_timeline_is_cached_as_not_available` |
+| `match-history` auch beim Fremdprofil | `the_match_history_event_rebuilds_the_list_of_the_own_overview_only` |
+| Sync-Flag ohne Wirkung | `a_second_run_is_ignored_while_one_holds_the_flag` |
+| Detail-Cache nur bei offenem Panel | `every_recorded_detail_outcome_ends_the_same_way` |
+| gewählte Queue nicht markiert; Backfill immer angeboten | `ssr_tests::the_chosen_queue_is_selected…`, `the_bar_keeps_the_old_ids…` |
+
+Äquivalente Mutante: `strip.insert(0, Missing)` → `push` ändert nichts, weil die Notiz „Runen fehlen" nur bei ganz leerer Leiste entsteht.
+
+### Zuordnung der Historien- und Detail-Fälle
+
+**`tests/preview/profile-v2-contract.spec.js`:**
+
+| Spec-Fall | neue Stelle |
+|---|---|
+| `profile overview v2 classifies every touchpoint with exact counts` | Manifest (Original), grün gegen `next`; jetzt mit `#history-queue, .history-sync` (2) und `.match-row.expandable` (8) |
+| `profile client windows include up to 100 games …` | Manifest (Original); die Fremdprofil-Liste zeigt 100 bzw. 37 Zeilen; SSR: `a_foreign_profile_lists_the_clients_window_up_to_100_games` |
+| `match detail v2 renders board, skill panel, and both teams` | Manifest (Original), grün: Brett (9 gewählte Runen, 3 Shard-Zeilen, 9 Shards), zwei Teams, ein Ergebnis-Chip, 18 Level, 3 Prioritäts-Kacheln, 7 Fähigkeiten-Bilder (alle geladen), 10/9 Spieler-Knöpfe, genau ein offener Streifen, Gold-Kurve mit einer Linie und einem Kill-Marker; SSR: `an_opened_detail_matches_the_counts_of_the_old_contract_spec` |
+| `profile v2 has no horizontal overflow at WxH` (2) | `next/history.spec.js` „the history with an open detail has no horizontal overflow" (2); der Sammlungs-Teil bleibt offen |
+| `profile v2 overview and collection have no axe violations` | `next/history.spec.js` „the history has no axe violations with an open detail" (Eigen- und Fremdliste); der Sammlungs-Teil bleibt offen |
+| Sammlung, Lightbox, Champion-Pool, Skin-Spuren | nicht Historie |
+
+**`tests/preview/profile-repair.spec.js`:**
+
+| Spec-Fall | neue Stelle |
+|---|---|
+| `profile values and focus stay inside cards at …` (8) | `next/history.spec.js` „long values and focus stay inside the row and its detail at …" (8). Das Original setzt `matchRow`, `matchDetailCache` und `mdSideTeams` (JS-Interna, die der Dioxus-Build nicht hat); die Kopie rendert dieselben Werte (99/99/99, lange Riot-ID über den Detail-Antwort-Wrapper) durch die echten Komponenten und prüft dieselben Grenzen. Die Baseline führt den Fall nicht als rot. |
+| `profile history contains wheel and keyboard scrolling at …` (2) | `next/history.spec.js` „the history contains wheel and keyboard scrolling at …" (2): 100 Zeilen über `renderProfile`, dieselben Rad-, Home- und PageDown-Prüfungen |
+
+**`ui/tests/profile-data.test.mjs`:**
+
+| JS-Fall | Rust |
+|---|---|
+| `unknown stats render as missing, actual zero and zero-death KDA remain measured` | Golden `row-missing-stats`, `row-dirty-stats`, `row-measured-zeros`, `row-time-missing`, `row-59-seconds`, `row-10801-seconds`, `row-exactly-one-minute`, `row-three-hours`; die Skalare `profileNumber`/`profileKda`/`profileDurationMinutes` aus Ticket 18 |
+| `performance chart breaks both lines at null, retains raw high KDA and real zero` | Golden `perf-spec-null-break` (dieselben fünf Zeilen), `perf-null-breaks-line`, `perf-zero-measured`, `perf-big-kda`, `perf-win-states` |
+| `performance window contains the latest fifty matches` | Golden `perf-51-rows`, `perf-over-fifty` |
+| `Arena groups observed duos, not transport teams or a fixed player count` | Golden `teams-arena-spec` (die sechs Spieler des JS-Tests), `teams-arena-subteams`, `teams-arena-mixed-placements`, `teams-unknown-team` |
+| `runes apply to Rift and ARAM only, missing history is not not-applicable` | Golden `row-rift-full`, `row-aram`, `row-queue-420-with-arena-mode`, `row-queue-99999-classic`, `row-queue-1740-cherry`, `row-queue-2400-kiwi-with-runes`, `row-runes-in-arena-skipped`, `row-lane-in-aram-dropped`; `strip-full`, `strip-not-applicable`, `strip-missing-runes`; `teams-aram-runes`, `teams-mayhem-no-runes` |
+| `missing rune history shows a data state only where runes are applicable` | `ssr_tests::a_missing_board_in_a_rune_mode_says_so`, `a_detail_without_runes_applies_the_no_runes_class` |
+| `champion pool shows one aggregate …` | nicht Historie (Pool) |
+| `expanding a match player retains inline items and spells without repeating them` | Golden `teams-loadout-variants`, `strip-full` (die Leiste kennt nur Runen); Browser: `next/history.spec.js` „a player name opens that player's profile …" (Loadout vorher und nachher gleich, `.pd-item` 0) |
+| `self identity follows displayed PUUID across accounts and rejects ambiguous champions` | Golden `teams-me-by-account-puuid`, `teams-me-by-name`, `teams-me-by-champion`, `teams-me-not-found` (und die `findSelfParticipant`-Fälle aus Ticket 18) |
+| `aggregate KDA uses only complete triples; awards require mode and credible duration` | Golden `row-badges-two`, `row-badges-aram-only-kda`, `row-badges-remake`, `row-badges-arena-none` (Zeilen-Teil; Aggregat-Teil in Ticket 57) |
+| `profile errors isolate raw diagnostics`, Teammates | Ticket 57; das Detail-Gegenstück: `chain_tests::every_recorded_detail_outcome_ends_the_same_way` (Fehlerkarte mit Diagnose-Aufklapper), Browser „a detail the client cannot give says so, and a failing one keeps its raw text apart" |
+
+### Abweichungen
+
+1. **Dateien außerhalb der Ticketliste:** `companion-core` (`lib.rs`, `profile.rs`: ein Feld, `profile_overview/sidebar.rs`: `recap_model_of_rows`, Tests, Golden), `companion-ipc` (`lib.rs`, `payloads.rs`: eine Zeile, `tests/`), `companion-app` (`profile/mod.rs`, `recap.rs`, `image.rs`, `state.rs`; `chain_tests.rs` und `ssr_tests.rs` von Ticket 57 angepasst: der gemeinsame Backend-Skript liegt jetzt in `test_support.rs`, der Recap-Zwischenstand ist aus dem Übersichts-SSR-Test entfernt), `tools/oracle/cases/profile_history.mjs`, `tools/preview/mock-bootstrap.js` (`abilities`), `tests/preview/next/history.spec.js`. Keine neue Dependency, `Cargo.lock` unverändert.
+2. **Sync beim Öffnen:** das Ticket (Schritt 2) nennt `sync_match_history` beim Öffnen und auf das Ereignis. Die alte UI ruft den Sync nur über den Knopf auf (`runSync`); Öffnen und `match-history` laden die Liste per `get_match_history` neu, der Backend synchronisiert selbst. Umgesetzt wie die alte UI.
+3. **Seiten:** die alte UI liest die 100 Spiele mit einer Anfrage (`limit: 100`, das Backend kappt bei 200); der Port ebenso, keine Seitenschleife.
+4. **Eine Ladung statt zwei:** die alte UI baut die Übersicht nach den Aggregaten neu und lädt die Historie dabei ein zweites Mal (und klappt offene Zeilen zu). Der Port baut sie nicht neu: ein Abruf beim Öffnen, offene Zeilen bleiben offen.
+5. **Relative Zeit nur englisch (Lücke):** `companion_core::relative_time` aus Ticket 50 ist im Hauptstand nicht da. `profile_history::time::time_label` ist die eine Stelle, an der die Sprache eintritt: Englisch für alle Sprachen, Französisch über den Baguette-Scherz wie in `dom.js`. Das Golden `row-rift-de` hält die Lücke fest (das JS sagt „vor 2 Stunden", der Port „2 hours ago"; der Test prüft genau das und vergleicht den Rest der Zeile). Beim Merge von Ticket 50 wird der Rumpf von `time_label` durch `relative_time::time_ago_in` ersetzt.
+6. **Rune-Brett nur kompakt:** die alte UI zeichnet den ganzen runesReforged-Baum (alle Optionen jedes Slots, die gewählten hell), wenn `LolData.runeTrees` da ist, sonst den kompakten Rückfall (nur gewählte Runen plus die drei Shard-Zeilen). `get_static_meta` liefert nur den flachen Runen-Index, keine Slots; der Port zeichnet deshalb den kompakten Rückfall (Golden aus dem JS mit `runeTrees = null`). Der vollständige Baum braucht die Slots im Katalog (`StaticMeta`), das ist Datenlage, nicht Darstellung.
+7. **Gold-Punkt ohne `t`/`g`:** das JS druckt dafür `NaN` in die Polylinie (ungültig, der Browser verwirft sie); der Port zeichnet bei 0. Die Produzenten schreiben immer beide Felder; `null` verhält sich wie im JS (Golden `gold-null-values`).
+8. **Tolerante Typen:** `level` und die Statistikfelder lesen als Zahl, ein String an dieser Stelle ist „unbekannt" (das JS druckt `String(level)` für alles Nichtleere). Ids sind ganzzahlig; ein Bruch wie `1.5` trägt nirgends ein Icon und fällt weg (Items) bzw. liest als unbekannt. Kein Produzent schreibt so etwas.
+9. **`ProfilePayload.matches` bleibt Roh-JSON:** der Snapshot unter `profile_cache_v1_<puuid>` muss für die alte UI lesbar bleiben; die getypte Form entsteht beim Anzeigen (`HistoryRow::from_values`).
+10. **Hinweis nach Sync:** wie im JS überschreibt der Hinweis der Neu-Ladung („N Spiele lokal gespeichert") den Sync-Hinweis sofort, sobald Spiele da sind; sichtbar bleibt der Sync-Hinweis bei Fehler, Trennung und nach dem Backfill-Fehler. Das ist die Reihenfolge des JS (`setHistoryNote`, dann `fillHistory`), nicht ein Fehler des Ports.
+11. **Nicht im Manifest, mit Ersatz in `next/history.spec.js`:** die acht Stress- und zwei Scroll-Fälle von `profile-repair.spec.js` (JS-Interna, siehe Tabelle). Offen bleiben die Sammlungs-Teile der Überlauf- und axe-Fälle von `profile-v2-contract.spec.js` (Ticket 59).
+12. **Keine Tastatur-Brücke nötig:** die Zeilen haben Element-Handler (Enter, Leertaste, mit `is_auto_repeating` wie `ev.repeat`), die in beiden Renderern gelten; die Historie hat keinen Escape-Pfad.
+13. **Port:** `NEXT_BASE_URL=http://127.0.0.1:5258 NEXT_PORT=5258`.
+14. **Fixtures der Roundtrip-Tests:** die sieben Dateien in `companion-ipc/tests/fixtures/history/` sind aus dem Code der Produzenten abgeleitet (Schlüsselmengen von `match_json`, `participant_json`, `parse_profile_matches`, `parse_match_detail`, `parse_match_timeline`, `parse_v5_timeline`, `sync`, `riot_backfill`), nicht durch Ausführen der Produzenten erzeugt (das Backend-Crate bleibt unberührt). Das Mock schreibt an einer Stelle ein explizites `null` (`position: null`) und an einer Stelle ein zusätzliches `gameId` in die Timeline; der Preview-Roundtrip nennt beides ausdrücklich.
+
+### Offen bis Push
+- Das Desktop-Backend ist noch `StubBackend` (Ticket 44/62): der Windows-Build zeigt die Historie bis dahin nur aus dem Client-Fenster des Profils (Befehle schlagen fehl, die Liste fällt auf das Fenster zurück). Die Ketten laufen nativ im Test und im Web-Build gegen den Preview-Mock; der Windows-Build wurde nur per `cargo clippy --target x86_64-pc-windows-gnu` geprüft.
+- Relative Zeit je Sprache (Abweichung 5) und der vollständige Runen-Baum (Abweichung 6) brauchen Ticket 50 bzw. Baum-Daten im Katalog.
+- `riotApiKey_v1` wird nur auf Vorhandensein gelesen; ob der Desktop-Snapshot des Speichers den Key enthält, entscheidet die Windows-CI mit dem Desktop-Backend (der Export schließt ihn aus, der Snapshot nicht).
+
+CHANGELOG-Zeile: - **Match-Historie (Ticket 58):** der Profil-Tab der Dioxus-App zeigt die Match-Historie wie die alte UI: bis zu 100 Spiele mit Queue-Filter, Sync- und (mit Riot-Key und Region) Backfill-Knopf, aufklappbare Zeilen mit Runen, Items, CS, Schaden, Skill-Zeitleiste, Gold-Kurve und beiden Teams, Performance-Diagramm und Recap; das Fremdprofil zeigt dieselbe Liste aus dem Client-Fenster. Die DB-Historie hat Vorrang vor dem Client-Fenster und speist Recap, Diagramm und Liste gemeinsam. Die reine Logik liegt in `companion_core::profile_history` (261 Golden-Fälle aus `ui/profile-view.js` und `ui/main.js`), die getypten Payloads in `companion_ipc` (Roundtrip gegen Produzenten-Fixtures); jede Ladekette trägt eine Sequenznummer und verwirft überholte Antworten, auch Fehler. **Warum:** die Historie läuft ohne JS gegen dieselben Daten wie die alte UI und schließt die Übergabe aus Ticket 57 (Recap-Quellenregel, Performance-Diagramm, Fremdprofil-Liste). **Gates:** `rust`, `win`, `next` (63 Tests; die drei Originalfälle `profile overview v2 …`, `profile client windows …` und `match detail v2 …` unverändert grün, dazu 25 neue) und `js` (720/720, `oracle:check`) je Exit 0; Mutationsproben an Queue-Filter, Quellenregel und den neuen Kerntests rot und zurückgesetzt. Offen bis Push: Desktop-Backend (Stub), relative Zeit je Sprache (Ticket 50), vollständiger Runen-Baum.

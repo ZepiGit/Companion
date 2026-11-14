@@ -4,9 +4,10 @@
 //! wire the queue tabs and the champion tiles.
 
 use companion_core::i18n::Lang;
+use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_overview::replace_tokens;
 use companion_core::profile_overview::sidebar::{
-    match_rows, most_played_rows, recap_model, MOST_PLAYED_QUEUES,
+    match_rows, most_played_rows, recap_model_of_rows, MOST_PLAYED_QUEUES,
 };
 use companion_core::shell::TabId;
 use dioxus::prelude::*;
@@ -120,11 +121,11 @@ pub fn MostPlayedCard(matches: Vec<Value>, window_label: String, lang: Lang) -> 
 /// average KDA and CS/min, the three most played champions and one line of
 /// summary. Observed values only; no trend claims.
 #[component]
-pub fn Recap(matches: Vec<Value>, lang: Lang) -> Element {
+pub fn Recap(matches: Vec<HistoryRow>, lang: Lang) -> Element {
     let state = use_context::<AppState>();
     let assets = use_context::<AssetsMemo>();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
-    let recap = recap_model(&matches);
+    let recap = recap_model_of_rows(&matches);
     let sample = |n: i64| {
         replace_tokens(
             &t("profile.stats.sample"),

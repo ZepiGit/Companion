@@ -521,7 +521,13 @@
         const version = metadata.dataDragon.version;
         const champs = {};
         for (const champ of Object.values(champions)) {
-          champs[champ.key] = { slug: champ.id, name: champ.name, title: champ.title, tags: champ.tags || [] };
+          // The backend row carries the ability image files of championFull.json (Q, W, E, R).
+          const abilities = {};
+          ["Q", "W", "E", "R"].forEach((key, index) => {
+            const file = champ.spells?.[index]?.image?.full;
+            if (file) abilities[key] = file;
+          });
+          champs[champ.key] = { slug: champ.id, name: champ.name, title: champ.title, tags: champ.tags || [], abilities };
         }
         const runeIndex = {};
         for (const tree of runes) {

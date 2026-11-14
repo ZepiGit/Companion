@@ -278,6 +278,7 @@ impl AppState {
                     crate::profile::handle_summoner(self, &payload);
                 }
             }
+            EventName::MatchHistory => crate::profile::history::handle_match_history(self),
             EventName::Locale => {
                 if let Ok(payload) = serde_json::from_str::<LocalePayload>(payload) {
                     // `LolData.setLocale` stores the raw client locale before

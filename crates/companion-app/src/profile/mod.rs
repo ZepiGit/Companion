@@ -1,15 +1,17 @@
 //! The profile tab: identity header, the current and past season ranks with
-//! the LP history, the recap, the recurring teammates and the account
-//! switcher with its search — the overview of ui/profile-view.js. The match
-//! history, the champion pool and the collection fill their slots later: the
-//! overview leaves `#profile-history` and the two sub-view hulls open for them.
+//! the LP history, the recurring teammates, the account switcher with its
+//! search, and the match history with its performance chart, recap and
+//! expandable details ([`history`]) — the overview of ui/profile-view.js. The
+//! champion pool and the collection fill their sub-view hulls later.
 //!
-//! The decisions are `companion_core::profile_overview`; the load chains with
+//! The decisions are `companion_core::profile_overview` and
+//! `companion_core::profile_history`; the load chains with
 //! their sequence guards are [`state`]; the components in the sibling
 //! modules paint the result. Everything that reads the clock or the
 //! storage goes through [`LiveHost`], so the chains run headless in the tests.
 
 pub mod accounts;
+pub mod history;
 pub mod identity;
 pub mod image;
 pub mod local_time;
@@ -29,12 +31,15 @@ mod chain_tests;
 mod dom_tests;
 #[cfg(test)]
 mod ssr_tests;
+#[cfg(test)]
+mod test_support;
 
 use std::rc::Rc;
 
 use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
 use companion_core::profile::fmt_compact;
+use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_overview::sidebar::{teammate_window_label, window_label};
 use companion_core::shell::TabId;
 use companion_ipc::SummonerPayload;
@@ -44,10 +49,12 @@ use dioxus::prelude::*;
 use crate::data::StoreAccess;
 use crate::i18n_ctx;
 use crate::profile::accounts::{BackRow, CacheNotice, Favorites, Welcome};
+use crate::profile::history::state::HistoryState;
+use crate::profile::history::{HistorySection, MatchesSection};
 use crate::profile::identity::Hero;
 use crate::profile::image::FallbackImg;
 use crate::profile::ranks::RankCard;
-use crate::profile::recap::{MostPlayedCard, Recap};
+use crate::profile::recap::MostPlayedCard;
 use crate::profile::state::{
     load_details, load_own, on_lcu_disconnected, on_summoner, open_foreign, submit_search,
     Aggregates, Body, Displayed, ProfileHost, ProfileState, ProfileView, SearchOutcome, Shown,
@@ -67,6 +74,9 @@ pub type AssetsMemo = Memo<Assets>;
 #[derive(Clone)]
 pub struct ProfileHandle {
     pub state: Signal<ProfileState>,
+    /// The match history of the overview: its list, note and caches. A
+    /// signal of its own, so a history answer never re-renders the tab.
+    pub history: Signal<HistoryState>,
     /// Bumped by every switch to the profile tab; the panel reloads the own
     /// profile on it (unless a foreign one is open).
     pub activation: Signal<u64>,
@@ -77,6 +87,7 @@ impl ProfileHandle {
     pub fn new(backend: Rc<AppBackend>) -> Self {
         Self {
             state: Signal::new(ProfileState::default()),
+            history: Signal::new(HistoryState::default()),
             activation: Signal::new(0),
             backend,
         }
@@ -127,6 +138,12 @@ pub fn host_of(app: &AppState) -> LiveHost {
 impl ProfileHost for LiveHost {
     fn with_state<R>(&self, apply: impl FnOnce(&mut ProfileState) -> R) -> R {
         let mut signal = self.app.profile.state;
+        let mut guard = signal.write();
+        apply(&mut guard)
+    }
+
+    fn with_history<R>(&self, apply: impl FnOnce(&mut HistoryState) -> R) -> R {
+        let mut signal = self.app.profile.history;
         let mut guard = signal.write();
         apply(&mut guard)
     }
@@ -378,7 +395,7 @@ fn Overview(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> Element
                     RankCard { label_key: "profile.solo", entry: ranked.solo.clone(), history: solo_history, lang }
                     RankCard { label_key: "profile.flex", entry: ranked.flex.clone(), history: flex_history, lang }
                 }
-                MostPlayedCard { matches: live_matches.clone(), window_label: window, lang }
+                MostPlayedCard { matches: live_matches, window_label: window, lang }
                 match aggregates {
                     Aggregates::Loading => rsx! {
                         StateCard {
@@ -396,23 +413,7 @@ fn Overview(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> Element
                 }
             }
             div { class: "profile-main",
-                // The match history (filter bar, performance chart, list) mounts
-                // into this host; the recap summarizes the client window until it
-                // does.
-                div { id: "profile-history", class: "profile-history",
-                    div { class: "history-body",
-                        if live_matches.is_empty() {
-                            StateCard {
-                                kind: "nodata".to_owned(),
-                                title_key: "state.nodata".to_owned(),
-                                body_key: Some("history.empty".to_owned()),
-                                lang,
-                            }
-                        } else {
-                            Recap { matches: live_matches, lang }
-                        }
-                    }
-                }
+                HistorySection { live: HistoryRow::from_values(data.match_values()), lang }
             }
         }
     }
@@ -434,7 +435,8 @@ fn ForeignColumn(displayed: Displayed, lang: Lang) -> Element {
         .into_iter()
         .take(5)
         .collect();
-    let matches: Vec<serde_json::Value> = data.match_values().iter().take(100).cloned().collect();
+    let matches =
+        HistoryRow::from_values(&data.match_values()[..data.match_values().len().min(100)]);
     rsx! {
         Favorites { lang }
         div { class: "profile-ranks",
@@ -461,8 +463,9 @@ fn ForeignColumn(displayed: Displayed, lang: Lang) -> Element {
                 }
             }
         }
+        // The client's window of that player: no local store, no filter bar.
         if !matches.is_empty() {
-            Recap { matches, lang }
+            MatchesSection { rows: matches, generation: 0, lang }
         }
     }
 }
