@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use companion_core::i18n::Lang;
@@ -24,7 +24,7 @@ use companion_overlay::icons::IconCache;
 use companion_overlay::panels::next_buy;
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::preview::Scenario;
-use companion_overlay::store::OverlayState;
+use companion_overlay::store::{OverlayState, PageClock};
 use companion_overlay::theme::{css_color, install_fonts, Theme};
 use companion_overlay::writes::{QueuedWrite, WriteChain};
 use egui::accesskit::Role;
@@ -1344,7 +1344,19 @@ impl ShellRig {
 }
 
 fn shell_rig(state: OverlayState) -> ShellRig {
-    let mut state = state;
+    // The store's clock is the harness's frame time, so a test moves it with
+    // `run_steps`, and the receipts it stamps by hand (`Duration::ZERO`, the
+    // frame time) sit on the line the frame judges them on.
+    let egui_ctx = Arc::new(OnceLock::<egui::Context>::new());
+    let frame_clock = {
+        let egui_ctx = Arc::clone(&egui_ctx);
+        PageClock::from_fn(move || {
+            egui_ctx
+                .get()
+                .map_or(0.0, |ctx| ctx.input(|input| input.time))
+        })
+    };
+    let mut state = state.with_page_clock(frame_clock);
     state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
     let shared = Arc::new(Mutex::new(state.clone()));
     let shell = Arc::new(RecordingShell::default());
@@ -1356,14 +1368,14 @@ fn shell_rig(state: OverlayState) -> ShellRig {
         .with_catalog(catalog.clone());
     // The eframe variant hands the app the whole window as its Ui, like the
     // real shell gets it (the plain Ui variant adds an 8 px margin, which
-    // would move every edge of the 1920x1080 view). 50 ms frames: the 1200 ms
-    // evidence life lasts about twenty of them, so a test's handful of steps
-    // never ages the scenario's `live` event by chance.
+    // would move every edge of the 1920x1080 view). 50 ms frames, so a test
+    // can let more than the 1200 ms evidence life pass in a few dozen steps.
     let harness = Harness::builder()
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(0.05)
         .build_eframe(move |cc| {
             install_test_fonts(&cc.egui_ctx);
+            let _ = egui_ctx.set(cc.egui_ctx.clone());
             app
         });
     ShellRig {
@@ -1383,27 +1395,33 @@ fn the_shell_paints_the_panel_for_fresh_evidence() {
 }
 
 #[test]
-fn stale_evidence_takes_the_panel_off_the_screen() {
-    // The live event arrived at t = 0; the gate lets evidence live for
-    // 1200 ms (overlay.js:18). A stale `live` must never leave an old target
-    // on the screen.
+fn the_age_of_the_evidence_does_not_take_the_panel_off_the_screen() {
+    // `render` (overlay.js:356-439) paints from the last `live` payload and
+    // asks for no evidence age: neither a receipt older than the 1200 ms TTL
+    // nor an observation long past hides the plate. `evidenceRemainingMs`
+    // gates the inhibitor and relic layers and the jungle route, not this.
     let mut rig = shell_rig(scenario("ingame-early"));
     rig.harness.run_steps(2);
     assert!(rig.harness.query_by_label("Liandry's Torment").is_some());
     rig.harness.run_steps(30);
     assert!(
-        rig.harness.query_by_label("Liandry's Torment").is_none(),
+        rig.harness.query_by_label("Liandry's Torment").is_some(),
         "over a second without a live event"
     );
-    // A fresh tick brings it back.
+
+    // A tick whose observation is a minute old, received just now.
     let now = rig.harness.ctx.input(|input| input.time);
+    let wall_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_millis() as u64;
     rig.shared.lock().expect("state").apply(
         &event(
             EventName::Live,
             json!({
                 "inGame": true, "mode": "RIFT", "gameMode": "CLASSIC", "queueId": 420,
                 "mapId": 11, "championId": 103, "champion": "Ahri", "gold": 2800,
-                "items": [], "gameTime": 961,
+                "items": [], "gameTime": 961, "observedAtUnixMs": wall_ms - 60_000,
             }),
         ),
         Duration::from_secs_f64(now),

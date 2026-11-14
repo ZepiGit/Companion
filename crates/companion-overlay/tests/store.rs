@@ -9,6 +9,7 @@ use std::time::Duration;
 use companion_ipc::events::{AppEvent, EventName};
 use companion_overlay::store::{OverlayState, Received};
 use serde_json::value::RawValue;
+use serde_json::{json, Value};
 
 fn event(name: EventName, payload: &str) -> AppEvent {
     AppEvent {
@@ -19,6 +20,35 @@ fn event(name: EventName, payload: &str) -> AppEvent {
 
 fn at(ms: u64) -> Duration {
     Duration::from_millis(ms)
+}
+
+/// A `relic-timers` snapshot of the shape ui/overlay.js accepts.
+fn relic_snapshot(revision: u64) -> Value {
+    json!({
+        "schemaVersion": 1,
+        "sessionKey": null,
+        "revision": revision,
+        "status": "off",
+        "reason": null,
+        "relics": (1..=4).map(|slot| json!({
+            "id": format!("heal:{slot}"),
+            "state": "unknown",
+            "pickupGameTime": null,
+            "nextSpawnGameTime": null,
+            "assumption": null,
+        })).collect::<Vec<_>>(),
+        "observedAtUnixMs": null,
+    })
+}
+
+fn relic_event(snapshot: &Value) -> AppEvent {
+    event(EventName::RelicTimers, &snapshot.to_string())
+}
+
+fn relic_revision(state: &OverlayState) -> Option<u64> {
+    state
+        .relic_timers()
+        .and_then(|relic| relic.value.raw["revision"].as_u64())
 }
 
 #[test]
@@ -41,14 +71,11 @@ fn a_fresh_store_has_received_nothing() {
 fn apply_records_each_overlay_event_with_its_receipt_time() {
     let mut state = OverlayState::new();
 
+    let relic = relic_snapshot(3).to_string();
     let cases: [(EventName, &str, u64); 10] = [
         (EventName::Live, r#"{"inGame":false}"#, 1_000),
         (EventName::Locale, r#"{"locale":"de_DE"}"#, 1_100),
-        (
-            EventName::RelicTimers,
-            r#"{"schemaVersion":1,"revision":3}"#,
-            1_200,
-        ),
+        (EventName::RelicTimers, &relic, 1_200),
         (EventName::JungleTracker, r#"{"revision":7}"#, 1_300),
         (EventName::AugmentSelection, r#"{"offerId":4}"#, 1_400),
         (EventName::MoveMode, r#"{"on":true}"#, 1_500),
@@ -129,6 +156,158 @@ fn a_later_event_replaces_the_field_and_the_receipt_time() {
     let locale = state.locale().unwrap();
     assert_eq!(locale.value.locale.as_deref(), Some("de_DE"));
     assert_eq!(locale.received_at, at(500));
+}
+
+#[test]
+fn only_a_higher_relic_revision_replaces_the_snapshot_and_its_receipt_time() {
+    // ui/overlay.js:1023 — `s.revision <= relicHighwater` is dropped before
+    // the state or the arrival time is touched.
+    let mut state = OverlayState::new();
+    state.apply(&relic_event(&relic_snapshot(5)), at(100));
+    assert_eq!(relic_revision(&state), Some(5));
+
+    for (revision, why) in [
+        (5, "a duplicate"),
+        (4, "an older revision"),
+        (0, "revision 0"),
+    ] {
+        state.apply(&relic_event(&relic_snapshot(revision)), at(900));
+        assert_eq!(
+            state.relic_timers().unwrap().received_at,
+            at(100),
+            "{why} renews nothing"
+        );
+        assert_eq!(relic_revision(&state), Some(5), "{why} replaces nothing");
+    }
+
+    state.apply(&relic_event(&relic_snapshot(6)), at(1_200));
+    assert_eq!(relic_revision(&state), Some(6));
+    assert_eq!(state.relic_timers().unwrap().received_at, at(1_200));
+}
+
+#[test]
+fn the_relic_highwater_is_the_highest_accepted_revision_not_the_last_one() {
+    let mut state = OverlayState::new();
+    let mut tracking = relic_snapshot(9);
+    tracking["status"] = json!("tracking");
+    state.apply(&relic_event(&tracking), at(100));
+    // A snapshot that sets the stream off still raises the mark, so a late
+    // revision 9 cannot bring the tracking state back.
+    state.apply(&relic_event(&relic_snapshot(10)), at(200));
+    state.apply(&relic_event(&tracking), at(300));
+    assert_eq!(relic_revision(&state), Some(10));
+    assert_eq!(state.relic_timers().unwrap().received_at, at(200));
+}
+
+#[test]
+fn a_relic_snapshot_of_the_wrong_shape_is_dropped_and_raises_nothing() {
+    // ui/overlay.js:1008 validRelicSnapshot, one defect at a time.
+    type Damage = Box<dyn Fn(&mut Value)>;
+    let defects: Vec<(&str, Damage)> = vec![
+        ("an extra key", Box::new(|s| s["extra"] = json!(true))),
+        (
+            "a missing key",
+            Box::new(|s| drop(s.as_object_mut().unwrap().remove("reason"))),
+        ),
+        (
+            "schemaVersion 2",
+            Box::new(|s| s["schemaVersion"] = json!(2)),
+        ),
+        (
+            "a fractional revision",
+            Box::new(|s| s["revision"] = json!(10.5)),
+        ),
+        (
+            "a negative revision",
+            Box::new(|s| s["revision"] = json!(-1)),
+        ),
+        (
+            "a string revision",
+            Box::new(|s| s["revision"] = json!("10")),
+        ),
+        (
+            "an unsafe revision",
+            Box::new(|s| s["revision"] = json!(9_007_199_254_740_992_u64)),
+        ),
+        (
+            "an unknown status",
+            Box::new(|s| s["status"] = json!("lost")),
+        ),
+        (
+            "a numeric session key",
+            Box::new(|s| s["sessionKey"] = json!(7)),
+        ),
+        ("a numeric reason", Box::new(|s| s["reason"] = json!(7))),
+        (
+            "a string observation",
+            Box::new(|s| s["observedAtUnixMs"] = json!("1")),
+        ),
+        (
+            "three rows",
+            Box::new(|s| drop(s["relics"].as_array_mut().unwrap().pop())),
+        ),
+        (
+            "a misnamed row",
+            Box::new(|s| s["relics"][1]["id"] = json!("heal:9")),
+        ),
+        (
+            "an unknown row state",
+            Box::new(|s| s["relics"][0]["state"] = json!("maybe")),
+        ),
+        (
+            "a string spawn time",
+            Box::new(|s| s["relics"][2]["nextSpawnGameTime"] = json!("5")),
+        ),
+        (
+            "an unknown assumption",
+            Box::new(|s| s["relics"][3]["assumption"] = json!("guess")),
+        ),
+        (
+            "an extra row key",
+            Box::new(|s| s["relics"][0]["extra"] = json!(1)),
+        ),
+        ("an array", Box::new(|s| *s = json!([1, 2]))),
+    ];
+    for (why, damage) in defects {
+        let mut state = OverlayState::new();
+        state.apply(&relic_event(&relic_snapshot(5)), at(100));
+        let mut snapshot = relic_snapshot(10);
+        damage(&mut snapshot);
+        state.apply(&relic_event(&snapshot), at(900));
+        assert_eq!(relic_revision(&state), Some(5), "{why} replaces nothing");
+        assert_eq!(state.relic_timers().unwrap().received_at, at(100), "{why}");
+
+        // It did not raise the highwater either: revision 6 still lands.
+        state.apply(&relic_event(&relic_snapshot(6)), at(1_000));
+        assert_eq!(
+            relic_revision(&state),
+            Some(6),
+            "{why} raised the highwater"
+        );
+    }
+}
+
+#[test]
+fn a_relic_snapshot_with_numbers_the_js_accepts_is_taken() {
+    // A whole number written with a fraction is still a safe integer in JS,
+    // and a finite observation time is a number.
+    let mut state = OverlayState::new();
+    let mut snapshot = relic_snapshot(1);
+    snapshot["observedAtUnixMs"] = json!(1_800_000_000_000_u64);
+    snapshot["relics"][0]["pickupGameTime"] = json!(61.5);
+    state.apply(
+        &event(
+            EventName::RelicTimers,
+            &snapshot
+                .to_string()
+                .replace("\"revision\":1", "\"revision\":2.0"),
+        ),
+        at(100),
+    );
+    assert_eq!(
+        state.relic_timers().unwrap().value.raw["revision"].as_f64(),
+        Some(2.0)
+    );
 }
 
 #[test]
