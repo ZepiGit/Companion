@@ -968,6 +968,7 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
         ("next_buy.name", colors.name),
         ("next_buy.component_name", colors.component_name),
         ("next_buy.icon_border", colors.icon_border),
+        ("next_buy.component_icon_border", colors.icon_border),
         ("next_buy.ready_icon_border", colors.ready_icon_border),
         ("next_buy.bar_background", colors.bar_background),
         ("next_buy.bar_fill", colors.bar_fill),
@@ -975,7 +976,7 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
         ("next_buy.ready_bar_fill", colors.bar_fill),
         ("next_buy.gold", colors.gold),
         ("next_buy.ready_gold", colors.ready_gold),
-        ("plate.border", colors.border),
+        ("next_buy.border", colors.border),
     ];
     for (key, expected) in checks {
         assert_eq!(

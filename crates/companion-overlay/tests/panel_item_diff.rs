@@ -938,6 +938,23 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
         ("item_diff.disabled", colors.disabled),
         // The dashed unknown slot uses the same disabled colour.
         ("item_diff.unknown_slot_border", colors.disabled),
+        // The remaining texts and shapes the panel paints.
+        ("item_diff.title", colors.text),
+        ("item_diff.team_left", colors.text),
+        ("item_diff.kills_left", colors.text),
+        ("item_diff.kills_right", colors.text),
+        ("item_diff.kills_rule", colors.line),
+        ("item_diff.name_left", colors.text),
+        ("item_diff.name_right", colors.text),
+        ("item_diff.value", colors.gold),
+        ("item_diff.portrait_left", colors.text),
+        ("item_diff.portrait_right", colors.accent),
+        ("item_diff.portrait_empty", colors.background),
+        ("item_diff.slot_border", colors.line),
+        ("item_diff.count_background", colors.background),
+        ("item_diff.count_text", colors.text),
+        ("item_diff.delta_equal", colors.text),
+        ("item_diff.delta_incomplete", colors.warning),
     ];
     for (key, expected) in checks {
         assert_eq!(

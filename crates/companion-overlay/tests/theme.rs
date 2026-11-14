@@ -1,6 +1,6 @@
 //! Oracle for `theme::Theme`: every colour of the palette is compared with
-//! what Chromium computes for `ui/overlay.html` (`tests/golden/overlay_theme.json`,
-//! written by `npm run oracle`). The overlay page carries no `data-theme`, so
+//! what Chromium computes for `ui/overlay.html` running its own scripts
+//! (`tests/golden/overlay_theme.json`, written by `npm run oracle`). The overlay page carries no `data-theme`, so
 //! the terminal block of `ui/themes.css` never applies there; the golden is the
 //! only authority for which cascade is in force, and nothing here rebuilds one.
 
@@ -59,13 +59,10 @@ fn every_token_of_the_theme_is_the_computed_value_of_the_overlay_document() {
 #[test]
 fn the_plate_is_what_the_overlay_document_computes() {
     let theme = Theme::overlay();
-    // `#panel` before the opacity slider ran: `rgba(2, 3, 5, 0.82)`.
-    let [r, g, b] = theme.plate_rgb;
-    assert_eq!(
-        Color32::from_rgba_unmultiplied(r, g, b, 209),
-        overlay_element("plate.background"),
-        "plate colour and fallback alpha 0.82"
-    );
+    // `#panel` once ui/overlay.js has run: it sets `--ov-plate` from the
+    // opacity slider (`overlayOpacity_v1`, default 55), so the computed plate
+    // is `rgba(2, 3, 5, 0.77)`, not the inline fallback of the stylesheet.
+    assert_eq!(theme.plate(55.0), overlay_element("plate.background"));
     assert_eq!(theme.plate_text, overlay_element("plate.text"));
     // `Theme::apply` draws every window frame with this border.
     assert_eq!(css_color("#262626"), overlay_element("plate.border"));

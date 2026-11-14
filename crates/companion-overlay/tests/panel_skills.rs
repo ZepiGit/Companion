@@ -695,7 +695,7 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
         ("skills.next", colors.next),
         ("skills.line", colors.line),
         ("skills.line_key", colors.line_key),
-        ("plate.border", colors.border),
+        ("skills.border", colors.border),
     ];
     for (key, expected) in checks {
         assert_eq!(

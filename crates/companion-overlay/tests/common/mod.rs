@@ -1,6 +1,6 @@
 //! The colours the overlay windows compute, as `npm run oracle` records them
-//! from `ui/overlay.html` and `ui/loadscreen.html` in Chromium
-//! (`tools/oracle/export-overlay-theme.mjs`). Tests compare the Rust colours
+//! from `ui/overlay.html` and `ui/loadscreen.html` in Chromium, with the real
+//! renderers drawing the preview scenarios (`tools/oracle/export-overlay-theme.mjs`). Tests compare the Rust colours
 //! with these instead of rebuilding the CSS cascade by hand.
 
 #![allow(dead_code)]

@@ -120,115 +120,190 @@ fn the_license_of_the_font_ships_inside_the_binary() {
     );
 }
 
-/// The source with its comments blanked out (newlines kept, so offsets and
-/// line numbers hold). String literals are copied as they are: a `//` inside
-/// one is not a comment.
-fn without_comments(source: &str) -> String {
-    #[derive(PartialEq)]
-    enum State {
-        Code,
-        Str,
-        Line,
-        Block,
-    }
+/// A string literal of the source: where its content starts and ends (char
+/// indices) and what it says, escapes unprocessed.
+struct Literal {
+    start: usize,
+    end: usize,
+}
+
+/// The source as chars, with comments and the inside of string and char
+/// literals blanked out (newlines kept, so indices and lines hold), plus the
+/// string literals found. Only the blanked text is searched for macro names
+/// and brackets, so neither a comment nor a string such as `"include_bytes!("`
+/// can pose as syntax.
+fn skeleton(source: &str) -> (Vec<char>, Vec<Literal>) {
     let chars: Vec<char> = source.chars().collect();
-    let mut out = String::with_capacity(source.len());
-    let mut state = State::Code;
+    let mut out = chars.clone();
+    let mut literals = Vec::new();
+    let blank = |out: &mut Vec<char>, from: usize, to: usize| {
+        for slot in &mut out[from..to] {
+            if *slot != '\n' {
+                *slot = ' ';
+            }
+        }
+    };
+    let is_ident = |c: char| c.is_alphanumeric() || c == '_';
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
         let next = chars.get(i + 1).copied();
-        match state {
-            State::Code => {
-                if c == '/' && next == Some('/') {
-                    state = State::Line;
-                    out.push_str("  ");
-                    i += 2;
-                    continue;
-                }
-                if c == '/' && next == Some('*') {
-                    state = State::Block;
-                    out.push_str("  ");
-                    i += 2;
-                    continue;
-                }
-                if c == '"' {
-                    state = State::Str;
-                }
-                out.push(c);
-            }
-            State::Str => {
-                out.push(c);
-                if c == '\\' {
-                    if let Some(escaped) = next {
-                        out.push(escaped);
-                        i += 1;
-                    }
-                } else if c == '"' {
-                    state = State::Code;
-                }
-            }
-            State::Line => {
-                if c == '\n' {
-                    state = State::Code;
-                    out.push('\n');
+        // Comments.
+        if c == '/' && next == Some('/') {
+            let end = chars[i..]
+                .iter()
+                .position(|&x| x == '\n')
+                .map_or(chars.len(), |p| i + p);
+            blank(&mut out, i, end);
+            i = end;
+            continue;
+        }
+        if c == '/' && next == Some('*') {
+            let mut depth = 1;
+            let mut j = i + 2;
+            while j < chars.len() && depth > 0 {
+                if chars[j] == '/' && chars.get(j + 1) == Some(&'*') {
+                    depth += 1;
+                    j += 2;
+                } else if chars[j] == '*' && chars.get(j + 1) == Some(&'/') {
+                    depth -= 1;
+                    j += 2;
                 } else {
-                    out.push(' ');
+                    j += 1;
                 }
             }
-            State::Block => {
-                if c == '*' && next == Some('/') {
-                    state = State::Code;
-                    out.push_str("  ");
-                    i += 2;
-                    continue;
+            blank(&mut out, i, j);
+            i = j;
+            continue;
+        }
+        // Raw strings: `r"…"`, `r#"…"#`, `br#"…"#`.
+        let prefix = if c == 'b' && next == Some('r') {
+            2
+        } else {
+            usize::from(c == 'r')
+        };
+        if prefix > 0 && (i == 0 || !is_ident(chars[i - 1])) {
+            let mut j = i + prefix;
+            let mut hashes = 0;
+            while chars.get(j) == Some(&'#') {
+                hashes += 1;
+                j += 1;
+            }
+            if chars.get(j) == Some(&'"') {
+                let body = j + 1;
+                let mut k = body;
+                while k < chars.len() {
+                    if chars[k] == '"'
+                        && chars[k + 1..]
+                            .iter()
+                            .take(hashes)
+                            .filter(|&&x| x == '#')
+                            .count()
+                            == hashes
+                    {
+                        break;
+                    }
+                    k += 1;
                 }
-                out.push(if c == '\n' { '\n' } else { ' ' });
+                let k = k.min(chars.len());
+                literals.push(Literal {
+                    start: body,
+                    end: k,
+                });
+                blank(&mut out, body, k);
+                i = (k + 1 + hashes).min(chars.len());
+                continue;
+            }
+        }
+        // Ordinary and byte strings.
+        if c == '"' {
+            let body = i + 1;
+            let mut k = body;
+            while k < chars.len() && chars[k] != '"' {
+                k += if chars[k] == '\\' { 2 } else { 1 };
+            }
+            let k = k.min(chars.len());
+            literals.push(Literal {
+                start: body,
+                end: k,
+            });
+            blank(&mut out, body, k);
+            i = (k + 1).min(chars.len());
+            continue;
+        }
+        // Char literals; a lifetime has no closing quote right behind it.
+        if c == '\'' {
+            let close = if next == Some('\\') {
+                chars[i + 2..]
+                    .iter()
+                    .position(|&x| x == '\'')
+                    .map(|p| i + 2 + p)
+            } else if chars.get(i + 2) == Some(&'\'') {
+                Some(i + 2)
+            } else {
+                None
+            };
+            if let Some(close) = close {
+                blank(&mut out, i + 1, close);
+                i = close + 1;
+                continue;
             }
         }
         i += 1;
     }
-    out
+    (out, literals)
 }
 
-/// Whether the text before `open` (the index of a `(`) ends in the name of an
-/// `include_bytes!` or `include_str!` invocation, whitespace allowed.
-fn opens_an_include(code: &str, open: usize) -> bool {
-    let Some(name) = code[..open].trim_end().strip_suffix('!') else {
+/// Whether `code[..open]` ends in the name of an `include_bytes!` or
+/// `include_str!` invocation, whitespace allowed.
+fn opens_an_include(code: &[char], open: usize) -> bool {
+    let before: String = code[..open].iter().collect();
+    let Some(name) = before.trim_end().strip_suffix('!') else {
         return false;
     };
-    name.ends_with("include_bytes") || name.ends_with("include_str")
+    ["include_bytes", "include_str"].iter().any(|macro_name| {
+        name.strip_suffix(macro_name)
+            .is_some_and(|rest| !rest.ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+    })
 }
 
-/// The 1-based lines on which `source` names the font folder anywhere but in a
-/// comment or inside the argument list of an `include_bytes!`/`include_str!`
+/// The 1-based lines on which a string literal of `source` names the font
+/// folder without being an argument of an `include_bytes!`/`include_str!`
 /// invocation, however many lines that invocation spans.
 fn font_folder_reads(source: &str) -> Vec<usize> {
-    let code = without_comments(source);
+    let (code, literals) = skeleton(source);
+    let chars: Vec<char> = source.chars().collect();
     // The folder as a path spells it: forward slashes, a raw backslash, or the
     // escaped backslash of an ordinary string literal.
     let spellings = ["assets/fonts", "assets\\fonts", "assets\\\\fonts"];
     let mut offending = Vec::new();
-    for needle in spellings {
-        for (at, _) in code.match_indices(needle) {
-            // Walk outwards through the open parentheses around the match; the
-            // path is embedded when one of them belongs to an include macro.
-            let mut depth = 0usize;
-            let mut embedded = false;
-            for (index, ch) in code[..at].char_indices().rev() {
-                match ch {
-                    ')' => depth += 1,
-                    '(' if depth > 0 => depth -= 1,
-                    '(' if opens_an_include(&code, index) => {
-                        embedded = true;
-                        break;
-                    }
-                    _ => {}
+    for literal in &literals {
+        let text: String = chars[literal.start..literal.end].iter().collect();
+        let Some(found) = spellings
+            .iter()
+            .filter_map(|needle| text.find(needle))
+            .min()
+        else {
+            continue;
+        };
+        // Walk outwards through the brackets around the literal; the path is
+        // embedded when one of them belongs to an include macro.
+        let mut depth = 0usize;
+        let mut embedded = false;
+        for index in (0..literal.start).rev() {
+            match code[index] {
+                ')' | ']' | '}' => depth += 1,
+                '(' | '[' | '{' if depth > 0 => depth -= 1,
+                '(' | '[' | '{' if opens_an_include(&code, index) => {
+                    embedded = true;
+                    break;
                 }
+                _ => {}
             }
-            if !embedded {
-                offending.push(code[..at].matches('\n').count() + 1);
-            }
+        }
+        if !embedded {
+            let at = literal.start + text[..found].chars().count();
+            offending.push(chars[..at].iter().filter(|&&c| c == '\n').count() + 1);
         }
     }
     offending.sort_unstable();
@@ -279,6 +354,34 @@ fn the_guard_rejects_the_old_runtime_reader() {
     // Embedding one file does not excuse a run-time call elsewhere in the file.
     let both = "const A: &[u8] = include_bytes!(\"../ui/assets/fonts/a.ttf\");\nfn f() { let _ = std::fs::read(\"../ui/assets/fonts/a.ttf\"); }\n";
     assert_eq!(font_folder_reads(both), vec![2]);
+}
+
+#[test]
+fn the_guard_reads_strings_as_strings() {
+    // A macro name and a bracket inside a string literal are text, not syntax.
+    let hidden_include = "const LABEL: &str = \"include_bytes!(\";\nfn f() { let _ = std::fs::read(\"../ui/assets/fonts/a.ttf\"); }\n";
+    assert_eq!(font_folder_reads(hidden_include), vec![2]);
+    let raw_label = "const LABEL: &str = r#\"include_str!(\"#;\nfn f() { let _ = std::fs::read(\"../ui/assets/fonts/a.ttf\"); }\n";
+    assert_eq!(font_folder_reads(raw_label), vec![2]);
+    let escaped_quote = "const LABEL: &str = \"say \\\"include_bytes!(\\\" now\";\nfn f() { let _ = std::fs::read(\"../ui/assets/fonts/a.ttf\"); }\n";
+    assert_eq!(font_folder_reads(escaped_quote), vec![2]);
+
+    // A raw literal that names the folder is checked like any other.
+    let raw_path = "fn f() { let _ = std::fs::read(r#\"../ui/assets/fonts/a.ttf\"#); }\n";
+    assert_eq!(font_folder_reads(raw_path), vec![1]);
+
+    // A `\"` char literal or a lifetime does not open a string, so a real
+    // include behind them still counts as one.
+    let quote_char =
+        "const Q: char = '\"';\nconst A: &[u8] = include_bytes!(\"../ui/assets/fonts/a.ttf\");\n";
+    assert_eq!(font_folder_reads(quote_char), Vec::<usize>::new());
+    let lifetime =
+        "fn f<'a>(x: &'a str) -> &'a [u8] { include_bytes!(\"../ui/assets/fonts/a.ttf\") }\n";
+    assert_eq!(font_folder_reads(lifetime), Vec::<usize>::new());
+
+    // The macro name must be the whole name.
+    let lookalike = "fn f() { let _ = my_include_bytes!(\"../ui/assets/fonts/a.ttf\"); }\n";
+    assert_eq!(font_folder_reads(lookalike), vec![1]);
 }
 
 /// Behaviour cannot tell an embedded face from one read through the manifest
