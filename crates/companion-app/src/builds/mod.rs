@@ -198,7 +198,12 @@ pub fn use_item_db(state: &AppState) -> Memo<Option<Shared<ItemDb>>> {
             .iter()
             .map(|(id, champ)| (*id, champ.slug.clone()))
             .collect();
-        item_db_from_catalog(loaded.item_rows.as_ref()?, &meta.version, slugs)
+        // The newest patch (`LolData.version`) is the manifest's, which the
+        // meta of a predecessor patch does not name.
+        let latest = loaded
+            .latest_patch()
+            .unwrap_or_else(|| meta.version.clone());
+        item_db_from_catalog(loaded.item_rows.as_ref()?, &latest, slugs)
             .ok()
             .map(|db| Shared(Rc::new(db)))
     })

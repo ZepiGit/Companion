@@ -96,13 +96,21 @@ Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State
 | `storage_remove` | storage.rs:762 | sync | `key: String, source_id: String` | `Result<(), String>` | – |
 | `export_settings` | storage.rs:797 | sync | – | `Result<String, String>` | – |
 | `import_settings` | storage.rs:842 | sync | `json_str: String, mode: String` | `Result<Value, String>` | – |
-| `get_item_db` | static_data_cmd.rs | async | `locale: Option<String>` | `Result<Value, String>` | Netz (Data Dragon, CommunityDragon), Platte `cache/static/` |
-| `get_static_meta` | static_data_cmd.rs | async | `locale: Option<String>` | `Result<Value, String>` | Netz (Data Dragon), Platte `cache/static/` |
+| `get_item_db` | commands.rs | async | `locale: Option<String>, with_status: Option<bool>` | `Result<Value, String>` | Netz (Data Dragon, CommunityDragon), Platte `cache/static/` |
+| `get_static_meta` | commands.rs | async | `locale: Option<String>, with_status: Option<bool>` | `Result<Value, String>` | Netz (Data Dragon), Platte `cache/static/` |
 | `get_image` | static_data_cmd.rs | async | `url: String` | `Result<String, String>` (Base64) | Netz, nur Allowlist-Hosts, Platte `cache/img/` |
 
 Tauri wandelt Argumentnamen: Rust `champion_id` heißt im JSON `championId`. Diese camelCase-Form ist Teil des Vertrags.
 
 `get_static_meta` trägt seit Ticket 72 additiv `runeTrees`: die `runesReforged.json` der Locale unverändert (Array von Bäumen, je `slots[].runes[]` in Dateireihenfolge; Felder `id`, `key`, `icon`, `name`, `shortDesc`, `longDesc`), neben dem flachen Index `runes`. Ein älteres Backend lässt den Schlüssel weg, der Preview-Mock schreibt ihn ohne Beschreibungen; ein Leser behandelt fehlend, `null` und Nicht-Liste gleich als „keine Bäume“ (kompaktes Runen-Board), ein Schreiber (`companion-ipc::StaticMetaPayload`) hält fehlend und `null` getrennt. Die alte JS-UI liest das Feld nicht.
+
+`get_item_db` und `get_static_meta` nehmen seit Ticket 67 additiv `withStatus: Option<bool>` (JSON `withStatus`). Ohne das Argument sind Antwort und Fehlertext Byte für Byte die von vorher; ein älterer Host ignoriert es. Mit `withStatus: true` trägt die Antwort den Ladezustand, den `LolData` kennt (Typen: `companion-ipc::payloads::catalog`, Fixtures aus dem echten Loader):
+
+- `get_item_db` antwortet mit einem Umschlag `{ items, version, manifestVersion, manifestStale, manifestRecheckAfterMs, evidenceComplete, fallbackError?, retryAfterMs? }`: `items` ist die Tabelle von vorher, `version` der geladene Patch (`itemVersion`), `manifestVersion` der neueste Patch des Manifests, nach dem der Abruf fragte (`LolData.version`; bei `version ≠ manifestVersion` ist die Tabelle die des Vorgänger-Patches, also `stale`), `manifestStale` eine gescheiterte Manifest-Prüfung mit der letzten Liste, `manifestRecheckAfterMs` die Zeit bis zur nächsten Manifest-Prüfung des Hosts, `evidenceComplete` beide Teile der CommunityDragon-Evidenz brauchbar, `fallbackError` der Grund des Vorgänger-Patches, `retryAfterMs` die Server-Wartezeit des neuesten Patches.
+- `get_static_meta` antwortet mit dem Objekt von vorher plus `manifestVersion`, `manifestStale`, `manifestRecheckAfterMs` und bei einem Vorgänger-Patch `fallbackError`, `retryAfterMs` (`version` bleibt der Patch des Katalogs, `metaVersion`).
+- Ein gescheiterter Abruf bleibt ein Fehler (`Err(String)`, die Naht kennt nur Texte); sein Text ist ein JSON-Objekt `{ error, manifestVersion, manifestStale, manifestRecheckAfterMs, retryAfterMs? }`. `error` ist der Fehlertext von vorher, `manifestVersion` der angefragte Manifest-Patch oder `null`, wenn das Manifest selbst scheiterte. Ein Leser nimmt jeden anderen Text (älterer Host, Transport, Argumentfehler) als bloßen Fehler ohne Zustand.
+
+Leser lesen beide Formen: fehlt ein Feld, ist der Zustand unbekannt (die Evidenz der Tabelle entscheidet, Schlüssel ohne Patch), `null` bleibt `null` (`Field<T>`). Die alte JS-UI ruft die Commands nicht auf; der Preview-Mock beantwortet `withStatus` wie das Backend.
 
 28 Commands liefern untypisiertes `Value`; sie bekommen in `companion-ipc` Structs, sobald ein UI-Ticket sie braucht.
 Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIONS D-27).

@@ -17,6 +17,7 @@ use std::path::PathBuf;
 
 use common::{assert_json_close, load_golden, GoldenCase};
 use companion_core::i18n::ui_lang;
+use companion_core::item_status::next_check_ms;
 use companion_core::items::ItemDb;
 use companion_core::overlay::next_buy::{
     build_hotkeys, item_db_from_replies, locale_int, press_build_hotkey, CatalogStatus,
@@ -196,15 +197,10 @@ fn run(case: &GoldenCase) -> Value {
         "itemStatus" => {
             let status = CatalogStatus::of_table(&evidence_catalog_of(spec));
             json!({
-                "state": match status {
-                    CatalogStatus::Ready => "available",
-                    CatalogStatus::Partial => "partial",
-                    CatalogStatus::Stale => "stale",
-                    CatalogStatus::Unavailable => "unavailable",
-                },
+                "state": status.as_str(),
                 "evidenceComplete": status == CatalogStatus::Ready,
                 "needsEvidence": status.needs_evidence(),
-                "nextCheckAfterMs": status.recheck_after().as_millis() as u64,
+                "nextCheckAfterMs": next_check_ms(status == CatalogStatus::Ready, 0),
             })
         }
         "lang" => json!(ui_lang(&prefs).code()),
@@ -239,8 +235,12 @@ fn the_next_buy_model_reproduces_the_js_golden() {
         cases.len()
     );
     // Every divergence is named, not just the first.
+    // The `itemLoad` scripts need the loader of the host and replay there:
+    // crates/companion-backend/tests/item_freshness.rs runs each of them
+    // through the real loader and `companion_core::item_status`.
     let diverging: Vec<&str> = cases
         .iter()
+        .filter(|case| case.args[0] != json!("itemLoad"))
         .filter(|case| {
             let actual = run(case);
             let expected = comparable(case);

@@ -21,7 +21,8 @@ use companion_core::champs_model::{
     TierSelection, TierShown, TIER_COLLAPSED_ROWS,
 };
 use companion_core::i18n::{t, Lang};
-use companion_core::meta_chain::MetaChain;
+use companion_core::item_status::{Manifest, ManifestNews, VERSION_TTL_MS};
+use companion_core::meta_chain::{MetaChain, MetaKey};
 use companion_core::shell::normalize_mode;
 use serde_json::{json, Value};
 
@@ -549,9 +550,24 @@ enum Pending {
 /// is loaded for `en_US` when a case begins, `meta.locale` requests a language
 /// (and starts a load unless that language is loaded, running or locked),
 /// `meta.respond` completes the nth load, `clock.advance` moves the clock the
-/// lock reads.
+/// lock reads, `version.set` moves the manifest to another patch.
+///
+/// The host plays the oracle's `loadVersion`: a load is of the patch the
+/// manifest named when it began, and its answer says so. The model learns a
+/// patch only from answers, so a `version.set` is the end of the host's
+/// manifest window: what the model knows is due from then on, until an answer
+/// of a load begun after it names the new patch.
 struct Chain {
     meta: MetaChain,
+    /// What the answers told about the manifest, as the app keeps it.
+    manifest: Manifest,
+    /// The order of the call heard last, to end its window at a `version.set`.
+    heard_order: u64,
+    /// The patch the manifest names now.
+    patch: String,
+    /// Per load number: the patch the manifest named when it began, its call
+    /// order, and whether a `version.set` came after it began.
+    load_patches: BTreeMap<u64, (String, u64, bool)>,
     /// The requested language: what a tier attempt asks the meta for.
     locale: String,
     /// The loads started since the case began, like the fetch triples the
@@ -583,14 +599,22 @@ impl Chain {
                     .collect()
             })
             .unwrap_or_default();
+        let patch = "16.18.1".to_owned();
         let mut meta = MetaChain::default();
+        let mut manifest = Manifest::default();
         let boot = meta
-            .request("en_US", 0)
+            .request(MetaKey::new(None, "en_US"), 0)
             .began
             .expect("the boot load begins");
-        meta.complete(boot, Ok(()), 0);
+        let order = manifest.call();
+        manifest.hear(order, &news_of(&patch, false), 0);
+        meta.complete_heard(boot, Ok(()), Some(&patch), manifest.version(), 0);
         Self {
             meta,
+            manifest,
+            heard_order: order,
+            patch,
+            load_patches: BTreeMap::new(),
             locale: "en_US".to_owned(),
             meta_loads: 0,
             now: 0,
@@ -626,11 +650,7 @@ impl Chain {
         let meta = if self.tier.is_cached(&key, force) {
             MetaStart::Loaded
         } else {
-            let open = self.meta.request(&self.locale, self.now);
-            if open.began.is_some() {
-                self.meta_loads += 1;
-            }
-            open.start
+            self.request_meta()
         };
         if let TierRequest::Fetch { seq } = self.tier.request(&key, force, meta) {
             self.invokes.push(json!({
@@ -648,9 +668,37 @@ impl Chain {
 
     fn switch_locale(&mut self, step: &Value) {
         self.locale = step["value"].as_str().unwrap().to_owned();
-        if self.meta.request(&self.locale, self.now).began.is_some() {
+        self.request_meta();
+    }
+
+    /// A request for the names in the requested language, keyed with the
+    /// patch the model knows, the way the app asks (`StaticData::open_meta`).
+    fn request_meta(&mut self) -> MetaStart {
+        let key = MetaKey::new(self.manifest.version(), &self.locale);
+        let due = self.manifest.is_due(self.now);
+        let open = self.meta.request_due(key, due, self.now);
+        if let Some(chain) = open.began {
             self.meta_loads += 1;
+            let order = self.manifest.call();
+            self.load_patches
+                .insert(chain, (self.patch.clone(), order, false));
         }
+        open.start
+    }
+
+    /// The manifest names another patch: the window of what the model heard
+    /// is over, and loads begun before it keep theirs.
+    fn set_patch(&mut self, step: &Value) {
+        self.patch = step["value"].as_str().unwrap().to_owned();
+        for (_, _, outdated) in self.load_patches.values_mut() {
+            *outdated = true;
+        }
+        let known = ManifestNews {
+            version: self.manifest.version().map(str::to_owned),
+            stale: false,
+            recheck_after_ms: Some(0),
+        };
+        self.manifest.hear(self.heard_order, &known, self.now);
     }
 
     fn respond_meta(&mut self, step: &Value) {
@@ -663,7 +711,19 @@ impl Chain {
             number <= self.meta_loads + 1,
             "the oracle answers a load that started"
         );
-        self.meta.complete(number, result, self.now);
+        // The answer names the patch its load began with; a load begun before
+        // a `version.set` reports a window that is over.
+        let (patch, order, outdated) = self.load_patches[&number].clone();
+        self.manifest
+            .hear(order, &news_of(&patch, outdated), self.now);
+        self.heard_order = self.heard_order.max(order);
+        self.meta.complete_heard(
+            number,
+            result,
+            Some(&patch),
+            self.manifest.version(),
+            self.now,
+        );
         // What the app's effect does after every change of the meta state.
         if let Some(waiting) = self.tier.waiting_on_meta() {
             if let Some(outcome) = self.meta.outcome(waiting) {
@@ -703,6 +763,7 @@ impl Chain {
             "meta.locale" => self.switch_locale(step),
             "meta.respond" => self.respond_meta(step),
             "clock.advance" => self.now += step["ms"].as_u64().unwrap(),
+            "version.set" => self.set_patch(step),
             "hub.refresh" => {
                 let seq = self.hub.begin_pool();
                 self.invokes
@@ -794,6 +855,16 @@ impl Chain {
             "names": names,
             "note": projection["note"],
         })
+    }
+}
+
+/// What the host's answer says about the manifest of a load: its patch, and
+/// a window that is over for a load begun before the manifest moved.
+fn news_of(patch: &str, outdated: bool) -> ManifestNews {
+    ManifestNews {
+        version: Some(patch.to_owned()),
+        stale: false,
+        recheck_after_ms: Some(if outdated { 0 } else { VERSION_TTL_MS }),
     }
 }
 
@@ -925,9 +996,16 @@ fn every_golden_case_is_reproduced() {
     let mut count = 0;
     let mut diverging = Vec::new();
     for case in cases() {
-        let actual = run(case);
-        let outcome = std::panic::catch_unwind(|| assert_json_close(&actual, &case.result));
+        // A script the model cannot even follow (it answers a load the model
+        // never started) diverges like a wrong result.
+        let actual = std::panic::catch_unwind(|| run(case));
+        let outcome = match &actual {
+            Ok(actual) => std::panic::catch_unwind(|| assert_json_close(actual, &case.result)),
+            Err(_) => Err(Box::new("the model could not follow the script") as _),
+        };
         if outcome.is_err() {
+            let actual =
+                actual.map_or_else(|_| "(no result)".to_owned(), |value| value.to_string());
             diverging.push(format!(
                 "golden case {} ({}) diverges:\nactual   {actual}\nexpected {}",
                 case.id, case.function, case.result

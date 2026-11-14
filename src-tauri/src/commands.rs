@@ -557,26 +557,46 @@ fn locale_of(app: &AppHandle, requested: Option<String>) -> String {
 }
 
 /// Item database for the locale. The JSON is the item table keyed by id, the
-/// shape `LolData.items` has after `normalizeItemData`.
+/// shape `LolData.items` has after `normalizeItemData`. With `withStatus` the
+/// table travels in an envelope with the load status, and a failure's text is
+/// a JSON object (`companion_ipc::payloads::catalog`); without it the answer
+/// is unchanged.
 #[tauri::command]
-pub async fn get_item_db(app: AppHandle, locale: Option<String>) -> Result<Value, String> {
+pub async fn get_item_db(
+    app: AppHandle,
+    locale: Option<String>,
+    with_status: Option<bool>,
+) -> Result<Value, String> {
     let dir = data_dir(&app)?;
     let locale = locale_of(&app, locale);
-    let db = static_data::item_db(http(), &dir, &locale, std::time::Instant::now)
-        .await
-        .map_err(|error| error.to_string())?;
-    serde_json::to_value(db.items()).map_err(|error| error.to_string())
+    static_data::item_db_answer(
+        http(),
+        &dir,
+        &locale,
+        std::time::Instant::now,
+        with_status == Some(true),
+    )
+    .await
 }
 
-/// Champion, rune and summoner-spell catalogs for the locale.
+/// Champion, rune and summoner-spell catalogs for the locale; `withStatus`
+/// adds the load status as in [`get_item_db`].
 #[tauri::command]
-pub async fn get_static_meta(app: AppHandle, locale: Option<String>) -> Result<Value, String> {
+pub async fn get_static_meta(
+    app: AppHandle,
+    locale: Option<String>,
+    with_status: Option<bool>,
+) -> Result<Value, String> {
     let dir = data_dir(&app)?;
     let locale = locale_of(&app, locale);
-    let meta = static_data::static_meta(http(), &dir, &locale, std::time::Instant::now)
-        .await
-        .map_err(|error| error.to_string())?;
-    serde_json::to_value(meta).map_err(|error| error.to_string())
+    static_data::static_meta_answer(
+        http(),
+        &dir,
+        &locale,
+        std::time::Instant::now,
+        with_status == Some(true),
+    )
+    .await
 }
 
 /// Image bytes for an allowlisted https URL, standard base64. A foreign host

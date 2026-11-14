@@ -4,25 +4,33 @@
 //!
 //! The host answers `get_item_db` and `get_static_meta` after the shell is up,
 //! so the tables arrive late and have to be replaced when the client reports a
-//! new `locale` (ui/overlay.js:74-75 reloads through `LolData.setLocale`).
+//! new `locale` (ui/overlay.js:74-75 reloads through `LolData.setLocale`). Both
+//! are asked with `withStatus`, so the answers tell what `LolData` knows next
+//! to the tables: the patch that loaded, the newest patch of the manifest, a
+//! failed manifest recheck, the evidence, and, for a failed load, the manifest
+//! and the server's wait (`companion_ipc::payloads::catalog`). An older host
+//! answers without it, and the evidence of the table alone decides.
 //!
 //! The two parts are two state machines that never look at each other, like
 //! `LolData.load` and `LolData.loadMeta`, which `setLocale` starts one after the
-//! other (ui/shared.js:253-256). Each keeps the language it was asked for, the
-//! load on its way, the failure that blocks it for a while and its own
-//! generation. A `locale` event asks both, and each decides by its own rule:
+//! other (ui/shared.js:253-256). A `locale` event asks both, and each decides by
+//! its own rule:
 //!
-//! - items (`load`, ui/shared.js:336-350): nothing while the table of this
-//!   language is checked fresh (`_itemNextCheck`: six hours after a complete
-//!   table, a minute after any other), nothing while this language failed
-//!   (`_itemFailedUntil`, a minute), nothing while a load of it is on its way;
-//!   else a load. The live ticks ask for the items alone
-//!   (ui/overlay.js:753-761), once the table needs evidence and the time after
-//!   the last failure or load is over.
+//! - items (`load`, ui/shared.js:336-350, `companion_core::item_status`):
+//!   nothing while the table of this language and patch is checked fresh
+//!   (`_itemNextCheck`: six hours after a complete table, a minute after any
+//!   other), nothing while this key failed (`_itemFailedUntil`, a minute or the
+//!   server's wait; a table of the manifest's predecessor counts as such a
+//!   failure), nothing while a load of it is on its way; else a load. The live
+//!   ticks ask for the items alone (ui/overlay.js:753-761) once the table needs
+//!   evidence (`partial`, `stale`, `unavailable`) and its time is up.
 //! - champions (`loadMeta`, ui/shared.js:488-496): nothing once the champions of
-//!   this language are in use (no recheck), nothing while a load of it is on its
-//!   way, nothing while this language failed (`_metaFailedUntil`, a minute);
-//!   else a load. The ticks never ask for them.
+//!   this language and patch are in use (no recheck), nothing while a load of it
+//!   is on its way, nothing while this language failed (`_metaFailedUntil`, a
+//!   minute); else a load. The ticks never ask for them.
+//!
+//! While the manifest is due for a recheck the host is asked whatever is known:
+//! it may name a new patch, the way every load runs `loadVersion` first.
 //!
 //! An event for another language than the one a part is loading drops that
 //! load, whether or not it starts a new one (the answer is checked against the
@@ -40,33 +48,38 @@
 //! them.
 //!
 //! The patches the panels name their images after are kept apart from the
-//! tables (see "Asset patches" below): the item load tells the patches of its
-//! table when it installs, the champion load the champion snapshot's when its
-//! answer arrives, each only while its own generation still holds.
+//! tables (see "Asset patches" below): the newest patch is what any answer
+//! told about the manifest, the item load tells the patch of its table when it
+//! installs, the champion load the champion snapshot's when its answer
+//! arrives, each only while its own generation still holds.
 //!
 //! The generations, the languages, the failures and the tables sit behind one
 //! lock. A check on one of them and the change that depends on it happen in
 //! one critical section, so no request or hand-set table can slip between an
 //! old answer passing the check and being installed.
 //!
-//! The table in use stays installed until a new one loads; a complete one ends
-//! the tick retries.
+//! The table in use stays installed until a new one loads; a complete table of
+//! the newest patch ends the tick retries.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use companion_core::item_status::{
+    evidence_complete_of, FailureReport, ItemAsk, ItemLoads, ItemReport, Manifest, ManifestNews,
+};
 use companion_core::items::ItemDb;
 use companion_core::overlay::item_diff::view::AssetVersions;
 use companion_core::overlay::next_buy::{item_db_from_replies, CatalogStatus};
 use companion_core::overlay::skills::ChampionTable;
-use serde_json::{json, Value};
+use companion_ipc::payloads::catalog::{
+    status_args, ItemDbPayload, ManifestStatus, StaticLoadFailure,
+};
+use serde_json::Value;
 
 use crate::writes::WriteHost;
 
 /// How long after a failed or partial load no tick asks again
-/// (`LolData.REVALIDATE_BACKOFF_MS`). `_itemFailedUntil` there is the failure
-/// time plus this, or the host's own retry hint when that is later; the host
-/// answers with an error text only, so the plain backoff applies.
+/// (`LolData.REVALIDATE_BACKOFF_MS`); a server's longer `Retry-After` wins.
 pub use companion_core::overlay::next_buy::REVALIDATE_BACKOFF;
 
 /// The clock the backoff reads. The shell uses the wall clock; a test moves
@@ -90,14 +103,12 @@ impl Clock for SystemClock {
 /// A language as the loads see it: the host's own default is `None`.
 type Locale = Option<String>;
 
-/// Whether `slot` holds `locale`: the outer `None` is a slot nobody filled.
-fn holds(slot: &Option<Locale>, locale: Option<&str>) -> bool {
-    slot.as_ref().is_some_and(|held| held.as_deref() == locale)
+fn ms(time: Duration) -> u64 {
+    u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
 }
 
 /// A failed fetch of one language and how long it blocks that language
-/// (`_itemFailedKey` with `_itemFailedUntil`, `_metaFailedKey` with
-/// `_metaFailedUntil`).
+/// (`_metaFailedKey` with `_metaFailedUntil`).
 struct Failure {
     locale: Locale,
     until: Duration,
@@ -109,144 +120,47 @@ impl Failure {
     }
 }
 
-/// What the item side knows: `LolData.load` and the fields it keeps.
-#[derive(Default)]
-struct ItemLoad {
-    /// Counts the item loads that started and the item tables set by hand; a
-    /// load is current while its ticket carries the latest value.
-    generation: u64,
-    /// The language the newest event or tick asked for (`locale_v1`): the
-    /// outer `None` before the first. A tick retries this one.
-    desired: Option<Locale>,
-    /// The language of the load on its way, if one is.
-    running: Option<Locale>,
-    /// The language of the table in use (`localeFile`); `None` for a table of
-    /// unknown language, which no event takes for fresh.
-    loaded: Option<Locale>,
-    /// No event or tick takes the table in use for stale before this time
-    /// (`_itemNextCheck`): the load time plus what its status allows.
-    next_check: Duration,
-    failed: Option<Failure>,
-    /// The table in use could not follow the last request
-    /// (`itemStatus.state === "stale"`).
-    stale: bool,
-}
-
-impl ItemLoad {
-    /// The rule of `LolData.load` for an event of `locale` at `now`: the
-    /// generation of the load it starts, `None` when it starts none.
-    fn on_event(&mut self, locale: Option<&str>, now: Duration) -> Option<u64> {
-        self.desired = Some(locale.map(str::to_owned));
-        if self.running.is_some() && !holds(&self.running, locale) {
-            self.outdate();
-        }
-        if holds(&self.loaded, locale) && now < self.next_check {
-            // The table of this language is served as it is (shared.js:339-343).
-            self.stale = false;
-            return None;
-        }
-        if self
-            .failed
-            .as_ref()
-            .is_some_and(|failed| failed.blocks(locale, now))
-        {
-            return None;
-        }
-        if self.running.is_some() {
-            return None;
-        }
-        Some(self.begin(locale))
-    }
-
-    /// The tick rule of ui/overlay.js:753-761: a load is due when the table
-    /// needs evidence, none is on its way, and both the time of the last load
-    /// (ignored for a stale table) and the failure of the language asked for
-    /// are over.
-    fn tick_due(&self, status: CatalogStatus, now: Duration) -> bool {
-        if self.running.is_some() || !status.needs_evidence() {
-            return false;
-        }
-        let check = if status == CatalogStatus::Stale {
-            Duration::ZERO
-        } else {
-            self.next_check
-        };
-        let failed_until = self
-            .failed
-            .as_ref()
-            .filter(|failed| holds(&self.desired, failed.locale.as_deref()))
-            .map_or(Duration::ZERO, |failed| failed.until);
-        now >= check.max(failed_until)
-    }
-
-    fn begin(&mut self, locale: Option<&str>) -> u64 {
-        self.generation += 1;
-        self.desired = Some(locale.map(str::to_owned));
-        self.running = Some(locale.map(str::to_owned));
-        self.generation
-    }
-
-    /// The load on its way is no longer wanted: its answer installs nothing.
-    fn outdate(&mut self) {
-        self.generation += 1;
-        self.running = None;
-    }
-
-    fn installed(&mut self, locale: Locale, next_check: Duration) {
-        self.running = None;
-        self.loaded = Some(locale);
-        self.next_check = next_check;
-        self.failed = None;
-        self.stale = false;
-    }
-
-    fn failed(&mut self, locale: Locale, now: Duration) {
-        self.running = None;
-        self.stale = true;
-        self.failed = Some(Failure {
-            locale,
-            until: now + REVALIDATE_BACKOFF,
-        });
-    }
-
-    /// What a table set by hand does to the bookkeeping: the load running is
-    /// outdated, and the next request loads even for the language asked for
-    /// before. No load time is known either: a partial table is asked for by
-    /// the first tick.
-    fn hand_set(&mut self) {
-        *self = Self {
-            generation: self.generation + 1,
-            ..Self::default()
-        };
-    }
-}
-
 /// What the champion side knows: `LolData.loadMeta` and the fields it keeps.
 #[derive(Default)]
 struct MetaLoad {
     generation: u64,
     running: Option<Locale>,
-    /// The language of the champions in use; `None` for champions of unknown
-    /// language, which no event takes for fresh.
-    loaded: Option<Locale>,
+    /// The language and patch of the champions in use (`metaLocaleFile`,
+    /// `metaVersion`); `None` for champions set by hand, which no event takes
+    /// for fresh. The patch is `None` from a host that names no manifest.
+    loaded: Option<(Locale, Option<String>)>,
     failed: Option<Failure>,
 }
 
 impl MetaLoad {
     /// The rule of `LolData.loadMeta` for an event of `locale` at `now`: the
     /// generation of the load it starts, `None` when it starts none.
-    fn on_event(&mut self, locale: Option<&str>, now: Duration) -> Option<u64> {
-        if self.running.is_some() && !holds(&self.running, locale) {
+    fn on_event(
+        &mut self,
+        locale: Option<&str>,
+        manifest: &Manifest,
+        now: Duration,
+    ) -> Option<u64> {
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|running| running.as_deref() != locale)
+        {
             self.generation += 1;
             self.running = None;
         }
-        if holds(&self.loaded, locale) || self.running.is_some() {
+        let known = !manifest.is_due(ms(now));
+        let loaded = self.loaded.as_ref().is_some_and(|(held, version)| {
+            held.as_deref() == locale && version.as_deref() == manifest.version()
+        });
+        if (known && loaded) || self.running.is_some() {
             return None;
         }
-        if self
-            .failed
-            .as_ref()
-            .is_some_and(|failed| failed.blocks(locale, now))
+        if known
+            && self
+                .failed
+                .as_ref()
+                .is_some_and(|failed| failed.blocks(locale, now))
         {
             return None;
         }
@@ -255,9 +169,9 @@ impl MetaLoad {
         Some(self.generation)
     }
 
-    fn installed(&mut self, locale: Locale) {
+    fn installed(&mut self, locale: Locale, version: Option<String>) {
         self.running = None;
-        self.loaded = Some(locale);
+        self.loaded = Some((locale, version));
         self.failed = None;
     }
 
@@ -269,7 +183,8 @@ impl MetaLoad {
         });
     }
 
-    /// As [`ItemLoad::hand_set`], for the champions.
+    /// A table set by hand: the load running is outdated, and the next
+    /// request loads even for the language asked for before.
     fn hand_set(&mut self) {
         *self = Self {
             generation: self.generation + 1,
@@ -278,32 +193,20 @@ impl MetaLoad {
     }
 }
 
+#[derive(Default)]
 struct Inner {
     db: Option<Arc<ItemDb>>,
     /// The champions of the newest `get_static_meta` answer that installed.
     /// It stays when a later load fails, like `LolData.champs`.
     champions: Option<Arc<ChampionTable>>,
-    /// What the evidence of the installed table says about it; meaningless
-    /// without a table.
-    table_status: CatalogStatus,
-    items: ItemLoad,
+    /// The item loads and the status of the table in use.
+    items: ItemLoads<Locale>,
     meta: MetaLoad,
+    /// What the answers told about the manifest (`LolData.version`).
+    manifest: Manifest,
     /// The patches told so far, whatever became of the tables (see "Asset
     /// patches" below).
     patches: AssetVersions,
-}
-
-impl Default for Inner {
-    fn default() -> Self {
-        Self {
-            db: None,
-            champions: None,
-            table_status: CatalogStatus::Unavailable,
-            items: ItemLoad::default(),
-            meta: MetaLoad::default(),
-            patches: AssetVersions::default(),
-        }
-    }
 }
 
 /// The item table the shell paints from. Until the first load finishes the
@@ -314,12 +217,16 @@ pub struct ItemCatalog {
 }
 
 /// One load, handed out by [`ItemCatalog::request`] when the event arrives.
-/// It carries the generation of each part it asks for.
+/// It carries the generation of each part it asks for and the order of its
+/// calls to the host, so the answers tell the manifest in the order the calls
+/// began.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoadTicket {
     locale: Locale,
     items: Option<u64>,
     meta: Option<u64>,
+    item_call: Option<u64>,
+    meta_call: Option<u64>,
 }
 
 impl LoadTicket {
@@ -334,36 +241,60 @@ impl LoadTicket {
 /// the generation check to the install. Dropping it installs nothing.
 pub struct Claim<'a> {
     inner: MutexGuard<'a, Inner>,
-    locale: Locale,
+    generation: u64,
 }
 
 impl Claim<'_> {
-    /// Installs the table, loaded at `now`, and ends the item side of the
-    /// load. A complete table ends the retries; a partial one is asked for
-    /// again once its time is up. A load that may install has not failed. The
-    /// table takes the slugs of the champions in use, when there are any, and
-    /// tells the catalog the patches it names.
-    pub fn install(mut self, db: ItemDb, now: Duration) {
-        let status = CatalogStatus::of_table(&db);
-        self.inner.note_patches(&asset_versions_of(&db));
-        let db = match &self.inner.champions {
+    /// Installs the table, loaded at `now`, of a host that says nothing about
+    /// the load: its own evidence decides whether it is complete.
+    pub fn install(self, db: ItemDb, now: Duration) {
+        let report = ItemReport {
+            version: None,
+            manifest: None,
+            evidence_complete: evidence_complete_of(&db),
+            retry_after_ms: None,
+        };
+        self.install_reported(db, &report, now);
+    }
+
+    /// Installs the table with what the host said about the load and ends the
+    /// item side of the load (ui/shared.js:372-382): a complete table of the
+    /// newest patch ends the retries, a partial one or one of the manifest's
+    /// predecessor is asked for again once its time is up. The table takes
+    /// the slugs of the champions in use, when there are any, and tells the
+    /// catalog the patches it names. `false` when the manifest moved past the
+    /// patch the load asked for meanwhile: then nothing is installed.
+    pub fn install_reported(mut self, db: ItemDb, report: &ItemReport, now: Duration) -> bool {
+        let inner = &mut *self.inner;
+        if !inner
+            .items
+            .installed(self.generation, report, &inner.manifest, ms(now))
+        {
+            return false;
+        }
+        inner.note_patches(&asset_versions_of(&db));
+        let db = match &inner.champions {
             Some(champions) => db.with_champion_slugs(champions.slugs().clone()),
             None => db,
         };
-        self.inner.db = Some(Arc::new(db));
-        self.inner.table_status = status;
-        let locale = std::mem::take(&mut self.locale);
-        self.inner
-            .items
-            .installed(locale, now + status.recheck_after());
+        inner.db = Some(Arc::new(db));
+        true
     }
 
     /// Ends the item side of the load as failed at `now`: no event or tick asks
     /// for the same locale again before the backoff has passed. The tables in
     /// use stay.
-    pub fn fail(mut self, now: Duration) {
-        let locale = std::mem::take(&mut self.locale);
-        self.inner.items.failed(locale, now);
+    pub fn fail(self, now: Duration) {
+        self.fail_reported(&FailureReport::default(), now);
+    }
+
+    /// [`fail`](Self::fail) with what the host said about the failure: a
+    /// server's longer wait blocks the key for that long.
+    pub fn fail_reported(mut self, report: &FailureReport, now: Duration) {
+        let inner = &mut *self.inner;
+        inner
+            .items
+            .failed(self.generation, report, &inner.manifest, ms(now));
     }
 }
 
@@ -384,9 +315,15 @@ impl ChampionClaim<'_> {
 
     /// Installs the champion table and ends the meta side of the load. The
     /// item table in use takes its slugs at once.
-    pub fn install(mut self, champions: ChampionTable) {
+    pub fn install(self, champions: ChampionTable) {
+        self.install_of(champions, None);
+    }
+
+    /// [`install`](Self::install) for champions of the patch `version`, as a
+    /// host that names the manifest reports it.
+    pub fn install_of(mut self, champions: ChampionTable, version: Option<String>) {
         let locale = std::mem::take(&mut self.locale);
-        self.inner.meta.installed(locale);
+        self.inner.meta.installed(locale, version);
         self.inner.adopt_champions(champions);
     }
 
@@ -411,15 +348,16 @@ impl Inner {
         self.champions = Some(Arc::new(champions));
     }
 
-    /// `LolData.itemStatus.state`: no table is `Unavailable`, a table that
-    /// could not follow the newest request is `Stale`, else what its evidence
-    /// says.
-    fn status(&self) -> CatalogStatus {
-        match (&self.db, self.items.stale) {
-            (None, _) => CatalogStatus::Unavailable,
-            (Some(_), true) => CatalogStatus::Stale,
-            (Some(_), false) => self.table_status,
+    /// What the answer of call `order` told about the manifest at `now`.
+    fn hear(&mut self, order: u64, news: &ManifestNews, now: Duration) {
+        if self.manifest.hear(order, news, ms(now)) {
+            self.items.heard(&self.manifest);
         }
+        let latest = AssetVersions {
+            version: self.manifest.version().map(str::to_owned),
+            ..AssetVersions::default()
+        };
+        self.note_patches(&latest);
     }
 }
 
@@ -440,8 +378,8 @@ impl ItemCatalog {
     /// touched.
     pub fn set(&self, db: ItemDb) {
         let mut inner = self.lock();
-        inner.items.hand_set();
-        inner.table_status = CatalogStatus::of_table(&db);
+        let version = db.item_version().map(str::to_owned);
+        inner.items.set_by_hand(version, evidence_complete_of(&db));
         inner.note_patches(&asset_versions_of(&db));
         inner.db = Some(Arc::new(db));
     }
@@ -466,7 +404,7 @@ impl ItemCatalog {
 
     /// The status of the table in use, as `LolData.itemStatus.state` has it.
     pub fn status(&self) -> CatalogStatus {
-        self.lock().status()
+        self.lock().items.status()
     }
 
     /// Registers the event for `locale` at `now`, at the moment it arrives: the
@@ -477,35 +415,46 @@ impl ItemCatalog {
     /// part that does not leaves the other alone. `None` when neither loads.
     pub fn request(&self, locale: Option<String>, now: Duration) -> Option<LoadTicket> {
         let mut inner = self.lock();
-        let items = inner.items.on_event(locale.as_deref(), now);
-        let meta = inner.meta.on_event(locale.as_deref(), now);
+        let inner = &mut *inner;
+        let items = match inner
+            .items
+            .request(locale.clone(), &inner.manifest, ms(now))
+        {
+            ItemAsk::Begin(generation) => Some(generation),
+            ItemAsk::Fresh | ItemAsk::Blocked | ItemAsk::Join => None,
+        };
+        let meta = inner.meta.on_event(locale.as_deref(), &inner.manifest, now);
+        let item_call = items.map(|_| inner.manifest.call());
+        let meta_call = meta.map(|_| inner.manifest.call());
         (items.is_some() || meta.is_some()).then_some(LoadTicket {
             locale,
             items,
             meta,
+            item_call,
+            meta_call,
         })
     }
 
     /// The tick-driven retry of ui/overlay.js:753-761, for a tick of a game
     /// (the caller checks `inGame`) at time `now`. A ticket for the items when
-    /// the table needs evidence (missing, partial, or unable to follow the
-    /// locale), no item load is running and the time after the last failure or
-    /// load is over; it asks for the locale last asked for, the host's own when
-    /// none was. The champions are no reason to ask, and a champion load on its
-    /// way is no reason to wait: the JS has no tick retry for them. `None`
-    /// otherwise, so the host is never asked on every tick.
+    /// the table needs evidence (missing, partial, of the manifest's
+    /// predecessor, or unable to follow the locale), no item load is running
+    /// and its time is up; it asks for the locale last asked for, the host's
+    /// own when none was. The champions are no reason to ask, and a champion
+    /// load on its way is no reason to wait: the JS has no tick retry for
+    /// them. `None` otherwise, so the host is never asked on every tick.
     pub fn retry(&self, now: Duration) -> Option<LoadTicket> {
         let mut inner = self.lock();
-        let status = inner.status();
-        if !inner.items.tick_due(status, now) {
-            return None;
-        }
-        let locale = inner.items.desired.clone().flatten();
-        let generation = inner.items.begin(locale.as_deref());
+        let inner = &mut *inner;
+        let generation = inner.items.tick(&inner.manifest, ms(now))?;
+        let locale = inner.items.desired().cloned().flatten();
+        let item_call = Some(inner.manifest.call());
         Some(LoadTicket {
             locale,
             items: Some(generation),
             meta: None,
+            item_call,
+            meta_call: None,
         })
     }
 
@@ -515,10 +464,10 @@ impl ItemCatalog {
     pub fn claim(&self, ticket: &LoadTicket) -> Option<Claim<'_>> {
         let generation = ticket.items?;
         let inner = self.lock();
-        (inner.items.generation == generation).then(|| Claim {
-            inner,
-            locale: ticket.locale.clone(),
-        })
+        inner
+            .items
+            .is_current(generation)
+            .then_some(Claim { inner, generation })
     }
 
     /// [`claim`](Self::claim) for the champion answer of `ticket`'s load.
@@ -551,16 +500,26 @@ impl ItemCatalog {
             claim.fail(now);
         }
     }
+
+    /// What the answer of the call `order` told about the manifest, heard at
+    /// `now`, whether or not its load still counts: `loadVersion` sets
+    /// `LolData.version` for every load. Only an answer of a call that began
+    /// after the one heard last changes what is known.
+    pub fn hear(&self, order: u64, news: &ManifestNews, now: Duration) {
+        self.lock().hear(order, news, now);
+    }
 }
 
 // Asset patches. The panels name their images after a patch, and a patch is
 // known before, and without, the table (shared.js:224-226 sets
 // `LolData.version` ahead of every load). The catalog therefore keeps the
 // patches in a state of their own, never taken away by a failed or replaced
-// load. Each part tells its own, when its load still holds the claim: an
-// installed item table the patches it names, the champion answer the
-// champion snapshot's, whether or not it holds a table and whether or not the
-// items have arrived or failed. A replaced load tells nothing.
+// load. The newest patch is what the answers told about the manifest, item
+// and champion answers alike, failed ones included; each part tells its own
+// patch when its load still holds the claim: an installed item table the
+// patches it names, the champion answer the champion snapshot's, whether or
+// not it holds a table and whether or not the items have arrived or failed. A
+// replaced load tells no patch of its own.
 
 /// Takes `told` into `known`: a patch that is named replaces the old one, one
 /// that is absent or empty leaves it.
@@ -579,7 +538,13 @@ fn merged_patches(known: &AssetVersions, told: &AssetVersions) -> AssetVersions 
 
 impl Inner {
     fn note_patches(&mut self, told: &AssetVersions) {
-        self.patches = merged_patches(&self.patches, told);
+        let mut told = told.clone();
+        // The newest patch is the manifest's once an answer named it; a table
+        // of the predecessor does not move it back.
+        if self.manifest.version().is_some() {
+            told.version = self.manifest.version().map(str::to_owned);
+        }
+        self.patches = merged_patches(&self.patches, &told);
     }
 }
 
@@ -609,9 +574,9 @@ pub fn asset_versions_of(db: &ItemDb) -> AssetVersions {
 }
 
 /// The patches a reply names, before any table is built: only the champion
-/// snapshot's, which `get_static_meta` carries as `version`. The item reply
-/// carries no patch of its own (the table takes the one its items name, see
-/// [`item_db_from_replies`]).
+/// snapshot's, which `get_static_meta` carries as `version`. The newest patch
+/// comes from the manifest the answers name, not from here: the snapshot may
+/// be the predecessor's.
 pub fn asset_versions_of_replies(meta: Option<&Value>) -> AssetVersions {
     AssetVersions {
         meta_version: meta
@@ -619,6 +584,39 @@ pub fn asset_versions_of_replies(meta: Option<&Value>) -> AssetVersions {
             .map(str::to_owned),
         ..AssetVersions::default()
     }
+}
+
+/// The table of a `get_item_db` reply in either shape, with what the reply
+/// says about the load; `meta` is the `get_static_meta` reply whose champions
+/// the table checks its champion-bound items against, if there is one. The
+/// table names the manifest's patch as the latest and its own as installed,
+/// when the reply says them; a bare table takes the patch most of its items
+/// name for both (see [`item_db_from_replies`]).
+pub fn item_db_of_reply(
+    reply: Value,
+    meta: Option<&Value>,
+) -> Result<(ItemDb, ItemReport), String> {
+    let payload = ItemDbPayload::from_reply(reply)?;
+    let db = item_db_from_replies(&payload.items, meta)
+        .ok_or_else(|| "get_item_db answered no item table".to_owned())?;
+    let report = payload.report(|| evidence_complete_of(&db));
+    let latest = report
+        .manifest
+        .as_ref()
+        .and_then(|news| news.version.clone())
+        .or_else(|| db.version().map(str::to_owned));
+    let installed = report
+        .version
+        .clone()
+        .or_else(|| db.item_version().map(str::to_owned));
+    Ok((db.with_versions(latest, installed), report))
+}
+
+/// What a `get_static_meta` reply says about the manifest, if it says it.
+fn manifest_of_meta(meta: &Value) -> Option<ManifestNews> {
+    serde_json::from_value::<ManifestStatus>(meta.clone())
+        .ok()
+        .and_then(|status| status.news())
 }
 
 /// What a finished load brought: the table, and why the champion table is
@@ -634,28 +632,20 @@ pub struct Loaded {
 /// shell's generic command seam, which is why a `WriteHost` is enough.
 pub async fn load_item_db(host: &dyn WriteHost, locale: Option<&str>) -> Result<Loaded, String> {
     let (items, meta) = tokio::join!(
-        host.invoke("get_item_db", host_args(locale)),
-        host.invoke("get_static_meta", host_args(locale))
+        host.invoke("get_item_db", status_args(locale)),
+        host.invoke("get_static_meta", status_args(locale))
     );
-    let items = items?;
+    let items = items.map_err(|text| StaticLoadFailure::from_error_text(&text).error)?;
     let heard = asset_versions_of_replies(meta.as_ref().ok());
     let (meta, meta_error) = match meta {
         Ok(meta) => (Some(meta), None),
-        Err(error) => (None, Some(error)),
+        Err(text) => (None, Some(StaticLoadFailure::from_error_text(&text).error)),
     };
-    let db = item_db_from_replies(&items, meta.as_ref())
-        .ok_or_else(|| "get_item_db answered no item table".to_owned())?;
+    let (db, _) = item_db_of_reply(items, meta.as_ref())?;
     Ok(Loaded {
         db: db.with_meta_version(heard.meta_version),
         meta_error,
     })
-}
-
-fn host_args(locale: Option<&str>) -> Value {
-    match locale {
-        Some(locale) => json!({ "locale": locale }),
-        None => json!({}),
-    }
 }
 
 /// What [`CatalogSync::follow`] did with a locale.
@@ -699,10 +689,9 @@ impl CatalogSync {
     }
 
     /// A `live` tick (ui/overlay.js:753-761): the ticket of a new load when
-    /// the tick is of a game, the table is missing, stale or partial and the
-    /// time after the last failure or load is over. Call it where the event is
-    /// received, like [`request`](Self::request), and hand the ticket to the
-    /// task that fetches.
+    /// the tick is of a game, the table needs evidence and its time is up.
+    /// Call it where the event is received, like [`request`](Self::request),
+    /// and hand the ticket to the task that fetches.
     pub fn on_live(&self, in_game: bool) -> Option<LoadTicket> {
         if !in_game {
             return None;
@@ -723,12 +712,13 @@ impl CatalogSync {
     /// Fetches what `ticket` asked for and installs each answer as it arrives,
     /// unless a newer request of its part has come by then: the champion table
     /// does not wait for the items, the skill panel needs it when the item
-    /// table is still on its way, failed, or came back empty. A failed item
-    /// load is tried again by an event for the same locale and by a live tick
-    /// once the backoff has passed ([`on_live`](Self::on_live)); so is a
-    /// partial table, a minute after it loaded. Failed champions are asked for
-    /// again by an event for the same locale once their own backoff has passed
-    /// ([`request`](Self::request)).
+    /// table is still on its way, failed, or came back empty. A failed or
+    /// partial item load, and a table of the manifest's predecessor, is tried
+    /// again by an event for the same locale and by a live tick once its time
+    /// is up ([`on_live`](Self::on_live)). Failed champions are asked for again
+    /// by an event for the same locale once their own backoff has passed
+    /// ([`request`](Self::request)). A failure answers with the error text of
+    /// the host, without the status it carried.
     pub async fn load(&self, ticket: &LoadTicket) -> Result<Followed, String> {
         let (items, champions) = tokio::join!(self.load_items(ticket), self.load_champions(ticket));
         match (items, champions) {
@@ -746,24 +736,34 @@ impl CatalogSync {
         ticket.items?;
         let reply = self
             .host
-            .invoke("get_item_db", host_args(ticket.locale()))
+            .invoke("get_item_db", status_args(ticket.locale()))
             .await;
         let now = self.clock.now();
         // The slugs come from the champions in use when the table installs.
-        let items = reply.and_then(|items| {
-            item_db_from_replies(&items, None)
-                .ok_or_else(|| "get_item_db answered no item table".to_owned())
-        });
-        let Some(claim) = self.catalog.claim(ticket) else {
-            return Some(items.map(|_| false));
-        };
-        Some(match items {
-            Ok(db) => {
-                claim.install(db, now);
-                Ok(true)
+        let loaded = match reply {
+            Ok(reply) => {
+                item_db_of_reply(reply, None).map_err(|error| (error, FailureReport::default()))
             }
-            Err(error) => {
-                claim.fail(now);
+            Err(text) => {
+                let failure = StaticLoadFailure::from_error_text(&text);
+                let report = failure.report();
+                Err((failure.error, report))
+            }
+        };
+        let news = match &loaded {
+            Ok((_, report)) => report.manifest.clone(),
+            Err((_, report)) => report.manifest.clone(),
+        };
+        if let (Some(news), Some(order)) = (news, ticket.item_call) {
+            self.catalog.hear(order, &news, now);
+        }
+        let Some(claim) = self.catalog.claim(ticket) else {
+            return Some(loaded.map(|_| false).map_err(|(error, _)| error));
+        };
+        Some(match loaded {
+            Ok((db, report)) => Ok(claim.install_reported(db, &report, now)),
+            Err((error, report)) => {
+                claim.fail_reported(&report, now);
                 Err(error)
             }
         })
@@ -775,23 +775,35 @@ impl CatalogSync {
         ticket.meta?;
         let reply = self
             .host
-            .invoke("get_static_meta", host_args(ticket.locale()))
+            .invoke("get_static_meta", status_args(ticket.locale()))
             .await;
         let now = self.clock.now();
+        let news = match &reply {
+            Ok(meta) => manifest_of_meta(meta),
+            Err(text) => StaticLoadFailure::from_error_text(text).report().manifest,
+        };
+        if let (Some(news), Some(order)) = (&news, ticket.meta_call) {
+            self.catalog.hear(order, news, now);
+        }
         // The patch is the answer's, so it counts even when no table comes out
         // of it, and whichever of the two loads finishes first.
         let heard = asset_versions_of_replies(reply.as_ref().ok());
-        let champions = reply.and_then(|meta| {
-            ChampionTable::from_meta(&meta)
-                .ok_or_else(|| "get_static_meta answered no champion table".to_owned())
-        });
+        let champions = reply
+            .map_err(|text| StaticLoadFailure::from_error_text(&text).error)
+            .and_then(|meta| {
+                ChampionTable::from_meta(&meta)
+                    .ok_or_else(|| "get_static_meta answered no champion table".to_owned())
+            });
         let Some(mut claim) = self.catalog.claim_champions(ticket) else {
             return Some(Ok(false));
         };
         claim.note_asset_versions(&heard);
         Some(match champions {
             Ok(champions) => {
-                claim.install(champions);
+                // The patch a host that names the manifest says the champions
+                // are of: a predecessor's snapshot is not the newest patch's.
+                let version = news.and(heard.meta_version);
+                claim.install_of(champions, version);
                 Ok(true)
             }
             Err(error) => {

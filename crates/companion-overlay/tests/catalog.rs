@@ -64,6 +64,9 @@ struct FakeHost {
     gates: Mutex<HashMap<String, Arc<Notify>>>,
     /// Locales whose next item request fails.
     failing: Mutex<HashSet<String>>,
+    /// The error text of a failing item request, when it is not the plain
+    /// "host busy" of an older host.
+    failure_text: Mutex<Option<String>>,
 }
 
 impl FakeHost {
@@ -125,6 +128,12 @@ impl WriteHost for FakeHost {
             "get_item_db" => {
                 let gate = self.gates.lock().expect("gates").get(&locale).cloned();
                 let failing = self.failing.lock().expect("failing").remove(&locale);
+                let failure = self
+                    .failure_text
+                    .lock()
+                    .expect("failure text")
+                    .clone()
+                    .unwrap_or_else(|| "host busy".to_owned());
                 let reply = self
                     .items
                     .lock()
@@ -137,7 +146,7 @@ impl WriteHost for FakeHost {
                         gate.notified().await;
                     }
                     if failing {
-                        return Err("host busy".to_owned());
+                        return Err(failure);
                     }
                     reply
                 })
@@ -174,15 +183,23 @@ async fn the_loader_asks_for_the_items_and_the_champions_of_the_locale() {
     assert_eq!(
         calls,
         vec![
-            ("get_item_db".to_owned(), json!({ "locale": "de_DE" })),
-            ("get_static_meta".to_owned(), json!({ "locale": "de_DE" })),
+            (
+                "get_item_db".to_owned(),
+                json!({ "locale": "de_DE", "withStatus": true })
+            ),
+            (
+                "get_static_meta".to_owned(),
+                json!({ "locale": "de_DE", "withStatus": true })
+            ),
         ]
     );
 
     let host = FakeHost::new();
     load_item_db(&*host, None).await.expect("loads");
     assert!(
-        host.calls().iter().all(|(_, args)| args == &json!({})),
+        host.calls()
+            .iter()
+            .all(|(_, args)| args == &json!({ "withStatus": true })),
         "without a locale the host picks its own"
     );
 }
@@ -496,9 +513,10 @@ async fn a_new_locale_replaces_the_table() {
         Ok(Followed::Installed { meta_error: None })
     );
     assert_eq!(target_name(sync.catalog()), "Liandrys Qual");
-    assert!(host
-        .calls()
-        .contains(&("get_item_db".to_owned(), json!({ "locale": "de_DE" }))));
+    assert!(host.calls().contains(&(
+        "get_item_db".to_owned(),
+        json!({ "locale": "de_DE", "withStatus": true })
+    )));
 }
 
 #[tokio::test]
@@ -1168,4 +1186,258 @@ fn between_the_check_and_the_install_no_newer_request_can_start() {
 #[test]
 fn between_the_check_and_the_install_no_table_can_be_set() {
     blocked_until_the_claim_ends(|catalog| catalog.set(table_of("Liandry's Torment")));
+}
+
+// The load status of the host (`withStatus`).
+
+const NEW: &str = "16.19.1";
+const OLD: &str = "16.18.1";
+
+/// The `get_item_db` answer of a host asked `withStatus`: `items` of patch
+/// `version`, the manifest naming `manifest`.
+fn envelope(items: Value, version: &str, manifest: &str, complete: bool) -> Value {
+    let mut envelope = json!({
+        "items": items,
+        "version": version,
+        "manifestVersion": manifest,
+        "manifestStale": false,
+        "manifestRecheckAfterMs": 6 * 3600 * 1000,
+        "evidenceComplete": complete,
+    });
+    if version != manifest {
+        envelope["fallbackError"] = json!(format!("CDN HTTP 404: {manifest}/item.json"));
+    }
+    envelope
+}
+
+/// The preview table as the predecessor's: every item of patch `OLD`, and the
+/// target renamed so the test sees which table is in use.
+fn previous_patch_items() -> Value {
+    let mut items = preview_items();
+    items["6653"]["name"] = json!("Liandry's Torment (16.18)");
+    items
+}
+
+/// The preview table of the newest patch.
+fn newest_patch_items() -> Value {
+    let mut items = preview_items();
+    for item in items.as_object_mut().expect("a table").values_mut() {
+        item["assetVersion"] = json!(NEW);
+    }
+    items
+}
+
+#[tokio::test]
+async fn the_host_is_asked_for_the_load_status_of_both_tables() {
+    let host = FakeHost::new();
+    let sync = CatalogSync::new(ItemCatalog::new(), host.clone());
+    sync.follow(Some("de_DE".to_owned())).await.ok();
+    for (name, args) in host.calls() {
+        assert_eq!(
+            args,
+            json!({ "locale": "de_DE", "withStatus": true }),
+            "{name}"
+        );
+    }
+    assert_eq!(host.calls().len(), 2);
+}
+
+#[tokio::test]
+async fn a_table_of_the_previous_patch_reads_stale_and_a_tick_asks_again_after_the_backoff() {
+    // ui/shared.js:378-382: a fallback is `stale`, its key is blocked for the
+    // backoff, and the live tick asks again after it (ui/overlay.js:753-761).
+    let host = FakeHost::new();
+    host.answers("", envelope(previous_patch_items(), OLD, NEW, true));
+    let clock = TestClock::at(Duration::from_secs(3600));
+    let sync = CatalogSync::with_clock(ItemCatalog::new(), host.clone(), clock.clone());
+    assert_eq!(
+        sync.follow(None).await,
+        Ok(Followed::Installed { meta_error: None })
+    );
+    assert_eq!(sync.catalog().status(), CatalogStatus::Stale);
+    assert_eq!(target_name(sync.catalog()), "Liandry's Torment (16.18)");
+    assert_eq!(
+        sync.catalog().asset_versions(),
+        patches(OLD, NEW, OLD),
+        "the item icons fall back to the table's patch, the newest patch is known"
+    );
+
+    clock.advance(BACKOFF - Duration::from_secs(1));
+    assert!(sync.on_live(true).is_none(), "not inside the backoff");
+    assert_eq!(item_calls(&host), 1);
+    clock.advance(Duration::from_secs(1));
+    assert!(
+        sync.on_live(true).is_some(),
+        "the fallback is asked for again"
+    );
+}
+
+#[tokio::test]
+async fn after_the_recovery_the_newest_patch_is_in_use_without_a_restart() {
+    let host = FakeHost::new();
+    host.answers("", envelope(previous_patch_items(), OLD, NEW, true));
+    let clock = TestClock::at(Duration::from_secs(3600));
+    let sync = CatalogSync::with_clock(ItemCatalog::new(), host.clone(), clock.clone());
+    sync.follow(None).await.expect("the predecessor loads");
+
+    host.answers("", envelope(newest_patch_items(), NEW, NEW, true));
+    clock.advance(BACKOFF);
+    let ticket = sync.on_live(true).expect("the tick after the backoff");
+    assert_eq!(
+        sync.load(&ticket).await,
+        Ok(Followed::Installed { meta_error: None })
+    );
+    assert_eq!(sync.catalog().status(), CatalogStatus::Ready);
+    assert_eq!(target_name(sync.catalog()), "Liandry's Torment");
+    let db = sync.catalog().get().expect("a table");
+    assert_eq!(db.item_version(), Some(NEW));
+    assert_eq!(db.version(), Some(NEW));
+    for _ in 0..3 {
+        clock.advance(Duration::from_secs(6 * 3600));
+        assert!(
+            sync.on_live(true).is_none(),
+            "the newest table needs nothing"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_failed_retry_of_a_fallback_keeps_the_table_stale_and_waits_another_backoff() {
+    let host = FakeHost::new();
+    host.answers("", envelope(previous_patch_items(), OLD, NEW, true));
+    let clock = TestClock::at(Duration::from_secs(3600));
+    let sync = CatalogSync::with_clock(ItemCatalog::new(), host.clone(), clock.clone());
+    sync.follow(None).await.expect("the predecessor loads");
+    clock.advance(BACKOFF);
+    host.failing.lock().expect("failing").insert(String::new());
+    *host.failure_text.lock().expect("failure text") = Some(
+        json!({ "error": "CDN HTTP 503", "manifestVersion": NEW, "manifestStale": false, "manifestRecheckAfterMs": 21_000_000 })
+            .to_string(),
+    );
+    let ticket = sync.on_live(true).expect("retries");
+    assert_eq!(
+        sync.load(&ticket).await,
+        Err("CDN HTTP 503".to_owned()),
+        "the error text of before"
+    );
+    assert_eq!(sync.catalog().status(), CatalogStatus::Stale);
+    assert_eq!(
+        target_name(sync.catalog()),
+        "Liandry's Torment (16.18)",
+        "the table stays"
+    );
+    clock.advance(BACKOFF - Duration::from_secs(1));
+    assert!(sync.on_live(true).is_none());
+    clock.advance(Duration::from_secs(1));
+    assert!(sync.on_live(true).is_some());
+}
+
+#[tokio::test]
+async fn a_failed_item_load_still_tells_the_newest_manifest_patch() {
+    // ui/shared.js:222-226 sets `LolData.version` before the table is asked
+    // for; the item icons need it when the table never arrives (shared.js:431).
+    let host = FakeHost::new();
+    host.failing.lock().expect("failing").insert(String::new());
+    *host.failure_text.lock().expect("failure text") = Some(
+        json!({ "error": "CDN HTTP 503", "manifestVersion": NEW, "manifestStale": false, "manifestRecheckAfterMs": 21_000_000 })
+            .to_string(),
+    );
+    *host.meta.lock().expect("meta") = Some(Err("meta unavailable".to_owned()));
+    let sync = CatalogSync::new(ItemCatalog::new(), host);
+    assert_eq!(sync.follow(None).await, Err("CDN HTTP 503".to_owned()));
+    assert!(sync.catalog().get().is_none());
+    assert_eq!(sync.catalog().status(), CatalogStatus::Unavailable);
+    assert_eq!(
+        sync.catalog().asset_versions(),
+        patches("", NEW, ""),
+        "the newest patch is known without any table"
+    );
+}
+
+#[tokio::test]
+async fn the_newest_patch_comes_from_the_manifest_not_from_the_champion_snapshot() {
+    // The meta answer may be the predecessor's: its `version` is the champion
+    // snapshot's patch (`metaVersion`), the manifest's patch is the newest one.
+    let host = FakeHost::new();
+    host.failing.lock().expect("failing").insert(String::new());
+    *host.meta.lock().expect("meta") = Some(Ok(json!({
+        "version": OLD, "champions": { "103": { "slug": "Ahri" } }, "runes": {}, "spells": {},
+        "manifestVersion": NEW, "manifestStale": false, "manifestRecheckAfterMs": 21_000_000,
+        "fallbackError": "championFull",
+    })));
+    let sync = CatalogSync::new(ItemCatalog::new(), host);
+    assert!(sync.follow(None).await.is_err(), "the items failed");
+    assert_eq!(sync.catalog().asset_versions(), patches("", NEW, OLD));
+}
+
+#[tokio::test]
+async fn a_table_of_an_older_host_without_status_still_loads_by_its_evidence() {
+    let host = FakeHost::new();
+    host.answers("", items_with_evidence(true, false));
+    let sync = CatalogSync::new(ItemCatalog::new(), host);
+    sync.follow(None).await.expect("a bare table loads");
+    assert_eq!(sync.catalog().status(), CatalogStatus::Partial);
+    assert_eq!(sync.catalog().asset_versions(), patches(OLD, OLD, OLD));
+}
+
+#[tokio::test]
+async fn the_patch_named_by_the_meta_answer_makes_an_older_table_stale() {
+    // ui/shared.js:231: a `loadVersion` that names a newer patch than the
+    // table's turns the table `stale`, so the next tick asks for it. Here only
+    // the champion answer names it; the item table is not asked for.
+    let host = FakeHost::new();
+    host.answers("", envelope(preview_items(), OLD, OLD, true));
+    *host.meta.lock().expect("meta") = Some(Err("meta unavailable".to_owned()));
+    let clock = TestClock::at(Duration::from_secs(3600));
+    let sync = CatalogSync::with_clock(ItemCatalog::new(), host.clone(), clock.clone());
+    sync.follow(None).await.expect("the items load");
+    assert_eq!(sync.catalog().status(), CatalogStatus::Ready);
+
+    // A minute later the same language asks for the champions again; the item
+    // table is fresh, and the answer names the newer patch.
+    *host.meta.lock().expect("meta") = Some(Ok(json!({
+        "version": NEW, "champions": { "103": { "slug": "Ahri" } }, "runes": {}, "spells": {},
+        "manifestVersion": NEW, "manifestStale": false, "manifestRecheckAfterMs": 21_000_000,
+    })));
+    clock.advance(BACKOFF);
+    let ticket = sync.request(None).expect("the champions are asked again");
+    assert_eq!(
+        sync.load(&ticket).await,
+        Ok(Followed::Installed { meta_error: None })
+    );
+    assert_eq!(item_calls(&host), 1, "the fresh table was not asked for");
+    assert_eq!(sync.catalog().status(), CatalogStatus::Stale);
+    assert_eq!(
+        sync.catalog().asset_versions().version.as_deref(),
+        Some(NEW)
+    );
+    assert!(
+        sync.on_live(true).is_some(),
+        "the next tick asks for the newest table"
+    );
+}
+
+#[tokio::test]
+async fn a_table_that_names_an_older_patch_does_not_move_the_newest_one_back() {
+    // `LolData.version` only moves with the manifest: a table of the
+    // predecessor (here one set by hand, or a bare table of an older host)
+    // names its own patch as the latest, and the newest patch heard stays.
+    let host = FakeHost::new();
+    host.failing.lock().expect("failing").insert(String::new());
+    *host.failure_text.lock().expect("failure text") = Some(
+        json!({ "error": "CDN HTTP 503", "manifestVersion": NEW, "manifestStale": false, "manifestRecheckAfterMs": 21_000_000 })
+            .to_string(),
+    );
+    let sync = CatalogSync::new(ItemCatalog::new(), host);
+    assert!(sync.follow(None).await.is_err());
+    assert_eq!(
+        sync.catalog().asset_versions().version.as_deref(),
+        Some(NEW)
+    );
+    sync.catalog().set(table_of("Liandry's Torment"));
+    assert_eq!(
+        sync.catalog().asset_versions(),
+        patches(OLD, NEW, OLD),
+        "the table's own patch is known, the newest one stays"
+    );
 }

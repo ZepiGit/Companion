@@ -256,14 +256,16 @@ async fn dispatch_overlay(
                 .get("locale")
                 .and_then(Value::as_str)
                 .map(str::to_owned);
-            Ok(commands::get_item_db(app.clone(), locale).await?)
+            let with_status = args.get("withStatus").and_then(Value::as_bool);
+            Ok(commands::get_item_db(app.clone(), locale, with_status).await?)
         }
         "get_static_meta" => {
             let locale = args
                 .get("locale")
                 .and_then(Value::as_str)
                 .map(str::to_owned);
-            Ok(commands::get_static_meta(app.clone(), locale).await?)
+            let with_status = args.get("withStatus").and_then(Value::as_bool);
+            Ok(commands::get_static_meta(app.clone(), locale, with_status).await?)
         }
         "get_image" => {
             let url = arg(&args, "url")?;

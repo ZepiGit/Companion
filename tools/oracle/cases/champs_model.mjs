@@ -26,7 +26,9 @@
 //                shared.js over a held `fetchJson`: `meta.locale` switches the
 //                language (a load starts and overtakes the running one),
 //                `meta.respond` answers the three fetches of the nth load,
-//                `clock.advance` moves `Date.now()` (the lock after a failure)
+//                `clock.advance` moves `Date.now()` (the lock after a failure),
+//                `version.set` makes `loadVersion` name another patch (the
+//                key of every later load is `${version}:${locale}`)
 //   source       AugmentSelection.sourceMatches / tierLabel
 // The Rust port recomputes every result from pure functions and compares.
 //
@@ -132,15 +134,18 @@ function makeWindow({ storage = {}, champs = null, mode = "rift", lang = "en", c
     var lastLive = null;
     var mayhemData = null;
     // The real LolData.loadMeta (shared.js) with the network held back: the
-    // version is fixed, every fetchJson waits until a chain step answers it,
-    // and Date.now() moves only by hand. The catalog starts out loaded for the
+    // manifest names one patch until a chain step names another (as
+    // loadVersion does, the patch becomes LolData.version when it is asked
+    // for), every fetchJson waits until a chain step answers it, and
+    // Date.now() moves only by hand. The catalog starts out loaded for the
     // requested locale, so the first ask is met at once. One load fetches the
     // champions, the runes and the spells, in that order.
     var metaFetches = [];
     var clockNow = 1700000000000;
     Date.now = () => clockNow;
-    LolData.version = "16.18.1";
-    LolData.loadVersion = () => Promise.resolve("16.18.1");
+    var manifestPatch = "16.18.1";
+    LolData.version = manifestPatch;
+    LolData.loadVersion = () => { LolData.version = manifestPatch; return Promise.resolve(manifestPatch); };
     LolData.fetchJson = (url) => new Promise((resolve, reject) => metaFetches.push({ url, resolve, reject }));
     LolData.metaVersion = "16.18.1";
     LolData.metaLocaleFile = LolData.requestedLocale();
@@ -315,6 +320,9 @@ async function runChain(spec) {
       // answered, the champion list with an error when `err` is given.
       case "meta.respond": win.run(`respondMeta(${step.load}, ${JSON.stringify("err" in step ? step.err : null)}, ${JSON.stringify(metaPayloads(spec.champs ?? []))})`); break;
       case "clock.advance": win.run(`clockNow += ${step.ms}`); break;
+      // The manifest names a new patch: every `loadMeta` from now on keys its
+      // loads with it, the loads already running keep theirs.
+      case "version.set": win.run(`manifestPatch = ${JSON.stringify(step.value)}`); break;
       case "hub.refresh": win.run("refreshMayhemData()"); break;
       case "hub.pick":
         win.run(`mayhemChampSel = ${JSON.stringify(step.champ)}; loadMayhemChamp();`);
@@ -610,6 +618,7 @@ const CHAIN_BASE = { champs: TIER_CHAMPS };
 const LOCALE = (value) => ({ op: "meta.locale", value });
 const META_OK = (load) => ({ op: "meta.respond", load });
 const META_ERR = (load) => ({ op: "meta.respond", load, err: "CDN down" });
+const PATCH = (value) => ({ op: "version.set", value });
 
 const chainCases = [
   ["tier-load-then-answer", { ...CHAIN_BASE, steps: [{ op: "tier.load" }, { op: "settle", call: 0, ok: TIER_LIST([103, 157]) }] }],
@@ -692,6 +701,18 @@ const chainCases = [
   ["tier-repeated-key-attempt-after-the-original-failure-joins-the-running-load", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), LOCALE("es_ES"), LOCALE("de_DE"), META_ERR(0), { op: "tier.load" }, { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(2)] }],
   ["tier-repeated-key-failure-of-the-newest-load-locks-until-the-original-one-succeeds", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), LOCALE("es_ES"), LOCALE("de_DE"), META_ERR(2), { op: "tier.load" }, META_OK(0), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
   ["tier-load-after-a-successful-restart-needs-no-meta", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), META_ERR(0), { op: "clock.advance", ms: 60000 }, { op: "tier.load" }, META_OK(1), { op: "settle", call: 0, ok: TIER_LIST([103]) }, { op: "clock.advance", ms: 600000 }, { op: "tier.queue", value: "ARAM" }, { op: "tier.load" }] }],
+  // The key is `${version}:${locale}`: when the manifest names a new patch, a
+  // load of the old patch is overtaken even for the language asked for, and
+  // its failure resolves the attempt that joined it (`this.version ===
+  // version` guard); the new patch is neither met by the old catalog nor
+  // refused by the lock of the old patch.
+  ["tier-old-patch-failure-after-the-new-patch-loaded-resolves-its-attempt", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), LOCALE("es_ES"), LOCALE("de_DE"), META_OK(2), META_ERR(0), { op: "settle", call: 0, ok: TIER_LIST([103, 157]) }, META_OK(1), { op: "tier.queue", value: "ARAM" }, { op: "tier.queue", value: "SR" }, { op: "tier.load" }] }],
+  ["tier-old-patch-success-after-the-new-patch-loaded-installs-nothing", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), PATCH("16.19.1"), LOCALE("es_ES"), LOCALE("de_DE"), META_OK(2), META_OK(0), META_OK(1), { op: "tier.load" }, { op: "settle", call: 0, ok: TIER_LIST([103]) }] }],
+  ["tier-old-patch-failure-before-the-new-patch-answers-is-overtaken-by-the-other-language", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), LOCALE("es_ES"), META_OK(1), META_ERR(0), { op: "settle", call: 0, ok: TIER_LIST([103]) }] }],
+  ["tier-new-patch-reloads-the-meta-at-the-next-attempt", { ...CHAIN_BASE, steps: [PATCH("16.19.1"), { op: "tier.load" }, META_OK(0), { op: "settle", call: 0, ok: TIER_LIST([103]) }, { op: "tier.queue", value: "ARAM" }, { op: "tier.load" }] }],
+  ["tier-new-patch-load-that-fails-fails-its-attempt", { ...CHAIN_BASE, steps: [PATCH("16.19.1"), { op: "tier.load" }, META_ERR(0), { op: "settle", call: 0, ok: TIER_LIST([103]) }, { op: "tier.load", force: true }] }],
+  ["tier-new-patch-is-not-refused-by-the-lock-of-the-old-one", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), META_ERR(0), PATCH("16.19.1"), LOCALE("de_DE"), { op: "tier.load" }, META_OK(1), { op: "settle", call: 0, ok: TIER_LIST([103]) }] }],
+  ["tier-new-patch-lock-holds-for-the-new-key", { ...CHAIN_BASE, steps: [PATCH("16.19.1"), LOCALE("de_DE"), META_ERR(0), { op: "tier.load" }, { op: "clock.advance", ms: 60000 }, { op: "tier.load", force: true }, META_OK(1), { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
   ["overview-follows-the-mode-queue", { ...CHAIN_BASE, mode: "aram", steps: [{ op: "tier.overview" }, { op: "settle", call: 0, ok: { queue: "ARAM", champions: [tierEntry(103, "S")] } }] }],
   ["overview-in-mayhem-keeps-the-queue-and-loads-nothing", { ...CHAIN_BASE, mode: "mayhem", steps: [{ op: "tier.overview" }] }],
   ["hub-refresh-ready", { ...CHAIN_BASE, steps: [{ op: "hub.refresh" }, { op: "settle", call: 0, ok: { aram: [aug(1, "A", "S")], arena: [] } }] }],

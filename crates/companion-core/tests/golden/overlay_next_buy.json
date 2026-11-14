@@ -5635,6 +5635,1710 @@
         "needsEvidence": false,
         "nextCheckAfterMs": 21600000
       }
+    },
+    {
+      "id": "item-load-complete",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ]
+          },
+          "steps": [
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-fallback-is-stale",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.19.1",
+              "16.18.1"
+            ],
+            "items": {
+              "16.19.1": "missing"
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.19.1 en_US",
+            "plugin 16.19",
+            "catalog 16.19",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-fallback-inside-the-backoff-asks-nothing",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.19.1",
+              "16.18.1"
+            ],
+            "items": {
+              "16.19.1": "missing"
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 59999
+            },
+            {
+              "op": "network",
+              "items": {
+                "16.19.1": "ok"
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.19.1 en_US",
+            "plugin 16.19",
+            "catalog 16.19",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 1,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 1,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 1,
+          "fetched": []
+        }
+      ]
+    },
+    {
+      "id": "item-load-fallback-recovers-after-the-backoff",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.19.1",
+              "16.18.1"
+            ],
+            "items": {
+              "16.19.1": "missing"
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "network",
+              "items": {
+                "16.19.1": "ok"
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.19.1 en_US",
+            "plugin 16.19",
+            "catalog 16.19",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "available",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.19.1 en_US"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-fallback-retry-that-fails-again-stays-stale",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.19.1",
+              "16.18.1"
+            ],
+            "items": {
+              "16.19.1": "missing"
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "network",
+              "items": {
+                "16.19.1": "ok"
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.19.1 en_US",
+            "plugin 16.19",
+            "catalog 16.19",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "2:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "item 16.19.1 en_US"
+          ]
+        },
+        {
+          "step": "3:advance",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "4:network",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "5:load",
+          "state": "available",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.19.1 en_US"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-fallback-waits-for-a-later-retry-after",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.19.1",
+              "16.18.1"
+            ],
+            "items": {
+              "16.19.1": {
+                "status": 429,
+                "retryAfter": 300
+              }
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 240000
+            },
+            {
+              "op": "network",
+              "items": {
+                "16.19.1": "ok"
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 300000,
+          "fetched": [
+            "versions",
+            "item 16.19.1 en_US",
+            "plugin 16.19",
+            "catalog 16.19",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 240000,
+          "fetched": []
+        },
+        {
+          "step": "2:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 240000,
+          "fetched": []
+        },
+        {
+          "step": "3:advance",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "4:network",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "5:load",
+          "state": "available",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.19.1 en_US"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-fallback-after-a-server-error",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.19.1",
+              "16.18.1"
+            ],
+            "items": {
+              "16.19.1": 503
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.19.1 en_US",
+            "plugin 16.19",
+            "catalog 16.19",
+            "item 16.19.1 en_US",
+            "item 16.19.1 en_US",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-partial-evidence-is-due-after-a-minute",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ],
+            "evidence": {
+              "16.18": {
+                "plugin": "empty"
+              }
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 59999
+            },
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 1
+            },
+            {
+              "op": "network",
+              "evidence": {
+                "16.18": {
+                  "plugin": "full"
+                }
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 1,
+          "fetched": []
+        },
+        {
+          "step": "2:load",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 1,
+          "fetched": []
+        },
+        {
+          "step": "3:advance",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "4:network",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "5:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-partial-evidence-that-stays-unusable-waits-another-minute",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ],
+            "evidence": {
+              "16.18": {
+                "plugin": "empty"
+              }
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 30000
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "2:load",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "3:advance",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 30000,
+          "fetched": []
+        },
+        {
+          "step": "4:load",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 30000,
+          "fetched": []
+        }
+      ]
+    },
+    {
+      "id": "item-load-catalog-without-item-data-is-fetched-again",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ],
+            "evidence": {
+              "16.18": {
+                "catalog": "thin"
+              }
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "network",
+              "evidence": {
+                "16.18": {
+                  "catalog": "full"
+                }
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-missing-evidence-is-fetched-again",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ],
+            "evidence": {
+              "16.18": {
+                "plugin": "missing",
+                "catalog": "missing"
+              }
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "network",
+              "evidence": {
+                "16.18": {
+                  "plugin": "full",
+                  "catalog": "full"
+                }
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-evidence-server-error-leaves-the-table-partial",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ],
+            "evidence": {
+              "16.18": {
+                "plugin": 503
+              }
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "network",
+              "evidence": {
+                "16.18": {
+                  "plugin": "full"
+                }
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-failure-without-a-table-is-unavailable",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ],
+            "items": {
+              "16.18.1": 503
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 59999
+            },
+            {
+              "op": "network",
+              "items": {
+                "16.18.1": "ok"
+              }
+            },
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 1
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "unavailable",
+          "itemVersion": null,
+          "version": "16.18.1",
+          "locale": null,
+          "evidenceComplete": null,
+          "itemCount": 0,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18",
+            "item 16.18.1 en_US",
+            "item 16.18.1 en_US"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "unavailable",
+          "itemVersion": null,
+          "version": "16.18.1",
+          "locale": null,
+          "evidenceComplete": null,
+          "itemCount": 0,
+          "needsEvidence": true,
+          "tickDueAfterMs": 1,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "unavailable",
+          "itemVersion": null,
+          "version": "16.18.1",
+          "locale": null,
+          "evidenceComplete": null,
+          "itemCount": 0,
+          "needsEvidence": true,
+          "tickDueAfterMs": 1,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "unavailable",
+          "itemVersion": null,
+          "version": "16.18.1",
+          "locale": null,
+          "evidenceComplete": null,
+          "itemCount": 0,
+          "needsEvidence": true,
+          "tickDueAfterMs": 1,
+          "fetched": []
+        },
+        {
+          "step": "4:advance",
+          "state": "unavailable",
+          "itemVersion": null,
+          "version": "16.18.1",
+          "locale": null,
+          "evidenceComplete": null,
+          "itemCount": 0,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "5:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.18.1 en_US"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-failure-keeps-the-table-in-use",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ]
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "network",
+              "items": {
+                "16.18.1:de_DE": "missing"
+              }
+            },
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "network",
+              "items": {
+                "16.18.1:de_DE": "ok"
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:locale",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "item 16.18.1 de_DE"
+          ]
+        },
+        {
+          "step": "4:advance",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "5:network",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "6:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "de_DE",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.18.1 de_DE"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-manifest-recheck-failure-makes-the-table-stale",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ]
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 21600000
+            },
+            {
+              "op": "network",
+              "versions": 503
+            },
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "network",
+              "versions": [
+                "16.18.1"
+              ]
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "versions",
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "4:advance",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "5:network",
+          "state": "stale",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "6:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-manifest-without-a-list-is-unavailable",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": 503
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "network",
+              "versions": [
+                "16.18.1"
+              ]
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "unavailable",
+          "itemVersion": null,
+          "version": null,
+          "locale": null,
+          "evidenceComplete": null,
+          "itemCount": 0,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "versions",
+            "versions"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "unavailable",
+          "itemVersion": null,
+          "version": null,
+          "locale": null,
+          "evidenceComplete": null,
+          "itemCount": 0,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "unavailable",
+          "itemVersion": null,
+          "version": null,
+          "locale": null,
+          "evidenceComplete": null,
+          "itemCount": 0,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-new-manifest-patch-loads-the-new-table",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ]
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 21600000
+            },
+            {
+              "op": "network",
+              "versions": [
+                "16.19.1",
+                "16.18.1"
+              ]
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "available",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "versions",
+            "item 16.19.1 en_US",
+            "plugin 16.19",
+            "catalog 16.19"
+          ]
+        }
+      ]
     }
   ]
 }

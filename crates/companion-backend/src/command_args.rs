@@ -284,7 +284,12 @@ args!(ImportSettingsArgs {
     json_str: String = "jsonStr",
     mode: String = "mode"
 });
-args!(LocaleArgs { locale: Option<String> = "locale" });
+// The catalog commands: the locale, and whether the caller asks for the load
+// status next to the catalog (`companion_ipc::payloads::catalog`).
+args!(CatalogArgs {
+    locale: Option<String> = "locale",
+    with_status: Option<bool> = "withStatus",
+});
 
 /// Declares [`Call`], one variant per command with the arguments it was bound
 /// to, and the `match` that binds them. Both come from the one list below, and
@@ -378,7 +383,7 @@ calls! {
     ExportSettings,
     ImportSettings(ImportSettingsArgs),
     // Static catalogs
-    GetItemDb(LocaleArgs),
-    GetStaticMeta(LocaleArgs),
+    GetItemDb(CatalogArgs),
+    GetStaticMeta(CatalogArgs),
     GetImage(UrlArgs),
 }

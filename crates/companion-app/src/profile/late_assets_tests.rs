@@ -639,3 +639,65 @@ fn the_rail_chip_builds_its_source_once_per_icon() {
         page.html()
     );
 }
+
+#[test]
+fn the_rail_chip_keeps_its_source_while_the_catalog_reloads_and_after_the_reload_failed() {
+    // Ready → Loading → Error: `LolData.version` stays set through a language
+    // switch and its failure, so `updateProfileChip` (ui/profile-view.js:
+    // 275-288) builds the icon from it, also for an icon id that is only
+    // known now.
+    let (mut page, handle) = page_over(
+        Assets::default(),
+        |_| {},
+        || rsx! { crate::router::ProfileChipAvatar {} },
+    );
+    publish_patch(&mut page, &handle, "16.1.1");
+    let app = handle
+        .state
+        .borrow()
+        .clone()
+        .expect("the page rendered once");
+    let set_icon = |page: &mut Page, icon: i64| {
+        let app = app.clone();
+        page.update(move || {
+            let mut profile = app.profile.state;
+            profile.write().chip = Some(super::state::ProfileChip {
+                icon_id: Some(icon),
+                title: "Zeptarus #EUW".to_owned(),
+            });
+        });
+    };
+    // The language switch starts the reload of the catalog.
+    let chain = Rc::new(Cell::new(0));
+    page.update({
+        let app = app.clone();
+        let chain = Rc::clone(&chain);
+        move || {
+            let mut data = app.data.static_data.state;
+            let open = data.write().start("de_DE", 0).meta;
+            chain.set(open.began.expect("a meta load of its own"));
+        }
+    });
+    // The summoner's icon arrives while the catalog reloads.
+    set_icon(&mut page, 29);
+    assert_eq!(count(&page.html(), ICON_V1), 1, "{}", page.html());
+    // The reload fails: the source stays.
+    page.update({
+        let app = app.clone();
+        let chain = chain.get();
+        move || {
+            let mut data = app.data.static_data.state;
+            data.write()
+                .apply_meta(chain, Err("CDN HTTP 503".to_owned()), 0);
+        }
+    });
+    assert_eq!(count(&page.html(), ICON_V1), 1, "{}", page.html());
+    // Another icon after the failure builds from the patch still known.
+    set_icon(&mut page, 30);
+    assert_eq!(
+        count(&page.html(), "/cdn/16.1.1/img/profileicon/30.png"),
+        1,
+        "{}",
+        page.html()
+    );
+}

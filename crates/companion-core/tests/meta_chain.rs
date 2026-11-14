@@ -5,7 +5,7 @@
 //! running JS.
 
 use companion_core::champs_model::MetaStart;
-use companion_core::meta_chain::{Applied, MetaAsk, MetaChain, FAILURE_LOCK_MS};
+use companion_core::meta_chain::{Applied, MetaAsk, MetaChain, MetaKey, FAILURE_LOCK_MS};
 
 const T0: u64 = 1_000_000;
 const A: &str = "de_DE";
@@ -20,7 +20,7 @@ fn refused() -> MetaAsk {
 }
 
 /// Requests `key` and returns the number of the load it began.
-fn begin(chain: &mut MetaChain, key: &str, now: u64) -> u64 {
+fn begin(chain: &mut MetaChain, key: impl Into<MetaKey>, now: u64) -> u64 {
     chain
         .request(key, now)
         .began
@@ -69,16 +69,32 @@ fn a_loaded_catalog_meets_the_request_for_its_language_only() {
 }
 
 #[test]
-fn a_new_load_discards_the_held_catalog() {
+fn a_new_load_keeps_the_held_catalog_until_another_installs() {
+    // `LolData.champs` stays while a later load runs and after it failed; the
+    // request of its language is met by it (ui/shared.js:488).
     let mut chain = MetaChain::default();
     let load = begin(&mut chain, A, T0);
     chain.complete(load, Ok(()), T0);
-    begin(&mut chain, B, T0);
+    let b = begin(&mut chain, B, T0);
+    assert_eq!(chain.installed(), Some(&MetaKey::from(A)));
     assert_eq!(
         chain.ask(A, T0),
-        MetaAsk::Begin,
-        "the catalog of A went with the start of B"
+        MetaAsk::Loaded,
+        "the catalog of A is still the one held while B loads"
     );
+    assert_eq!(chain.complete(b, down(), T0 + 1), Applied::Fail);
+    assert_eq!(
+        chain.installed(),
+        Some(&MetaKey::from(A)),
+        "a failure installs nothing and takes nothing away"
+    );
+    let b = begin(&mut chain, B, T0 + FAILURE_LOCK_MS + 1);
+    assert_eq!(
+        chain.complete(b, Ok(()), T0 + FAILURE_LOCK_MS + 2),
+        Applied::Install
+    );
+    assert_eq!(chain.installed(), Some(&MetaKey::from(B)));
+    assert_eq!(chain.ask(A, T0 + FAILURE_LOCK_MS + 3), MetaAsk::Begin);
 }
 
 #[test]
@@ -419,4 +435,230 @@ fn the_lock_end_does_not_overflow() {
     let load = begin(&mut chain, A, T0);
     chain.complete(load, down(), u64::MAX - 5);
     assert_eq!(chain.ask(A, u64::MAX - 1), refused());
+}
+
+// The patch in the key (`${version}:${loc}`).
+
+const V1: &str = "16.18.1";
+const V2: &str = "16.19.1";
+
+fn key(version: &str, locale: &str) -> MetaKey {
+    MetaKey::new(Some(version), locale)
+}
+
+/// Completes `chain`, whose answer named `heard`, with the manifest at
+/// `version_now` once that answer was heard.
+fn answer(
+    chain: &mut MetaChain,
+    load: u64,
+    result: Result<(), String>,
+    heard: &str,
+    version_now: &str,
+    now: u64,
+) -> Applied {
+    chain.complete_heard(load, result, Some(heard), Some(version_now), now)
+}
+
+#[test]
+fn a_catalog_meets_the_request_of_its_patch_and_language_only() {
+    let mut chain = MetaChain::default();
+    let load = begin(&mut chain, key(V1, A), T0);
+    assert_eq!(
+        answer(&mut chain, load, Ok(()), V1, V1, T0),
+        Applied::Install
+    );
+    assert_eq!(chain.ask(key(V1, A), T0), MetaAsk::Loaded);
+    assert_eq!(
+        chain.ask(key(V2, A), T0),
+        MetaAsk::Begin,
+        "a new patch of the same language loads"
+    );
+}
+
+#[test]
+fn the_answer_names_the_patch_of_its_load_and_of_the_desired_key() {
+    // The request is keyed with the patch the caller knew; the host had moved
+    // on, and the answer says so.
+    let mut chain = MetaChain::default();
+    let load = begin(&mut chain, key(V1, A), T0);
+    assert_eq!(
+        answer(&mut chain, load, Ok(()), V2, V2, T0),
+        Applied::Install
+    );
+    assert_eq!(chain.installed(), Some(&key(V2, A)));
+    assert!(chain.is_desired(key(V2, A)));
+    assert_eq!(chain.ask(key(V2, A), T0), MetaAsk::Loaded);
+    assert_eq!(chain.ask(key(V1, A), T0), MetaAsk::Begin);
+}
+
+#[test]
+fn a_joined_load_corrects_the_desired_key_of_the_request_that_joined_it() {
+    let mut chain = MetaChain::default();
+    let load = begin(&mut chain, key(V1, A), T0);
+    assert_eq!(chain.request(key(V1, A), T0).start, MetaStart::Chain(load));
+    answer(&mut chain, load, Ok(()), V2, V2, T0);
+    assert!(chain.is_desired(key(V2, A)));
+}
+
+#[test]
+fn a_load_of_the_old_patch_failing_after_the_new_patch_was_heard_is_overtaken() {
+    // The counterexample of the review: A on V1 with a surface joined, B after
+    // the manifest moved, back to A, whose V2 load succeeds; then the old A/V1
+    // load fails. `loadMeta` resolves it (`this.version === version` fails).
+    let mut chain = MetaChain::default();
+    let old = begin(&mut chain, key(V1, A), T0);
+    let joined = chain.request(key(V1, A), T0).start;
+    assert_eq!(joined, MetaStart::Chain(old));
+    let b = begin(&mut chain, key(V1, B), T0 + 1);
+    let new = begin(&mut chain, key(V1, A), T0 + 2);
+    assert_eq!(
+        answer(&mut chain, new, Ok(()), V2, V2, T0 + 3),
+        Applied::Install
+    );
+    assert_eq!(
+        answer(&mut chain, old, down(), V1, V2, T0 + 4),
+        Applied::Keep,
+        "the old patch's failure changes nothing"
+    );
+    assert_eq!(chain.outcome(old), Some(Ok(())), "its surface is met");
+    assert_eq!(chain.ask(key(V2, A), T0 + 5), MetaAsk::Loaded, "no lock");
+    assert_eq!(answer(&mut chain, b, Ok(()), V2, V2, T0 + 6), Applied::Keep);
+    assert_eq!(chain.outcome(b), Some(Ok(())));
+}
+
+#[test]
+fn a_load_of_the_desired_language_counts_only_while_its_patch_is_the_newest() {
+    for result in [Ok(()), down()] {
+        let mut chain = MetaChain::default();
+        let load = begin(&mut chain, key(V1, A), T0);
+        // An item answer told the newer patch meanwhile.
+        assert_eq!(
+            answer(&mut chain, load, result.clone(), V1, V2, T0 + 1),
+            Applied::Keep,
+            "{result:?}"
+        );
+        assert_eq!(chain.outcome(load), Some(Ok(())), "{result:?}");
+        assert_eq!(chain.installed(), None, "{result:?}");
+        assert_eq!(chain.ask(key(V1, A), T0 + 2), MetaAsk::Begin, "{result:?}");
+    }
+}
+
+#[test]
+fn a_late_success_of_the_old_patch_installs_nothing() {
+    let mut chain = MetaChain::default();
+    let old = begin(&mut chain, key(V1, A), T0);
+    begin(&mut chain, key(V1, B), T0);
+    let new = begin(&mut chain, key(V1, A), T0);
+    answer(&mut chain, new, Ok(()), V2, V2, T0 + 1);
+    assert_eq!(
+        answer(&mut chain, old, Ok(()), V1, V2, T0 + 2),
+        Applied::Keep
+    );
+    assert_eq!(chain.installed(), Some(&key(V2, A)));
+}
+
+#[test]
+fn the_lock_of_the_old_patch_does_not_refuse_the_new_one() {
+    let mut chain = MetaChain::default();
+    let failed = begin(&mut chain, key(V1, A), T0);
+    assert_eq!(
+        answer(&mut chain, failed, down(), V1, V1, T0),
+        Applied::Fail
+    );
+    assert_eq!(chain.ask(key(V1, A), T0 + 1), refused());
+    assert_eq!(chain.ask(key(V2, A), T0 + 1), MetaAsk::Begin);
+}
+
+#[test]
+fn a_locked_key_is_met_by_a_catalog_of_its_language_of_another_patch() {
+    // ui/shared.js:493-495: `if (this.metaVersion && this.metaLocaleFile ===
+    // loc) return;` inside the lock.
+    let mut chain = MetaChain::default();
+    let held = begin(&mut chain, key(V1, A), T0);
+    answer(&mut chain, held, Ok(()), V1, V1, T0);
+    let new = begin(&mut chain, key(V2, A), T0 + 1);
+    assert_eq!(
+        answer(&mut chain, new, down(), V2, V2, T0 + 2),
+        Applied::Fail,
+        "the newest load failed, the held catalog is of another key"
+    );
+    assert_eq!(chain.installed(), Some(&key(V1, A)), "it stays");
+    assert_eq!(chain.ask(key(V2, A), T0 + 3), MetaAsk::Loaded);
+    let open = chain.request(key(V2, A), T0 + 3);
+    assert_eq!(open.start, MetaStart::Loaded);
+    assert_eq!(open.began, None, "the lock still starts nothing");
+    // A catalog of another language does not meet it.
+    let mut chain = MetaChain::default();
+    let other = begin(&mut chain, key(V1, B), T0);
+    answer(&mut chain, other, Ok(()), V1, V1, T0);
+    let failed = begin(&mut chain, key(V2, A), T0 + 1);
+    answer(&mut chain, failed, down(), V2, V2, T0 + 2);
+    assert_eq!(chain.ask(key(V2, A), T0 + 3), refused());
+}
+
+#[test]
+fn while_the_manifest_is_due_only_a_running_load_answers_without_the_host() {
+    let mut chain = MetaChain::default();
+    let held = begin(&mut chain, key(V1, A), T0);
+    answer(&mut chain, held, Ok(()), V1, V1, T0);
+    let failed = begin(&mut chain, key(V1, B), T0 + 1);
+    answer(&mut chain, failed, down(), V1, V1, T0 + 1);
+    // Due: the patch may have moved, so neither the catalog nor the lock
+    // answers in place of the host.
+    assert_eq!(chain.ask_due(key(V1, A), true, T0 + 2), MetaAsk::Begin);
+    assert_eq!(chain.ask_due(key(V1, B), true, T0 + 2), MetaAsk::Begin);
+    let open = chain.request_due(key(V1, A), true, T0 + 2);
+    let running = open.began.expect("the host is asked");
+    assert_eq!(
+        chain.ask_due(key(V1, A), true, T0 + 3),
+        MetaAsk::Join(running),
+        "a load on its way is joined"
+    );
+    // Not due: the books answer as before.
+    assert_eq!(chain.ask(key(V1, B), T0 + 3), refused());
+}
+
+#[test]
+fn an_answer_that_names_no_patch_keeps_the_key_of_the_request() {
+    // An older host: the key guard alone, as before the patches.
+    let mut chain = MetaChain::default();
+    let load = begin(&mut chain, key(V1, A), T0);
+    assert_eq!(
+        chain.complete_heard(load, Ok(()), None, Some(V1), T0),
+        Applied::Install
+    );
+    assert_eq!(chain.installed(), Some(&key(V1, A)));
+    let load = begin(&mut chain, A, T0);
+    assert_eq!(
+        chain.complete_heard(load, Ok(()), None, None, T0),
+        Applied::Install
+    );
+    assert_eq!(chain.installed(), Some(&MetaKey::from(A)));
+}
+
+#[test]
+fn a_failure_that_names_no_patch_is_of_the_patch_asked_for_or_the_one_learned_meanwhile() {
+    // The boot: the meta load starts before any patch is known, the item
+    // answer names V1 meanwhile, and the meta load fails with a text that
+    // names no patch (a transport error). Its failure counts and locks V1.
+    let mut chain = MetaChain::default();
+    let load = begin(&mut chain, A, T0);
+    assert_eq!(
+        chain.complete_heard(load, down(), None, Some(V1), T0),
+        Applied::Fail
+    );
+    assert_eq!(chain.outcome(load), Some(down()));
+    assert_eq!(chain.ask(key(V1, A), T0 + 1), refused());
+
+    // A load asked for V1 that fails that way after V2 was heard stays a V1
+    // load: overtaken, no lock.
+    let mut chain = MetaChain::default();
+    let old = begin(&mut chain, key(V1, A), T0);
+    begin(&mut chain, key(V2, A), T0 + 1);
+    assert_eq!(
+        chain.complete_heard(old, down(), None, Some(V2), T0 + 2),
+        Applied::Keep
+    );
+    assert_eq!(chain.outcome(old), Some(Ok(())));
+    assert_eq!(chain.ask(key(V1, A), T0 + 3), MetaAsk::Begin);
 }

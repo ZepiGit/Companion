@@ -151,6 +151,7 @@ fn golden_items() -> Value {
 
 fn fresh() {
     static_data::clear_version_cache();
+    static_data::clear_evidence_cache();
 }
 
 /// The loader's manifest cache is process-global, and cargo runs these tests
@@ -870,4 +871,619 @@ async fn the_ipc_fixture_is_what_the_parser_writes() {
         written, recorded,
         "the fixture drifted from the parser; rerun with COMPANION_WRITE_FIXTURES=1"
     );
+}
+
+// Freshness of the item table across the host seam.
+
+fn hits_of(fetch: &FakeFetch, url: &str) -> usize {
+    fetch.hits().iter().filter(|hit| *hit == url).count()
+}
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("companion-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+/// The fixture's network with the plugin list answering `plugin`.
+fn catalog_with_plugin(
+    fixture: &Value,
+    plugin: Result<Value, u16>,
+) -> HashMap<String, Result<Vec<u8>, u16>> {
+    let (_, plugin_url, _, _) = item_urls(fixture);
+    let mut files = catalog(fixture);
+    files.insert(
+        plugin_url,
+        plugin.map(|body| serde_json::to_vec(&body).unwrap()),
+    );
+    files
+}
+
+#[tokio::test]
+async fn unusable_evidence_is_fetched_again_a_minute_later_and_not_before() {
+    let _serial = serial().await;
+    fresh();
+    let fixture = fixture();
+    let (_, plugin_url, catalog_url, _) = item_urls(&fixture);
+    let dir = temp_dir("evidence-revalidation");
+    let t0 = Instant::now();
+
+    // The plugin list answers an empty array: usable JSON, unusable evidence.
+    let empty = FakeFetch::new(catalog_with_plugin(&fixture, Ok(json!([]))));
+    let first = static_data::item_db_load(&empty, &dir, LOCALE, move || t0)
+        .await
+        .expect("the table loads without the evidence");
+    assert!(
+        !first.report.evidence_complete,
+        "an empty plugin list is no evidence"
+    );
+    assert_eq!(hits_of(&empty, &plugin_url), 1);
+
+    // Inside the minute nobody asks the network again, whatever it answers now.
+    let full = FakeFetch::new(catalog(&fixture));
+    let within =
+        static_data::item_db_load(&full, &dir, LOCALE, move || t0 + Duration::from_secs(59))
+            .await
+            .expect("loads");
+    assert!(!within.report.evidence_complete);
+    assert_eq!(
+        hits_of(&full, &plugin_url),
+        0,
+        "the unusable answer stands for a minute"
+    );
+
+    // A minute after the check the plugin list is fetched again and counts.
+    let after =
+        static_data::item_db_load(&full, &dir, LOCALE, move || t0 + Duration::from_secs(60))
+            .await
+            .expect("loads");
+    assert!(
+        after.report.evidence_complete,
+        "the new answer completes the evidence"
+    );
+    assert_eq!(
+        hits_of(&full, &plugin_url),
+        1,
+        "fetched again after the minute"
+    );
+    assert_eq!(
+        hits_of(&full, &catalog_url),
+        0,
+        "the usable catalog was kept and is not fetched again"
+    );
+    assert!(after
+        .db
+        .items()
+        .values()
+        .any(|item| item.provenance.plugin.is_some()));
+
+    // Complete evidence is the document: no later load fetches it again.
+    let later = FakeFetch::new(catalog(&fixture));
+    let done = static_data::item_db_load(&later, &dir, LOCALE, move || {
+        t0 + Duration::from_secs(7 * 3600)
+    })
+    .await
+    .expect("loads");
+    assert!(done.report.evidence_complete);
+    assert_eq!(
+        hits_of(&later, &plugin_url) + hits_of(&later, &catalog_url),
+        0
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn every_kind_of_unusable_evidence_is_asked_for_again() {
+    let _serial = serial().await;
+    let fixture = fixture();
+    let (_, plugin_url, catalog_url, _) = item_urls(&fixture);
+    let catalog_without_item_data = json!({ "Items/1001": { "itemID": 1001, "__type": "Other" } });
+    let cases: [(&str, &str, Result<Value, u16>); 6] = [
+        ("plugin-404", &plugin_url, Err(404)),
+        ("plugin-503", &plugin_url, Err(503)),
+        ("plugin-object", &plugin_url, Ok(json!({}))),
+        ("catalog-empty", &catalog_url, Ok(json!({}))),
+        ("catalog-array", &catalog_url, Ok(json!([]))),
+        (
+            "catalog-without-item-data",
+            &catalog_url,
+            Ok(catalog_without_item_data),
+        ),
+    ];
+    for (name, url, answer) in cases {
+        fresh();
+        let dir = temp_dir(&format!("evidence-kind-{name}"));
+        let t0 = Instant::now();
+        let mut files = catalog(&fixture);
+        files.insert(
+            url.to_owned(),
+            answer.map(|body| serde_json::to_vec(&body).unwrap()),
+        );
+        let broken = FakeFetch::new(files);
+        let first = static_data::item_db_load(&broken, &dir, LOCALE, move || t0)
+            .await
+            .unwrap_or_else(|failure| panic!("{name}: the table loads anyway: {}", failure.error));
+        assert!(!first.report.evidence_complete, "{name}");
+        assert_eq!(
+            hits_of(&broken, url),
+            1,
+            "{name}: one attempt, like `attempts: 1`"
+        );
+
+        let full = FakeFetch::new(catalog(&fixture));
+        let again =
+            static_data::item_db_load(&full, &dir, LOCALE, move || t0 + Duration::from_secs(60))
+                .await
+                .expect("loads");
+        assert!(
+            again.report.evidence_complete,
+            "{name}: the retry completes it"
+        );
+        assert_eq!(
+            hits_of(&full, url),
+            1,
+            "{name}: asked again after the minute"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test]
+async fn an_unusable_copy_on_disk_from_an_older_build_does_not_count() {
+    let _serial = serial().await;
+    fresh();
+    let fixture = fixture();
+    let (_, plugin_url, _, _) = item_urls(&fixture);
+    let dir = temp_dir("evidence-old-copy");
+    // The loader before kept every answer; an empty list may sit on disk.
+    let path = dir
+        .join("cache/static")
+        .join(VERSION)
+        .join(LOCALE)
+        .join("items-plugin.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"[]").unwrap();
+
+    let fetch = FakeFetch::new(catalog(&fixture));
+    let load = static_data::item_db_load(&fetch, &dir, LOCALE, Instant::now)
+        .await
+        .expect("loads");
+    assert_eq!(
+        hits_of(&fetch, &plugin_url),
+        1,
+        "the unusable copy is no cache hit"
+    );
+    assert!(load.report.evidence_complete);
+    let stored: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(
+        stored.as_array().is_some_and(|rows| !rows.is_empty()),
+        "the usable answer replaced it"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 16.19.1 is the newest patch, its item table is missing; 16.18.1 serves.
+fn rollout_files(fixture: &Value) -> HashMap<String, Result<Vec<u8>, u16>> {
+    let mut files = catalog(fixture);
+    files.insert(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Ok(serde_json::to_vec(&json!(["16.19.1", VERSION, PREVIOUS])).unwrap()),
+    );
+    files.insert(
+        format!("https://ddragon.leagueoflegends.com/cdn/16.19.1/data/{LOCALE}/item.json"),
+        Err(404),
+    );
+    files
+}
+
+#[tokio::test]
+async fn a_table_of_the_previous_patch_reports_both_patches_so_it_reads_stale() {
+    let _serial = serial().await;
+    fresh();
+    let fixture = fixture();
+    let dir = temp_dir("fallback-report");
+    let fetch = FakeFetch::new(rollout_files(&fixture));
+    let load = static_data::item_db_load(&fetch, &dir, LOCALE, Instant::now)
+        .await
+        .expect("the predecessor serves");
+    assert_eq!(load.report.version.as_deref(), Some(VERSION));
+    let manifest = load.report.manifest.as_ref().expect("the manifest is told");
+    assert_eq!(manifest.version.as_deref(), Some("16.19.1"));
+    assert!(!manifest.stale);
+    assert!(load.report.is_fallback());
+    assert!(load
+        .fallback_error
+        .as_deref()
+        .is_some_and(|error| error.contains("16.19.1")));
+    assert_eq!(load.report.retry_after_ms, None, "a 404 asks for no wait");
+    // The table names the newest patch as the latest and its own as installed.
+    assert_eq!(load.db.version(), Some("16.19.1"));
+    assert_eq!(load.db.item_version(), Some(VERSION));
+
+    // The consumer's books: stale, asked again a minute later.
+    let mut books = companion_core::item_status::ItemLoads::<String>::default();
+    let mut known = companion_core::item_status::Manifest::default();
+    let companion_core::item_status::ItemAsk::Begin(generation) =
+        books.request(LOCALE.to_owned(), &known, 0)
+    else {
+        panic!("the first request loads");
+    };
+    let order = known.call();
+    known.hear(order, manifest, 0);
+    assert!(books.installed(generation, &load.report, &known, 0));
+    assert_eq!(
+        books.status(),
+        companion_core::item_status::CatalogStatus::Stale
+    );
+    assert_eq!(books.tick_due_ms(&known), Some(60_000));
+
+    // The reply the command writes for `withStatus`.
+    let reply = static_data::item_db_reply(&load);
+    assert_eq!(reply["version"], VERSION);
+    assert_eq!(reply["manifestVersion"], "16.19.1");
+    assert_eq!(reply["manifestStale"], false);
+    assert!(reply["manifestRecheckAfterMs"]
+        .as_u64()
+        .is_some_and(|ms| ms > 0));
+    assert_eq!(reply["evidenceComplete"], true);
+    assert!(reply["fallbackError"].is_string());
+    assert!(reply.get("retryAfterMs").is_none(), "no wait, no key");
+    assert_eq!(
+        reply["items"],
+        serde_json::to_value(load.db.items()).unwrap(),
+        "`items` is the answer of a caller without `withStatus`"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn the_newest_patch_replaces_the_fallback_once_it_serves() {
+    let _serial = serial().await;
+    fresh();
+    let fixture = fixture();
+    let dir = temp_dir("fallback-recovery");
+    let t0 = Instant::now();
+    let rollout = FakeFetch::new(rollout_files(&fixture));
+    let first = static_data::item_db_load(&rollout, &dir, LOCALE, move || t0)
+        .await
+        .expect("the predecessor serves");
+    assert!(first.report.is_fallback());
+
+    // A minute later the new table is out.
+    let mut files = rollout_files(&fixture);
+    let mut new_table = fixture["dataDragon"].clone();
+    new_table["version"] = json!("16.19.1");
+    new_table["data"]["1053"]["name"] = json!("Vampiric Scepter (new)");
+    files.insert(
+        format!("https://ddragon.leagueoflegends.com/cdn/16.19.1/data/{LOCALE}/item.json"),
+        Ok(serde_json::to_vec(&new_table).unwrap()),
+    );
+    let recovered = FakeFetch::new(files);
+    let second = static_data::item_db_load(&recovered, &dir, LOCALE, move || {
+        t0 + Duration::from_secs(60)
+    })
+    .await
+    .expect("the newest patch serves");
+    assert_eq!(second.report.version.as_deref(), Some("16.19.1"));
+    assert!(!second.report.is_fallback());
+    assert_eq!(second.fallback_error, None);
+    assert_eq!(
+        second.db.item(1053).map(|item| item.name.as_str()),
+        Some("Vampiric Scepter (new)")
+    );
+    assert_eq!(second.db.item_version(), Some("16.19.1"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_failed_load_still_names_the_manifest_patch_and_the_wait() {
+    let _serial = serial().await;
+    fresh();
+    let fixture = fixture();
+    let (item_url, ..) = item_urls(&fixture);
+    let dir = temp_dir("failure-report");
+    let mut files = catalog(&fixture);
+    files.insert(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Ok(serde_json::to_vec(&json!([VERSION])).unwrap()),
+    );
+    files.insert(item_url, Err(429));
+    let fetch = FakeFetch::throttled(files, SystemTime::now() + Duration::from_secs(300));
+    let failure = static_data::item_db_load(&fetch, &dir, LOCALE, Instant::now)
+        .await
+        .expect_err("the only patch fails");
+    let manifest = failure
+        .report
+        .manifest
+        .as_ref()
+        .expect("the manifest is told");
+    assert_eq!(manifest.version.as_deref(), Some(VERSION));
+    let wait = failure
+        .report
+        .retry_after_ms
+        .expect("the 429 asked for a wait");
+    assert!((299_000..=300_000).contains(&wait), "{wait}");
+
+    let text = static_data::failure_text(&failure);
+    let parsed: Value = serde_json::from_str(&text).expect("the error text is JSON");
+    assert_eq!(
+        parsed["error"],
+        failure.error.to_string(),
+        "the text of before"
+    );
+    assert_eq!(parsed["manifestVersion"], VERSION);
+    assert!(parsed["retryAfterMs"].as_u64().is_some());
+
+    // The manifest itself fails: the patch is unknown, named so (`null`).
+    fresh();
+    let down = FakeFetch::new(HashMap::from([(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Err(404),
+    )]));
+    let failure = static_data::item_db_load(&down, &dir, LOCALE, Instant::now)
+        .await
+        .expect_err("no manifest, no table");
+    let manifest = failure
+        .report
+        .manifest
+        .as_ref()
+        .expect("the manifest is told");
+    assert_eq!(manifest.version, None);
+    assert_eq!(manifest.recheck_after_ms, Some(60_000));
+    let parsed: Value = serde_json::from_str(&static_data::failure_text(&failure)).expect("JSON");
+    assert_eq!(parsed["manifestVersion"], Value::Null);
+    assert!(parsed.get("retryAfterMs").is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_failed_manifest_recheck_is_reported_stale_with_its_window() {
+    let _serial = serial().await;
+    fresh();
+    let fixture = fixture();
+    let dir = temp_dir("manifest-stale-report");
+    let t0 = Instant::now();
+    let good = FakeFetch::new(catalog(&fixture));
+    let first = static_data::item_db_load(&good, &dir, LOCALE, move || t0)
+        .await
+        .expect("loads");
+    let news = first.report.manifest.expect("told");
+    assert!(!news.stale);
+    assert_eq!(news.recheck_after_ms, Some(6 * 3600 * 1000));
+
+    let mut files = catalog(&fixture);
+    files.insert(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Err(404),
+    );
+    let bad = FakeFetch::new(files);
+    let after_ttl = t0 + Duration::from_secs(6 * 3600);
+    let second = static_data::item_db_load(&bad, &dir, LOCALE, move || after_ttl)
+        .await
+        .expect("the last list serves");
+    let news = second.report.manifest.expect("told");
+    assert!(news.stale, "the recheck failed");
+    assert_eq!(news.version.as_deref(), Some(VERSION));
+    assert_eq!(news.recheck_after_ms, Some(60_000));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn the_meta_load_reports_a_fallback_and_a_failure_like_the_items() {
+    let _serial = serial().await;
+    fresh();
+    let dir = temp_dir("meta-report");
+    let mut files: HashMap<String, Result<Vec<u8>, u16>> = HashMap::from([(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Ok(serde_json::to_vec(&json!(["16.19.1", VERSION])).unwrap()),
+    )]);
+    for (url, body) in meta_files(VERSION, "Previous", Ok(())) {
+        files.insert(url, body);
+    }
+    let fetch = FakeFetch::new(files);
+    let load = static_data::static_meta_load(&fetch, &dir, LOCALE, Instant::now)
+        .await
+        .expect("the predecessor serves");
+    assert_eq!(load.meta.version, VERSION);
+    assert_eq!(load.manifest.version.as_deref(), Some("16.19.1"));
+    assert!(load.fallback_error.is_some());
+    let reply = static_data::static_meta_reply(&load);
+    assert_eq!(reply["version"], VERSION);
+    assert_eq!(reply["manifestVersion"], "16.19.1");
+    assert_eq!(reply["manifestStale"], false);
+    assert!(reply["fallbackError"].is_string());
+    let plain = serde_json::to_value(&load.meta).unwrap();
+    for (key, value) in plain.as_object().unwrap() {
+        assert_eq!(
+            &reply[key], value,
+            "{key}: the fields of before stay as they were"
+        );
+    }
+
+    // Only the newest patch is listed and it fails: the failure names it.
+    fresh();
+    let only = FakeFetch::new(HashMap::from([(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Ok(serde_json::to_vec(&json!(["16.19.1"])).unwrap()),
+    )]));
+    let failure = static_data::static_meta_load(&only, &dir, LOCALE, Instant::now)
+        .await
+        .expect_err("nothing serves");
+    assert_eq!(
+        failure
+            .report
+            .manifest
+            .and_then(|news| news.version)
+            .as_deref(),
+        Some("16.19.1")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The status fixtures of companion-ipc are what the loader writes, not
+/// hand-written copies: a fallback item load of the preview catalog, a meta
+/// fallback and a failed load. `COMPANION_WRITE_FIXTURES` rewrites them.
+#[tokio::test]
+async fn the_ipc_status_fixtures_are_what_the_loader_writes() {
+    let _serial = serial().await;
+    fresh();
+    let preview: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../ui/tests/fixtures/items-preview-16.18.1.json"),
+        )
+        .expect("preview catalog"),
+    )
+    .expect("JSON");
+    let dir = temp_dir("ipc-status-fixtures");
+    let mut files = HashMap::from([
+        (
+            "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+            Ok(serde_json::to_vec(&json!(["16.19.1", VERSION])).unwrap()),
+        ),
+        (
+            format!("https://ddragon.leagueoflegends.com/cdn/{VERSION}/data/{LOCALE}/item.json"),
+            Ok(serde_json::to_vec(&preview["dataDragon"]).unwrap()),
+        ),
+        (
+            preview["evidence"]["urls"][0].as_str().unwrap().to_owned(),
+            Ok(serde_json::to_vec(&preview["evidence"]["plugin"]).unwrap()),
+        ),
+        (
+            preview["evidence"]["urls"][1].as_str().unwrap().to_owned(),
+            Ok(serde_json::to_vec(&preview["evidence"]["catalog"]).unwrap()),
+        ),
+    ]);
+    for (url, body) in meta_files(VERSION, "Previous", Ok(())) {
+        files.insert(url, body);
+    }
+    let fetch = FakeFetch::new(files);
+    // A fixed clock: the recheck window in the fixture is the whole TTL.
+    let t0 = Instant::now();
+    let items = static_data::item_db_load(&fetch, &dir, LOCALE, move || t0)
+        .await
+        .expect("the predecessor serves");
+    let meta = static_data::static_meta_load(&fetch, &dir, LOCALE, move || t0)
+        .await
+        .expect("the predecessor serves");
+    let failure = static_data::item_db_load(&fetch, &dir, "de_DE", move || t0)
+        .await
+        .expect_err("no German table on either patch");
+    let written = [
+        (
+            "item_db_status_backend.json",
+            static_data::item_db_reply(&items),
+        ),
+        (
+            "static_meta_status_backend.json",
+            static_data::static_meta_reply(&meta),
+        ),
+        (
+            "static_failure_backend.json",
+            serde_json::from_str(&static_data::failure_text(&failure)).expect("JSON"),
+        ),
+    ];
+    let fixtures =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../companion-ipc/tests/fixtures");
+    for (name, value) in written {
+        let path = fixtures.join(name);
+        if std::env::var_os("COMPANION_WRITE_FIXTURES").is_some() {
+            let text = serde_json::to_string_pretty(&value).expect("fixture text");
+            std::fs::write(&path, text + "\n").expect("fixture written");
+        }
+        let recorded: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture readable"))
+                .expect("fixture is JSON");
+        assert_eq!(
+            value, recorded,
+            "{name} drifted from the loader; rerun with COMPANION_WRITE_FIXTURES=1"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn without_with_status_the_answers_are_the_ones_of_before() {
+    // The old shapes stay byte for byte: the table keyed by id, the meta
+    // object, the plain error text.
+    let _serial = serial().await;
+    fresh();
+    let fixture = fixture();
+    let dir = temp_dir("answers-of-before");
+    let mut files = catalog(&fixture);
+    for (url, body) in meta_files(VERSION, "Current", Ok(())) {
+        files.insert(url, body);
+    }
+    let fetch = FakeFetch::new(files);
+    let t0 = Instant::now();
+    let table = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, false)
+        .await
+        .expect("the table");
+    let db = static_data::item_db(&fetch, &dir, LOCALE, move || t0)
+        .await
+        .expect("loads");
+    assert_eq!(table, serde_json::to_value(db.items()).unwrap());
+    assert!(table.get("items").is_none() && table.get("manifestVersion").is_none());
+    let meta = static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, false)
+        .await
+        .expect("the meta");
+    let parsed = static_data::static_meta(&fetch, &dir, LOCALE, move || t0)
+        .await
+        .expect("loads");
+    assert_eq!(meta, serde_json::to_value(&parsed).unwrap());
+    assert!(meta.get("manifestVersion").is_none());
+
+    // With it, the same table travels in the envelope.
+    let envelope = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, true)
+        .await
+        .expect("the envelope");
+    assert_eq!(envelope["items"], table);
+    let meta_status = static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, true)
+        .await
+        .expect("the meta with status");
+    for (key, value) in meta.as_object().unwrap() {
+        assert_eq!(&meta_status[key], value, "{key}");
+    }
+    assert_eq!(meta_status["manifestVersion"], VERSION);
+
+    // A failure: the plain text without, the JSON object with the argument,
+    // whose `error` is that very text.
+    fresh();
+    let down = FakeFetch::new(HashMap::from([(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Ok(serde_json::to_vec(&json!([VERSION])).unwrap()),
+    )]));
+    let plain = static_data::item_db_answer(
+        &down,
+        &temp_dir("answers-down"),
+        "de_DE",
+        Instant::now,
+        false,
+    )
+    .await
+    .expect_err("no German table");
+    assert!(!plain.trim_start().starts_with('{'), "{plain}");
+    let status = static_data::item_db_answer(
+        &down,
+        &temp_dir("answers-down"),
+        "de_DE",
+        Instant::now,
+        true,
+    )
+    .await
+    .expect_err("no German table");
+    let status: Value = serde_json::from_str(&status).expect("JSON");
+    assert_eq!(status["error"], plain);
+    assert_eq!(status["manifestVersion"], VERSION);
+    let meta_plain = static_data::static_meta_answer(
+        &down,
+        &temp_dir("answers-down"),
+        "de_DE",
+        Instant::now,
+        false,
+    )
+    .await
+    .expect_err("no meta");
+    assert!(!meta_plain.trim_start().starts_with('{'), "{meta_plain}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

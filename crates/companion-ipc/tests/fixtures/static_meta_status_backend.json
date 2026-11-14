@@ -1,0 +1,99 @@
+{
+  "version": "16.18.1",
+  "champions": {
+    "131": {
+      "slug": "Diana",
+      "name": "Previous",
+      "title": "Scorn of the Moon",
+      "blurb": "A lunar assassin.",
+      "tags": [
+        "Fighter",
+        "Assassin"
+      ],
+      "info": {
+        "attack": 7,
+        "defense": 6,
+        "magic": 8,
+        "difficulty": 4
+      },
+      "stats": {
+        "hp": 570
+      },
+      "abilities": {
+        "Q": "PreviousQ.png",
+        "W": "PreviousW.png",
+        "E": "PreviousE.png",
+        "R": "PreviousR.png"
+      }
+    }
+  },
+  "runes": {
+    "8000": {
+      "icon": "Previous.png",
+      "name": "Previous"
+    },
+    "8005": {
+      "icon": "PreviousRune.png",
+      "name": "Previous",
+      "tree": 8000
+    },
+    "8120": {
+      "icon": "perk-images/Styles/Domination/DarkHarvest/DarkHarvest.png",
+      "name": "Dark Harvest",
+      "tree": 8100
+    },
+    "8136": {
+      "icon": "perk-images/Styles/Domination/HailOfBlades/HailOfBlades.png",
+      "name": "Hail of Blades",
+      "tree": 8100
+    },
+    "8123": {
+      "icon": "perk-images/Styles/Domination/TasteOfBlood/GreenTerror_TasteOfBlood.png",
+      "name": "Taste of Blood",
+      "tree": 8100
+    },
+    "8138": {
+      "icon": "perk-images/Styles/Domination/EyeballCollection/EyeballCollection.png",
+      "name": "Eyeball Collection",
+      "tree": 8100
+    },
+    "8142": {
+      "icon": "perk-images/Styles/Domination/RelentlessHunter/RelentlessHunter.png",
+      "name": "Relentless Hunter",
+      "tree": 8100
+    },
+    "8146": {
+      "icon": "perk-images/Styles/Domination/UltimateHunter/UltimateHunter.png",
+      "name": "Ultimate Hunter",
+      "tree": 8100
+    }
+  },
+  "spells": {
+    "4": {
+      "img": "Previous.png",
+      "name": "Previous"
+    }
+  },
+  "runeTrees": [
+    {
+      "id": 8000,
+      "name": "Previous",
+      "icon": "Previous.png",
+      "slots": [
+        {
+          "runes": [
+            {
+              "id": 8005,
+              "name": "Previous",
+              "icon": "PreviousRune.png"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "manifestVersion": "16.19.1",
+  "manifestStale": false,
+  "manifestRecheckAfterMs": 21600000,
+  "fallbackError": "championFull: https://ddragon.leagueoflegends.com/cdn/16.19.1/data/en_US/championFull.json: HTTP 404 for https://ddragon.leagueoflegends.com/cdn/16.19.1/data/en_US/championFull.json"
+}

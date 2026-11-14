@@ -27,10 +27,16 @@ test("the app loads the item DB and the static meta from the preview mock", asyn
   expect(loaded.patch).toBe(loaded.version.split(".").slice(0, 2).join("."));
   // The meta carries the runesReforged trees next to the flat rune index.
   expect(loaded.runeTreeCount).toBeGreaterThan(0);
-  // Exactly one load of each command at boot, each carrying a locale argument.
+  // Exactly one load of each command at boot, each carrying a locale argument
+  // and asking for the load status next to the catalog.
   expect(await callsOf(page, "get_item_db")).toHaveLength(1);
   expect(await callsOf(page, "get_static_meta")).toHaveLength(1);
   expect((await callsOf(page, "get_item_db"))[0]).toHaveProperty("locale");
+  expect((await callsOf(page, "get_item_db"))[0]).toHaveProperty("withStatus", true);
+  expect((await callsOf(page, "get_static_meta"))[0]).toHaveProperty("withStatus", true);
+  // The status the answers carried: the newest patch and a complete table.
+  expect(loaded.latestVersion).toBe(loaded.version);
+  expect(loaded.itemStatus).toBe("available");
 });
 
 test("a language switch reloads both catalogs for the new locale", async ({ page }) => {
@@ -43,11 +49,13 @@ test("a language switch reloads both catalogs for the new locale", async ({ page
   const itemCalls = await callsOf(page, "get_item_db");
   const metaCalls = await callsOf(page, "get_static_meta");
   expect(itemCalls).toHaveLength(before + 1);
-  expect(itemCalls.at(-1)).toEqual({ locale: "de_DE" });
-  expect(metaCalls.at(-1)).toEqual({ locale: "de_DE" });
+  expect(itemCalls.at(-1)).toEqual({ locale: "de_DE", withStatus: true });
+  expect(metaCalls.at(-1)).toEqual({ locale: "de_DE", withStatus: true });
 
-  // The same locale again does not start another load.
+  // The same locale again does not start another load: the table and the
+  // meta of that language are fresh.
   await page.evaluate(() => window.previewRuntime.emit("locale", { locale: "de_DE" }));
   await page.waitForTimeout(300);
   expect(await callsOf(page, "get_item_db")).toHaveLength(before + 1);
+  expect(await callsOf(page, "get_static_meta")).toHaveLength(metaCalls.length);
 });

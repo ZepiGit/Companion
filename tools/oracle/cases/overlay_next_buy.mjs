@@ -11,8 +11,11 @@
 // with the dashboard calls stubbed; the recorded value is the storage writes
 // in order. The `itemStatus` op runs the real `LolData.load` against a stubbed
 // network and records the status the item table gets from the optional
-// evidence and when the next check is due. Nothing in the bridge computes a
-// result of its own.
+// evidence and when the next check is due. The `itemLoad` op runs a script of
+// loads, clock moves and network changes against the same `LolData.load` and
+// records, after every step, the status, the patches, and when a live tick of
+// the overlay asks again: the retry condition is cut out of ui/overlay.js
+// itself. Nothing in the bridge computes a result of its own.
 //
 // Case shape follows cases/build.mjs: every case calls one host bridge
 // attached to the shared FixedDate class, fn "Date.__nextBuyOracle", args
@@ -30,6 +33,15 @@
 //   plugin, catalog
 //              itemStatus cases: what the evidence feeds answer, "full",
 //              "missing" (404), "empty" (200, no rows) or "thin" (one row)
+//   network, steps
+//              itemLoad cases: the network the loads meet (`versions` the
+//              manifest list or an HTTP status for versions.json, `items`
+//              "<patch>" or "<patch>:<locale>" -> an answer for item.json,
+//              `evidence` "<major.minor>" -> { plugin, catalog } answers; an
+//              answer is "ok"/"full", "missing" (404), "empty", "thin", an
+//              HTTP status, or { status, retryAfter } in seconds) and the
+//              steps: "load" (`LolData.load()`), "advance" (ms), "network"
+//              (merged into the network), "locale" (stores locale_v1)
 //
 // The item table is the preview catalog the Playwright overlay specs use
 // (ui/tests/fixtures/items-preview-16.18.1.json), normalized by the real
@@ -76,6 +88,14 @@ const SET_MANUAL_TARGET_SOURCE = between(
   'function setManualTarget(id, source = "click") {',
   "function syncModeRadios()",
   "setManualTarget",
+);
+// The live-tick retry condition of the overlay: `needsEvidence` and
+// `nextAttempt`, the two declarations before the `if` that asks again.
+const TICK_SOURCE = between(
+  OVERLAY,
+  "const needsEvidence = !LolData.items",
+  "if (lastLive?.inGame && needsEvidence",
+  "the live-tick retry condition",
 );
 
 // Just enough DOM for the panel code: elements with a class list, children,
@@ -316,10 +336,131 @@ async function itemStatusOp(spec) {
   );
 }
 
+const DD = "https://ddragon.leagueoflegends.com";
+const CD = "https://raw.communitydragon.org";
+const PLUGIN_PATH = "/plugins/rcp-be-lol-game-data/global/default/v1/items.json";
+const CATALOG_PATH = "/game/items.cdtb.bin.json";
+
+// The response a stubbed answer stands for. `body` is what "ok"/"full" serves.
+function responseOf(answer, body, thin) {
+  const spec = typeof answer === "object" && answer !== null ? answer : { kind: answer };
+  const status = typeof spec.kind === "number" ? spec.kind : spec.status;
+  if (status !== undefined) {
+    const retryAfter = spec.retryAfter === undefined ? null : String(spec.retryAfter);
+    return { ok: false, status, headers: { get: (name) => (name === "Retry-After" ? retryAfter : null) } };
+  }
+  const kind = spec.kind ?? "ok";
+  if (kind === "missing") return { ok: false, status: 404, headers: { get: () => null } };
+  let value;
+  if (kind === "ok" || kind === "full") value = body;
+  else if (kind === "empty") value = Array.isArray(body) ? [] : {};
+  else if (kind === "thin") value = thin;
+  else throw new Error(`unknown answer ${JSON.stringify(answer)}`);
+  return { ok: true, status: 200, json: async () => structuredClone(value) };
+}
+
+// What a URL of the stubbed network answers, and a short label for the log of
+// what a step fetched.
+function routeOf(network, url) {
+  if (url === `${DD}/api/versions.json`) {
+    const versions = network.versions;
+    return { label: "versions", response: Array.isArray(versions) ? responseOf("ok", versions) : responseOf(versions) };
+  }
+  let match = /^https:\/\/ddragon\.leagueoflegends\.com\/cdn\/([^/]+)\/data\/([^/]+)\/item\.json$/.exec(url);
+  if (match) {
+    const [, patch, locale] = match;
+    const listed = Array.isArray(network.versions) && network.versions.includes(patch);
+    const answer = network.items?.[`${patch}:${locale}`] ?? network.items?.[patch] ?? (listed ? "ok" : "missing");
+    return { label: `item ${patch} ${locale}`, response: responseOf(answer, { ...FIXTURE.dataDragon, version: patch }) };
+  }
+  match = /^https:\/\/raw\.communitydragon\.org\/([^/]+)(\/.*)$/.exec(url);
+  if (match) {
+    const [, patch, path] = match;
+    const part = path === PLUGIN_PATH ? "plugin" : path === CATALOG_PATH ? "catalog" : null;
+    if (!part) throw new Error(`unrouted ${url}`);
+    const answer = network.evidence?.[patch]?.[part] ?? "full";
+    const thin = part === "plugin" ? [{ id: 1001, iconPath: "" }] : { "Items/1001": { itemID: 1001, __type: "Other" } };
+    return { label: `${part} ${patch}`, response: responseOf(answer, FIXTURE.evidence[part], thin) };
+  }
+  throw new Error(`unrouted ${url}`);
+}
+
+// The real LolData.load over a script: every `load` step runs it to its end
+// against the network of that moment, `advance` moves Date.now(). After every
+// step the record holds what the overlay reads: the status, the two patches,
+// the table's locale, whether a live tick needs evidence and how long from now
+// until it asks again (the overlay's own condition, without its once-a-minute
+// throttle `nextItemCheck`), and the URLs the step fetched.
+async function itemLoadOp(spec) {
+  const network = structuredClone(spec.network);
+  let now = 1700000000000;
+  let fetched = [];
+  const MovingDate = class extends FixedDate {
+    static now() {
+      return now;
+    }
+  };
+  const store = {};
+  const sandbox = {
+    AppStorage: {
+      getItem: (key) => (Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null),
+      setItem: (key, value) => { store[key] = String(value); },
+      removeItem: (key) => { delete store[key]; },
+    },
+    navigator: { language: "en_US" },
+    fetch: async (url) => {
+      const route = routeOf(network, url);
+      fetched.push(route.label);
+      return route.response;
+    },
+    // The retry waits of fetchJson pass at once; the clock stands still.
+    setTimeout: (fn) => { Promise.resolve().then(fn); return 0; },
+    clearTimeout: () => {},
+    AbortController: undefined,
+    console,
+    Date: MovingDate,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(SHARED, sandbox, { filename: "ui/shared.js" });
+  vm.runInContext(`function __tick() { ${TICK_SOURCE} return { needsEvidence, nextAttempt }; }`, sandbox, { filename: "ui/overlay.js" });
+  const out = [];
+  for (const [index, step] of spec.steps.entries()) {
+    fetched = [];
+    if (step.op === "load") await vm.runInContext("LolData.load()", sandbox);
+    else if (step.op === "advance") now += step.ms;
+    else if (step.op === "network") {
+      if ("versions" in step) network.versions = step.versions;
+      network.items = { ...(network.items ?? {}), ...(step.items ?? {}) };
+      network.evidence = { ...(network.evidence ?? {}), ...(step.evidence ?? {}) };
+    } else if (step.op === "locale") store.locale_v1 = step.value;
+    else throw new Error(`unknown item load step ${step.op}`);
+    const tick = vm.runInContext("__tick()", sandbox);
+    out.push(vm.runInContext(
+      `({
+        step: ${JSON.stringify(`${index}:${step.op}`)},
+        state: LolData.itemStatus?.state ?? null,
+        itemVersion: LolData.itemVersion ?? null,
+        version: LolData.version ?? null,
+        locale: LolData.localeFile ?? null,
+        evidenceComplete: LolData.itemStatus?.evidenceComplete ?? null,
+        itemCount: LolData.items ? Object.keys(LolData.items).length : 0,
+      })`,
+      sandbox,
+    ));
+    Object.assign(out[out.length - 1], {
+      needsEvidence: tick.needsEvidence,
+      tickDueAfterMs: tick.needsEvidence ? Math.max(0, tick.nextAttempt - now) : null,
+      fetched,
+    });
+  }
+  return out;
+}
+
 FixedDate.__nextBuyOracle = (op, spec) => {
   if (op === "render") return renderOp(spec);
   if (op === "hotkey") return hotkeyOp(spec);
   if (op === "itemStatus") return itemStatusOp(spec);
+  if (op === "itemLoad") return itemLoadOp(spec);
   const { sandbox } = contextFor(spec);
   if (op === "buildHotkeys") return vm.runInContext("LolData.getBuildHotkeys()", sandbox);
   if (op === "lang") return vm.runInContext("I18N.getLang()", sandbox);
@@ -537,7 +678,58 @@ const cases = [
   call("item-status-catalog-empty", "itemStatus", { plugin: "full", catalog: "empty" }),
   call("item-status-catalog-without-item-data", "itemStatus", { plugin: "full", catalog: "thin" }),
   call("item-status-plugin-single-row", "itemStatus", { plugin: "thin", catalog: "full" }),
+
+  // Loads over time. A table of the manifest's predecessor is `stale` and is
+  // asked for again a minute after the fallback; the newest patch installs as
+  // soon as it serves. Unusable evidence is fetched again a minute later. A
+  // failure keeps the table in use, a failed manifest recheck makes the table
+  // `stale` until the manifest answers again.
+  ...itemLoadCases(),
 ];
+
+function itemLoadCases() {
+  const NEW = "16.19.1";
+  const OLD = V;
+  const both = [NEW, OLD];
+  const load = { op: "load" };
+  const advance = (ms) => ({ op: "advance", ms });
+  const items = (answers) => ({ op: "network", items: answers });
+  const evidence = (answers) => ({ op: "network", evidence: answers });
+  const itemLoad = (id, network, steps) => call(`item-load-${id}`, "itemLoad", { network, steps });
+  return [
+    itemLoad("complete", { versions: [OLD] }, [load]),
+    itemLoad("fallback-is-stale", { versions: both, items: { [NEW]: "missing" } }, [load]),
+    itemLoad("fallback-inside-the-backoff-asks-nothing", { versions: both, items: { [NEW]: "missing" } },
+      [load, advance(59999), items({ [NEW]: "ok" }), load]),
+    itemLoad("fallback-recovers-after-the-backoff", { versions: both, items: { [NEW]: "missing" } },
+      [load, advance(60000), items({ [NEW]: "ok" }), load]),
+    itemLoad("fallback-retry-that-fails-again-stays-stale", { versions: both, items: { [NEW]: "missing" } },
+      [load, advance(60000), load, advance(60000), items({ [NEW]: "ok" }), load]),
+    itemLoad("fallback-waits-for-a-later-retry-after", { versions: both, items: { [NEW]: { status: 429, retryAfter: 300 } } },
+      [load, advance(60000), load, advance(240000), items({ [NEW]: "ok" }), load]),
+    itemLoad("fallback-after-a-server-error", { versions: both, items: { [NEW]: 503 } }, [load]),
+    itemLoad("partial-evidence-is-due-after-a-minute", { versions: [OLD], evidence: { "16.18": { plugin: "empty" } } },
+      [load, advance(59999), load, advance(1), evidence({ "16.18": { plugin: "full" } }), load]),
+    itemLoad("partial-evidence-that-stays-unusable-waits-another-minute", { versions: [OLD], evidence: { "16.18": { plugin: "empty" } } },
+      [load, advance(60000), load, advance(30000), load]),
+    itemLoad("catalog-without-item-data-is-fetched-again", { versions: [OLD], evidence: { "16.18": { catalog: "thin" } } },
+      [load, advance(60000), evidence({ "16.18": { catalog: "full" } }), load]),
+    itemLoad("missing-evidence-is-fetched-again", { versions: [OLD], evidence: { "16.18": { plugin: "missing", catalog: "missing" } } },
+      [load, advance(60000), evidence({ "16.18": { plugin: "full", catalog: "full" } }), load]),
+    itemLoad("evidence-server-error-leaves-the-table-partial", { versions: [OLD], evidence: { "16.18": { plugin: 503 } } },
+      [load, advance(60000), evidence({ "16.18": { plugin: "full" } }), load]),
+    itemLoad("failure-without-a-table-is-unavailable", { versions: [OLD], items: { [OLD]: 503 } },
+      [load, advance(59999), items({ [OLD]: "ok" }), load, advance(1), load]),
+    itemLoad("failure-keeps-the-table-in-use", { versions: [OLD] },
+      [load, { op: "locale", value: "de_DE" }, items({ [`${OLD}:de_DE`]: "missing" }), load, advance(60000), items({ [`${OLD}:de_DE`]: "ok" }), load]),
+    itemLoad("manifest-recheck-failure-makes-the-table-stale", { versions: [OLD] },
+      [load, advance(6 * 3600 * 1000), { op: "network", versions: 503 }, load, advance(60000), { op: "network", versions: [OLD] }, load]),
+    itemLoad("manifest-without-a-list-is-unavailable", { versions: 503 },
+      [load, advance(60000), { op: "network", versions: [OLD] }, load]),
+    itemLoad("new-manifest-patch-loads-the-new-table", { versions: [OLD] },
+      [load, advance(6 * 3600 * 1000), { op: "network", versions: both }, load]),
+  ];
+}
 
 function hotkeyCase({ key, down = true, hotkeys = { previous: "F7", next: "F8" }, live: payload = LIVE, extra = {} }) {
   const store = withStore(extra);

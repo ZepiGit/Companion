@@ -1,0 +1,181 @@
+//! The load status that `get_item_db` and `get_static_meta` carry when the
+//! caller asks for it with `withStatus: true`: which patch loaded, which one
+//! the manifest named, whether the optional item evidence was complete, and,
+//! when a load fails, the manifest it asked and the server's wait.
+//!
+//! Without the argument both commands answer as before, byte for byte: the
+//! item table keyed by id, the meta object, a plain error text. With it:
+//!
+//! - `get_item_db` answers an envelope `{ items, version, manifestVersion,
+//!   manifestStale, manifestRecheckAfterMs, evidenceComplete, fallbackError?,
+//!   retryAfterMs? }`; `items` is the table of before.
+//! - `get_static_meta` answers the meta object of before with the manifest
+//!   fields (and `fallbackError`, `retryAfterMs`) added.
+//! - a failed load is an error whose text is a JSON object `{ error,
+//!   manifestVersion, manifestStale, manifestRecheckAfterMs, retryAfterMs? }`;
+//!   `error` is the text of before, `manifestVersion` is `null` when the
+//!   manifest itself failed.
+//!
+//! Every reader takes both shapes: a host that ignores the argument (an older
+//! one, the preview mock) answers the bare table, the meta object without the
+//! fields and a plain error text, and the status reads as unknown. The fields
+//! are `Field`s, so a key that is absent stays absent and a `null` stays
+//! `null` when a payload is written again.
+
+use companion_core::item_status::{FailureReport, ItemReport, ManifestNews};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use super::Field;
+
+/// The argument that asks a catalog command for its load status.
+pub const WITH_STATUS: &str = "withStatus";
+
+/// The arguments of `get_item_db` and `get_static_meta` that ask for the load
+/// status, for `locale` or the host's own when `None`.
+pub fn status_args(locale: Option<&str>) -> Value {
+    match locale {
+        Some(locale) => json!({ "locale": locale, WITH_STATUS: true }),
+        None => json!({ WITH_STATUS: true }),
+    }
+}
+
+/// The manifest a load asked (`LolData.version`, `versionStatus`,
+/// `_versionNextCheck` of the call), shared by every status shape.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestStatus {
+    /// The newest patch of the manifest; `null` when the manifest failed and
+    /// no list was known.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub manifest_version: Field<String>,
+    /// The manifest recheck failed and the last known list served.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub manifest_stale: Field<bool>,
+    /// Milliseconds after the reply until the host checks the manifest again.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub manifest_recheck_after_ms: Field<u64>,
+}
+
+impl ManifestStatus {
+    /// The manifest as `companion_core::item_status` reads it; `None` when
+    /// the host did not say (the key is absent).
+    pub fn news(&self) -> Option<ManifestNews> {
+        if self.manifest_version.is_absent() {
+            return None;
+        }
+        Some(ManifestNews {
+            version: self.manifest_version.value().cloned(),
+            stale: self.manifest_stale.copied().unwrap_or(false),
+            recheck_after_ms: self.manifest_recheck_after_ms.copied(),
+        })
+    }
+
+    /// The fields for what `news` says.
+    pub fn of(news: &ManifestNews) -> Self {
+        Self {
+            manifest_version: news.version.clone().map_or(Field::Null, Field::Value),
+            manifest_stale: Field::Value(news.stale),
+            manifest_recheck_after_ms: news.recheck_after_ms.map_or(Field::Absent, Field::Value),
+        }
+    }
+}
+
+/// The answer of `get_item_db` with `withStatus`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemDbPayload {
+    /// The item table keyed by id, the answer without `withStatus`.
+    pub items: Value,
+    /// The patch the table is of (`LolData.itemVersion`).
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub version: Field<String>,
+    #[serde(flatten)]
+    pub manifest: ManifestStatus,
+    /// Both parts of the optional CommunityDragon evidence were usable.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub evidence_complete: Field<bool>,
+    /// Why the newest patch did not load, when the table is its
+    /// predecessor's.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub fallback_error: Field<String>,
+    /// The server's `Retry-After` for the newest patch, in ms after the reply.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub retry_after_ms: Field<u64>,
+}
+
+impl ItemDbPayload {
+    /// A `get_item_db` reply in either shape: the envelope, or the bare
+    /// table of a host that ignored `withStatus`, which becomes an envelope
+    /// without any status.
+    pub fn from_reply(reply: Value) -> Result<Self, String> {
+        let is_envelope = reply.get("items").is_some_and(Value::is_object);
+        if is_envelope {
+            return serde_json::from_value(reply)
+                .map_err(|error| format!("get_item_db envelope: {error}"));
+        }
+        if !reply.is_object() {
+            return Err("get_item_db ohne Item-Tabelle".to_owned());
+        }
+        Ok(Self {
+            items: reply,
+            ..Self::default()
+        })
+    }
+
+    /// What the reply says about the load, for `companion_core::item_status`.
+    /// A reply without the evidence flag takes it from the table
+    /// (`table_evidence`), the reading of an older host.
+    pub fn report(&self, table_evidence: impl FnOnce() -> bool) -> ItemReport {
+        ItemReport {
+            version: self.version.value().cloned(),
+            manifest: self.manifest.news(),
+            evidence_complete: self
+                .evidence_complete
+                .copied()
+                .unwrap_or_else(table_evidence),
+            retry_after_ms: self.retry_after_ms.copied(),
+        }
+    }
+}
+
+/// The error text of a catalog command asked `withStatus`, parsed.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StaticLoadFailure {
+    /// The error text of before.
+    pub error: String,
+    #[serde(flatten)]
+    pub manifest: ManifestStatus,
+    /// The server's `Retry-After`, in ms after the reply.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub retry_after_ms: Field<u64>,
+}
+
+impl StaticLoadFailure {
+    /// The error text the command writes.
+    pub fn to_error_text(&self) -> String {
+        serde_json::to_string(self).unwrap_or_else(|_| self.error.clone())
+    }
+
+    /// An error of a catalog command: the JSON object of a host that was
+    /// asked `withStatus`, or any other text (an older host, the transport, a
+    /// bad argument), which is the error itself and says nothing more.
+    pub fn from_error_text(text: &str) -> Self {
+        serde_json::from_str::<Self>(text)
+            .ok()
+            .filter(|_| text.trim_start().starts_with('{'))
+            .unwrap_or_else(|| Self {
+                error: text.to_owned(),
+                ..Self::default()
+            })
+    }
+
+    /// What the failure says, for `companion_core::item_status`.
+    pub fn report(&self) -> FailureReport {
+        FailureReport {
+            manifest: self.manifest.news(),
+            retry_after_ms: self.retry_after_ms.copied(),
+        }
+    }
+}

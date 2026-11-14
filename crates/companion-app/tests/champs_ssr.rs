@@ -874,6 +874,62 @@ fn ssr_a_failed_meta_shows_the_error_card_while_the_fetch_is_still_out() {
     }
 }
 
+/// A finished list draws its names from the catalog in use, and a later meta
+/// load (a language switch) leaves that catalog in place while it runs and
+/// after it failed, like `LolData.champs` (ui/shared.js:480-500, 590-625): no
+/// loading card, no error card, the names stay.
+#[test]
+fn ssr_a_finished_list_keeps_its_names_while_the_meta_reloads_and_after_it_failed() {
+    for failed in [false, true] {
+        let html = render(move || {
+            let state = use_hook(AppState::new);
+            use_context_provider(|| state.clone());
+            use_hook({
+                let state = state.clone();
+                move || {
+                    seed_meta(&state);
+                    let payload: TierListPayload = serde_json::from_str(include_str!(
+                        "../../companion-ipc/tests/fixtures/tier_list_sr.json"
+                    ))
+                    .expect("the fixture parses");
+                    let mut tier = state.data.champs.tier;
+                    let mut tier = tier.write();
+                    let TierRequest::Fetch { seq } = tier.request("SR", false, MetaStart::Loaded)
+                    else {
+                        panic!("a fresh state fetches");
+                    };
+                    tier.apply(seq, Ok(payload));
+                    // The language switch reloads the meta, and that load fails.
+                    let mut data = state.data.static_data.state;
+                    let chain = data
+                        .write()
+                        .start("de_DE", 0)
+                        .meta
+                        .began
+                        .expect("a meta load of its own");
+                    if failed {
+                        data.write()
+                            .apply_meta(chain, Err("CDN down".to_owned()), 0);
+                    }
+                }
+            });
+            rsx! { ChampsTab {} }
+        });
+        let container = &html[html
+            .find(r#"id="tier-list-container""#)
+            .expect("the container")..];
+        let container = &container[..container.find(r#"id="ov-mayhem-host""#).expect("the hub")];
+        assert!(
+            !container.contains("state-card"),
+            "failed = {failed}: no loading or error card over a finished list: {container}"
+        );
+        assert!(
+            count(container, r#"class="tier-table-row""#) > 0 && container.contains("Ahri"),
+            "failed = {failed}: the rows keep their names: {container}"
+        );
+    }
+}
+
 #[test]
 fn ssr_renders_the_whole_tab_from_a_seeded_state() {
     let html = render(|| {
