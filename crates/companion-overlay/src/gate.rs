@@ -122,9 +122,12 @@ impl Panel {
         match self {
             // Next buy (`render`, overlay.js:356), item diff, skills, wards,
             // the objective and death rows of the timeline (`renderTimers`
-            // without the inhibitor rows) and the jungler panel, whose
-            // tracker snapshot has its own staleness window, never ask for
-            // evidence age.
+            // without the inhibitor rows) and the jungler panel never ask for
+            // evidence age. The jungler's tracker snapshot has windows of its
+            // own (the game counts as over 15 s after its clock stopped, a
+            // probability frame lives 3.5 s from its arrival, a sighting
+            // strip 180 s); `companion_core::overlay::jungler_page` keeps
+            // them on the store's monotonic clock.
             Self::Items
             | Self::Skills
             | Self::ItemDiff
@@ -444,6 +447,11 @@ impl PanelGate {
     fn hold_open(self, input: &GateInput) -> bool {
         // ui/shared.js:938 — "always", or the panel's key is held.
         input.hold_mode == HoldMode::Always || input.down_keys.contains(&input.hold_key)
+    }
+
+    /// `panelHoldVisible` for a hold config and the keys that are down.
+    pub fn hold_allows(config: &HoldConfig, down_keys: &BTreeSet<String>) -> bool {
+        config.mode == HoldMode::Always || down_keys.contains(&config.key)
     }
 
     /// How long until the panel leaves the screen because its evidence ages

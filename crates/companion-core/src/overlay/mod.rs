@@ -119,6 +119,7 @@ pub(crate) fn unit_point(value: &Value) -> Option<Point> {
 pub mod augments;
 pub mod jungle_route;
 pub mod jungler;
+pub mod jungler_page;
 pub mod next_buy;
 pub mod panels;
 pub mod skills;

@@ -16,6 +16,8 @@ pub mod gesture;
 pub mod icons;
 /// The shell side of the static jungle route: its gates and the ring's clock.
 pub mod jungle_route;
+/// The shell side of the enemy jungler: the clock of the card's animations.
+pub mod jungler;
 pub mod layout;
 /// The shell side of the minimap layer and its calibration tool.
 pub mod minimap;

@@ -18,8 +18,9 @@ use std::time::Duration;
 
 use companion_core::i18n::{t as tr, Lang};
 use companion_core::items::ItemDb;
-use companion_core::overlay::item_diff::view::ItemDiffView;
+use companion_core::overlay::item_diff::view::{champion_icon_url, ItemDiffView};
 use companion_core::overlay::jungle_route::{RouteRequest, RouteView};
+use companion_core::overlay::jungler_page::Content as JunglerContent;
 use companion_core::overlay::next_buy::NextBuyModel;
 use companion_core::overlay::panels::{read_panel_pos, PanelPos};
 use companion_core::overlay::skills::SkillsModel;
@@ -33,13 +34,16 @@ use crate::catalog::ItemCatalog;
 use crate::drag::PanelDrag;
 use crate::gate::{Deadlines, GateInput, MoveView, Panel, PanelGate, Stamp, WallObservation};
 use crate::gesture::{self, Step};
-use crate::icons::IconCache;
+use crate::icons::{Icon, IconCache};
 use crate::jungle_route::{self, RingClock};
+use crate::jungler::{PulseClock, PULSE_FRAME};
 use crate::layout;
 use crate::move_mode;
 use crate::panels::augment_badges;
+use crate::panels::heatmap::{self, HeatTexture};
 use crate::panels::item_diff;
 use crate::panels::jungle_route as route_panel;
+use crate::panels::jungler as jungler_panel;
 use crate::panels::next_buy;
 use crate::panels::skills;
 use crate::panels::timers;
@@ -159,6 +163,13 @@ pub struct OverlayApp {
     augment_window: augment_badges::WindowWatch,
     /// When the jungle route's ring began its animation.
     route_ring: RingClock,
+    /// When the enemy jungler card's animations began.
+    jungler_pulse: PulseClock,
+    /// The texture of the probability layer's canvas.
+    heat_texture: HeatTexture,
+    /// The system's reduced-motion preference, when something other than the
+    /// window system decides it (preview and the test harness).
+    reduced_motion: Option<bool>,
     /// The panels shown in move mode at the last frame, with their boxes.
     boxes: Vec<(Panel, egui::Rect)>,
     /// What the node of each panel holds: the last content its renderer built
@@ -184,6 +195,9 @@ impl OverlayApp {
             sizes: HashMap::new(),
             augment_window: augment_badges::WindowWatch::default(),
             route_ring: RingClock::default(),
+            jungler_pulse: PulseClock::default(),
+            heat_texture: HeatTexture::default(),
+            reduced_motion: None,
             boxes: Vec::new(),
             retained: RetainedNodes::default(),
             frozen: None,
@@ -194,12 +208,18 @@ impl OverlayApp {
     /// holds (what its renderer built last, not what the data says now), the
     /// choice between content and name, and the box of what is shown.
     fn freeze(&self, ui: &egui::Ui, now: Duration, language: &str) -> Frozen {
+        // The card's children are whatever the page last built; it renders
+        // nothing while the mode is on, so they stand as they are.
+        let jungler = self.state.jungler().node().content.clone();
         let mut frozen = Frozen {
             next_buy: self.retained.next_buy.get().cloned(),
             item_diff: self.retained.item_diff.get().cloned(),
             skills: self.retained.skills.get().cloned(),
             wards: self.retained.wards.get().cloned(),
             timeline: self.retained.timeline.get().cloned(),
+            jungler_icon: self.jungler_icon_url(jungler.as_ref()),
+            jungler,
+            pulse: jungler_panel::Pulse::STILL,
             language: language.to_owned(),
             panels: HashMap::new(),
         };
@@ -223,6 +243,21 @@ impl OverlayApp {
         }
         frozen.panels = panels;
         frozen
+    }
+
+    /// The portrait URL of the enemy jungler on the card, once the catalogue
+    /// knows the champion (`LolData.champIconUrl`).
+    fn jungler_icon_url(&self, content: Option<&JunglerContent>) -> Option<String> {
+        use companion_core::overlay::jungler_page::Body;
+        let Body::Tracking(tracking) = &content?.body else {
+            return None;
+        };
+        let id = tracking.card.head.as_ref()?.champion_id?;
+        champion_icon_url(
+            id,
+            self.catalog.champions().as_deref(),
+            &self.catalog.asset_versions(),
+        )
     }
 
     /// One run of the renderers of the panel, for a shown window: what its
@@ -256,6 +291,13 @@ impl OverlayApp {
     /// with); empty outside move mode.
     pub fn panel_boxes(&self) -> &[(Panel, egui::Rect)] {
         &self.boxes
+    }
+
+    /// Decides the reduced-motion preference instead of asking the window
+    /// system, which a test harness has none to ask.
+    pub fn with_reduced_motion(mut self, reduced: bool) -> Self {
+        self.reduced_motion = Some(reduced);
+        self
     }
 
     /// The item table the host loads after the shell is up.
@@ -360,8 +402,13 @@ impl OverlayApp {
             .fold(IDLE_REPAINT, Duration::min);
         // The minimap view renders when its evidence runs out, whether a
         // layer shows or not (its frame goes to the bridge as well).
-        match self.state.minimap_expiry() {
+        let due = match self.state.minimap_expiry() {
             Some(at) => due.min(at.saturating_sub(now)),
+            None => due,
+        };
+        // The jungler's timers and the draws of a fade that is running.
+        match self.state.jungler_wake(now) {
+            Some(wake) => due.min(wake),
             None => due,
         }
     }
@@ -491,6 +538,17 @@ impl OverlayApp {
             scale: ui.ctx().pixels_per_point(),
         };
         panels::minimap_layer::paint(ui, &view, &ctx);
+        // The probability layer is a click-through layer of its own above the
+        // observed ones and under the route's path (z-index 15, ui/jungle-tracker.css).
+        if let Some(layer) = self.state.jungler().layer() {
+            if self.state.window_visible() {
+                let page = self.state.jungler();
+                let texture =
+                    self.heat_texture
+                        .get(ui.ctx(), page.canvas(), page.canvas_generation());
+                heatmap::paint(ui, &layer, texture, &ctx);
+            }
+        }
         // The route's path sits over the observed layers and under the tool
         // (z-index 16, ui/jungle-route.css).
         if let Some(path) = route.and_then(RouteView::path) {
@@ -665,12 +723,14 @@ pub(crate) fn gate_input_for(state: &OverlayState, panel: Panel, now: Duration) 
         .unwrap_or_default();
     let config = PanelGate::hold_for(&hold, panel);
     let stored = match panel {
-        // The jungler and relic switches are JSON configs the backend owns,
-        // not the "1"/"0" spelling of the other switches.
+        // The jungler's switch is the config of the snapshot the card shows
+        // (`snapshot.config.enabled`, ui/jungle-tracker.js:707); the backend
+        // owns it and the snapshot carries it. The relic switch is a JSON
+        // config of the backend's too, not the "1"/"0" spelling of the other
+        // switches.
         Panel::Jungler => state
-            .prefs()
-            .get_json::<serde_json::Value>(keys::JUNGLE_TRACKER_V1)
-            .and_then(|value| value.get("enabled")?.as_bool())
+            .jungler()
+            .enabled()
             .map(|on| if on { "1" } else { "0" }),
         Panel::Relics => state
             .prefs()
@@ -919,10 +979,28 @@ pub fn paint_finish_button(ui: &mut egui::Ui, language: &str, shell: Option<&Arc
 
 impl eframe::App for OverlayApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        if let Some(shared) = &self.shared {
-            if let Ok(state) = shared.lock() {
-                self.state = state.clone();
+        // The window as this frame sees it, and what the jungler's timers and
+        // its fade owe the moment: the page renders when its origin is read
+        // again, and a due timer or display refresh runs here. The shared
+        // store takes them, so the pipe thread's next event sees the result.
+        let origin = crate::minimap::origin_of(ui.ctx());
+        let reduced_motion = self
+            .reduced_motion
+            .unwrap_or_else(crate::window::reduced_motion);
+        let frame = |state: &mut OverlayState| {
+            state.set_system_reduced_motion(reduced_motion);
+            state.set_window_origin(origin);
+            let now = state.evidence_now();
+            state.run_jungler(now);
+        };
+        match &self.shared {
+            Some(shared) => {
+                if let Ok(mut state) = shared.lock() {
+                    frame(&mut state);
+                    self.state = state.clone();
+                }
             }
+            None => frame(&mut self.state),
         }
         self.theme.apply(ui.ctx());
         // Not `input.time`: that counts from egui's own start, while the
@@ -986,6 +1064,19 @@ impl eframe::App for OverlayApp {
             .get_json(keys::OVERLAY_PANEL_POS_V1)
             .unwrap_or_default();
         let mut stack = layout::Stack::new(view_size.0);
+        // The enemy jungler's card is what the page built at its last render,
+        // with the animations of its elements measured from that moment.
+        let animates = self.state.animates();
+        let now_ms = crate::store::millis(now);
+        self.jungler_pulse
+            .observe(self.state.jungler().node(), animates, now_ms);
+        let jungler_content = self.state.jungler().node().content.clone();
+        let jungler_icon = self.jungler_icon_url(jungler_content.as_ref());
+        let jungler_pulse = jungler_content
+            .as_ref()
+            .map_or(jungler_panel::Pulse::STILL, |content| {
+                self.jungler_pulse.pulse(content, animates, now_ms)
+            });
         let live_models = Models {
             next_buy: Some(&next_buy_model),
             item_diff: item_diff_view.as_ref(),
@@ -993,6 +1084,9 @@ impl eframe::App for OverlayApp {
             wards: wards_model.as_ref(),
             timeline: Some(&timeline),
             route: route.as_ref(),
+            jungler: jungler_content.as_ref(),
+            jungler_icon: jungler_icon.as_deref(),
+            pulse: jungler_pulse,
             opacity_percent: self.opacity_percent(),
             in_move_mode: false,
         };
@@ -1010,6 +1104,8 @@ impl eframe::App for OverlayApp {
         let mut frozen = self.frozen.take();
         if let Some(frozen) = &mut frozen {
             frozen.set_opacity(opacity);
+            // The card's animations run on whatever the mode froze.
+            frozen.pulse = jungler_pulse;
         }
         let frozen_models = frozen.as_ref().map(Frozen::models);
         let models = frozen_models.as_ref().unwrap_or(&live_models);
@@ -1148,6 +1244,18 @@ impl eframe::App for OverlayApp {
             self.report_loadscreen_view(width, height);
         }
 
+        // A card that pulses asks for a frame at the display's refresh rate,
+        // and only while it shows and something moves.
+        let jungler_shows = self
+            .gate
+            .visible(Panel::Jungler, &self.gate_input(Panel::Jungler, now));
+        if jungler_shows
+            && jungler_content
+                .as_ref()
+                .is_some_and(|content| self.jungler_pulse.moves(content, animates, now_ms))
+        {
+            ui.ctx().request_repaint_after(PULSE_FRAME);
+        }
         ui.ctx().request_repaint_after(self.repaint_after(now));
     }
 
@@ -1171,6 +1279,13 @@ struct Models<'a> {
     /// mode, which clears it before the placeholder goes in
     /// (overlay.js:248-250).
     route: Option<&'a RouteView>,
+    /// What the page built into the enemy jungler's card; `None` while it
+    /// holds nothing.
+    jungler: Option<&'a JunglerContent>,
+    /// The portrait of that champion, once the catalogue knows it.
+    jungler_icon: Option<&'a str>,
+    /// How far the card's animations are.
+    pulse: jungler_panel::Pulse,
     /// The plate opacity slider, for the plate of the route.
     opacity_percent: f64,
     /// Move mode gives the item plate another `min-width`.
@@ -1222,7 +1337,25 @@ impl Models<'_> {
             Panel::JungleRoute => self
                 .route
                 .map(|route| whole(route_panel::plate_size(ui, route, theme))),
+            Panel::Jungler => self.jungler.map(|content| {
+                whole(jungler_panel::plate_size(
+                    ui,
+                    content,
+                    &self.card_icon(ui, icons),
+                    theme,
+                ))
+            }),
             _ => None,
+        }
+    }
+
+    /// The icon the card has at this moment: a box until its image is there,
+    /// none when the catalogue does not know the champion or the image failed.
+    fn card_icon(&self, ui: &egui::Ui, icons: &IconCache) -> jungler_panel::CardIcon {
+        match self.jungler_icon.map(|url| icons.icon(ui.ctx(), url)) {
+            Some(Icon::Pending) => jungler_panel::CardIcon::Pending,
+            Some(Icon::Ready(texture)) => jungler_panel::CardIcon::Ready(texture),
+            Some(Icon::Failed) | None => jungler_panel::CardIcon::None,
         }
     }
 
@@ -1272,6 +1405,21 @@ impl Models<'_> {
                     paint_jungle_route_at(ui, rect, route, ctx, self.opacity_percent);
                 }
             }
+            // The card draws what the page built, and nothing before it did.
+            Panel::Jungler => {
+                if let Some(content) = self.jungler {
+                    let icon = self.card_icon(ui, icons);
+                    paint_jungler_at(
+                        ui,
+                        rect,
+                        content,
+                        &icon,
+                        ctx,
+                        self.opacity_percent,
+                        self.pulse,
+                    );
+                }
+            }
             _ => paint_panel_at(ui, rect, panel, model, ctx),
         }
     }
@@ -1296,6 +1444,11 @@ struct Frozen {
     skills: Option<SkillsModel>,
     wards: Option<WardsModel>,
     timeline: Option<Timeline>,
+    /// The children of the enemy jungler's card, its portrait and how far its
+    /// animations are.
+    jungler: Option<JunglerContent>,
+    jungler_icon: Option<String>,
+    pulse: jungler_panel::Pulse,
     language: String,
     panels: HashMap<Panel, (MoveView, (f64, f64))>,
 }
@@ -1309,6 +1462,9 @@ impl Frozen {
             wards: self.wards.as_ref(),
             timeline: self.timeline.as_ref(),
             route: None,
+            jungler: self.jungler.as_ref(),
+            jungler_icon: self.jungler_icon.as_deref(),
+            pulse: self.pulse,
             opacity_percent: DEFAULT_OPACITY_PERCENT,
             in_move_mode: true,
         }
@@ -1408,6 +1564,25 @@ fn paint_jungle_route_at(
             .id_salt(("panel_at", Panel::JungleRoute.hold_id())),
     );
     route_panel::paint(&mut panel_ui, view, ctx, opacity_percent);
+}
+
+/// Paints the enemy jungler's card inside its positioned slot, the same child
+/// Ui on the fixed rect as every other panel.
+fn paint_jungler_at(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    content: &JunglerContent,
+    icon: &jungler_panel::CardIcon,
+    ctx: &PanelCtx<'_>,
+    opacity_percent: f64,
+    pulse: jungler_panel::Pulse,
+) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::Jungler.hold_id())),
+    );
+    jungler_panel::paint(&mut panel_ui, content, icon, ctx, opacity_percent, pulse);
 }
 
 /// Paints the control ward counter inside its positioned slot, the same child
