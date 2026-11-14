@@ -39,6 +39,11 @@
 //! one: whichever answer comes second, the table next buy reads ends up with
 //! them.
 //!
+//! The patches the panels name their images after are kept apart from the
+//! tables (see "Asset patches" below): the item load tells the patches of its
+//! table when it installs, the champion load the champion snapshot's when its
+//! answer arrives, each only while its own generation still holds.
+//!
 //! The generations, the languages, the failures and the tables sit behind one
 //! lock. A check on one of them and the change that depends on it happen in
 //! one critical section, so no request or hand-set table can slip between an
@@ -51,6 +56,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use companion_core::items::ItemDb;
+use companion_core::overlay::item_diff::view::AssetVersions;
 use companion_core::overlay::next_buy::{item_db_from_replies, CatalogStatus};
 use companion_core::overlay::skills::ChampionTable;
 use serde_json::{json, Value};
@@ -282,6 +288,9 @@ struct Inner {
     table_status: CatalogStatus,
     items: ItemLoad,
     meta: MetaLoad,
+    /// The patches told so far, whatever became of the tables (see "Asset
+    /// patches" below).
+    patches: AssetVersions,
 }
 
 impl Default for Inner {
@@ -292,6 +301,7 @@ impl Default for Inner {
             table_status: CatalogStatus::Unavailable,
             items: ItemLoad::default(),
             meta: MetaLoad::default(),
+            patches: AssetVersions::default(),
         }
     }
 }
@@ -331,9 +341,11 @@ impl Claim<'_> {
     /// Installs the table, loaded at `now`, and ends the item side of the
     /// load. A complete table ends the retries; a partial one is asked for
     /// again once its time is up. A load that may install has not failed. The
-    /// table takes the slugs of the champions in use, when there are any.
+    /// table takes the slugs of the champions in use, when there are any, and
+    /// tells the catalog the patches it names.
     pub fn install(mut self, db: ItemDb, now: Duration) {
         let status = CatalogStatus::of_table(&db);
+        self.inner.note_patches(&asset_versions_of(&db));
         let db = match &self.inner.champions {
             Some(champions) => db.with_champion_slugs(champions.slugs().clone()),
             None => db,
@@ -362,6 +374,14 @@ pub struct ChampionClaim<'a> {
 }
 
 impl ChampionClaim<'_> {
+    /// Tells the catalog the patches the answer of this load named. Only the
+    /// load that still holds the claim can tell them, so a replaced load tells
+    /// nothing; and the answer may name a patch though it holds no usable
+    /// champion table, so this is separate from [`install`](Self::install).
+    pub fn note_asset_versions(&mut self, told: &AssetVersions) {
+        self.inner.note_patches(told);
+    }
+
     /// Installs the champion table and ends the meta side of the load. The
     /// item table in use takes its slugs at once.
     pub fn install(mut self, champions: ChampionTable) {
@@ -422,6 +442,7 @@ impl ItemCatalog {
         let mut inner = self.lock();
         inner.items.hand_set();
         inner.table_status = CatalogStatus::of_table(&db);
+        inner.note_patches(&asset_versions_of(&db));
         inner.db = Some(Arc::new(db));
     }
 
@@ -532,6 +553,74 @@ impl ItemCatalog {
     }
 }
 
+// Asset patches. The panels name their images after a patch, and a patch is
+// known before, and without, the table (shared.js:224-226 sets
+// `LolData.version` ahead of every load). The catalog therefore keeps the
+// patches in a state of their own, never taken away by a failed or replaced
+// load. Each part tells its own, when its load still holds the claim: an
+// installed item table the patches it names, the champion answer the
+// champion snapshot's, whether or not it holds a table and whether or not the
+// items have arrived or failed. A replaced load tells nothing.
+
+/// Takes `told` into `known`: a patch that is named replaces the old one, one
+/// that is absent or empty leaves it.
+fn merged_patches(known: &AssetVersions, told: &AssetVersions) -> AssetVersions {
+    let pick = |told: &Option<String>, known: &Option<String>| {
+        told.clone()
+            .filter(|patch| !patch.is_empty())
+            .or_else(|| known.clone())
+    };
+    AssetVersions {
+        item_version: pick(&told.item_version, &known.item_version),
+        version: pick(&told.version, &known.version),
+        meta_version: pick(&told.meta_version, &known.meta_version),
+    }
+}
+
+impl Inner {
+    fn note_patches(&mut self, told: &AssetVersions) {
+        self.patches = merged_patches(&self.patches, told);
+    }
+}
+
+impl ItemCatalog {
+    /// The patches known so far, with or without a table
+    /// (`LolData.version`, `.itemVersion`, `.metaVersion`).
+    pub fn asset_versions(&self) -> AssetVersions {
+        self.lock().patches.clone()
+    }
+
+    /// Tells the catalog a patch it has not learned from a load. A named patch
+    /// replaces the known one, an absent or empty one leaves it.
+    pub fn note_asset_versions(&self, told: AssetVersions) {
+        self.lock().note_patches(&told);
+    }
+}
+
+/// The patches a table names: the two it was built with and the champion
+/// snapshot's.
+pub fn asset_versions_of(db: &ItemDb) -> AssetVersions {
+    let patch = |version: Option<&str>| version.map(str::to_owned);
+    AssetVersions {
+        item_version: patch(db.item_version()),
+        version: patch(db.version()),
+        meta_version: patch(db.meta_version()),
+    }
+}
+
+/// The patches a reply names, before any table is built: only the champion
+/// snapshot's, which `get_static_meta` carries as `version`. The item reply
+/// carries no patch of its own (the table takes the one its items name, see
+/// [`item_db_from_replies`]).
+pub fn asset_versions_of_replies(meta: Option<&Value>) -> AssetVersions {
+    AssetVersions {
+        meta_version: meta
+            .and_then(|meta| meta["version"].as_str())
+            .map(str::to_owned),
+        ..AssetVersions::default()
+    }
+}
+
 /// What a finished load brought: the table, and why the champion table is
 /// missing when it is. Items bound to a champion are never legal without it,
 /// the rest of the table works.
@@ -549,13 +638,17 @@ pub async fn load_item_db(host: &dyn WriteHost, locale: Option<&str>) -> Result<
         host.invoke("get_static_meta", host_args(locale))
     );
     let items = items?;
+    let heard = asset_versions_of_replies(meta.as_ref().ok());
     let (meta, meta_error) = match meta {
         Ok(meta) => (Some(meta), None),
         Err(error) => (None, Some(error)),
     };
     let db = item_db_from_replies(&items, meta.as_ref())
         .ok_or_else(|| "get_item_db answered no item table".to_owned())?;
-    Ok(Loaded { db, meta_error })
+    Ok(Loaded {
+        db: db.with_meta_version(heard.meta_version),
+        meta_error,
+    })
 }
 
 fn host_args(locale: Option<&str>) -> Value {
@@ -685,13 +778,17 @@ impl CatalogSync {
             .invoke("get_static_meta", host_args(ticket.locale()))
             .await;
         let now = self.clock.now();
+        // The patch is the answer's, so it counts even when no table comes out
+        // of it, and whichever of the two loads finishes first.
+        let heard = asset_versions_of_replies(reply.as_ref().ok());
         let champions = reply.and_then(|meta| {
             ChampionTable::from_meta(&meta)
                 .ok_or_else(|| "get_static_meta answered no champion table".to_owned())
         });
-        let Some(claim) = self.catalog.claim_champions(ticket) else {
+        let Some(mut claim) = self.catalog.claim_champions(ticket) else {
             return Some(Ok(false));
         };
+        claim.note_asset_versions(&heard);
         Some(match champions {
             Ok(champions) => {
                 claim.install(champions);

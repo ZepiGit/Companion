@@ -1455,7 +1455,10 @@ fn the_switch_and_the_hold_key_decide_before_the_panel_paints() {
         Duration::from_millis(500),
     );
     rig.harness.run_steps(1);
-    rig.harness.get_by_label("Liandry's Torment");
+    // Tab opens every hold panel that keeps its default, the item value panel
+    // too, whose roster names the same item as an image.
+    rig.harness
+        .get_by_role_and_label(Role::Label, "Liandry's Torment");
 }
 
 #[test]

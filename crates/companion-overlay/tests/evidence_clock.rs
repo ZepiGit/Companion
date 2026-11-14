@@ -21,8 +21,10 @@ use serde_json::{json, Value};
 /// A panel that asks for both halves of the evidence check (the inhibitor
 /// rows and layer follow `liveEvidenceAllowed`).
 const INHIBITORS: &str = "panel:inhibitors";
-/// A panel the JS paints without any evidence age.
-const ITEM_DIFF: &str = "panel:itemdiff";
+/// A panel the JS paints without any evidence age: the item value panel, named
+/// by its team label. It draws nothing without a roster, so a test that wants
+/// it sends [`duel`].
+const ITEM_DIFF: &str = "Your team";
 /// The heal relics share the `timers` hold id with the timeline; the rig
 /// switches the timer switch off, so only they paint under this label.
 const RELICS: &str = "panel:timers";
@@ -180,6 +182,26 @@ fn live_tick(observed_at: Value) -> Value {
     json!({ "inGame": true, "gameTime": 961, "observedAtUnixMs": observed_at })
 }
 
+/// A `live` tick of a one-against-one roster, which the item value panel
+/// draws; the observation time is left out when `observed_at` is `None`.
+fn duel(observed_at: Option<u64>) -> Value {
+    let player = |team: &str| {
+        json!({
+            "key": format!("{team}:0"), "isMe": false, "champion": format!("Champ {team}"),
+            "championKey": null, "team": team, "kills": 0, "deaths": 0, "assists": 0,
+            "items": [{ "id": 1001, "count": 1, "slot": 0 }],
+        })
+    };
+    let mut live = json!({
+        "inGame": true, "gameTime": 961, "sessionKey": "s", "gameMode": "CLASSIC",
+        "team": "ORDER", "players": [player("ORDER"), player("CHAOS")],
+    });
+    if let Some(observed_at) = observed_at {
+        live["observedAtUnixMs"] = json!(observed_at);
+    }
+    live
+}
+
 /// A `relic-timers` snapshot of the shape ui/overlay.js accepts.
 fn relic_snapshot(revision: u64, observed_at: u64) -> Value {
     json!({
@@ -304,11 +326,11 @@ fn panels_without_an_age_check_stay_while_the_gated_ones_leave() {
     // `render` (next buy), `renderItemValue` and the others never consult
     // evidenceRemainingMs: an old or missing observation does not hide them.
     let mut rig = Rig::new();
-    rig.receive_live_observed_at(rig.clock.unix_now() - 60_000);
+    rig.receive(EventName::Live, duel(Some(rig.clock.unix_now() - 60_000)));
     assert!(rig.painted(ITEM_DIFF), "old observation");
     assert!(!rig.painted(INHIBITORS), "the gated panel is gone");
 
-    rig.receive(EventName::Live, json!({ "inGame": true }));
+    rig.receive(EventName::Live, duel(None));
     rig.clock.advance(Duration::from_secs(60));
     assert!(rig.painted(ITEM_DIFF), "no observation, an old receipt");
     assert!(!rig.painted(INHIBITORS));
