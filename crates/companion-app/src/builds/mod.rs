@@ -42,6 +42,8 @@ pub mod search;
 
 #[cfg(test)]
 mod image_tests;
+#[cfg(test)]
+mod lane_tests;
 
 use import_export::ImportBox;
 use list::{BuildChips, BuildOrder, TagRow};
@@ -229,12 +231,13 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
             .get(PrefKeys::REC_TIER_V1)
             .filter(|tier| !tier.is_empty())
             .unwrap_or("emerald");
-        // The browse lane of the champions tab is not shared with this tab
-        // yet: every request asks for the automatic lane.
+        // The lane is the one the champions tab chose (`recPos`), like
+        // `browseDataContext` reads it; a change there asks again.
+        let lane = request_state.data.champs.rec_pos.read().clone();
         let context = QuickPickContext::browse(
             Some(champion),
             request_state.mode().as_str(),
-            "AUTO",
+            &lane,
             region,
             tier,
             Some(&version),
