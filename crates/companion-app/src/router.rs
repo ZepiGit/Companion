@@ -260,6 +260,9 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
             if tab == TabId::Profile {
                 ProfilePanel {}
             }
+            if tab == TabId::Settings {
+                crate::settings::SettingsTab {}
+            }
         }
     }
 }

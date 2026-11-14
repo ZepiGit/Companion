@@ -21,5 +21,6 @@ pub mod prefs;
 pub mod profile;
 pub mod profile_overview;
 pub mod sequence;
+pub mod settings_model;
 pub mod shell;
 pub mod trends;
