@@ -74,6 +74,13 @@ pub struct Theme {
     pub font_size_sm: f32,
     /// Plate font size, in px (ui/overlay.html:66).
     pub plate_font_px: f32,
+    /// `--line-strong`, the border of the augment plates.
+    pub line_strong: Color32,
+    /// `--tier-s` to `--tier-d`, best first: the accent edge of an augment
+    /// plate in Arena.
+    pub tier: [Color32; 5],
+    /// `--tier-mS` to `--tier-mD`, best first: the same edge in Mayhem.
+    pub tier_mayhem: [Color32; 5],
 }
 
 impl Theme {
@@ -102,6 +109,21 @@ impl Theme {
             radius_sm: 6.0,
             font_size_sm: 12.0,
             plate_font_px: 12.0,
+            line_strong: css_color("#34343f"),
+            tier: [
+                css_color("#9a6cff"),
+                css_color("#6e7bff"),
+                css_color("#3fcf8e"),
+                css_color("#a0a0b0"),
+                css_color("#6c6c7c"),
+            ],
+            tier_mayhem: [
+                css_color("#ffce47"),
+                css_color("#2bc96e"),
+                css_color("#3b9bf0"),
+                css_color("#ff9a3c"),
+                css_color("#ef5b52"),
+            ],
         }
     }
 

@@ -22,7 +22,7 @@ use companion_core::overlay::panels::{read_panel_pos, PanelPos};
 use companion_core::overlay::skills::SkillsModel;
 use companion_core::overlay::timeline::{self, Timeline, TimelineInput};
 use companion_core::overlay::wards::WardsModel;
-use companion_core::prefs::{keys, Mutation, OverlayHold};
+use companion_core::prefs::{keys, HoldMode, Mutation, OverlayHold};
 use companion_ipc::events::AppEvent;
 use egui::Color32;
 
@@ -31,6 +31,7 @@ use crate::drag::PanelDrag;
 use crate::gate::{Deadlines, GateInput, Panel, PanelGate, Stamp, WallObservation};
 use crate::icons::IconCache;
 use crate::layout;
+use crate::panels::augment_badges;
 use crate::panels::item_diff;
 use crate::panels::next_buy;
 use crate::panels::skills;
@@ -136,6 +137,8 @@ pub struct OverlayApp {
     /// positions and clamps with the measured `offsetWidth`/`offsetHeight`;
     /// a panel that was never painted falls back to the default size.
     sizes: HashMap<Panel, (f64, f64)>,
+    /// The window as the frames saw it, for the draws it causes.
+    augment_window: augment_badges::WindowWatch,
 }
 
 impl OverlayApp {
@@ -152,6 +155,7 @@ impl OverlayApp {
             catalog: ItemCatalog::new(),
             icons: IconCache::detached(),
             sizes: HashMap::new(),
+            augment_window: augment_badges::WindowWatch::default(),
         }
     }
 
@@ -262,11 +266,17 @@ impl OverlayApp {
                 None
             },
             now,
-            hold_mode: config.mode,
+            // The plates have no hold row: `renderAugmentBadges` never reads
+            // `overlayHold_v1`, so a missing entry must not default them to Tab.
+            hold_mode: if panel == Panel::Augments {
+                HoldMode::Always
+            } else {
+                config.mode
+            },
             hold_key: config.key,
             down_keys: self.state.down_keys().clone(),
             moving: self.state.moving(),
-            window_hidden: false,
+            window_hidden: !self.state.window_visible(),
         }
     }
 
@@ -603,6 +613,9 @@ impl eframe::App for OverlayApp {
         let view = ui.max_rect();
         let view_size = (view.width() as f64, view.height() as f64);
         let moving = self.state.moving();
+        // The window is looked at every frame, whether or not plates are due.
+        self.augment_window
+            .observe(&self.state, ui.ctx(), view_size);
         let timeline = self.timeline(now, view_size.1);
 
         // Movable panels: one positioned slot each, the shared `stackY` of
@@ -720,10 +733,21 @@ impl eframe::App for OverlayApp {
         };
         for panel in Panel::ALL {
             if !Panel::MOVABLE.contains(&panel)
+                && panel != Panel::Augments
                 && self.gate.visible(panel, &self.gate_input(panel, now))
             {
                 panels::paint(ui, panel, &model, &ctx);
             }
+        }
+        // The augment plates sit over the game's cards, at the coordinates the
+        // controller's snapshot gives them.
+        if self
+            .gate
+            .visible(Panel::Augments, &self.gate_input(Panel::Augments, now))
+        {
+            let plates =
+                augment_badges::plates(&self.state, ui.ctx(), view_size, now, &self.augment_window);
+            augment_badges::paint(ui, &plates, &ctx);
         }
 
         if moving {
