@@ -181,8 +181,8 @@ pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
 }
 
 /// The font files the overlay process can use. Every one is optional and
-/// none depends on another: a machine may lack the JetBrains Mono files and
-/// still have Consolas, or the other way round.
+/// none depends on another: a context may install the JetBrains Mono faces
+/// without Consolas, or the other way round.
 #[derive(Default)]
 pub struct FontFiles {
     /// `JetBrainsMono-Regular.ttf`, the face of the plate panels.
@@ -193,20 +193,36 @@ pub struct FontFiles {
     pub system_mono: Option<Vec<u8>>,
 }
 
-/// Reads the JetBrains Mono files from `dir` and takes `system_mono` (what
-/// [`read_system_mono`] found) along. A file that is missing, unreadable or
-/// empty is absent; the one has no bearing on the other.
-pub fn read_font_files(dir: &std::path::Path, system_mono: Option<Vec<u8>>) -> FontFiles {
-    let read = |name: &str| {
-        std::fs::read(dir.join(name))
-            .ok()
-            .filter(|bytes| !bytes.is_empty())
-    };
+/// The JetBrains Mono faces the old UI ships (`@font-face` in ui/variants.css
+/// and ui/loadscreen.html declare exactly these two weights), compiled into
+/// the binary. A runtime read from the source tree finds nothing on a machine
+/// that only has the executable, so the bytes travel inside it.
+const JETBRAINS_MONO_REGULAR: &[u8] =
+    include_bytes!("../../../ui/assets/fonts/JetBrainsMono-Regular.ttf");
+const JETBRAINS_MONO_BOLD: &[u8] =
+    include_bytes!("../../../ui/assets/fonts/JetBrainsMono-Bold.ttf");
+
+/// The SIL Open Font License text of JetBrains Mono. The old UI ships it next
+/// to the font files inside the bundled `ui` folder; the overlay embeds it in
+/// the same binary as the fonts and prints it for `--licenses`, so the notice
+/// the OFL asks for travels with every copy of the font.
+pub const FONT_LICENSE: &str = include_str!("../../../ui/assets/fonts/JetBrainsMono-OFL.txt");
+
+/// The font files of the overlay process: the embedded JetBrains Mono faces
+/// and `system_mono` (what [`read_system_mono`] found). Takes no path, so no
+/// face can depend on the source tree.
+pub fn bundled_font_files(system_mono: Option<Vec<u8>>) -> FontFiles {
     FontFiles {
-        regular: read("JetBrainsMono-Regular.ttf"),
-        bold: read("JetBrainsMono-Bold.ttf"),
+        regular: Some(JETBRAINS_MONO_REGULAR.to_vec()),
+        bold: Some(JETBRAINS_MONO_BOLD.to_vec()),
         system_mono: system_mono.filter(|bytes| !bytes.is_empty()),
     }
+}
+
+/// Installs every font the overlay process draws with: the embedded JetBrains
+/// Mono faces and, on Windows, Consolas from the system folder.
+pub fn install_overlay_fonts(ctx: &egui::Context) {
+    install_fonts_with(ctx, bundled_font_files(read_system_mono()));
 }
 
 /// Name of the family the CSS `--font-mono` stack resolves to

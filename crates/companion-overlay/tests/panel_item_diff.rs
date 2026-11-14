@@ -30,7 +30,7 @@ use companion_overlay::icons::IconCache;
 use companion_overlay::panels::item_diff::{self, Colors};
 use companion_overlay::store::OverlayState;
 use companion_overlay::theme::{
-    css_color, css_mono, has_bold, install_fonts_with, read_font_files, system_mono_path,
+    bundled_font_files, css_color, css_mono, has_bold, install_fonts_with, system_mono_path,
     FontFiles, Theme, CSS_MONO_FAMILY,
 };
 use companion_overlay::writes::WriteHost;
@@ -681,37 +681,18 @@ fn the_system_face_and_the_family_do_not_wait_for_the_jetbrains_files() {
 }
 
 #[test]
-fn a_missing_font_folder_leaves_the_files_absent_and_the_rest_installable() {
-    // The process looks for the JetBrains Mono files in a folder of the source
-    // tree; on a machine without it nothing is found, and nothing may fail.
-    let nowhere = repo_root().join("no/such/fonts");
-    let files = read_font_files(&nowhere, Some(probe_face()));
-    assert!(files.regular.is_none() && files.bold.is_none());
-    assert_eq!(
-        files.system_mono,
-        Some(probe_face()),
-        "the system face comes along without the folder"
-    );
-
-    // An empty file is no font either.
-    let dir = std::env::temp_dir().join(format!("overlay-fonts-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp folder");
-    std::fs::write(dir.join("JetBrainsMono-Regular.ttf"), []).expect("empty file");
-    let files = read_font_files(&dir, Some(Vec::new()));
-    std::fs::remove_dir_all(&dir).expect("temp folder goes");
-    assert!(files.regular.is_none() && files.system_mono.is_none());
-
-    let files = read_font_files(&repo_root().join("ui/assets/fonts"), None);
-    assert!(files.regular.is_some() && files.bold.is_some());
-
-    // What was read installs, whatever was found.
-    let (family, css, monospace, _) =
-        installed_widths(read_font_files(&nowhere, Some(probe_face())), "16200", 18.0);
+fn the_bundled_faces_and_the_system_face_install_together() {
+    // The process embeds the JetBrains Mono faces and reads only the system
+    // face at run time; both must end up installed, the system face leading
+    // the `--font-mono` family.
+    let (family, css, monospace, bold) =
+        installed_widths(bundled_font_files(Some(probe_face())), "16200", 18.0);
     assert_eq!(family, egui::FontFamily::Name(CSS_MONO_FAMILY.into()));
     assert!(
         (css - monospace).abs() > 2.0,
         "the system face leads: {css} / {monospace}"
     );
+    assert!(bold, "the bundled bold face is installed");
 }
 
 #[test]
