@@ -8,6 +8,13 @@
 //! The channel mirrors the event tap (ticket 21): `broadcast` clones once per
 //! subscriber, `AppEvent` is not `Clone`, so it carries `Arc<AppEvent>`; a full
 //! channel drops the oldest event and a publish without subscribers is harmless.
+//! It is the best-effort path, like the pipe: a shell's forwarder task reads it.
+//!
+//! A consumer that must not miss an event takes [`EventBus::subscribe_lossless`]
+//! instead: every event of both publish paths is put on that subscriber's own
+//! unbounded queue inside the publishing call, in publish order, the way the
+//! Tauri shell's `app.emit` reaches its windows without a lossy hop. The
+//! in-process backend's event stream is such a subscriber.
 //!
 //! Two paths leave the bus. [`EventBus::publish`] is the queued one: the event
 //! reaches a forwarder task later, in publish order, and a lagging receiver
@@ -25,7 +32,7 @@ use serde_json::value::RawValue;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc};
 
 use crate::lock_ext::LockExt;
 
@@ -48,6 +55,9 @@ thread_local! {
 pub struct EventBus {
     tx: broadcast::Sender<Arc<AppEvent>>,
     sink: OnceLock<Sink>,
+    /// Queues of the lossless subscribers. A leaf lock: held only to push into
+    /// the queues, never while calling anything else.
+    lossless: Mutex<Vec<mpsc::UnboundedSender<DeliveredEvent>>>,
     /// Serializes the sink calls, so every consumer of the sink sees one total
     /// order no matter which threads publish.
     gate: Mutex<()>,
@@ -65,6 +75,7 @@ impl EventBus {
         Self {
             tx,
             sink: OnceLock::new(),
+            lossless: Mutex::new(Vec::new()),
             gate: Mutex::new(()),
         }
     }
@@ -81,9 +92,11 @@ impl EventBus {
     /// Puts the event on the channel, for a forwarder to deliver later. Fails
     /// only if the payload cannot be serialized.
     pub fn publish(&self, name: EventName, payload: impl Serialize) -> Result<(), String> {
+        let event = Self::encode(name, payload)?;
+        self.fan_out(&event);
         // `send` never blocks: a full channel overwrites the oldest slot, and
         // without subscribers it only errors, which is fine.
-        let _ = self.tx.send(Self::encode(name, payload)?);
+        let _ = self.tx.send(event);
         Ok(())
     }
 
@@ -115,22 +128,49 @@ impl EventBus {
     ///
     /// Without a sink (a backend that runs without a shell) the event goes to
     /// the channel like [`EventBus::publish`], so subscribers still see it.
+    /// Lossless subscribers get it in either case, before the sink runs.
     pub fn publish_sync(&self, name: EventName, payload: impl Serialize) -> Result<(), String> {
         let event = Self::encode(name, payload)?;
         let Some(sink) = self.sink.get() else {
+            self.fan_out(&event);
             let _ = self.tx.send(event);
             return Ok(());
         };
         let gate_id = &self.gate as *const Mutex<()> as usize;
         if DELIVERING.with(|held| held.borrow().contains(&gate_id)) {
+            // Queued before the sink runs, so what the sink publishes in turn
+            // comes after the event that caused it.
+            self.fan_out(&event);
             return sink(event);
         }
         let _turn = self.gate.lock_recover();
         let _delivering = Delivering::enter(gate_id);
+        // Inside the gate: the lossless queues see the order the sink sees.
+        self.fan_out(&event);
         sink(event)
     }
 
-    /// A new receiver that sees every event published from now on.
+    /// A subscription that loses nothing: it gets every event of
+    /// [`EventBus::publish`] and [`EventBus::publish_sync`] published from now
+    /// on, in publish order, on its own unbounded queue. The queue grows for as
+    /// long as the receiver does not read, so a consumer must keep reading (or
+    /// drop the receiver, which ends the subscription).
+    pub fn subscribe_lossless(&self) -> mpsc::UnboundedReceiver<DeliveredEvent> {
+        let (queue, receiver) = mpsc::unbounded_channel();
+        self.lossless.lock_recover().push(queue);
+        receiver
+    }
+
+    /// Pushes the event onto every lossless queue and forgets the queues whose
+    /// receiver is gone. Never blocks: the queues are unbounded.
+    fn fan_out(&self, event: &DeliveredEvent) {
+        self.lossless
+            .lock_recover()
+            .retain(|queue| queue.send(Arc::clone(event)).is_ok());
+    }
+
+    /// A new receiver that sees every event published from now on. Lossy: a
+    /// receiver that falls 256 events behind loses the oldest.
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<AppEvent>> {
         self.tx.subscribe()
     }
@@ -389,6 +429,58 @@ mod tests {
         // hang.)
         drop(bus);
         receiver.join().await;
+    }
+
+    #[test]
+    fn a_lossless_subscriber_keeps_every_event_of_both_paths_past_the_channel_size() {
+        let bus = EventBus::new();
+        let mut lossy = bus.subscribe();
+        let mut lossless = bus.subscribe_lossless();
+        for n in 0..=CAPACITY * 2 {
+            if n % 2 == 0 {
+                bus.publish(EventName::Live, json!({ "n": n })).unwrap();
+            } else {
+                bus.publish_sync(EventName::Live, json!({ "n": n }))
+                    .unwrap();
+            }
+        }
+        // The best-effort channel overflowed; the lossless queue did not.
+        assert!(matches!(lossy.try_recv(), Err(TryRecvError::Lagged(_))));
+        for n in 0..=CAPACITY * 2 {
+            let event = lossless.try_recv().expect("nothing was dropped");
+            assert_eq!(event.payload.get(), format!(r#"{{"n":{n}}}"#));
+        }
+        assert!(lossless.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_lossless_subscriber_sees_an_event_before_what_the_sink_publishes_for_it() {
+        let bus = Arc::new(EventBus::new());
+        let mut lossless = bus.subscribe_lossless();
+        let inner = Arc::clone(&bus);
+        bus.set_sink(move |event| {
+            if event.name == EventName::Gameflow {
+                inner
+                    .publish_sync(EventName::RelicTimers, json!({ "reset": true }))
+                    .unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+
+        bus.publish_sync(EventName::Gameflow, json!({ "phase": "EndOfGame" }))
+            .unwrap();
+
+        assert_eq!(lossless.try_recv().unwrap().name, EventName::Gameflow);
+        assert_eq!(lossless.try_recv().unwrap().name, EventName::RelicTimers);
+    }
+
+    #[test]
+    fn a_dropped_lossless_receiver_is_forgotten() {
+        let bus = EventBus::new();
+        drop(bus.subscribe_lossless());
+        bus.publish(EventName::Live, json!({})).unwrap();
+        assert!(bus.lossless.lock().unwrap().is_empty());
     }
 
     #[test]

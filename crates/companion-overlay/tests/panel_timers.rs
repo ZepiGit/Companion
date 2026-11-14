@@ -10,6 +10,8 @@
 //! it replaces (ui/overlay.js:441-626, ui/tests/overlay-w2-integration.test.mjs,
 //! ui/tests/minimap-timers.test.mjs, ui/tests/inhibitor-timers.test.mjs).
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -616,7 +618,7 @@ fn install_test_fonts(ctx: &egui::Context) {
 const HARNESS_INSET: f32 = 8.0;
 
 fn panel_harness(axis: Axis) -> Harness<'static> {
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let mut fonts_ready = false;
     let mut harness = Harness::builder()
         .with_size(egui::vec2(400.0, 660.0))
@@ -727,57 +729,33 @@ fn the_now_label_hangs_below_the_axis() {
     assert!((now.left() - HARNESS_INSET).abs() <= 0.5, "{}", now.left());
 }
 
-/// The declarations of the first rule whose selector line starts with
-/// `selector`, up to the closing brace.
-fn rule(html: &str, selector: &str) -> String {
-    let start = html
-        .find(&format!("{selector} {{"))
-        .unwrap_or_else(|| panic!("rule {selector} is missing"));
-    let body = &html[start..];
-    body[..body.find('}').expect("rule ends")].to_owned()
-}
-
 #[test]
-fn the_panel_colours_match_overlay_html() {
-    let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
+fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
     let colors = timers::Colors::css();
-    let pick = |selector: &str, property: &str| -> egui::Color32 {
-        let declarations = rule(&html, selector);
-        let at = declarations
-            .find(property)
-            .unwrap_or_else(|| panic!("{selector} has no {property}"));
-        let value: String = declarations[at + property.len()..]
-            .chars()
-            .take_while(|c| *c != ';' && *c != ' ')
-            .collect();
-        companion_overlay::theme::css_color(&value)
-    };
-    assert_eq!(pick(".tmx-line", "background: "), colors.line);
-    assert_eq!(pick(".tmx-grid", "background: "), colors.grid);
-    assert_eq!(pick(".tmx-now", "background: "), colors.now);
-    assert_eq!(pick(".tmx-nowlbl", "color: "), colors.now_label);
-    assert_eq!(pick(".tmx-mark", "background: "), colors.mark);
-    assert_eq!(pick(".tmx-mark.ally", "background: "), colors.mark_ally);
-    assert_eq!(
-        pick(".tmx-mark.soon, .tmx-mark.enemy", "background: "),
-        colors.urgent
-    );
-    assert_eq!(pick(".tmx-quiet", "color: "), colors.quiet);
-    assert_eq!(pick(".tmx-row", "border: 1px solid "), colors.row_border);
-    assert_eq!(pick(".tmx-row .tmx-lbl", "color: "), colors.label);
-    assert_eq!(pick(".tmx-row .tmx-val", "color: "), colors.value);
-    assert_eq!(
-        pick(".tmx-row.soon .tmx-val, .tmx-row.enemy .tmx-val", "color: "),
-        colors.urgent
-    );
-    assert!(
-        rule(&html, ".tmx-row").contains("background: rgba(2, 3, 5, 0.88)"),
-        "the row plate is rgba(2, 3, 5, 0.88)"
-    );
-    assert_eq!(
-        colors.row_fill,
-        egui::Color32::from_rgba_unmultiplied(2, 3, 5, 224)
-    );
+    let checks = [
+        ("timers.line", colors.line),
+        ("timers.grid", colors.grid),
+        ("timers.now", colors.now),
+        ("timers.now_label", colors.now_label),
+        ("timers.mark", colors.mark),
+        ("timers.mark_ally", colors.mark_ally),
+        ("timers.mark_soon", colors.urgent),
+        ("timers.mark_enemy", colors.urgent),
+        ("timers.quiet", colors.quiet),
+        ("timers.row_fill", colors.row_fill),
+        ("timers.row_border", colors.row_border),
+        ("timers.label", colors.label),
+        ("timers.value", colors.value),
+        ("timers.value_soon", colors.urgent),
+        ("timers.value_enemy", colors.urgent),
+    ];
+    for (key, expected) in checks {
+        assert_eq!(
+            expected,
+            common::overlay_element(key),
+            "{key} differs from the computed overlay document"
+        );
+    }
 }
 
 #[test]

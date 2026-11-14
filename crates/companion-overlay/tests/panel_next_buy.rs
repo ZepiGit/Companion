@@ -6,6 +6,8 @@
 //! (`ui/tests/fixtures/items-preview-16.18.1.json`). Each case names the JS
 //! assertion or `render` branch it replaces (ui/overlay.js:356-439).
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -25,7 +27,7 @@ use companion_overlay::panels::next_buy;
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::preview::Scenario;
 use companion_overlay::store::{OverlayState, PageClock};
-use companion_overlay::theme::{css_color, install_fonts, Theme};
+use companion_overlay::theme::{install_fonts, Theme};
 use companion_overlay::writes::{QueuedWrite, WriteChain};
 use egui::accesskit::Role;
 use egui_kittest::{
@@ -668,7 +670,7 @@ fn panel_harness(
     icons: IconCache,
     language: &'static str,
 ) -> Harness<'static> {
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let mut fonts_ready = false;
     let mut harness = Harness::builder()
         .with_size(egui::vec2(420.0, 140.0))
@@ -960,37 +962,35 @@ fn rule(html: &str, selector: &str) -> String {
 }
 
 #[test]
-fn the_panel_colours_match_overlay_html() {
-    let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
+fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
     let colors = next_buy::Colors::css();
     let checks = [
-        (".orow .name", "color: ", colors.name),
-        (".orow.comp .name", "color: ", colors.component_name),
-        (".orow .icon", "border: 1px solid ", colors.icon_border),
-        (".orow .bar", "background: ", colors.bar_background),
-        (".orow .fill", "background: ", colors.bar_fill),
-        (".orow .gold", "color: ", colors.gold),
-        (".orow.ready .gold", "color: ", colors.ready_gold),
-        (
-            ".orow.comp.ready .icon",
-            "border-color: ",
-            colors.ready_icon_border,
-        ),
+        ("next_buy.name", colors.name),
+        ("next_buy.component_name", colors.component_name),
+        ("next_buy.icon_border", colors.icon_border),
+        ("next_buy.component_icon_border", colors.icon_border),
+        ("next_buy.ready_icon_border", colors.ready_icon_border),
+        ("next_buy.bar_background", colors.bar_background),
+        ("next_buy.bar_fill", colors.bar_fill),
+        // The bar keeps one fill colour whether or not the row is ready.
+        ("next_buy.ready_bar_fill", colors.bar_fill),
+        ("next_buy.gold", colors.gold),
+        ("next_buy.ready_gold", colors.ready_gold),
+        ("next_buy.border", colors.border),
     ];
-    for (selector, property, expected) in checks {
-        let body = rule(&html, selector);
-        let at = body
-            .find(property)
-            .unwrap_or_else(|| panic!("{selector} has no `{property}`"));
-        let hex: String = body[at + property.len()..]
-            .chars()
-            .take_while(|ch| *ch == '#' || ch.is_ascii_hexdigit())
-            .collect();
-        assert_eq!(expected, css_color(&hex), "{selector} drifted from the CSS");
+    for (key, expected) in checks {
+        assert_eq!(
+            expected,
+            common::overlay_element(key),
+            "{key} differs from the computed overlay document"
+        );
     }
+}
+
+#[test]
+fn the_panel_measures_match_overlay_html() {
+    let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
     let plate = rule(&html, "#panel, #timers, .opanel");
-    assert!(plate.contains("border: 1px solid #262626"));
-    assert_eq!(colors.border, css_color("#262626"));
     assert!(plate.contains("padding: 7px 9px"));
     assert_eq!(next_buy::PLATE_PADDING, egui::vec2(9.0, 7.0));
     assert!(html.contains("min-width: calc(var(--s-6) * 10)"));

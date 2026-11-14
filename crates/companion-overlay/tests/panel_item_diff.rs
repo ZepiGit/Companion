@@ -9,6 +9,8 @@
 //! assertion or render branch it replaces (`ui/item-diff.js`,
 //! `ui/tests/item-diff.test.mjs`, `tests/preview/overlay-w2.spec.js`).
 
+mod common;
+
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -30,8 +32,8 @@ use companion_overlay::icons::IconCache;
 use companion_overlay::panels::item_diff::{self, Colors};
 use companion_overlay::store::OverlayState;
 use companion_overlay::theme::{
-    css_color, css_mono, has_bold, install_fonts_with, read_font_files, system_mono_path,
-    FontFiles, Theme, CSS_MONO_FAMILY,
+    bundled_font_files, css_mono, has_bold, install_fonts_with, system_mono_path, FontFiles, Theme,
+    CSS_MONO_FAMILY,
 };
 use companion_overlay::writes::WriteHost;
 use egui::accesskit::Role;
@@ -186,7 +188,7 @@ fn panel_harness_with(
     icons: IconCache,
     system_mono: Option<Vec<u8>>,
 ) -> Harness<'static> {
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let mut fonts_ready = false;
     let mut harness = Harness::builder()
         .with_size(egui::vec2(600.0, 460.0))
@@ -218,7 +220,7 @@ fn measured(view: ItemDiffView) -> egui::Vec2 {
                 install_test_fonts(ui.ctx());
                 fonts_ready = true;
             }
-            Theme::terminal().apply(ui.ctx());
+            Theme::overlay().apply(ui.ctx());
             seen.set(item_diff::panel_size(ui, &view));
         });
     harness.run();
@@ -681,37 +683,18 @@ fn the_system_face_and_the_family_do_not_wait_for_the_jetbrains_files() {
 }
 
 #[test]
-fn a_missing_font_folder_leaves_the_files_absent_and_the_rest_installable() {
-    // The process looks for the JetBrains Mono files in a folder of the source
-    // tree; on a machine without it nothing is found, and nothing may fail.
-    let nowhere = repo_root().join("no/such/fonts");
-    let files = read_font_files(&nowhere, Some(probe_face()));
-    assert!(files.regular.is_none() && files.bold.is_none());
-    assert_eq!(
-        files.system_mono,
-        Some(probe_face()),
-        "the system face comes along without the folder"
-    );
-
-    // An empty file is no font either.
-    let dir = std::env::temp_dir().join(format!("overlay-fonts-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp folder");
-    std::fs::write(dir.join("JetBrainsMono-Regular.ttf"), []).expect("empty file");
-    let files = read_font_files(&dir, Some(Vec::new()));
-    std::fs::remove_dir_all(&dir).expect("temp folder goes");
-    assert!(files.regular.is_none() && files.system_mono.is_none());
-
-    let files = read_font_files(&repo_root().join("ui/assets/fonts"), None);
-    assert!(files.regular.is_some() && files.bold.is_some());
-
-    // What was read installs, whatever was found.
-    let (family, css, monospace, _) =
-        installed_widths(read_font_files(&nowhere, Some(probe_face())), "16200", 18.0);
+fn the_bundled_faces_and_the_system_face_install_together() {
+    // The process embeds the JetBrains Mono faces and reads only the system
+    // face at run time; both must end up installed, the system face leading
+    // the `--font-mono` family.
+    let (family, css, monospace, bold) =
+        installed_widths(bundled_font_files(Some(probe_face())), "16200", 18.0);
     assert_eq!(family, egui::FontFamily::Name(CSS_MONO_FAMILY.into()));
     assert!(
         (css - monospace).abs() > 2.0,
         "the system face leads: {css} / {monospace}"
     );
+    assert!(bold, "the bundled bold face is installed");
 }
 
 #[test]
@@ -934,122 +917,52 @@ fn read(path: &str) -> String {
         .unwrap_or_else(|error| panic!("{path}: {error}"))
 }
 
-/// `--name` through `var(--other)` aliases to its hex value, where the
-/// overlay window sees it: the four `:root` overrides of `ui/overlay.html`
-/// first, then the terminal theme, then the base tokens.
-fn token(name: &str) -> egui::Color32 {
-    let overlay = read("ui/overlay.html");
-    let overrides = {
-        let start = overlay.find(":root {").expect("the overlay root block");
-        overlay[start..start + overlay[start..].find('}').expect("block ends")].to_owned()
-    };
-    let themes = read("ui/themes.css");
-    let terminal = {
-        let start = themes
-            .find(":root[data-theme=\"terminal\"] {")
-            .expect("the terminal block");
-        themes[start..start + themes[start..].find('}').expect("block ends")].to_owned()
-    };
-    let tokens = read("ui/tokens.css");
-    for source in [overrides.as_str(), terminal.as_str(), tokens.as_str()] {
-        let needle = format!("--{name}:");
-        let mut from = 0;
-        while let Some(at) = source[from..].find(&needle) {
-            let at = from + at;
-            let boundary = source[..at]
-                .chars()
-                .next_back()
-                .is_none_or(|ch| ch.is_whitespace() || ch == '{' || ch == ';');
-            if boundary {
-                let rest = &source[at + needle.len()..];
-                let value = rest[..rest.find(';').expect("declaration ends")].trim();
-                return match value.strip_prefix("var(--") {
-                    Some(alias) => token(alias.trim_end_matches(')')),
-                    None => css_color(value),
-                };
-            }
-            from = at + needle.len();
-        }
-    }
-    panic!("token --{name} is not defined");
-}
-
-/// The token a rule names for `property`: the first `var(--…)` of its value.
-fn token_of(css: &str, selector: &str, property: &str) -> egui::Color32 {
-    let value = declaration(css, selector, property);
-    let start = value
-        .find("var(--")
-        .unwrap_or_else(|| panic!("{selector} {property}: {value}"));
-    let name = &value[start + "var(--".len()..];
-    token(&name[..name.find(')').expect("var ends")])
-}
-
 #[test]
-fn the_panel_colours_match_the_css_and_the_theme() {
-    let css = read("ui/item-diff.css");
+fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
+    // The rules name theme tokens; which colour a token has in the overlay
+    // window is for the browser to say (the page has no `data-theme`).
     let colors = Colors::css();
     let checks = [
-        ("plate", colors.plate, ".item-diff", "background"),
-        ("line", colors.line, ".item-diff", "border"),
-        ("text", colors.text, ".item-diff", "color"),
-        (
-            "line_soft",
-            colors.line_soft,
-            ".item-diff__row",
-            "border-bottom",
-        ),
-        (
-            "line_strong",
-            colors.line_strong,
-            ".item-diff__slot--trinket",
-            "border-left",
-        ),
-        ("muted", colors.muted, ".item-diff__kills-label", "color"),
-        ("gold", colors.gold, ".item-diff__sum", "color"),
-        (
-            "accent",
-            colors.accent,
-            ".item-diff__team--right .item-diff__team-label",
-            "color",
-        ),
-        (
-            "background",
-            colors.background,
-            ".item-diff__slot",
-            "background",
-        ),
-        ("warning", colors.warning, ".item-diff__incomplete", "color"),
-        (
-            "success",
-            colors.success,
-            ".item-diff__delta--lead",
-            "color",
-        ),
-        (
-            "danger",
-            colors.danger,
-            ".item-diff__delta--behind",
-            "color",
-        ),
-        (
-            "disabled",
-            colors.disabled,
-            ".item-diff__value--unknown",
-            "color",
-        ),
+        ("item_diff.plate", colors.plate),
+        ("item_diff.line", colors.line),
+        ("item_diff.text", colors.text),
+        ("item_diff.line_soft", colors.line_soft),
+        ("item_diff.line_strong", colors.line_strong),
+        ("item_diff.muted", colors.muted),
+        ("item_diff.gold", colors.gold),
+        ("item_diff.accent", colors.accent),
+        ("item_diff.background", colors.background),
+        ("item_diff.warning", colors.warning),
+        ("item_diff.success", colors.success),
+        ("item_diff.danger", colors.danger),
+        ("item_diff.disabled", colors.disabled),
+        // The dashed unknown slot uses the same disabled colour.
+        ("item_diff.unknown_slot_border", colors.disabled),
+        // The remaining texts and shapes the panel paints.
+        ("item_diff.title", colors.text),
+        ("item_diff.team_left", colors.text),
+        ("item_diff.kills_left", colors.text),
+        ("item_diff.kills_right", colors.text),
+        ("item_diff.kills_rule", colors.line),
+        ("item_diff.name_left", colors.text),
+        ("item_diff.name_right", colors.text),
+        ("item_diff.value", colors.gold),
+        ("item_diff.portrait_left", colors.text),
+        ("item_diff.portrait_right", colors.accent),
+        ("item_diff.portrait_empty", colors.background),
+        ("item_diff.slot_border", colors.line),
+        ("item_diff.count_background", colors.background),
+        ("item_diff.count_text", colors.text),
+        ("item_diff.delta_equal", colors.text),
+        ("item_diff.delta_incomplete", colors.warning),
     ];
-    for (field, expected, selector, property) in checks {
+    for (key, expected) in checks {
         assert_eq!(
             expected,
-            token_of(&css, selector, property),
-            "{field} drifted from `{selector} {{ {property} }}`"
+            common::overlay_element(key),
+            "{key} differs from the computed overlay document"
         );
     }
-    // The dashed unknown slot uses the same disabled colour.
-    assert_eq!(
-        colors.disabled,
-        token_of(&css, ".item-diff__slot--unknown", "border-color")
-    );
 }
 
 #[test]
