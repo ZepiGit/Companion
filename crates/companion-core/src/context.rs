@@ -23,7 +23,7 @@ pub fn normalize(s: &str) -> String {
 }
 
 /// The ECMAScript `\s` character class (WhiteSpace plus U+FEFF, per spec).
-fn is_js_whitespace(c: char) -> bool {
+pub(crate) fn is_js_whitespace(c: char) -> bool {
     matches!(
         c,
         '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'

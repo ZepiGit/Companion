@@ -80,18 +80,19 @@ impl<'a> StoreAccess<'a> {
         self.store.get(key)
     }
 
-    /// `AppStorage.setItem(key, JSON.stringify(value))`.
-    pub fn write_json(&mut self, key: &str, value: &Value) {
-        let raw = serde_json::to_string(value).expect("a JSON value serializes");
-        if let Some(mutation) = self.store.set_item(key, &raw) {
+    /// `AppStorage.setItem(key, value)` for the keys that hold a plain
+    /// string, not JSON (`targetMode_v1`), and for a value that is serialized
+    /// already (the profile snapshots are written as the JSON text they hold).
+    pub fn set_item(&mut self, key: &str, value: &str) {
+        if let Some(mutation) = self.store.set_item(key, value) {
             self.mutations.push(mutation);
         }
     }
 
-    /// `AppStorage.setItem(key, value)` for a value that is serialized
-    /// already (the profile snapshots are written as the JSON text they hold).
-    pub fn set_item(&mut self, key: &str, value: &str) {
-        if let Some(mutation) = self.store.set_item(key, value) {
+    /// `AppStorage.setItem(key, JSON.stringify(value))`.
+    pub fn write_json(&mut self, key: &str, value: &Value) {
+        let raw = serde_json::to_string(value).expect("a JSON value serializes");
+        if let Some(mutation) = self.store.set_item(key, &raw) {
             self.mutations.push(mutation);
         }
     }
@@ -173,6 +174,28 @@ mod tests {
             store.get("bad"),
             Some("{oops"),
             "a render-time read writes nothing"
+        );
+    }
+
+    #[test]
+    fn set_item_stores_the_plain_string_and_skips_no_ops() {
+        let mut store = store_with(&[("same", "manual")]);
+        let mut access = StoreAccess::new(&mut store);
+        access.set_item("targetMode_v1", "manual");
+        access.set_item("same", "manual");
+        let mutations = access.into_mutations();
+        assert_eq!(
+            mutations.len(),
+            1,
+            "writing the visible value again is a no-op"
+        );
+        assert_eq!(
+            mutations[0].write,
+            WriteCommand::Set {
+                key: "targetMode_v1".to_owned(),
+                value: "manual".to_owned()
+            },
+            "no JSON quoting around the string"
         );
     }
 

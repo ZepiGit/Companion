@@ -2,6 +2,7 @@
   "specs": {
     "next/shell.spec.js": "all",
     "next/data.spec.js": "all",
+    "next/builds.spec.js": "all",
     "next/settings.spec.js": "all",
     "champ-detail.spec.js": [
       "Erststart-Onboarding erscheint einmalig und merkt sich den Abschluss"

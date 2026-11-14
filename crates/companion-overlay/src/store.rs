@@ -17,6 +17,7 @@ use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
 };
 use companion_core::overlay::next_buy::press_build_hotkey;
+use companion_core::overlay::timeline::clock_ran_backwards;
 use companion_core::overlay::wards::{self, WardState, WardTick};
 use companion_core::overlay_control::OverlayControl;
 use companion_core::prefs::{keys, Mutation, PrefStore, RemoteChange};
@@ -221,6 +222,11 @@ pub struct OverlayState {
     global_key: Option<Received<Parsed<GlobalKeyPayload>>>,
     loading_screen: Option<Received<Parsed<RawPayload>>>,
     app_storage_changed: Option<Received<Parsed<RawPayload>>>,
+    /// Whether the latest `live` payload carried a game clock that ran
+    /// backwards against the one before it. The page decides this when the
+    /// event arrives, so it is kept with the payload and not recomputed from
+    /// whatever two payloads a frame happens to see.
+    live_clock_backwards: bool,
     prefs: PrefStore,
     control: OverlayControl,
     /// The loadscreen page: generation/revision rule, last accepted snapshot
@@ -262,6 +268,7 @@ impl OverlayState {
             global_key: None,
             loading_screen: None,
             app_storage_changed: None,
+            live_clock_backwards: false,
             prefs: PrefStore::new("overlay"),
             control: OverlayControl::new(),
             loadscreen: LoadscreenController::new(),
@@ -329,6 +336,10 @@ impl OverlayState {
         let mut writes = Vec::new();
         match event.name {
             EventName::Live => {
+                // ui/overlay.js:746 — judged against the payload this one
+                // replaces, before it is replaced.
+                self.live_clock_backwards =
+                    clock_ran_backwards(self.live.as_ref().map(|live| &live.value.raw), Some(&raw));
                 self.observe_wards(&raw);
                 self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
@@ -483,6 +494,12 @@ impl OverlayState {
 
     pub fn live(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.live.as_ref()
+    }
+
+    /// The game clock of the latest `live` payload ran backwards within its
+    /// session, so the payload is no evidence for the inhibitor rows.
+    pub fn live_clock_backwards(&self) -> bool {
+        self.live_clock_backwards
     }
 
     pub fn locale(&self) -> Option<&Received<Parsed<LocalePayload>>> {

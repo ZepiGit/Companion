@@ -1,0 +1,2818 @@
+{
+  "module": "overlay_timeline_gates",
+  "cases": [
+    {
+      "id": "both-always",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          },
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "timers-switch-off",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}",
+            "timers_v1": "0"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          }
+        ],
+        "events": []
+      }
+    },
+    {
+      "id": "inhibitors-switch-off",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}",
+            "inhibitors_v1": "0"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "both-switches-off",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}",
+            "timers_v1": "0",
+            "inhibitors_v1": "0"
+          }
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "switch-value-one-is-on",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}",
+            "timers_v1": "1",
+            "inhibitors_v1": "1"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          },
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "switch-value-garbage-is-on",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}",
+            "timers_v1": "off",
+            "inhibitors_v1": ""
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          },
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "timers-switch-off-inhibitors-key-missing",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}",
+            "timers_v1": "0"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          }
+        ],
+        "events": []
+      }
+    },
+    {
+      "id": "no-hold-config-and-no-key",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "no-hold-config-tab-opens-both",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "downKeys": [
+            "Tab"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          },
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "separate-keys-none-down",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"hold\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"hold\",\"key\":\"X\"}}"
+          }
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "separate-keys-timer-key",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"hold\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"hold\",\"key\":\"X\"}}"
+          },
+          "downKeys": [
+            "Tab"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "separate-keys-inhibitor-key",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"hold\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"hold\",\"key\":\"X\"}}"
+          },
+          "downKeys": [
+            "X"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          }
+        ],
+        "events": []
+      }
+    },
+    {
+      "id": "separate-keys-both-down",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"hold\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"hold\",\"key\":\"X\"}}"
+          },
+          "downKeys": [
+            "Tab",
+            "X"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          },
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "separate-keys-other-key",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"hold\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"hold\",\"key\":\"X\"}}"
+          },
+          "downKeys": [
+            "F8"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "timers-always-inhibitors-hold-no-key",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"hold\",\"key\":\"X\"}}"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "timers-hold-inhibitors-always-no-key",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"hold\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          }
+        ],
+        "events": []
+      }
+    },
+    {
+      "id": "one-key-shared-by-both",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"hold\",\"key\":\"F9\"},\"inhibitors\":{\"mode\":\"hold\",\"key\":\"F9\"}}"
+          },
+          "downKeys": [
+            "F9"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          },
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hold-entry-missing-for-inhibitors",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hold-entry-missing-for-timers",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          }
+        ],
+        "events": []
+      }
+    },
+    {
+      "id": "hold-mode-unknown-reads-as-hold",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"sometimes\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"sometimes\",\"key\":\"Tab\"}}"
+          }
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "hold-key-not-a-string-reads-as-tab",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"hold\",\"key\":5},\"inhibitors\":{\"mode\":\"hold\",\"key\":\"\"}}"
+          },
+          "downKeys": [
+            "Tab"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          },
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hold-config-is-not-json",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{"
+          },
+          "downKeys": [
+            "Tab"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          },
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hold-config-is-not-json-no-key",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{"
+          }
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "hold-config-is-an-array",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "[]"
+          },
+          "downKeys": [
+            "Tab"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 483,
+            "markY": 483,
+            "markCls": "",
+            "text": "0:50 INHIBITOR BLUE BOT"
+          },
+          {
+            "y": 405,
+            "markY": 405,
+            "markCls": "",
+            "text": "1:40 INHIBITOR RED TOP"
+          },
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "timers-hold-open-timers-switch-off",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"hold\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"hold\",\"key\":\"X\"}}",
+            "timers_v1": "0"
+          },
+          "downKeys": [
+            "Tab"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "inhibitors-hold-open-inhibitors-switch-off",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"hold\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"hold\",\"key\":\"X\"}}",
+            "inhibitors_v1": "0"
+          },
+          "downKeys": [
+            "X"
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "master-off",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          },
+          "master": false
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "stale-evidence-keeps-the-timer-rows-and-drops-the-inhibitors",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          },
+          "fresh": false
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "stale-evidence-inhibitors-only-hides",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}",
+            "timers_v1": "0"
+          },
+          "fresh": false
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "stale-evidence-timers-only",
+      "fn": "Date.__timelineOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "mapNumber": 11,
+              "mapTerrain": "Default",
+              "gameId": 42,
+              "sessionKey": "lcd:42:1",
+              "gameTime": 900,
+              "team": "ORDER",
+              "players": [
+                {
+                  "champion": "Zed",
+                  "team": "CHAOS",
+                  "respawn": 25
+                }
+              ],
+              "events": [
+                {
+                  "id": 1,
+                  "name": "DragonKill",
+                  "time": 850,
+                  "dragon": "Infernal",
+                  "inhib": "",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": null,
+                  "inhibLane": null
+                },
+                {
+                  "id": 4,
+                  "name": "InhibKilled",
+                  "time": 650,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "CHAOS",
+                  "inhibTeam": "ORDER",
+                  "inhibLane": "bot"
+                },
+                {
+                  "id": 5,
+                  "name": "InhibKilled",
+                  "time": 700,
+                  "dragon": "",
+                  "inhib": "Barracks",
+                  "killerTeam": "ORDER",
+                  "inhibTeam": "CHAOS",
+                  "inhibLane": "top"
+                }
+              ],
+              "hud": {
+                "gameForeground": true
+              },
+              "observedAtUnixMs": 1
+            }
+          ],
+          "store": {
+            "overlayHold_v1": "{\"timers\":{\"mode\":\"always\",\"key\":\"Tab\"},\"inhibitors\":{\"mode\":\"always\",\"key\":\"Tab\"}}",
+            "inhibitors_v1": "0"
+          },
+          "fresh": false
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "height": 561,
+        "grid": [
+          140,
+          281,
+          421
+        ],
+        "nowLabel": "NOW",
+        "quiets": [
+          {
+            "y": 171,
+            "markY": 171,
+            "markCls": "",
+            "text": "4:10 DRACHE"
+          }
+        ],
+        "events": [
+          {
+            "cls": "enemy",
+            "markCls": "enemy",
+            "y": 522,
+            "height": 26,
+            "markY": 535,
+            "lbl": "Zed",
+            "val": "0:25"
+          }
+        ]
+      }
+    }
+  ]
+}

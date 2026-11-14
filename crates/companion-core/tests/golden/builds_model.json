@@ -1,0 +1,5284 @@
+{
+  "module": "builds_model",
+  "cases": [
+    {
+      "id": "new-named",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "new",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "prompt": "Frisch"
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]},{\"name\":\"Frisch\",\"items\":[],\"off\":[]}],\"active\":3}}}",
+        "promptArgs": [
+          "Name for the new build:",
+          "Build 4"
+        ]
+      }
+    },
+    {
+      "id": "new-trimmed",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "new",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "prompt": "  Mit Rand  "
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]},{\"name\":\"Mit Rand\",\"items\":[],\"off\":[]}],\"active\":3}}}",
+        "promptArgs": [
+          "Name for the new build:",
+          "Build 4"
+        ]
+      }
+    },
+    {
+      "id": "new-cancelled",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "new",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "prompt": null
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": [
+          "Name for the new build:",
+          "Build 4"
+        ]
+      }
+    },
+    {
+      "id": "new-blank",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "new",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "prompt": "   "
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": [
+          "Name for the new build:",
+          "Build 4"
+        ]
+      }
+    },
+    {
+      "id": "new-default-name-asked",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "new",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "prompt": "Build 2"
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]},{\"name\":\"Build 2\",\"items\":[],\"off\":[]}],\"active\":1}}}",
+        "promptArgs": [
+          "Name for the new build:",
+          "Build 2"
+        ]
+      }
+    },
+    {
+      "id": "new-unknown-champion",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "new",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 7,
+            "name": "Aatrox"
+          },
+          "prompt": "Erster"
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"7\":{\"builds\":[{\"name\":\"Build 1\",\"items\":[],\"off\":[]},{\"name\":\"Erster\",\"items\":[],\"off\":[]}],\"active\":1},\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": [
+          "Name for the new build:",
+          "Build 2"
+        ]
+      }
+    },
+    {
+      "id": "new-unknown-champion-in-key-order",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "new",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{}}"
+          },
+          "scope": {
+            "id": 7,
+            "name": "Aatrox"
+          },
+          "prompt": "Erster"
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"7\":{\"builds\":[{\"name\":\"Build 1\",\"items\":[],\"off\":[]},{\"name\":\"Erster\",\"items\":[],\"off\":[]}],\"active\":1}}}",
+        "promptArgs": [
+          "Name for the new build:",
+          "Build 2"
+        ]
+      }
+    },
+    {
+      "id": "new-no-stored-document",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "new",
+        {
+          "store": {},
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "prompt": "Neu"
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Build 1\",\"items\":[],\"off\":[]},{\"name\":\"Neu\",\"items\":[],\"off\":[]}],\"active\":1}}}",
+        "promptArgs": [
+          "Name for the new build:",
+          "Build 2"
+        ]
+      }
+    },
+    {
+      "id": "rename-active",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rename",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "prompt": "Umbenannt"
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Umbenannt\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": [
+          "Rename build:",
+          "Mond"
+        ]
+      }
+    },
+    {
+      "id": "rename-trimmed",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rename",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "prompt": " \tBäume "
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Bäume\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": [
+          "Rename build:",
+          "Mond"
+        ]
+      }
+    },
+    {
+      "id": "rename-cancelled",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rename",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "prompt": null
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": [
+          "Rename build:",
+          "Mond"
+        ]
+      }
+    },
+    {
+      "id": "rename-blank",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rename",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "prompt": ""
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": [
+          "Rename build:",
+          "Mond"
+        ]
+      }
+    },
+    {
+      "id": "rename-unknown-champion",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rename",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 7,
+            "name": "Aatrox"
+          },
+          "prompt": "X"
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"7\":{\"builds\":[{\"name\":\"X\",\"items\":[],\"off\":[]}],\"active\":0},\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": [
+          "Rename build:",
+          "Build 1"
+        ]
+      }
+    },
+    {
+      "id": "delete-middle",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "delete",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "delete-first-stays-at-zero",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "delete",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1],\"off\":[]},{\"name\":\"B\",\"items\":[2],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"B\",\"items\":[2],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "delete-last-index",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "delete",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1],\"off\":[]},{\"name\":\"B\",\"items\":[2],\"off\":[]},{\"name\":\"C\",\"items\":[3],\"off\":[]}],\"active\":2}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1],\"off\":[]},{\"name\":\"B\",\"items\":[2],\"off\":[]}],\"active\":1}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "delete-only-build-is-cleared",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "delete",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074],\"off\":[0],\"fav\":true,\"src\":\"Import\",\"tags\":[\"Pro\"]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "delete-unknown-champion-clears-the-new-build",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "delete",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 7,
+            "name": "Aatrox"
+          }
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"7\":{\"builds\":[{\"name\":\"Build 1\",\"items\":[],\"off\":[]}],\"active\":0},\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "select-third",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "select",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        2
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\",\"fav\":false},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":false,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[],\"fav\":true}],\"active\":2}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "select-the-favorite-again",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "select",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\",\"fav\":false},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[],\"fav\":false}],\"active\":1}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "select-unknown-champion",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "select",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 7,
+            "name": "Aatrox"
+          }
+        },
+        0
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"7\":{\"builds\":[{\"name\":\"Build 1\",\"items\":[],\"off\":[],\"fav\":true}],\"active\":0},\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "set-live-active-build",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "setLive",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\",\"fav\":true},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":false,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[],\"fav\":false}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "set-live-after-the-favorite-moved",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "setLive",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1],\"off\":[],\"fav\":true},{\"name\":\"B\",\"items\":[2],\"off\":[]}],\"active\":1}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1],\"off\":[],\"fav\":false},{\"name\":\"B\",\"items\":[2],\"off\":[],\"fav\":true}],\"active\":1}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "star-sets-the-favorite",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        131,
+        0
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\",\"fav\":true},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":false,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[],\"fav\":false}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "star-clears-the-favorite",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        131,
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\",\"fav\":false},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":false,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[],\"fav\":false}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "star-twice-keeps-active",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1],\"off\":[],\"fav\":true},{\"name\":\"B\",\"items\":[2],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        131,
+        0
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1],\"off\":[],\"fav\":false},{\"name\":\"B\",\"items\":[2],\"off\":[],\"fav\":false}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "star-unknown-champion",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 7,
+            "name": "Aatrox"
+          }
+        },
+        7,
+        0
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"7\":{\"builds\":[{\"name\":\"Build 1\",\"items\":[],\"off\":[],\"fav\":true}],\"active\":0},\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-down",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        0,
+        2
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[1053,3077,3074,3133],\"off\":[0],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-up",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        3,
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,3133,1053,3077],\"off\":[2],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-adjacent-down",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        1,
+        2
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,3077,1053,3133],\"off\":[2],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-same-is-noop",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        1,
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-out-of-range-from",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        9,
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-out-of-range-to",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        1,
+        9
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-negative",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        -1,
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-off-follows-the-moved-item",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[10,11,12,13],\"off\":[0,1,3]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        0,
+        3
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[11,12,13,10],\"off\":[3,0,2]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-off-shifts-up-for-the-skipped-range",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[10,11,12,13],\"off\":[1,2]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        0,
+        3
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[11,12,13,10],\"off\":[0,1]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-off-shifts-down-for-the-skipped-range",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[10,11,12,13],\"off\":[1,2]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        3,
+        0
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[13,10,11,12],\"off\":[2,3]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "move-without-off-field-adds-it",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "move",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1,2,3]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        0,
+        2
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[2,3,1],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "step-up",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "step",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        3,
+        -1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3133,3077],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "step-down",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "step",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        0,
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[1053,3074,3077,3133],\"off\":[0],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "step-up-at-top-is-noop",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "step",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        0,
+        -1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "step-down-at-bottom-is-noop",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "step",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        3,
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "step-swaps-off-positions",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "step",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[10,11,12],\"off\":[0]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        0,
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[11,10,12],\"off\":[1]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "toggle-item-off",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleItem",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        0
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1,0],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "toggle-item-on-again",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleItem",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "toggle-item-creates-off",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleItem",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1,2]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1,2],\"off\":[1]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "remove-first",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "remove",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        0
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[1053,3077,3133],\"off\":[0],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "remove-last",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "remove",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        3
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "remove-an-off-item-shifts-the-rest",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "remove",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[10,11,12,13],\"off\":[1,3]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        1
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[10,12,13],\"off\":[2]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "remove-out-of-range",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "remove",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        9
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "add-item",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "addItem",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        3074
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133,3074],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "add-item-twice-in-row",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "addItem",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        3003
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003,3003],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "add-illegal-item-is-refused",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "addItem",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        220007
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "add-unknown-item-is-refused",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "addItem",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        999999
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "add-item-creates-the-container",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "addItem",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        3074
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Build 1\",\"items\":[3074],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "tag-preset-on",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleTag",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        "ARAM",
+        false
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\",\"ARAM\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "tag-preset-off",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleTag",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        "SoloQ",
+        false
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "tag-custom-add-only-new",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleTag",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        "Neu",
+        true
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\",\"Neu\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "tag-custom-add-only-existing-stays",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleTag",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        "X",
+        true
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "tag-custom-toggle-existing-removes",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleTag",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        "X",
+        false
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "tag-on-a-build-without-tags-adds-the-field",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "toggleTag",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        "Flex",
+        false
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[],\"tags\":[\"Flex\"]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "import-ids",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "import",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "ids": [
+            3074,
+            1053,
+            3133
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3133],\"off\":[],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "import-keeps-the-name-and-drops-off",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "import",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "ids": [
+            3003
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3003],\"off\":[],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "import-over-an-existing-source",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "import",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1],\"off\":[0],\"src\":\"opgg\",\"fav\":true}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "ids": [
+            3003,
+            3040
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[3003,3040],\"off\":[],\"src\":\"Import\",\"fav\":true}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "import-nothing-recognized",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "import",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "ids": null
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-import-replaces-items",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "importPro",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "name": "Faker",
+          "finalBuild": [
+            3074,
+            3003,
+            220007,
+            999999,
+            3040
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,3003,3040],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-import-keeps-off-and-source",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "importPro",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "name": "Faker",
+          "finalBuild": [
+            3003
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3003],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-import-sets-the-source-when-missing",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "importPro",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074],\"off\":[0]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "name": "Faker",
+          "finalBuild": [
+            3003,
+            3040
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3003,3040],\"off\":[0],\"src\":\"ProBuild\"}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-import-only-consumables-changes-nothing",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "importPro",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "name": "Faker",
+          "finalBuild": [
+            220007,
+            999999
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-import-without-a-name",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "importPro",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "finalBuild": [
+            3003
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Build 1\",\"items\":[3003],\"off\":[],\"src\":\"ProBuild\"}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-fav-new-build",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "saveProFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "name": "Faker",
+          "finalBuild": [
+            3074,
+            3003,
+            220007,
+            999999,
+            3040
+          ],
+          "runes": {
+            "primary": [
+              8112,
+              8126,
+              8137,
+              8135
+            ],
+            "secondary": [
+              8009,
+              8014
+            ],
+            "shards": [
+              5005,
+              5008,
+              5011
+            ],
+            "primaryStyle": 8100,
+            "subStyle": 8000
+          },
+          "spells": [
+            4,
+            14
+          ],
+          "skillOrder": [
+            "Q",
+            "W",
+            "E",
+            "Q",
+            "Q",
+            "R"
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\",\"fav\":false},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":false,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[],\"fav\":false},{\"name\":\"Pro: Faker\",\"items\":[3074,3003,3040],\"off\":[],\"src\":\"ProBuild\",\"pro\":{\"name\":\"Faker\",\"runes\":{\"primary\":[8112,8126,8137,8135],\"secondary\":[8009,8014],\"shards\":[5005,5008,5011],\"primaryStyle\":8100,\"subStyle\":8000},\"spells\":[4,14],\"skillOrder\":[\"Q\",\"W\",\"E\",\"Q\",\"Q\",\"R\"],\"finalBuild\":[3074,3003,220007,999999,3040]},\"patch\":null,\"assetVersion\":\"16.18.1\",\"fav\":true}],\"active\":3}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-fav-replaces-the-build-of-that-name",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "saveProFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Pro: Faker\",\"items\":[1,2],\"off\":[0],\"fav\":false},{\"name\":\"B\",\"items\":[3],\"off\":[]}],\"active\":1}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "name": "Faker",
+          "finalBuild": [
+            3074,
+            3003,
+            220007,
+            999999,
+            3040
+          ],
+          "runes": {
+            "primary": [
+              8112,
+              8126,
+              8137,
+              8135
+            ],
+            "secondary": [
+              8009,
+              8014
+            ],
+            "shards": [
+              5005,
+              5008,
+              5011
+            ],
+            "primaryStyle": 8100,
+            "subStyle": 8000
+          },
+          "spells": [
+            4,
+            14
+          ],
+          "skillOrder": [
+            "Q",
+            "W",
+            "E",
+            "Q",
+            "Q",
+            "R"
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Pro: Faker\",\"items\":[3074,3003,3040],\"off\":[],\"src\":\"ProBuild\",\"pro\":{\"name\":\"Faker\",\"runes\":{\"primary\":[8112,8126,8137,8135],\"secondary\":[8009,8014],\"shards\":[5005,5008,5011],\"primaryStyle\":8100,\"subStyle\":8000},\"spells\":[4,14],\"skillOrder\":[\"Q\",\"W\",\"E\",\"Q\",\"Q\",\"R\"],\"finalBuild\":[3074,3003,220007,999999,3040]},\"patch\":null,\"assetVersion\":\"16.18.1\",\"fav\":true},{\"name\":\"B\",\"items\":[3],\"off\":[],\"fav\":false}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-fav-twice-clears-the-favorite",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "saveProFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Pro: Faker\",\"items\":[3003],\"off\":[],\"src\":\"ProBuild\",\"fav\":true},{\"name\":\"B\",\"items\":[3],\"off\":[]}],\"active\":1}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "name": "Faker",
+          "finalBuild": [
+            3074,
+            3003,
+            220007,
+            999999,
+            3040
+          ],
+          "runes": {
+            "primary": [
+              8112,
+              8126,
+              8137,
+              8135
+            ],
+            "secondary": [
+              8009,
+              8014
+            ],
+            "shards": [
+              5005,
+              5008,
+              5011
+            ],
+            "primaryStyle": 8100,
+            "subStyle": 8000
+          },
+          "spells": [
+            4,
+            14
+          ],
+          "skillOrder": [
+            "Q",
+            "W",
+            "E",
+            "Q",
+            "Q",
+            "R"
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Pro: Faker\",\"items\":[3003],\"off\":[],\"src\":\"ProBuild\",\"fav\":false},{\"name\":\"B\",\"items\":[3],\"off\":[],\"fav\":false}],\"active\":1}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-fav-on-another-favorite-moves-it",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "saveProFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "name": "Caps",
+          "finalBuild": [
+            3074,
+            3003,
+            220007,
+            999999,
+            3040
+          ],
+          "runes": {
+            "primary": [
+              8112,
+              8126,
+              8137,
+              8135
+            ],
+            "secondary": [
+              8009,
+              8014
+            ],
+            "shards": [
+              5005,
+              5008,
+              5011
+            ],
+            "primaryStyle": 8100,
+            "subStyle": 8000
+          },
+          "spells": [
+            4,
+            14
+          ],
+          "skillOrder": [
+            "Q",
+            "W",
+            "E",
+            "Q",
+            "Q",
+            "R"
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\",\"fav\":false},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":false,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[],\"fav\":false},{\"name\":\"Pro: Caps\",\"items\":[3074,3003,3040],\"off\":[],\"src\":\"ProBuild\",\"pro\":{\"name\":\"Caps\",\"runes\":{\"primary\":[8112,8126,8137,8135],\"secondary\":[8009,8014],\"shards\":[5005,5008,5011],\"primaryStyle\":8100,\"subStyle\":8000},\"spells\":[4,14],\"skillOrder\":[\"Q\",\"W\",\"E\",\"Q\",\"Q\",\"R\"],\"finalBuild\":[3074,3003,220007,999999,3040]},\"patch\":null,\"assetVersion\":\"16.18.1\",\"fav\":true}],\"active\":3}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-fav-without-a-name-is-match",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "saveProFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "finalBuild": [
+            3003
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Build 1\",\"items\":[],\"off\":[],\"fav\":false},{\"name\":\"Pro: Match\",\"items\":[3003],\"off\":[],\"src\":\"ProBuild\",\"pro\":{\"name\":\"Match\",\"runes\":{},\"spells\":[],\"skillOrder\":[],\"finalBuild\":[3003]},\"patch\":null,\"assetVersion\":\"16.18.1\",\"fav\":true}],\"active\":1}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-fav-with-a-patch",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "saveProFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "name": "Faker",
+          "finalBuild": [
+            3074,
+            3003,
+            220007,
+            999999,
+            3040
+          ],
+          "runes": {
+            "primary": [
+              8112,
+              8126,
+              8137,
+              8135
+            ],
+            "secondary": [
+              8009,
+              8014
+            ],
+            "shards": [
+              5005,
+              5008,
+              5011
+            ],
+            "primaryStyle": 8100,
+            "subStyle": 8000
+          },
+          "spells": [
+            4,
+            14
+          ],
+          "skillOrder": [
+            "Q",
+            "W",
+            "E",
+            "Q",
+            "Q",
+            "R"
+          ],
+          "patch": "16.18"
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[],\"fav\":false},{\"name\":\"Pro: Faker\",\"items\":[3074,3003,3040],\"off\":[],\"src\":\"ProBuild\",\"pro\":{\"name\":\"Faker\",\"runes\":{\"primary\":[8112,8126,8137,8135],\"secondary\":[8009,8014],\"shards\":[5005,5008,5011],\"primaryStyle\":8100,\"subStyle\":8000},\"spells\":[4,14],\"skillOrder\":[\"Q\",\"W\",\"E\",\"Q\",\"Q\",\"R\"],\"finalBuild\":[3074,3003,220007,999999,3040]},\"patch\":\"16.18\",\"assetVersion\":\"16.18.1\",\"fav\":true}],\"active\":1}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-fav-only-consumables-saves-nothing",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "saveProFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "name": "Faker",
+          "finalBuild": [
+            220007,
+            999999
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "pro-fav-thin-match-fills-the-defaults",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "saveProFavorite",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        {
+          "finalBuild": [
+            3003,
+            3040
+          ]
+        }
+      ],
+      "result": {
+        "builds": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[],\"fav\":false},{\"name\":\"Pro: Match\",\"items\":[3003,3040],\"off\":[],\"src\":\"ProBuild\",\"pro\":{\"name\":\"Match\",\"runes\":{},\"spells\":[],\"skillOrder\":[],\"finalBuild\":[3003,3040]},\"patch\":null,\"assetVersion\":\"16.18.1\",\"fav\":true}],\"active\":1}}}",
+        "promptArgs": null
+      }
+    },
+    {
+      "id": "rows-empty-build",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Leer\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "–",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": []
+      }
+    },
+    {
+      "id": "rows-plain",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "6,200 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "2",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-off-and-total",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "5,550 g",
+        "originHidden": false,
+        "origin": "Meta",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [
+              "off"
+            ],
+            "title": "",
+            "checked": false,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "2",
+            "name": "Vampiric Scepter",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "900 g",
+            "badge": null
+          },
+          {
+            "index": 2,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "3",
+            "name": "Tiamat",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "1,200 g",
+            "badge": null
+          },
+          {
+            "index": 3,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "4",
+            "name": "Caulfield's Warhammer",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "1,050 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-unavailable-item",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[3074,220007,1221,773074,999999],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "3,300 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [
+              "item-unavailable"
+            ],
+            "title": "Not a purchasable target in this mode",
+            "checked": true,
+            "disabled": true,
+            "checkboxTitle": "Not a purchasable target in this mode",
+            "number": "2",
+            "name": "Prismatic Item",
+            "nameTitle": "Not a purchasable target in this mode",
+            "acquisition": "Not a purchasable target in this mode",
+            "gold": null,
+            "badge": null
+          },
+          {
+            "index": 2,
+            "classes": [
+              "item-unavailable"
+            ],
+            "title": "Not a purchasable target in this mode",
+            "checked": true,
+            "disabled": true,
+            "checkboxTitle": "Not a purchasable target in this mode",
+            "number": "3",
+            "name": "Top Lane Quest Reward",
+            "nameTitle": "Not a purchasable target in this mode",
+            "acquisition": "Not a purchasable target in this mode",
+            "gold": null,
+            "badge": null
+          },
+          {
+            "index": 3,
+            "classes": [
+              "item-unavailable"
+            ],
+            "title": "Not a purchasable target in this mode",
+            "checked": true,
+            "disabled": true,
+            "checkboxTitle": "Not a purchasable target in this mode",
+            "number": "4",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Not a purchasable target in this mode",
+            "acquisition": "Not a purchasable target in this mode",
+            "gold": null,
+            "badge": null
+          },
+          {
+            "index": 4,
+            "classes": [
+              "item-unavailable"
+            ],
+            "title": "Not a purchasable target in this mode",
+            "checked": true,
+            "disabled": true,
+            "checkboxTitle": "Not a purchasable target in this mode",
+            "number": "5",
+            "name": "Item 999999",
+            "nameTitle": "Not a purchasable target in this mode",
+            "acquisition": "Not a purchasable target in this mode",
+            "gold": null,
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-owned-and-next",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "owned": [
+            3003
+          ]
+        }
+      ],
+      "result": {
+        "total": "6,200 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [
+              "owned"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "2",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-owned-via-component",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[3077,3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "owned": [
+            3074
+          ]
+        }
+      ],
+      "result": {
+        "total": "7,400 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Tiamat",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "1,200 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [
+              "owned"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "2",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          },
+          {
+            "index": 2,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "3",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-next-skips-an-off-item",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[3003,3040,3074],\"off\":[0]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "3,300 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "off"
+            ],
+            "title": "",
+            "checked": false,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [
+              "item-unavailable"
+            ],
+            "title": "Not a purchasable target in this mode",
+            "checked": true,
+            "disabled": true,
+            "checkboxTitle": "Not a purchasable target in this mode",
+            "number": "2",
+            "name": "Seraph's Embrace",
+            "nameTitle": "Not a purchasable target in this mode",
+            "acquisition": "Not a purchasable target in this mode",
+            "gold": null,
+            "badge": null
+          },
+          {
+            "index": 2,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "3",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-skips-consume-steps",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[3003,3040,3074],\"off\":[]}],\"active\":0}}}",
+            "skips_v1": "[3003]"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "6,200 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [
+              "item-unavailable"
+            ],
+            "title": "Not a purchasable target in this mode",
+            "checked": true,
+            "disabled": true,
+            "checkboxTitle": "Not a purchasable target in this mode",
+            "number": "2",
+            "name": "Seraph's Embrace",
+            "nameTitle": "Not a purchasable target in this mode",
+            "acquisition": "Not a purchasable target in this mode",
+            "gold": null,
+            "badge": null
+          },
+          {
+            "index": 2,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "3",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-duplicate-items-owned-once",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[3003,3003,3040],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "owned": [
+            3003
+          ]
+        }
+      ],
+      "result": {
+        "total": "5,800 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "owned"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "2",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          },
+          {
+            "index": 2,
+            "classes": [
+              "item-unavailable"
+            ],
+            "title": "Not a purchasable target in this mode",
+            "checked": true,
+            "disabled": true,
+            "checkboxTitle": "Not a purchasable target in this mode",
+            "number": "3",
+            "name": "Seraph's Embrace",
+            "nameTitle": "Not a purchasable target in this mode",
+            "acquisition": "Not a purchasable target in this mode",
+            "gold": null,
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-manual-target-badge",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}",
+            "targetMode_v1": "manual",
+            "flexTarget_v1": "3003"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "6,200 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [
+              "target"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "2",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": "Target"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-manual-target-ignored-in-build-mode",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}",
+            "flexTarget_v1": "3003"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "6,200 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "2",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-origin-import",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "5,550 g",
+        "originHidden": false,
+        "origin": "Meta",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [
+              "off"
+            ],
+            "title": "",
+            "checked": false,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "2",
+            "name": "Vampiric Scepter",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "900 g",
+            "badge": null
+          },
+          {
+            "index": 2,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "3",
+            "name": "Tiamat",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "1,200 g",
+            "badge": null
+          },
+          {
+            "index": 3,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "4",
+            "name": "Caulfield's Warhammer",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "1,050 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-origin-probuild",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[3003],\"off\":[],\"src\":\"ProBuild\"}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "2,900 g",
+        "originHidden": false,
+        "origin": "Pro",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-origin-provider",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[3003],\"off\":[],\"src\":\"opgg\"}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": {
+        "total": "2,900 g",
+        "originHidden": false,
+        "origin": "Meta",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Include item in purchase plan",
+            "number": "1",
+            "name": "Archangel's Staff",
+            "nameTitle": "Set as purchase target",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-unknown-champion-shows-the-fresh-build",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 7,
+            "name": "Aatrox"
+          }
+        }
+      ],
+      "result": {
+        "total": "–",
+        "originHidden": true,
+        "origin": "",
+        "source": "Aatrox",
+        "rows": []
+      }
+    },
+    {
+      "id": "rows-german-total",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "lang": "de"
+        }
+      ],
+      "result": {
+        "total": "6.200 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Item in Kaufplanung berücksichtigen",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Als Kaufziel setzen",
+            "acquisition": null,
+            "gold": "3.300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Item in Kaufplanung berücksichtigen",
+            "number": "2",
+            "name": "Archangel's Staff",
+            "nameTitle": "Als Kaufziel setzen",
+            "acquisition": null,
+            "gold": "2.900 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-spanish-total",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[3074,3003,3040,3074],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "lang": "es"
+        }
+      ],
+      "result": {
+        "total": "9500 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Incluir objeto en el plan de compra",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Establecer como objetivo de compra",
+            "acquisition": null,
+            "gold": "3300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Incluir objeto en el plan de compra",
+            "number": "2",
+            "name": "Archangel's Staff",
+            "nameTitle": "Establecer como objetivo de compra",
+            "acquisition": null,
+            "gold": "2900 g",
+            "badge": null
+          },
+          {
+            "index": 2,
+            "classes": [
+              "item-unavailable"
+            ],
+            "title": "No se puede comprar en este modo",
+            "checked": true,
+            "disabled": true,
+            "checkboxTitle": "No se puede comprar en este modo",
+            "number": "3",
+            "name": "Seraph's Embrace",
+            "nameTitle": "No se puede comprar en este modo",
+            "acquisition": "No se puede comprar en este modo",
+            "gold": null,
+            "badge": null
+          },
+          {
+            "index": 3,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Incluir objeto en el plan de compra",
+            "number": "4",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Establecer como objetivo de compra",
+            "acquisition": null,
+            "gold": "3300 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-korean-total",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "lang": "ko"
+        }
+      ],
+      "result": {
+        "total": "6,200 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "구매 계획에 아이템 포함",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "구매 대상으로 설정",
+            "acquisition": null,
+            "gold": "3,300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "구매 계획에 아이템 포함",
+            "number": "2",
+            "name": "Archangel's Staff",
+            "nameTitle": "구매 대상으로 설정",
+            "acquisition": null,
+            "gold": "2,900 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "rows-french-total",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "rows",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "lang": "fr"
+        }
+      ],
+      "result": {
+        "total": "6 200 g",
+        "originHidden": true,
+        "origin": "",
+        "source": "Diana",
+        "rows": [
+          {
+            "index": 0,
+            "classes": [
+              "next"
+            ],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Baguette Baguette Baguette Baguette Baguette",
+            "number": "1",
+            "name": "Ravenous Hydra",
+            "nameTitle": "Baguette Baguette Baguette Baguette",
+            "acquisition": null,
+            "gold": "3 300 g",
+            "badge": null
+          },
+          {
+            "index": 1,
+            "classes": [],
+            "title": "",
+            "checked": true,
+            "disabled": false,
+            "checkboxTitle": "Baguette Baguette Baguette Baguette Baguette",
+            "number": "2",
+            "name": "Archangel's Staff",
+            "nameTitle": "Baguette Baguette Baguette Baguette",
+            "acquisition": null,
+            "gold": "2 900 g",
+            "badge": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "chips-rich",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "chips",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": [
+        {
+          "classes": [
+            "active",
+            "chip"
+          ],
+          "parts": [
+            {
+              "cls": "chip-fav",
+              "text": "★",
+              "title": "Set as favorite"
+            },
+            {
+              "cls": "chip-name",
+              "text": "Mond",
+              "title": ""
+            },
+            {
+              "cls": "chip-count",
+              "text": "4",
+              "title": ""
+            },
+            {
+              "cls": "chip-src",
+              "text": "Meta",
+              "title": ""
+            },
+            {
+              "cls": "chip-tag",
+              "text": "SoloQ",
+              "title": ""
+            },
+            {
+              "cls": "chip-tag",
+              "text": "Pro",
+              "title": ""
+            },
+            {
+              "cls": "chip-tag",
+              "text": "+1",
+              "title": ""
+            }
+          ]
+        },
+        {
+          "classes": [
+            "chip",
+            "fav"
+          ],
+          "parts": [
+            {
+              "cls": "chip-fav on",
+              "text": "★",
+              "title": "Favorite — active in the Live tab (click to unset)"
+            },
+            {
+              "cls": "chip-name",
+              "text": "Zweiter",
+              "title": ""
+            },
+            {
+              "cls": "chip-fav-badge",
+              "text": "FAVORITE",
+              "title": ""
+            },
+            {
+              "cls": "chip-count",
+              "text": "3",
+              "title": ""
+            },
+            {
+              "cls": "chip-src",
+              "text": "Pro",
+              "title": ""
+            },
+            {
+              "cls": "tag",
+              "text": "Stored version 16.18",
+              "title": ""
+            }
+          ]
+        },
+        {
+          "classes": [
+            "chip"
+          ],
+          "parts": [
+            {
+              "cls": "chip-fav",
+              "text": "★",
+              "title": "Set as favorite"
+            },
+            {
+              "cls": "chip-name",
+              "text": "Dritter",
+              "title": ""
+            },
+            {
+              "cls": "chip-count",
+              "text": "0",
+              "title": ""
+            },
+            {
+              "cls": "chip-src",
+              "text": "Custom",
+              "title": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chips-tag-overflow-and-patch",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "chips",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"A\",\"items\":[1,2],\"off\":[],\"tags\":[\"a\",\"b\",\"c\",\"d\"],\"patch\":\"16.18\",\"src\":\"opgg\"}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": [
+        {
+          "classes": [
+            "active",
+            "chip"
+          ],
+          "parts": [
+            {
+              "cls": "chip-fav",
+              "text": "★",
+              "title": "Set as favorite"
+            },
+            {
+              "cls": "chip-name",
+              "text": "A",
+              "title": ""
+            },
+            {
+              "cls": "chip-count",
+              "text": "2",
+              "title": ""
+            },
+            {
+              "cls": "chip-src",
+              "text": "Meta",
+              "title": ""
+            },
+            {
+              "cls": "tag",
+              "text": "Stored version 16.18",
+              "title": ""
+            },
+            {
+              "cls": "chip-tag",
+              "text": "a",
+              "title": ""
+            },
+            {
+              "cls": "chip-tag",
+              "text": "b",
+              "title": ""
+            },
+            {
+              "cls": "chip-tag",
+              "text": "+2",
+              "title": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chips-unknown-champion",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "chips",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 7,
+            "name": "Aatrox"
+          }
+        }
+      ],
+      "result": [
+        {
+          "classes": [
+            "active",
+            "chip"
+          ],
+          "parts": [
+            {
+              "cls": "chip-fav",
+              "text": "★",
+              "title": "Set as favorite"
+            },
+            {
+              "cls": "chip-name",
+              "text": "Build 1",
+              "title": ""
+            },
+            {
+              "cls": "chip-count",
+              "text": "0",
+              "title": ""
+            },
+            {
+              "cls": "chip-src",
+              "text": "Custom",
+              "title": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chips-german",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "chips",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "lang": "de"
+        }
+      ],
+      "result": [
+        {
+          "classes": [
+            "active",
+            "chip"
+          ],
+          "parts": [
+            {
+              "cls": "chip-fav",
+              "text": "★",
+              "title": "Als Favorit setzen"
+            },
+            {
+              "cls": "chip-name",
+              "text": "Mond",
+              "title": ""
+            },
+            {
+              "cls": "chip-count",
+              "text": "4",
+              "title": ""
+            },
+            {
+              "cls": "chip-src",
+              "text": "Meta",
+              "title": ""
+            },
+            {
+              "cls": "chip-tag",
+              "text": "SoloQ",
+              "title": ""
+            },
+            {
+              "cls": "chip-tag",
+              "text": "Pro",
+              "title": ""
+            },
+            {
+              "cls": "chip-tag",
+              "text": "+1",
+              "title": ""
+            }
+          ]
+        },
+        {
+          "classes": [
+            "chip",
+            "fav"
+          ],
+          "parts": [
+            {
+              "cls": "chip-fav on",
+              "text": "★",
+              "title": "Favorit — im Live-Tab aktiv (klicken zum Aufheben)"
+            },
+            {
+              "cls": "chip-name",
+              "text": "Zweiter",
+              "title": ""
+            },
+            {
+              "cls": "chip-fav-badge",
+              "text": "FAVORIT",
+              "title": ""
+            },
+            {
+              "cls": "chip-count",
+              "text": "3",
+              "title": ""
+            },
+            {
+              "cls": "chip-src",
+              "text": "Pro",
+              "title": ""
+            },
+            {
+              "cls": "tag",
+              "text": "Gespeicherte Version 16.18",
+              "title": ""
+            }
+          ]
+        },
+        {
+          "classes": [
+            "chip"
+          ],
+          "parts": [
+            {
+              "cls": "chip-fav",
+              "text": "★",
+              "title": "Als Favorit setzen"
+            },
+            {
+              "cls": "chip-name",
+              "text": "Dritter",
+              "title": ""
+            },
+            {
+              "cls": "chip-count",
+              "text": "0",
+              "title": ""
+            },
+            {
+              "cls": "chip-src",
+              "text": "Eigen",
+              "title": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tags-presets-and-custom",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "tags",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"15\":{\"builds\":[{\"name\":\"Crit\",\"items\":[3031],\"off\":[],\"src\":\"opgg\",\"patch\":\"16.18\"}],\"active\":0},\"131\":{\"builds\":[{\"name\":\"Mond\",\"items\":[3074,1053,3077,3133],\"off\":[1],\"tags\":[\"SoloQ\",\"Pro\",\"X\"],\"src\":\"Import\"},{\"name\":\"Zweiter\",\"items\":[3003,3040,3074],\"off\":[0,2],\"fav\":true,\"src\":\"ProBuild\",\"patch\":\"16.18\"},{\"name\":\"Dritter\",\"items\":[],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": [
+        {
+          "classes": [
+            "on",
+            "tag-chip"
+          ],
+          "text": "SoloQ",
+          "title": "Tag entfernen"
+        },
+        {
+          "classes": [
+            "on",
+            "tag-chip"
+          ],
+          "text": "Pro",
+          "title": "Tag entfernen"
+        },
+        {
+          "classes": [
+            "tag-chip"
+          ],
+          "text": "ARAM",
+          "title": "Tag setzen"
+        },
+        {
+          "classes": [
+            "tag-chip"
+          ],
+          "text": "Splitpush",
+          "title": "Tag setzen"
+        },
+        {
+          "classes": [
+            "tag-chip"
+          ],
+          "text": "Flex",
+          "title": "Tag setzen"
+        },
+        {
+          "classes": [
+            "custom",
+            "on",
+            "tag-chip"
+          ],
+          "text": "X ×",
+          "title": "Eigenen Tag entfernen"
+        },
+        {
+          "classes": [
+            "add",
+            "tag-chip"
+          ],
+          "text": "+ eigener",
+          "title": "Eigenen Tag hinzufügen"
+        }
+      ]
+    },
+    {
+      "id": "tags-none",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "tags",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        }
+      ],
+      "result": [
+        {
+          "classes": [
+            "tag-chip"
+          ],
+          "text": "SoloQ",
+          "title": "Tag setzen"
+        },
+        {
+          "classes": [
+            "tag-chip"
+          ],
+          "text": "Pro",
+          "title": "Tag setzen"
+        },
+        {
+          "classes": [
+            "tag-chip"
+          ],
+          "text": "ARAM",
+          "title": "Tag setzen"
+        },
+        {
+          "classes": [
+            "tag-chip"
+          ],
+          "text": "Splitpush",
+          "title": "Tag setzen"
+        },
+        {
+          "classes": [
+            "tag-chip"
+          ],
+          "text": "Flex",
+          "title": "Tag setzen"
+        },
+        {
+          "classes": [
+            "add",
+            "tag-chip"
+          ],
+          "text": "+ eigener",
+          "title": "Eigenen Tag hinzufügen"
+        }
+      ]
+    },
+    {
+      "id": "popular-sorted-and-capped",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "popular",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "rec": {
+            "itemPopularity": [
+              {
+                "id": 3003,
+                "pickRate": 0.5,
+                "metric": "item-pick-rate"
+              },
+              {
+                "id": 3040,
+                "pickRate": 0.6,
+                "metric": "item-pick-rate"
+              },
+              {
+                "id": 3074,
+                "pickRate": 0.6,
+                "metric": "item-pick-rate"
+              },
+              {
+                "id": 3133,
+                "pickRate": 0.1,
+                "metric": "item-pick-rate"
+              }
+            ]
+          }
+        },
+        [
+          3003
+        ]
+      ],
+      "result": [
+        {
+          "id": 3074,
+          "pickRate": 0.6,
+          "metric": "item-pick-rate",
+          "name": "Ravenous Hydra",
+          "gold": 3300
+        },
+        {
+          "id": 3133,
+          "pickRate": 0.1,
+          "metric": "item-pick-rate",
+          "name": "Caulfield's Warhammer",
+          "gold": 1050
+        }
+      ]
+    },
+    {
+      "id": "popular-skips-items-in-the-build",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "popular",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "rec": {
+            "itemPopularity": [
+              {
+                "id": 3003,
+                "pickRate": 0.5,
+                "metric": "item-pick-rate"
+              },
+              {
+                "id": 3040,
+                "pickRate": 0.4,
+                "metric": "item-pick-rate"
+              }
+            ]
+          }
+        },
+        [
+          3003,
+          "3040"
+        ]
+      ],
+      "result": []
+    },
+    {
+      "id": "popular-filters-bad-rows",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "popular",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "rec": {
+            "itemPopularity": [
+              {
+                "id": 3003,
+                "pickRate": 1.5,
+                "metric": "item-pick-rate"
+              },
+              {
+                "id": 3040,
+                "pickRate": -0.1,
+                "metric": "item-pick-rate"
+              },
+              {
+                "id": 3074,
+                "pickRate": 0.3,
+                "metric": "unknown-metric"
+              },
+              {
+                "id": 3133,
+                "pickRate": null,
+                "metric": "buy-rate"
+              },
+              {
+                "id": 1053,
+                "pickRate": 3.2,
+                "metric": "buy-rate"
+              },
+              {
+                "id": 220007,
+                "pickRate": 0.9,
+                "metric": "item-pick-rate"
+              },
+              {
+                "id": 999999,
+                "pickRate": 0.9,
+                "metric": "item-pick-rate"
+              },
+              {
+                "id": 1221,
+                "pickRate": 0.9,
+                "metric": "item-pick-rate"
+              }
+            ]
+          }
+        },
+        []
+      ],
+      "result": [
+        {
+          "id": 1053,
+          "pickRate": 3.2,
+          "metric": "buy-rate",
+          "name": "Vampiric Scepter",
+          "gold": 900
+        }
+      ]
+    },
+    {
+      "id": "popular-first-row-per-item-wins",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "popular",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          },
+          "rec": {
+            "itemPopularity": [
+              {
+                "id": 3003,
+                "pickRate": 0.2,
+                "metric": "last-item-pick-rate"
+              },
+              {
+                "id": 3003,
+                "pickRate": 0.9,
+                "metric": "item-pick-rate"
+              }
+            ]
+          }
+        },
+        []
+      ],
+      "result": [
+        {
+          "id": 3003,
+          "pickRate": 0.2,
+          "metric": "last-item-pick-rate",
+          "name": "Archangel's Staff",
+          "gold": 2900
+        }
+      ]
+    },
+    {
+      "id": "popular-without-a-recommendation",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "popular",
+        {
+          "store": {
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Standard\",\"items\":[],\"off\":[]}],\"active\":0},\"perChamp\":{\"131\":{\"builds\":[{\"name\":\"Solo\",\"items\":[3074,3003],\"off\":[]}],\"active\":0}}}"
+          },
+          "scope": {
+            "id": 131,
+            "name": "Diana"
+          }
+        },
+        []
+      ],
+      "result": []
+    },
+    {
+      "id": "filter-prefix-first",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "filterChamps",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "ka",
+        8
+      ],
+      "result": [
+        {
+          "id": 31,
+          "name": "Kai'Sa"
+        },
+        {
+          "id": 38,
+          "name": "Kalista"
+        },
+        {
+          "id": 45,
+          "name": "Karma"
+        },
+        {
+          "id": 52,
+          "name": "Karthus"
+        },
+        {
+          "id": 59,
+          "name": "Kassadin"
+        },
+        {
+          "id": 66,
+          "name": "Katarina"
+        },
+        {
+          "id": 73,
+          "name": "Kayle"
+        },
+        {
+          "id": 80,
+          "name": "Kayn"
+        }
+      ]
+    },
+    {
+      "id": "filter-contains-after-prefix",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "filterChamps",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "an",
+        8
+      ],
+      "result": [
+        {
+          "id": 206,
+          "name": "Anivia"
+        },
+        {
+          "id": 213,
+          "name": "Annie"
+        },
+        {
+          "id": 122,
+          "name": "Diana"
+        },
+        {
+          "id": 157,
+          "name": "Jarvan IV"
+        },
+        {
+          "id": 101,
+          "name": "K'Sante"
+        },
+        {
+          "id": 143,
+          "name": "LeBlanc"
+        }
+      ]
+    },
+    {
+      "id": "filter-limit",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "filterChamps",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "a",
+        3
+      ],
+      "result": [
+        {
+          "id": 10,
+          "name": "Aatrox"
+        },
+        {
+          "id": 17,
+          "name": "Ahri"
+        },
+        {
+          "id": 24,
+          "name": "Akali"
+        }
+      ]
+    },
+    {
+      "id": "filter-empty-query",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "filterChamps",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "",
+        8
+      ],
+      "result": []
+    },
+    {
+      "id": "filter-punctuation-is-ignored",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "filterChamps",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "ka'",
+        8
+      ],
+      "result": [
+        {
+          "id": 31,
+          "name": "Kai'Sa"
+        },
+        {
+          "id": 38,
+          "name": "Kalista"
+        },
+        {
+          "id": 45,
+          "name": "Karma"
+        },
+        {
+          "id": 52,
+          "name": "Karthus"
+        },
+        {
+          "id": 59,
+          "name": "Kassadin"
+        },
+        {
+          "id": 66,
+          "name": "Katarina"
+        },
+        {
+          "id": 73,
+          "name": "Kayle"
+        },
+        {
+          "id": 80,
+          "name": "Kayn"
+        }
+      ]
+    },
+    {
+      "id": "filter-no-match",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "filterChamps",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "zzz",
+        8
+      ],
+      "result": []
+    },
+    {
+      "id": "filter-whitespace-query",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "filterChamps",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "nunu w",
+        8
+      ],
+      "result": []
+    },
+    {
+      "id": "filter-uppercase-query",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "filterChamps",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "DIA",
+        8
+      ],
+      "result": [
+        {
+          "id": 122,
+          "name": "Diana"
+        }
+      ]
+    },
+    {
+      "id": "by-name-exact",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "champByName",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "Diana"
+      ],
+      "result": {
+        "id": 122,
+        "name": "Diana"
+      }
+    },
+    {
+      "id": "by-name-exact-normalized",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "champByName",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "kai sa"
+      ],
+      "result": {
+        "id": 31,
+        "name": "Kai'Sa"
+      }
+    },
+    {
+      "id": "by-name-partial-shortest",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "champByName",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "ka"
+      ],
+      "result": {
+        "id": 80,
+        "name": "Kayn"
+      }
+    },
+    {
+      "id": "by-name-partial-tie-keeps-first",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "champByName",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "a"
+      ],
+      "result": {
+        "id": 17,
+        "name": "Ahri"
+      }
+    },
+    {
+      "id": "by-name-no-match",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "champByName",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "zzz"
+      ],
+      "result": null
+    },
+    {
+      "id": "by-name-empty",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "champByName",
+        {
+          "champs": {
+            "10": "Aatrox",
+            "17": "Ahri",
+            "24": "Akali",
+            "31": "Kai'Sa",
+            "38": "Kalista",
+            "45": "Karma",
+            "52": "Karthus",
+            "59": "Kassadin",
+            "66": "Katarina",
+            "73": "Kayle",
+            "80": "Kayn",
+            "87": "Kennen",
+            "94": "Kha'Zix",
+            "101": "K'Sante",
+            "108": "Nunu & Willump",
+            "115": "Renata Glasc",
+            "122": "Diana",
+            "129": "Dr. Mundo",
+            "136": "Wukong",
+            "143": "LeBlanc",
+            "150": "Lee Sin",
+            "157": "Jarvan IV",
+            "164": "Bel'Veth",
+            "171": "Cho'Gath",
+            "178": "Rek'Sai",
+            "185": "Vel'Koz",
+            "192": "Kog'Maw",
+            "199": "Nami",
+            "206": "Anivia",
+            "213": "Annie",
+            "220": "Aphelios",
+            "227": "Ashe"
+          },
+          "scope": null
+        },
+        "  "
+      ],
+      "result": null
+    },
+    {
+      "id": "provider-text-0",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "Seite nicht erreichbar"
+      ],
+      "result": "Seite nicht erreichbar"
+    },
+    {
+      "id": "provider-text-1",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "HTTP 500 from op.gg, retry in 5s"
+      ],
+      "result": "HTTP 500 from Meta, retry in 5s"
+    },
+    {
+      "id": "provider-text-2",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "opgg and OP.GG and Op.Gg"
+      ],
+      "result": "Meta and Meta and Meta"
+    },
+    {
+      "id": "provider-text-3",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "u.gg blitz.gg blitz mobalytics.gg lolalytics.com deeplol.gg probuildstats.com parse.bot"
+      ],
+      "result": "Meta Meta Meta Meta Meta Meta Meta Meta"
+    },
+    {
+      "id": "provider-text-4",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "BLITZ.GG; Blitz; MOBALYTICS; LoLalytics; DeepLol; ProBuildStats; Parse.Bot"
+      ],
+      "result": "Meta; Meta; Meta; Meta; Meta; Meta; Meta"
+    },
+    {
+      "id": "provider-text-5",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "blitz.ggx stays half-matched"
+      ],
+      "result": "Meta.ggx stays half-matched"
+    },
+    {
+      "id": "provider-text-6",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "xop.gg and op.ggx and _blitz and blitz_ are not whole words"
+      ],
+      "result": "xop.gg and op.ggx and _blitz and blitz_ are not whole words"
+    },
+    {
+      "id": "provider-text-7",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "probuildstats.comx probuildstats.com."
+      ],
+      "result": "Meta.comx Meta."
+    },
+    {
+      "id": "provider-text-8",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "opXgg o.pgg opp.gg"
+      ],
+      "result": "opXgg o.pgg opp.gg"
+    },
+    {
+      "id": "provider-text-9",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "u.ggg ug.gg parsebot parse-bot"
+      ],
+      "result": "u.ggg ug.gg parsebot parse-bot"
+    },
+    {
+      "id": "provider-text-10",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "äblitz blitzä Keep"
+      ],
+      "result": "äMeta Metaä Keep"
+    },
+    {
+      "id": "provider-text-11",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        "Error: operation failed at deeplol.gg/champion/ahri (op.gg)"
+      ],
+      "result": "Error: operation failed at Meta/champion/ahri (Meta)"
+    },
+    {
+      "id": "provider-text-12",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "en"
+        },
+        ""
+      ],
+      "result": ""
+    },
+    {
+      "id": "provider-text-label-de",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "de"
+        },
+        "blitz.gg: 502 Bad Gateway"
+      ],
+      "result": "Meta: 502 Bad Gateway"
+    },
+    {
+      "id": "provider-text-label-es",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "es"
+        },
+        "blitz.gg: 502 Bad Gateway"
+      ],
+      "result": "Meta: 502 Bad Gateway"
+    },
+    {
+      "id": "provider-text-label-ko",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "providerText",
+        {
+          "lang": "ko"
+        },
+        "blitz.gg: 502 Bad Gateway"
+      ],
+      "result": "메타: 502 Bad Gateway"
+    },
+    {
+      "id": "grouped-en-0",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "en"
+        },
+        0
+      ],
+      "result": "0"
+    },
+    {
+      "id": "grouped-en-999",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "en"
+        },
+        999
+      ],
+      "result": "999"
+    },
+    {
+      "id": "grouped-en-1000",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "en"
+        },
+        1000
+      ],
+      "result": "1,000"
+    },
+    {
+      "id": "grouped-en-1300",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "en"
+        },
+        1300
+      ],
+      "result": "1,300"
+    },
+    {
+      "id": "grouped-en-9999",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "en"
+        },
+        9999
+      ],
+      "result": "9,999"
+    },
+    {
+      "id": "grouped-en-12345",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "en"
+        },
+        12345
+      ],
+      "result": "12,345"
+    },
+    {
+      "id": "grouped-en-123456",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "en"
+        },
+        123456
+      ],
+      "result": "123,456"
+    },
+    {
+      "id": "grouped-en-1234567",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "en"
+        },
+        1234567
+      ],
+      "result": "1,234,567"
+    },
+    {
+      "id": "grouped-de-0",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "de"
+        },
+        0
+      ],
+      "result": "0"
+    },
+    {
+      "id": "grouped-de-999",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "de"
+        },
+        999
+      ],
+      "result": "999"
+    },
+    {
+      "id": "grouped-de-1000",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "de"
+        },
+        1000
+      ],
+      "result": "1.000"
+    },
+    {
+      "id": "grouped-de-1300",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "de"
+        },
+        1300
+      ],
+      "result": "1.300"
+    },
+    {
+      "id": "grouped-de-9999",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "de"
+        },
+        9999
+      ],
+      "result": "9.999"
+    },
+    {
+      "id": "grouped-de-12345",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "de"
+        },
+        12345
+      ],
+      "result": "12.345"
+    },
+    {
+      "id": "grouped-de-123456",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "de"
+        },
+        123456
+      ],
+      "result": "123.456"
+    },
+    {
+      "id": "grouped-de-1234567",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "de"
+        },
+        1234567
+      ],
+      "result": "1.234.567"
+    },
+    {
+      "id": "grouped-es-0",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "es"
+        },
+        0
+      ],
+      "result": "0"
+    },
+    {
+      "id": "grouped-es-999",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "es"
+        },
+        999
+      ],
+      "result": "999"
+    },
+    {
+      "id": "grouped-es-1000",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "es"
+        },
+        1000
+      ],
+      "result": "1000"
+    },
+    {
+      "id": "grouped-es-1300",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "es"
+        },
+        1300
+      ],
+      "result": "1300"
+    },
+    {
+      "id": "grouped-es-9999",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "es"
+        },
+        9999
+      ],
+      "result": "9999"
+    },
+    {
+      "id": "grouped-es-12345",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "es"
+        },
+        12345
+      ],
+      "result": "12.345"
+    },
+    {
+      "id": "grouped-es-123456",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "es"
+        },
+        123456
+      ],
+      "result": "123.456"
+    },
+    {
+      "id": "grouped-es-1234567",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "es"
+        },
+        1234567
+      ],
+      "result": "1.234.567"
+    },
+    {
+      "id": "grouped-ko-0",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "ko"
+        },
+        0
+      ],
+      "result": "0"
+    },
+    {
+      "id": "grouped-ko-999",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "ko"
+        },
+        999
+      ],
+      "result": "999"
+    },
+    {
+      "id": "grouped-ko-1000",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "ko"
+        },
+        1000
+      ],
+      "result": "1,000"
+    },
+    {
+      "id": "grouped-ko-1300",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "ko"
+        },
+        1300
+      ],
+      "result": "1,300"
+    },
+    {
+      "id": "grouped-ko-9999",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "ko"
+        },
+        9999
+      ],
+      "result": "9,999"
+    },
+    {
+      "id": "grouped-ko-12345",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "ko"
+        },
+        12345
+      ],
+      "result": "12,345"
+    },
+    {
+      "id": "grouped-ko-123456",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "ko"
+        },
+        123456
+      ],
+      "result": "123,456"
+    },
+    {
+      "id": "grouped-ko-1234567",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "ko"
+        },
+        1234567
+      ],
+      "result": "1,234,567"
+    },
+    {
+      "id": "grouped-fr-0",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "fr"
+        },
+        0
+      ],
+      "result": "0"
+    },
+    {
+      "id": "grouped-fr-999",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "fr"
+        },
+        999
+      ],
+      "result": "999"
+    },
+    {
+      "id": "grouped-fr-1000",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "fr"
+        },
+        1000
+      ],
+      "result": "1 000"
+    },
+    {
+      "id": "grouped-fr-1300",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "fr"
+        },
+        1300
+      ],
+      "result": "1 300"
+    },
+    {
+      "id": "grouped-fr-9999",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "fr"
+        },
+        9999
+      ],
+      "result": "9 999"
+    },
+    {
+      "id": "grouped-fr-12345",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "fr"
+        },
+        12345
+      ],
+      "result": "12 345"
+    },
+    {
+      "id": "grouped-fr-123456",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "fr"
+        },
+        123456
+      ],
+      "result": "123 456"
+    },
+    {
+      "id": "grouped-fr-1234567",
+      "fn": "Date.__buildsOracle",
+      "args": [
+        "grouped",
+        {
+          "lang": "fr"
+        },
+        1234567
+      ],
+      "result": "1 234 567"
+    }
+  ]
+}
