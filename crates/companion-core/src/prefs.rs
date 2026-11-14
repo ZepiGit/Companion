@@ -95,6 +95,11 @@ pub mod keys {
     /// Haustier.
     pub const PET_SETTINGS_V1: &str = "petSettings_v1";
     pub const PET_BOND_V1: &str = "petBond_v1";
+    /// Desktop-shell switches (`"1"`/`"0"`, default off): minimize to the tray
+    /// and start with Windows. The settings tab writes them; the desktop shell
+    /// reads them.
+    pub const MINIMIZE_TRAY_V1: &str = "minimizeTray_v1";
+    pub const AUTO_START_V1: &str = "autoStart_v1";
 
     /// Runtime key of the `lsField_<field>` loadscreen switches.
     pub fn ls_field(field: &str) -> String {
@@ -111,10 +116,10 @@ pub mod keys {
         format!("profile_cache_v1_{puuid}")
     }
 
-    /// All 52 contract keys exactly once: the 49 constants plus the three
+    /// All 54 contract keys exactly once: the 51 constants plus the three
     /// parametric families written as in contract.md. The count test pins
     /// this list.
-    pub const KEYS: [&str; 52] = [
+    pub const KEYS: [&str; 54] = [
         TIMERS_V1,
         INHIBITORS_V1,
         SKILLS_V1,
@@ -167,6 +172,8 @@ pub mod keys {
         "profile_cache_v1_<puuid>",
         PET_SETTINGS_V1,
         PET_BOND_V1,
+        MINIMIZE_TRAY_V1,
+        AUTO_START_V1,
     ];
 }
 
@@ -285,6 +292,12 @@ impl PrefStore {
 
     pub fn get(&self, key: &str) -> Option<&str> {
         self.values.get(key).map(String::as_str)
+    }
+
+    /// Every visible entry in key order; the web build mirrors them into the
+    /// test hook that stands in for the old `AppStorage` global.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.values.iter().map(|(k, v)| (k.as_str(), v.as_str()))
     }
 
     /// Typed read of the `"1"`/`"0"` switches. Anything else (absent, other

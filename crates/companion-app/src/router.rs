@@ -203,6 +203,9 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
             // does not exist as an element id there either — reproduced
             // byte-equal, since the specs key on the current attributes.
             aria_labelledby: "tab-{name}-btn",
+            if tab == TabId::Settings {
+                crate::settings::SettingsTab {}
+            }
         }
     }
 }

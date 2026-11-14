@@ -1,0 +1,3127 @@
+{
+  "module": "settings",
+  "cases": [
+    {
+      "id": "initial-status-is-empty-and-live",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": []
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [],
+        "confirms": [],
+        "alerts": [],
+        "busy": null,
+        "status": "",
+        "color": "",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-mode-fullscreen",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": true
+            },
+            "get_game_window_mode": {
+              "value": 0
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config",
+          "get_game_window_mode"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Config found. Current mode: Fullscreen",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-mode-windowed",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": true
+            },
+            "get_game_window_mode": {
+              "value": 1
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config",
+          "get_game_window_mode"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Config found. Current mode: Windowed",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-mode-borderless",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": true
+            },
+            "get_game_window_mode": {
+              "value": 2
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config",
+          "get_game_window_mode"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Config found. Current mode: Borderless",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-mode-null",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": true
+            },
+            "get_game_window_mode": {
+              "value": null
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config",
+          "get_game_window_mode"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Config found. Current mode: Unknown",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-mode-string-two",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": true
+            },
+            "get_game_window_mode": {
+              "value": "2"
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config",
+          "get_game_window_mode"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Config found. Current mode: Unknown",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-mode-three",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": true
+            },
+            "get_game_window_mode": {
+              "value": 3
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config",
+          "get_game_window_mode"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Config found. Current mode: Unknown",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-mode-true",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": true
+            },
+            "get_game_window_mode": {
+              "value": true
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config",
+          "get_game_window_mode"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Config found. Current mode: Unknown",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-mode-float-one",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": true
+            },
+            "get_game_window_mode": {
+              "value": 1
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config",
+          "get_game_window_mode"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Config found. Current mode: Windowed",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-config-missing",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": false
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "League config not found.",
+        "color": "var(--state-danger)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-non-boolean-string",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": "yes"
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Game config action failed: yes",
+        "color": "var(--state-danger)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-non-boolean-null",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": null
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Game config action failed: null",
+        "color": "var(--state-danger)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-non-boolean-number",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": 7
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Game config action failed: 7",
+        "color": "var(--state-danger)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-first-command-rejects",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "reject": "game.cfg not found"
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Game config action failed: game.cfg not found",
+        "color": "var(--state-danger)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "check-mode-command-rejects",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": true
+            },
+            "get_game_window_mode": {
+              "reject": "WindowMode missing"
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config",
+          "get_game_window_mode"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Game config action failed: WindowMode missing",
+        "color": "var(--state-danger)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "apply-true",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "apply"
+          ],
+          "answers": {
+            "set_borderless_windowed": {
+              "value": true
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "set_borderless_windowed"
+        ],
+        "confirms": [],
+        "alerts": [
+          "Borderless mode saved. Restart League to apply it."
+        ],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Borderless mode saved. Restart League to apply it.",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "apply-false",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "apply"
+          ],
+          "answers": {
+            "set_borderless_windowed": {
+              "value": false
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "set_borderless_windowed"
+        ],
+        "confirms": [],
+        "alerts": [
+          "League is already configured for borderless mode."
+        ],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "League is already configured for borderless mode.",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "apply-null",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "apply"
+          ],
+          "answers": {
+            "set_borderless_windowed": {
+              "value": null
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "set_borderless_windowed"
+        ],
+        "confirms": [],
+        "alerts": [
+          "Game config action failed: null"
+        ],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Game config action failed: null",
+        "color": "var(--state-danger)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "apply-rejects",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "apply"
+          ],
+          "answers": {
+            "set_borderless_windowed": {
+              "reject": "read-only"
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "set_borderless_windowed"
+        ],
+        "confirms": [],
+        "alerts": [
+          "Game config action failed: read-only"
+        ],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Game config action failed: read-only",
+        "color": "var(--state-danger)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "restore-confirmed",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "de",
+          "clicks": [
+            "restore"
+          ],
+          "confirm": true
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "restore_game_config"
+        ],
+        "confirms": [
+          "Ursprüngliche League-Konfiguration aus dem Backup wiederherstellen?"
+        ],
+        "alerts": [
+          "Ursprüngliche Konfiguration wiederhergestellt. League zum Übernehmen neu starten."
+        ],
+        "busy": {
+          "status": "Spielkonfiguration wird geprüft oder geändert…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Ursprüngliche Konfiguration wiederhergestellt. League zum Übernehmen neu starten.",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "restore-cancelled",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "de",
+          "clicks": [
+            "restore"
+          ],
+          "confirm": false
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [],
+        "confirms": [
+          "Ursprüngliche League-Konfiguration aus dem Backup wiederherstellen?"
+        ],
+        "alerts": [],
+        "busy": null,
+        "status": "",
+        "color": "",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "restore-rejects",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "restore"
+          ],
+          "confirm": true,
+          "answers": {
+            "restore_game_config": {
+              "reject": "no backup"
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "restore_game_config"
+        ],
+        "confirms": [
+          "Restore the original League config from its backup?"
+        ],
+        "alerts": [
+          "Game config action failed: no backup"
+        ],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Game config action failed: no backup",
+        "color": "var(--state-danger)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "busy-serializes-a-click-burst",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "apply",
+            "check",
+            "restore",
+            "apply"
+          ],
+          "answers": {
+            "set_borderless_windowed": {
+              "value": true
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "set_borderless_windowed"
+        ],
+        "confirms": [],
+        "alerts": [
+          "Borderless mode saved. Restart League to apply it."
+        ],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Borderless mode saved. Restart League to apply it.",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "busy-burst-with-restore-first",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "restore",
+            "apply",
+            "check"
+          ],
+          "confirm": true
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "restore_game_config"
+        ],
+        "confirms": [
+          "Restore the original League config from its backup?"
+        ],
+        "alerts": [
+          "Original config restored. Restart League to apply it."
+        ],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Original config restored. Restart League to apply it.",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "language-refresh-retranslates-the-stored-status",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "check"
+          ],
+          "answers": {
+            "check_game_config": {
+              "value": true
+            },
+            "get_game_window_mode": {
+              "value": 1
+            }
+          },
+          "relang": [
+            "de",
+            "es",
+            "ko",
+            "fr",
+            "en"
+          ]
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "check_game_config",
+          "get_game_window_mode"
+        ],
+        "confirms": [],
+        "alerts": [],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Config found. Current mode: Windowed",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": [
+          {
+            "lang": "de",
+            "status": "Konfiguration gefunden. Aktueller Modus: Fenstermodus",
+            "calls": 2
+          },
+          {
+            "lang": "es",
+            "status": "Configuración encontrada. Modo actual: Ventana",
+            "calls": 2
+          },
+          {
+            "lang": "ko",
+            "status": "설정을 찾았습니다. 현재 모드: 창 모드",
+            "calls": 2
+          },
+          {
+            "lang": "fr",
+            "status": "Baguette Baguette Baguette Baguette Baguette",
+            "calls": 2
+          },
+          {
+            "lang": "en",
+            "status": "Config found. Current mode: Windowed",
+            "calls": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "apply-applied-in-en",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "en",
+          "clicks": [
+            "apply"
+          ],
+          "answers": {
+            "set_borderless_windowed": {
+              "value": true
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "set_borderless_windowed"
+        ],
+        "confirms": [],
+        "alerts": [
+          "Borderless mode saved. Restart League to apply it."
+        ],
+        "busy": {
+          "status": "Checking or updating the game config…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Borderless mode saved. Restart League to apply it.",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "apply-applied-in-de",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "de",
+          "clicks": [
+            "apply"
+          ],
+          "answers": {
+            "set_borderless_windowed": {
+              "value": true
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "set_borderless_windowed"
+        ],
+        "confirms": [],
+        "alerts": [
+          "Randlosmodus gespeichert. League zum Übernehmen neu starten."
+        ],
+        "busy": {
+          "status": "Spielkonfiguration wird geprüft oder geändert…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Randlosmodus gespeichert. League zum Übernehmen neu starten.",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "apply-applied-in-es",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "es",
+          "clicks": [
+            "apply"
+          ],
+          "answers": {
+            "set_borderless_windowed": {
+              "value": true
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "set_borderless_windowed"
+        ],
+        "confirms": [],
+        "alerts": [
+          "Modo sin bordes guardado. Reinicia League para aplicarlo."
+        ],
+        "busy": {
+          "status": "Comprobando o actualizando la configuración…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Modo sin bordes guardado. Reinicia League para aplicarlo.",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "apply-applied-in-ko",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "ko",
+          "clicks": [
+            "apply"
+          ],
+          "answers": {
+            "set_borderless_windowed": {
+              "value": true
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "set_borderless_windowed"
+        ],
+        "confirms": [],
+        "alerts": [
+          "테두리 없는 모드를 저장했습니다. League를 다시 시작하세요."
+        ],
+        "busy": {
+          "status": "게임 설정을 확인하거나 변경하는 중…",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "테두리 없는 모드를 저장했습니다. League를 다시 시작하세요.",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "apply-applied-in-fr",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "gameConfig",
+          "lang": "fr",
+          "clicks": [
+            "apply"
+          ],
+          "answers": {
+            "set_borderless_windowed": {
+              "value": true
+            }
+          }
+        }
+      ],
+      "result": {
+        "initial": {
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "calls": 0
+        },
+        "calls": [
+          "set_borderless_windowed"
+        ],
+        "confirms": [],
+        "alerts": [
+          "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette"
+        ],
+        "busy": {
+          "status": "Baguette Baguette Baguette Baguette Baguette Baguette",
+          "disabled": [
+            true,
+            true,
+            true
+          ],
+          "buttonAria": [
+            true,
+            true,
+            true
+          ],
+          "statusAria": true
+        },
+        "status": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette",
+        "color": "var(--state-success)",
+        "after": {
+          "disabled": [
+            false,
+            false,
+            false
+          ],
+          "buttonAria": [
+            false,
+            false,
+            false
+          ],
+          "statusAria": false
+        },
+        "relang": []
+      }
+    },
+    {
+      "id": "default-is-overlay",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {},
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "saved-overlay",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v3": "overlay"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "saved-appear",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v3": "appear"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "appear"
+          ],
+          "selected": [
+            "false",
+            "true",
+            "false"
+          ],
+          "tabIndex": [
+            -1,
+            0,
+            -1
+          ],
+          "hidden": [
+            true,
+            false,
+            true
+          ],
+          "stored": "appear",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "saved-app",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v3": "app"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "app"
+          ],
+          "selected": [
+            "false",
+            "false",
+            "true"
+          ],
+          "tabIndex": [
+            -1,
+            -1,
+            0
+          ],
+          "hidden": [
+            true,
+            true,
+            false
+          ],
+          "stored": "app",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "saved-unknown-falls-back",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v3": "bogus"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "saved-empty-string-is-no-choice",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v3": "",
+            "settingsSubtab_v2": "design"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "appear"
+          ],
+          "selected": [
+            "false",
+            "true",
+            "false"
+          ],
+          "tabIndex": [
+            -1,
+            0,
+            -1
+          ],
+          "hidden": [
+            true,
+            false,
+            true
+          ],
+          "stored": "appear",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "v2-design-migrates-to-appear",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v2": "design"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "appear"
+          ],
+          "selected": [
+            "false",
+            "true",
+            "false"
+          ],
+          "tabIndex": [
+            -1,
+            0,
+            -1
+          ],
+          "hidden": [
+            true,
+            false,
+            true
+          ],
+          "stored": "appear",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "v2-general-migrates-to-overlay",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v2": "general"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "v2-unknown-falls-through-to-v1",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v2": "other",
+            "settingsSubtab_v1": "general"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "appear"
+          ],
+          "selected": [
+            "false",
+            "true",
+            "false"
+          ],
+          "tabIndex": [
+            -1,
+            0,
+            -1
+          ],
+          "hidden": [
+            true,
+            false,
+            true
+          ],
+          "stored": "appear",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "v1-general-migrates-to-appear",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v1": "general"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "appear"
+          ],
+          "selected": [
+            "false",
+            "true",
+            "false"
+          ],
+          "tabIndex": [
+            -1,
+            0,
+            -1
+          ],
+          "hidden": [
+            true,
+            false,
+            true
+          ],
+          "stored": "appear",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "v1-champions-migrates-to-overlay",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v1": "champions"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "v1-overlay-stays-overlay",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v1": "overlay"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "v1-unknown-falls-back",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v1": "mystery"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "v3-wins-over-legacy",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v3": "app",
+            "settingsSubtab_v2": "design"
+          },
+          "steps": []
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "app"
+          ],
+          "selected": [
+            "false",
+            "false",
+            "true"
+          ],
+          "tabIndex": [
+            -1,
+            -1,
+            0
+          ],
+          "hidden": [
+            true,
+            true,
+            false
+          ],
+          "stored": "app",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "click-selects-and-persists",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {},
+          "steps": [
+            {
+              "op": "click",
+              "name": "app"
+            },
+            {
+              "op": "click",
+              "name": "appear"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        },
+        {
+          "active": [
+            "app"
+          ],
+          "selected": [
+            "false",
+            "false",
+            "true"
+          ],
+          "tabIndex": [
+            -1,
+            -1,
+            0
+          ],
+          "hidden": [
+            true,
+            true,
+            false
+          ],
+          "stored": "app",
+          "focused": null
+        },
+        {
+          "active": [
+            "appear"
+          ],
+          "selected": [
+            "false",
+            "true",
+            "false"
+          ],
+          "tabIndex": [
+            -1,
+            0,
+            -1
+          ],
+          "hidden": [
+            true,
+            false,
+            true
+          ],
+          "stored": "appear",
+          "focused": null
+        }
+      ]
+    },
+    {
+      "id": "arrow-right-wraps-and-focuses",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v3": "app"
+          },
+          "steps": [
+            {
+              "op": "focus",
+              "name": "app"
+            },
+            {
+              "op": "key",
+              "key": "ArrowRight"
+            },
+            {
+              "op": "key",
+              "key": "ArrowRight"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "app"
+          ],
+          "selected": [
+            "false",
+            "false",
+            "true"
+          ],
+          "tabIndex": [
+            -1,
+            -1,
+            0
+          ],
+          "hidden": [
+            true,
+            true,
+            false
+          ],
+          "stored": "app",
+          "focused": null
+        },
+        {
+          "active": [
+            "app"
+          ],
+          "selected": [
+            "false",
+            "false",
+            "true"
+          ],
+          "tabIndex": [
+            -1,
+            -1,
+            0
+          ],
+          "hidden": [
+            true,
+            true,
+            false
+          ],
+          "stored": "app",
+          "focused": "app"
+        },
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": "overlay",
+          "prevented": true
+        },
+        {
+          "active": [
+            "appear"
+          ],
+          "selected": [
+            "false",
+            "true",
+            "false"
+          ],
+          "tabIndex": [
+            -1,
+            0,
+            -1
+          ],
+          "hidden": [
+            true,
+            false,
+            true
+          ],
+          "stored": "appear",
+          "focused": "appear",
+          "prevented": true
+        }
+      ]
+    },
+    {
+      "id": "arrow-left-wraps",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {},
+          "steps": [
+            {
+              "op": "focus",
+              "name": "overlay"
+            },
+            {
+              "op": "key",
+              "key": "ArrowLeft"
+            },
+            {
+              "op": "key",
+              "key": "ArrowLeft"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        },
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": "overlay"
+        },
+        {
+          "active": [
+            "app"
+          ],
+          "selected": [
+            "false",
+            "false",
+            "true"
+          ],
+          "tabIndex": [
+            -1,
+            -1,
+            0
+          ],
+          "hidden": [
+            true,
+            true,
+            false
+          ],
+          "stored": "app",
+          "focused": "app",
+          "prevented": true
+        },
+        {
+          "active": [
+            "appear"
+          ],
+          "selected": [
+            "false",
+            "true",
+            "false"
+          ],
+          "tabIndex": [
+            -1,
+            0,
+            -1
+          ],
+          "hidden": [
+            true,
+            false,
+            true
+          ],
+          "stored": "appear",
+          "focused": "appear",
+          "prevented": true
+        }
+      ]
+    },
+    {
+      "id": "home-and-end-jump-to-the-edges",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {
+            "settingsSubtab_v3": "appear"
+          },
+          "steps": [
+            {
+              "op": "focus",
+              "name": "appear"
+            },
+            {
+              "op": "key",
+              "key": "End"
+            },
+            {
+              "op": "key",
+              "key": "Home"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "appear"
+          ],
+          "selected": [
+            "false",
+            "true",
+            "false"
+          ],
+          "tabIndex": [
+            -1,
+            0,
+            -1
+          ],
+          "hidden": [
+            true,
+            false,
+            true
+          ],
+          "stored": "appear",
+          "focused": null
+        },
+        {
+          "active": [
+            "appear"
+          ],
+          "selected": [
+            "false",
+            "true",
+            "false"
+          ],
+          "tabIndex": [
+            -1,
+            0,
+            -1
+          ],
+          "hidden": [
+            true,
+            false,
+            true
+          ],
+          "stored": "appear",
+          "focused": "appear"
+        },
+        {
+          "active": [
+            "app"
+          ],
+          "selected": [
+            "false",
+            "false",
+            "true"
+          ],
+          "tabIndex": [
+            -1,
+            -1,
+            0
+          ],
+          "hidden": [
+            true,
+            true,
+            false
+          ],
+          "stored": "app",
+          "focused": "app",
+          "prevented": true
+        },
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": "overlay",
+          "prevented": true
+        }
+      ]
+    },
+    {
+      "id": "auto-repeat-is-ignored",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {},
+          "steps": [
+            {
+              "op": "focus",
+              "name": "overlay"
+            },
+            {
+              "op": "key",
+              "key": "ArrowRight",
+              "repeat": true
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        },
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": "overlay"
+        },
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": "overlay",
+          "prevented": false
+        }
+      ]
+    },
+    {
+      "id": "other-keys-are-ignored",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {},
+          "steps": [
+            {
+              "op": "focus",
+              "name": "overlay"
+            },
+            {
+              "op": "key",
+              "key": "ArrowDown"
+            },
+            {
+              "op": "key",
+              "key": "a"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        },
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": "overlay"
+        },
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": "overlay",
+          "prevented": false
+        },
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": "overlay",
+          "prevented": false
+        }
+      ]
+    },
+    {
+      "id": "keys-without-focus-on-a-subtab-are-ignored",
+      "fn": "Date.__settingsOracle",
+      "args": [
+        {
+          "op": "subtabs",
+          "seed": {},
+          "steps": [
+            {
+              "op": "key",
+              "key": "ArrowRight"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null
+        },
+        {
+          "active": [
+            "overlay"
+          ],
+          "selected": [
+            "true",
+            "false",
+            "false"
+          ],
+          "tabIndex": [
+            0,
+            -1,
+            -1
+          ],
+          "hidden": [
+            false,
+            true,
+            true
+          ],
+          "stored": "overlay",
+          "focused": null,
+          "prevented": false
+        }
+      ]
+    }
+  ]
+}

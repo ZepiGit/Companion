@@ -129,9 +129,15 @@ impl AppState {
         self.store_set(PrefKeys::MODE_V1, mode.as_str());
     }
 
+    /// The backend seam, for tab surfaces that run commands of their own
+    /// (the settings tab's game-config and backup actions).
+    pub fn backend(&self) -> Rc<AppBackend> {
+        self.backend.clone()
+    }
+
     /// `AppStorage.setItem`: optimistic mirror update plus the queued backend
     /// write. The write confirms or rolls back like persist() in ui/storage.js.
-    fn store_set(&self, key: &str, value: &str) {
+    pub fn store_set(&self, key: &str, value: &str) {
         let mut prefs = self.prefs;
         let Some(mutation) = prefs.write().set_item(key, value) else {
             return;

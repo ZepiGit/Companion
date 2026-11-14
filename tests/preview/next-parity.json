@@ -2,7 +2,12 @@
   "specs": {
     "next/shell.spec.js": "all",
     "next/data.spec.js": "all",
+    "next/settings.spec.js": "all",
+    "champ-detail.spec.js": [
+      "Erststart-Onboarding erscheint einmalig und merkt sich den Abschluss"
+    ],
     "versions.spec.js": [
+      "Settings shows the version the running preview runtime serves (not a stale literal)",
       "tests hit the local preview server on the configured test port (not a remote/GitHub URL)",
       "preview runtime advertises the same version to the app and to the badge"
     ],
