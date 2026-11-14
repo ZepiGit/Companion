@@ -175,6 +175,23 @@ function driveItemsIncomplete() {
   previewRuntime.emit("live", F.w2.items({ unknownKey: "W2Enemy1#EUW", observedAtUnixMs: Date.now() }));
 }
 
+// One augment offer through the preview runtime: a fixture snapshot of the
+// preview scenario's stage in `mode`, optionally with the first card rated D
+// (the fixtures carry S, A, B and, on a reopened offer, C).
+function augmentOf(revision, stage, mode, generation, rated) {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  const snapshot = JSON.parse(JSON.stringify(F.augmentSelectionSnapshot(revision, stage, mode, generation)));
+  if (rated) Object.assign(snapshot.choices[0].rating, rated);
+  previewRuntime.emit("augment-selection", snapshot);
+}
+
+const driveAugmentsArena = () => augmentOf(50, "visible", "arena", 1);
+const driveAugmentsArenaC = () => augmentOf(51, "reopened", "arena", 1);
+const driveAugmentsArenaD = () => augmentOf(52, "visible", "arena", 1, { label: "D", tierId: 5 });
+const driveAugmentsMayhem = () => augmentOf(53, "visible", "mayhem", 2);
+const driveAugmentsMayhemC = () => augmentOf(54, "reopened", "mayhem", 2);
+const driveAugmentsMayhemD = () => augmentOf(55, "visible", "mayhem", 2, { label: "D", tierId: 5 });
+
 function driveMoveMode() {
   previewRuntime.emit("move-mode", { on: true });
 }
@@ -501,6 +518,67 @@ const OVERLAY_SCENES = [
   },
 ];
 
+// The augment plates over the selection cards (ui/overlay.html `.aug-badge`):
+// the plate, its border, its three text colours and the accent edge of every
+// tier on both scales. The fixture offer lives 1.2 s, so each step drives a
+// fresh snapshot and reads at once.
+const plate = (slot) => `#augment-badges .aug-badge[data-slot="${slot}"]`;
+const edges = (scale, mode, tiers) =>
+  Object.fromEntries(
+    tiers.map(([key, slot, tier]) => [
+      `augment.edge_${scale}_${key}`,
+      [`${plate(slot)}[data-mode="${mode}"][data-tier="${tier}"]`, "borderLeftColor"],
+    ]),
+  );
+const AUGMENT_SCENES = [
+  {
+    id: "augment plates",
+    scenario: "ingame-augment-choice",
+    steps: [
+      {
+        run: driveAugmentsArena,
+        wait: `${plate(0)}[data-mode="arena"][data-tier="S"]`,
+        measure: {
+          "augment.background": [plate(1), "backgroundColor"],
+          "augment.border": [plate(1), "borderTopColor"],
+          "augment.border_right": [plate(1), "borderRightColor"],
+          "augment.tier": [`${plate(0)} > .aug-badge-tier`, "color"],
+          "augment.context": [`${plate(1)} .aug-badge-context`, "color"],
+          "augment.source": [`${plate(1)} .aug-badge-source`, "color"],
+          "augment.pick_rate_label": [`${plate(0)} .aug-badge-pick-rate-label`, "color"],
+          "augment.pick_rate_value": [`${plate(0)} .aug-badge-pick-rate-value`, "color"],
+          ...edges("arena", "arena", [["s", 0, "S"], ["b", 1, "B"], ["a", 2, "A"]]),
+        },
+      },
+      {
+        run: driveAugmentsArenaC,
+        wait: `${plate(0)}[data-mode="arena"][data-tier="C"]`,
+        measure: edges("arena", "arena", [["c", 0, "C"]]),
+      },
+      {
+        run: driveAugmentsArenaD,
+        wait: `${plate(0)}[data-mode="arena"][data-tier="D"]`,
+        measure: edges("arena", "arena", [["d", 0, "D"]]),
+      },
+      {
+        run: driveAugmentsMayhem,
+        wait: `${plate(0)}[data-mode="mayhem"][data-tier="S"]`,
+        measure: edges("mayhem", "mayhem", [["s", 0, "S"], ["b", 1, "B"], ["a", 2, "A"]]),
+      },
+      {
+        run: driveAugmentsMayhemC,
+        wait: `${plate(0)}[data-mode="mayhem"][data-tier="C"]`,
+        measure: edges("mayhem", "mayhem", [["c", 0, "C"]]),
+      },
+      {
+        run: driveAugmentsMayhemD,
+        wait: `${plate(0)}[data-mode="mayhem"][data-tier="D"]`,
+        measure: edges("mayhem", "mayhem", [["d", 0, "D"]]),
+      },
+    ],
+  },
+];
+
 const LOADSCREEN_SCENES = [
   {
     id: "loadscreen",
@@ -632,6 +710,7 @@ async function runScene(browser, file, scene, into, tokenList) {
     }
     // The drivers share this helper; they run in the page and see it as a global.
     await page.evaluate(`globalThis.liveOf = ${liveOf.toString()}`);
+    await page.evaluate(`globalThis.augmentOf = ${augmentOf.toString()}`);
     for (const step of scene.steps) {
       if (step.run) await page.evaluate(step.run);
       await page.waitForSelector(step.wait, { state: "attached", timeout: 15000 });
@@ -661,7 +740,12 @@ async function measureDocument(browser, file, scenes, tokenList) {
 const browser = await chromium.launch();
 let golden;
 try {
-  const overlay = await measureDocument(browser, "overlay.html", OVERLAY_SCENES, OVERLAY_TOKENS);
+  const overlay = await measureDocument(
+    browser,
+    "overlay.html",
+    [...OVERLAY_SCENES, ...AUGMENT_SCENES],
+    OVERLAY_TOKENS,
+  );
   const loadscreen = await measureDocument(browser, "loadscreen.html", LOADSCREEN_SCENES, LOADSCREEN_TOKENS);
   golden = {
     document: "ui/overlay.html and ui/loadscreen.html with their own scripts, computed by Chromium",

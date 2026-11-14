@@ -188,6 +188,9 @@ pub fn FallbackImg(
     id: Option<String>,
     class: String,
     title: String,
+    /// The alternative text when it differs from the title: a decorative
+    /// image keeps its tooltip but reads as nothing (`alt=""`).
+    alt: Option<String>,
     primary: Option<String>,
     fallback: Option<String>,
     on_load: Option<EventHandler<()>>,
@@ -243,7 +246,7 @@ pub fn FallbackImg(
             id,
             class: if class.is_empty() { None } else { Some(class.clone()) },
             title: if title.is_empty() { None } else { Some(title.clone()) },
-            alt: "{title}",
+            alt: alt.unwrap_or_else(|| title.clone()),
             decoding: "async",
             src,
             hidden,

@@ -1,6 +1,6 @@
 //! A headless page for the component tests: it renders into a `VirtualDom`,
-//! fires the events a browser would (an image that fails or loads) and lets the
-//! timers the components started run. The document has no renderer here, so an
+//! fires the events a browser would (an image that fails or loads, a click) and
+//! lets the timers the components started run. The document has no renderer here, so an
 //! `eval` answers with an error at once and a `setTimeout` pause ends as soon
 //! as the page settles.
 
@@ -8,7 +8,13 @@ use std::any::Any;
 use std::rc::Rc;
 
 use dioxus::dioxus_core::{ElementId, Event, Mutation};
-use dioxus::html::{HasImageData, HtmlEventConverter, ImageData, PlatformEventData};
+use dioxus::html::geometry::{ClientPoint, ElementPoint, PagePoint, ScreenPoint};
+use dioxus::html::input_data::{MouseButton, MouseButtonSet};
+use dioxus::html::{
+    HasImageData, HasMouseData, HtmlEventConverter, ImageData, InteractionElementOffset,
+    InteractionLocation, Modifiers, ModifiersInteraction, MouseData, PlatformEventData,
+    PointerInteraction,
+};
 use dioxus::prelude::*;
 
 /// What the page fires: an image that loaded or failed.
@@ -23,6 +29,52 @@ impl HasImageData for ImageOutcome {
 
     fn load_error(&self) -> bool {
         self.load_error
+    }
+}
+
+/// A primary-button click at the origin: the handlers of the components read
+/// no coordinates.
+struct Click;
+
+impl InteractionLocation for Click {
+    fn client_coordinates(&self) -> ClientPoint {
+        ClientPoint::zero()
+    }
+
+    fn screen_coordinates(&self) -> ScreenPoint {
+        ScreenPoint::zero()
+    }
+
+    fn page_coordinates(&self) -> PagePoint {
+        PagePoint::zero()
+    }
+}
+
+impl InteractionElementOffset for Click {
+    fn element_coordinates(&self) -> ElementPoint {
+        ElementPoint::zero()
+    }
+}
+
+impl ModifiersInteraction for Click {
+    fn modifiers(&self) -> Modifiers {
+        Modifiers::empty()
+    }
+}
+
+impl PointerInteraction for Click {
+    fn trigger_button(&self) -> Option<MouseButton> {
+        Some(MouseButton::Primary)
+    }
+
+    fn held_buttons(&self) -> MouseButtonSet {
+        MouseButtonSet::empty()
+    }
+}
+
+impl HasMouseData for Click {
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 }
 
@@ -50,6 +102,10 @@ impl HtmlEventConverter for ImageEvents {
         })
     }
 
+    fn convert_mouse_data(&self, _: &PlatformEventData) -> MouseData {
+        MouseData::new(Click)
+    }
+
     never_fired! {
         convert_animation_data -> AnimationData,
         convert_cancel_data -> CancelData,
@@ -61,7 +117,6 @@ impl HtmlEventConverter for ImageEvents {
         convert_keyboard_data -> KeyboardData,
         convert_media_data -> MediaData,
         convert_mounted_data -> MountedData,
-        convert_mouse_data -> MouseData,
         convert_pointer_data -> PointerData,
         convert_resize_data -> ResizeData,
         convert_scroll_data -> ScrollData,
@@ -131,6 +186,22 @@ impl Page {
         self.dom
             .runtime()
             .handle_event(name, Event::new(event, false), id);
+        self.settle();
+    }
+
+    /// The `nth` `click` listener, in the order the elements were created.
+    pub fn click(&mut self, nth: usize) {
+        let id = self
+            .listeners
+            .iter()
+            .filter(|(listener, _)| listener == "click")
+            .map(|(_, id)| *id)
+            .nth(nth)
+            .unwrap_or_else(|| panic!("no `click` listener number {nth}"));
+        let event: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(Click)));
+        self.dom
+            .runtime()
+            .handle_event("click", Event::new(event, true), id);
         self.settle();
     }
 }

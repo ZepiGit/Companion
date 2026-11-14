@@ -57,10 +57,11 @@ pub enum ToolAction {
     PointerUp,
 }
 
-/// The gates of the layer at `now`.
+/// The gates of the layer at `now`. None opens while the window is hidden.
 pub(crate) struct Gates {
     /// The marker frame: master switch and `timers_v1`, the timers hold
-    /// (move mode opens it) and its evidence, fresh strictly below the TTL.
+    /// (move mode opens it) and its evidence, fresh strictly below the TTL;
+    /// `visible: !document.hidden` (ui/minimap-timers.js:308).
     pub frame: FrameGates,
     /// The inhibitor layer: master, `inhibitors_v1`, the inhibitors hold and
     /// fresh live evidence.
@@ -74,13 +75,14 @@ pub(crate) struct Gates {
 pub(crate) fn gates(state: &OverlayState, now: Duration) -> Gates {
     let gate = PanelGate::new();
     let minimap = gate_input_for(state, Panel::Minimap, now);
-    let frame = FrameGates::of(
+    let mut frame = FrameGates::of(
         state.overlays_allowed(),
         minimap.switch_on,
         state.moving(),
         gate.hold_visible(&minimap),
         gate.evidence_fresh(Panel::Minimap, &minimap),
     );
+    frame.visible = !minimap.window_hidden;
     let mut inhibitors = gate_input_for(state, Panel::Inhibitors, now);
     // Move mode is judged by the layer itself (no observed numbers there).
     inhibitors.moving = false;
@@ -88,7 +90,10 @@ pub(crate) fn gates(state: &OverlayState, now: Duration) -> Gates {
     Gates {
         frame,
         inhibitors_open: gate.visible(Panel::Inhibitors, &inhibitors),
+        // The hidden document is out of the observed layers' `base`
+        // (ui/overlay.js:1073); the inhibitors' `visible` already says so.
         heals_open: relics.master_enabled
+            && !relics.window_hidden
             && gate.hold_visible(&relics)
             && gate.evidence_fresh(Panel::Relics, &relics),
     }
@@ -119,9 +124,10 @@ pub fn layer_view(state: &OverlayState, now: Duration, origin: Option<Origin>) -
     })
 }
 
-/// The calibration tool, open while move mode is on.
+/// The calibration tool, open while move mode is on and the window is not
+/// hidden (ui/minimap-timers.js:283).
 pub fn tool_view(state: &OverlayState, origin: Option<Origin>) -> Option<ToolView> {
-    state.moving().then(|| {
+    (state.moving() && state.window_visible()).then(|| {
         state.minimap_tool().view(
             state.live().map(|live| &live.value.raw),
             origin,

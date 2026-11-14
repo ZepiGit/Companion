@@ -276,6 +276,53 @@ fn move_mode_keeps_the_markers_and_takes_the_observed_numbers_away() {
 }
 
 #[test]
+fn a_hidden_window_shows_no_minimap_layer_and_no_tool() {
+    // While the document is hidden the page builds the marker frame with
+    // `visible: false` (ui/minimap-timers.js:308), leaves the observed layers
+    // out of their `base` (ui/overlay.js:1073) and hides the calibration tool
+    // (ui/minimap-timers.js:283), as every other panel stays away.
+    let set_visible = |rig: &ShellRig, visible: bool| {
+        rig.shared
+            .lock()
+            .expect("state")
+            .set_window_visible(visible);
+    };
+    let title = companion_core::i18n::t("minimap.title", companion_core::i18n::Lang::En);
+    let mut rig = shell_after("markers-map11-point-anchors", 1, (1920.0, 1080.0));
+    assert!(rig.painted("4:20") && rig.painted("0:50"));
+    set_visible(&rig, false);
+    assert!(!rig.painted("4:20"), "no marker while hidden");
+    assert!(!rig.painted("0:50"), "no inhibitor while hidden");
+    // A render while hidden publishes the empty frame.
+    {
+        let mut state = rig.shared.lock().expect("state");
+        let now = state.evidence_now();
+        companion_overlay::bridge_frame::after_event(&mut state, now, &*rig.shell);
+    }
+    let published = rig.shell.frames.lock().expect("frames").clone();
+    assert_eq!(
+        published.last().map(|frame| frame["markers"].clone()),
+        Some(json!([])),
+        "{published:?}"
+    );
+    set_visible(&rig, true);
+    assert!(rig.painted("4:20") && rig.painted("0:50"), "shown again");
+    rig.play(&json!({ "op": "move", "on": true }));
+    assert!(rig.painted(&title));
+    set_visible(&rig, false);
+    assert!(!rig.painted(&title), "no tool while hidden");
+    set_visible(&rig, true);
+    assert!(rig.painted(&title));
+
+    let mut rig = shell_after("heals-map12-measured", 2, (2560.0, 1440.0));
+    assert!(rig.painted("53"));
+    set_visible(&rig, false);
+    assert!(!rig.painted("53"), "no relic while hidden");
+    set_visible(&rig, true);
+    assert!(rig.painted("53"));
+}
+
+#[test]
 fn the_layer_reads_the_ui_language() {
     let mut rig = shell_after("markers-map11-point-anchors", 1, (1920.0, 1080.0));
     rig.play(&json!({ "op": "storage", "key": "uiLang_v1", "value": "de" }));

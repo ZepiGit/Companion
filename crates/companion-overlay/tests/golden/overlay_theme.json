@@ -127,7 +127,25 @@
       "minimap.manual_border": "#f5c451",
       "minimap.heal_normal": "#e2e4e9",
       "minimap.heal_outline": "#000000",
-      "minimap.heal_gold": "#f0bd69"
+      "minimap.heal_gold": "#f0bd69",
+      "augment.background": "#16161ff5",
+      "augment.border": "#34343f",
+      "augment.border_right": "#34343f",
+      "augment.tier": "#ededf2",
+      "augment.context": "#ededf2",
+      "augment.source": "#a0a0b0",
+      "augment.pick_rate_label": "#ededf2",
+      "augment.pick_rate_value": "#24e8cc",
+      "augment.edge_arena_s": "#9a6cff",
+      "augment.edge_arena_b": "#3fcf8e",
+      "augment.edge_arena_a": "#6e7bff",
+      "augment.edge_arena_c": "#a0a0b0",
+      "augment.edge_arena_d": "#6c6c7c",
+      "augment.edge_mayhem_s": "#ffce47",
+      "augment.edge_mayhem_b": "#3b9bf0",
+      "augment.edge_mayhem_a": "#2bc96e",
+      "augment.edge_mayhem_c": "#ff9a3c",
+      "augment.edge_mayhem_d": "#ef5b52"
     }
   },
   "loadscreen": {

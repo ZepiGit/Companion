@@ -30,8 +30,9 @@ const ITEM_DIFF: &str = "Your team";
 /// 31.5 s left, shown as "32". The relics share the `timers` hold with the
 /// timeline and have no storage switch of their own.
 const RELICS: &str = "32";
-/// The augment cards, which live on the lifetimes their snapshot leaves.
-const AUGMENTS: &str = "panel:augment-badges";
+/// The augment plates, which live on the lifetimes their snapshot leaves: the
+/// scope line of the one plate that is not a champion rating of the offer.
+const AUGMENTS: &str = "General";
 const TTL: Duration = Duration::from_millis(1_200);
 
 /// Both clocks of a test, moved by hand and independently of each other. The
@@ -154,13 +155,13 @@ impl Rig {
                 install_test_fonts(&cc.egui_ctx);
                 app
             });
-        // The window sits at the desktop origin, where the game client is:
-        // the minimap layers place themselves from this origin.
+        // The window sits at the desktop origin, where the game client is: the
+        // minimap layers and the augment plates place themselves from it.
         harness
             .input_mut()
             .viewports
             .get_mut(&egui::ViewportId::ROOT)
-            .expect("root viewport")
+            .expect("the root viewport")
             .inner_rect = Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
             egui::vec2(1280.0, 720.0),
@@ -401,14 +402,48 @@ fn panels_without_an_age_check_stay_while_the_gated_ones_leave() {
     assert!(!rig.painted(INHIBITORS));
 }
 
-/// An `augment-selection` payload with the timing fields the cards live on.
+/// An `augment-selection` snapshot with the timing fields the plates live on:
+/// the Arena offer of the preview scenario on a 1280 x 720 client, one
+/// revision above the one before it.
 fn augment_payload(ttl: u64, fresh: u64, visibility: u64, identity: u64) -> Value {
-    json!({
-        "evidenceTtlMs": ttl,
-        "freshnessAgeMs": fresh,
-        "visibilityAgeMs": visibility,
-        "identityAgeMs": identity,
-    })
+    static REVISION: AtomicU64 = AtomicU64::new(1);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../companion-core/tests/fixtures/scenarios/ingame-augment-choice.json");
+    let scenario: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("scenario exists"))
+            .expect("scenario is JSON");
+    let mut snapshot = scenario
+        .into_iter()
+        .find(|pair| pair[0] == "augment-selection")
+        .map(|pair| pair[1].clone())
+        .expect("the scenario carries an offer");
+    snapshot["revision"] = json!(REVISION.fetch_add(1, Ordering::SeqCst));
+    snapshot["geometry"]["gameClientRectPx"] =
+        json!({ "x": 0, "y": 0, "width": 1280, "height": 720 });
+    // The ratings were recorded on another day; they are rated on the wall
+    // clock of the rig (1_800_000_000 s).
+    for choice in snapshot["choices"].as_array_mut().expect("cards") {
+        choice["rating"]["sourceGeneratedAtUnixSeconds"] = json!(1_799_999_700u64);
+        choice["rating"]["retrievedAtUnixSeconds"] = json!(1_800_000_000u64);
+        choice["rating"]["evaluatedAtUnixSeconds"] = json!(1_800_000_000u64);
+    }
+    snapshot["evidenceTtlMs"] = json!(ttl);
+    snapshot["freshnessAgeMs"] = json!(fresh);
+    snapshot["visibilityAgeMs"] = json!(visibility);
+    snapshot["identityAgeMs"] = json!(identity);
+    snapshot
+}
+
+/// [`augment_payload`] without one of its timing fields, or with it replaced.
+fn augment_payload_with(field: &str, value: Option<Value>) -> Value {
+    let mut snapshot = augment_payload(1_200, 0, 0, 0);
+    match value {
+        Some(value) => snapshot[field] = value,
+        None => {
+            snapshot.as_object_mut().expect("object").remove(field);
+        }
+    }
+    snapshot
 }
 
 #[test]
@@ -491,22 +526,29 @@ fn the_payload_ttl_counts_up_to_the_shells_own() {
 fn an_augment_snapshot_without_usable_timing_is_never_shown() {
     let mut rig = Rig::new();
     for (why, payload) in [
-        ("no timing fields", json!({ "observedAtUnixMs": null })),
         (
             "no freshness age",
-            json!({ "visibilityAgeMs": 0, "identityAgeMs": 0 }),
+            augment_payload_with("freshnessAgeMs", None),
         ),
         (
             "no visibility age",
-            json!({ "freshnessAgeMs": 0, "identityAgeMs": 0 }),
+            augment_payload_with("visibilityAgeMs", None),
         ),
         (
             "no identity age",
-            json!({ "freshnessAgeMs": 0, "visibilityAgeMs": 0 }),
+            augment_payload_with("identityAgeMs", None),
         ),
         (
             "a negative age",
-            json!({ "freshnessAgeMs": -1, "visibilityAgeMs": 0, "identityAgeMs": 0 }),
+            augment_payload_with("freshnessAgeMs", Some(json!(-1))),
+        ),
+        (
+            "a fractional age",
+            augment_payload_with("visibilityAgeMs", Some(json!(1.5))),
+        ),
+        (
+            "a ttl of zero",
+            augment_payload_with("evidenceTtlMs", Some(json!(0))),
         ),
     ] {
         rig.receive(EventName::AugmentSelection, payload);
@@ -650,7 +692,7 @@ fn a_scenario_is_stamped_with_the_wall_clock_of_the_moment_it_plays() {
         &json!([
             ["live", live_tick(Value::Null)],
             ["relic-timers", relic_snapshot(1, 0)],
-            ["augment-selection", { "observedAtUnixMs": null }],
+            ["augment-selection", { "schemaVersion": 1, "generation": 1, "revision": 1, "observedAtUnixMs": null }],
         ])
         .to_string(),
     )
