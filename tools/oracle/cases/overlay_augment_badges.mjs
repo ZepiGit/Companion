@@ -15,7 +15,7 @@
 //   hidden   — document.hidden flips and visibilitychange fires
 //   advance  — the clocks move and every due timer fires
 //   window   — the overlay window's origin, scale or size changes
-// An op with `quiet` records no state. A state is { hidden, badges[] }; a badge records the tier plate as the DOM
+// A state is { hidden, badges[] }; a badge records the tier plate as the DOM
 // carries it: slot, tier, mode, compactness, the placement and size variables
 // as numbers, and the texts of the two lines, with the pick-rate row split
 // into its label, value and the colour of the value (the neutral colour is the
@@ -104,7 +104,7 @@ async function run(setup, ops) {
       app.resize();
     } else throw new Error(`unknown augment badges oracle op ${op.op}`);
     await settle();
-    if (!op.quiet) states.push(capture(app));
+    states.push(capture(app));
   }
   app.close();
   return states;
@@ -116,10 +116,6 @@ const move = (on) => ({ op: "move", on });
 const store = (key, value) => ({ op: "storage", key, value });
 const hidden = (value) => ({ op: "hidden", value });
 const advance = (ms) => ({ op: "advance", ms });
-// The page draws on events and timers only; an op that moves the clock past a
-// moment no timer watches (a rating's own expiry) leaves the old plates up
-// until the next event. Such an op records no state.
-const quiet = (op) => ({ ...op, quiet: true });
 const windowOp = (change) => ({ op: "window", ...change });
 
 const ON = { mayhemTier_v1: "1" };
@@ -376,7 +372,31 @@ addCase("the-evidence-age-the-payload-reports-is-used-up", {}, [
 addCase("ratings-age-out-of-their-source-window", {}, (() => {
   const s = snap();
   s.choices.forEach((c) => { c.rating.ttlSeconds = 2; });
-  return [sel(s), quiet(advance(1000)), sel({ ...s, revision: 2 }), quiet(advance(1000)), sel({ ...s, revision: 3 })];
+  // The page decides a rating when it draws (on an event or a timer), not when
+  // the clock passes the rating's own expiry: the plates stay up at +2000 ms
+  // until the evidence of the second snapshot runs out at +2200 ms.
+  return [
+    sel(s), advance(1000), sel({ ...s, revision: 2 }), advance(1000), advance(199), advance(1),
+    sel({ ...s, revision: 3 }),
+  ];
+})());
+// The same decision kept across the things that draw again without an event
+// of the stream: a window move or the language redraw, and rate anew.
+addCase("a-rating-keeps-its-decision-until-the-page-draws-again", {}, (() => {
+  const s = snap();
+  s.choices.forEach((c) => { c.rating.ttlSeconds = 2; });
+  return [
+    sel(s), advance(1000), sel({ ...s, revision: 2 }), advance(1000),
+    windowOp({ origin: { x: 1, y: 0 } }), sel({ ...s, revision: 3 }),
+  ];
+})());
+addCase("a-language-change-draws-with-the-rating-of-that-moment", {}, (() => {
+  const s = snap();
+  s.choices.forEach((c) => { c.rating.ttlSeconds = 2; });
+  return [
+    sel(s), advance(1000), sel({ ...s, revision: 2 }), advance(1000), store("uiLang_v1", "de"),
+    sel({ ...s, revision: 3 }),
+  ];
 })());
 addCase("a-rating-of-another-patch-or-provider-has-no-plate", {}, (() => {
   const s = snap({ gamePatch: "16.20.1" });

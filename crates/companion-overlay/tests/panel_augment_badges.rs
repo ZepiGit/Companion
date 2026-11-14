@@ -14,6 +14,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+mod common;
+
+use common::{overlay_element, overlay_token};
 use companion_core::overlay::augments::{badges, Badge, Controller, Env, Origin, Source};
 use companion_core::prefs::Mutation;
 use companion_ipc::events::{AppEvent, EventName};
@@ -254,10 +257,20 @@ fn a_4k_client_at_double_scale_draws_half_size_plates_in_the_same_places() {
 /// Every shape one frame of `augment_badges::paint` put on the canvas,
 /// flattened.
 fn painted_shapes(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<egui::Shape> {
-    fn flatten(shape: egui::Shape, into: &mut Vec<egui::Shape>) {
+    painted_clipped(theme, plates, scale)
+        .into_iter()
+        .map(|(_, shape)| shape)
+        .collect()
+}
+
+/// [`painted_shapes`] with the clip rect each shape was painted under.
+fn painted_clipped(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<(egui::Rect, egui::Shape)> {
+    fn flatten(clip: egui::Rect, shape: egui::Shape, into: &mut Vec<(egui::Rect, egui::Shape)>) {
         match shape {
-            egui::Shape::Vec(shapes) => shapes.into_iter().for_each(|inner| flatten(inner, into)),
-            other => into.push(other),
+            egui::Shape::Vec(shapes) => shapes
+                .into_iter()
+                .for_each(|inner| flatten(clip, inner, into)),
+            other => into.push((clip, other)),
         }
     }
     let ctx = egui::Context::default();
@@ -286,7 +299,7 @@ fn painted_shapes(theme: &Theme, plates: &[Badge], scale: f32) -> Vec<egui::Shap
         // Nothing here renders, so the texture deltas have no taker.
         output.drop_without_applying_deltas();
         for clipped in drawn {
-            flatten(clipped.shape, &mut shapes);
+            flatten(clipped.clip_rect, clipped.shape, &mut shapes);
         }
     }
     shapes
@@ -305,7 +318,7 @@ fn rects_filled_with(shapes: &[egui::Shape], fill: egui::Color32) -> Vec<egui::R
 #[test]
 fn a_plate_hangs_centred_from_its_top_and_stays_inside_its_maximum_width() {
     // .aug-badge: `translateX(-50%)`, `width: max-content`, `max-width`.
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let plates = plates_of(&scenario_snapshot(), &env_1080p());
     let shapes = painted_shapes(&theme, &plates, 1.0);
     let background = augment_badges::Colors::from_theme(&theme).background;
@@ -325,6 +338,133 @@ fn a_plate_hangs_centred_from_its_top_and_stays_inside_its_maximum_width() {
     assert!(rects[0].right() < rects[1].left() && rects[1].right() < rects[2].left());
 }
 
+/// The first text shape painted with `text`: its position, size and clip rect.
+fn text_of(
+    shapes: &[(egui::Rect, egui::Shape)],
+    text: &str,
+) -> (egui::Pos2, egui::Vec2, egui::Rect) {
+    shapes
+        .iter()
+        .find_map(|(clip, shape)| match shape {
+            egui::Shape::Text(shape) if shape.galley.text() == text => {
+                Some((shape.pos, shape.galley.size(), *clip))
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no text {text:?} was painted"))
+}
+
+#[test]
+fn both_copy_lines_start_at_the_left_edge_of_the_copy_block_without_a_gap() {
+    // `.aug-badge-copy { display: flex; flex-direction: column;
+    // justify-content: center }` with no row gap (ui/overlay.html:275): the
+    // lines are left aligned at the same x, the second directly under the
+    // first, and the block is centred in the plate. A short "Blitz" row is
+    // not centred under "General".
+    let theme = Theme::overlay();
+    let plates = plates_of(&scenario_snapshot(), &env_1080p());
+    let shapes = painted_clipped(&theme, &plates, 1.0);
+    let general = text_of(&shapes, "General");
+    let provider = text_of(&shapes, "Blitz");
+    let m = &plates[1].metrics;
+    assert_eq!(provider.0.x, general.0.x, "the same left edge");
+    assert!(
+        (provider.0.y - general.0.y - m.context_line as f32).abs() < 0.5,
+        "no spacing between the rows: {general:?} {provider:?}"
+    );
+    assert!(
+        provider.1.x < general.1.x,
+        "the provider row is the shorter"
+    );
+    // The block is centred in the plate; the plate hangs from its top.
+    let block = m.context_line + m.source_line;
+    let centre = plates[1].top + plates[1].height / 2.0;
+    assert!((f64::from(general.0.y) - (centre - block / 2.0)).abs() < 0.5);
+}
+
+#[test]
+fn a_long_provider_row_is_cut_at_the_plate_and_the_context_line_ends_in_an_ellipsis() {
+    // A card of 130 px keeps its text lines (maxWidth 114, above the compact
+    // threshold) but leaves them too little room: the first line ends in an
+    // ellipsis, the second is clipped at the plate's padding edge.
+    let mut snapshot = scenario_snapshot();
+    for index in 0..3 {
+        snapshot["choices"][index]["cardRectPx"]["width"] = json!(130);
+    }
+    let plates = plates_of(&snapshot, &env_1080p());
+    assert!(plates.iter().all(|plate| !plate.compact), "{plates:?}");
+    let theme = Theme::overlay();
+    let shapes = painted_clipped(&theme, &plates, 1.0);
+    let background = augment_badges::Colors::from_theme(&theme).background;
+    let plate_rects = rects_filled_with(
+        &shapes
+            .iter()
+            .map(|(_, shape)| shape.clone())
+            .collect::<Vec<_>>(),
+        background,
+    );
+    let context = text_of(&shapes, "Blitz \u{b7} For Ahri");
+    let rate = text_of(&shapes, "Pick Rate 9.59%");
+    let m = &plates[0].metrics;
+    assert_eq!(rate.0.x, context.0.x, "the same left edge");
+    assert!((rate.0.y - context.0.y - m.context_line as f32).abs() < 0.5);
+    let right_edge = plate_rects[0].right() - 1.0 - m.padding as f32;
+    assert!(
+        rate.1.x > right_edge - rate.0.x,
+        "the row is wider than the copy block: {rate:?} {right_edge}"
+    );
+    assert!(
+        rate.2.right() <= right_edge + 0.01,
+        "and is cut at the padding edge: {:?}",
+        rate.2
+    );
+    assert!(
+        context.2.right() <= right_edge + 0.01 && context.0.x + context.1.x <= right_edge + 0.01,
+        "the first line ends inside the block"
+    );
+    assert!(
+        shapes.iter().any(|(_, shape)| matches!(
+            shape,
+            egui::Shape::Text(text) if text.galley.elided && text.galley.text().starts_with("Blitz")
+        )),
+        "the first line is elided"
+    );
+}
+
+#[test]
+fn the_shell_places_both_lines_of_every_plate_at_one_left_edge() {
+    let mut rig = Rig::hd();
+    rig.offer(scenario_snapshot());
+    rig.frame();
+    let general = rig.harness.get_by_label("General").rect();
+    let provider = rig.harness.get_by_label("Blitz").rect();
+    assert_eq!(provider.left(), general.left());
+    // The copy block starts one gap after the tier cell, which the tier letter
+    // centres in: cell right = letter centre + half the icon.
+    let tier = rig.harness.get_by_label("B").rect();
+    let metrics = plates_of(&scenario_snapshot(), &env_1080p())[1].metrics;
+    let copy_left = tier.center().x + metrics.icon as f32 / 2.0 + metrics.gap as f32;
+    assert!(
+        (general.left() - copy_left).abs() < 0.5,
+        "{tier:?} {general:?}"
+    );
+    // A line box is 11.67 px; the text sits at pixel positions, so the rows
+    // are one line apart to within half a pixel (the default 3 px item
+    // spacing of a column would make it 14.7).
+    assert!(
+        (provider.top() - general.top() - 11.67).abs() < 0.5,
+        "no gap"
+    );
+    for (a, b) in rig
+        .harness
+        .query_all_by_label("Blitz \u{b7} For Ahri")
+        .zip(rig.harness.query_all_by_label("Pick Rate 9.59%"))
+    {
+        assert_eq!(a.rect().left(), b.rect().left());
+        assert!((b.rect().top() - a.rect().top() - 11.67).abs() < 0.5);
+    }
+}
+
 #[test]
 fn a_compact_plate_is_the_tier_letter_alone_in_its_minimum_width() {
     // .aug-badge--compact hides the copy; `width: max-content` is then the
@@ -338,7 +478,7 @@ fn a_compact_plate_is_the_tier_letter_alone_in_its_minimum_width() {
     let plates = plates_of(&snapshot, &env_1080p());
     assert_eq!(plates.len(), 3);
     assert!(plates.iter().all(|plate| plate.compact));
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let shapes = painted_shapes(&theme, &plates, 1.0);
     let rects = rects_filled_with(
         &shapes,
@@ -367,7 +507,7 @@ fn a_long_champion_name_ends_in_an_ellipsis_and_the_plate_keeps_its_maximum_widt
     let mut snapshot = scenario_snapshot();
     snapshot["championName"] = json!("Aurelion Sol \u{2013} deliberately long preview name");
     let plates = plates_of(&snapshot, &env_1080p());
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let shapes = painted_shapes(&theme, &plates, 1.0);
     let rects = rects_filled_with(
         &shapes,
@@ -412,7 +552,7 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
     // spec.md:155 — a panel reads the shell's theme, never a hex of its own.
     // Every value below is distinct and has no constant in the panel, so a
     // swapped or hard-coded colour shows.
-    let mut theme = Theme::terminal();
+    let mut theme = Theme::overlay();
     theme.card = css_color("#112233");
     theme.line_strong = css_color("#223344");
     theme.text = css_color("#334455");
@@ -488,7 +628,7 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
 fn the_pick_rate_value_is_the_only_coloured_text() {
     // augment-selection.js:133 — teal for source tiers 1 and 2, grey for 3,
     // red for 4 and 5, the plate's own colour for anything else.
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let colour_of = |tier_id: Value| {
         let mut snapshot = scenario_snapshot();
         snapshot["choices"][0]["rating"]["tierId"] = tier_id;
@@ -531,42 +671,60 @@ fn the_pick_rate_value_is_the_only_coloured_text() {
 }
 
 #[test]
-fn the_colours_are_the_tokens_the_css_names() {
-    let tokens = std::fs::read_to_string(repo_root().join("ui/tokens.css")).expect("tokens.css");
-    let themes = std::fs::read_to_string(repo_root().join("ui/themes.css")).expect("themes.css");
-    let overlay =
-        std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
-    let hex = |css: &str, token: &str| -> egui::Color32 {
-        let needle = format!("--{token}:");
-        let start = css
-            .find(&needle)
-            .unwrap_or_else(|| panic!("--{token} is missing"));
-        let value: String = css[start + needle.len()..]
-            .trim_start()
-            .chars()
-            .take_while(|ch| *ch == '#' || ch.is_ascii_hexdigit())
-            .collect();
-        css_color(&value)
-    };
-    let theme = Theme::terminal();
-    for (index, name) in ["tier-s", "tier-a", "tier-b", "tier-c", "tier-d"]
-        .iter()
-        .enumerate()
-    {
-        assert_eq!(theme.tier[index], hex(&tokens, name), "--{name}");
+fn the_colours_are_what_the_overlay_document_computes_for_the_plates() {
+    // The overlay page carries no `data-theme`, so the terminal block of
+    // themes.css is not in force there; the authority is the golden Chromium
+    // recorded from the real renderer (`overlay_theme.json`, scene "augment
+    // plates"), and nothing below rebuilds a cascade.
+    let theme = Theme::overlay();
+    let colors = augment_badges::Colors::from_theme(&theme);
+    assert_eq!(colors.background, overlay_element("augment.background"));
+    assert_eq!(colors.border, overlay_element("augment.border"));
+    assert_eq!(colors.border, overlay_element("augment.border_right"));
+    assert_eq!(colors.text, overlay_element("augment.tier"));
+    assert_eq!(colors.text, overlay_element("augment.context"));
+    assert_eq!(colors.muted, overlay_element("augment.source"));
+    assert_eq!(colors.text, overlay_element("augment.pick_rate_label"));
+    assert_eq!(overlay_token("--line-strong"), theme.line_strong);
+    // The teal of the pick-rate value of source tier 1, as the model names it.
+    let teal = overlay_element("augment.pick_rate_value");
+    let plates = plates_of(&scenario_snapshot(), &env_1080p());
+    match &plates[0].source {
+        Source::PickRate { color, .. } => assert_eq!(
+            *color,
+            companion_core::overlay::augments::PickRateColor::Rgb(teal.r(), teal.g(), teal.b())
+        ),
+        Source::Blitz => panic!("the first card of the scenario has a pick rate"),
     }
-    for (index, name) in ["tier-mS", "tier-mA", "tier-mB", "tier-mC", "tier-mD"]
-        .iter()
-        .enumerate()
-    {
-        assert_eq!(theme.tier_mayhem[index], hex(&tokens, name), "--{name}");
+    for (index, key) in ["s", "a", "b", "c", "d"].iter().enumerate() {
+        assert_eq!(
+            theme.tier[index],
+            overlay_element(&format!("augment.edge_arena_{key}")),
+            "arena tier {key}"
+        );
+        assert_eq!(
+            theme.tier_mayhem[index],
+            overlay_element(&format!("augment.edge_mayhem_{key}")),
+            "mayhem tier {key}"
+        );
     }
-    let terminal = &themes[themes
-        .find(":root[data-theme=\"terminal\"]")
-        .expect("terminal block")..];
-    assert_eq!(theme.line_strong, hex(terminal, "line-strong"));
+    // The accent edge of each plate in the panel is the one the tier has.
+    let tones: Vec<_> = plates
+        .iter()
+        .map(|plate| augment_badges::tone(&theme, plate))
+        .collect();
+    assert_eq!(
+        tones,
+        [
+            overlay_element("augment.edge_arena_s"),
+            overlay_element("augment.edge_arena_b"),
+            overlay_element("augment.edge_arena_a"),
+        ]
+    );
 
     // The rules the numbers in the panel come from.
+    let overlay =
+        std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
     let rule = &overlay[overlay.find("    .aug-badge {").expect("the plate rule")..];
     let rule = &rule[..rule.find('}').expect("rule ends")];
     for declaration in [
@@ -599,6 +757,9 @@ struct Rig {
     harness: Harness<'static, OverlayApp>,
     shared: Arc<Mutex<OverlayState>>,
     mono_ms: Arc<AtomicU64>,
+    /// Milliseconds the clocks have moved since the rig was built; the wall
+    /// clock is `WALL_MS` plus this.
+    moved_ms: Arc<AtomicU64>,
 }
 
 impl Rig {
@@ -610,12 +771,16 @@ impl Rig {
 
     fn with_prefs(size: egui::Vec2, scale: f32, prefs: &[(&str, &str)]) -> Self {
         let mono_ms = Arc::new(AtomicU64::new(5_000));
+        let moved_ms = Arc::new(AtomicU64::new(0));
         let clock = Arc::clone(&mono_ms);
+        let moved = Arc::clone(&moved_ms);
         let mut state = OverlayState::new()
             .with_page_clock(PageClock::from_fn(move || {
                 clock.load(Ordering::SeqCst) as f64 / 1000.0
             }))
-            .with_wall_clock(WallClock::from_fn(|| WALL_MS));
+            .with_wall_clock(WallClock::from_fn(move || {
+                WALL_MS + moved.load(Ordering::SeqCst) as f64
+            }));
         state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
         let mut entries = vec![("mayhemTier_v1".to_owned(), "1".to_owned())];
         entries.extend(
@@ -645,6 +810,7 @@ impl Rig {
             harness,
             shared,
             mono_ms,
+            moved_ms,
         }
     }
 
@@ -664,6 +830,17 @@ impl Rig {
 
     fn advance(&self, ms: u64) {
         self.mono_ms.fetch_add(ms, Ordering::SeqCst);
+        self.moved_ms.fetch_add(ms, Ordering::SeqCst);
+    }
+
+    /// The window reports another position.
+    fn move_window_to(&mut self, at: egui::Pos2) {
+        self.harness
+            .input_mut()
+            .viewports
+            .get_mut(&egui::ViewportId::ROOT)
+            .expect("the root viewport")
+            .inner_rect = Some(egui::Rect::from_min_size(at, egui::vec2(1920.0, 1080.0)));
     }
 
     fn frame(&mut self) {
@@ -913,6 +1090,111 @@ fn a_snapshot_the_consumer_drops_does_not_renew_the_evidence() {
     rig.advance(201);
     rig.frame();
     assert!(!rig.visible(), "1201 ms after the accepted snapshot");
+}
+
+/// The preview offer with ratings that are good for `seconds` from the wall
+/// clock of the rig.
+fn short_lived_ratings(revision: u64, seconds: u64) -> Value {
+    let mut snapshot = revision_of(revision);
+    for card in snapshot["choices"].as_array_mut().expect("cards") {
+        card["rating"]["ttlSeconds"] = json!(seconds);
+        card["rating"]["retrievedAtUnixSeconds"] = json!((WALL_MS / 1000.0) as u64);
+        card["rating"]["evaluatedAtUnixSeconds"] = json!((WALL_MS / 1000.0) as u64);
+    }
+    snapshot
+}
+
+fn revision_of(number: u64) -> Value {
+    revision(number)
+}
+
+#[test]
+fn a_rating_is_decided_when_the_page_draws_and_not_when_it_expires() {
+    // augment-selection.js:263, overlay.js:831-858 — the page rates the cards
+    // when it draws: on an event of the stream, a switch, the language, move
+    // mode or the window. Its timer watches the evidence, not the rating's own
+    // expiry, so ratings that run out at +2 s stay on screen until the
+    // evidence renewed at +1 s runs out at +2.2 s.
+    let mut rig = Rig::hd();
+    rig.offer(short_lived_ratings(3, 2));
+    rig.frame();
+    assert!(rig.visible());
+    rig.advance(1_000);
+    rig.offer(short_lived_ratings(4, 2));
+    rig.frame();
+    assert!(rig.visible(), "the renewed snapshot is rated at +1 s");
+    rig.advance(1_000);
+    rig.frame();
+    assert!(
+        rig.visible(),
+        "+2 s: the ratings ran out, nothing drew again"
+    );
+    rig.advance(199);
+    rig.frame();
+    assert!(rig.visible(), "+2.199 s");
+    rig.advance(1);
+    rig.frame();
+    assert!(!rig.visible(), "+2.2 s: the evidence runs out");
+}
+
+#[test]
+fn an_event_a_switch_the_language_or_the_window_rate_the_cards_anew() {
+    let rate_after = |trigger: &dyn Fn(&mut Rig)| {
+        let mut rig = Rig::hd();
+        rig.offer(short_lived_ratings(3, 2));
+        rig.frame();
+        rig.advance(1_000);
+        rig.offer(short_lived_ratings(4, 2));
+        rig.frame();
+        rig.advance(1_000);
+        rig.frame();
+        assert!(rig.visible(), "kept until the page draws");
+        trigger(&mut rig);
+        rig.frame();
+        rig.visible()
+    };
+    assert!(
+        !rate_after(&|rig| rig.move_window_to(egui::pos2(1.0, 0.0))),
+        "a window move draws"
+    );
+    assert!(
+        !rate_after(&|rig| rig.receive(
+            EventName::AppStorageChanged,
+            json!({ "key": "uiLang_v1", "value": "de", "sourceId": "main" }),
+        )),
+        "a language change draws"
+    );
+    assert!(
+        !rate_after(&|rig| {
+            // A value that does not move is no change event; off and on is.
+            for value in ["0", "1"] {
+                rig.receive(
+                    EventName::AppStorageChanged,
+                    json!({ "key": "mayhemTier_v1", "value": value, "sourceId": "main" }),
+                );
+            }
+        }),
+        "the Mayhem switch draws"
+    );
+    assert!(
+        !rate_after(&|rig| rig.receive(EventName::MoveMode, json!({ "on": false }))),
+        "move mode draws"
+    );
+    assert!(
+        !rate_after(&|rig| rig.offer(short_lived_ratings(5, 2))),
+        "an event of the stream draws"
+    );
+    assert!(
+        rate_after(&|rig| rig.offer(short_lived_ratings(4, 2))),
+        "a snapshot the consumer drops draws nothing"
+    );
+    assert!(
+        rate_after(&|rig| rig.receive(
+            EventName::AppStorageChanged,
+            json!({ "key": "overlayOpacity_v1", "value": "10", "sourceId": "main" }),
+        )),
+        "a key the plates do not read draws nothing"
+    );
 }
 
 #[test]

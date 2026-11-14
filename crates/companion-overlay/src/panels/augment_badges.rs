@@ -196,24 +196,57 @@ pub fn origin_of(ctx: &egui::Context) -> Option<Origin> {
     )
 }
 
+/// When the page last drew the plates, on the wall clock. The page rates the
+/// cards when it draws, on an event of the stream, a switch, the language,
+/// move mode or a change of the window (`renderAugmentBadges`); between two
+/// draws the plates stay as they are, and only the evidence running out takes
+/// them away. A frame therefore rates the cards as of the last draw: the store
+/// notes the draws that events cause, this notes the window's.
+#[derive(Clone, Debug, Default)]
+pub struct Redraw {
+    window: Option<(Option<Origin>, (f64, f64))>,
+    window_wall_ms: f64,
+}
+
+impl Redraw {
+    /// The wall clock, in Unix milliseconds, of the last draw: the newest of
+    /// the store's and the one a change of origin or size of the window caused.
+    pub fn wall_ms(
+        &mut self,
+        state: &OverlayState,
+        origin: Option<Origin>,
+        view: (f64, f64),
+    ) -> f64 {
+        if self.window != Some((origin, view)) {
+            self.window = Some((origin, view));
+            self.window_wall_ms = state.wall_now_ms();
+        }
+        self.window_wall_ms
+            .max(state.augment_redraw_wall_ms().unwrap_or(f64::MIN))
+    }
+}
+
 /// The plates this frame draws: what `renderAugmentBadges` would put on
-/// screen for the store as it is now, at `now` on the store's clock.
-/// `view` is the window's size in points.
+/// screen for the store as it is now, at `now` on the store's clock, with the
+/// cards rated as of the last draw (see [`Redraw`]). `view` is the window's
+/// size in points.
 pub fn plates(
     state: &OverlayState,
     ctx: &egui::Context,
     view: (f64, f64),
     now: Duration,
+    redraw: &mut Redraw,
 ) -> Vec<Badge> {
+    let origin = origin_of(ctx);
     let env = Env {
         overlays_allowed: state.overlays_allowed(),
         window_hidden: false,
         moving: state.moving(),
-        origin: origin_of(ctx),
+        origin,
         mayhem_enabled: state.prefs().get(keys::MAYHEM_TIER_V1) == Some("1"),
         viewport: view,
         now_ms: millis(now),
-        wall_now_s: state.wall_now_ms() / 1000.0,
+        wall_now_s: redraw.wall_ms(state, origin, view) / 1000.0,
         lang: lang_of(&state.language()),
     };
     badges(state.augments(), &env)
@@ -292,36 +325,37 @@ fn paint_plate(ui: &mut egui::Ui, badge: &Badge, ctx: &PanelCtx<'_>) {
         return;
     }
 
-    // The copy block: two lines, centred vertically, clipped at the right edge.
+    // The copy block (`.aug-badge-copy`: a column, centred vertically, no row
+    // gap): both lines start at the block's left edge and the second sits
+    // directly under the first, on the CSS line heights. The glyphs of a 10 px
+    // line on a 10.91 px line box reach past the box above and below, so the
+    // clip only cuts the text at the right edge and at the plate's borders.
     let lines = lines_of(badge, &colors, &faces);
     let (context_line, source_line) = (m.context_line as f32, m.source_line as f32);
     let left = tier.right() + gap;
     let top = inner.center().y - (context_line + source_line) / 2.0;
     let available = (inner.right() - left).max(0.0);
-    let block = Rect::from_min_size(
-        egui::pos2(left, top),
-        Vec2::new(available, context_line + source_line),
-    );
-    let mut copy = child(ui, block, Layout::top_down(Align::Min));
-    // The glyphs of a 10 px line on a 10.91 px line box reach past the box
-    // above and below; the clip only cuts the text at the right edge and at
-    // the plate's own borders, so no descender is lost.
     let clip = Rect::from_min_max(
         egui::pos2(left, rect.top() + BORDER),
         egui::pos2(inner.right(), rect.bottom() - BORDER),
-    );
-    copy.set_clip_rect(clip.intersect(ui.clip_rect()));
+    )
+    .intersect(ui.clip_rect());
+    let mut line_at = |y: f32, height: f32, label: Label| {
+        let row = Rect::from_min_size(egui::pos2(left, y), Vec2::new(available, height));
+        let mut row_ui = child(ui, row, Layout::left_to_right(Align::Min));
+        row_ui.spacing_mut().item_spacing = Vec2::ZERO;
+        row_ui.set_clip_rect(clip);
+        row_ui.add(label.selectable(false));
+    };
     // The context line ends in an ellipsis; the source line is cut off.
-    copy.add_sized(
-        [available, context_line],
-        Label::new(lines.context)
-            .wrap_mode(TextWrapMode::Truncate)
-            .selectable(false),
+    line_at(
+        top,
+        context_line,
+        Label::new(lines.context).wrap_mode(TextWrapMode::Truncate),
     );
-    copy.add_sized(
-        [available, source_line],
-        Label::new(lines.source)
-            .wrap_mode(TextWrapMode::Extend)
-            .selectable(false),
+    line_at(
+        top + context_line,
+        source_line,
+        Label::new(lines.source).wrap_mode(TextWrapMode::Extend),
     );
 }

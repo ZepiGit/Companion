@@ -170,6 +170,11 @@ struct Page {
     /// The monotonic clock starts at one second; the wall clock at the pinned
     /// oracle time (`ORACLE_NOW_MS`).
     elapsed_ms: f64,
+    /// When the page last drew, on the same line as `elapsed_ms`. The page
+    /// rates the cards when it draws (an event of the stream, the master
+    /// switch, the language, the Mayhem switch, move mode, the window), not
+    /// while the clock merely passes a rating's own expiry.
+    drawn_ms: f64,
 }
 
 const ORACLE_NOW_MS: f64 = 1_700_000_000_000.0;
@@ -202,6 +207,7 @@ impl Page {
             width: setup["width"].as_f64().unwrap_or(1920.0),
             height: setup["height"].as_f64().unwrap_or(1080.0),
             elapsed_ms: 0.0,
+            drawn_ms: 0.0,
         };
         // The page asks `get_overlay_control` on boot and the host says yes.
         page.control_event(&json!({ "enabled": true, "revision": 0 }));
@@ -217,7 +223,13 @@ impl Page {
             }
             self.controller
                 .set_enabled(allowed, self.control.get().is_some());
+            self.draw();
         }
+    }
+
+    /// The page draws now.
+    fn draw(&mut self) {
+        self.drawn_ms = self.elapsed_ms;
     }
 
     fn now_ms(&self) -> f64 {
@@ -245,7 +257,7 @@ impl Page {
             mayhem_enabled: self.storage.get("mayhemTier_v1").map(String::as_str) == Some("1"),
             viewport: (self.width, self.height),
             now_ms: self.now_ms(),
-            wall_now_s: (ORACLE_NOW_MS + self.elapsed_ms) / 1000.0,
+            wall_now_s: (ORACLE_NOW_MS + self.drawn_ms) / 1000.0,
             lang: self.lang(),
         }
     }
@@ -255,22 +267,34 @@ impl Page {
             "emit" => match op["name"].as_str() {
                 Some("augment-selection") => {
                     let now_ms = self.now_ms();
-                    self.controller.accept(&op["payload"], now_ms, 0.0);
+                    // A snapshot the consumer drops draws nothing.
+                    if self.controller.accept(&op["payload"], now_ms, 0.0) {
+                        self.draw();
+                    }
                 }
                 other => panic!("no replay for the event {other:?}"),
             },
             "control" => self.control_event(&json!({
                 "enabled": op["enabled"], "revision": op["revision"],
             })),
-            "move" => self.moving = self.control.is_enabled() && op["on"].as_bool() == Some(true),
-            "storage" => {
-                let key = op["key"].as_str().expect("a key").to_owned();
-                match op["value"].as_str() {
-                    Some(value) => self.storage.insert(key, value.to_owned()),
-                    None => self.storage.remove(&key),
-                };
+            "move" => {
+                self.moving = self.control.is_enabled() && op["on"].as_bool() == Some(true);
+                self.draw();
             }
-            "hidden" => self.hidden = op["value"].as_bool().expect("a flag"),
+            "storage" => {
+                let key = op["key"].as_str().expect("a key");
+                match op["value"].as_str() {
+                    Some(value) => self.storage.insert(key.to_owned(), value.to_owned()),
+                    None => self.storage.remove(key),
+                };
+                if matches!(key, "mayhemTier_v1" | "uiLang_v1") {
+                    self.draw();
+                }
+            }
+            "hidden" => {
+                self.hidden = op["value"].as_bool().expect("a flag");
+                self.draw();
+            }
             "advance" => self.elapsed_ms += number(op, "ms"),
             "window" => {
                 if let Some(dpr) = op["dpr"].as_f64() {
@@ -285,6 +309,7 @@ impl Page {
                 if let Some(origin) = op.get("origin") {
                     self.origin = Some((origin["x"].clone(), origin["y"].clone()));
                 }
+                self.draw();
             }
             other => panic!("no replay for the op {other}"),
         }
@@ -336,17 +361,12 @@ fn plate(badge: &Badge) -> Value {
 
 #[test]
 fn the_tier_plates_reproduce_the_js_golden() {
-    check(&load_golden("overlay_augment_badges"), 45, |case| {
+    check(&load_golden("overlay_augment_badges"), 50, |case| {
         assert_eq!(case.function, "Date.__augmentBadgesOracle");
         let mut page = Page::new(&args(case)[1]);
         let mut states = Vec::new();
         for op in ops(case) {
             page.apply(op);
-            // The page draws on events and timers; a quiet op moves the clock
-            // past a moment it does not watch and records nothing.
-            if op["quiet"].as_bool() == Some(true) {
-                continue;
-            }
             let plates = badges(&page.controller, &page.env());
             states.push(json!({
                 "hidden": plates.is_empty(),

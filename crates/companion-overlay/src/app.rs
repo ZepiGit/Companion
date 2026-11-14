@@ -137,6 +137,8 @@ pub struct OverlayApp {
     /// positions and clamps with the measured `offsetWidth`/`offsetHeight`;
     /// a panel that was never painted falls back to the default size.
     sizes: HashMap<Panel, (f64, f64)>,
+    /// When the augment plates were last drawn because of the window.
+    augment_redraw: augment_badges::Redraw,
 }
 
 impl OverlayApp {
@@ -153,6 +155,7 @@ impl OverlayApp {
             catalog: ItemCatalog::new(),
             icons: IconCache::detached(),
             sizes: HashMap::new(),
+            augment_redraw: augment_badges::Redraw::default(),
         }
     }
 
@@ -739,7 +742,13 @@ impl eframe::App for OverlayApp {
             .gate
             .visible(Panel::Augments, &self.gate_input(Panel::Augments, now))
         {
-            let plates = augment_badges::plates(&self.state, ui.ctx(), view_size, now);
+            let plates = augment_badges::plates(
+                &self.state,
+                ui.ctx(),
+                view_size,
+                now,
+                &mut self.augment_redraw,
+            );
             augment_badges::paint(ui, &plates, &ctx);
         }
 

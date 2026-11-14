@@ -37691,8 +37691,7 @@
           },
           {
             "op": "advance",
-            "ms": 1000,
-            "quiet": true
+            "ms": 1000
           },
           {
             "op": "emit",
@@ -37841,8 +37840,15 @@
           },
           {
             "op": "advance",
-            "ms": 1000,
-            "quiet": true
+            "ms": 1000
+          },
+          {
+            "op": "advance",
+            "ms": 199
+          },
+          {
+            "op": "advance",
+            "ms": 1
           },
           {
             "op": "emit",
@@ -38121,6 +38127,1671 @@
               "pickRate": null
             }
           ]
+        },
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": true,
+          "badges": []
+        },
+        {
+          "hidden": true,
+          "badges": []
+        }
+      ]
+    },
+    {
+      "id": "a-rating-keeps-its-decision-until-the-page-draws-again",
+      "fn": "Date.__augmentBadgesOracle",
+      "args": [
+        "a-rating-keeps-its-decision-until-the-page-draws-again",
+        {
+          "storage": {
+            "mayhemTier_v1": "1"
+          }
+        },
+        [
+          {
+            "op": "emit",
+            "name": "augment-selection",
+            "payload": {
+              "schemaVersion": 1,
+              "generation": 1,
+              "revision": 1,
+              "matchSessionId": "m",
+              "offerId": "offer1",
+              "offerRevision": 1,
+              "ratingRevision": 0,
+              "championId": 84,
+              "mode": "mayhem",
+              "modeVariant": "standard",
+              "phase": "pending_visible",
+              "dialogVisibility": "visible",
+              "gameForeground": true,
+              "gameMinimized": false,
+              "evidenceTtlMs": 1200,
+              "freshnessAgeMs": 0,
+              "visibilityAgeMs": 0,
+              "identityAgeMs": 0,
+              "geometry": {
+                "coordinateSpace": "capture_px",
+                "captureWidthPx": 1920,
+                "captureHeightPx": 1080,
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                }
+              },
+              "choices": [
+                {
+                  "slot": 0,
+                  "key": "id0",
+                  "localizedName": "Card 0",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 200,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 1,
+                  "key": "id1",
+                  "localizedName": "Card 1",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 500,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 2,
+                  "key": "id2",
+                  "localizedName": "Card 2",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 800,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "op": "advance",
+            "ms": 1000
+          },
+          {
+            "op": "emit",
+            "name": "augment-selection",
+            "payload": {
+              "schemaVersion": 1,
+              "generation": 1,
+              "revision": 2,
+              "matchSessionId": "m",
+              "offerId": "offer1",
+              "offerRevision": 1,
+              "ratingRevision": 0,
+              "championId": 84,
+              "mode": "mayhem",
+              "modeVariant": "standard",
+              "phase": "pending_visible",
+              "dialogVisibility": "visible",
+              "gameForeground": true,
+              "gameMinimized": false,
+              "evidenceTtlMs": 1200,
+              "freshnessAgeMs": 0,
+              "visibilityAgeMs": 0,
+              "identityAgeMs": 0,
+              "geometry": {
+                "coordinateSpace": "capture_px",
+                "captureWidthPx": 1920,
+                "captureHeightPx": 1080,
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                }
+              },
+              "choices": [
+                {
+                  "slot": 0,
+                  "key": "id0",
+                  "localizedName": "Card 0",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 200,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 1,
+                  "key": "id1",
+                  "localizedName": "Card 1",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 500,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 2,
+                  "key": "id2",
+                  "localizedName": "Card 2",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 800,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "op": "advance",
+            "ms": 1000
+          },
+          {
+            "op": "window",
+            "origin": {
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "op": "emit",
+            "name": "augment-selection",
+            "payload": {
+              "schemaVersion": 1,
+              "generation": 1,
+              "revision": 3,
+              "matchSessionId": "m",
+              "offerId": "offer1",
+              "offerRevision": 1,
+              "ratingRevision": 0,
+              "championId": 84,
+              "mode": "mayhem",
+              "modeVariant": "standard",
+              "phase": "pending_visible",
+              "dialogVisibility": "visible",
+              "gameForeground": true,
+              "gameMinimized": false,
+              "evidenceTtlMs": 1200,
+              "freshnessAgeMs": 0,
+              "visibilityAgeMs": 0,
+              "identityAgeMs": 0,
+              "geometry": {
+                "coordinateSpace": "capture_px",
+                "captureWidthPx": 1920,
+                "captureHeightPx": 1080,
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                }
+              },
+              "choices": [
+                {
+                  "slot": 0,
+                  "key": "id0",
+                  "localizedName": "Card 0",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 200,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 1,
+                  "key": "id1",
+                  "localizedName": "Card 1",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 500,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 2,
+                  "key": "id2",
+                  "localizedName": "Card 2",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 800,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      ],
+      "result": [
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": true,
+          "badges": []
+        },
+        {
+          "hidden": true,
+          "badges": []
+        }
+      ]
+    },
+    {
+      "id": "a-language-change-draws-with-the-rating-of-that-moment",
+      "fn": "Date.__augmentBadgesOracle",
+      "args": [
+        "a-language-change-draws-with-the-rating-of-that-moment",
+        {
+          "storage": {
+            "mayhemTier_v1": "1"
+          }
+        },
+        [
+          {
+            "op": "emit",
+            "name": "augment-selection",
+            "payload": {
+              "schemaVersion": 1,
+              "generation": 1,
+              "revision": 1,
+              "matchSessionId": "m",
+              "offerId": "offer1",
+              "offerRevision": 1,
+              "ratingRevision": 0,
+              "championId": 84,
+              "mode": "mayhem",
+              "modeVariant": "standard",
+              "phase": "pending_visible",
+              "dialogVisibility": "visible",
+              "gameForeground": true,
+              "gameMinimized": false,
+              "evidenceTtlMs": 1200,
+              "freshnessAgeMs": 0,
+              "visibilityAgeMs": 0,
+              "identityAgeMs": 0,
+              "geometry": {
+                "coordinateSpace": "capture_px",
+                "captureWidthPx": 1920,
+                "captureHeightPx": 1080,
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                }
+              },
+              "choices": [
+                {
+                  "slot": 0,
+                  "key": "id0",
+                  "localizedName": "Card 0",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 200,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 1,
+                  "key": "id1",
+                  "localizedName": "Card 1",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 500,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 2,
+                  "key": "id2",
+                  "localizedName": "Card 2",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 800,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "op": "advance",
+            "ms": 1000
+          },
+          {
+            "op": "emit",
+            "name": "augment-selection",
+            "payload": {
+              "schemaVersion": 1,
+              "generation": 1,
+              "revision": 2,
+              "matchSessionId": "m",
+              "offerId": "offer1",
+              "offerRevision": 1,
+              "ratingRevision": 0,
+              "championId": 84,
+              "mode": "mayhem",
+              "modeVariant": "standard",
+              "phase": "pending_visible",
+              "dialogVisibility": "visible",
+              "gameForeground": true,
+              "gameMinimized": false,
+              "evidenceTtlMs": 1200,
+              "freshnessAgeMs": 0,
+              "visibilityAgeMs": 0,
+              "identityAgeMs": 0,
+              "geometry": {
+                "coordinateSpace": "capture_px",
+                "captureWidthPx": 1920,
+                "captureHeightPx": 1080,
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                }
+              },
+              "choices": [
+                {
+                  "slot": 0,
+                  "key": "id0",
+                  "localizedName": "Card 0",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 200,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 1,
+                  "key": "id1",
+                  "localizedName": "Card 1",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 500,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 2,
+                  "key": "id2",
+                  "localizedName": "Card 2",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 800,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "op": "advance",
+            "ms": 1000
+          },
+          {
+            "op": "storage",
+            "key": "uiLang_v1",
+            "value": "de"
+          },
+          {
+            "op": "emit",
+            "name": "augment-selection",
+            "payload": {
+              "schemaVersion": 1,
+              "generation": 1,
+              "revision": 3,
+              "matchSessionId": "m",
+              "offerId": "offer1",
+              "offerRevision": 1,
+              "ratingRevision": 0,
+              "championId": 84,
+              "mode": "mayhem",
+              "modeVariant": "standard",
+              "phase": "pending_visible",
+              "dialogVisibility": "visible",
+              "gameForeground": true,
+              "gameMinimized": false,
+              "evidenceTtlMs": 1200,
+              "freshnessAgeMs": 0,
+              "visibilityAgeMs": 0,
+              "identityAgeMs": 0,
+              "geometry": {
+                "coordinateSpace": "capture_px",
+                "captureWidthPx": 1920,
+                "captureHeightPx": 1080,
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                }
+              },
+              "choices": [
+                {
+                  "slot": 0,
+                  "key": "id0",
+                  "localizedName": "Card 0",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 200,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 1,
+                  "key": "id1",
+                  "localizedName": "Card 1",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 500,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                },
+                {
+                  "slot": 2,
+                  "key": "id2",
+                  "localizedName": "Card 2",
+                  "identityConfidence": 1,
+                  "cardRectPx": {
+                    "x": 800,
+                    "y": 100,
+                    "width": 200,
+                    "height": 400
+                  },
+                  "rating": {
+                    "metadataSchema": 3,
+                    "sourcePopulation": "champion-mode",
+                    "evaluatedAtUnixSeconds": 1700000000,
+                    "retrievedAtUnixSeconds": 1700000000,
+                    "sourceGeneratedAtUnixSeconds": 1699999900,
+                    "sourceMaxAgeSeconds": 172800,
+                    "ttlSeconds": 2,
+                    "dataVersion": "fixture",
+                    "modeVariant": null,
+                    "sourceVariant": null,
+                    "sourcePatch": "16.20",
+                    "sourceUrl": "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id=84",
+                    "applicability": "base-only",
+                    "status": "available",
+                    "label": "S",
+                    "provider": "blitz.gg",
+                    "scale": "S/A/B/C/D",
+                    "championId": 84,
+                    "mode": "mayhem",
+                    "scope": "champion",
+                    "tierId": 1,
+                    "pickRate": null
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      ],
+      "result": [
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": false,
+          "badges": [
+            {
+              "slot": 0,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 300,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 1,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 600,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            },
+            {
+              "slot": 2,
+              "tier": "S",
+              "mode": "mayhem",
+              "compact": false,
+              "left": 900,
+              "top": 430.49,
+              "maxWidth": 184,
+              "icon": 23,
+              "tierFont": 23,
+              "padding": 11.27,
+              "gap": 8.05,
+              "contextFont": 10,
+              "contextLine": 11.67,
+              "sourceFont": 10,
+              "sourceLine": 10.91,
+              "context": "Champion",
+              "source": "Blitz",
+              "pickRate": null
+            }
+          ]
+        },
+        {
+          "hidden": true,
+          "badges": []
         },
         {
           "hidden": true,

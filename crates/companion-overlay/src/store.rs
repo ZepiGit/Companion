@@ -223,6 +223,10 @@ pub struct OverlayState {
     augment_selection: Option<Received<Parsed<RawPayload>>>,
     /// The consumer of that stream: the offer on screen and its ratings.
     augments: Controller,
+    /// The wall clock, in Unix milliseconds, of the last event after which
+    /// the page draws the augment plates again. The page rates the cards when
+    /// it draws, so a frame between two draws keeps the decision of the last.
+    augment_redraw_wall_ms: Option<f64>,
     move_mode: Option<Received<Parsed<MoveModePayload>>>,
     overlay_control: Option<Received<Parsed<OverlayControlPayload>>>,
     global_key: Option<Received<Parsed<GlobalKeyPayload>>>,
@@ -272,6 +276,7 @@ impl OverlayState {
             // `create({ enabled: overlaysAllowed() })` before the master
             // switch is known (ui/overlay.js:807).
             augments: Controller::new(false),
+            augment_redraw_wall_ms: None,
             move_mode: None,
             overlay_control: None,
             global_key: None,
@@ -365,10 +370,13 @@ impl OverlayState {
                 // receipt is only renewed by a snapshot the consumer takes.
                 if self.augments.accept(&raw, millis(now), 0.0) {
                     self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                    self.redraw_augments();
                 }
             }
             EventName::MoveMode => {
                 self.move_mode = Some(received(Parsed::<MoveModePayload>::parse(raw), now));
+                // The handler re-reads the window's origin, which draws.
+                self.redraw_augments();
             }
             EventName::OverlayControl => self.apply_overlay_control(raw, now),
             EventName::GlobalKey => writes = self.apply_global_key(raw, now, items),
@@ -407,8 +415,15 @@ impl OverlayState {
             // tells the augment consumer; only a known state is authoritative.
             self.augments
                 .set_enabled(self.control.is_enabled(), self.control.get().is_some());
+            self.redraw_augments();
         }
         accepted
+    }
+
+    /// The page draws the augment plates now: the plates are rated as of this
+    /// wall-clock moment until the next draw.
+    fn redraw_augments(&mut self) {
+        self.augment_redraw_wall_ms = Some(self.wall_now_ms());
     }
 
     /// Replaces the pref map with the `storage_initialize` snapshot. Values are
@@ -496,12 +511,22 @@ impl OverlayState {
             let resets_keys = change.key == companion_core::prefs::keys::OVERLAY_HOLD_V1;
             // ui/loadscreen.js:171-173 — the page re-renders for every visible
             // change of these keys, whether or not the effective value moved.
-            let renders = self
-                .prefs
-                .apply_remote_change(&change)
+            let changed = self.prefs.apply_remote_change(&change);
+            let renders = changed
+                .as_ref()
                 .is_some_and(|changed| renders_loadscreen(&changed.key));
             if renders {
                 self.render_loadscreen();
+            }
+            // ui/overlay.js:905 and the language handler (`onI18nApply`):
+            // the Mayhem switch and the UI language draw the plates again.
+            if changed.as_ref().is_some_and(|changed| {
+                matches!(
+                    changed.key.as_str(),
+                    keys::MAYHEM_TIER_V1 | keys::UI_LANG_V1
+                )
+            }) {
+                self.redraw_augments();
             }
             if resets_keys {
                 self.down_keys.clear();
@@ -534,6 +559,12 @@ impl OverlayState {
 
     pub fn augment_selection(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.augment_selection.as_ref()
+    }
+
+    /// When the page last drew the augment plates because of an event, on the
+    /// wall clock in Unix milliseconds. `None` before the first one.
+    pub fn augment_redraw_wall_ms(&self) -> Option<f64> {
+        self.augment_redraw_wall_ms
     }
 
     /// The augment consumer: the offer the badges are drawn for.

@@ -109,7 +109,7 @@ impl Theme {
             radius_sm: 6.0,
             font_size_sm: 12.0,
             plate_font_px: 12.0,
-            line_strong: css_color("#2A2A2A"),
+            line_strong: css_color("#34343f"),
             tier: [
                 css_color("#9a6cff"),
                 css_color("#6e7bff"),
