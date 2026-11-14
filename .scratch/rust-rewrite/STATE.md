@@ -29,6 +29,7 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 | 70 Overlay-Schriften einbetten | `install_fonts` liest JetBrains Mono zur Laufzeit vom Quellbaum-Pfad; im ausgelieferten Binary fehlt die Schrift (Fund aus Ticket 30) | 29, 30, 31, 32 |
 | 71 Overlay-Theme wie im Overlay-Dokument | `ui/overlay.html` trägt kein `data-theme`, der Terminal-Block greift dort nicht; `Theme` übernimmt seit Ticket 26 Terminal-Werte (Fund bei der Integration von 31, mit Playwright gemessen) | 29, 30, 31, 32 |
 | 72 Runen-Bäume über die Host-Naht | `parse_meta` flacht `runesReforged.json` ab, der App-Katalog kennt keine Bäume; volles Runen-Board der Match-Details (Review-Befund 6 aus Ticket 58) und der Champion-Seite (Ticket 52) brauchen sie | 58 (52 wartet auf 72) |
+| 73 Dioxus-Remount über Keys | Ein einzelner Knoten mit `key` wird in Dioxus 0.7 bei gleicher Vorlage wiederverwendet; ein gewollter Neuaufbau (frische Bildversuche, Schnappschüsse) findet so nicht statt (Fund aus Ticket 59, `ProfileContent` aus 57) — Prüfung aller Stellen | 59 |
 | 69 Move-Mode zeigt Panelinhalt | Shell zeichnet im Move-Mode Rahmen statt Inhalt für alle Panels (Review-Befund aus Ticket 29, Shell-Thema) | 29, 30, 31, 32 |
 
 Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quellenregel, Performance-Diagramm, Fremdprofil-Liste). Ticket 63 legt die Produktversion auf eine Quelle fest (`crates/companion-app/Cargo.toml`, 0.2.0 seit Ticket 48).
