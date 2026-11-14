@@ -1533,10 +1533,9 @@ fn a_dragged_panel_is_clamped_with_its_real_size_and_stays_on_screen() {
     // px is the size of the outline and of the clamp.
     let mut rig = saved_at(1000.0, 100.0);
     move_mode(&mut rig, true, 100);
-    assert!(
-        rig.harness.query_by_label("Your team").is_none(),
-        "move mode shows the outline in place of the content"
-    );
+    // The outline lies over the content, which stays: a placeholder would be
+    // the name alone.
+    rig.harness.get_by_label("Your team");
     rig.harness.get_by_label("Item difference");
 
     rig.harness.hover_at(egui::pos2(1010.0, 110.0));

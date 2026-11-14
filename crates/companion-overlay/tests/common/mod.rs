@@ -40,6 +40,12 @@ pub fn overlay_element(key: &str) -> Color32 {
     colour(&golden()["overlay"], "elements", key)
 }
 
+/// What Chromium does with the jungle route's ring: the `animated`, `noAnim`
+/// (`uiAnim_v1 = "0"`) and `reducedMotion` runs of the real element.
+pub fn ring_golden(run: &str) -> &'static Value {
+    &golden()["jungleRouteRing"][run]
+}
+
 /// An ink variable of the loadscreen's style scope, as `--ink`.
 pub fn loadscreen_ink(name: &str) -> Color32 {
     colour(&golden()["loadscreen"], "tokens", name)
@@ -48,6 +54,15 @@ pub fn loadscreen_ink(name: &str) -> Color32 {
 /// The `data-theme` the overlay document carries (`None`: no attribute).
 pub fn overlay_data_theme() -> Option<String> {
     golden()["overlay"]["dataTheme"].as_str().map(str::to_owned)
+}
+
+/// What the overlay document does to its panels in move mode, one entry per
+/// scene (`moveMode` of the golden): the scene's inputs and the facts of every
+/// panel before, during and after the mode.
+pub fn move_mode_scenes() -> &'static serde_json::Map<String, Value> {
+    golden()["moveMode"]
+        .as_object()
+        .expect("the golden has move mode scenes")
 }
 
 /// A recorded element colour of the loadscreen document, as `role_lane`.

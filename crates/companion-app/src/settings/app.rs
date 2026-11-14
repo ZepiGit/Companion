@@ -22,6 +22,39 @@ use super::{
 };
 use crate::state::AppState;
 
+/// The busy gate of the game-config flow, shared by the buttons of the App
+/// card and the proxies of the fullscreen card: whichever starts first holds
+/// the others.
+#[derive(Clone)]
+pub struct ConfigGate(pub Rc<BusyGate>);
+
+/// The shared gate: the one the settings tab provides, or the component's
+/// own where none is provided (a card rendered on its own).
+pub fn use_config_gate() -> Rc<BusyGate> {
+    let provided = try_use_context::<ConfigGate>();
+    let own = use_hook(|| ConfigGate(Rc::new(BusyGate::default())));
+    provided.unwrap_or(own).0
+}
+
+/// Starts one game-config action from the click of its button. Every write
+/// to `game.cfg` begins here, from a click.
+pub fn start_config_action(
+    state: AppState,
+    signals: SettingsSignals,
+    gate: Rc<BusyGate>,
+    action: ConfigAction,
+) {
+    spawn(async move {
+        let surface = DomSurface {
+            state: state.clone(),
+            status: signals.config_status,
+            busy: signals.config_busy,
+        };
+        let backend = state.backend();
+        run_action(&*backend, &surface, &gate, action).await;
+    });
+}
+
 /// The version of this build; the old UI showed a fixed text.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The CI build number, when the build set one.
@@ -234,7 +267,7 @@ impl ConfigSurface for DomSurface {
 fn GameConfigCard(hidden: bool) -> Element {
     let state = use_context::<AppState>();
     let signals = use_context::<SettingsSignals>();
-    let gate = use_hook(|| Rc::new(BusyGate::default()));
+    let gate = use_config_gate();
     let lang = state.lang();
     let busy = *signals.config_busy.read();
     let status = signals.config_status.read().clone();
@@ -242,17 +275,7 @@ fn GameConfigCard(hidden: bool) -> Element {
 
     // Every write to game.cfg starts here, from the click of its own button.
     let start = move |action: ConfigAction| {
-        let state = state.clone();
-        let gate = gate.clone();
-        spawn(async move {
-            let surface = DomSurface {
-                state: state.clone(),
-                status: signals.config_status,
-                busy: signals.config_busy,
-            };
-            let backend = state.backend();
-            run_action(&*backend, &surface, &gate, action).await;
-        });
+        start_config_action(state.clone(), signals, gate.clone(), action);
     };
     let check = start.clone();
     let apply = start.clone();

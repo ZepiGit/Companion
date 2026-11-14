@@ -9,6 +9,7 @@ use dioxus::prelude::*;
 use super::items::ViewImg;
 use super::HideButton;
 use crate::i18n_ctx;
+use crate::remount::Remount;
 use crate::state::AppState;
 
 #[component]
@@ -31,8 +32,8 @@ pub fn RunesSection(lang: Lang) -> Element {
                 h3 { "data-i18n": "rec.runes", {i18n_ctx::tr(lang, "rec.runes").as_ref()} }
                 span { id: "rec-rune-head", class: "rune-head-slot",
                     if let Some(tabs) = tabs {
-                        for generation in [generation] {
-                            RuneTabs { key: "{generation}", tabs: tabs.clone(), shown }
+                        Remount { epoch: generation,
+                            RuneTabs { tabs: tabs.clone(), shown }
                         }
                     }
                 }
@@ -40,8 +41,8 @@ pub fn RunesSection(lang: Lang) -> Element {
             div { id: "rec-runes",
                 if let Some(current) = current {
                     // Each shown page is a new board, like `show(idx)` builds it.
-                    for build in [(generation, builds)] {
-                        RunePage { key: "{build.0}-{build.1}", page: current.clone() }
+                    Remount { epoch: format!("{generation}-{builds}"),
+                        RunePage { page: current.clone() }
                     }
                 }
             }

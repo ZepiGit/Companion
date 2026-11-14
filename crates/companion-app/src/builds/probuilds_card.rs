@@ -102,26 +102,20 @@ pub fn rebuild_pro_list(ctx: &BuildsCtx) {
 
 /// `loadBuildsProbuilds`, run where the old UI runs it: on every manager
 /// redraw (`renderManager()`: a champion pick, a build-level action, a language
-/// change, a reloaded catalog) and on a mode change. A champion the memo holds
-/// renders from it, which is a list rebuild without a fetch; leaving Rift hides
-/// the card and empties the list. The fetch itself goes out once per champion
-/// (`ProLoad`), and its answer is a list rebuild as well.
+/// change, a completed item load) and on a mode change. A champion the memo
+/// holds renders from it, which is a list rebuild without a fetch; leaving
+/// Rift hides the card and empties the list. A champion the memo does not hold
+/// asks for its pro matches; the request waits for the champion's slug when
+/// the names are not loaded yet. The arrival of the names (a meta load) is no
+/// redraw: it only lets a waiting request go out.
 pub fn use_pro_loader(ctx: &BuildsCtx) {
     let ctx = ctx.clone();
-    // The slug changes when the catalog of the champion arrives; other catalog
-    // loads are no redraw of the manager.
+    // The slug of the shown champion, as the trigger of a waiting request.
     let slug = {
         let ctx = ctx.clone();
         use_memo(move || {
             let champion = ctx.scope.read().as_ref().map(|pick| pick.id)?;
-            let loaded = ctx.state.data.static_data.state.read();
-            match &loaded.meta {
-                CatalogState::Ready(meta) => meta
-                    .champions
-                    .get(&champion)
-                    .map(|champ| champ.slug.clone()),
-                _ => None,
-            }
+            slug_of(&ctx, champion)
         })
     };
     // The language as a value: the store carries every other key as well.
@@ -129,45 +123,94 @@ pub fn use_pro_loader(ctx: &BuildsCtx) {
         let state = ctx.state.clone();
         use_memo(move || state.lang())
     };
-    use_effect(move || {
-        let champion = ctx.scope.read().as_ref().map(|pick| pick.id);
-        let rift = *ctx.rift.read();
-        let slug = slug.read().clone();
-        // The other redraws of the manager.
-        let _ = *ctx.state.data.builds_redraws.read();
-        let _ = *lang.read();
-        let mut pro = ctx.pro;
-        let seq = pro.write().sync(champion, rift);
-        // Whatever this run draws — the memoized answer, the loading card or
-        // the hidden card — the rows of before are gone.
-        rebuild_pro_list(&ctx);
-        let (Some(seq), Some(champion), Some(slug)) = (seq, champion, slug) else {
-            return;
-        };
+    // The completed item loads.
+    let items_loaded = {
+        let catalogs = ctx.state.data.static_data.state;
+        use_memo(move || catalogs.read().items_loaded)
+    };
+    // The request of the last redraw that has not gone out yet.
+    let waiting = use_signal(|| None::<(u64, i64)>);
+
+    // A manager redraw.
+    {
         let ctx = ctx.clone();
-        spawn(async move {
-            let result = ctx
-                .state
-                .backend()
-                .invoke(
-                    CommandName::FetchProbuilds,
-                    json!({ "slug": slug, "championId": champion }),
-                )
-                .await
-                .and_then(|value| {
-                    serde_json::from_value::<ProBuildsResponse>(value)
-                        .map_err(|error| error.to_string())
-                });
-            let shown = Shown {
-                champion: ctx.scope.peek().as_ref().map(|pick| pick.id),
-                rift: *ctx.rift.peek(),
-            };
+        use_effect(move || {
+            let champion = ctx.scope.read().as_ref().map(|pick| pick.id);
+            let rift = *ctx.rift.read();
+            let _ = *ctx.state.data.builds_redraws.read();
+            let _ = *lang.read();
+            let _ = *items_loaded.read();
             let mut pro = ctx.pro;
-            if pro.write().arrive(seq, champion, shown, result) {
-                // A new answer is a new list.
-                rebuild_pro_list(&ctx);
-            }
+            let seq = pro.write().sync(champion, rift);
+            // Whatever this run draws — the memoized answer, the loading card
+            // or the hidden card — the rows of before are gone.
+            rebuild_pro_list(&ctx);
+            let mut pending = waiting;
+            pending.set(seq.zip(champion));
+            start_waiting(&ctx, waiting);
         });
+    }
+    // The names arrived: a waiting request may go out, nothing is redrawn.
+    use_effect(move || {
+        let _ = slug.read();
+        start_waiting(&ctx, waiting);
+    });
+}
+
+/// The Data Dragon slug of `champion` in the loaded names.
+fn slug_of(ctx: &BuildsCtx, champion: i64) -> Option<String> {
+    let loaded = ctx.state.data.static_data.state.read();
+    match &loaded.meta {
+        CatalogState::Ready(meta) => meta
+            .champions
+            .get(&champion)
+            .map(|champ| champ.slug.clone()),
+        _ => None,
+    }
+}
+
+/// Sends the waiting request once the names know its champion.
+fn start_waiting(ctx: &BuildsCtx, mut waiting: Signal<Option<(u64, i64)>>) {
+    let Some((seq, champion)) = *waiting.peek() else {
+        return;
+    };
+    let slug = {
+        let loaded = ctx.state.data.static_data.state.peek();
+        match &loaded.meta {
+            CatalogState::Ready(meta) => meta
+                .champions
+                .get(&champion)
+                .map(|champ| champ.slug.clone()),
+            _ => None,
+        }
+    };
+    let Some(slug) = slug else {
+        return;
+    };
+    waiting.set(None);
+    let ctx = ctx.clone();
+    spawn(async move {
+        let result = ctx
+            .state
+            .backend()
+            .invoke(
+                CommandName::FetchProbuilds,
+                json!({ "slug": slug, "championId": champion }),
+            )
+            .await
+            .and_then(|value| {
+                serde_json::from_value::<ProBuildsResponse>(value)
+                    .map_err(|error| error.to_string())
+            });
+        let shown = Shown {
+            champion: ctx.scope.peek().as_ref().map(|pick| pick.id),
+            rift: *ctx.rift.peek(),
+        };
+        let mut pro = ctx.pro;
+        if pro.write().arrive(seq, champion, shown, result) {
+            // A new answer is a new list.
+            rebuild_pro_list(&ctx);
+        }
     });
 }
 

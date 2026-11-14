@@ -37,10 +37,7 @@ pub async fn load(backend: &Backend<'_>) {
         // build (in practice only TLS backend init) would kill the loader without
         // emitting any status event. The error takes the same 15 s retry path as
         // a fetch error.
-        let http = match reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .build()
-        {
+        let http = match crate::http::anonymous(Duration::from_secs(10)) {
             Ok(http) => http,
             Err(e) => {
                 let _ = backend.events.publish(

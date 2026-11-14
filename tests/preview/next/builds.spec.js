@@ -646,7 +646,7 @@ async function expandAndOpen(page) {
   await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "true");
   await list.locator(".pb-row").nth(7).locator(".pb-head").click();
   await expect(list.locator(".pb-row").nth(7)).toHaveClass(/open/);
-  await expect(list.locator(".pb-row").nth(7).locator(".pb-detail .rune-icon")).not.toHaveCount(0);
+  await expect(list.locator(".pb-row").nth(7).locator(".pb-detail .pbd-block")).not.toHaveCount(0);
 }
 
 async function expectRebuiltList(page) {
@@ -655,7 +655,54 @@ async function expectRebuiltList(page) {
   await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "false");
   await expect(list).not.toHaveClass(/is-expanded/);
   await expect(list.locator(".pb-row.open")).toHaveCount(0);
-  await expect(list.locator(".pb-detail .rune-icon")).toHaveCount(0);
+  await expect(list.locator(".pb-detail .pbd-block")).toHaveCount(0);
+}
+
+// The list as expandAndOpen left it: nothing redrew it.
+async function expectUntouchedList(page) {
+  await page.waitForTimeout(300);
+  await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#builds-probuilds .pb-row").nth(7)).toHaveClass(/open/);
+  await expect(page.locator("#builds-probuilds .pb-row.open .pb-detail .pbd-block")).not.toHaveCount(0);
+}
+
+// Holds or fails the catalog commands the test names; installed before the
+// mock bridge exists. `Date.now` can be moved forward (the lock after a failed
+// names load counts on it).
+async function controlCatalogs(page) {
+  await page.addInitScript(() => {
+    const control = { hold: new Set(), fail: new Set(), pending: [], calls: {} };
+    window.__catalogs = control;
+    window.__skewMs = 0;
+    const realNow = Date.now.bind(Date);
+    Date.now = () => realNow() + window.__skewMs;
+    let installed;
+    Object.defineProperty(window, "__TAURI__", {
+      configurable: true,
+      get: () => installed,
+      set(value) {
+        const invoke = value.core.invoke;
+        value.core.invoke = (command, args) => {
+          control.calls[command] = (control.calls[command] || 0) + 1;
+          if (control.fail.has(command)) return Promise.reject(`${command} unavailable`);
+          if (!control.hold.has(command)) return invoke(command, args);
+          return new Promise((resolve, reject) => control.pending.push({ command, release: () => Promise.resolve(invoke(command, args)).then(resolve, reject) }));
+        };
+        installed = value;
+      },
+    });
+  });
+}
+
+const catalogCalls = (page, command) => page.evaluate((name) => window.__catalogs.calls[name] || 0, command);
+
+async function releaseCatalog(page, command) {
+  await expect.poll(() => page.evaluate((name) => window.__catalogs.pending.filter((entry) => entry.command === name).length, command)).toBeGreaterThan(0);
+  await page.evaluate((name) => {
+    window.__catalogs.hold.delete(name);
+    for (const entry of window.__catalogs.pending.filter((entry) => entry.command === name)) entry.release();
+    window.__catalogs.pending = window.__catalogs.pending.filter((entry) => entry.command !== name);
+  }, command);
 }
 
 const proFetches = (page) =>
@@ -712,6 +759,84 @@ test("a manager redraw rebuilds the memoized pro list, an item edit does not", a
   await expect(page.locator('[data-i18n="builds.orderTitle"]')).toHaveText("Build-Reihenfolge");
   await expectRebuiltList(page);
   expect(await proFetches(page)).toBe(1);
+});
+
+// setLocale loads the items and the names apart; the item callback redraws
+// the manager (ui/main.js:301–305), installing the names does not.
+test("a catalog reload redraws the pro list when its items are in, not when the names leave or arrive", async ({ page }) => {
+  await controlCatalogs(page);
+  await withChampion(page);
+  await expandAndOpen(page);
+  await page.evaluate(() => {
+    window.__catalogs.hold.add("get_item_db");
+    window.__catalogs.hold.add("get_static_meta");
+    window.previewRuntime.emit("locale", { locale: "de_DE" });
+  });
+  // The items are out, the names are gone: no redraw yet.
+  await expect.poll(() => page.evaluate(() => window.__catalogs.pending.length)).toBeGreaterThan(0);
+  await expectUntouchedList(page);
+  // The items arrive: the manager redraws.
+  await releaseCatalog(page, "get_item_db");
+  await expectRebuiltList(page);
+  // The names arrive later: no redraw.
+  await expandAndOpen(page);
+  await releaseCatalog(page, "get_static_meta");
+  await expect.poll(() => page.evaluate(() => window.__companionData?.locale)).toBe("de_DE");
+  await expectUntouchedList(page);
+  expect(await proFetches(page)).toBe(1);
+});
+
+test("a names load on its own neither redraws the pro list nor fetches it again", async ({ page }) => {
+  await controlCatalogs(page);
+  await withChampion(page);
+  // The names of a new client locale fail; the items of that load still arrive (a redraw).
+  await page.evaluate(() => {
+    window.__catalogs.fail.add("get_static_meta");
+    window.previewRuntime.emit("locale", { locale: "de_DE" });
+  });
+  await expect.poll(() => catalogCalls(page, "get_static_meta")).toBe(2);
+  await expandAndOpen(page);
+  const itemLoads = await catalogCalls(page, "get_item_db");
+
+  // After the lock, the tier list (on its activation or its retry) loads the
+  // names alone.
+  await page.evaluate(() => {
+    window.__catalogs.fail.delete("get_static_meta");
+    window.__skewMs += 61_000;
+  });
+  await page.locator('.tab[data-tab="recs"]').click();
+  const card = page.locator("#tier-list-container .state-card--error");
+  await expect
+    .poll(async () => (await catalogCalls(page, "get_static_meta")) === 3 || (await card.isVisible()))
+    .toBe(true);
+  if ((await catalogCalls(page, "get_static_meta")) < 3) await card.getByRole("button").click();
+  await expect.poll(() => catalogCalls(page, "get_static_meta")).toBe(3);
+  await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();
+  expect(await catalogCalls(page, "get_item_db")).toBe(itemLoads);
+
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expectUntouchedList(page);
+  expect(await proFetches(page)).toBe(1);
+});
+
+// The old handlers trim the prompt and return on a blank name before
+// renderManager() (main.js:5028–5029, 5042–5043); a valid name redraws even
+// when it changes nothing.
+test("a blank build name redraws nothing, the same name again redraws the manager", async ({ page }) => {
+  await withChampion(page);
+  await expandAndOpen(page);
+  page.once("dialog", (dialog) => dialog.accept("   "));
+  await page.locator("#build-new").click();
+  await expect(page.locator("#build-chips .chip")).toHaveCount(1);
+  await expectUntouchedList(page);
+  page.once("dialog", (dialog) => dialog.accept(""));
+  await page.locator("#build-rename").click();
+  await expectUntouchedList(page);
+  const current = (await page.locator("#build-chips .chip.active .chip-name").textContent()).trim();
+  page.once("dialog", (dialog) => dialog.accept(current));
+  await page.locator("#build-rename").click();
+  await expectRebuiltList(page);
+  await expect(page.locator("#build-chips .chip.active .chip-name")).toHaveText(current);
 });
 
 test("a failing pro request shows an error card and never the provider name", async ({ page }) => {

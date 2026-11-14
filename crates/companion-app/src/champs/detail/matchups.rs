@@ -9,6 +9,7 @@ use dioxus::prelude::*;
 use super::items::ViewImg;
 use super::HideButton;
 use crate::i18n_ctx;
+use crate::remount::Remount;
 use crate::state::AppState;
 
 #[component]
@@ -40,8 +41,8 @@ pub fn MatchupsSection(lang: Lang) -> Element {
                     span { class: "verdict-chip verdict-favored", "data-i18n": "live.favored", {i18n_ctx::tr(lang, "live.favored").as_ref()} }
                     div { id: "rec-favored",
                         if let Some(side) = favored.clone() {
-                            for generation in [generation] {
-                                Side { key: "{generation}", side: side.clone() }
+                            Remount { epoch: generation,
+                                Side { side: side.clone() }
                             }
                         }
                     }
@@ -54,8 +55,8 @@ pub fn MatchupsSection(lang: Lang) -> Element {
                     span { class: "verdict-chip verdict-unfavored", "data-i18n": "live.counters", {i18n_ctx::tr(lang, "live.counters").as_ref()} }
                     div { id: "rec-counters",
                         if let Some(side) = counters.clone() {
-                            for generation in [generation] {
-                                Side { key: "{generation}", side: side.clone() }
+                            Remount { epoch: generation,
+                                Side { side: side.clone() }
                             }
                         }
                     }

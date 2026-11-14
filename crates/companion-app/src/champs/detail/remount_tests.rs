@@ -1,7 +1,8 @@
 //! A real rebuild of the page (`renderRecommendations`, a new ProBuilds or
 //! synergies answer) builds new elements in the old UI, so every image starts
-//! over. Here every section mounts its content in a keyed one-item list: a key
-//! on a single node alone keeps the node and its image state. The test fails
+//! over. Here every section mounts its content in a `Remount` over its
+//! generation: a key on a single node alone keeps the node and its image
+//! state. The test fails
 //! every image of a loaded page, rebuilds the page with the same answers, and
 //! expects every image to load again.
 

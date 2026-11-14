@@ -66,6 +66,11 @@ pub struct NextBuyModel {
     pub icon_mode: bool,
     /// The plate's opacity slider (`overlayOpacity_v1`).
     pub opacity_percent: f64,
+    /// The build is fully bought: the renderer empties the panel
+    /// (`panel.innerHTML = ""`, ui/overlay.js:397-401). Every other reason
+    /// for [`View::Hidden`] (no game, no item table) only hides it and
+    /// leaves what it last showed in place.
+    pub emptied: bool,
 }
 
 impl NextBuyModel {
@@ -75,12 +80,13 @@ impl NextBuyModel {
     pub fn build(live: Option<&Value>, items: Option<&ItemDb>, prefs: &PrefStore) -> Self {
         let lang = ui_lang(prefs);
         let icon_mode = prefs.get(keys::OVERLAY_ITEM_MODE_V1) == Some("icon");
-        let view = match (live.filter(|live| in_game(live)), items) {
+        let (view, emptied) = match (live.filter(|live| in_game(live)), items) {
             (Some(live), Some(db)) => view_of(live, db, prefs, lang, icon_mode),
-            _ => View::Hidden,
+            _ => (View::Hidden, false),
         };
         Self {
             view,
+            emptied,
             icon_mode,
             opacity_percent: prefs
                 .get_number(keys::OVERLAY_OPACITY_V1)
@@ -94,7 +100,14 @@ pub fn in_game(live: &Value) -> bool {
     live["inGame"] == Value::Bool(true)
 }
 
-fn view_of(live: &Value, db: &ItemDb, prefs: &PrefStore, lang: Lang, icon_mode: bool) -> View {
+/// The view and whether the build is fully bought ([`NextBuyModel::emptied`]).
+fn view_of(
+    live: &Value,
+    db: &ItemDb,
+    prefs: &PrefStore,
+    lang: Lang,
+    icon_mode: bool,
+) -> (View, bool) {
     let owned = owned_ids(live);
     let gold = live["gold"].as_f64().unwrap_or(0.0);
     let game = normalize_context(live);
@@ -107,7 +120,7 @@ fn view_of(live: &Value, db: &ItemDb, prefs: &PrefStore, lang: Lang, icon_mode: 
     let Some(target) = target else {
         if !build.is_empty() {
             // The build is fully bought.
-            return View::Hidden;
+            return (View::Hidden, true);
         }
         // A saved build can be unverified rather than gone, when the mode is
         // unknown or the item data does not vouch for it.
@@ -118,11 +131,8 @@ fn view_of(live: &Value, db: &ItemDb, prefs: &PrefStore, lang: Lang, icon_mode: 
         } else {
             "live.noBuild"
         };
-        return View::Note(format!(
-            "{} G \u{2014} {}",
-            gold.floor() as i64,
-            tr(reason, lang)
-        ));
+        let note = format!("{} G \u{2014} {}", gold.floor() as i64, tr(reason, lang));
+        return (View::Note(note), false);
     };
 
     let url = |id: i64| icon_mode.then(|| icon_url(db, id)).flatten();
@@ -164,10 +174,13 @@ fn view_of(live: &Value, db: &ItemDb, prefs: &PrefStore, lang: Lang, icon_mode: 
             )
         })
         .collect();
-    View::Rows {
-        target: target_row,
-        components,
-    }
+    (
+        View::Rows {
+            target: target_row,
+            components,
+        },
+        false,
+    )
 }
 
 struct RowInput {
@@ -470,11 +483,11 @@ pub fn active_build(
 }
 
 /// The manual target of `flexTarget_v1`, `LolData.getFlexTarget`.
-fn flex_target(prefs: &PrefStore) -> Option<i64> {
+pub(crate) fn flex_target(prefs: &PrefStore) -> Option<i64> {
     prefs.get_json(keys::FLEX_TARGET_V1)
 }
 
-fn manual_mode(prefs: &PrefStore) -> bool {
+pub(crate) fn manual_mode(prefs: &PrefStore) -> bool {
     prefs.get(keys::TARGET_MODE_V1) == Some("manual")
 }
 

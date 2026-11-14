@@ -28,7 +28,7 @@ pub const WRAPPER_CSS: &str =
     "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; }";
 
 /// The stylesheets of the real UI, embedded as one `<style>` element in the
-/// order of ui/index.html's head (tokens, style, themes, variants, settings, profile, terminal)
+/// order of ui/index.html's head (tokens, style, themes, variants, settings, profile, terminal, then the loading view, jungle tracker and overlay cards sheets)
 /// followed by the wrapper chain rules. ui/ itself stays untouched; the
 /// terminal block must stay behind style.css to keep the old cascade.
 const SHELL_CSS: &str = concat!(
@@ -39,6 +39,9 @@ const SHELL_CSS: &str = concat!(
     include_str!("../../../ui/settings.css"),
     include_str!("../../../ui/profile.css"),
     include_str!("../../../ui/terminal.css"),
+    include_str!("../../../ui/loading-view.css"),
+    include_str!("../../../ui/jungle-tracker.css"),
+    include_str!("../../../ui/overlay-cards.css"),
 );
 
 /// The class of the shell root; the Escape bridge of the pro rows leaves the
@@ -171,6 +174,10 @@ pub fn App() -> Element {
             crate::champs::mayhem_hub::DeepDiveDrawer {}
 
             Toast {}
+
+            // The splash lightbox of the collection is modal and covers the
+            // window, like the element the old UI appends to <body>.
+            crate::profile::lightbox::Lightbox {}
 
             crate::onboarding::Onboarding {}
         }

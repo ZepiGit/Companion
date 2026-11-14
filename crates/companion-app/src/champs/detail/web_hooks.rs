@@ -150,6 +150,21 @@ pub fn use_web_hooks(state: &AppState) {
     let _ = state;
 }
 
+/// The script that publishes the page and the catalogs. Other hooks (the
+/// overlay cards, the profile) keep fields of their own on `window.LolData`,
+/// and a spec may add champions to `LolData.champs`: the object and its tables
+/// are merged into, never replaced, and a catalog that is not loaded leaves
+/// its table as it is.
+pub fn publish_script(detail: &Value, champs: &Value, items: &Value) -> String {
+    format!(
+        "window.__companionDetail = {detail};\n\
+         const data = window.LolData = window.LolData || {{}};\n\
+         const merge = (key, table) => {{ if (table) data[key] = Object.assign(data[key] || {{}}, table); }};\n\
+         merge(\"champs\", {champs});\n\
+         merge(\"items\", {items});"
+    )
+}
+
 #[cfg(target_arch = "wasm32")]
 mod imp {
     use super::*;
@@ -277,11 +292,10 @@ return "installed";
             let items = item_db(&publish)
                 .map(|db| serde_json::to_value(db.items()).unwrap_or(Value::Null))
                 .unwrap_or(Value::Null);
-            let script = format!(
-                "window.__companionDetail = {}; const data = window.LolData = window.LolData || {{}}; data.champs = {}; data.items = {};",
-                json!({ "lastRec": last_rec, "lastRecChampObj": last_champ }),
-                champs,
-                items,
+            let script = publish_script(
+                &json!({ "lastRec": last_rec, "lastRecChampObj": last_champ }),
+                &champs,
+                &items,
             );
             let _ = dioxus::document::eval(&script);
         });
@@ -313,6 +327,34 @@ return "installed";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_catalogs_merge_into_an_existing_loldata() {
+        let script = publish_script(
+            &json!({}),
+            &json!({ "103": { "name": "Ahri" } }),
+            &Value::Null,
+        );
+        assert!(
+            script.contains("window.LolData = window.LolData || {}"),
+            "{script}"
+        );
+        assert!(
+            script.contains("Object.assign(data[key] || {}, table)"),
+            "{script}"
+        );
+        assert!(
+            script.contains(r#"merge("champs", {"103":{"name":"Ahri"}})"#),
+            "{script}"
+        );
+        assert!(script.contains(r#"merge("items", null)"#), "{script}");
+        for replacing in ["data.champs =", "data.items =", "window.LolData = {"] {
+            assert!(
+                !script.contains(replacing),
+                "{replacing} replaces what other hooks put there: {script}"
+            );
+        }
+    }
     use serde_json::json;
 
     fn count(tree: &Value, class_name: &str) -> usize {

@@ -352,20 +352,31 @@ fn the_aggregates_load_into_the_sidebar() {
 }
 
 #[test]
-fn the_pool_and_collection_leave_their_hulls_open() {
-    for (tab, slot) in [
-        (Subtab::Pool, "profile-pool-slot"),
-        (Subtab::Collection, "profile-collection-slot"),
+fn the_pool_and_collection_render_into_the_subview_in_place_of_the_overview() {
+    // The pool waits for the aggregates (the overview loads them); the
+    // collection opens its page and asks for its data.
+    for (tab, marker) in [
+        (Subtab::Pool, r#"class="settings-hint""#),
+        (Subtab::Collection, r#"<section class="col-page""#),
     ] {
         let html = render_panel(move |state, prefs| {
             own_overview(state, prefs);
             state.subtab = tab;
+            state.aggregates = Aggregates::Loading;
         });
-        assert!(html.contains(&format!(r#"id="{slot}""#)), "{html}");
+        assert!(html.contains(marker), "{tab:?}: {html}");
+        assert!(
+            html.contains("state-card--loading"),
+            "{tab:?} shows its loading card: {html}"
+        );
         assert_eq!(
             count(&html, "profile-overview-grid"),
             0,
             "only the active sub-view renders"
+        );
+        assert!(
+            !html.contains("profile-pool-slot") && !html.contains("profile-collection-slot"),
+            "the hulls are gone: {html}"
         );
     }
 }

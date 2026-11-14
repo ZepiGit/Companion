@@ -8,6 +8,7 @@ use dioxus::prelude::*;
 use super::{CardPaint, HideButton};
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
+use crate::remount::Remount;
 use crate::state::AppState;
 
 #[component]
@@ -47,8 +48,8 @@ pub fn SkillsSection(lang: Lang) -> Element {
             div { id: "rec-skills", "data-data-state": data_state,
                 match content {
                     Some(HostView::Content(skills)) => rsx! {
-                        for generation in [generation] {
-                            SkillGrid { key: "{generation}", skills: skills.clone() }
+                        Remount { epoch: generation,
+                            SkillGrid { skills: skills.clone() }
                         }
                     },
                     Some(HostView::Card(card)) => rsx! { CardPaint { card, lang } },

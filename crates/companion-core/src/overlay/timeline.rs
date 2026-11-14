@@ -279,7 +279,7 @@ fn inhibitor_rows(live: &Value, p: &Map<String, Value>, input: &TimelineInput<'_
 /// age of the evidence): a running game with a session and a game id, a usable
 /// game time, the game in the foreground and a clock that did not run
 /// backwards.
-fn evidence_allowed(p: &Map<String, Value>, clock_backwards: bool) -> bool {
+pub(crate) fn evidence_allowed(p: &Map<String, Value>, clock_backwards: bool) -> bool {
     p.get("inGame") == Some(&Value::Bool(true))
         && p.get("sessionKey")
             .and_then(Value::as_str)
@@ -298,14 +298,14 @@ fn evidence_allowed(p: &Map<String, Value>, clock_backwards: bool) -> bool {
 
 /// `liveMapAllowed`: only a numeric `mapNumber` equal to `mapId` selects a
 /// map; there is no fallback.
-fn map_allowed(p: &Map<String, Value>, map: f64) -> bool {
+pub(crate) fn map_allowed(p: &Map<String, Value>, map: f64) -> bool {
     let number = |key: &str| p.get(key).filter(|v| v.is_number()).and_then(Value::as_f64);
     number("mapNumber") == Some(map) && number("mapId") == Some(map)
 }
 
 /// `inhibContextAllowed`: the Rift queues on the default terrain, or the
 /// bridge map's heal context.
-fn context_allowed(p: &Map<String, Value>) -> bool {
+pub(crate) fn context_allowed(p: &Map<String, Value>) -> bool {
     let mode = p.get("gameMode").and_then(Value::as_str);
     let queue = p
         .get("queueId")
@@ -407,7 +407,7 @@ fn strict_equals(a: Option<&Value>, b: Option<&Value>) -> bool {
 }
 
 /// JS truthiness of a parsed payload value.
-fn js_truthy(value: &Value) -> bool {
+pub(crate) fn js_truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(flag) => *flag,

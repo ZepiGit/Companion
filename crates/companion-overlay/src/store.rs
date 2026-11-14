@@ -14,9 +14,15 @@ use std::time::{Duration, Instant};
 
 use companion_core::items::ItemDb;
 use companion_core::overlay::augments::Controller;
+use companion_core::overlay::jungle_route::{
+    Clocks as RouteClocks, Controller as RouteController, Gates as RouteGates, RequestId,
+    RouteRequest, Snapshot as RouteSnapshot,
+};
 use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
 };
+use companion_core::overlay::minimap_layer::{BridgePublisher, Calibrations, MinimapController};
+use companion_core::overlay::minimap_tool::{CalibrationTool, DURATION_KEY};
 use companion_core::overlay::next_buy::press_build_hotkey;
 use companion_core::overlay::timeline::clock_ran_backwards;
 use companion_core::overlay::wards::{self, WardState, WardTick};
@@ -265,6 +271,22 @@ pub struct OverlayState {
     /// The control ward counter, folded from every `live` tick when it
     /// arrives (ui/overlay.js:749): a tick between two frames still counts.
     wards: WardState,
+    /// The minimap marker controller, which observes every `live` payload
+    /// when it arrives (ui/overlay.js:750) and keeps the manual camps.
+    minimap: MinimapController,
+    /// The calibration tool; its draft follows the layout key of each `live`
+    /// payload as it arrives.
+    minimap_tool: CalibrationTool,
+    /// The last bridge frame that went out (`lastNativeMinimapFrame`).
+    minimap_publisher: BridgePublisher,
+    /// When the next render of the minimap view is due without an event:
+    /// the expiry of the live or relic evidence (`scheduleEvidenceExpiry`).
+    minimap_expiry: Option<Duration>,
+    /// The static jungle route: asked for once per session, observed at every
+    /// `live` tick, whatever the window shows.
+    jungle_route: RouteController,
+    /// Routes the controller wants from the host and nobody has taken yet.
+    route_requests: Vec<RouteRequest>,
 }
 
 impl Default for OverlayState {
@@ -303,6 +325,12 @@ impl OverlayState {
             wall_clock: WallClock::system(),
             down_keys: BTreeSet::new(),
             wards: WardState::default(),
+            minimap: MinimapController::new(),
+            minimap_tool: CalibrationTool::new(),
+            minimap_publisher: BridgePublisher::default(),
+            minimap_expiry: None,
+            jungle_route: RouteController::new(),
+            route_requests: Vec::new(),
         }
     }
 
@@ -367,7 +395,12 @@ impl OverlayState {
                 self.live_clock_backwards =
                     clock_ran_backwards(self.live.as_ref().map(|live| &live.value.raw), Some(&raw));
                 self.observe_wards(&raw);
+                self.observe_minimap(&raw);
                 self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                // Observation runs before any gate, so the session, the
+                // switches and a master change are handled while the window
+                // is hidden too (ui/overlay.js:751).
+                self.observe_jungle_route(now);
             }
             EventName::Locale => {
                 self.locale = Some(received(Parsed::<LocalePayload>::parse(raw), now))
@@ -422,14 +455,71 @@ impl OverlayState {
         let notifications = self.control.emissions();
         let accepted = self.control.accept(value);
         if self.control.emissions() != notifications {
+            // ui/overlay.js:913-916 — a notification that leaves the overlays
+            // off ends move mode and forgets the held keys; switching back on
+            // starts with neither, until a new edge or move-mode event.
+            if !self.control.is_enabled() {
+                self.down_keys.clear();
+                if let Some(mode) = &mut self.move_mode {
+                    mode.value.on = Some(false);
+                }
+            }
             self.render_loadscreen();
             // ui/overlay.js:910-922 — every notification of the master switch
             // tells the augment consumer; only a known state is authoritative.
             self.augments
                 .set_enabled(self.control.is_enabled(), self.control.get().is_some());
+            // A master change clears the route and its generation at once;
+            // switching on starts without a live tick (ui/overlay.js:923).
+            self.observe_jungle_route(self.evidence_now());
             self.redraw_augments();
         }
         accepted
+    }
+
+    /// `jungleRoute.observe(lastLive, { enabled, masterEnabled })`
+    /// (ui/overlay.js:47). A request the controller makes waits in the
+    /// outbox for [`take_route_requests`](Self::take_route_requests).
+    fn observe_jungle_route(&mut self, now: Duration) {
+        let gates = RouteGates {
+            enabled: self.prefs.get(keys::JUNGLE_ROUTE_V1) == Some("1"),
+            master_enabled: self.overlays_allowed(),
+        };
+        let clocks = self.route_clocks(now);
+        let live = self.live.as_ref().map(|live| &live.value.raw);
+        if let Some(request) = self.jungle_route.observe(live, gates, clocks) {
+            self.route_requests.push(request);
+        }
+    }
+
+    /// The two clocks the route judges its evidence on: the wall clock and
+    /// the monotonic line of the store at `now`.
+    fn route_clocks(&self, now: Duration) -> RouteClocks {
+        RouteClocks {
+            wall_ms: self.wall_now_ms(),
+            mono_ms: millis(now),
+        }
+    }
+
+    /// The route requests `observe` made since the last call, oldest first.
+    /// The caller sends each as `get_jungle_route` and reports the answer to
+    /// [`commit_jungle_route`](Self::commit_jungle_route) under its id.
+    #[must_use = "a request that is not sent leaves the route loading"]
+    pub fn take_route_requests(&mut self) -> Vec<RouteRequest> {
+        std::mem::take(&mut self.route_requests)
+    }
+
+    /// The host's answer to a route request; an error text is a failed call.
+    /// The controller drops an answer of a request that is no longer the
+    /// newest, whichever way it went.
+    pub fn commit_jungle_route(&mut self, id: RequestId, answer: Result<Value, String>) {
+        let clocks = self.route_clocks(self.evidence_now());
+        self.jungle_route.commit(id, answer.ok().as_ref(), clocks);
+    }
+
+    /// `jungleRoute.get()` at `now`.
+    pub fn jungle_route(&self, now: Duration) -> RouteSnapshot {
+        self.jungle_route.get(self.route_clocks(now))
     }
 
     /// The page draws the augment plates now: the plates are rated as of this
@@ -450,6 +540,61 @@ impl OverlayState {
         V: Into<String>,
     {
         self.prefs = PrefStore::with_snapshot("overlay", snapshot);
+        // The duration input takes the stored value once, when the view is
+        // created after the storage is loaded (minimap-timers.js:184).
+        self.minimap_tool
+            .set_stored_duration(self.prefs.get(DURATION_KEY));
+    }
+
+    /// `minimapController.observe(lastLive)` and the tool's layout check of
+    /// the same render: the manual camps and the draft follow each payload
+    /// in event order, whatever a frame later sees.
+    fn observe_minimap(&mut self, raw: &Value) {
+        self.minimap.observe(Some(raw));
+        let calibrations = self.minimap_calibrations();
+        let lang = companion_core::i18n::ui_lang(&self.prefs);
+        self.minimap_tool
+            .observe_live(Some(raw), &calibrations, lang);
+    }
+
+    /// `minimapCalibration_v1` as the minimap reads it.
+    pub fn minimap_calibrations(&self) -> Calibrations {
+        Calibrations::read(self.prefs.get(keys::MINIMAP_CALIBRATION_V1))
+    }
+
+    pub fn minimap(&self) -> &MinimapController {
+        &self.minimap
+    }
+
+    pub fn minimap_mut(&mut self) -> &mut MinimapController {
+        &mut self.minimap
+    }
+
+    pub fn minimap_tool(&self) -> &CalibrationTool {
+        &self.minimap_tool
+    }
+
+    pub fn minimap_tool_mut(&mut self) -> &mut CalibrationTool {
+        &mut self.minimap_tool
+    }
+
+    /// The tool and the controller together: a manual start changes both.
+    pub fn minimap_parts_mut(&mut self) -> (&mut CalibrationTool, &mut MinimapController) {
+        (&mut self.minimap_tool, &mut self.minimap)
+    }
+
+    /// When the minimap view renders next without an event.
+    pub fn minimap_expiry(&self) -> Option<Duration> {
+        self.minimap_expiry
+    }
+
+    pub fn set_minimap_expiry(&mut self, at: Option<Duration>) {
+        self.minimap_expiry = at;
+    }
+
+    /// The bridge frame memory; the host's refusal of a publish clears it.
+    pub fn minimap_publisher_mut(&mut self) -> &mut BridgePublisher {
+        &mut self.minimap_publisher
     }
 
     /// `wardState = WardCounter.update(wardState, lastLive)`: observation runs
@@ -532,6 +677,14 @@ impl OverlayState {
                 .is_some_and(|changed| renders_loadscreen(&changed.key));
             if renders {
                 self.render_loadscreen();
+            }
+            // ui/overlay.js:786 — the opt-in was confirmed in the main
+            // window: observe first, then draw.
+            if changed
+                .as_ref()
+                .is_some_and(|changed| changed.key == keys::JUNGLE_ROUTE_V1)
+            {
+                self.observe_jungle_route(self.evidence_now());
             }
             // ui/overlay.js:905 and the language handler (`onI18nApply`):
             // the Mayhem switch and the UI language draw the plates again.

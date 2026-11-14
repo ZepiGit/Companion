@@ -10,6 +10,7 @@ use serde_json::{json, Map, Value};
 use super::{CardPaint, HideButton};
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
+use crate::remount::Remount;
 use crate::state::AppState;
 
 /// An image of a view as a node of the web hooks' DOM builder.
@@ -142,8 +143,8 @@ pub fn StarterSection(lang: Lang) -> Element {
             div { id: "rec-starter", "data-data-state": data_state,
                 match content {
                     Some(HostView::Content(rows)) => rsx! {
-                        for generation in [generation] {
-                            OptionRows { key: "{generation}", rows: rows.clone() }
+                        Remount { epoch: generation,
+                            OptionRows { rows: rows.clone() }
                         }
                     },
                     Some(HostView::Card(card)) => rsx! { CardPaint { card, lang } },
@@ -171,12 +172,12 @@ pub fn CompletedSection(lang: Lang) -> Element {
             div { id: "rec-completed", "data-data-state": data_state,
                 match content {
                     Some(HostView::Content(completed)) => rsx! {
-                        for generation in [generation] {
-                            OptionRows { key: "{generation}", rows: completed.rows.clone() }
+                        Remount { epoch: generation,
+                            OptionRows { rows: completed.rows.clone() }
                         }
                         if let Some(tiers) = completed.tiers.clone() {
-                            for generation in [generation] {
-                                Tiers { key: "{generation}", tiers: tiers.clone() }
+                            Remount { epoch: generation,
+                                Tiers { tiers: tiers.clone() }
                             }
                         }
                     },

@@ -16,6 +16,7 @@ use super::{actions, CardPaint, HideButton};
 use crate::builds::probuilds_card::ProList;
 use crate::builds::Shared;
 use crate::i18n_ctx;
+use crate::remount::Remount;
 use crate::state::AppState;
 
 #[component]
@@ -40,8 +41,8 @@ pub fn ProBuildsSection(lang: Lang) -> Element {
                     ProArea::Empty => rsx! {},
                     ProArea::Card(card) => rsx! { CardPaint { card, lang } },
                     ProArea::Ready { response, rendered_at_ms, lang: drawn } => rsx! {
-                        for generation in [generation] {
-                            ProRows { key: "{generation}", response: response.clone(), now_ms: rendered_at_ms, lang: drawn, expanded }
+                        Remount { epoch: generation,
+                            ProRows { response: response.clone(), now_ms: rendered_at_ms, lang: drawn, expanded }
                         }
                     },
                 }

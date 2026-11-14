@@ -26,6 +26,7 @@ use serde_json::{json, Value};
 use crate::data::{DataLayer, StoreAccess};
 use crate::i18n_ctx;
 use crate::profile::ProfileHandle;
+use crate::settings::overlay::runtime::OverlayHandle;
 use crate::write_queue::{SendWrite, SettleWrite, SpawnTask, WriteQueue};
 
 #[cfg(target_arch = "wasm32")]
@@ -68,6 +69,9 @@ pub struct AppState {
     pub data: DataLayer,
     /// The profile tab: its state, activation counter and backend handle.
     pub profile: ProfileHandle,
+    /// The overlay cards of the settings tab: the model every overlay event
+    /// and switch feeds, and the facts the cards read.
+    pub overlay: OverlayHandle,
 }
 
 impl Default for AppState {
@@ -99,23 +103,34 @@ impl AppState {
     /// makes and the executor the write queue drains on.
     fn with_hooks(backend: Rc<AppBackend>, send: SendWrite, spawn: SpawnTask) -> Self {
         let prefs = Signal::new(PrefStore::new(SOURCE_ID));
-        let settle: SettleWrite = Rc::new(move |ticket, command, outcome| {
-            let mut prefs = prefs;
-            match outcome {
-                // `null` is the mock's success shape for storage writes.
-                Ok(_) => prefs.write().write_succeeded(ticket),
-                Err(error) => {
-                    // The visible value rolls back while no newer write for
-                    // the key is queued, like the failure path of persist().
-                    // The failure stays recorded and the chain goes on.
-                    let _rolled_back = prefs.write().write_failed(ticket);
-                    log_error(&format!("storage write {command} failed: {error}"));
+        let overlay = OverlayHandle::new();
+        let settle: SettleWrite = {
+            let overlay = overlay.clone();
+            Rc::new(move |ticket, command, outcome| {
+                let mut prefs = prefs;
+                match outcome {
+                    // `null` is the mock's success shape for storage writes.
+                    Ok(_) => prefs.write().write_succeeded(ticket),
+                    Err(error) => {
+                        // The visible value rolls back while no newer write for
+                        // the key is queued, like the failure path of persist().
+                        // The failure stays recorded and the chain goes on.
+                        let rolled_back = prefs.write().write_failed(ticket);
+                        log_error(&format!("storage write {command} failed: {error}"));
+                        // The cards hear about the rollback and the failure like
+                        // the page's `change` and `persistence-error` events.
+                        if let Some(change) = rolled_back {
+                            overlay.storage_changed(&change.key, &prefs.peek());
+                        }
+                        overlay.persistence_error(ticket.key());
+                    }
                 }
-            }
-        });
+            })
+        };
         Self {
             data: DataLayer::new(backend.clone()),
             profile: ProfileHandle::new(backend.clone()),
+            overlay,
             backend,
             writes: WriteQueue::new(send, settle, spawn),
             prefs,
@@ -135,10 +150,15 @@ impl AppState {
         i18n_ctx::lang_of(&self.prefs.read())
     }
 
-    /// The UI language without subscribing the caller (event handlers and
-    /// tasks that only read it).
+    /// The UI language without subscribing the caller (event handlers,
+    /// tasks and chains that run outside a render).
     pub fn lang_peek(&self) -> Lang {
         i18n_ctx::lang_of(&self.prefs.peek())
+    }
+
+    /// Whether a live game runs, without following it.
+    pub fn in_game_peek(&self) -> bool {
+        *self.in_game.peek()
     }
 
     /// The storage mirror signal; theme and later tabs read it reactively.
@@ -165,6 +185,27 @@ impl AppState {
     /// settings tab's game-config and backup actions).
     pub fn backend(&self) -> Rc<AppBackend> {
         self.backend.clone()
+    }
+
+    /// The backend seam by reference, for the chains that borrow it across an
+    /// await.
+    pub fn backend_ref(&self) -> &AppBackend {
+        &self.backend
+    }
+
+    /// `AppStorage.flush()`: waits until every write issued so far was
+    /// answered, then fails if any write since the last flush failed. The
+    /// failure is the store's record of failed writes, so a write of another
+    /// surface that failed meanwhile makes this flush fail too, as in
+    /// ui/storage.js.
+    pub async fn flush(&self) -> Result<(), String> {
+        self.writes.settled().await;
+        let mut prefs = self.prefs;
+        if prefs.write().take_write_errors().is_empty() {
+            Ok(())
+        } else {
+            Err(companion_core::prefs::WRITE_FAILURE_MESSAGE.to_owned())
+        }
     }
 
     /// The item ids of the latest in-game snapshot (`ownedIds`).
@@ -235,6 +276,10 @@ impl AppState {
     }
 
     fn flush_mutation(&self, mutation: Mutation) {
+        // The page's `change` event: the overlay cards hear about the visible
+        // change right away, before the write leaves.
+        self.overlay
+            .storage_changed(&mutation.change.key, &self.prefs.peek());
         let (command, args) = match &mutation.write {
             WriteCommand::Set { key, value } => (
                 CommandName::StorageSet,
@@ -339,7 +384,9 @@ impl AppState {
                     }
                 }
                 let mut in_game_signal = self.in_game;
+                let was_in_game = *in_game_signal.peek();
                 in_game_signal.set(in_game);
+                crate::settings::overlay::events::live(self, payload, was_in_game, in_game);
             }
             EventName::Summoner => {
                 if let Ok(payload) = serde_json::from_str::<SummonerPayload>(payload) {
@@ -373,10 +420,15 @@ impl AppState {
                     // map; a foreign change takes the remote value. Derived
                     // signals (mode, language, theme) re-read the store.
                     let mut prefs = self.prefs;
-                    prefs.write().apply_remote_change(&remote);
+                    let change = prefs.write().apply_remote_change(&remote);
+                    if let Some(change) = change {
+                        self.overlay.storage_changed(&change.key, &prefs.peek());
+                    }
                 }
             }
-            _ => {}
+            // The overlay events (master switch, move mode, tracker and relic
+            // snapshots, the fullscreen hint) belong to the overlay cards.
+            other => crate::settings::overlay::events::apply(self, other, payload),
         }
     }
 }
@@ -723,6 +775,259 @@ mod tests {
             snapshot["items"] = json!([3074]);
             state.apply_event(live(&snapshot));
             assert_eq!(state.owned_items(), [3074]);
+        });
+    }
+
+    /// An event with a JSON payload.
+    fn event(name: EventName, payload: &Value) -> AppEvent {
+        AppEvent {
+            name,
+            payload: RawValue::from_string(payload.to_string()).expect("valid JSON"),
+        }
+    }
+
+    #[test]
+    fn flush_waits_for_the_writes_issued_before_it_and_reports_their_failures_once() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            state.store_set(PrefKeys::UI_LANG_V1, "de");
+            state.store_set(PrefKeys::MODE_V1, "aram");
+            host.settle();
+            let mut flush: Pin<Box<dyn Future<Output = Result<(), String>>>> = Box::pin({
+                let state = state.clone();
+                async move { state.flush().await }
+            });
+            let mut cx = Context::from_waker(Waker::noop());
+            assert!(
+                flush.as_mut().poll(&mut cx).is_pending(),
+                "two writes are on their way"
+            );
+            host.answer(0, Ok(Value::Null));
+            assert!(
+                flush.as_mut().poll(&mut cx).is_pending(),
+                "the second one is still open"
+            );
+            host.answer(1, Err("disk full".to_owned()));
+            assert_eq!(
+                flush.as_mut().poll(&mut cx),
+                Poll::Ready(Err(companion_core::prefs::WRITE_FAILURE_MESSAGE.to_owned()))
+            );
+            // The failures were handed over: the next flush starts clean.
+            let mut again: Pin<Box<dyn Future<Output = Result<(), String>>>> = Box::pin({
+                let state = state.clone();
+                async move { state.flush().await }
+            });
+            assert_eq!(again.as_mut().poll(&mut cx), Poll::Ready(Ok(())));
+        });
+    }
+
+    #[test]
+    fn the_overlay_events_reach_the_overlay_model_in_the_order_they_arrive() {
+        in_runtime(|| {
+            let state = AppState::new();
+            state.apply_event(event(
+                EventName::OverlayControl,
+                &json!({ "enabled": false, "revision": 4 }),
+            ));
+            // An older snapshot arriving later never rolls the state back.
+            state.apply_event(event(
+                EventName::OverlayControl,
+                &json!({ "enabled": true, "revision": 3 }),
+            ));
+            let control = state.overlay.peek(|model| model.control.control.get());
+            assert_eq!(
+                control.map(|snapshot| (snapshot.enabled, snapshot.revision)),
+                Some((false, 4))
+            );
+
+            state.apply_event(event(
+                EventName::OverlayHint,
+                &json!({ "kind": "exclusive_fullscreen" }),
+            ));
+            assert!(state.overlay.facts_peek().fullscreen_hint);
+            // A new game ends the hint of the last match.
+            state.apply_event(live(&in_game_snapshot()));
+            assert!(!state.overlay.facts_peek().fullscreen_hint);
+            assert!(state.overlay.facts_peek().live.is_some());
+        });
+    }
+
+    /// The in-game snapshot with a minimap layout the calibration can use, on
+    /// the game `game_id`.
+    fn calibratable(game_id: u64) -> Value {
+        let mut snapshot = in_game_snapshot();
+        snapshot["mapId"] = json!(11);
+        snapshot["mapTerrain"] = json!("summoners_rift");
+        snapshot["gameId"] = json!(game_id);
+        snapshot["hud"] = json!({
+            "gameClientRectPx": { "x": 0, "y": 0, "width": 1920, "height": 1080 },
+            "flipMinimap": false, "minimapScaleMilli": 1000, "globalScaleMilli": 1000,
+        });
+        snapshot
+    }
+
+    /// The state with the cards bound, the master on, a tracked game on the
+    /// game 7 and a detected calibration proposal for it.
+    fn state_with_a_proposal() -> AppState {
+        use crate::settings::overlay::runtime::with_ctx;
+        let state = AppState::new();
+        state.apply_event(event(
+            EventName::OverlayControl,
+            &json!({ "enabled": true, "revision": 1 }),
+        ));
+        state.overlay.modify(|model| model.control.bind());
+        state.apply_event(event(
+            EventName::JungleTracker,
+            &json!({
+                "schemaVersion": 1, "revision": 1, "sessionKey": "sess", "gameTime": 120,
+                "status": "tracking", "reason": null,
+                "config": { "enabled": true, "heatmapEnabled": true, "calloutsEnabled": true, "lostAfterSeconds": 15 },
+                "observedAtUnixMs": crate::profile::now_ms(), "geometry": null, "jungler": null,
+                "probability": null, "sighting": null,
+            }),
+        ));
+        state.apply_event(live(&calibratable(7)));
+        let layout = state
+            .overlay
+            .facts_peek()
+            .live
+            .and_then(|live| live.layout_key)
+            .expect("the snapshot has a layout");
+        let context = with_ctx(&state, |model, _, ctx| model.begin_detect(ctx)).expect("a context");
+        with_ctx(&state, |model, _, ctx| {
+            model.finish_detect(
+                ctx,
+                &context,
+                Ok(&json!({
+                    "layoutKey": layout,
+                    "rect": { "x": 10, "y": 20, "width": 200, "height": 210 },
+                    "confidence": 0.9,
+                })),
+            );
+        });
+        assert!(
+            state
+                .overlay
+                .peek(|model| model.settings.proposal().is_some()),
+            "the detection produced a proposal"
+        );
+        state
+    }
+
+    fn proposal_stands(state: &AppState) -> bool {
+        state
+            .overlay
+            .peek(|model| model.settings.proposal().is_some())
+    }
+
+    #[test]
+    fn a_live_context_that_changed_expires_the_proposal_for_good_even_while_nothing_renders() {
+        in_runtime(|| {
+            // Nothing here renders the settings: only the events run.
+            let state = state_with_a_proposal();
+            state.apply_event(live(&calibratable(7)));
+            assert!(proposal_stands(&state), "the same context keeps it");
+            // A -> unavailable -> A: the proposal is gone and stays gone.
+            state.apply_event(live(&json!({ "inGame": false })));
+            assert!(!proposal_stands(&state), "no live context");
+            state.apply_event(live(&calibratable(7)));
+            assert!(
+                !proposal_stands(&state),
+                "the old context coming back revives nothing"
+            );
+
+            // A -> B: another game expires it.
+            let state = state_with_a_proposal();
+            state.apply_event(live(&calibratable(8)));
+            assert!(!proposal_stands(&state), "another game");
+        });
+    }
+
+    #[test]
+    fn the_master_switching_off_expires_the_proposal_through_the_event() {
+        in_runtime(|| {
+            let state = state_with_a_proposal();
+            state.apply_event(event(
+                EventName::OverlayControl,
+                &json!({ "enabled": false, "revision": 2 }),
+            ));
+            assert!(
+                !proposal_stands(&state),
+                "the calibration cannot be opened any more"
+            );
+            state.apply_event(event(
+                EventName::OverlayControl,
+                &json!({ "enabled": true, "revision": 3 }),
+            ));
+            assert!(
+                !proposal_stands(&state),
+                "and the master coming back revives nothing"
+            );
+        });
+    }
+
+    #[test]
+    fn a_live_snapshot_gives_the_preview_its_gold_context_and_champion() {
+        in_runtime(|| {
+            let state = AppState::new();
+            let mut snapshot = in_game_snapshot();
+            snapshot["gold"] = json!(1234.5);
+            snapshot["champion"] = json!("Ahri");
+            snapshot["championId"] = json!(103);
+            state.apply_event(live(&snapshot));
+            let facts = state.overlay.facts_peek();
+            assert_eq!(facts.gold, 1234.5);
+            assert_eq!(facts.live_champion.as_deref(), Some("Ahri"));
+            let context = facts.match_context.expect("a match context");
+            assert_eq!(context.champion_id, Some(103));
+            assert_eq!(context.mode, companion_core::items::ItemMode::Rift);
+
+            // The game ends: the match is gone, the last gold stays.
+            state.apply_event(live(&json!({ "inGame": false })));
+            let facts = state.overlay.facts_peek();
+            assert_eq!(facts.gold, 1234.5);
+            assert!(facts.live_champion.is_none() && facts.match_context.is_none());
+        });
+    }
+
+    #[test]
+    fn a_storage_change_of_a_card_switch_reaches_its_card_whoever_wrote_it() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            let ctx = companion_core::overlay_cards::model::ViewCtx {
+                lang: Lang::En,
+                now_ms: 0.0,
+                in_game: false,
+                fullscreen_hint: false,
+                live: None,
+                speech: true,
+                config_status: "",
+            };
+            let prefs = state.prefs();
+            state
+                .overlay
+                .modify(|model| model.bind(&prefs.peek(), &ctx));
+            let items = || {
+                state.overlay.peek(|model| {
+                    model
+                        .card_view(companion_core::overlay_cards::model::ITEMS)
+                        .checked
+                })
+            };
+            assert!(items(), "on by default");
+            // An own write moves the card through the page's change event.
+            state.store_set(PrefKeys::ITEM_PROGRESS_V1, "0");
+            assert!(!items());
+            host.settle();
+            host.answer(0, Ok(Value::Null));
+            // A foreign change arrives as an event.
+            state.apply_event(event(
+                EventName::AppStorageChanged,
+                &json!({ "key": PrefKeys::ITEM_PROGRESS_V1, "value": "1", "sourceId": "overlay" }),
+            ));
+            assert!(items(), "a confirmed foreign value shows");
         });
     }
 

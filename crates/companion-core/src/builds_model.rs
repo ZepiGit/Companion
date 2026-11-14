@@ -24,7 +24,7 @@ mod quick_pick;
 mod view;
 
 pub use catalog::item_db_from_catalog;
-pub use champions::{champion_by_name, filter_champions, ChampMatch};
+pub use champions::{champion_by_name, filter_champions, locale_compare, ChampMatch};
 pub use import::{
     export_item_set, export_text, parse_import, pro_import_ids, ImportOutcome, ImportSource,
 };
@@ -135,11 +135,12 @@ impl BuildAction {
     /// (`renderManager()`): the build-level actions do; the item edits only
     /// redraw the build list (`renderBuild()`) and a tag only its row
     /// (`renderTags()`). A manager redraw also rebuilds the memoized pro list.
+    /// A blank name of a new or renamed build ends the old handler before the
+    /// redraw (`(prompt(…) || "").trim(); if (!name) return;`).
     pub fn redraws_manager(&self) -> bool {
         match self {
-            Self::New { .. }
-            | Self::Rename { .. }
-            | Self::Delete { .. }
+            Self::New { name, .. } | Self::Rename { name, .. } => !name.trim().is_empty(),
+            Self::Delete { .. }
             | Self::Select { .. }
             | Self::SetLive { .. }
             | Self::ToggleFavorite { .. }
@@ -713,6 +714,31 @@ mod tests {
         for action in edits {
             assert!(!action.redraws_manager(), "{action:?}");
         }
+    }
+
+    /// The old handlers trim the prompt and return on a blank name before
+    /// `renderManager()`; a valid name redraws even when nothing changes.
+    #[test]
+    fn a_blank_name_redraws_nothing() {
+        for name in ["", "   ", "\t"] {
+            for action in [
+                BuildAction::New {
+                    champion: 1,
+                    name: name.to_owned(),
+                },
+                BuildAction::Rename {
+                    champion: 1,
+                    name: name.to_owned(),
+                },
+            ] {
+                assert!(!action.redraws_manager(), "{action:?}");
+            }
+        }
+        assert!(BuildAction::Rename {
+            champion: 1,
+            name: " Same ".to_owned()
+        }
+        .redraws_manager());
     }
 
     fn data(text: &str) -> BuildData {

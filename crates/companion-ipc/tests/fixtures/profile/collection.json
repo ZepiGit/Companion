@@ -1,0 +1,114 @@
+{
+  "totalSkins": 7,
+  "skins": [
+    {
+      "skinId": 103014,
+      "championId": 103,
+      "num": 14,
+      "name": "Star Guardian Ahri",
+      "rarity": "epic",
+      "chromas": 2
+    },
+    {
+      "skinId": 103027,
+      "championId": 103,
+      "num": 27,
+      "name": "Spirit Blossom Ahri",
+      "rarity": "legendary"
+    },
+    {
+      "skinId": 222004,
+      "championId": 222,
+      "num": 4,
+      "name": "Star Guardian Jinx",
+      "rarity": "epic"
+    },
+    {
+      "skinId": 86013,
+      "championId": 86,
+      "num": 13,
+      "name": "God-King Garen",
+      "rarity": "ultimate"
+    }
+  ],
+  "catalog": [
+    {
+      "skinId": 51011,
+      "championId": 51,
+      "num": 11,
+      "name": "Pulsefire Caitlyn",
+      "rarity": "rare"
+    },
+    {
+      "skinId": 86013,
+      "championId": 86,
+      "num": 13,
+      "name": "God-King Garen",
+      "rarity": "ultimate"
+    },
+    {
+      "skinId": 103014,
+      "championId": 103,
+      "num": 14,
+      "name": "Star Guardian Ahri",
+      "rarity": "epic",
+      "chromas": 2
+    },
+    {
+      "skinId": 103016,
+      "championId": 103,
+      "num": 16,
+      "name": "Prestige K/DA Ahri",
+      "rarity": "mythic"
+    },
+    {
+      "skinId": 103027,
+      "championId": 103,
+      "num": 27,
+      "name": "Spirit Blossom Ahri",
+      "rarity": "legendary"
+    },
+    {
+      "skinId": 222004,
+      "championId": 222,
+      "num": 4,
+      "name": "Star Guardian Jinx",
+      "rarity": "epic"
+    }
+  ],
+  "icons": [
+    {
+      "id": 29,
+      "img": "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/29.jpg"
+    },
+    {
+      "id": 5062
+    }
+  ],
+  "wards": [
+    {
+      "id": 1,
+      "name": "Bat-o-lantern Ward",
+      "group": "Harrowing 2012",
+      "img": "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/content/img/wardhero_1.png"
+    },
+    {
+      "id": 6,
+      "name": "Deathbloom Ward",
+      "group": "Harrowing 2012"
+    },
+    {
+      "id": 99
+    }
+  ],
+  "emotes": [
+    {
+      "id": 2,
+      "name": "Nice Try",
+      "img": "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/loadouts/summoneremotes/nicetry.png"
+    },
+    {
+      "id": 3
+    }
+  ]
+}

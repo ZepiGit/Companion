@@ -38,6 +38,8 @@ pub mod game_watcher;
 #[cfg(windows)]
 pub mod hold_keys;
 pub mod host;
+// Factory for the external HTTP clients; local_http stays separate.
+mod http;
 pub mod image_cache;
 pub mod inproc;
 pub mod jungle_capture;

@@ -846,12 +846,12 @@ async fn download_assets(
     cache: std::path::PathBuf,
     dimensions: (usize, usize),
 ) -> Result<AssetSet, String> {
-    let http = reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .connect_timeout(Duration::from_secs(3))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|error| error.to_string())?;
+    let http = crate::http::anonymous_with(
+        Duration::from_secs(8),
+        Duration::from_secs(3),
+        reqwest::redirect::Policy::none(),
+    )
+    .map_err(|error| error.to_string())?;
     let versions: Vec<String> = http
         .get("https://ddragon.leagueoflegends.com/api/versions.json")
         .send()

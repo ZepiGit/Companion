@@ -9,10 +9,8 @@
 //! This module wires the chain to the backend and to the catalog loads and
 //! paints the views; the views are built when the old UI builds its DOM, so a
 //! catalog that arrives later never moves an image that is already there.
-//! A rebuild of a section mounts its content anew, with fresh image attempts:
-//! the content sits in a keyed one-item list (`for g in [generation] { … }`),
-//! because Dioxus keeps a single keyed node and its state when only its key
-//! changes.
+//! A rebuild of a section mounts its content anew, with fresh image attempts
+//! (`crate::remount::Remount` over the section's generation).
 
 pub mod actions;
 pub mod items;
@@ -54,6 +52,7 @@ use serde_json::Value;
 use super::StateCell;
 use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
+use crate::remount::Remount;
 use crate::state::{log_info, AppBackend, AppState};
 
 /// The page state with the ProBuilds answer type of the wire.
@@ -596,11 +595,9 @@ pub fn DetailColumn() -> Element {
         div { class: "champs-right",
             div { id: "rec-champion-head", class: "rec-champion-head", hidden: head.hidden,
                 // The icon is built at each head update, like `setImgSrc` in
-                // `updateRecChampionHead`. A key alone does not remount a
-                // single node; a keyed one-item list does.
-                for generation in [head_gen] {
+                // `updateRecChampionHead`.
+                Remount { epoch: head_gen,
                     crate::image::FallbackImg {
-                        key: "{generation}",
                         id: Some("rec-champion-icon".to_owned()),
                         class: "rec-champion-icon".to_owned(),
                         title: String::new(),

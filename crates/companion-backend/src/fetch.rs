@@ -70,9 +70,7 @@ pub struct ReqwestFetch {
 
 impl ReqwestFetch {
     pub fn new() -> anyhow::Result<Self> {
-        let client = reqwest::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
-            .build()?;
+        let client = crate::http::anonymous(REQUEST_TIMEOUT)?;
         Ok(Self { client })
     }
 }

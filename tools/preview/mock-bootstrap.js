@@ -456,8 +456,16 @@
         return structuredClone(fixtureCatalog.jungleProposal);
       }
       case "storage_initialize": return Object.fromEntries(storage);
-      case "storage_set": storage.set(String(args.key), String(args.value)); return null;
-      case "storage_remove": storage.delete(String(args.key)); return null;
+      // A storage write honours setCommandDelay like the other commands, so a spec can keep a
+      // write open and look at the switch that waits for it.
+      case "storage_set":
+        if (commandDelays.has(command)) await delay();
+        storage.set(String(args.key), String(args.value));
+        return null;
+      case "storage_remove":
+        if (commandDelays.has(command)) await delay();
+        storage.delete(String(args.key));
+        return null;
       // Settings export and import: same format as storage.rs (version 1 with a keys object).
       // Import writes into the mock map.
       case "export_settings":

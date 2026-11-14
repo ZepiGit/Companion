@@ -182,6 +182,7 @@ fn every_contract_key_exists_exactly_once() {
         "targetMode_v1",
         "buildHotkeys_v1",
         "overlayPanelPos_v1",
+        "overlayRenderer_v1",
         "minimapCalibration_v1",
         "minimapDuration_v1",
         "loadingCalibration_v1",
@@ -223,7 +224,7 @@ fn every_contract_key_exists_exactly_once() {
         "minimizeTray_v1",
         "autoStart_v1",
     ];
-    assert_eq!(contract.len(), 54, "contract.md lists 54 keys");
+    assert_eq!(contract.len(), 55, "contract.md lists 55 keys");
     let mut catalog: Vec<&str> = keys::KEYS.to_vec();
     catalog.sort_unstable();
     let mut expected: Vec<&str> = contract.to_vec();
