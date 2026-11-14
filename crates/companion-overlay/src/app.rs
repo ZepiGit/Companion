@@ -18,6 +18,7 @@ use companion_core::i18n::{t as tr, Lang};
 use companion_core::items::ItemDb;
 use companion_core::overlay::next_buy::NextBuyModel;
 use companion_core::overlay::panels::{read_panel_pos, PanelPos};
+use companion_core::overlay::skills::SkillsModel;
 use companion_core::prefs::{keys, Mutation, OverlayHold};
 use companion_ipc::events::AppEvent;
 use egui::Color32;
@@ -28,6 +29,7 @@ use crate::gate::{GateInput, Panel, PanelGate};
 use crate::icons::IconCache;
 use crate::layout;
 use crate::panels::next_buy;
+use crate::panels::skills;
 use crate::panels::{self, PanelCtx, PanelModel};
 use crate::store::OverlayState;
 use crate::theme::Theme;
@@ -472,6 +474,11 @@ impl eframe::App for OverlayApp {
             self.catalog.get().as_deref(),
             self.state.prefs(),
         );
+        let skills_model = SkillsModel::build(
+            self.state.live().map(|live| &live.value.raw),
+            self.catalog.champions().as_deref(),
+            self.state.prefs(),
+        );
 
         // The viewport in CSS px is the window's logical size; the host
         // mirrors the physical window rect, and egui scales it for us.
@@ -497,6 +504,12 @@ impl eframe::App for OverlayApp {
                 if let Some(size) = next_buy::plate_size(ui, &next_buy_model, &self.icons) {
                     // Rounded up to whole pixels: the clamp must never leave
                     // a fraction of the plate outside the screen.
+                    self.sizes
+                        .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
+                }
+            }
+            if panel == Panel::Skills {
+                if let Some(size) = skills::plate_size(ui, &skills_model) {
                     self.sizes
                         .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
                 }
@@ -535,6 +548,8 @@ impl eframe::App for OverlayApp {
                 };
                 if panel == Panel::Items {
                     paint_next_buy_at(ui, rect, &next_buy_model, &ctx, &self.icons);
+                } else if panel == Panel::Skills {
+                    paint_skills_at(ui, rect, &skills_model, &ctx);
                 } else {
                     paint_panel_at(ui, rect, panel, &model, &ctx);
                 }
@@ -608,6 +623,16 @@ fn paint_next_buy_at(
             .id_salt(("panel_at", Panel::Items.hold_id())),
     );
     next_buy::paint(&mut panel_ui, model, ctx, icons);
+}
+
+/// Paints the skill order plate inside its positioned slot.
+fn paint_skills_at(ui: &mut egui::Ui, rect: egui::Rect, model: &SkillsModel, ctx: &PanelCtx<'_>) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::Skills.hold_id())),
+    );
+    skills::paint(&mut panel_ui, model, ctx);
 }
 
 /// Plate colour at the default opacity, for the snapshot test. Kept here so
