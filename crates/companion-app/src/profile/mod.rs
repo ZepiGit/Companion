@@ -77,6 +77,7 @@ use crate::profile::state::{
     SearchOutcome, Shown, Subtab,
 };
 use crate::profile::teammates::TeammatesCard;
+use crate::remount::Remount;
 use crate::state::{AppBackend, AppState};
 use crate::state_card::StateCard;
 
@@ -342,13 +343,10 @@ pub fn ProfilePanel() -> Element {
                     Body::Note(key) => rsx! { div { class: "profile-note", {i18n_ctx::tr(lang, key).as_ref()} } },
                     Body::Profile => match profile.displayed.clone() {
                         // A new render of the profile starts a fresh component
-                        // (`renderProfile` clears the body). A key only separates
-                        // the nodes of a list, so the render number is a one-item
-                        // list.
+                        // (`renderProfile` clears the body).
                         Some(displayed) => rsx! {
-                            for render in [profile.render_seq.current()] {
+                            Remount { epoch: profile.render_seq.current(),
                                 ProfileContent {
-                                    key: "{render}",
                                     displayed: displayed.clone(),
                                     subtab: profile.subtab,
                                     aggregates: profile.aggregates.clone(),
@@ -366,8 +364,8 @@ pub fn ProfilePanel() -> Element {
 }
 
 /// One rendered profile: the notice and back row, the hero, then the foreign
-/// column or the own sub-tabs. A new render starts a fresh component (the
-/// key), like `renderProfile` rebuilds its DOM.
+/// column or the own sub-tabs. A new render starts a fresh component
+/// ([`Remount`]), like `renderProfile` rebuilds its DOM.
 #[component]
 fn ProfileContent(
     displayed: Displayed,
@@ -392,21 +390,20 @@ fn ProfileContent(
             div { class: "profile-subview",
                 match subtab {
                     // Each render of the sub-view builds the active one anew
-                    // (`renderSubview()`): the epoch is a one-item list, because
-                    // a key only separates the nodes of a list.
+                    // (`renderSubview()`).
                     Subtab::Overview => rsx! {
-                        for epoch in [subview_epoch] {
-                            Overview { key: "{epoch}", displayed: displayed.clone(), aggregates: aggregates.clone(), lang }
+                        Remount { epoch: subview_epoch,
+                            Overview { displayed: displayed.clone(), aggregates: aggregates.clone(), lang }
                         }
                     },
                     Subtab::Pool => rsx! {
-                        for epoch in [subview_epoch] {
-                            PoolSubtab { key: "{epoch}", displayed: displayed.clone(), aggregates: aggregates.clone(), lang }
+                        Remount { epoch: subview_epoch,
+                            PoolSubtab { displayed: displayed.clone(), aggregates: aggregates.clone(), lang }
                         }
                     },
                     Subtab::Collection => rsx! {
-                        for epoch in [subview_epoch] {
-                            CollectionTab { key: "{epoch}", puuid: displayed.data.puuid.clone(), lang }
+                        Remount { epoch: subview_epoch,
+                            CollectionTab { puuid: displayed.data.puuid.clone(), lang }
                         }
                     },
                 }
@@ -568,7 +565,7 @@ fn ForeignColumn(displayed: Displayed, lang: Lang) -> Element {
         }
         // The client's window of that player: no local store, no filter bar.
         if !matches.is_empty() {
-            MatchesSection { rows: matches, generation: 0, lang }
+            MatchesSection { rows: matches, lang }
         }
     }
 }

@@ -1181,3 +1181,72 @@ fn late_meta_and_then_a_catalog_toggle_change_the_content_and_not_the_champion_r
         "a full render builds the portraits"
     );
 }
+
+#[test]
+fn the_reset_builds_the_search_input_anew_and_nothing_else_does() {
+    // An input keeps what is typed, so it is only built again where the old page
+    // builds it again: the reset of the empty state. An element that is built
+    // again creates its listeners again.
+    let (mut page, harness) = ahri_only_page();
+    let state = harness.state.borrow().clone().expect("the state");
+    let current = harness.page.get();
+    let assets = Rc::new(oracle_assets(COLLECTION_GOLDEN));
+    let inputs = page.listener_count("input");
+    assert_eq!(inputs, 1, "one search input");
+    // A search, a champion pick and a catalog switch render the page, not the input.
+    page.update(|| {
+        let mut collection = state.profile.collection;
+        let mut collection = collection.write();
+        collection.set_query(current, "a".to_owned(), assets.clone());
+        collection.pick_champion(current, Some(103), assets.clone());
+        collection.set_grouping(current, Grouping::Rarity, assets.clone());
+    });
+    assert_eq!(
+        page.listener_count("input"),
+        inputs,
+        "the input is the same element"
+    );
+    // The reset builds it anew.
+    page.update(|| {
+        let mut collection = state.profile.collection;
+        collection.write().reset_search(current, assets.clone());
+    });
+    assert_eq!(page.listener_count("input"), inputs + 1, "a new input");
+}
+
+#[test]
+fn every_render_of_the_content_asks_for_the_ward_emblems_again_with_new_cards() {
+    // The emblem belongs to its card, and the card is built anew by every render of
+    // the content: a request per card, so the hook state of the cards starts over.
+    let data = json!({ "wards": [
+        { "id": 1, "name": "Bat-o-lantern Ward", "group": "Harrowing 2012" },
+        { "id": 6, "name": "Deathbloom Ward", "group": "Harrowing 2012" },
+    ] });
+    let prepare: Prepare = Rc::new(|state, page| {
+        let mut collection = state.profile.collection;
+        collection
+            .write()
+            .set_category(page, Category::Wards, Rc::new(Assets::default()));
+    });
+    let (mut page, harness) = seeded(
+        Seed {
+            data: Some(data),
+            answer: None,
+            prepare: Some(prepare),
+            assets: collection_assets(),
+        },
+        Lang::En,
+    );
+    let state = harness.state.borrow().clone().expect("the state");
+    let current = harness.page.get();
+    let asked = |state: &AppState| state.profile.wards.peek().asked();
+    let first = asked(&state);
+    assert_eq!(first, 2, "a card per ward without an emblem path");
+    page.update(|| {
+        let mut collection = state.profile.collection;
+        collection
+            .write()
+            .set_query(current, "ward".to_owned(), Rc::new(Assets::default()));
+    });
+    assert_eq!(asked(&state), first + 2, "new cards ask anew");
+}
