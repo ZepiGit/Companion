@@ -24,8 +24,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use companion_core::items::ItemDb;
+use companion_core::overlay::item_diff::view::AssetVersions;
 use companion_core::overlay::next_buy::{item_db_from_replies, CatalogStatus};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::writes::WriteHost;
 
@@ -75,6 +76,9 @@ struct Inner {
     /// load replaces the load's time, as the JS ignores `_itemNextCheck` for
     /// a stale table).
     not_before: Duration,
+    /// The patches told so far, whatever became of the table (see
+    /// "Asset patches" below).
+    patches: AssetVersions,
 }
 
 impl Default for Inner {
@@ -87,6 +91,7 @@ impl Default for Inner {
             loading: false,
             failed: false,
             not_before: Duration::ZERO,
+            patches: AssetVersions::default(),
         }
     }
 }
@@ -126,6 +131,7 @@ impl Claim<'_> {
     /// cleared the failure.
     pub fn install(mut self, db: ItemDb, now: Duration) {
         let status = CatalogStatus::of_table(&db);
+        self.inner.note_patches(&asset_versions_of(&db));
         self.inner.db = Some(Arc::new(db));
         self.inner.table_status = status;
         self.inner.loading = false;
@@ -183,6 +189,7 @@ impl ItemCatalog {
         inner.failed = false;
         inner.not_before = Duration::ZERO;
         inner.table_status = CatalogStatus::of_table(&db);
+        inner.note_patches(&asset_versions_of(&db));
         inner.db = Some(Arc::new(db));
     }
 
@@ -244,14 +251,82 @@ impl ItemCatalog {
 
     /// A load failed at `now`: the next event for the same locale asks again,
     /// a tick may retry once the backoff has passed, unless a newer request
-    /// has replaced the failed one meanwhile.
-    pub fn fail_load(&self, ticket: &LoadTicket, now: Duration) {
+    /// has replaced the failed one meanwhile. `heard` is what the failed load
+    /// did bring (see [`asset_versions_of_replies`]); it is kept with the
+    /// failure, and dropped with a load that was replaced.
+    pub fn fail_load(&self, ticket: &LoadTicket, now: Duration, heard: &AssetVersions) {
         let mut inner = self.lock();
         if inner.generation == ticket.generation {
             inner.loading = false;
             inner.failed = true;
             inner.not_before = now + REVALIDATE_BACKOFF;
+            inner.note_patches(heard);
         }
+    }
+}
+
+// Asset patches. The panels name their images after a patch, and a patch is
+// known before, and without, the table (shared.js:224-226 sets
+// `LolData.version` ahead of every load). The catalog therefore keeps the
+// patches in a state of their own: told by an installed table and by the
+// replies of a failed load, never taken away by a failed or replaced one.
+
+/// Takes `told` into `known`: a patch that is named replaces the old one, one
+/// that is absent or empty leaves it.
+fn merged_patches(known: &AssetVersions, told: &AssetVersions) -> AssetVersions {
+    let pick = |told: &Option<String>, known: &Option<String>| {
+        told.clone()
+            .filter(|patch| !patch.is_empty())
+            .or_else(|| known.clone())
+    };
+    AssetVersions {
+        item_version: pick(&told.item_version, &known.item_version),
+        version: pick(&told.version, &known.version),
+        meta_version: pick(&told.meta_version, &known.meta_version),
+    }
+}
+
+impl Inner {
+    fn note_patches(&mut self, told: &AssetVersions) {
+        self.patches = merged_patches(&self.patches, told);
+    }
+}
+
+impl ItemCatalog {
+    /// The patches known so far, with or without a table
+    /// (`LolData.version`, `.itemVersion`, `.metaVersion`).
+    pub fn asset_versions(&self) -> AssetVersions {
+        self.lock().patches.clone()
+    }
+
+    /// Tells the catalog a patch it has not learned from a load. A named patch
+    /// replaces the known one, an absent or empty one leaves it.
+    pub fn note_asset_versions(&self, told: AssetVersions) {
+        self.lock().note_patches(&told);
+    }
+}
+
+/// The patches a table names: the two it was built with and the champion
+/// snapshot's.
+pub fn asset_versions_of(db: &ItemDb) -> AssetVersions {
+    let patch = |version: Option<&str>| version.map(str::to_owned);
+    AssetVersions {
+        item_version: patch(db.item_version()),
+        version: patch(db.version()),
+        meta_version: patch(db.meta_version()),
+    }
+}
+
+/// The patches the replies of one load name, before any table is built: only
+/// the champion snapshot's, which `get_static_meta` carries as `version`. The
+/// item reply carries no patch of its own (the table takes the one its items
+/// name, see [`item_db_from_replies`]).
+pub fn asset_versions_of_replies(meta: Option<&Value>) -> AssetVersions {
+    AssetVersions {
+        meta_version: meta
+            .and_then(|meta| meta["version"].as_str())
+            .map(str::to_owned),
+        ..AssetVersions::default()
     }
 }
 
@@ -267,6 +342,18 @@ pub struct Loaded {
 /// host reads its stored locale when none is given). The host call is the
 /// shell's generic command seam, which is why a `WriteHost` is enough.
 pub async fn load_item_db(host: &dyn WriteHost, locale: Option<&str>) -> Result<Loaded, String> {
+    fetch_replies(host, locale).await.into_loaded()
+}
+
+/// What the host answered to the two commands of a load, before a table is
+/// built from them. The meta reply outlives a failed item reply: its patch is
+/// worth keeping.
+struct Replies {
+    items: Result<Value, String>,
+    meta: Result<Value, String>,
+}
+
+async fn fetch_replies(host: &dyn WriteHost, locale: Option<&str>) -> Replies {
     let args = || match locale {
         Some(locale) => json!({ "locale": locale }),
         None => json!({}),
@@ -275,14 +362,29 @@ pub async fn load_item_db(host: &dyn WriteHost, locale: Option<&str>) -> Result<
         host.invoke("get_item_db", args()),
         host.invoke("get_static_meta", args())
     );
-    let items = items?;
-    let (meta, meta_error) = match meta {
-        Ok(meta) => (Some(meta), None),
-        Err(error) => (None, Some(error)),
-    };
-    let db = item_db_from_replies(&items, meta.as_ref())
-        .ok_or_else(|| "get_item_db answered no item table".to_owned())?;
-    Ok(Loaded { db, meta_error })
+    Replies { items, meta }
+}
+
+impl Replies {
+    /// The patches the meta reply names, whether or not the items arrived.
+    fn heard(&self) -> AssetVersions {
+        asset_versions_of_replies(self.meta.as_ref().ok())
+    }
+
+    fn into_loaded(self) -> Result<Loaded, String> {
+        let heard = self.heard();
+        let items = self.items?;
+        let (meta, meta_error) = match self.meta {
+            Ok(meta) => (Some(meta), None),
+            Err(error) => (None, Some(error)),
+        };
+        let db = item_db_from_replies(&items, meta.as_ref())
+            .ok_or_else(|| "get_item_db answered no item table".to_owned())?;
+        Ok(Loaded {
+            db: db.with_meta_version(heard.meta_version),
+            meta_error,
+        })
+    }
 }
 
 /// What [`CatalogSync::follow`] did with a locale.
@@ -348,7 +450,9 @@ impl CatalogSync {
     /// backoff has passed ([`on_live`](Self::on_live)); so is a partial table,
     /// a minute after it loaded.
     pub async fn load(&self, ticket: &LoadTicket) -> Result<Followed, String> {
-        match load_item_db(&*self.host, ticket.locale()).await {
+        let replies = fetch_replies(&*self.host, ticket.locale()).await;
+        let heard = replies.heard();
+        match replies.into_loaded() {
             Ok(Loaded { db, meta_error }) => {
                 Ok(if self.catalog.finish_load(ticket, db, self.clock.now()) {
                     Followed::Installed { meta_error }
@@ -357,7 +461,7 @@ impl CatalogSync {
                 })
             }
             Err(error) => {
-                self.catalog.fail_load(ticket, self.clock.now());
+                self.catalog.fail_load(ticket, self.clock.now(), &heard);
                 Err(error)
             }
         }

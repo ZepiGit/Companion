@@ -574,9 +574,13 @@ fn overlay_builder(title: &str) -> egui::ViewportBuilder {
 
 fn install_fonts(ctx: &egui::Context) {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).unwrap_or_default();
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).unwrap_or_default();
-    if !regular.is_empty() {
-        companion_overlay::theme::install_fonts(ctx, regular, bold);
-    }
+    // Installed whatever was found: the item value panel follows `--font-mono`
+    // (Consolas on Windows) and needs none of the JetBrains Mono files.
+    companion_overlay::theme::install_fonts_with(
+        ctx,
+        companion_overlay::theme::read_font_files(
+            &dir,
+            companion_overlay::theme::read_system_mono(),
+        ),
+    );
 }

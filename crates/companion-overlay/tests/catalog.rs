@@ -14,10 +14,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use companion_core::items::ItemDb;
+use companion_core::overlay::item_diff::view::AssetVersions;
 use companion_core::overlay::next_buy::{item_db_from_replies, CatalogStatus, NextBuyModel, View};
 use companion_core::prefs::PrefStore;
 use companion_overlay::catalog::{
-    load_item_db, CatalogSync, Clock, Followed, ItemCatalog, LoadTicket,
+    asset_versions_of, load_item_db, CatalogSync, Clock, Followed, ItemCatalog, LoadTicket,
 };
 use companion_overlay::writes::WriteHost;
 use serde_json::{json, Value};
@@ -254,6 +255,175 @@ async fn without_the_champion_table_bound_items_stay_illegal_and_the_loader_says
     ));
     // Everything else is priced as usual.
     assert!(loaded.db.item(6653).is_some());
+}
+
+#[tokio::test]
+async fn the_champion_patch_of_the_meta_reply_reaches_the_asset_versions() {
+    // shared.js:645 — portraits are named after `metaVersion || version`; the
+    // champion snapshot can be older than the item one.
+    let host = FakeHost::new();
+    *host.meta.lock().expect("meta") = Some(Ok(json!({
+        "version": "16.17.9", "champions": { "103": { "slug": "Ahri" } }, "runes": {}, "spells": {}
+    })));
+    let loaded = load_item_db(&*host, None).await.expect("loads");
+    assert_eq!(
+        asset_versions_of(&loaded.db),
+        AssetVersions {
+            item_version: Some("16.18.1".to_owned()),
+            version: Some("16.18.1".to_owned()),
+            meta_version: Some("16.17.9".to_owned()),
+        }
+    );
+
+    // No meta reply, no champion patch; the other two stay.
+    *host.meta.lock().expect("meta") = Some(Err("meta unavailable".to_owned()));
+    let loaded = load_item_db(&*host, None).await.expect("loads");
+    let versions = asset_versions_of(&loaded.db);
+    assert_eq!(versions.meta_version, None);
+    assert_eq!(versions.version.as_deref(), Some("16.18.1"));
+
+    // A reply without a usable version names no patch either.
+    for version in [json!(""), json!(null), json!(16)] {
+        *host.meta.lock().expect("meta") = Some(Ok(json!({ "version": version, "champions": {} })));
+        let loaded = load_item_db(&*host, None).await.expect("loads");
+        assert_eq!(asset_versions_of(&loaded.db).meta_version, None);
+    }
+}
+
+fn patches(item: &str, latest: &str, meta: &str) -> AssetVersions {
+    let some = |patch: &str| Some(patch.to_owned()).filter(|patch| !patch.is_empty());
+    AssetVersions {
+        item_version: some(item),
+        version: some(latest),
+        meta_version: some(meta),
+    }
+}
+
+#[test]
+fn a_catalog_nobody_told_knows_no_patch() {
+    assert_eq!(
+        ItemCatalog::new().asset_versions(),
+        AssetVersions::default()
+    );
+}
+
+#[tokio::test]
+async fn an_installed_table_tells_the_catalog_its_patches() {
+    let host = FakeHost::new();
+    *host.meta.lock().expect("meta") = Some(Ok(json!({
+        "version": "16.17.9", "champions": {}, "runes": {}, "spells": {}
+    })));
+    let sync = CatalogSync::new(ItemCatalog::new(), host);
+    sync.follow(None).await.expect("loads");
+    assert_eq!(
+        sync.catalog().asset_versions(),
+        patches("16.18.1", "16.18.1", "16.17.9")
+    );
+
+    // A table set by hand is no different.
+    let catalog = ItemCatalog::new();
+    catalog.set(
+        load_item_db(&*FakeHost::new(), None)
+            .await
+            .expect("loads")
+            .db,
+    );
+    assert_eq!(
+        catalog.asset_versions(),
+        patches("16.18.1", "16.18.1", "16.18.1")
+    );
+}
+
+#[tokio::test]
+async fn a_failing_item_table_still_leaves_the_champion_patch_of_the_meta_reply() {
+    // The host answered the champion table; the item table failed. The patch
+    // of what did arrive is known, the table is not.
+    let host = FakeHost::new();
+    host.items.lock().expect("items").clear();
+    *host.meta.lock().expect("meta") = Some(Ok(json!({
+        "version": "16.17.9", "champions": { "103": { "slug": "Ahri" } }, "runes": {}, "spells": {}
+    })));
+    let sync = CatalogSync::new(ItemCatalog::new(), host);
+    assert!(sync.follow(None).await.is_err());
+    assert!(sync.catalog().get().is_none(), "no table was installed");
+    assert_eq!(
+        sync.catalog().asset_versions(),
+        patches("", "", "16.17.9"),
+        "the champion patch survives the failed item load"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_reload_forgets_no_patch() {
+    let host = FakeHost::new();
+    host.answers("de_DE", german_items());
+    host.answers("en_US", preview_items());
+    *host.meta.lock().expect("meta") = Some(Ok(json!({
+        "version": "16.17.9", "champions": {}, "runes": {}, "spells": {}
+    })));
+    let sync = CatalogSync::new(ItemCatalog::new(), host.clone());
+    sync.follow(None).await.expect("loads");
+    let before = sync.catalog().asset_versions();
+    assert_eq!(before, patches("16.18.1", "16.18.1", "16.17.9"));
+
+    // The next locale fails and its meta reply names no patch.
+    host.failing
+        .lock()
+        .expect("failing")
+        .insert("de_DE".to_owned());
+    *host.meta.lock().expect("meta") = Some(Err("meta unavailable".to_owned()));
+    assert!(sync.follow(Some("de_DE".to_owned())).await.is_err());
+    assert_eq!(sync.catalog().asset_versions(), before);
+
+    // A new answer replaces a patch it names.
+    *host.meta.lock().expect("meta") = Some(Ok(json!({
+        "version": "16.18.1", "champions": {}, "runes": {}, "spells": {}
+    })));
+    sync.follow(Some("en_US".to_owned())).await.expect("loads");
+    assert_eq!(
+        sync.catalog().asset_versions(),
+        patches("16.18.1", "16.18.1", "16.18.1")
+    );
+}
+
+#[tokio::test]
+async fn an_outdated_failure_teaches_the_catalog_nothing() {
+    let host = FakeHost::new();
+    host.answers("en_US", preview_items());
+    host.failing
+        .lock()
+        .expect("failing")
+        .insert("de_DE".to_owned());
+    host.answers("de_DE", german_items());
+    *host.meta.lock().expect("meta") = Some(Ok(json!({
+        "version": "16.17.9", "champions": {}, "runes": {}, "spells": {}
+    })));
+    let sync = CatalogSync::new(ItemCatalog::new(), host);
+    let old = sync.request(Some("de_DE".to_owned())).expect("loads");
+    let _newest = sync.request(Some("en_US".to_owned())).expect("loads");
+    assert!(sync.load(&old).await.is_err());
+    assert_eq!(
+        sync.catalog().asset_versions(),
+        AssetVersions::default(),
+        "a load that a newer request replaced is not heard"
+    );
+}
+
+#[test]
+fn a_patch_told_by_hand_is_kept_and_an_empty_one_tells_nothing() {
+    let catalog = ItemCatalog::new();
+    catalog.note_asset_versions(patches("", "16.18.1", ""));
+    assert_eq!(catalog.asset_versions(), patches("", "16.18.1", ""));
+    catalog.note_asset_versions(AssetVersions {
+        item_version: Some(String::new()),
+        version: Some(String::new()),
+        meta_version: Some("16.17.9".to_owned()),
+    });
+    assert_eq!(
+        catalog.asset_versions(),
+        patches("", "16.18.1", "16.17.9"),
+        "an empty patch does not wipe a known one"
+    );
 }
 
 #[tokio::test]

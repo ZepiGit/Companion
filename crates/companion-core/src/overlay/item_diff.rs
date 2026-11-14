@@ -6,6 +6,8 @@
 //! with an unknown player is incomplete. There is no API price fallback
 //! (DECISIONS D-04, D-66).
 
+pub mod view;
+
 use super::{lenient, lenient_list, raw_list};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -54,14 +56,17 @@ impl From<Value> for CatalogEntry {
 /// `LolData.items`: the normalised item catalog keyed by the decimal item id.
 pub type ItemCatalog = BTreeMap<String, CatalogEntry>;
 
+/// Where the catalog gold of an item id comes from: `None` for an id the
+/// catalog does not know or whose price is no number.
+pub type CatalogGold<'a> = &'a dyn Fn(f64) -> Option<f64>;
+
 /// Gold per item piece, or `None` when unknown. Only the four fixed constants
 /// or the catalog gold count.
-fn unit_value(id: f64, items: Option<&ItemCatalog>) -> Option<f64> {
+fn unit_value(id: f64, catalog_gold: CatalogGold<'_>) -> Option<f64> {
     if let Some(flat) = flat_value(id) {
         return Some(flat);
     }
-    let entry = items?.get(&format!("{id}"))?;
-    entry.gold.filter(|gold| gold.is_finite() && *gold >= 0.0)
+    catalog_gold(id).filter(|gold| gold.is_finite() && *gold >= 0.0)
 }
 
 /// The `live` fields the comparison reads.
@@ -168,7 +173,7 @@ pub struct ItemDiffModel {
 /// slot) and count 0 add nothing and take no slot.
 fn inventory(
     raw: Option<&Vec<Value>>,
-    items: Option<&ItemCatalog>,
+    catalog_gold: CatalogGold<'_>,
 ) -> (Option<f64>, [Option<Slot>; SLOT_COUNT]) {
     let unknown = (None, [None; SLOT_COUNT]);
     let Some(raw) = raw else {
@@ -202,7 +207,7 @@ fn inventory(
     }
     let mut value = 0.0;
     for slot in slots.iter().flatten() {
-        let part = unit_value(slot.id, items).map(|unit| unit * slot.count);
+        let part = unit_value(slot.id, catalog_gold).map(|unit| unit * slot.count);
         match part {
             Some(part) if part.is_finite() => value += part,
             _ => return (None, slots),
@@ -211,8 +216,8 @@ fn inventory(
     (value.is_finite().then_some(value), slots)
 }
 
-fn player_model(player: &ItemDiffPlayer, items: Option<&ItemCatalog>) -> PlayerModel {
-    let (value, slots) = inventory(player.items.as_ref(), items);
+fn player_model(player: &ItemDiffPlayer, catalog_gold: CatalogGold<'_>) -> PlayerModel {
+    let (value, slots) = inventory(player.items.as_ref(), catalog_gold);
     // A count that is not a finite number reads as 0, like the JS `count()`.
     let count = |n: Option<f64>| n.filter(|n| n.is_finite()).unwrap_or(0.0);
     PlayerModel {
@@ -254,6 +259,12 @@ fn team_totals(team: &str, players: &[PlayerModel]) -> TeamTotals {
 /// missing half or more than five players on a side (fail closed, so totals
 /// and rows never disagree).
 pub fn compute(live: &ItemDiffLive, items: Option<&ItemCatalog>) -> Option<ItemDiffModel> {
+    compute_priced(live, &|id| items?.get(&format!("{id}"))?.gold)
+}
+
+/// [`compute`] for a catalog that is not an [`ItemCatalog`] map, such as the
+/// overlay's item table, which reads its prices where they already are.
+pub fn compute_priced(live: &ItemDiffLive, catalog_gold: CatalogGold<'_>) -> Option<ItemDiffModel> {
     if live.in_game != Some(true) {
         return None;
     }
@@ -267,8 +278,8 @@ pub fn compute(live: &ItemDiffLive, items: Option<&ItemCatalog>) -> Option<ItemD
     let mut right = Vec::new();
     for player in players.iter().flatten() {
         match player.team.as_deref() {
-            Some(team) if team == own => left.push(player_model(player, items)),
-            Some(team) if team == other => right.push(player_model(player, items)),
+            Some(team) if team == own => left.push(player_model(player, catalog_gold)),
+            Some(team) if team == other => right.push(player_model(player, catalog_gold)),
             _ => {}
         }
     }
