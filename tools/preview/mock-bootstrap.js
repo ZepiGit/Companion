@@ -331,6 +331,11 @@
     for (const [event, payload] of activeScenario()) emit(event, scenarioPayload(event, payload));
   }
 
+  // `?replayGap=<ms>` stretches the pause between the two replays (default 250);
+  // the theme oracle uses it to prove it does not depend on replay timing.
+  const replayGapMs = params.has("replayGap") ? Number(params.get("replayGap")) : 250;
+  const replayWaiters = [];
+
   function scheduleScenario() {
     if (scenarioReplayScheduled) return;
     scenarioReplayScheduled = true;
@@ -339,8 +344,25 @@
       window.setTimeout(() => {
         emitScenario();
         scenarioReplayScheduled = false;
-      }, 250);
+        // One turn later, so a replay that the emitted events themselves ask
+        // for (a `replay_runtime_snapshot` invoke) is seen as pending again.
+        window.setTimeout(() => replayWaiters.splice(0).forEach((check) => check()), 0);
+      }, replayGapMs);
     }, 0);
+  }
+
+  // Resolves once no scenario replay is pending: the second emitScenario() of
+  // the latest scheduleScenario() has returned. It resolves at once while
+  // nothing was ever scheduled (no listener registered yet), so call it after
+  // the page has subscribed.
+  function replaySettled() {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (scenarioReplayScheduled) replayWaiters.push(check);
+        else resolve();
+      };
+      check();
+    });
   }
 
   async function listen(event, callback) {
@@ -783,6 +805,7 @@
     emit,
     invoke,
     invokeCalls,
+    replaySettled,
     setCommandFailure(command, message) { if (message == null) commandFailures.delete(command); else commandFailures.set(command, message); },
     setCommandDelay(command, milliseconds) { commandDelays.set(command, milliseconds); },
     scenarios: Object.keys(scenarios),

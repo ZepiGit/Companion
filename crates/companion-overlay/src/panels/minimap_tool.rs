@@ -12,11 +12,13 @@
 //! the store. The window takes input only in move mode, the only time the
 //! tool exists.
 
+use std::sync::Arc;
+
 use companion_core::i18n::{t, Lang};
 use companion_core::overlay::minimap_tool::{Field, FrameView, TargetButton, ToolView};
 use egui::{
-    Color32, FontFamily, FontId, Id, Order, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind,
-    TextStyle, Vec2, WidgetInfo,
+    Color32, FontFamily, FontId, Galley, Id, Order, Pos2, Rect, RichText, Sense, Shape, Stroke,
+    StrokeKind, TextStyle, Vec2, WidgetInfo,
 };
 
 use crate::app::lang_of;
@@ -81,12 +83,22 @@ pub fn paint_frame(
 ) -> Vec<ToolAction> {
     let lang = lang_of(ctx.language);
     let palette = &ctx.theme.minimap;
-    let mut actions = Vec::new();
-    if let Some(frame) = view.frame {
-        frame_box(ui, frame, dragging, palette, lang, &mut actions);
-        for target in &view.targets {
-            target_button(ui, target, palette, &mut actions);
-        }
+    let Some(frame) = view.frame else {
+        return Vec::new();
+    };
+    let targets: Vec<_> = view
+        .targets
+        .iter()
+        .map(|target| {
+            let galley = target_galley(ui, target, palette);
+            (target, target_rect(target, &galley), galley)
+        })
+        .collect();
+    let rects: Vec<_> = targets.iter().map(|(_, rect, _)| *rect).collect();
+    let press = ui.input(|input| primary_press(&input.events));
+    let mut actions = frame_box(ui, frame, &rects, press, dragging, palette, lang);
+    for (target, rect, galley) in targets {
+        target_button(ui, target, rect, galley, press, palette, &mut actions);
     }
     actions
 }
@@ -127,11 +139,13 @@ pub fn handle_rect(frame: FrameView) -> Rect {
 fn frame_box(
     ui: &mut egui::Ui,
     frame: FrameView,
+    targets: &[Rect],
+    press: Option<Pos2>,
     dragging: bool,
     palette: &MinimapPalette,
     lang: Lang,
-    actions: &mut Vec<ToolAction>,
-) {
+) -> Vec<ToolAction> {
+    let mut actions = Vec::new();
     let rect = frame_rect(frame);
     let handle = handle_rect(frame);
     let painter = ui.painter();
@@ -154,6 +168,8 @@ fn frame_box(
         Stroke::new(1.0, palette.handle_border),
         StrokeKind::Inside,
     );
+    // Both sense presses, so none falls through to the panels' move chrome
+    // underneath; which press is the frame's is decided below.
     let body = ui.interact(
         rect,
         Id::unique("minimap-calibration"),
@@ -174,10 +190,9 @@ fn frame_box(
             t("minimap.resize", lang),
         )
     });
-    let (press, released, down, latest, moved) = ui.input(|input| {
+    let (released, down, latest, moved) = ui.input(|input| {
         let pointer = &input.pointer;
         (
-            primary_press(&input.events),
             pointer.primary_released(),
             pointer.primary_down(),
             pointer.latest_pos(),
@@ -185,19 +200,23 @@ fn frame_box(
         )
     });
     // The press lands on whatever lies on top (a target button, the tool);
-    // the frame hears only its own, like the page's pointerdown listener.
-    // egui names the owner: the widget the button is down on, or, when the
-    // release came in the same batch, the widget it clicked.
-    let owns =
-        |response: &egui::Response| response.is_pointer_button_down_on() || response.clicked();
-    let mut pressed_here = None;
-    if let Some(at) = press.filter(|_| owns(&body) || owns(&grip)) {
+    // the frame hears only its own, like the page's pointerdown listener,
+    // which the browser hit-tests at the press against the exact boxes.
+    // egui's own hit test cannot stand in: it runs once a frame, where the
+    // pointer is at the end of the batch (somewhere else when the pointer
+    // went on from the press in the same batch), and it reaches past a
+    // widget's edge by its interaction radius.
+    let pressed_here = press.filter(|&at| {
+        rect.contains(at)
+            && !targets.iter().any(|target| target.contains(at))
+            && on_layer_of(ui, at)
+    });
+    if let Some(at) = pressed_here {
         actions.push(ToolAction::PointerDown {
             x: f64::from(at.x),
             y: f64::from(at.y),
-            resize: owns(&grip) && handle.contains(at),
+            resize: handle.contains(at),
         });
-        pressed_here = Some(at);
     }
     if dragging || pressed_here.is_some() {
         if let Some(at) = latest {
@@ -219,6 +238,15 @@ fn frame_box(
             actions.push(ToolAction::PointerUp);
         }
     }
+    actions
+}
+
+/// Whether `at` lies on the frame's layer, under no layer above it (the
+/// tool panel, the finish button).
+fn on_layer_of(ui: &egui::Ui, at: Pos2) -> bool {
+    ui.ctx()
+        .layer_id_at(at)
+        .is_none_or(|layer| layer == ui.layer_id())
 }
 
 /// Where the primary button went down during this frame, if it did. Read
@@ -236,24 +264,35 @@ fn primary_press(events: &[egui::Event]) -> Option<Pos2> {
     })
 }
 
-fn target_button(
-    ui: &mut egui::Ui,
-    target: &TargetButton,
-    palette: &MinimapPalette,
-    actions: &mut Vec<ToolAction>,
-) {
+fn target_galley(ui: &egui::Ui, target: &TargetButton, palette: &MinimapPalette) -> Arc<Galley> {
     let font = FontId::new(TARGET_FONT, css_mono(ui.ctx()));
-    let galley = ui
-        .painter()
-        .layout_no_wrap(target.label.clone(), font, palette.target_text);
+    ui.painter()
+        .layout_no_wrap(target.label.clone(), font, palette.target_text)
+}
+
+/// The box of a target button: its label plus padding and border, centred
+/// on the target's point.
+fn target_rect(target: &TargetButton, galley: &Galley) -> Rect {
     let size = Vec2::new(
         galley.size().x + 2.0 * (TARGET_PAD_X + 1.0),
         TARGET_FONT * TARGET_LINE + 2.0 * (TARGET_PAD_Y + 1.0),
     );
-    let rect = Rect::from_center_size(Pos2::new(target.left as f32, target.top as f32), size);
-    // A target owns every press on it, a drag as much as a click, so none
-    // reaches the frame underneath: the page keeps its targets in a layer
-    // above the frame whose events never bubble into it.
+    Rect::from_center_size(Pos2::new(target.left as f32, target.top as f32), size)
+}
+
+fn target_button(
+    ui: &mut egui::Ui,
+    target: &TargetButton,
+    rect: Rect,
+    galley: Arc<Galley>,
+    press: Option<Pos2>,
+    palette: &MinimapPalette,
+    actions: &mut Vec<ToolAction>,
+) {
+    // A target owns every press on it, a drag as much as a click: the page
+    // keeps its targets in a layer above the frame whose events never bubble
+    // into it. egui hands such a press to nothing below, and the frame
+    // leaves the target boxes out of its own hit test.
     let response = ui.interact(
         rect,
         Id::unique(("minimap-target", &target.id)),
@@ -275,7 +314,11 @@ fn target_button(
     response.widget_info(|| {
         WidgetInfo::labeled(egui::accesskit::Role::Button, true, target.label.as_str())
     });
-    if response.clicked() {
+    // egui clicks the widget where the pointer is at the end of the batch;
+    // a press of the same batch that went down beside the target and slid
+    // onto it is not the target's click.
+    let pressed_here = press.is_none_or(|at| rect.contains(at));
+    if response.clicked() && pressed_here {
         actions.push(ToolAction::Target(target.id.clone()));
     }
 }

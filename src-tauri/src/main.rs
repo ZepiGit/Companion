@@ -4,20 +4,18 @@
 mod commands;
 mod event_tap;
 mod host;
-mod lock_ext;
 mod overlay_host;
-mod settings;
 mod state;
 
-use companion_backend::host::RelicReset;
 use companion_backend::{
-    augment_overlay, augment_provider, data_dragon, game_config, game_watcher, hold_keys,
-    jungle_tracker, loadscreen_manager, native_overlay_bridge, overlay_window, overlay_windows,
-    recommendations, relic_tracker, storage,
+    augment_overlay, augment_provider, data_dragon, hold_keys, jungle_tracker,
+    native_overlay_bridge, overlay_windows, recommendations, relic_tracker, shell_commands,
+    startup, storage,
 };
 use companion_ipc::protocol::WindowTarget;
+use companion_ipc::EventName;
 use companion_win::win_overlay;
-use lock_ext::LockExt;
+use serde_json::value::RawValue;
 use std::sync::Mutex;
 
 use tauri::{
@@ -26,34 +24,12 @@ use tauri::{
     AppHandle, Emitter, Listener, Manager, State, WindowEvent,
 };
 
-/// Only a terminal gameflow event that still matches the current
-/// `AppState.runtime.gameflow` ends the relic session. The LCU source stores the
-/// state before it emits. A delayed or replayed old terminal event, arriving after
-/// a new gameflow became active, must not clear the new session.
-fn confirmed_terminal_gameflow(
-    payload: &serde_json::Value,
-    current: Option<&serde_json::Value>,
-) -> bool {
-    let phase = payload["phase"].as_str();
-    matches!(
-        phase,
-        Some("PreEndOfGame" | "EndOfGame" | "TerminatedInError")
-    ) && current.and_then(|current| current["phase"].as_str()) == phase
-}
-
-/// Loads the jungle and relic configs after SQLite initialization. Each load is
-/// independent, so a jungle failure does not skip the relic load. Returns only a
-/// relic snapshot that was actually loaded, for publishing.
-fn load_tracker_configs(
-    jungle: impl FnOnce() -> Result<(), String>,
-    relic: impl FnOnce() -> Result<relic_tracker::RelicTimersSnapshot, String>,
-) -> Option<relic_tracker::RelicTimersSnapshot> {
-    if let Err(error) = jungle() {
-        tracing::warn!("Jungle Tracker Einstellungen: {error}");
+/// Hands the events of the shared overlay commands (`shell_commands`) to the
+/// windows through `app.emit`, as these commands always did.
+fn emit_to_windows(app: &AppHandle) -> impl Fn(EventName, &RawValue) + '_ {
+    move |name, payload| {
+        let _ = app.emit(name.as_str(), payload);
     }
-    relic()
-        .map_err(|error| tracing::warn!("Relikt-Tracker Einstellungen: {error}"))
-        .ok()
 }
 
 #[tauri::command]
@@ -63,61 +39,22 @@ fn get_relic_timers_snapshot(
     relic_tracker::get_snapshot(&tracker)
 }
 
-/// Persists the opt-in and publishes only a successful snapshot. A storage error
-/// leaves the runtime and the UI opt-in unchanged.
 #[tauri::command]
 fn set_relic_tracker_enabled(
     app: AppHandle,
     enabled: bool,
 ) -> Result<relic_tracker::RelicTimersSnapshot, String> {
-    let handle = host::handle(&app);
-    let snapshot = relic_tracker::set_enabled(&handle, enabled)?;
-    relic_tracker::publish_relic_snapshot(&handle, &snapshot);
-    Ok(snapshot)
+    shell_commands::set_relic_tracker_enabled(&host::handle(&app), enabled)
 }
 
-/// Drag mode. Shows the overlay and makes it interactive (captures clicks instead
-/// of passing them through). Restores click-through when it ends. Panel positions
-/// live in the frontend, which persists them. The backend stores no overlay window
-/// position. The window is a full-screen canvas. This command only toggles
-/// visibility, click-through, and the move-mode event.
 #[tauri::command]
 fn set_overlay_move_mode(app: AppHandle, enable: bool) {
-    let handle = host::handle(&app);
-    let state = app.state::<state::AppState>();
-    let enable = state.set_overlay_move(enable);
-    if enable {
-        overlay_window::show_overlay(&handle);
-        overlay_window::set_overlay_interactive(&handle);
-        let _ = app.emit("move-mode", serde_json::json!({ "on": true }));
-    } else {
-        overlay_window::set_overlay_interactive(&handle);
-        let _ = app.emit("move-mode", serde_json::json!({ "on": false }));
-        if !state
-            .overlay_preview
-            .load(std::sync::atomic::Ordering::Acquire)
-            && !(game_watcher::in_game(&state) && win_overlay::league_game_is_foreground())
-        {
-            overlay_window::hide_overlay(&handle);
-        }
-    }
+    shell_commands::set_overlay_move_mode(&host::handle(&app), &emit_to_windows(&app), enable);
 }
 
-/// Shows or hides the overlay for positioning when no game is running.
 #[tauri::command]
 fn preview_overlay(app: AppHandle, show: bool) {
-    let handle = host::handle(&app);
-    let state = app.state::<state::AppState>();
-    let show = state.set_overlay_preview(show);
-    if show {
-        overlay_window::show_overlay(&handle);
-    } else if !state
-        .overlay_move_mode
-        .load(std::sync::atomic::Ordering::Acquire)
-        && !(game_watcher::in_game(&state) && win_overlay::league_game_is_foreground())
-    {
-        overlay_window::hide_overlay(&handle);
-    }
+    shell_commands::preview_overlay(&host::handle(&app), show);
 }
 
 #[tauri::command]
@@ -125,234 +62,73 @@ fn get_overlay_control(app_state: State<state::AppState>) -> state::OverlayContr
     app_state.overlay_snapshot()
 }
 
-/// Persists the master switch first. The relic tracker is invalidated only after
-/// the save succeeds, and still inside the serialized change. A save error leaves
-/// the runtime and tracker unchanged. The master switch never rewrites the relic
-/// opt-in. The returned snapshot is published after the settings lock is released.
-fn persist_overlay_control(
-    app_state: &state::AppState,
-    relic: &relic_tracker::RelicTracker,
-    persisted: &mut settings::OverlayPos,
-    enabled: bool,
-    save: impl FnOnce(settings::OverlayPos) -> Result<(), String>,
-) -> Result<
-    (
-        state::OverlayControl,
-        Option<relic_tracker::RelicTimersSnapshot>,
-    ),
-    String,
-> {
-    let mut desired = *persisted;
-    desired.overlays_enabled = enabled;
-    save(desired)?;
-    *persisted = desired;
-    let control = app_state.set_overlay_control(enabled);
-    let relic = (!enabled).then(|| relic_tracker::invalidate(relic, "master_disabled"));
-    Ok((control, relic))
-}
-
-/// Save first, then update the single runtime source. A write error leaves the
-/// window, revision, and switch unchanged.
 #[tauri::command]
-fn set_overlay_control(
-    app: AppHandle,
-    settings_state: State<settings::Settings>,
-    app_state: State<state::AppState>,
-    enabled: bool,
-) -> Result<state::OverlayControl, String> {
-    let handle = host::handle(&app);
-    let mut guard = settings_state.0.lock_recover();
-    let (snapshot, relic) = persist_overlay_control(
-        &app_state,
-        &app.state::<relic_tracker::RelicTracker>(),
-        &mut guard,
+fn set_overlay_control(app: AppHandle, enabled: bool) -> Result<state::OverlayControl, String> {
+    shell_commands::set_overlay_control(
+        &host::handle(&app),
+        &emit_to_windows(&app),
+        || config_dir(&app),
         enabled,
-        |desired| settings::save(&config_dir(&app)?, desired),
-    )?;
-    // Invalidate while the change is still serialized. A quick off/on must not
-    // end the previous session only after the new one has started.
-    let selection = (!enabled)
-        .then(|| app.state::<augment_overlay::AugmentOverlay>().stop())
-        .flatten();
-    let jungle = (!enabled).then(|| jungle_tracker::stop(&handle));
-    if !enabled {
-        app.state::<native_overlay_bridge::NativeOverlayBridge>()
-            .invalidate();
-    }
-    drop(guard);
-    if let Some(jungle) = jungle {
-        let _ = app.emit("jungle-tracker", jungle);
-    }
-    if let Some(relic) = relic {
-        relic_tracker::publish_relic_snapshot(&handle, &relic);
-    }
-    let _ = app.emit("overlay-control", snapshot);
-    if let Some(selection) = selection {
-        let _ = app.emit("augment-selection", selection);
-    }
-    if !enabled {
-        let _ = app.emit("move-mode", serde_json::json!({ "on": false }));
-        overlay_window::set_overlay_interactive(&handle);
-        overlay_window::hide_overlay(&handle);
-    } else if app_state.in_game.load(std::sync::atomic::Ordering::Acquire) {
-        overlay_window::show_overlay(&handle);
-    }
-    sync_loading_settings(&app);
-    Ok(snapshot)
+    )
 }
 
-/// Turns the loading-screen overlay on or off (persisted).
-///
-/// The runtime value lives in `AppState`. The `settings.json` file is only its
-/// persisted form. Both are updated in one place here. Previously a retired static
-/// sat next to `settings.loadscreen`, and the two were kept in sync by hand.
 #[tauri::command]
-fn set_loadscreen_enabled(
-    app: AppHandle,
-    settings_state: State<settings::Settings>,
-    app_state: State<state::AppState>,
-    enable: bool,
-) -> Result<(), String> {
-    let mut guard = settings_state.0.lock_recover();
-    let mut desired = *guard;
-    desired.loadscreen = enable;
-    settings::save(&config_dir(&app)?, desired)?;
-    *guard = desired;
-    app_state
-        .loadscreen_on
-        .store(enable, std::sync::atomic::Ordering::Release);
-    drop(guard);
-    sync_loading_settings(&app);
-    Ok(())
+fn set_loadscreen_enabled(app: AppHandle, enable: bool) -> Result<(), String> {
+    shell_commands::set_loadscreen_enabled(&host::handle(&app), || config_dir(&app), enable)
 }
 
-/// Reads the current loading-screen switch for the UI from runtime state, not from
-/// the persisted form.
 #[tauri::command]
 fn get_loadscreen_enabled(app_state: State<state::AppState>) -> bool {
-    app_state
-        .loadscreen_on
-        .load(std::sync::atomic::Ordering::Relaxed)
-}
-
-fn sync_loading_settings(app: &AppHandle) {
-    let handle = host::handle(app);
-    let state = app.state::<state::AppState>();
-    if !loadscreen_manager::enabled(&state) {
-        loadscreen_manager::finish_loading(&handle);
-    } else {
-        let phase = state.gameflow_phase.lock_recover().clone();
-        let lcu = state.current_lcu.lock_recover().clone();
-        if matches!(phase.as_str(), "GameStart" | "InProgress") {
-            if let Some(lcu) = lcu {
-                loadscreen_manager::start_loading(&handle, &lcu);
-            }
-        }
-    }
-    loadscreen_manager::sync_window(&handle);
-    loadscreen_manager::replay_loading_screen(&handle);
+    shell_commands::loadscreen_enabled(&app_state)
 }
 
 #[tauri::command]
 fn get_loadscreen_live_enabled(app_state: State<state::AppState>) -> bool {
-    app_state
-        .loadscreen_live
-        .load(std::sync::atomic::Ordering::Acquire)
+    shell_commands::loadscreen_live_enabled(&app_state)
 }
 
 #[tauri::command]
-fn set_loadscreen_live_enabled(
-    app: AppHandle,
-    settings_state: State<settings::Settings>,
-    app_state: State<state::AppState>,
-    enable: bool,
-) -> Result<(), String> {
-    let mut guard = settings_state.0.lock_recover();
-    let mut desired = *guard;
-    desired.loadscreen_live = enable;
-    if !enable {
-        desired.loadscreen_live_only = false;
-    }
-    settings::save(&config_dir(&app)?, desired)?;
-    *guard = desired;
-    app_state.loadscreen_live_only.store(
-        desired.loadscreen_live_only,
-        std::sync::atomic::Ordering::Release,
-    );
-    app_state
-        .loadscreen_live
-        .store(enable, std::sync::atomic::Ordering::Release);
-    drop(guard);
-    sync_loading_settings(&app);
-    Ok(())
+fn set_loadscreen_live_enabled(app: AppHandle, enable: bool) -> Result<(), String> {
+    shell_commands::set_loadscreen_live_enabled(&host::handle(&app), || config_dir(&app), enable)
 }
 
 #[tauri::command]
 fn get_loadscreen_live_only_enabled(app_state: State<state::AppState>) -> bool {
-    app_state
-        .loadscreen_live
-        .load(std::sync::atomic::Ordering::Acquire)
-        && app_state
-            .loadscreen_live_only
-            .load(std::sync::atomic::Ordering::Acquire)
+    shell_commands::loadscreen_live_only_enabled(&app_state)
 }
 
 #[tauri::command]
-fn set_loadscreen_live_only_enabled(
-    app: AppHandle,
-    settings_state: State<settings::Settings>,
-    app_state: State<state::AppState>,
-    enable: bool,
-) -> Result<(), String> {
-    let mut guard = settings_state.0.lock_recover();
-    if enable
-        && !app_state
-            .loadscreen_live
-            .load(std::sync::atomic::Ordering::Acquire)
-    {
-        return Err("Die Ladebildschirm-Ansicht im Live-Tab muss zuerst aktiviert werden.".into());
-    }
-    let mut desired = *guard;
-    desired.loadscreen_live_only = enable;
-    settings::save(&config_dir(&app)?, desired)?;
-    *guard = desired;
-    // Store under the same lock as persistence. Parallel settings commands must not
-    // write back an older runtime value after the lock is released.
-    app_state
-        .loadscreen_live_only
-        .store(enable, std::sync::atomic::Ordering::Release);
-    drop(guard);
-    sync_loading_settings(&app);
-    Ok(())
+fn set_loadscreen_live_only_enabled(app: AppHandle, enable: bool) -> Result<(), String> {
+    shell_commands::set_loadscreen_live_only_enabled(
+        &host::handle(&app),
+        || config_dir(&app),
+        enable,
+    )
 }
 
 /// Checks whether LoL's game.cfg can be found.
 #[tauri::command]
 fn check_game_config() -> Result<bool, String> {
-    Ok(game_config::find_lol_config_path().is_ok())
+    shell_commands::check_game_config()
 }
 
 /// Reads the current WindowMode setting (0=Fullscreen, 1=Windowed, 2=Borderless).
 #[tauri::command]
 fn get_game_window_mode() -> Result<u8, String> {
-    let path = game_config::find_lol_config_path().map_err(|e| e.to_string())?;
-    let config = game_config::parse_game_config(&path).map_err(|e| e.to_string())?;
-    Ok(config.window_mode)
+    shell_commands::get_game_window_mode()
 }
 
 /// Sets LoL to borderless windowed mode (WindowMode=2). Returns Ok(true) if the
 /// file changed, or Ok(false) if it was already borderless.
 #[tauri::command]
 async fn set_borderless_windowed() -> Result<bool, String> {
-    game_config::set_borderless_windowed()
-        .await
-        .map_err(|e| e.to_string())
+    shell_commands::set_borderless_windowed().await
 }
 
 /// Restores the original game.cfg from the backup.
 #[tauri::command]
 fn restore_game_config() -> Result<(), String> {
-    game_config::restore_original_config().map_err(|e| e.to_string())
+    shell_commands::restore_game_config()
 }
 
 /// Re-emits LCU states that may already have been emitted during the delayed SQLite
@@ -750,72 +526,26 @@ fn main() {
                         }),
                     );
                 } else {
-                    let handle = host::handle(&app_handle);
-                    if let Some(relic) = load_tracker_configs(
-                        || jungle_tracker::load_config(&handle),
-                        || relic_tracker::load_config(&handle),
-                    ) {
-                        // Publish only the opt-in state that was actually loaded. The
-                        // worker starts on a valid live path, never during setup.
-                        relic_tracker::publish_relic_snapshot(&handle, &relic);
-                    }
+                    // The worker starts on a valid live path, never during setup.
+                    startup::load_trackers(&host::handle(&app_handle));
                     // The renderer key is readable only now. No task starts
                     // unless it says native, and the environment variable wins.
                     overlay_host::start_from_storage(&app_handle);
                 }
             });
 
-            // A confirmed game end closes the relic session. The payload is checked
-            // against the current runtime state. The lock is held only briefly, and
-            // publishing happens afterwards. A late terminal event after a new
-            // gameflow started must not clear the new session.
+            // A confirmed game end closes the relic session; `startup` holds
+            // the rule, the in-process backend runs it from its bus sink.
             let gameflow_app = app.handle().clone();
             app.listen("gameflow", move |event| {
-                let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload()) else {
-                    return;
-                };
-                let confirmed = {
-                    let state = gameflow_app.state::<state::AppState>();
-                    let runtime = state.runtime.lock_recover();
-                    confirmed_terminal_gameflow(&payload, runtime.gameflow.as_ref())
-                };
-                if confirmed {
-                    relic_tracker::reset_relic_tracker(
-                        &host::handle(&gameflow_app),
-                        RelicReset::GameEnd,
-                    );
-                }
+                startup::on_gameflow(&host::handle(&gameflow_app), event.payload());
             });
 
-            let mut loaded = settings::load(&config_dir);
-            if loaded.loadscreen_live_only && !loaded.loadscreen_live {
-                loaded.loadscreen_live_only = false;
-                settings::save(&config_dir, loaded).map_err(std::io::Error::other)?;
-            }
-            *app.state::<settings::Settings>().0.lock_recover() = loaded;
-            app.state::<state::AppState>()
-                .overlay_control
-                .lock_recover()
-                .enabled = loaded.overlays_enabled;
-            app.state::<state::AppState>()
-                .loadscreen_on
-                .store(loaded.loadscreen, std::sync::atomic::Ordering::Relaxed);
-            app.state::<state::AppState>()
-                .loadscreen_live
-                .store(loaded.loadscreen_live, std::sync::atomic::Ordering::Relaxed);
-            app.state::<state::AppState>().loadscreen_live_only.store(
-                loaded.loadscreen_live_only,
-                std::sync::atomic::Ordering::Relaxed,
-            );
+            startup::load_settings(&host::handle(app.handle()), &config_dir)
+                .map_err(std::io::Error::other)?;
 
             // Load the recommendation cache and Mayhem augment tiers from disk.
-            if let Ok(dir) = app.path().app_cache_dir() {
-                let _ = std::fs::create_dir_all(&dir);
-                app.state::<recommendations::RecCache>()
-                    .init_persistence(dir.join("rec_cache.json"));
-                app.state::<companion_backend::mayhem::MayhemTiers>()
-                    .init(dir.join("mayhem_tiers.json"));
-            }
+            startup::init_caches(&host::handle(app.handle()));
             // Match history needs no setup here. Its tables are migration v2 in the
             // same state.sqlite3, created by the storage_initialize run above.
             // Preload augment tiers once at startup (cache, then live).
@@ -929,121 +659,6 @@ mod window_tests {
         let blocked = temp.path().join("not-a-directory");
         std::fs::write(&blocked, "file").unwrap();
         assert!(super::log_file_writer(&blocked).is_err());
-    }
-
-    #[test]
-    fn failed_master_persistence_keeps_runtime_revision_and_preview_unchanged() {
-        let state = crate::state::AppState::default();
-        let relic = crate::relic_tracker::RelicTracker::default();
-        let mut persisted = crate::settings::OverlayPos::default();
-        state.set_overlay_move(true);
-        state.set_overlay_preview(true);
-        let original = state.overlay_snapshot();
-        let result = super::persist_overlay_control(&state, &relic, &mut persisted, false, |_| {
-            Err("disk full".into())
-        });
-        assert_eq!(result, Err("disk full".into()));
-        assert_eq!(state.overlay_snapshot(), original);
-        assert!(persisted.overlays_enabled);
-        assert!(state.overlay_interactive());
-        assert!(state.overlay_visible(false));
-        assert_eq!(
-            super::persist_overlay_control(&state, &relic, &mut persisted, false, |_| Ok(()))
-                .unwrap()
-                .0
-                .revision,
-            1
-        );
-        assert!(!persisted.overlays_enabled);
-        assert!(!state.overlay_visible(true));
-    }
-
-    #[test]
-    fn w2_master_off_invalidates_relic_only_after_successful_persistence() {
-        use crate::relic_tracker::{generation, get_snapshot, RelicTracker};
-        let state = crate::state::AppState::default();
-        let relic = RelicTracker::default();
-        let mut persisted = crate::settings::OverlayPos::default();
-        let result = super::persist_overlay_control(&state, &relic, &mut persisted, false, |_| {
-            Err("disk full".into())
-        });
-        assert!(result.is_err());
-        assert_eq!(generation(&relic), 0);
-        assert_eq!(get_snapshot(&relic).revision, 0);
-
-        let (_, snapshot) =
-            super::persist_overlay_control(&state, &relic, &mut persisted, false, |_| Ok(()))
-                .unwrap();
-        let snapshot = snapshot.expect("Masteraus liefert einen Relic-Snapshot");
-        assert_eq!(snapshot.revision, 1);
-        assert!(snapshot.session_key.is_none());
-        assert_eq!(generation(&relic), 1);
-
-        // The master switch does not invalidate and does not rewrite the relic opt-in.
-        let (_, snapshot) =
-            super::persist_overlay_control(&state, &relic, &mut persisted, true, |_| Ok(()))
-                .unwrap();
-        assert!(snapshot.is_none());
-        assert_eq!(generation(&relic), 1);
-        assert_eq!(get_snapshot(&relic).revision, 1);
-    }
-
-    #[test]
-    fn w2_tracker_configs_load_independently() {
-        let relic_loaded = std::cell::Cell::new(false);
-        let loaded = super::load_tracker_configs(
-            || Err("jungle kaputt".into()),
-            || {
-                relic_loaded.set(true);
-                Ok(crate::relic_tracker::RelicTimersSnapshot::default())
-            },
-        );
-        assert!(
-            relic_loaded.get(),
-            "Junglefehler überspringt Relicload nicht"
-        );
-        assert!(loaded.is_some());
-
-        let jungle_loaded = std::cell::Cell::new(false);
-        let loaded = super::load_tracker_configs(
-            || {
-                jungle_loaded.set(true);
-                Ok(())
-            },
-            || Err("sqlite kaputt".into()),
-        );
-        assert!(jungle_loaded.get());
-        assert!(
-            loaded.is_none(),
-            "kein erfundener Relic-Snapshot bei Ladefehler"
-        );
-    }
-
-    #[test]
-    fn w2_terminal_gameflow_requires_current_phase() {
-        use serde_json::json;
-        for phase in ["PreEndOfGame", "EndOfGame", "TerminatedInError"] {
-            let payload = json!({ "phase": phase });
-            assert!(super::confirmed_terminal_gameflow(&payload, Some(&payload)));
-            // A late terminal event after a new active gameflow.
-            assert!(!super::confirmed_terminal_gameflow(
-                &payload,
-                Some(&json!({ "phase": "ChampSelect" }))
-            ));
-            assert!(!super::confirmed_terminal_gameflow(&payload, None));
-        }
-        for phase in ["InProgress", "Lobby", "ChampSelect", "WaitingForStats", ""] {
-            let payload = json!({ "phase": phase });
-            assert!(!super::confirmed_terminal_gameflow(
-                &payload,
-                Some(&payload)
-            ));
-        }
-        let malformed = json!({ "phase": 3 });
-        assert!(!super::confirmed_terminal_gameflow(
-            &malformed,
-            Some(&malformed)
-        ));
     }
 
     const CONFIG: &str = include_str!("../tauri.conf.json");

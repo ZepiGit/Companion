@@ -10,7 +10,7 @@
 //!   match in `tests/roundtrip.rs`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 pub mod profile;
 
@@ -329,6 +329,258 @@ pub struct GameClientRectPx {
     pub y: i64,
     pub width: i64,
     pub height: i64,
+}
+
+/// A JSON member of a payload the backend may leave out: absent, an explicit
+/// `null`, or a value. `Option` cannot tell the first two apart, so a member
+/// the producer writes as `null` (a rate the provider does not serve, a
+/// region the context does not name) would disappear on re-serialization.
+/// Members the backend always writes stay plain `Option`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Field<T> {
+    /// The key is not in the object.
+    #[default]
+    Absent,
+    /// The key is there and holds `null`.
+    Null,
+    Value(T),
+}
+
+impl<T> Field<T> {
+    pub fn is_absent(&self) -> bool {
+        matches!(self, Self::Absent)
+    }
+
+    /// The value, with both `Absent` and `Null` reading as none.
+    pub fn value(&self) -> Option<&T> {
+        match self {
+            Self::Value(value) => Some(value),
+            Self::Absent | Self::Null => None,
+        }
+    }
+
+    /// `value()` for owned strings and other smart pointers.
+    pub fn as_deref(&self) -> Option<&T::Target>
+    where
+        T: std::ops::Deref,
+    {
+        self.value().map(std::ops::Deref::deref)
+    }
+}
+
+impl<T: Copy> Field<T> {
+    /// The value by copy, for numbers and flags.
+    pub fn copied(&self) -> Option<T> {
+        self.value().copied()
+    }
+}
+
+impl<T: Serialize> Serialize for Field<T> {
+    // `Absent` is skipped by the owning field's `skip_serializing_if`; should
+    // it be serialized anyway, `null` is the closest honest reading.
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Value(value) => serializer.serialize_some(value),
+            Self::Absent | Self::Null => serializer.serialize_none(),
+        }
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Field<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // Reached only when the key is present: a missing key takes the
+        // `Default` (`Absent`) through `#[serde(default)]`.
+        Ok(match Option::<T>::deserialize(deserializer)? {
+            Some(value) => Self::Value(value),
+            None => Self::Null,
+        })
+    }
+}
+
+/// One champion row of `fetch_tier_list`. The fields the Champs tab reads are
+/// named; the rest (games, rank, ban rate, provider metadata) stays in `extra`
+/// so the row re-serializes unchanged.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TierEntry {
+    pub champion_id: i64,
+    /// `S`..`D`; `null` for a champion the provider leaves unrated.
+    pub tier: Option<String>,
+    /// `null` when the provider serves no usable rate (lolalytics writes the
+    /// key as `null`), absent from providers that never carry one.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub win_rate: Field<f64>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub pick_rate: Field<f64>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// `fetch_tier_list` — the tier list the resolver picked for a queue, role,
+/// rank and region (`recommendations.rs` `choose_candidate`). `stale` marks a
+/// list served from the cache without a fresh fetch (the offline state).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TierListPayload {
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub source: Field<String>,
+    /// `choose_candidate` copies `queue`, `region` and `tier` from the
+    /// context, so a context without the key leaves a `null` here.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub queue: Field<String>,
+    /// The role of a Summoner's Rift list; `null` for all roles and the
+    /// queues without roles.
+    pub position: Option<String>,
+    /// The game patch; `null` when the provider reports none.
+    pub patch: Option<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub region: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub tier: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub stale: Field<bool>,
+    /// S to D, already in display order.
+    #[serde(default)]
+    pub champions: Vec<TierEntry>,
+    /// `context`, `requestedContext`, `selection`, `fetchedAt`, `patchStatus`
+    /// and the provider fields travel along untouched.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl TierListPayload {
+    /// The rows the tier list model works on.
+    pub fn to_rows(&self) -> Vec<companion_core::champs_model::TierRow> {
+        self.champions
+            .iter()
+            .map(|entry| companion_core::champs_model::TierRow {
+                champion_id: entry.champion_id,
+                tier: entry.tier.clone(),
+                win_rate: entry.win_rate.copied(),
+                pick_rate: entry.pick_rate.copied(),
+            })
+            .collect()
+    }
+}
+
+/// One augment card of the Mayhem pools or of a champion's list
+/// (`augment_tiers.rs`). Win rates are never part of it; a pick rate only
+/// where the provider serves one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MayhemAugment {
+    /// The provider's card id; `null` for cards without a numeric id.
+    pub id: Option<i64>,
+    pub name: Option<String>,
+    /// `S`..`D`; `null` for an unrated card.
+    pub tier: Option<String>,
+    pub icon: Option<String>,
+    pub description: Option<String>,
+    pub top_champions: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub pick_rate: Field<f64>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl MayhemAugment {
+    pub fn to_entry(&self) -> companion_core::champs_model::AugmentEntry {
+        companion_core::champs_model::AugmentEntry {
+            id: self.id,
+            name: self.name.clone(),
+            tier: self.tier.clone(),
+            icon: self.icon.clone(),
+            description: self.description.clone(),
+            top_champions: self.top_champions.clone().unwrap_or_default(),
+            pick_rate: self.pick_rate.copied(),
+        }
+    }
+}
+
+/// The state of one Mayhem pool (`mayhem.rs` `PoolStatus`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MayhemPoolStatus {
+    pub ready: bool,
+    pub cached: bool,
+    pub stale: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MayhemPoolStatuses {
+    pub aram: MayhemPoolStatus,
+    pub arena: MayhemPoolStatus,
+}
+
+/// `get_mayhem_tiers` — both augment pools with their cache metadata.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MayhemTiersPayload {
+    #[serde(default)]
+    pub aram: Vec<MayhemAugment>,
+    #[serde(default)]
+    pub arena: Vec<MayhemAugment>,
+    /// Part of every snapshot the backend serves; an older cache entry may
+    /// lack it.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub status: Field<MayhemPoolStatuses>,
+    /// `updated`, the per-pool timestamps and the provider metadata.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl MayhemTiersPayload {
+    /// The pools of the hub model. A pool whose status carries an error marks
+    /// the load as partial.
+    pub fn to_pools(&self) -> companion_core::champs_model::MayhemPools {
+        let pool_error = self.status.value().is_some_and(|status| {
+            [&status.aram, &status.arena]
+                .iter()
+                .any(|pool| pool.error.as_deref().is_some_and(|error| !error.is_empty()))
+        });
+        companion_core::champs_model::MayhemPools {
+            aram: self.aram.iter().map(MayhemAugment::to_entry).collect(),
+            arena: self.arena.iter().map(MayhemAugment::to_entry).collect(),
+            pool_error,
+        }
+    }
+}
+
+/// `fetch_mayhem_augments` — the augment tiers of one champion.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MayhemChampionAugmentsPayload {
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub source: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub mode: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub champion_id: Field<i64>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub slug: Field<String>,
+    #[serde(default)]
+    pub augments: Vec<MayhemAugment>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl MayhemChampionAugmentsPayload {
+    pub fn to_entries(&self) -> Vec<companion_core::champs_model::AugmentEntry> {
+        self.augments.iter().map(MayhemAugment::to_entry).collect()
+    }
+}
+
+/// `mayhem-tiers` — emitted when the startup preload or a refresh finished.
+/// The command stays authoritative; the event only says "ask again".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MayhemTiersEventPayload {
+    pub ready: bool,
+    pub cached: bool,
+    pub status: MayhemPoolStatuses,
+    pub error: Option<String>,
 }
 
 /// `loading-screen` — the state of one loading-screen session. Mirrors the

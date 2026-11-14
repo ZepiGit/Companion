@@ -6,15 +6,19 @@
 //! puts them, on Map 11 and Map 12, with and without a saved frame, and the
 //! layer's colours and measures are the page's.
 
+mod common;
 mod minimap_replay;
 
+use common::overlay_element;
 use companion_core::overlay::minimap_layer::LayerView;
+use companion_core::overlay::relics;
 use companion_overlay::minimap::{self, Origin};
 use companion_overlay::panels::minimap_layer::{self as layer, MARKER_BORDER, MARKER_FONT};
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::theme::{
-    css_color, install_fonts_and_faces, read_system_faces_from, system_face_paths, FontFiles,
-    SystemFaces, Theme, CSS_MONO_BOLD_FAMILY, CSS_MONO_FAMILY, CSS_SANS_BOLD_FAMILY,
+    css_color, install_fonts_and_faces, install_overlay_fonts, read_system_faces_from,
+    system_face_paths, FontFiles, SystemFaces, Theme, CSS_MONO_BOLD_FAMILY, CSS_MONO_FAMILY,
+    CSS_SANS_BOLD_FAMILY,
 };
 use egui_kittest::Harness;
 use minimap_replay::{
@@ -24,7 +28,7 @@ use serde_json::json;
 
 #[test]
 fn the_layers_reproduce_the_js_golden() {
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let checked = replay_all(|case, index, replay, snapshot| {
         let actual = layer_json(&replay.layer(), &theme);
         for key in ["markers", "inhibitors", "heals"] {
@@ -58,7 +62,7 @@ fn view_after(id: &str, count: usize, origin: (f64, f64)) -> LayerView {
 }
 
 fn snapshot(name: &str, view: LayerView, size: f32) {
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let mut harness = Harness::builder()
         .with_size(egui::vec2(size, size))
         .with_context_setup(install_test_fonts)
@@ -290,51 +294,39 @@ fn rule(html: &str, selector: &str) -> String {
     body[..body.find('}').expect("rule ends")].to_owned()
 }
 
-/// The first hex colour after `property:` in `rule`.
-fn hex_of(rule: &str, property: &str) -> egui::Color32 {
-    let start = rule
-        .find(&format!("{property}:"))
-        .unwrap_or_else(|| panic!("{property} is missing in {rule}"));
-    let tail = &rule[start..];
-    let hash = tail.find('#').expect("a hex colour");
-    let hex: String = tail[hash..]
-        .chars()
-        .take_while(|ch| *ch == '#' || ch.is_ascii_hexdigit())
-        .collect();
-    css_color(&hex)
+#[test]
+fn the_colours_are_what_the_overlay_document_computes() {
+    // `tests/golden/overlay_theme.json`: the real overlay page in Chromium,
+    // its own renderers drawing a baron marker, a manual camp, inhibitor
+    // labels and heal relic numbers (tools/oracle/export-overlay-theme.mjs).
+    let theme = Theme::overlay();
+    let palette = theme.minimap;
+    for (key, colour) in [
+        ("minimap.marker_fill", palette.marker_fill),
+        ("minimap.marker_border", palette.marker_border),
+        ("minimap.marker_text", palette.marker_text),
+        // `[data-source="manual"]` borders in `--state-warning`.
+        ("minimap.manual_border", theme.warn),
+        ("minimap.inhibitor_text", palette.inhibitor_text),
+        ("minimap.inhibitor_shadow", palette.inhibitor_shadow),
+        ("minimap.heal_outline", palette.heal_outline),
+        // The number's colours travel with the model row.
+        ("minimap.heal_normal", css_color(relics::COLOR_NORMAL)),
+        ("minimap.heal_gold", css_color(relics::COLOR_GOLD)),
+    ] {
+        assert_eq!(colour, overlay_element(key), "{key}");
+    }
 }
 
 #[test]
-fn the_colours_and_measures_are_the_pages() {
-    let root = repo_root();
-    let html = std::fs::read_to_string(root.join("ui/overlay.html")).expect("overlay.html");
-    let palette = Theme::terminal().minimap;
+fn the_measures_are_the_pages() {
+    let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
     let marker = rule(&html, ".minimap-timer");
-    assert_eq!(hex_of(&marker, "background"), palette.marker_fill);
-    assert_eq!(hex_of(&marker, "border"), palette.marker_border);
-    assert_eq!(hex_of(&marker, "color"), palette.marker_text);
     assert!(marker.contains("font: 600 12px/1.4"), "{marker}");
     assert!(marker.contains("padding: 1px 4px"), "{marker}");
     assert!(marker.contains("border: 1px solid"), "{marker}");
     assert_eq!(MARKER_FONT, 12.0);
     assert_eq!(MARKER_BORDER, 1.0);
-    // `[data-source="manual"]` borders in `--state-warning`, which is `--warn`.
-    let manual = rule(&html, ".minimap-timer[data-source=\"manual\"]");
-    assert!(manual.contains("var(--state-warning"), "{manual}");
-    let tokens = std::fs::read_to_string(root.join("ui/tokens.css")).expect("tokens.css");
-    assert!(tokens.contains("--state-warning: var(--warn);"));
-    assert_eq!(hex_of(&tokens, "--warn"), Theme::terminal().warn);
-    // The two layers style their labels in their scripts.
-    let inhibitors =
-        std::fs::read_to_string(root.join("ui/inhibitor-timers.js")).expect("inhibitor-timers.js");
-    assert!(inhibitors.contains("s.color = \"#fff\";"));
-    assert_eq!(palette.inhibitor_text, css_color("#fff"));
-    assert!(inhibitors.contains("0px #1c1c1f"));
-    assert_eq!(palette.inhibitor_shadow, css_color("#1c1c1f"));
-    let heals =
-        std::fs::read_to_string(root.join("ui/aram-heal-timers.js")).expect("aram-heal-timers.js");
-    assert!(heals.contains("const OUTLINE_COLOR = \"#000000\";"));
-    assert_eq!(palette.heal_outline, css_color("#000000"));
 }
 
 /// Every shape one frame of the layer put on a canvas under `theme`.
@@ -391,7 +383,7 @@ fn text_colours(shapes: &[egui::Shape], text: &str) -> Vec<egui::Color32> {
 #[test]
 fn the_layer_takes_its_colours_from_the_theme_it_is_given() {
     // spec.md:155 — the layer reads the shell's theme, never a hex of its own.
-    let mut theme = Theme::terminal();
+    let mut theme = Theme::overlay();
     theme.warn = css_color("#102030");
     theme.minimap.marker_fill = css_color("#112233");
     theme.minimap.marker_border = css_color("#223344");
@@ -467,7 +459,7 @@ fn each_label_takes_the_family_its_css_stack_resolves_to() {
     // the inhibitor label `bold … Roboto, sans-serif`
     // (ui/inhibitor-timers.js), the relic number `400 … Consolas, monospace`
     // (ui/aram-heal-timers.js): three stacks, three families.
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let mono_bold = egui::FontFamily::Name("CssMonoBold".into());
     let sans_bold = egui::FontFamily::Name("CssSansBold".into());
     let mono = egui::FontFamily::Name("CssMono".into());
@@ -553,6 +545,32 @@ fn the_system_faces_lead_their_css_families_and_egui_stands_in_for_the_generic_o
     assert_eq!(sans_bold, generic_sans);
     assert!(!sans_bold.iter().any(|name| name.starts_with("JetBrains")));
     assert!(!mono_bold.iter().any(|name| name.starts_with("JetBrains")));
+}
+
+#[test]
+fn the_overlay_install_registers_the_minimap_families() {
+    // The process installs its fonts through `install_overlay_fonts`; the
+    // minimap's families come with it, built from the system faces (none off
+    // Windows), never from the embedded JetBrains Mono.
+    let ctx = egui::Context::default();
+    install_overlay_fonts(&ctx);
+    let mut seen = None;
+    for _ in 0..2 {
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            seen = Some(ui.ctx().fonts(|fonts| fonts.definitions().families.clone()));
+        });
+        output.drop_without_applying_deltas();
+    }
+    let families = seen.expect("the frame ran");
+    let defaults = egui::FontDefinitions::default().families;
+    for (name, generic) in [
+        (CSS_MONO_BOLD_FAMILY, egui::FontFamily::Monospace),
+        (CSS_SANS_BOLD_FAMILY, egui::FontFamily::Proportional),
+    ] {
+        let family = &families[&egui::FontFamily::Name(name.into())];
+        assert_eq!(family, &defaults[&generic], "{name} off Windows");
+        assert!(!family.iter().any(|font| font.starts_with("JetBrains")));
+    }
 }
 
 #[test]

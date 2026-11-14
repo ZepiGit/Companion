@@ -1,0 +1,728 @@
+//! The in-process backend: [`companion_ipc::backend::Backend`] implemented
+//! directly on the backend modules, without Tauri and without a pipe.
+//!
+//! `invoke` has two steps. [`command_args::bind`] turns the JSON arguments into
+//! a [`Call`] the way Tauri binds a command's parameters (same keys, same error
+//! texts, no effect); `run` then executes it. `run` matches the `Call`, which
+//! carries the very structs the binding filled, so what a command accepts and
+//! what it runs on cannot drift apart. Neither match has a wildcard: a command
+//! added to `companion-ipc` does not compile until it is wired.
+//!
+//! A shell with its own windows builds its own [`Host`] around
+//! [`StandaloneParts`]; [`InProcBackend::headless`] is the host without any
+//! window, which is also what a non-Windows build and the tests use.
+
+use crate::augment_provider::{self, AugmentTierCache};
+use crate::backend::{Backend as BackendView, BackendParts};
+use crate::command_args::{self, BoundCall, Call};
+use crate::data_dragon::ChampMap;
+use crate::draft_intel;
+use crate::fetch::ReqwestFetch;
+use crate::game_watcher;
+use crate::host::{Handle, Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow, RectPx};
+use crate::image_cache;
+use crate::jungle_route::{self, JungleRouteCache};
+use crate::jungle_tracker::{self, JungleTracker};
+use crate::match_history;
+use crate::mayhem::{self, MayhemTiers};
+use crate::overlay_windows::{NativeWindows, OverlayWindows};
+use crate::pick_advisor;
+use crate::recommendations::{self, RecCache};
+use crate::relic_tracker::{self, RelicTracker};
+use crate::riot_api;
+use crate::shell_commands;
+use crate::state::AppState;
+use crate::static_data;
+use crate::storage::{parse_settings_export, redacted_snapshot, EXPORT_VERSION};
+use crate::updates;
+use companion_ipc::backend::Backend;
+use companion_ipc::protocol::WindowTarget;
+use companion_ipc::{AppEvent, CommandName, EventName};
+use futures_util::Stream;
+use serde::Serialize;
+use serde_json::value::RawValue;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::{Arc, OnceLock};
+use std::task::{Context, Poll};
+use tokio::sync::mpsc;
+
+/// Every state the backend owns when no shell manages it. The shell builds the
+/// same states one by one and registers them with Tauri; this is the owned form.
+#[derive(Default)]
+pub struct StandaloneParts {
+    pub core: BackendParts,
+    pub champions: ChampMap,
+    pub rec_cache: RecCache,
+    pub mayhem_tiers: MayhemTiers,
+    pub augment_tiers: AugmentTierCache,
+    pub jungle_route: JungleRouteCache,
+    pub jungle_tracker: JungleTracker,
+    pub relic_tracker: RelicTracker,
+    pub native_windows: NativeWindows,
+    #[cfg(windows)]
+    pub augment_overlay: crate::augment_overlay::AugmentOverlay,
+    #[cfg(windows)]
+    pub native_overlay: crate::native_overlay_bridge::NativeOverlayBridge,
+}
+
+impl StandaloneParts {
+    /// The borrowed view the command logic works on.
+    pub fn backend(&self) -> BackendView<'_> {
+        BackendView {
+            state: &self.core.state,
+            settings: &self.core.settings,
+            storage: &self.core.storage,
+            events: &self.core.events,
+            champions: &self.champions,
+            rec_cache: &self.rec_cache,
+            mayhem_tiers: &self.mayhem_tiers,
+            augment_tiers: &self.augment_tiers,
+            jungle_route: &self.jungle_route,
+            jungle_tracker: &self.jungle_tracker,
+            relic_tracker: &self.relic_tracker,
+            native_windows: &self.native_windows,
+            #[cfg(windows)]
+            augment_overlay: &self.augment_overlay,
+            #[cfg(windows)]
+            native_overlay: &self.native_overlay,
+        }
+    }
+}
+
+/// A shell window that does not exist: the headless host has no window of its
+/// own, so the window logic finds nothing to show, hide or place. The overlay
+/// process's windows (`NativeWindows`) are the only ones left.
+struct NoWindow;
+
+impl OverlayWindows for NoWindow {
+    fn exists(&self) -> bool {
+        false
+    }
+    fn is_visible(&self) -> Option<bool> {
+        None
+    }
+    fn outer_position(&self) -> Option<(i32, i32)> {
+        None
+    }
+    fn outer_size(&self) -> Option<(u32, u32)> {
+        None
+    }
+    fn set_position(&self, _x: i32, _y: i32) {}
+    fn set_size(&self, _width: u32, _height: u32) {}
+    fn set_focusable(&self, _focusable: bool) {}
+    fn set_ignore_cursor_events(&self, _ignore: bool) {}
+    fn show(&self) {}
+    fn hide(&self) {}
+    fn reassert_topmost(&self) {}
+    fn hwnd(&self, _target: WindowTarget) -> Option<isize> {
+        None
+    }
+    fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
+        None
+    }
+}
+
+impl LoadscreenWindow for NoWindow {
+    fn probe_loading_target(&self, _previous: Option<LoadingTarget>) -> LoadingTargetProbe {
+        LoadingTargetProbe::Unknown
+    }
+    fn exists(&self) -> bool {
+        false
+    }
+    fn outer_position(&self) -> Option<(i32, i32)> {
+        None
+    }
+    fn inner_size(&self) -> Option<(u32, u32)> {
+        None
+    }
+    fn outer_size(&self) -> Option<(u32, u32)> {
+        None
+    }
+    fn is_visible(&self) -> Option<bool> {
+        None
+    }
+    fn set_position(&self, _x: i32, _y: i32) {}
+    fn set_size(&self, _width: u32, _height: u32) {}
+    fn set_ignore_cursor_events(&self, _ignore: bool) {}
+    fn show(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn hide(&self) {}
+    fn reassert_topmost(&self) {}
+    fn reassert_hardening(&self) {}
+}
+
+/// The host without windows and without the Win32 probes: every probe answers
+/// "no game window", every window call does nothing. Its main-thread jobs run
+/// on the blocking pool, since no thread owns windows.
+struct HeadlessHost {
+    parts: StandaloneParts,
+    cache_dir: PathBuf,
+    runtime: tokio::runtime::Handle,
+    window: NoWindow,
+}
+
+impl Host for HeadlessHost {
+    fn backend(&self) -> BackendView<'_> {
+        self.parts.backend()
+    }
+
+    fn shell_loadscreen_window(&self) -> &dyn LoadscreenWindow {
+        &self.window
+    }
+
+    fn shell_overlay_window(&self) -> &dyn OverlayWindows {
+        &self.window
+    }
+
+    fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        self.runtime.spawn_blocking(job);
+        Ok(())
+    }
+
+    fn on_app_storage_changed_boxed(&self, handler: Box<dyn Fn(&str) + Send + Sync>) {
+        // Subscribed before the task exists: a storage write right after this
+        // call must not slip past the handler. Lossless, like the shell's
+        // listener: a burst of other events must not swallow a storage change.
+        let mut queue = self.parts.core.events.subscribe_lossless();
+        self.runtime.spawn(async move {
+            while let Some(event) = queue.recv().await {
+                if event.name == EventName::AppStorageChanged {
+                    handler(event.payload.get());
+                }
+            }
+        });
+    }
+
+    fn app_cache_dir(&self) -> Result<PathBuf, String> {
+        Ok(self.cache_dir.clone())
+    }
+
+    fn reset_fullscreen_hint(&self) {}
+
+    fn league_game_is_foreground(&self) -> bool {
+        false
+    }
+
+    fn reassert_and_check(&self) -> bool {
+        false
+    }
+
+    fn reassert_hardening(&self) {}
+
+    fn league_game_pid(&self) -> Option<u32> {
+        None
+    }
+
+    fn league_game_client_bounds(&self) -> Option<RectPx> {
+        None
+    }
+
+    fn league_monitor_rect(&self) -> Option<RectPx> {
+        None
+    }
+}
+
+/// The backend as the UI of the same process sees it: commands by name, events
+/// as a stream.
+pub struct InProcBackend {
+    handle: Handle,
+    config_dir: PathBuf,
+    app_version: String,
+}
+
+impl InProcBackend {
+    /// A backend over an existing handle. `config_dir` holds `settings.json`,
+    /// `state.sqlite3` and the static-data caches; `app_version` is what the
+    /// update check compares the latest release with.
+    pub fn new(handle: Handle, config_dir: PathBuf, app_version: impl Into<String>) -> Self {
+        Self {
+            handle,
+            config_dir,
+            app_version: app_version.into(),
+        }
+    }
+
+    /// A backend that owns its states and has no windows (see [`HeadlessHost`]).
+    /// Tasks run on `runtime`.
+    pub fn headless(
+        config_dir: PathBuf,
+        cache_dir: PathBuf,
+        app_version: impl Into<String>,
+        runtime: tokio::runtime::Handle,
+    ) -> Self {
+        let host = HeadlessHost {
+            parts: StandaloneParts::default(),
+            cache_dir,
+            runtime: runtime.clone(),
+            window: NoWindow,
+        };
+        Self::new(Handle::new(host, runtime), config_dir, app_version)
+    }
+
+    /// The handle the background tasks and the window logic work through.
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn config_dir(&self) -> &Path {
+        &self.config_dir
+    }
+}
+
+impl Backend for InProcBackend {
+    async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
+        let BoundCall(call) = command_args::bind(cmd, &args)?;
+        self.run(call).await
+    }
+
+    fn subscribe(&self) -> impl Stream<Item = AppEvent> {
+        EventStream {
+            queue: self.handle.backend().events.subscribe_lossless(),
+        }
+    }
+}
+
+fn unit() -> Result<Value, String> {
+    Ok(Value::Null)
+}
+
+fn json_of(value: impl Serialize) -> Result<Value, String> {
+    serde_json::to_value(value).map_err(|error| error.to_string())
+}
+
+impl InProcBackend {
+    async fn run(&self, call: Call) -> Result<Value, String> {
+        let handle = &self.handle;
+        let backend = handle.backend();
+        let dir = || Ok(self.config_dir.clone());
+        let emit = |name: EventName, payload: &RawValue| {
+            // Nobody waits for these, as with the shell's `app.emit`.
+            let _ = backend.events.publish_sync(name, payload);
+        };
+        match call {
+            // Overlay and window
+            Call::GetOverlayControl => json_of(backend.state.overlay_snapshot()),
+            Call::SetOverlayControl(a) => json_of(shell_commands::set_overlay_control(
+                handle, &emit, dir, a.enabled,
+            )?),
+            Call::SetOverlayMoveMode(a) => {
+                shell_commands::set_overlay_move_mode(handle, &emit, a.enable);
+                unit()
+            }
+            Call::PreviewOverlay(a) => {
+                shell_commands::preview_overlay(handle, a.show);
+                unit()
+            }
+            Call::SetMonitoredKeys(a) => {
+                set_monitored_keys(backend.state, a.keys);
+                unit()
+            }
+            Call::PublishNativeOverlayMinimap(a) => {
+                self.publish_native_overlay_minimap(a.frame)?;
+                unit()
+            }
+            Call::SetLoadscreenEnabled(a) => {
+                shell_commands::set_loadscreen_enabled(handle, dir, a.enable)?;
+                unit()
+            }
+            Call::GetLoadscreenEnabled => {
+                json_of(shell_commands::loadscreen_enabled(backend.state))
+            }
+            Call::SetLoadscreenLiveEnabled(a) => {
+                shell_commands::set_loadscreen_live_enabled(handle, dir, a.enable)?;
+                unit()
+            }
+            Call::GetLoadscreenLiveEnabled => {
+                json_of(shell_commands::loadscreen_live_enabled(backend.state))
+            }
+            Call::GetLoadscreenLiveOnlyEnabled => {
+                json_of(shell_commands::loadscreen_live_only_enabled(backend.state))
+            }
+            Call::SetLoadscreenLiveOnlyEnabled(a) => {
+                shell_commands::set_loadscreen_live_only_enabled(handle, dir, a.enable)?;
+                unit()
+            }
+            Call::ReplayRuntimeSnapshot => {
+                crate::host::replay_runtime_snapshot(handle)?;
+                unit()
+            }
+            // Game configuration (opt-in)
+            Call::CheckGameConfig => json_of(shell_commands::check_game_config()?),
+            Call::GetGameWindowMode => json_of(shell_commands::get_game_window_mode()?),
+            Call::SetBorderlessWindowed => {
+                json_of(shell_commands::set_borderless_windowed().await?)
+            }
+            Call::RestoreGameConfig => {
+                shell_commands::restore_game_config()?;
+                unit()
+            }
+            Call::ImportRunes(a) => {
+                game_watcher::import_runes(&backend, a.name, a.primary_style, a.sub_style, a.perks)
+                    .await?;
+                unit()
+            }
+            Call::ImportSpells(a) => {
+                game_watcher::import_spells(&backend, a.spell1, a.spell2).await?;
+                unit()
+            }
+            // Tracker
+            Call::GetAugmentSelectionSnapshot => Ok(self.augment_selection_snapshot()),
+            Call::SetAugmentOverlayEnabled(a) => {
+                self.set_augment_overlay_enabled(a.enabled);
+                unit()
+            }
+            Call::FetchChampionAugmentTiers(a) => {
+                augment_provider::fetch_champion_augment_tiers(
+                    &backend,
+                    a.champion_id,
+                    a.mode,
+                    a.mode_variant,
+                )
+                .await
+            }
+            Call::GetJungleTrackerSnapshot => json_of(jungle_tracker::get_jungle_tracker_snapshot(
+                backend.jungle_tracker,
+            )),
+            Call::SetJungleTrackerConfig(a) => json_of(jungle_tracker::set_jungle_tracker_config(
+                handle.clone(),
+                a.config,
+            )?),
+            Call::DetectJungleTrackerCalibration => {
+                json_of(jungle_tracker::detect_jungle_tracker_calibration(handle.clone()).await?)
+            }
+            Call::GetJungleRoute(a) => {
+                json_of(jungle_route::get_jungle_route(&backend, a.champion_key, a.side).await)
+            }
+            Call::GetRelicTimersSnapshot => {
+                json_of(relic_tracker::get_snapshot(backend.relic_tracker))
+            }
+            Call::SetRelicTrackerEnabled(a) => json_of(shell_commands::set_relic_tracker_enabled(
+                handle, a.enabled,
+            )?),
+            // Profile and history
+            Call::GetProfile => json_of(game_watcher::get_profile(&backend).await),
+            Call::GetMatchDetail(a) => {
+                json_of(game_watcher::get_match_detail(&backend, a.game_id).await)
+            }
+            Call::GetMatchTimeline(a) => {
+                json_of(game_watcher::get_match_timeline(&backend, a.game_id).await)
+            }
+            Call::SearchSummoner(a) => {
+                json_of(game_watcher::search_summoner(&backend, a.query).await)
+            }
+            Call::GetProfileFor(a) => {
+                json_of(game_watcher::get_profile_for(&backend, a.puuid).await)
+            }
+            Call::GetSeasonRanks(a) => Ok(game_watcher::get_season_ranks(&backend, a.puuid).await),
+            Call::GetCollection(a) => {
+                Ok(game_watcher::get_collection(&backend, a.puuid, a.catalog).await)
+            }
+            Call::GetCollectionAsset(a) => {
+                json_of(game_watcher::get_collection_asset(&backend, a.url).await?)
+            }
+            Call::SyncMatchHistory => {
+                match_history::sync_match_history(
+                    &backend,
+                    &game_watcher::WatcherLcu(backend.state),
+                )
+                .await
+            }
+            Call::GetMatchHistory(a) => {
+                match_history::get_match_history(&backend, a.limit, a.offset, a.queue_id).await
+            }
+            Call::GetMatchDetails(a) => match_history::get_match_details(&backend, a.game_id).await,
+            Call::GetProfileStats(a) => {
+                match_history::get_profile_stats(&backend, a.puuid, a.limit).await
+            }
+            Call::GetRankHistory(a) => {
+                match_history::get_rank_history(&backend, a.puuid, a.queue, a.limit).await
+            }
+            Call::RiotBackfill(a) => riot_api::riot_backfill(&backend, a.region, a.count).await,
+            Call::GetMatchV5Timeline(a) => {
+                json_of(riot_api::get_match_v5_timeline(&backend, a.game_id).await?)
+            }
+            // Recommendations and draft
+            Call::FetchRecommendations(a) => {
+                recommendations::fetch_recommendations(
+                    &backend,
+                    a.slug,
+                    a.champion_id,
+                    a.position,
+                    a.tier,
+                    a.region,
+                    a.mode_variant,
+                )
+                .await
+            }
+            Call::FetchSynergies(a) => {
+                recommendations::fetch_synergies(&backend, a.slug, a.position, a.tier, a.region)
+                    .await
+            }
+            Call::FetchChampionTrends(a) => {
+                recommendations::fetch_champion_trends(
+                    &backend,
+                    a.slug,
+                    a.position,
+                    a.tier,
+                    a.region,
+                    a.champion_id,
+                )
+                .await
+            }
+            Call::FetchTierList(a) => {
+                recommendations::fetch_tier_list(&backend, a.queue, a.role, a.tier, a.region).await
+            }
+            Call::FetchProbuilds(a) => {
+                recommendations::fetch_probuilds(&backend, a.slug, a.champion_id).await
+            }
+            Call::FetchMayhemAugments(a) => {
+                recommendations::fetch_mayhem_augments(&backend, a.slug, a.champion_id).await
+            }
+            Call::GetMayhemTiers => mayhem::get_mayhem_tiers(&backend).await,
+            Call::GetDraftIntel(a) => json_of(
+                draft_intel::get_draft_intel(&backend, a.my_champion_id, a.ally_ids, a.enemy_ids)
+                    .await,
+            ),
+            Call::GetPickSuggestions(a) => {
+                pick_advisor::get_pick_suggestions(
+                    &backend,
+                    a.enemy_ids,
+                    a.position,
+                    a.tier,
+                    a.region,
+                )
+                .await
+            }
+            // App, updates, storage
+            Call::CheckUpdate => json_of(updates::check_update(&self.app_version).await),
+            Call::OpenRelease(a) => {
+                updates::open_release(a.url)?;
+                unit()
+            }
+            Call::StorageInitialize(a) => json_of(
+                self.storage_initialize(a.legacy_entries, a.legacy_read_succeeded)
+                    .await?,
+            ),
+            Call::StorageSet(a) => {
+                backend
+                    .storage
+                    .set_and_publish(backend.events, &a.key, &a.value, &a.source_id)?;
+                unit()
+            }
+            Call::StorageRemove(a) => {
+                backend
+                    .storage
+                    .remove_and_publish(backend.events, &a.key, &a.source_id)?;
+                unit()
+            }
+            Call::ExportSettings => {
+                let keys = backend.storage.with_connection(redacted_snapshot)?;
+                let payload = json!({
+                    "version": EXPORT_VERSION,
+                    "exportedAt": std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0),
+                    "keys": keys,
+                });
+                json_of(serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?)
+            }
+            Call::ImportSettings(a) => {
+                let entries = parse_settings_export(&a.json_str)?;
+                let replace = match a.mode.as_str() {
+                    "replace" => true,
+                    "merge" => false,
+                    other => return Err(format!("Import: unbekannter Modus '{other}'")),
+                };
+                let imported = backend.storage.import_entries(&entries, replace)?;
+                Ok(json!({ "imported": imported, "mode": a.mode }))
+            }
+            // Static catalogs
+            Call::GetItemDb(a) => {
+                let locale = self.locale_of(a.locale);
+                let db = static_data::item_db(
+                    http(),
+                    &self.data_dir()?,
+                    &locale,
+                    std::time::Instant::now,
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+                json_of(db.items())
+            }
+            Call::GetStaticMeta(a) => {
+                let locale = self.locale_of(a.locale);
+                let meta = static_data::static_meta(
+                    http(),
+                    &self.data_dir()?,
+                    &locale,
+                    std::time::Instant::now,
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+                json_of(meta)
+            }
+            Call::GetImage(a) => {
+                let bytes = image_cache::get(http(), &self.data_dir()?, &a.url)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                json_of(image_cache::encode_base64(&bytes))
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    fn augment_selection_snapshot(&self) -> Value {
+        crate::augment_overlay::get_augment_selection_snapshot(
+            self.handle.backend().augment_overlay,
+        )
+    }
+
+    /// Without the capture session the badges are idle, which is the snapshot
+    /// a Windows build reports before any game.
+    #[cfg(not(windows))]
+    fn augment_selection_snapshot(&self) -> Value {
+        let mut idle = crate::augment_selection::SelectionState::default();
+        serde_json::to_value(idle.snapshot(0)).unwrap_or(Value::Null)
+    }
+
+    #[cfg(windows)]
+    fn set_augment_overlay_enabled(&self, enabled: bool) {
+        crate::augment_overlay::set_augment_overlay_enabled(
+            &self.handle,
+            self.handle.backend().augment_overlay,
+            enabled,
+        );
+    }
+
+    #[cfg(not(windows))]
+    fn set_augment_overlay_enabled(&self, _enabled: bool) {}
+
+    /// The frame comes from the overlay process's session; the bridge insists
+    /// on the overlay window as its sender, which this session stands in for.
+    #[cfg(windows)]
+    fn publish_native_overlay_minimap(
+        &self,
+        frame: crate::command_args::MinimapFrame,
+    ) -> Result<(), String> {
+        crate::native_overlay_bridge::publish_native_overlay_minimap(
+            "overlay",
+            &self.handle,
+            self.handle.backend().native_overlay,
+            frame,
+        )
+    }
+
+    #[cfg(not(windows))]
+    fn publish_native_overlay_minimap(
+        &self,
+        _frame: crate::command_args::MinimapFrame,
+    ) -> Result<(), String> {
+        Err("The native overlay bridge is available on Windows only.".to_owned())
+    }
+
+    /// Waits for the background initialization (`startup`) and runs the legacy
+    /// import. Some antivirus software blocks the SQLite file creation for
+    /// seconds, so it waits up to 60 seconds (1200 * 50 ms).
+    async fn storage_initialize(
+        &self,
+        legacy_entries: std::collections::BTreeMap<String, String>,
+        legacy_read_succeeded: bool,
+    ) -> Result<std::collections::BTreeMap<String, String>, String> {
+        let storage = self.handle.backend().storage;
+        for i in 0..1200 {
+            if storage.is_initialized() {
+                break;
+            }
+            if let Some(err) = storage.init_error() {
+                return Err(err);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            if i == 1199 {
+                return Err(
+                    "SQLite-Speicher Time-out (wurde nach 60s nicht initialisiert)".to_string(),
+                );
+            }
+        }
+        storage.import_legacy(&legacy_entries, legacy_read_succeeded)
+    }
+
+    fn data_dir(&self) -> Result<PathBuf, String> {
+        std::fs::create_dir_all(&self.config_dir).map_err(|e| e.to_string())?;
+        Ok(self.config_dir.clone())
+    }
+
+    /// One storage value as a plain string, trimmed of JSON quotes. `None` when
+    /// the key is absent or empty.
+    fn stored_locale(&self, key: &str) -> Option<String> {
+        let value = self
+            .handle
+            .backend()
+            .storage
+            .with_connection(|connection| {
+                connection
+                    .query_row("SELECT value FROM app_state WHERE key = ?1", [key], |row| {
+                        row.get::<_, String>(0)
+                    })
+                    .map_err(|error| error.to_string())
+            })
+            .ok()?;
+        let trimmed = value.trim().trim_matches('"');
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    }
+
+    /// The locale the catalogs load with: an explicit argument wins, then the
+    /// client locale `locale_v1`, then the UI language `uiLang_v1`, then
+    /// `en_US`. There is no navigator on this side of the UI, so the JS
+    /// fallback to `navigator.language` does not apply.
+    fn locale_of(&self, requested: Option<String>) -> String {
+        if let Some(locale) = requested.filter(|locale| !locale.is_empty()) {
+            return locale;
+        }
+        self.stored_locale("locale_v1")
+            .or_else(|| self.stored_locale("uiLang_v1"))
+            .unwrap_or_else(|| "en_US".to_owned())
+    }
+}
+
+fn http() -> &'static ReqwestFetch {
+    static HTTP: OnceLock<ReqwestFetch> = OnceLock::new();
+    HTTP.get_or_init(|| ReqwestFetch::new().expect("reqwest client"))
+}
+
+#[cfg(windows)]
+fn set_monitored_keys(state: &AppState, keys: Vec<String>) {
+    crate::hold_keys::set_monitored_keys(state, keys);
+}
+
+/// The hold-key poller reads the keyboard through Win32; elsewhere nothing
+/// polls, so there is nothing to configure.
+#[cfg(not(windows))]
+fn set_monitored_keys(_state: &AppState, _keys: Vec<String>) {}
+
+/// The event bus as a stream, over a lossless subscription (see
+/// `EventBus::subscribe_lossless`): nothing a slow reader leaves unread is
+/// dropped, and the order is the publish order of both paths.
+struct EventStream {
+    queue: mpsc::UnboundedReceiver<Arc<AppEvent>>,
+}
+
+impl Stream for EventStream {
+    type Item = AppEvent;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<AppEvent>> {
+        self.queue.poll_recv(cx).map(|event| {
+            event.map(|event| {
+                // Only this subscription holds the event unless another one
+                // still has it queued; then the payload is copied.
+                Arc::try_unwrap(event).unwrap_or_else(|shared| AppEvent {
+                    name: shared.name,
+                    payload: shared.payload.clone(),
+                })
+            })
+        })
+    }
+}

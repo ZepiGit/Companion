@@ -8,6 +8,7 @@
 pub mod app;
 pub mod backend_web;
 pub mod builds;
+pub mod champs;
 pub mod data;
 #[cfg(test)]
 mod dom_tests;

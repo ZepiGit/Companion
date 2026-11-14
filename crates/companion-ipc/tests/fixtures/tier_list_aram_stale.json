@@ -1,0 +1,93 @@
+{
+  "source": "lolalytics",
+  "queue": "ARAM",
+  "position": null,
+  "patch": "16.17",
+  "champions": [
+    {
+      "championId": 200,
+      "name": null,
+      "position": null,
+      "tier": "S",
+      "rank": 1,
+      "games": 1337,
+      "winRate": 0.6515000000000001,
+      "pickRate": 0.0168,
+      "banRate": 0,
+      "metadata": {
+        "grade": "S+",
+        "gradeCode": 1
+      }
+    },
+    {
+      "championId": 429,
+      "name": null,
+      "position": null,
+      "tier": "S",
+      "rank": 2,
+      "games": 5167,
+      "winRate": 0.6225999999999999,
+      "pickRate": 0.06480000000000001,
+      "banRate": 0,
+      "metadata": {
+        "grade": "S+",
+        "gradeCode": 1
+      }
+    },
+    {
+      "championId": 1,
+      "name": null,
+      "position": null,
+      "tier": null,
+      "rank": 0,
+      "games": 3845,
+      "winRate": null,
+      "pickRate": null,
+      "banRate": 0,
+      "metadata": {
+        "grade": null,
+        "gradeCode": 0
+      }
+    }
+  ],
+  "metadata": {
+    "tier_actual": "emerald",
+    "providerTier": "emerald_plus",
+    "region_actual": "GLOBAL",
+    "queue_actual": "ARAM",
+    "population": 796946,
+    "populationKind": "ARAM",
+    "populationUnit": "champion_observations",
+    "averageWinRate": 0.521,
+    "access": "public_html",
+    "statisticsScope": "provider_population"
+  },
+  "context": {
+    "championId": null,
+    "mode": "ARAM",
+    "modeVariant": null,
+    "queue": "ARAM",
+    "position": null,
+    "role": null,
+    "region": "GLOBAL",
+    "tier": "emerald",
+    "patch": "16.17",
+    "population": "ARAM"
+  },
+  "fetchedAt": 1731398400,
+  "stale": true,
+  "requestedContext": {
+    "queue": "ARAM",
+    "position": null,
+    "tier": "emerald",
+    "region": "GLOBAL"
+  },
+  "patchStatus": "current",
+  "region": "GLOBAL",
+  "tier": "emerald",
+  "selection": {
+    "strategy": "automatic",
+    "candidates": 1
+  },
+  "resolvedAt": 1731484802
+}

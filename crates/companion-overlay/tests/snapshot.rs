@@ -10,7 +10,7 @@ use egui_kittest::{kittest::Queryable, Harness};
 
 #[test]
 fn an_empty_panel_renders_on_lavapipe() {
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let mut harness = Harness::new_ui(|ui| {
         theme.apply(ui.ctx());
         let ctx = PanelCtx {

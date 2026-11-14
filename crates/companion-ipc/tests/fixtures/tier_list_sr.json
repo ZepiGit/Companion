@@ -1,0 +1,123 @@
+{
+  "source": "lolalytics",
+  "queue": "SR",
+  "position": "MID",
+  "patch": "16.17",
+  "champions": [
+    {
+      "championId": 134,
+      "name": null,
+      "position": "MID",
+      "tier": "S",
+      "rank": 1,
+      "games": 221763,
+      "winRate": 0.5215,
+      "pickRate": null,
+      "banRate": 0.1243,
+      "metadata": {
+        "grade": "S+",
+        "gradeCode": 1
+      }
+    },
+    {
+      "championId": 112,
+      "name": null,
+      "position": "MID",
+      "tier": "S",
+      "rank": 2,
+      "games": 243182,
+      "winRate": 0.5213,
+      "pickRate": 0.0941,
+      "banRate": 0.1574,
+      "metadata": {
+        "grade": "S+",
+        "gradeCode": 1
+      }
+    },
+    {
+      "championId": 103,
+      "name": null,
+      "position": "MID",
+      "tier": "A",
+      "rank": 12,
+      "games": 244216,
+      "winRate": 0.5267000000000001,
+      "pickRate": 0.0945,
+      "banRate": 0.0312,
+      "metadata": {
+        "grade": "A+",
+        "gradeCode": 4
+      }
+    },
+    {
+      "championId": 32,
+      "name": null,
+      "position": "MID",
+      "tier": null,
+      "rank": 0,
+      "games": 118,
+      "winRate": null,
+      "pickRate": null,
+      "banRate": 0.0095,
+      "metadata": {
+        "grade": null,
+        "gradeCode": 0
+      }
+    },
+    {
+      "championId": 2,
+      "name": null,
+      "position": "MID",
+      "tier": null,
+      "rank": 0,
+      "games": 1962,
+      "winRate": 0.5214,
+      "pickRate": 0.0008,
+      "banRate": 0.0348,
+      "metadata": {
+        "grade": null,
+        "gradeCode": 0
+      }
+    }
+  ],
+  "metadata": {
+    "tier_actual": "emerald",
+    "providerTier": "emerald_plus",
+    "region_actual": "GLOBAL",
+    "queue_actual": "SR",
+    "population": 25856299,
+    "populationKind": "ranked-solo",
+    "populationUnit": "champion_observations",
+    "averageWinRate": 0.5177,
+    "access": "public_html",
+    "statisticsScope": "provider_population"
+  },
+  "context": {
+    "championId": null,
+    "mode": "RIFT",
+    "modeVariant": null,
+    "queue": "SR",
+    "position": "MID",
+    "role": "MID",
+    "region": "GLOBAL",
+    "tier": "emerald",
+    "patch": "16.17",
+    "population": "ranked-solo"
+  },
+  "fetchedAt": 1731484800,
+  "stale": false,
+  "requestedContext": {
+    "queue": "SR",
+    "position": "MID",
+    "tier": "emerald",
+    "region": "GLOBAL"
+  },
+  "patchStatus": "current",
+  "region": "GLOBAL",
+  "tier": "emerald",
+  "selection": {
+    "strategy": "automatic",
+    "candidates": 1
+  },
+  "resolvedAt": 1731484801
+}

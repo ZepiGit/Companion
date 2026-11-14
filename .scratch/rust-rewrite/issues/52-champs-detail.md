@@ -1,6 +1,6 @@
 # 52 — Dioxus: Champs-Tab, Detailseite (Build, Runen, Skills, ProBuilds, Matchups)
 Status: ready
-Blocked by: 51
+Blocked by: 51, 72
 Phase: P5
 Type: task
 

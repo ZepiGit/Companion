@@ -1,0 +1,690 @@
+// Records the colours the overlay windows really compute, for the Rust tests of
+// companion-overlay (crates/companion-overlay/tests/golden/overlay_theme.json).
+//
+//   node tools/oracle/export-overlay-theme.mjs          write
+//   node tools/oracle/export-overlay-theme.mjs --check  compare, exit 1 on drift
+//
+// Why a browser: ui/overlay.html does not carry `data-theme`, so the terminal
+// block of ui/themes.css never applies there, and a hand-built cascade (the
+// old tests/theme.rs) answered for a window that does not exist. Chromium
+// resolves the real cascade: the stylesheets the page links, its inline style
+// and every element-level rule.
+//
+// The windows run their own scripts. ui/overlay.html and ui/loadscreen.html
+// are served from memory under a fixed origin with the browser preview runtime
+// (tools/preview/fixtures.js and mock-bootstrap.js, the pair the Vite dev
+// server injects) in front of them, so the real renderers of ui/overlay.js,
+// ui/item-diff.js, ui/ward-counter.js and ui/loadscreen.js build the DOM from
+// the preview fixtures. A scene is one page in one state; its steps drive the
+// page the way the live suite does (`previewRuntime.emit`, `AppStorage`), wait
+// for the element the state produces, and read the computed colour of one
+// property of the elements the Rust panels paint. A selector that matches
+// nothing fails the run: a renderer change that drops a state must not
+// silently shrink the golden. A colour is "#rrggbb", or "#rrggbbaa" when it is
+// translucent.
+//
+// Not reproduced by a renderer: the colour tokens (read through
+// `color: var(--x)` on a probe element appended to the body for the reading,
+// which asks the stylesheet cascade only) and the item catalogue images (every
+// image request is answered with a one-pixel PNG; no colour depends on them).
+
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, extname, join } from "node:path";
+import { chromium } from "@playwright/test";
+
+const ORACLE_DIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(ORACLE_DIR, "..", "..");
+const UI_DIR = join(ROOT, "ui");
+const PREVIEW_DIR = join(ROOT, "tools", "preview");
+const GOLDEN_PATH = join(
+  ROOT,
+  "crates",
+  "companion-overlay",
+  "tests",
+  "golden",
+  "overlay_theme.json",
+);
+const CHECK = process.argv.includes("--check");
+const ORIGIN = "http://oracle.invalid";
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".ttf": "font/ttf",
+  ".json": "application/json",
+};
+
+const ONE_PIXEL_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
+
+// Custom properties of the overlay document.
+const OVERLAY_TOKENS = [
+  "bg",
+  "bg2",
+  "card",
+  "line",
+  "line-soft",
+  "line-strong",
+  "text",
+  "muted",
+  "off",
+  "accent",
+  "accent2",
+  "ok",
+  "warn",
+  "danger",
+  "gold",
+  "state-success",
+  "state-warning",
+  "state-danger",
+  "state-disabled",
+];
+
+// The ink variables of the loadscreen's own style scope (ui/loadscreen.html).
+const LOADSCREEN_TOKENS = ["ink", "ink2", "ink3", "run", "dim", "rule", "edge", "hot"];
+
+// ---------------------------------------------------------------------------
+// Page-side drivers. Each runs inside the page, so it closes over nothing.
+
+// A scenario's `live` payload, stamped fresh, as the live suite builds them.
+function liveOf(scenario, edit) {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  const live = JSON.parse(JSON.stringify(F.scenarios[scenario].find((entry) => entry[0] === "live")[1]));
+  live.observedAtUnixMs = Date.now();
+  if (edit) edit(live);
+  return live;
+}
+
+// Dragon about to return, two dead players, two inhibitors down: every kind of
+// marker and row the axis draws (ui/overlay.js `renderTimers`).
+function driveBusyTimers() {
+  const inhibitor = (team, lane, time) => ({
+    id: 3, name: "InhibKilled", time, dragon: "", inhib: "Barracks",
+    killerTeam: null, inhibTeam: team, inhibLane: lane,
+  });
+  const live = liveOf("ingame-mid", (payload) => {
+    payload.gameId = 42;
+    payload.mapTerrain = "Default";
+    payload.hud = { gameForeground: true };
+    payload.events = [
+      { id: 1, name: "DragonKill", time: 1230, dragon: "Infernal", inhib: "", killerTeam: "ORDER", inhibTeam: null, inhibLane: null },
+      inhibitor("ORDER", "mid", 1400),
+      inhibitor("CHAOS", "top", 1300),
+    ];
+    for (const player of payload.players) {
+      if (player.champion === "Jax") player.respawn = 120;
+      if (player.champion === "Garen") player.respawn = 90;
+    }
+  });
+  previewRuntime.emit("live", live);
+}
+
+// The saved skill order the main window keeps, once the champion catalogue is
+// in (the overlay reads champion ids from it).
+async function driveSkills() {
+  await LolData.loadMeta();
+  const live = liveOf("ingame-early");
+  const order = ["Q", "W", "E", "Q", "Q", "R", "Q", "E", "Q", "E", "R", "E", "E", "W", "W", "R", "W", "W"];
+  AppStorage.setItem("skillOrder_v1", JSON.stringify({
+    103: { order, priority: ["Q", "E", "W"], context: LolData.normalizeContext(live) },
+  }));
+}
+
+function driveIconMode() {
+  AppStorage.setItem("overlayItemMode_v1", "icon");
+}
+
+// The control ward counter, opted in: two wards used by the own player (a net
+// inventory decrease), then the inventory turning unknown.
+async function driveWardsUsed() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  AppStorage.setItem("wards_v1", "1");
+  previewRuntime.emit("live", F.w2.wards({ controlWards: 2, session: "A", observedAtUnixMs: Date.now() }));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  previewRuntime.emit("live", F.w2.wards({ controlWards: 0, session: "A", observedAtUnixMs: Date.now() }));
+}
+
+function driveWardsUnknown() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  previewRuntime.emit("live", F.w2.wards({ controlWards: null, session: "A", observedAtUnixMs: Date.now() }));
+}
+
+function driveItemsBehind() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  const live = F.w2.items({ observedAtUnixMs: Date.now() });
+  for (const player of live.players) if (player.team === "ORDER") player.items = [];
+  previewRuntime.emit("live", live);
+}
+
+function driveItemsEqual() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  const live = F.w2.items({ observedAtUnixMs: Date.now() });
+  const own = live.players.filter((player) => player.team === "ORDER");
+  live.players.filter((player) => player.team === "CHAOS").forEach((player, index) => {
+    player.items = own[index].items.map((item) => ({ ...item }));
+  });
+  previewRuntime.emit("live", live);
+}
+
+function driveItemsIncomplete() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  previewRuntime.emit("live", F.w2.items({ unknownKey: "W2Enemy1#EUW", observedAtUnixMs: Date.now() }));
+}
+
+function driveMoveMode() {
+  previewRuntime.emit("move-mode", { on: true });
+}
+
+// The minimap layer on the W2 Rift scenario: a saved frame for the W2 HUD
+// (1920x1080, minimap scale 1000, global scale 1000) confirms the minimap, so
+// the legacy baron marker draws next to the observed inhibitor labels. Live
+// ticks keep the evidence fresh while the page is read.
+function driveMinimapMarkers() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  AppStorage.setItem("overlayHold_v1", JSON.stringify({
+    timers: { mode: "always", key: "Tab" }, inhibitors: { mode: "always", key: "Tab" },
+  }));
+  AppStorage.setItem("minimapCalibration_v1", JSON.stringify({
+    "11:Default:1920:1080:1000:1000:0": { rect: { x: 1640, y: 800, width: 280, height: 280 }, anchors: {} },
+  }));
+  const baron = { id: 10, name: "BaronKill", time: 800, dragon: "", inhib: "", killerTeam: "ORDER", inhibTeam: null, inhibLane: null };
+  const tick = () => previewRuntime.emit("live", F.w2.inhibSr({
+    events: [...F.w2.inhibSrEvents(), baron], observedAtUnixMs: Date.now(),
+  }));
+  tick();
+  globalThis.__minimapTick = setInterval(tick, 250);
+}
+
+// The calibration tool, its frame and the target buttons: move mode.
+function driveMinimapTool() {
+  previewRuntime.emit("move-mode", { on: true });
+}
+
+// A camp started by hand from its target button, then move mode off: the
+// manual marker.
+function driveManualCamp() {
+  document.getElementById("minimap-duration").value = "90";
+  document.querySelector('.minimap-target[data-target="jungle:OrderBlueBuff1"]').click();
+  previewRuntime.emit("move-mode", { on: false });
+}
+
+// The heal relic layer on the W2 ARAM scenario: an observed pickup of heal:1
+// at 110 s (next spawn 202.5 s), with fresh live and relic evidence while the
+// page is read. At 150 s the number has 53 s left, at 175 s 28 s (gold).
+// Each driver runs alone in the page, so the two carry the same body.
+function driveRelicsNormal() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  AppStorage.setItem("overlayHold_v1", JSON.stringify({ timers: { mode: "always", key: "Tab" } }));
+  clearInterval(globalThis.__relicTick);
+  globalThis.__relicRevision = globalThis.__relicRevision ?? 500;
+  const tick = () => {
+    previewRuntime.emit("live", F.w2.relicLive({ gameTime: 150, observedAtUnixMs: Date.now() }));
+    previewRuntime.relic.set(F.w2.relicSnapshot({ revision: globalThis.__relicRevision++, observedAtUnixMs: Date.now() }));
+  };
+  tick();
+  globalThis.__relicTick = setInterval(tick, 200);
+}
+
+function driveRelicsGold() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  clearInterval(globalThis.__relicTick);
+  const tick = () => {
+    previewRuntime.emit("live", F.w2.relicLive({ gameTime: 175, observedAtUnixMs: Date.now() }));
+    previewRuntime.relic.set(F.w2.relicSnapshot({ revision: globalThis.__relicRevision++, observedAtUnixMs: Date.now() }));
+  };
+  tick();
+  globalThis.__relicTick = setInterval(tick, 200);
+}
+
+// ---------------------------------------------------------------------------
+// Scenes. `measure` maps a key (the Rust side's name) to
+// [selector, computed property]; `wait` is the selector the driven state
+// produces.
+
+const OVERLAY_SCENES = [
+  {
+    id: "next buy, item names",
+    scenario: "ingame-early",
+    tokens: true,
+    steps: [
+      {
+        wait: "#panel > .orow.comp.ready > .name",
+        measure: {
+          "plate.border": ["#panel", "borderTopColor"],
+          "plate.text": ["#panel", "color"],
+          "plate.background": ["#panel", "backgroundColor"],
+          "next_buy.border": ["#panel", "borderTopColor"],
+          "next_buy.name": ["#panel > .orow:not(.comp):not(.ready) > .name", "color"],
+          "next_buy.component_name": ["#panel > .orow.comp:not(.ready) > .name", "color"],
+          "next_buy.bar_background": ["#panel > .orow:not(.ready) > .bar", "backgroundColor"],
+          "next_buy.bar_fill": ["#panel > .orow:not(.ready) > .bar > .fill", "backgroundColor"],
+          "next_buy.ready_bar_fill": ["#panel > .orow.ready > .bar > .fill", "backgroundColor"],
+          "next_buy.gold": ["#panel > .orow:not(.ready) > .gold", "color"],
+          "next_buy.ready_gold": ["#panel > .orow.ready > .gold", "color"],
+        },
+      },
+    ],
+  },
+  {
+    id: "next buy, item icons",
+    scenario: "ingame-early",
+    steps: [
+      {
+        run: driveIconMode,
+        wait: "#panel > .orow.icon-mode.comp.ready > img.icon",
+        measure: {
+          "next_buy.icon_border": ["#panel > .orow.icon-mode:not(.comp) > img.icon", "borderTopColor"],
+          "next_buy.component_icon_border": ["#panel > .orow.icon-mode.comp:not(.ready) > img.icon", "borderTopColor"],
+          "next_buy.ready_icon_border": ["#panel > .orow.icon-mode.comp.ready > img.icon", "borderTopColor"],
+        },
+      },
+    ],
+  },
+  {
+    id: "skills",
+    scenario: "ingame-early",
+    steps: [
+      {
+        run: driveSkills,
+        wait: "#skills > .sk-keys > .sk-key.next",
+        measure: {
+          "skills.border": ["#skills", "borderTopColor"],
+          "skills.title": ["#skills > .op-title", "color"],
+          "skills.title_rule": ["#skills > .op-title", "borderBottomColor"],
+          "skills.key_border": ["#skills > .sk-keys > .sk-key:not(.next)", "borderTopColor"],
+          "skills.key": ["#skills > .sk-keys > .sk-key:not(.next)", "color"],
+          "skills.next_border": ["#skills > .sk-keys > .sk-key.next", "borderTopColor"],
+          "skills.next": ["#skills > .sk-keys > .sk-key.next", "color"],
+          "skills.line": ["#skills > .sk-next", "color"],
+          "skills.line_key": ["#skills > .sk-next > b", "color"],
+        },
+      },
+    ],
+  },
+  {
+    id: "move mode",
+    scenario: "ingame-early",
+    steps: [
+      {
+        run: driveMoveMode,
+        wait: 'body.moving #skills[data-placeholder="1"] > .op-move-hint',
+        measure: {
+          "move.hint": ['#skills[data-placeholder="1"] > .op-move-hint', "color"],
+          "move.outline": ['body.moving #skills[data-placeholder="1"]', "outlineColor"],
+        },
+      },
+    ],
+  },
+  {
+    id: "timers",
+    scenario: "ingame-mid",
+    steps: [
+      {
+        run: driveBusyTimers,
+        wait: "#timers .tmx > .tmx-row.soon",
+        measure: {
+          "timers.line": ["#timers .tmx > .tmx-line", "backgroundColor"],
+          "timers.grid": ["#timers .tmx > .tmx-grid", "backgroundColor"],
+          "timers.now": ["#timers .tmx > .tmx-now", "backgroundColor"],
+          "timers.now_label": ["#timers .tmx > .tmx-nowlbl", "color"],
+          "timers.mark": ["#timers .tmx > .tmx-mark:not(.ally):not(.enemy):not(.soon)", "backgroundColor"],
+          "timers.mark_ally": ["#timers .tmx > .tmx-mark.ally", "backgroundColor"],
+          "timers.mark_soon": ["#timers .tmx > .tmx-mark.soon", "backgroundColor"],
+          "timers.mark_enemy": ["#timers .tmx > .tmx-mark.enemy", "backgroundColor"],
+          "timers.quiet": ["#timers .tmx > .tmx-quiet", "color"],
+          "timers.row_fill": ["#timers .tmx > .tmx-row.ally", "backgroundColor"],
+          "timers.row_border": ["#timers .tmx > .tmx-row.ally", "borderTopColor"],
+          "timers.label": ["#timers .tmx-row.ally > .tmx-lbl", "color"],
+          "timers.value": ["#timers .tmx-row.ally > .tmx-val", "color"],
+          "timers.value_soon": ["#timers .tmx-row.soon > .tmx-val", "color"],
+          "timers.value_enemy": ["#timers .tmx-row.enemy > .tmx-val", "color"],
+        },
+      },
+    ],
+  },
+  {
+    id: "control wards",
+    scenario: "overlay-w2-wards",
+    steps: [
+      {
+        run: driveWardsUsed,
+        wait: "#wards .ward-counter__cell > .ward-counter__count",
+        measure: {
+          "wards.border": ["#wards > .ward-counter", "borderTopColor"],
+          "wards.background": ["#wards > .ward-counter", "backgroundColor"],
+          "wards.text": ["#wards .ward-counter > .ward-counter__title", "color"],
+          "wards.hint": ["#wards .ward-counter > .ward-counter__hint", "color"],
+          "wards.field": ['#wards .ward-counter__list > .ward-counter__row[data-player-key="Zeptarus#EUW"] > .ward-counter__cell', "backgroundColor"],
+          "wards.cell_text": ['#wards .ward-counter__list > .ward-counter__row[data-player-key="Zeptarus#EUW"] > .ward-counter__cell', "color"],
+          "wards.badge": ["#wards .ward-counter__cell > .ward-counter__count", "backgroundColor"],
+          "wards.badge_text": ["#wards .ward-counter__cell > .ward-counter__count", "color"],
+          "wards.cell_untrackable": ["#wards .ward-counter__row > .ward-counter__cell.is-untrackable > span", "color"],
+        },
+      },
+      {
+        run: driveWardsUnknown,
+        wait: "#wards .ward-counter__row > .ward-counter__cell.is-unknown",
+        measure: {
+          "wards.cell_unknown": ["#wards .ward-counter__row > .ward-counter__cell.is-unknown > span", "color"],
+        },
+      },
+    ],
+  },
+  {
+    id: "item value",
+    scenario: "overlay-w2-items",
+    steps: [
+      {
+        wait: "#itemdiff .item-diff__delta--lead",
+        measure: {
+          "item_diff.plate": ["#itemdiff > .item-diff", "backgroundColor"],
+          "item_diff.line": ["#itemdiff > .item-diff", "borderTopColor"],
+          "item_diff.text": ["#itemdiff > .item-diff", "color"],
+          "item_diff.title": ["#itemdiff .item-diff > .item-diff__title", "color"],
+          "item_diff.line_soft": ['#itemdiff .item-diff > .item-diff__row[data-index="0"]', "borderBottomColor"],
+          "item_diff.line_strong": ['#itemdiff .item-diff__row[data-index="0"] .item-diff__inv > .item-diff__slot--trinket', "borderLeftColor"],
+          "item_diff.slot_border": ['#itemdiff .item-diff__row[data-index="0"] .item-diff__inv > .item-diff__slot[data-slot="2"]', "borderTopColor"],
+          "item_diff.background": ['#itemdiff .item-diff__row[data-index="0"] .item-diff__inv > .item-diff__slot[data-slot="2"]', "backgroundColor"],
+          "item_diff.muted": ["#itemdiff .item-diff__kills > .item-diff__kills-label", "color"],
+          "item_diff.kills_left": ["#itemdiff .item-diff__kills > .item-diff__kills-left", "color"],
+          "item_diff.kills_right": ["#itemdiff .item-diff__kills > .item-diff__kills-right", "color"],
+          "item_diff.kills_rule": ["#itemdiff .item-diff > .item-diff__kills", "borderBottomColor"],
+          "item_diff.gold": ["#itemdiff .item-diff__totals > .item-diff__team--left > .item-diff__sum", "color"],
+          "item_diff.team_left": ["#itemdiff .item-diff__totals > .item-diff__team--left > .item-diff__team-label", "color"],
+          "item_diff.accent": ["#itemdiff .item-diff__totals > .item-diff__team--right > .item-diff__team-label", "color"],
+          "item_diff.name_left": ['#itemdiff .item-diff__row[data-index="0"] > .item-diff__player--left .item-diff__name', "color"],
+          "item_diff.name_right": ['#itemdiff .item-diff__row[data-index="0"] > .item-diff__player--right .item-diff__name', "color"],
+          "item_diff.value": ['#itemdiff .item-diff__row[data-index="0"] > .item-diff__player--left .item-diff__value', "color"],
+          "item_diff.portrait_left": ['#itemdiff .item-diff__row[data-index="0"] > .item-diff__player--left .item-diff__portrait', "borderTopColor"],
+          "item_diff.portrait_right": ['#itemdiff .item-diff__row[data-index="0"] > .item-diff__player--right .item-diff__portrait', "borderTopColor"],
+          "item_diff.portrait_empty": ['#itemdiff .item-diff__row[data-index="0"] > .item-diff__player--left .item-diff__portrait--empty', "backgroundColor"],
+          "item_diff.count_background": ["#itemdiff .item-diff__slot--filled > .item-diff__count", "backgroundColor"],
+          "item_diff.count_text": ["#itemdiff .item-diff__slot--filled > .item-diff__count", "color"],
+          "item_diff.success": ["#itemdiff .item-diff__totals > .item-diff__delta--lead", "color"],
+        },
+      },
+      {
+        run: driveItemsBehind,
+        wait: "#itemdiff .item-diff__delta--behind",
+        measure: {
+          "item_diff.danger": ["#itemdiff .item-diff__totals > .item-diff__delta--behind", "color"],
+        },
+      },
+      {
+        run: driveItemsEqual,
+        wait: "#itemdiff .item-diff__delta--equal",
+        measure: {
+          "item_diff.delta_equal": ["#itemdiff .item-diff__totals > .item-diff__delta--equal", "color"],
+        },
+      },
+      {
+        run: driveItemsIncomplete,
+        wait: "#itemdiff .item-diff__delta--incomplete",
+        measure: {
+          "item_diff.warning": ["#itemdiff .item-diff__team--right > .item-diff__incomplete", "color"],
+          "item_diff.delta_incomplete": ["#itemdiff .item-diff__totals > .item-diff__delta--incomplete", "color"],
+          "item_diff.disabled": ["#itemdiff .item-diff__meta > .item-diff__value--unknown", "color"],
+          "item_diff.unknown_slot_border": ["#itemdiff .item-diff__inv > .item-diff__slot--unknown", "borderTopColor"],
+        },
+      },
+    ],
+  },
+  {
+    id: "minimap layer and calibration tool",
+    scenario: "overlay-w2-inhib-sr",
+    steps: [
+      {
+        run: driveMinimapMarkers,
+        wait: '#minimap-timers > .minimap-timer[data-source="live"]',
+        measure: {
+          "minimap.marker_fill": ['#minimap-timers > .minimap-timer[data-source="live"]', "backgroundColor"],
+          "minimap.marker_border": ['#minimap-timers > .minimap-timer[data-source="live"]', "borderTopColor"],
+          "minimap.marker_text": ['#minimap-timers > .minimap-timer[data-source="live"]', "color"],
+          "minimap.inhibitor_text": ["#inhibitor-timers > .inhibitor-timer", "color"],
+          "minimap.inhibitor_shadow": ["#inhibitor-timers > .inhibitor-timer", "textShadow"],
+        },
+      },
+      {
+        run: driveMinimapTool,
+        wait: ".minimap-target-layer:not([hidden]) > .minimap-target",
+        measure: {
+          "minimap.tool_fill": ["#minimap-tool", "backgroundColor"],
+          "minimap.tool_border": ["#minimap-tool", "borderTopColor"],
+          "minimap.tool_text": ["#minimap-tool", "color"],
+          "minimap.control_fill": ["#minimap-save", "backgroundColor"],
+          "minimap.control_border": ["#minimap-save", "borderTopColor"],
+          "minimap.control_text": ["#minimap-save", "color"],
+          "minimap.input_fill": ["#minimap-x", "backgroundColor"],
+          "minimap.input_border": ["#minimap-x", "borderTopColor"],
+          "minimap.frame_border": [".minimap-calibration", "borderTopColor"],
+          "minimap.frame_fill": [".minimap-calibration", "backgroundColor"],
+          "minimap.handle_fill": [".minimap-calibration > .minimap-resize", "backgroundColor"],
+          "minimap.handle_border": [".minimap-calibration > .minimap-resize", "borderTopColor"],
+          "minimap.target_fill": [".minimap-target-layer > .minimap-target", "backgroundColor"],
+          "minimap.target_text": [".minimap-target-layer > .minimap-target", "color"],
+          "minimap.target_border": [".minimap-target-layer > .minimap-target", "borderTopColor"],
+        },
+      },
+      {
+        run: driveManualCamp,
+        wait: '#minimap-timers > .minimap-timer[data-source="manual"]',
+        measure: {
+          "minimap.manual_border": ['#minimap-timers > .minimap-timer[data-source="manual"]', "borderTopColor"],
+        },
+      },
+    ],
+  },
+  {
+    id: "heal relics",
+    scenario: "overlay-w2-relic",
+    steps: [
+      {
+        run: driveRelicsNormal,
+        wait: '#aram-heal-timers > .aram-heal-timer[data-relic-id="heal:1"]',
+        measure: {
+          "minimap.heal_normal": ['#aram-heal-timers > .aram-heal-timer[data-relic-id="heal:1"]', "color"],
+          "minimap.heal_outline": ['#aram-heal-timers > .aram-heal-timer[data-relic-id="heal:1"]', "textShadow"],
+        },
+      },
+      {
+        run: driveRelicsGold,
+        wait: "#aram-heal-timers > .aram-heal-timer:not([style*='226, 228, 233'])",
+        measure: {
+          "minimap.heal_gold": ['#aram-heal-timers > .aram-heal-timer[data-relic-id="heal:1"]', "color"],
+        },
+      },
+    ],
+  },
+];
+
+const LOADSCREEN_SCENES = [
+  {
+    id: "loadscreen",
+    scenario: "loading-live",
+    tokens: true,
+    steps: [
+      {
+        wait: "#stage > .trk.lane > .trk-tick",
+        measure: {
+          role: ["#stage > .trk:not(.lane) > .f.f-role", "color"],
+          role_lane: ["#stage > .trk.lane > .f.f-role", "color"],
+          rule: ["#stage > .trk:not(.lane) > .f.rule", "backgroundColor"],
+          rank: ["#stage > .trk:not(.lane) > .f.f-rank", "color"],
+          winrate: ["#stage > .trk:not(.lane) > .f.f-wr", "color"],
+          form: ["#stage > .trk:not(.lane) > .f.f-form", "color"],
+          kda: ["#stage > .trk:not(.lane) > .f.f-kda", "color"],
+          run: ["#stage > .trk:not(.lane) > .f.f-run", "color"],
+          tick: ["#stage > .trk.lane > .trk-tick", "borderTopColor"],
+        },
+      },
+    ],
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Runner.
+
+// Computed colour string to "#rrggbb" / "#rrggbbaa". Runs in the page.
+function readColours({ measure, tokens }) {
+  const toHex = (value) => {
+    const channels = value.match(/-?\d*\.?\d+(?:e-?\d+)?/g)?.map(Number) ?? [];
+    const scale = value.startsWith("color(") ? 255 : 1;
+    const rgb = channels.slice(0, 3).map((channel) => Math.round(channel * scale));
+    const alpha = channels.length > 3 ? channels[3] : 1;
+    if (rgb.length !== 3 || rgb.some((channel) => Number.isNaN(channel))) {
+      throw new Error(`not a colour: ${value}`);
+    }
+    const hex = (channel) => channel.toString(16).padStart(2, "0");
+    return `#${rgb.map(hex).join("")}${alpha < 1 ? hex(Math.round(alpha * 255)) : ""}`;
+  };
+  const found = { tokens: {}, elements: {} };
+  for (const [key, [selector, property]] of Object.entries(measure)) {
+    const element = document.querySelector(selector);
+    if (!element) throw new Error(`${key}: nothing matches ${selector}`);
+    let value = getComputedStyle(element)[property];
+    // A text shadow lists offsets next to its colour; every layer the
+    // minimap scripts write shares one colour, the first one is read.
+    if (property === "textShadow") {
+      const first = value.match(/(?:rgba?|color)\([^)]*\)/);
+      if (!first) throw new Error(`${key}: no shadow colour in ${value}`);
+      value = first[0];
+    }
+    found.elements[key] = toHex(value);
+  }
+  // A probe element, appended only for the reading, asks the cascade for the
+  // token alone.
+  for (const name of tokens) {
+    const probe = document.createElement("div");
+    probe.style.color = `var(--${name})`;
+    document.body.append(probe);
+    found.tokens[`--${name}`] = toHex(getComputedStyle(probe).color);
+    probe.remove();
+  }
+  found.dataTheme = document.documentElement.getAttribute("data-theme");
+  return found;
+}
+
+function serve(page) {
+  const runtime = `${readFileSync(join(PREVIEW_DIR, "fixtures.js"), "utf8")}\n${readFileSync(
+    join(PREVIEW_DIR, "mock-bootstrap.js"),
+    "utf8",
+  )}`;
+  return page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== ORIGIN) {
+      // The windows ask the CDN for item and champion images; the fetch calls
+      // are answered by the preview runtime, the images are not needed.
+      if (route.request().resourceType() === "image") {
+        return route.fulfill({ status: 200, contentType: "image/png", body: ONE_PIXEL_PNG });
+      }
+      return route.abort();
+    }
+    if (url.pathname === "/dev/preview-runtime.js") {
+      return route.fulfill({ status: 200, contentType: MIME[".js"], body: runtime });
+    }
+    const full = join(UI_DIR, url.pathname.slice(1));
+    if (!full.startsWith(UI_DIR) || !existsSync(full)) return route.fulfill({ status: 404 });
+    let body = readFileSync(full);
+    if (extname(full) === ".html") {
+      body = Buffer.from(
+        body.toString("utf8").replace("<head>", '<head><script src="/dev/preview-runtime.js"></script>'),
+      );
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: MIME[extname(full)] ?? "application/octet-stream",
+      body,
+    });
+  });
+}
+
+async function runScene(browser, file, scene, into, tokenList) {
+  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const page = await context.newPage();
+  const problems = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  await serve(page);
+  // ORACLE_REPLAY_GAP_MS stretches the pause between the runtime's two
+  // replays; the result must not change with it (a check on the oracle itself).
+  const gap = process.env.ORACLE_REPLAY_GAP_MS;
+  await page.goto(
+    `${ORIGIN}/${file}?preview=${scene.scenario}${gap ? `&replayGap=${Number(gap)}` : ""}`,
+  );
+  // Colours never animate; the entry animations of the tracks and the width
+  // transitions of the bars only delay the settled state.
+  await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; animation: none !important; }" });
+  try {
+    // The scripts load after the storage snapshot, and the preview runtime
+    // replays the scenario twice once the window listens; a driver that emits
+    // before the second replay has returned would be overwritten by it. The
+    // overlay places `#panel` as the last step of its start-up, so by then the
+    // listeners exist and the replay is scheduled or done; the runtime says
+    // when it is done, however late its timers run.
+    if (file === "overlay.html") {
+      await page.waitForFunction(() => document.getElementById("panel")?.style.left, undefined, {
+        timeout: 15000,
+      });
+      await page.evaluate(() => previewRuntime.replaySettled());
+    }
+    // The drivers share this helper; they run in the page and see it as a global.
+    await page.evaluate(`globalThis.liveOf = ${liveOf.toString()}`);
+    for (const step of scene.steps) {
+      if (step.run) await page.evaluate(step.run);
+      await page.waitForSelector(step.wait, { state: "attached", timeout: 15000 });
+      const found = await page.evaluate(readColours, {
+        measure: step.measure,
+        tokens: scene.tokens ? tokenList : [],
+      });
+      Object.assign(into.elements, found.elements);
+      if (scene.tokens) {
+        Object.assign(into.tokens, found.tokens);
+        into.dataTheme = found.dataTheme;
+      }
+    }
+  } catch (error) {
+    throw new Error(`scene "${scene.id}" (${file}?preview=${scene.scenario}): ${error.message}\n${problems.join("\n")}`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function measureDocument(browser, file, scenes, tokenList) {
+  const into = { dataTheme: undefined, tokens: {}, elements: {} };
+  for (const scene of scenes) await runScene(browser, file, scene, into, tokenList);
+  return { dataTheme: into.dataTheme, tokens: into.tokens, elements: into.elements };
+}
+
+const browser = await chromium.launch();
+let golden;
+try {
+  const overlay = await measureDocument(browser, "overlay.html", OVERLAY_SCENES, OVERLAY_TOKENS);
+  const loadscreen = await measureDocument(browser, "loadscreen.html", LOADSCREEN_SCENES, LOADSCREEN_TOKENS);
+  golden = {
+    document: "ui/overlay.html and ui/loadscreen.html with their own scripts, computed by Chromium",
+    overlay,
+    loadscreen,
+  };
+} finally {
+  await browser.close();
+}
+const text = JSON.stringify(golden, null, 2) + "\n";
+
+if (!CHECK) {
+  mkdirSync(dirname(GOLDEN_PATH), { recursive: true });
+  writeFileSync(GOLDEN_PATH, text);
+  console.log(
+    `wrote overlay_theme.json (${Object.keys(golden.overlay.tokens).length} tokens, ` +
+      `${Object.keys(golden.overlay.elements).length} elements, ` +
+      `${Object.keys(golden.loadscreen.tokens).length} loadscreen inks, ` +
+      `${Object.keys(golden.loadscreen.elements).length} loadscreen elements)`,
+  );
+} else if (existsSync(GOLDEN_PATH) && readFileSync(GOLDEN_PATH, "utf8") === text) {
+  console.log("overlay_theme.json ok");
+} else {
+  console.error("overlay_theme.json diverges from the computed overlay document");
+  process.exit(1);
+}

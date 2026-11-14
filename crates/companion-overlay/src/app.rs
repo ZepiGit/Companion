@@ -147,7 +147,7 @@ impl OverlayApp {
     pub fn new(state: OverlayState, opaque: bool) -> Self {
         Self {
             state,
-            theme: Theme::terminal(),
+            theme: Theme::overlay(),
             opaque,
             gate: PanelGate::new(),
             shared: None,

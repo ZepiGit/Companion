@@ -5,10 +5,12 @@
 //! same steps through the painted widgets of the shell (inputs, select,
 //! buttons, a press and a drag on the frame) store the same values.
 
+mod common;
 mod minimap_replay;
 
 use std::sync::atomic::Ordering;
 
+use common::overlay_element;
 use companion_core::i18n::{t, Lang};
 use companion_core::prefs::keys;
 use companion_overlay::minimap::{self, Origin};
@@ -380,6 +382,203 @@ fn a_press_and_its_release_in_one_batch_still_place_the_point() {
     );
 }
 
+/// A whole gesture in a single batch of input: the press at `from`, the
+/// pointer on to `to`, past egui's click threshold, and the release there.
+/// A window that renders on demand hears a quick drag like this in one
+/// frame.
+fn gesture_in_one_batch(rig: &mut ShellRig, from: egui::Pos2, to: egui::Pos2) {
+    let threshold = rig
+        .harness
+        .ctx
+        .options(|options| options.input_options.max_click_dist);
+    assert!(from.distance(to) > threshold, "not a click");
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let events = &mut rig.harness.input_mut().events;
+    events.push(egui::Event::PointerMoved(from));
+    events.push(button(from, true));
+    events.push(egui::Event::PointerMoved(from.lerp(to, 0.5)));
+    events.push(egui::Event::PointerMoved(to));
+    events.push(button(to, false));
+    rig.harness.step();
+    rig.harness.run_steps(2);
+}
+
+fn field(rig: &ShellRig, label: &str) -> String {
+    rig.harness
+        .get(by().label(label).role(Role::TextInput))
+        .value()
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_press_that_moves_on_in_its_batch_still_places_the_point() {
+    // The page places on pointerdown, where the press landed; the moves and
+    // the release after it change nothing.
+    let golden = case("tool-anchor-pick");
+    let mut rig = locating_rig();
+    let at = egui::pos2(1710.0, 1010.0);
+    gesture_in_one_batch(&mut rig, at, at + egui::vec2(-60.0, -40.0));
+    assert_eq!(
+        stored(&rig, keys::MINIMAP_CALIBRATION_V1).map(Value::String),
+        Some(golden.snapshots[5]["storage"]["calibration"].clone())
+    );
+    assert!(rig.painted(&en("minimap.saved")));
+    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+}
+
+#[test]
+fn a_drag_inside_one_batch_still_moves_and_resizes_the_frame() {
+    // The same moves as the frame test above, each heard in a single frame.
+    let mut rig = rig_after("tool-drag-and-resize", 2, (1280.0, 720.0));
+    let press = egui::pos2(1030.0, 470.0);
+    assert!(free_of_targets(&rig, press));
+    gesture_in_one_batch(&mut rig, press, press - egui::vec2(100.0, 50.0));
+    assert_eq!(
+        (field(&rig, "X"), field(&rig, "Y")),
+        ("1370".into(), "605".into())
+    );
+    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+    let handle = rig.centre_of(&en("minimap.resize"));
+    gesture_in_one_batch(&mut rig, handle, handle - egui::vec2(200.0, 200.0));
+    assert_eq!(field(&rig, "Width"), "80");
+    assert_eq!(
+        (field(&rig, "X"), field(&rig, "Y")),
+        ("1370".into(), "605".into()),
+        "the handle resizes; it does not move"
+    );
+    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+}
+
+#[test]
+fn a_drag_inside_one_batch_from_beside_the_frame_leaves_it_alone() {
+    let mut rig = rig_after("tool-drag-and-resize", 2, (1280.0, 720.0));
+    let frame = rig
+        .harness
+        .get(by().label(&en("minimap.frame")).role(Role::Group))
+        .rect();
+    let start = egui::pos2(frame.left() - 20.0, frame.top() + 20.0);
+    gesture_in_one_batch(&mut rig, start, start + egui::vec2(60.0, 40.0));
+    assert_eq!(
+        (field(&rig, "X"), field(&rig, "Y")),
+        ("1520".into(), "680".into())
+    );
+    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+}
+
+#[test]
+fn a_press_just_outside_the_frame_is_not_its() {
+    // The page hit-tests the frame's box exactly; egui would also hand the
+    // frame a press within its interaction radius outside it.
+    let mut rig = rig_after("tool-drag-and-resize", 2, (1280.0, 720.0));
+    let frame = rig
+        .harness
+        .get(by().label(&en("minimap.frame")).role(Role::Group))
+        .rect();
+    let start = egui::pos2(frame.left() - 3.0, frame.center().y);
+    rig.harness.drag_at(start);
+    rig.harness.run_steps(2);
+    rig.harness.hover_at(start + egui::vec2(60.0, 40.0));
+    rig.harness.run_steps(2);
+    rig.harness.drop_at(start + egui::vec2(60.0, 40.0));
+    rig.harness.run_steps(2);
+    assert_eq!(
+        (field(&rig, "X"), field(&rig, "Y")),
+        ("1520".into(), "680".into())
+    );
+}
+
+#[test]
+fn a_drag_inside_one_batch_from_a_target_leaves_the_frame_alone() {
+    // A target lies above the frame, so the press is the target's even
+    // though the pointer is over bare frame by the end of the batch.
+    let mut rig = locating_rig();
+    let before = stored(&rig, keys::MINIMAP_CALIBRATION_V1);
+    let start = rig.centre_of("Blue Wolves");
+    let end = start + egui::vec2(0.0, 60.0);
+    assert!(free_of_targets(&rig, end));
+    gesture_in_one_batch(&mut rig, start, end);
+    assert_eq!(stored(&rig, keys::MINIMAP_CALIBRATION_V1), before);
+    let tool = rig.shared.lock().expect("state").minimap_tool().clone();
+    assert!(tool.locating(), "still picking");
+    assert!(tool.draft().expect("a draft").anchors.is_empty());
+    assert!(!tool.dragging());
+}
+
+#[test]
+fn a_drag_inside_one_batch_from_the_tool_panel_leaves_the_frame_alone() {
+    // With the frame under the tool panel, a press on the panel is the
+    // panel's (`z-index: 30` above the frame's 20).
+    let mut rig = rig_after("tool-anchor-pick", 2, (1920.0, 1080.0));
+    type_into(&mut rig, "X", "0");
+    type_into(&mut rig, "Y", "0");
+    let frame = rig
+        .harness
+        .get(by().label(&en("minimap.frame")).role(Role::Group))
+        .rect();
+    let start = egui::pos2(200.0, 24.0);
+    assert!(frame.contains(start), "the press lies over the frame");
+    assert_eq!(
+        rig.harness.ctx.layer_id_at(start).map(|layer| layer.order),
+        Some(egui::Order::Foreground),
+        "and under the tool panel"
+    );
+    gesture_in_one_batch(&mut rig, start, start + egui::vec2(100.0, 100.0));
+    assert_eq!(
+        (field(&rig, "X"), field(&rig, "Y")),
+        ("0".into(), "0".into())
+    );
+    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+}
+
+#[test]
+fn a_press_beside_a_target_that_slides_onto_it_in_one_batch_is_the_frames() {
+    // Short of the click threshold, so egui calls it a click of the target
+    // where the pointer ended. The page's press went down on the frame and
+    // places the point there; no target hears a click it did not start.
+    let mut rig = locating_rig();
+    let target = rig.harness.get_by_label("Blue Wolves").rect();
+    let start = egui::pos2(target.left() - 2.0, target.center().y);
+    let end = egui::pos2(target.left() + 2.0, target.center().y);
+    assert!(free_of_targets(&rig, start) && !free_of_targets(&rig, end));
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let events = &mut rig.harness.input_mut().events;
+    events.push(egui::Event::PointerMoved(start));
+    events.push(button(start, true));
+    events.push(egui::Event::PointerMoved(end));
+    events.push(button(end, false));
+    rig.harness.step();
+    rig.harness.run_steps(2);
+    let tool = rig.shared.lock().expect("state").minimap_tool().clone();
+    let anchors = tool.draft().expect("a draft").anchors.clone();
+    assert_eq!(anchors.len(), 1, "the point is placed");
+    let (key, point) = &anchors[0];
+    assert_eq!(key, "inhib:T1:R");
+    assert_close(
+        &serde_json::json!([point.x, point.y]),
+        &serde_json::json!([
+            (f64::from(start.x) - 1640.0) / 280.0,
+            (f64::from(start.y) - 800.0) / 280.0
+        ]),
+        "where the press went down",
+    );
+    let view = tool.view(None, None, Lang::En);
+    assert_eq!(
+        view.selected.as_deref(),
+        Some("inhib:T1:R"),
+        "the target was not clicked"
+    );
+}
+
 #[test]
 fn done_ends_move_mode_through_the_host() {
     let mut rig = rig_after("tool-map12-measured", 2, (2560.0, 1440.0));
@@ -430,7 +629,7 @@ fn tool_after(id: &str, count: usize, origin: (f64, f64)) -> (minimap::ToolView,
 #[test]
 fn snapshot_tool_panel() {
     let (view, texts) = tool_after("manual-camp-start-missing", 4, (0.0, 0.0));
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let mut harness = Harness::builder()
         .with_size(egui::vec2(420.0, 560.0))
         .with_context_setup(install_test_fonts)
@@ -452,7 +651,7 @@ fn snapshot_tool_frame() {
     // The saved Map11 frame with its sixteen target buttons.
     let (view, _) = tool_after("tool-anchor-pick", 2, (1600.0, 760.0));
     assert_eq!(view.targets.len(), 16);
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let mut harness = Harness::builder()
         .with_size(egui::vec2(360.0, 360.0))
         .with_context_setup(install_test_fonts)
@@ -476,7 +675,33 @@ fn snapshot_tool_frame() {
 }
 
 #[test]
-fn the_tool_colours_and_measures_are_the_pages() {
+fn the_tool_colours_are_what_the_overlay_document_computes() {
+    // `tests/golden/overlay_theme.json`: the real tool of the overlay page in
+    // move mode, with its frame and target buttons, read in Chromium.
+    let palette = Theme::overlay().minimap;
+    for (key, colour) in [
+        ("minimap.tool_fill", palette.tool_fill),
+        ("minimap.tool_border", palette.tool_border),
+        ("minimap.tool_text", palette.tool_text),
+        ("minimap.control_fill", palette.control_fill),
+        ("minimap.control_border", palette.control_border),
+        ("minimap.control_text", palette.tool_text),
+        ("minimap.input_fill", palette.control_fill),
+        ("minimap.input_border", palette.control_border),
+        ("minimap.frame_border", palette.frame_border),
+        ("minimap.frame_fill", palette.frame_fill),
+        ("minimap.handle_fill", palette.handle_fill),
+        ("minimap.handle_border", palette.handle_border),
+        ("minimap.target_fill", palette.target_fill),
+        ("minimap.target_text", palette.target_text),
+        ("minimap.target_border", palette.target_border),
+    ] {
+        assert_eq!(colour, overlay_element(key), "{key}");
+    }
+}
+
+#[test]
+fn the_tool_measures_are_the_pages() {
     let html = std::fs::read_to_string(minimap_replay::repo_root().join("ui/overlay.html"))
         .expect("overlay.html");
     let rule = |selector: &str| {
@@ -486,23 +711,7 @@ fn the_tool_colours_and_measures_are_the_pages() {
         let body = &html[start..];
         body[..body.find('}').expect("rule ends")].to_owned()
     };
-    let hex = |rule: &str, property: &str| {
-        let start = rule
-            .find(&format!("{property}:"))
-            .unwrap_or_else(|| panic!("{property} is missing in {rule}"));
-        let tail = &rule[start..];
-        let hash = tail.find('#').expect("a hex colour");
-        let text: String = tail[hash..]
-            .chars()
-            .take_while(|ch| *ch == '#' || ch.is_ascii_hexdigit())
-            .collect();
-        companion_overlay::theme::css_color(&text)
-    };
-    let palette = Theme::terminal().minimap;
     let panel = rule("#minimap-tool");
-    assert_eq!(hex(&panel, "background"), palette.tool_fill);
-    assert_eq!(hex(&panel, "border"), palette.tool_border);
-    assert_eq!(hex(&panel, " color"), palette.tool_text);
     for measure in [
         "left: 18px",
         "top: 18px",
@@ -522,26 +731,11 @@ fn the_tool_colours_and_measures_are_the_pages() {
         ),
         (18.0, 18.0, 340.0, 14.0, 13.0)
     );
-    let controls = rule("#minimap-tool input, #minimap-tool select, #minimap-tool button");
-    assert_eq!(hex(&controls, "background"), palette.control_fill);
-    assert_eq!(hex(&controls, "border"), palette.control_border);
-    let frame = rule(".minimap-calibration");
-    assert_eq!(hex(&frame, "border"), palette.frame_border);
-    assert!(frame.contains("2px dashed"));
-    assert!(frame.contains("rgba(0,0,0,.08)"));
-    assert_eq!(
-        palette.frame_fill,
-        egui::Color32::from_rgba_unmultiplied(0, 0, 0, 20)
-    );
+    assert!(rule(".minimap-calibration").contains("2px dashed"));
     let handle = rule(".minimap-resize");
-    assert_eq!(hex(&handle, "background"), palette.handle_fill);
-    assert_eq!(hex(&handle, "border"), palette.handle_border);
     assert!(handle.contains("width: 24px; height: 24px"));
     assert_eq!(tool::HANDLE_SIZE, 24.0);
     let target = rule(".minimap-target");
-    assert_eq!(hex(&target, "background"), palette.target_fill);
-    assert_eq!(hex(&target, " color"), palette.target_text);
-    assert_eq!(hex(&target, "border"), palette.target_border);
     assert!(target.contains("11px/1.3"));
     assert!(target.contains("padding: 2px 4px"));
 }

@@ -4,7 +4,8 @@
 //! pulls the storage snapshot, the master switch and a runtime replay, and
 //! paints from the events that follow. `--preview <scenario>` skips the pipe
 //! and plays a recorded scenario into the same shell, in a normal opaque
-//! window. `--selftest` (Windows only) probes the window styles.
+//! window. `--selftest` (Windows only) probes the window styles. `--licenses`
+//! prints the license of the embedded font.
 
 use std::path::PathBuf;
 
@@ -92,6 +93,8 @@ struct Args {
     /// user-bound pipe. Without this flag and without `--preview` the process
     /// exits, so a stray launch never opens an empty window.
     pipe: bool,
+    /// `--licenses`: print the license of the embedded font and exit.
+    licenses: bool,
 }
 
 fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
@@ -101,10 +104,12 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
         preview: None,
         fixtures: None,
         pipe: false,
+        licenses: false,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--selftest" => parsed.selftest = true,
+            "--licenses" => parsed.licenses = true,
             "--renderer" => {
                 let value = args
                     .next()
@@ -127,7 +132,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
             }
             other => {
                 return Err(format!(
-                    "unknown argument {other:?}: use --selftest, --renderer wgpu|glow, --pipe, --preview <scenario>, --fixtures <dir>"
+                    "unknown argument {other:?}: use --selftest, --renderer wgpu|glow, --pipe, --preview <scenario>, --fixtures <dir>, --licenses"
                 ))
             }
         }
@@ -143,6 +148,11 @@ fn main() -> eframe::Result<()> {
             std::process::exit(2);
         }
     };
+
+    if args.licenses {
+        println!("{}", companion_overlay::theme::FONT_LICENSE);
+        return Ok(());
+    }
 
     if args.selftest {
         // Windows builds the probe windows and prints the JSON report;
@@ -176,12 +186,16 @@ fn main() -> eframe::Result<()> {
         "companion-overlay",
         options,
         Box::new(move |cc| {
-            install_fonts(&cc.egui_ctx);
+            companion_overlay::theme::install_overlay_fonts(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
     )
 }
 
+/// Development path: the recorded scenarios are test fixtures of
+/// `companion-core` and are not part of the shipped package, so the default
+/// folder only exists in the source tree. A package that wants `--preview`
+/// passes `--fixtures <dir>`; the packaged start path is `--pipe`.
 fn preview_app(args: &Args, scenario: &str) -> OverlayApp {
     let dir = preview::fixtures_dir(
         args.fixtures.as_deref(),
@@ -592,19 +606,4 @@ fn overlay_builder(title: &str) -> egui::ViewportBuilder {
         .with_taskbar(false)
         .with_active(false) // never steal focus from the game
         .with_mouse_passthrough(true)
-}
-
-fn install_fonts(ctx: &egui::Context) {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/assets/fonts");
-    // Installed whatever was found: the item value panel follows `--font-mono`
-    // (Consolas on Windows) and needs none of the JetBrains Mono files; the
-    // minimap's bold Consolas and sans-serif faces come from the system too.
-    companion_overlay::theme::install_fonts_and_faces(
-        ctx,
-        companion_overlay::theme::read_font_files(
-            &dir,
-            companion_overlay::theme::read_system_mono(),
-        ),
-        companion_overlay::theme::read_system_faces(),
-    );
 }
