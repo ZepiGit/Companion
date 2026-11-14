@@ -10,6 +10,9 @@ use std::fmt;
 /// ui/shared.js:321 — the provenance schema tag stamped on every item.
 const PROVENANCE_SCHEMA: &str = "dd-item+cdragon-itemdata-v1";
 
+/// Where the Data Dragon images of every patch live.
+const DDRAGON_CDN: &str = "https://ddragon.leagueoflegends.com/cdn";
+
 /// Largest key JS keeps in numeric order (array-index keys end at 2^32 - 2);
 /// the item table is ordered by id, so larger keys cannot be mirrored.
 const MAX_ITEM_KEY: u64 = 4_294_967_294;
@@ -151,6 +154,36 @@ impl ItemDb {
     /// (the mode twins of one item); the context decides which one is legal.
     pub fn name_index(&self) -> &BTreeMap<String, Vec<i64>> {
         &self.name_index
+    }
+
+    /// `LolData.itemIconUrl(id)` (ui/shared.js:429): the Data Dragon file named
+    /// by the id, at the patch the item was normalized for, else the installed
+    /// item patch, else the latest one. `None` while no patch is known.
+    pub fn item_icon_url(&self, id: i64) -> Option<String> {
+        let known = |version: &Option<String>| version.clone().filter(|v| !v.is_empty());
+        let version = self
+            .items
+            .get(&id)
+            .map(|item| item.asset_version.clone())
+            .filter(|version| !version.is_empty())
+            .or_else(|| known(&self.item_version))
+            .or_else(|| known(&self.version))?;
+        (id > 0).then(|| format!("{DDRAGON_CDN}/{version}/img/item/{id}.png"))
+    }
+
+    /// `LolData.champIconUrl` for the champion with exactly this slug: the
+    /// champion table has to hold the slug (a slug is never guessed from a
+    /// name), and the latest patch has to be known. The meta patch of the JS
+    /// is not in the table, so the latest patch stands in for it.
+    pub fn champion_icon_url(&self, slug: &str) -> Option<String> {
+        if !self.champion_slugs.values().any(|known| known == slug) {
+            return None;
+        }
+        let version = self
+            .version
+            .as_deref()
+            .filter(|version| !version.is_empty())?;
+        Some(format!("{DDRAGON_CDN}/{version}/img/champion/{slug}.png"))
     }
 
     /// ui/shared.js:287 `normalizeItemData`: builds the table from Data Dragon's

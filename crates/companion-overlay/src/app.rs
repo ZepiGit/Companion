@@ -18,6 +18,7 @@ use companion_core::i18n::{t as tr, Lang};
 use companion_core::items::ItemDb;
 use companion_core::overlay::next_buy::NextBuyModel;
 use companion_core::overlay::panels::{read_panel_pos, PanelPos};
+use companion_core::overlay::wards::WardsModel;
 use companion_core::prefs::{keys, Mutation, OverlayHold};
 use companion_ipc::events::AppEvent;
 use egui::Color32;
@@ -28,6 +29,7 @@ use crate::gate::{GateInput, Panel, PanelGate};
 use crate::icons::IconCache;
 use crate::layout;
 use crate::panels::next_buy;
+use crate::panels::wards;
 use crate::panels::{self, PanelCtx, PanelModel};
 use crate::store::OverlayState;
 use crate::theme::Theme;
@@ -472,6 +474,13 @@ impl eframe::App for OverlayApp {
             self.catalog.get().as_deref(),
             self.state.prefs(),
         );
+        // `None` while the counter is hidden: outside a game or without a roster.
+        let wards_model = WardsModel::build(
+            self.state.wards(),
+            self.state.live().map(|live| &live.value.raw),
+            lang_of(&language),
+            self.catalog.get().as_deref(),
+        );
 
         // The viewport in CSS px is the window's logical size; the host
         // mirrors the physical window rect, and egui scales it for us.
@@ -500,6 +509,11 @@ impl eframe::App for OverlayApp {
                     self.sizes
                         .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
                 }
+            }
+            if let (Panel::Wards, Some(model)) = (panel, &wards_model) {
+                let size = wards::plate_size(ui, model);
+                self.sizes
+                    .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
             }
             let size = self
                 .sizes
@@ -535,6 +549,12 @@ impl eframe::App for OverlayApp {
                 };
                 if panel == Panel::Items {
                     paint_next_buy_at(ui, rect, &next_buy_model, &ctx, &self.icons);
+                } else if panel == Panel::Wards {
+                    // A hidden counter has no model and draws nothing, not
+                    // even the placeholder label of the other panels.
+                    if let Some(model) = &wards_model {
+                        paint_wards_at(ui, rect, model, &ctx, &self.icons);
+                    }
                 } else {
                     paint_panel_at(ui, rect, panel, &model, &ctx);
                 }
@@ -608,6 +628,23 @@ fn paint_next_buy_at(
             .id_salt(("panel_at", Panel::Items.hold_id())),
     );
     next_buy::paint(&mut panel_ui, model, ctx, icons);
+}
+
+/// Paints the control ward counter inside its positioned slot, the same child
+/// Ui on the fixed rect as every other panel.
+fn paint_wards_at(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    model: &WardsModel,
+    ctx: &PanelCtx<'_>,
+    icons: &IconCache,
+) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::Wards.hold_id())),
+    );
+    wards::paint(&mut panel_ui, model, ctx, icons);
 }
 
 /// Plate colour at the default opacity, for the snapshot test. Kept here so

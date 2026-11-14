@@ -1,0 +1,5724 @@
+{
+  "module": "overlay_wards_panel",
+  "cases": [
+    {
+      "id": "hidden-without-a-tick",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": []
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "hidden-null-tick",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            null
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "hidden-undefined-tick",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            null
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "hidden-outside-a-game",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": false
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "hidden-not-in-game-before-any-roster",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": false
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "hidden-empty-roster",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": []
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "hidden-roster-of-the-other-team-only",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "e",
+                  "team": "CHAOS",
+                  "champion": "Champ e",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "hidden-in-game-string",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": "true",
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "shown-again-after-the-game-returns",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": false
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "Champ a, Control wards used: 1",
+            "title": "Champ a, Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "baseline-is-an-empty-field",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "one-used",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "Champ a, Control wards used: 1",
+            "title": "Champ a, Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "three-used-of-seven",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 7,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 4,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "3",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "3",
+            "label": "Champ a, Control wards used: 3",
+            "title": "Champ a, Control wards used: 3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "purchase-adds-nothing",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sale-and-use-count-alike",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Champ a, Control wards used: 2",
+            "title": "Champ a, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty-inventory-is-a-count-of-zero",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": []
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Champ a, Control wards used: 2",
+            "title": "Champ a, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "large-count",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1200,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1200",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1200",
+            "label": "Champ a, Control wards used: 1200",
+            "title": "Champ a, Control wards used: 1200"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-inventory-keeps-nothing-visible",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": null
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Inventory unavailable",
+            "title": "Champ a, Inventory unavailable"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-on-first-sight",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": null
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Inventory unavailable",
+            "title": "Champ a, Inventory unavailable"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-then-known-again",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": null
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Champ a, Control wards used: 2",
+            "title": "Champ a, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "support-item-is-a-dash",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Not trackable with a support item",
+            "title": "Champ a, Not trackable with a support item"
+          }
+        ]
+      }
+    },
+    {
+      "id": "support-dash-hides-the-count",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    },
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Not trackable with a support item",
+            "title": "Champ a, Not trackable with a support item"
+          }
+        ]
+      }
+    },
+    {
+      "id": "support-item-sold-stays-a-dash",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 3866,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Not trackable with a support item",
+            "title": "Champ a, Not trackable with a support item"
+          }
+        ]
+      }
+    },
+    {
+      "id": "support-item-bought-late",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 3877,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Not trackable with a support item",
+            "title": "Champ a, Not trackable with a support item"
+          }
+        ]
+      }
+    },
+    {
+      "id": "support-beats-unknown",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 3869,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": null
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Not trackable with a support item",
+            "title": "Champ a, Not trackable with a support item"
+          }
+        ]
+      }
+    },
+    {
+      "id": "neighbour-of-a-support-id-is-counted",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 3868,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 3868,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Champ a, Control wards used: 2",
+            "title": "Champ a, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "broken-inventory-is-unknown",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    },
+                    {
+                      "id": 1055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Inventory unavailable",
+            "title": "Champ a, Inventory unavailable"
+          }
+        ]
+      }
+    },
+    {
+      "id": "team-in-roster-order",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Ahri, Control wards used: 2",
+            "title": "Ahri, Control wards used: 2"
+          },
+          {
+            "key": "Zed#EUW",
+            "portrait": null,
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Bard, Not trackable with a support item",
+            "title": "Bard, Not trackable with a support item"
+          },
+          {
+            "key": "Cat#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Annie, Inventory unavailable",
+            "title": "Annie, Inventory unavailable"
+          },
+          {
+            "key": "Jay#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Aatrox, Control wards used: 2",
+            "title": "Aatrox, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "chaos-is-the-own-team",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "CHAOS",
+              "players": [
+                {
+                  "key": "c1",
+                  "team": "CHAOS",
+                  "champion": "Champ c1",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "o1",
+                  "team": "ORDER",
+                  "champion": "Champ o1",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 5,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "CHAOS",
+              "players": [
+                {
+                  "key": "c1",
+                  "team": "CHAOS",
+                  "champion": "Champ c1",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "o1",
+                  "team": "ORDER",
+                  "champion": "Champ o1",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "c1",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "Champ c1, Control wards used: 1",
+            "title": "Champ c1, Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reordered-roster-keeps-the-counters",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "c",
+                  "team": "ORDER",
+                  "champion": "Champ c",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "c",
+                  "team": "ORDER",
+                  "champion": "Champ c",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "c",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ c, Control wards used: 0",
+            "title": "Champ c, Control wards used: 0"
+          },
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "Champ a, Control wards used: 1",
+            "title": "Champ a, Control wards used: 1"
+          },
+          {
+            "key": "b",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ b, Control wards used: 0",
+            "title": "Champ b, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-missing-player-is-not-listed",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "b",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ b, Control wards used: 0",
+            "title": "Champ b, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-returning-player-continues-at-the-last-count",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "b",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ b, Control wards used: 0",
+            "title": "Champ b, Control wards used: 0"
+          },
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Champ a, Control wards used: 2",
+            "title": "Champ a, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-champion-two-keys",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Champ Blue#EUW",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Red#EUW",
+                  "team": "ORDER",
+                  "champion": "Champ Red#EUW",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Champ Blue#EUW",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Red#EUW",
+                  "team": "ORDER",
+                  "champion": "Champ Red#EUW",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Champ Blue#EUW, Control wards used: 2",
+            "title": "Champ Blue#EUW, Control wards used: 2"
+          },
+          {
+            "key": "Red#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ Red#EUW, Control wards used: 0",
+            "title": "Champ Red#EUW, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "broken-roster-keeps-the-last-screen",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          },
+          {
+            "key": "b",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ b, Control wards used: 0",
+            "title": "Champ b, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "proto-key",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "__proto__",
+                  "team": "ORDER",
+                  "champion": "Champ __proto__",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "constructor",
+                  "team": "ORDER",
+                  "champion": "Champ constructor",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "__proto__",
+                  "team": "ORDER",
+                  "champion": "Champ __proto__",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "constructor",
+                  "team": "ORDER",
+                  "champion": "Champ constructor",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "__proto__",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "Champ __proto__, Control wards used: 1",
+            "title": "Champ __proto__, Control wards used: 1"
+          },
+          {
+            "key": "constructor",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ constructor, Control wards used: 0",
+            "title": "Champ constructor, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-session-starts-empty",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    },
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "b",
+                  "team": "ORDER",
+                  "champion": "Champ b",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S2",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 5,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-session-with-a-broken-roster-is-hidden",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S2",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 9,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 9,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true
+      }
+    },
+    {
+      "id": "team-change-in-one-session-is-ignored",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "CHAOS",
+              "players": [
+                {
+                  "key": "x",
+                  "team": "CHAOS",
+                  "champion": "Champ x",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 9,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "team-change-with-a-new-session",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S2",
+              "team": "CHAOS",
+              "players": [
+                {
+                  "key": "x",
+                  "team": "CHAOS",
+                  "champion": "Champ x",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 9,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "x",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ x, Control wards used: 0",
+            "title": "Champ x, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-same-session-key-again-keeps-the-counters",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": false
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Champ a, Control wards used: 2",
+            "title": "Champ a, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "portrait-exact-slug",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Aatrox, Control wards used: 0",
+            "title": "Aatrox, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "portrait-slug-in-another-case",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": null,
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "portrait-without-a-slug",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": null,
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": null,
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "portrait-empty-slug",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": null,
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "portrait-slug-not-in-the-table",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Unknown",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": null,
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "portrait-name-is-not-a-slug",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": null,
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Aatrox, Control wards used: 0",
+            "title": "Aatrox, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "portrait-number-slug",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": 7,
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": null,
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "portrait-without-a-champion-table",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": null,
+            "cell": "used",
+            "text": "",
+            "icon": null,
+            "count": null,
+            "label": "Champ a, Control wards used: 0",
+            "title": "Champ a, Control wards used: 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "portrait-follows-the-roster-slug",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Annie",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "Champ a, Control wards used: 1",
+            "title": "Champ a, Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nothing-loaded",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "catalog": "none"
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": null,
+            "cell": "used",
+            "text": "1",
+            "icon": null,
+            "count": "1",
+            "label": "Champ a, Control wards used: 1",
+            "title": "Champ a, Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-patch-no-images",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "catalog": "no-version"
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": null,
+            "cell": "used",
+            "text": "1",
+            "icon": null,
+            "count": "1",
+            "label": "Champ a, Control wards used: 1",
+            "title": "Champ a, Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "control-ward-in-the-table-keeps-its-patch",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "2055",
+              "copy": "3089"
+            },
+            {
+              "path": "2055.assetVersion",
+              "set": "16.17.1"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.17.1/img/item/2055.png",
+            "count": "1",
+            "label": "Champ a, Control wards used: 1",
+            "title": "Champ a, Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "control-ward-without-a-patch-takes-the-table-patch",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Champ a",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "2055",
+              "copy": "3089"
+            },
+            {
+              "path": "2055.assetVersion",
+              "set": ""
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "Champ a, Control wards used: 1",
+            "title": "Champ a, Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-champion-name",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "Control wards used: 1",
+            "title": "Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty-champion-name",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "Control wards used: 1",
+            "title": "Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "champion-name-of-a-wrong-type-keeps-the-old-one",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "a",
+                  "team": "ORDER",
+                  "champion": 5,
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "a",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "Ahri, Control wards used: 1",
+            "title": "Ahri, Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "markup-in-names-stays-text",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "k\"><script>",
+                  "team": "ORDER",
+                  "champion": "<img src=x onerror=\"1\"><b>Ahri</b>",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "k\"><script>",
+                  "team": "ORDER",
+                  "champion": "<img src=x onerror=\"1\"><b>Ahri</b>",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "k\"><script>",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "1",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "1",
+            "label": "<img src=x onerror=\"1\"><b>Ahri</b>, Control wards used: 1",
+            "title": "<img src=x onerror=\"1\"><b>Ahri</b>, Control wards used: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-en-field",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "store": {
+            "uiLang_v1": "en"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Ahri, Control wards used: 2",
+            "title": "Ahri, Control wards used: 2"
+          },
+          {
+            "key": "Zed#EUW",
+            "portrait": null,
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Bard, Not trackable with a support item",
+            "title": "Bard, Not trackable with a support item"
+          },
+          {
+            "key": "Cat#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Annie, Inventory unavailable",
+            "title": "Annie, Inventory unavailable"
+          },
+          {
+            "key": "Jay#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Aatrox, Control wards used: 2",
+            "title": "Aatrox, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-de-field",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "store": {
+            "uiLang_v1": "de"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Kontrollaugen verbraucht",
+        "hint": "Seit Beobachtungsbeginn",
+        "limitations": "Zählt Inventarrückgänge, keine nachgewiesenen Platzierungen. Verkäufe können mitzählen; Käufe und Verbrauch zwischen Updates können sich ausgleichen.",
+        "ariaDescription": "Zählt Inventarrückgänge, keine nachgewiesenen Platzierungen. Verkäufe können mitzählen; Käufe und Verbrauch zwischen Updates können sich ausgleichen.",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Ahri, Kontrollaugen verbraucht: 2",
+            "title": "Ahri, Kontrollaugen verbraucht: 2"
+          },
+          {
+            "key": "Zed#EUW",
+            "portrait": null,
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Bard, Mit Supportitem nicht verfolgbar",
+            "title": "Bard, Mit Supportitem nicht verfolgbar"
+          },
+          {
+            "key": "Cat#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Annie, Inventar nicht verfügbar",
+            "title": "Annie, Inventar nicht verfügbar"
+          },
+          {
+            "key": "Jay#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Aatrox, Kontrollaugen verbraucht: 2",
+            "title": "Aatrox, Kontrollaugen verbraucht: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-es-field",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "store": {
+            "uiLang_v1": "es"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Guardianes de control usados",
+        "hint": "Desde el inicio de la observación",
+        "limitations": "Cuenta disminuciones del inventario, no colocaciones confirmadas. Las ventas pueden contar; las compras y el uso entre actualizaciones pueden compensarse.",
+        "ariaDescription": "Cuenta disminuciones del inventario, no colocaciones confirmadas. Las ventas pueden contar; las compras y el uso entre actualizaciones pueden compensarse.",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Ahri, Guardianes de control usados: 2",
+            "title": "Ahri, Guardianes de control usados: 2"
+          },
+          {
+            "key": "Zed#EUW",
+            "portrait": null,
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Bard, No se puede seguir con un objeto de apoyo",
+            "title": "Bard, No se puede seguir con un objeto de apoyo"
+          },
+          {
+            "key": "Cat#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Annie, Inventario no disponible",
+            "title": "Annie, Inventario no disponible"
+          },
+          {
+            "key": "Jay#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Aatrox, Guardianes de control usados: 2",
+            "title": "Aatrox, Guardianes de control usados: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-ko-field",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "store": {
+            "uiLang_v1": "ko"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "사용한 제어 와드",
+        "hint": "관측 시작 이후",
+        "limitations": "설치가 확인된 횟수가 아니라 인벤토리 감소량입니다. 판매가 포함될 수 있으며, 업데이트 사이의 구매와 사용은 상쇄될 수 있습니다.",
+        "ariaDescription": "설치가 확인된 횟수가 아니라 인벤토리 감소량입니다. 판매가 포함될 수 있으며, 업데이트 사이의 구매와 사용은 상쇄될 수 있습니다.",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Ahri, 사용한 제어 와드: 2",
+            "title": "Ahri, 사용한 제어 와드: 2"
+          },
+          {
+            "key": "Zed#EUW",
+            "portrait": null,
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Bard, 서포터 아이템 보유 시 추적 불가",
+            "title": "Bard, 서포터 아이템 보유 시 추적 불가"
+          },
+          {
+            "key": "Cat#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Annie, 인벤토리 정보 없음",
+            "title": "Annie, 인벤토리 정보 없음"
+          },
+          {
+            "key": "Jay#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Aatrox, 사용한 제어 와드: 2",
+            "title": "Aatrox, 사용한 제어 와드: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-fr-field",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "store": {
+            "uiLang_v1": "fr"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Baguette Baguette Baguette",
+        "hint": "Baguette Baguette Baguette",
+        "limitations": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette",
+        "ariaDescription": "Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette Baguette",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Ahri, Baguette Baguette Baguette: 2",
+            "title": "Ahri, Baguette Baguette Baguette: 2"
+          },
+          {
+            "key": "Zed#EUW",
+            "portrait": null,
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Bard, Baguette Baguette Baguette Baguette Baguette Baguette",
+            "title": "Bard, Baguette Baguette Baguette Baguette Baguette Baguette"
+          },
+          {
+            "key": "Cat#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Annie, Baguette Baguette",
+            "title": "Annie, Baguette Baguette"
+          },
+          {
+            "key": "Jay#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Aatrox, Baguette Baguette Baguette: 2",
+            "title": "Aatrox, Baguette Baguette Baguette: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-regional-code-is-english",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "store": {
+            "uiLang_v1": "de_DE"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Ahri, Control wards used: 2",
+            "title": "Ahri, Control wards used: 2"
+          },
+          {
+            "key": "Zed#EUW",
+            "portrait": null,
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Bard, Not trackable with a support item",
+            "title": "Bard, Not trackable with a support item"
+          },
+          {
+            "key": "Cat#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Annie, Inventory unavailable",
+            "title": "Annie, Inventory unavailable"
+          },
+          {
+            "key": "Jay#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Aatrox, Control wards used: 2",
+            "title": "Aatrox, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-unknown-code-is-english",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "store": {
+            "uiLang_v1": "xx"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Ahri, Control wards used: 2",
+            "title": "Ahri, Control wards used: 2"
+          },
+          {
+            "key": "Zed#EUW",
+            "portrait": null,
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Bard, Not trackable with a support item",
+            "title": "Bard, Not trackable with a support item"
+          },
+          {
+            "key": "Cat#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Annie, Inventory unavailable",
+            "title": "Annie, Inventory unavailable"
+          },
+          {
+            "key": "Jay#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Aatrox, Control wards used: 2",
+            "title": "Aatrox, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-empty-code-is-english",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "store": {
+            "uiLang_v1": ""
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Control wards used",
+        "hint": "Since observation began",
+        "limitations": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "ariaDescription": "Counts inventory decreases, not proven placements. Sales may count; purchases and use between updates can cancel out.",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Ahri, Control wards used: 2",
+            "title": "Ahri, Control wards used: 2"
+          },
+          {
+            "key": "Zed#EUW",
+            "portrait": null,
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Bard, Not trackable with a support item",
+            "title": "Bard, Not trackable with a support item"
+          },
+          {
+            "key": "Cat#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Annie, Inventory unavailable",
+            "title": "Annie, Inventory unavailable"
+          },
+          {
+            "key": "Jay#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Aatrox, Control wards used: 2",
+            "title": "Aatrox, Control wards used: 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-follows-the-store-not-the-client",
+      "fn": "Date.__wardPanelOracle",
+      "args": [
+        {
+          "champs": {
+            "1": "Annie",
+            "103": "Ahri",
+            "266": "Aatrox"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 2,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    },
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 1
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 3,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "inGame": true,
+              "sessionKey": "S1",
+              "team": "ORDER",
+              "players": [
+                {
+                  "key": "Blue#EUW",
+                  "team": "ORDER",
+                  "champion": "Ahri",
+                  "championKey": "Ahri",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 0,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Zed#EUW",
+                  "team": "ORDER",
+                  "champion": "Bard",
+                  "championKey": "Bard",
+                  "items": [
+                    {
+                      "id": 3865,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "Cat#EUW",
+                  "team": "ORDER",
+                  "champion": "Annie",
+                  "championKey": "Annie",
+                  "items": null
+                },
+                {
+                  "key": "Jay#EUW",
+                  "team": "ORDER",
+                  "champion": "Aatrox",
+                  "championKey": "Aatrox",
+                  "items": [
+                    {
+                      "id": 2055,
+                      "count": 1,
+                      "slot": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "store": {
+            "uiLang_v1": "ko",
+            "locale_v1": "de"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "사용한 제어 와드",
+        "hint": "관측 시작 이후",
+        "limitations": "설치가 확인된 횟수가 아니라 인벤토리 감소량입니다. 판매가 포함될 수 있으며, 업데이트 사이의 구매와 사용은 상쇄될 수 있습니다.",
+        "ariaDescription": "설치가 확인된 횟수가 아니라 인벤토리 감소량입니다. 판매가 포함될 수 있으며, 업데이트 사이의 구매와 사용은 상쇄될 수 있습니다.",
+        "rows": [
+          {
+            "key": "Blue#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Ahri.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Ahri, 사용한 제어 와드: 2",
+            "title": "Ahri, 사용한 제어 와드: 2"
+          },
+          {
+            "key": "Zed#EUW",
+            "portrait": null,
+            "cell": "untrackable",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Bard, 서포터 아이템 보유 시 추적 불가",
+            "title": "Bard, 서포터 아이템 보유 시 추적 불가"
+          },
+          {
+            "key": "Cat#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Annie.png",
+            "cell": "unknown",
+            "text": "—",
+            "icon": null,
+            "count": null,
+            "label": "Annie, 인벤토리 정보 없음",
+            "title": "Annie, 인벤토리 정보 없음"
+          },
+          {
+            "key": "Jay#EUW",
+            "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Aatrox.png",
+            "cell": "used",
+            "text": "2",
+            "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2055.png",
+            "count": "2",
+            "label": "Aatrox, 사용한 제어 와드: 2",
+            "title": "Aatrox, 사용한 제어 와드: 2"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -12,8 +12,15 @@
 //! here it is `update(state, &tick) -> state`. An unusable tick returns the
 //! state unchanged (nothing is cloned or mutated in place). Observation is
 //! separate from visibility: the caller feeds every matching live event.
+//!
+//! [`WardsModel`] is the display side, ported from `render` of the same file
+//! and `renderWards` of `ui/overlay.js`: the texts, the field of each player
+//! and the image addresses. The egui panel only draws it.
 
+use super::next_buy::in_game;
 use super::{js_integer, js_safe_integer, lenient, lenient_list, raw_list};
+use crate::i18n::{t as tr, Lang};
+use crate::items::ItemDb;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -219,5 +226,125 @@ pub fn update(state: WardState, tick: &WardTick) -> WardState {
         team: base.team,
         players,
         order,
+    }
+}
+
+/// What the field of one player shows (`buildCell`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Cell {
+    /// A support item excludes the player until the session resets. This
+    /// takes precedence over an unknown inventory: excluded stays excluded.
+    Untrackable,
+    /// The inventory is unknown right now. The counter stays in the state but
+    /// is not reported as current.
+    Unknown,
+    /// Nothing used yet: the field is empty on purpose, with no icon and no
+    /// visible 0.
+    Empty,
+    Used {
+        count: u64,
+        /// The control ward icon, absent while no patch is known.
+        icon_url: Option<String>,
+    },
+}
+
+/// One row of the list: the portrait and the field of a player.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerRow {
+    pub key: String,
+    /// Only a slug the champion table holds gets a portrait; otherwise the
+    /// space stays empty.
+    pub portrait_url: Option<String>,
+    pub cell: Cell,
+    /// `aria-label` and `title` of the field: the champion name, then what
+    /// the field means. The children of the field are decorative.
+    pub label: String,
+}
+
+/// The panel as it is drawn: three texts and a row per visible player.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WardsModel {
+    pub title: String,
+    pub hint: String,
+    /// The tooltip and accessible description of the hint: what is counted
+    /// and what is not.
+    pub limitations: String,
+    pub rows: Vec<PlayerRow>,
+}
+
+impl WardsModel {
+    /// The panel for the counter state and the latest `live` payload, `None`
+    /// while it is hidden: outside a game (`renderWards` checks `inGame` of
+    /// the latest payload, not of the state) or with nobody on the roster.
+    /// The master switch, the panel switch and the hold key are the shell's
+    /// decision, as is the freshness of the evidence, which this panel does
+    /// not ask for.
+    ///
+    /// The texts follow `lang`, which is the one validated choice
+    /// `I18N.getLang()` makes ([`crate::i18n::ui_lang`]).
+    pub fn build(
+        state: &WardState,
+        live: Option<&Value>,
+        lang: Lang,
+        items: Option<&ItemDb>,
+    ) -> Option<Self> {
+        live.filter(|live| in_game(live))?;
+        let players: Vec<&WardPlayer> = state
+            .order
+            .iter()
+            .filter_map(|key| state.players.get(key))
+            .collect();
+        if players.is_empty() {
+            return None;
+        }
+        let ward_icon = items.and_then(|db| db.item_icon_url(CONTROL_WARD_ID as i64));
+        let rows = players
+            .into_iter()
+            .map(|player| PlayerRow {
+                key: player.key.clone(),
+                portrait_url: player
+                    .champion_key
+                    .as_deref()
+                    .and_then(|slug| items?.champion_icon_url(slug)),
+                cell: cell_of(player, ward_icon.as_deref()),
+                label: label_of(player, lang),
+            })
+            .collect();
+        Some(Self {
+            title: tr("overlay.panel.wards", lang).into_owned(),
+            hint: tr("overlay.wards.hint", lang).into_owned(),
+            limitations: tr("overlay.wards.limitations", lang).into_owned(),
+            rows,
+        })
+    }
+}
+
+fn cell_of(player: &WardPlayer, ward_icon: Option<&str>) -> Cell {
+    if !player.trackable {
+        Cell::Untrackable
+    } else if !player.inventory_known {
+        Cell::Unknown
+    } else if player.used == 0 {
+        Cell::Empty
+    } else {
+        Cell::Used {
+            count: player.used,
+            icon_url: ward_icon.map(str::to_owned),
+        }
+    }
+}
+
+fn label_of(player: &WardPlayer, lang: Lang) -> String {
+    let meaning = if !player.trackable {
+        tr("overlay.wards.untrackable", lang).into_owned()
+    } else if !player.inventory_known {
+        tr("overlay.wards.unknown", lang).into_owned()
+    } else {
+        format!("{}: {}", tr("overlay.wards.used", lang), player.used)
+    };
+    if player.champion.is_empty() {
+        meaning
+    } else {
+        format!("{}, {meaning}", player.champion)
     }
 }

@@ -16,6 +16,7 @@ use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
 };
 use companion_core::overlay::next_buy::press_build_hotkey;
+use companion_core::overlay::wards::{self, WardState, WardTick};
 use companion_core::overlay_control::OverlayControl;
 use companion_core::prefs::{keys, Mutation, PrefStore, RemoteChange};
 use companion_ipc::events::{AppEvent, EventName};
@@ -193,6 +194,9 @@ pub struct OverlayState {
     loadscreen_view: Option<(f64, f64)>,
     page_clock: PageClock,
     down_keys: BTreeSet<String>,
+    /// The control ward counter, folded from every `live` tick when it
+    /// arrives (ui/overlay.js:749): a tick between two frames still counts.
+    wards: WardState,
 }
 
 impl Default for OverlayState {
@@ -222,6 +226,7 @@ impl OverlayState {
             loadscreen_view: None,
             page_clock: PageClock::monotonic(),
             down_keys: BTreeSet::new(),
+            wards: WardState::default(),
         }
     }
 
@@ -260,7 +265,10 @@ impl OverlayState {
         let raw = serde_json::from_str::<Value>(event.payload.get()).unwrap_or(Value::Null);
         let mut writes = Vec::new();
         match event.name {
-            EventName::Live => self.live = Some(received(Parsed::<RawPayload>::parse(raw), now)),
+            EventName::Live => {
+                self.observe_wards(&raw);
+                self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
+            }
             EventName::Locale => {
                 self.locale = Some(received(Parsed::<LocalePayload>::parse(raw), now))
             }
@@ -322,6 +330,15 @@ impl OverlayState {
         V: Into<String>,
     {
         self.prefs = PrefStore::with_snapshot("overlay", snapshot);
+    }
+
+    /// `wardState = WardCounter.update(wardState, lastLive)`: observation runs
+    /// before any gate, so the switch, the hold key and move mode never keep a
+    /// tick out. A payload nobody can read is no tick and leaves the state as
+    /// it was; a new `sessionKey` starts the state empty inside `update`.
+    fn observe_wards(&mut self, raw: &Value) {
+        let tick = serde_json::from_value::<WardTick>(raw.clone()).unwrap_or_default();
+        self.wards = wards::update(std::mem::take(&mut self.wards), &tick);
     }
 
     fn apply_overlay_control(&mut self, raw: Value, now: Duration) {
@@ -421,6 +438,11 @@ impl OverlayState {
 
     pub fn loading_screen(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.loading_screen.as_ref()
+    }
+
+    /// The control ward counter the panel draws from.
+    pub fn wards(&self) -> &WardState {
+        &self.wards
     }
 
     pub fn app_storage_changed(&self) -> Option<&Received<Parsed<RawPayload>>> {
