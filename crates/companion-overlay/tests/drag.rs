@@ -240,9 +240,7 @@ fn a_release_frame_saves_the_final_pointer_position() {
     };
 
     let slots = [(Panel::Items, rect)];
-    let mut output = ctx.run_ui(input_of(vec![], 0.0), |ui| {
-        app.wire_drag(ui, &slots, view, None)
-    });
+    let mut output = ctx.run_ui(input_of(vec![], 0.0), |ui| app.wire_drag(ui, &slots, view));
     // A headless run never paints, so the texture updates are dropped.
     output.textures_delta.clear();
 
@@ -257,7 +255,7 @@ fn a_release_frame_saves_the_final_pointer_position() {
         }],
         1.0,
     );
-    let mut output = ctx.run_ui(pressed, |ui| app.wire_drag(ui, &slots, view, None));
+    let mut output = ctx.run_ui(pressed, |ui| app.wire_drag(ui, &slots, view));
     output.textures_delta.clear();
 
     // The pointer moves to (200, 100) and releases at (260, 160) in the
@@ -275,9 +273,7 @@ fn a_release_frame_saves_the_final_pointer_position() {
         ],
         2.0,
     );
-    let mut output = ctx.run_ui(moved_and_released, |ui| {
-        app.wire_drag(ui, &slots, view, None)
-    });
+    let mut output = ctx.run_ui(moved_and_released, |ui| app.wire_drag(ui, &slots, view));
     output.textures_delta.clear();
 
     // The release position is what gets saved: (260 - 30, 160 - 30).
@@ -305,8 +301,6 @@ struct DragRig {
     time: f64,
     /// The panels of every frame, in DOM order.
     slots: Vec<(Panel, egui::Rect)>,
-    /// The calibration frame above them, if any.
-    tool_frame: Option<egui::Rect>,
 }
 
 impl DragRig {
@@ -326,7 +320,6 @@ impl DragRig {
             saved,
             time: 0.0,
             slots: vec![(Panel::Items, PANEL)],
-            tool_frame: None,
         }
     }
 
@@ -346,10 +339,10 @@ impl DragRig {
     /// One frame with `events`, in which the panels are wired.
     fn frame(&mut self, events: Vec<egui::Event>) {
         let input = self.input(events);
-        let (app, slots, tool_frame) = (&mut self.app, &self.slots, self.tool_frame);
-        let mut output = self.ctx.run_ui(input, |ui| {
-            app.wire_drag(ui, slots, (1920.0, 1080.0), tool_frame)
-        });
+        let (app, slots) = (&mut self.app, &self.slots);
+        let mut output = self
+            .ctx
+            .run_ui(input, |ui| app.wire_drag(ui, slots, (1920.0, 1080.0)));
         output.textures_delta.clear();
     }
 
@@ -458,10 +451,41 @@ fn two_gestures_in_one_batch_save_one_position_each() {
         moved(160.0, 130.0),
         release(160.0, 130.0),
     ]);
-    // The second press grabs at the panel's saved place, which the layout
-    // moves next frame; within the batch it still starts at the old origin.
-    assert_eq!(rig.saves().len(), 2);
-    assert_eq!(rig.saves()[0], (70.0, 60.0));
+    // The second press reads the panel's box where the first drop left it
+    // (`getBoundingClientRect` at the press, overlay.js:164): the grab offset
+    // is (100 - 70, 90 - 60), so the second drop is (160 - 30, 130 - 30).
+    assert_eq!(rig.saves(), vec![(70.0, 60.0), (130.0, 100.0)]);
+}
+
+#[test]
+fn a_second_press_outside_the_original_box_grabs_the_dropped_panel() {
+    // The first gesture carries the panel far away; the second press lies on
+    // it there, where nothing was before the batch began.
+    let mut rig = DragRig::new();
+    rig.frame(vec![
+        press(80.0, 80.0),
+        moved(300.0, 200.0),
+        release(550.0, 430.0),
+        press(550.0, 420.0),
+        moved(580.0, 450.0),
+        release(600.0, 470.0),
+    ]);
+    // Dropped at (520, 400); grabbed 30 right and 20 below its corner;
+    // dropped again at (600 - 30, 470 - 20).
+    assert_eq!(rig.saves(), vec![(520.0, 400.0), (570.0, 450.0)]);
+}
+
+#[test]
+fn a_press_where_the_panel_stood_before_the_first_gesture_is_nobodys() {
+    let mut rig = DragRig::new();
+    rig.frame(vec![
+        press(80.0, 80.0),
+        release(550.0, 430.0),
+        // The old place is empty now.
+        press(80.0, 80.0),
+        release(300.0, 300.0),
+    ]);
+    assert_eq!(rig.saves(), vec![(520.0, 400.0)]);
 }
 
 #[test]
@@ -498,22 +522,6 @@ fn a_press_belongs_to_the_panel_on_top() {
     let map: serde_json::Value = serde_json::from_str(&saved[0].1).expect("saved map");
     assert_eq!(map["skills"], serde_json::json!({ "x": 110.0, "y": 80.0 }));
     assert!(map.get("panel").is_none(), "the panel below is left alone");
-}
-
-#[test]
-fn the_calibration_frame_keeps_the_presses_on_it() {
-    // The frame lies above the panels, like z-index 20 of the page.
-    let mut rig = DragRig::new();
-    rig.tool_frame = Some(egui::Rect::from_min_size(
-        egui::pos2(60.0, 60.0),
-        egui::vec2(300.0, 300.0),
-    ));
-    rig.frame(vec![
-        press(80.0, 80.0),
-        moved(200.0, 100.0),
-        release(200.0, 100.0),
-    ]);
-    assert_eq!(rig.saves(), vec![]);
 }
 
 #[test]

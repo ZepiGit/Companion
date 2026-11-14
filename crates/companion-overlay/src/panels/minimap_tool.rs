@@ -22,7 +22,7 @@ use egui::{
 };
 
 use crate::app::lang_of;
-use crate::gesture::{self, Step};
+use crate::gesture::{self, Gesture, Step};
 use crate::minimap::ToolAction;
 use crate::panels::PanelCtx;
 use crate::theme::{css_mono, css_mono_bold, MinimapPalette};
@@ -106,6 +106,7 @@ pub fn paint_frame(
         handle: handle_rect(frame),
         targets: &boxes,
     };
+    publish_hits(ui, &hits);
     let mut actions = dispatch(ui, Some(&hits), dragging);
     frame_box(ui, frame, palette, lang);
     for (target, rect, galley) in targets {
@@ -170,6 +171,63 @@ fn at(pos: Pos2) -> (f64, f64) {
     (f64::from(pos.x), f64::from(pos.y))
 }
 
+/// The boxes of the frame, its handle and its targets as this pass painted
+/// them, for whoever else takes presses in move mode (the panels below).
+#[derive(Clone)]
+struct PublishedHits {
+    pass: u64,
+    frame: Rect,
+    handle: Rect,
+    targets: Vec<(String, Rect)>,
+}
+
+fn published_hits_id() -> Id {
+    Id::unique("minimap-published-hits")
+}
+
+fn publish_hits(ui: &egui::Ui, hits: &Hits<'_>) {
+    let published = PublishedHits {
+        pass: ui.ctx().cumulative_pass_nr(),
+        frame: hits.frame,
+        handle: hits.handle,
+        targets: hits
+            .targets
+            .iter()
+            .map(|(id, rect)| ((*id).to_owned(), *rect))
+            .collect(),
+    };
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(published_hits_id(), published));
+}
+
+/// Whether a press at `at` belongs to the tool's frame or one of its target
+/// buttons, the way [`dispatch`] decides it for this pass: the whole box of
+/// every target counts, also the part that reaches out of the frame. The
+/// page's targets and frame lie above the panels (`z-index` 20 and 21,
+/// ui/overlay.html:315-317), so a press on them is never a panel's. `false`
+/// while the tool shows no frame, or before it painted this pass.
+pub(crate) fn owns_press(ui: &egui::Ui, at: Pos2) -> bool {
+    let pass = ui.ctx().cumulative_pass_nr();
+    let Some(published) = ui
+        .ctx()
+        .data(|data| data.get_temp::<PublishedHits>(published_hits_id()))
+        .filter(|published| published.pass == pass)
+    else {
+        return false;
+    };
+    let boxes: Vec<(&str, Rect)> = published
+        .targets
+        .iter()
+        .map(|(id, rect)| (id.as_str(), *rect))
+        .collect();
+    let hits = Hits {
+        frame: published.frame,
+        handle: published.handle,
+        targets: &boxes,
+    };
+    hits.owner_at(ui, at) != PressOwner::Elsewhere
+}
+
 /// The pointer's part of the tool this frame: its input events, in their
 /// order, turned into the actions the page's listeners would take, in that
 /// order (a batch can hold whole gestures, several clicks among them).
@@ -187,28 +245,53 @@ fn at(pos: Pos2) -> (f64, f64) {
 /// - A drag the store runs without a held press of the frame (let go, or
 ///   replaced by a press whose release never came) ends first.
 fn dispatch(ui: &egui::Ui, hits: Option<&Hits<'_>>, dragging: bool) -> Vec<ToolAction> {
-    let owner_at = |pos: Pos2| hits.map_or(PressOwner::Elsewhere, |hits| hits.owner_at(ui, pos));
-    let replay = gesture::replay(ui, held_press_id(), hits.is_some(), owner_at);
-    let mut actions = Vec::new();
-    if dragging && replay.held != Some(PressOwner::Frame) {
-        actions.push(ToolAction::PointerUp);
+    let mut reader = ToolGesture {
+        ui,
+        hits,
+        dragging,
+        actions: Vec::new(),
+    };
+    gesture::replay(ui, held_press_id(), hits.is_some(), &mut reader);
+    reader.actions
+}
+
+struct ToolGesture<'a> {
+    ui: &'a egui::Ui,
+    hits: Option<&'a Hits<'a>>,
+    dragging: bool,
+    actions: Vec<ToolAction>,
+}
+
+impl Gesture for ToolGesture<'_> {
+    type Owner = PressOwner;
+
+    fn begin(&mut self, held: Option<&PressOwner>) {
+        if self.dragging && held != Some(&PressOwner::Frame) {
+            self.actions.push(ToolAction::PointerUp);
+        }
     }
-    for step in replay.steps {
+
+    fn owner_at(&self, pos: Pos2) -> PressOwner {
+        self.hits
+            .map_or(PressOwner::Elsewhere, |hits| hits.owner_at(self.ui, pos))
+    }
+
+    fn step(&mut self, step: Step<PressOwner>) {
         match step {
             Step::Press {
                 pos,
                 owner: PressOwner::Frame,
             } => {
                 let (x, y) = at(pos);
-                let resize = hits.is_some_and(|hits| hits.handle.contains(pos));
-                actions.push(ToolAction::PointerDown { x, y, resize });
+                let resize = self.hits.is_some_and(|hits| hits.handle.contains(pos));
+                self.actions.push(ToolAction::PointerDown { x, y, resize });
             }
             Step::Move {
                 pos,
                 owner: PressOwner::Frame,
             } => {
                 let (x, y) = at(pos);
-                actions.push(ToolAction::PointerMove { x, y });
+                self.actions.push(ToolAction::PointerMove { x, y });
             }
             Step::Release {
                 pos,
@@ -218,29 +301,25 @@ fn dispatch(ui: &egui::Ui, hits: Option<&Hits<'_>>, dragging: bool) -> Vec<ToolA
                 // The browser moves to the release point first.
                 if !at_last_pointer {
                     let (x, y) = at(pos);
-                    actions.push(ToolAction::PointerMove { x, y });
+                    self.actions.push(ToolAction::PointerMove { x, y });
                 }
-                actions.push(ToolAction::PointerUp);
+                self.actions.push(ToolAction::PointerUp);
             }
             Step::Release {
                 pos,
                 owner: PressOwner::Target(target),
                 ..
             } => {
-                let on_target = hits.is_some_and(|hits| {
-                    hits.owner_at(ui, pos) == PressOwner::Target(target.clone())
-                });
-                if on_target {
-                    actions.push(ToolAction::Target(target));
+                if self.owner_at(pos) == PressOwner::Target(target.clone()) {
+                    self.actions.push(ToolAction::Target(target));
                 }
             }
             Step::Cancel {
                 owner: PressOwner::Frame,
-            } => actions.push(ToolAction::PointerUp),
+            } => self.actions.push(ToolAction::PointerUp),
             _ => {}
         }
     }
-    actions
 }
 
 /// The tool panel at its fixed place above everything (`z-index: 30`).

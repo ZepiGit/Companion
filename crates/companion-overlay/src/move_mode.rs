@@ -11,6 +11,8 @@
 //! Pure: the shell measures the text and the content, this decides the box.
 //! `tests/move_mode.rs` compares the results with the sizes the page measures.
 
+use companion_core::overlay::next_buy::{NextBuyModel, View};
+
 use crate::gate::Panel;
 
 /// `min-width` and `min-height` of the content box.
@@ -70,4 +72,65 @@ pub fn placeholder_size(panel: Panel, name_width: f64) -> (f64, f64) {
         (HINT_PREFIX + name_width).max(MIN_CONTENT.0) + 2.0 * inset.0,
         MIN_CONTENT.1 + 2.0 * inset.1,
     )
+}
+
+/// What a panel's renderer did to the content of its DOM node when it last
+/// ran.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Render {
+    /// It built the content the model describes.
+    Show,
+    /// It only hid the panel (`panel.hidden = true`) and left the children
+    /// where they were.
+    Keep,
+    /// It emptied the panel.
+    Clear,
+}
+
+/// What `render` of `#panel` (ui/overlay.js:356-439) does with its node for
+/// this model. Only a fully bought build empties it; the master switch, the
+/// panel's switch, a missing game and a missing item table hide it and keep
+/// what it showed. The order is the JS order: the two switches come before
+/// the build is looked at, so a bought build behind a switch stays as it was.
+pub fn next_buy_render(allowed: bool, switch_on: bool, model: &NextBuyModel) -> Render {
+    if !allowed || !switch_on {
+        return Render::Keep;
+    }
+    match (&model.view, model.emptied) {
+        (View::Hidden, true) => Render::Clear,
+        (View::Hidden, false) => Render::Keep,
+        _ => Render::Show,
+    }
+}
+
+/// The content a panel's node holds: what its renderer built last and has
+/// not emptied since. Move mode shows it whether the panel is hidden or not.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Retained<T> {
+    content: Option<T>,
+}
+
+impl<T> Default for Retained<T> {
+    fn default() -> Self {
+        Self { content: None }
+    }
+}
+
+impl<T: Clone + PartialEq> Retained<T> {
+    /// One run of the renderer with `model`.
+    pub fn apply(&mut self, render: Render, model: &T) {
+        match render {
+            Render::Show => {
+                if self.content.as_ref() != Some(model) {
+                    self.content = Some(model.clone());
+                }
+            }
+            Render::Keep => {}
+            Render::Clear => self.content = None,
+        }
+    }
+
+    pub fn get(&self) -> Option<&T> {
+        self.content.as_ref()
+    }
 }

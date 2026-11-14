@@ -702,6 +702,32 @@ const MOVE_SCENES = [
     switchedOff: ["skills"],
   },
   {
+    // overlay.js:366-369 — the switch only hides `#panel`, its children stay.
+    id: "item progress switched off",
+    scenario: "ingame-early",
+    run: () => AppStorage.setItem("itemProgress_v1", "0"),
+    wait: "#panel[hidden]",
+    models: ["panel", "itemdiff"],
+    switchedOff: ["panel"],
+  },
+  {
+    // overlay.js:358-361 — nor does the end of the game empty it.
+    id: "left the game",
+    scenario: "ingame-early",
+    run: () => previewRuntime.emit("live", { ...liveOf("ingame-early"), inGame: false }),
+    wait: "#panel[hidden]",
+    models: ["panel"],
+    switchedOff: [],
+  },
+  {
+    // overlay.js:397-401 — the one hiding that empties it.
+    id: "build fully bought",
+    scenario: "ingame-full-build",
+    wait: "#panel[hidden]",
+    models: ["itemdiff"],
+    switchedOff: [],
+  },
+  {
     id: "control wards",
     scenario: "overlay-w2-wards",
     run: driveWardsUsed,

@@ -1151,6 +1151,738 @@
         }
       }
     },
+    "item progress switched off": {
+      "models": [
+        "panel",
+        "itemdiff"
+      ],
+      "switchedOff": [
+        "panel"
+      ],
+      "before": {
+        "panel": {
+          "display": "none",
+          "outline": "none",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "skills": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "itemdiff": {
+          "display": "block",
+          "outline": "none",
+          "content": 1,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 560,
+          "height": 413
+        },
+        "wards": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        },
+        "timers": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungler": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungle-route": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "during": {
+        "panel": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 222.83,
+          "height": 68
+        },
+        "skills": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Skill order",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 113.2,
+          "height": 38
+        },
+        "itemdiff": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 1,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 560,
+          "height": 413
+        },
+        "wards": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Control wards used",
+          "hidden": true,
+          "holdHidden": true,
+          "width": 142.64,
+          "height": 22
+        },
+        "timers": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Timers",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 90,
+          "height": 22
+        },
+        "jungler": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Enemy jungler",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 127.33,
+          "height": 38
+        },
+        "jungle-route": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Recommended jungle route",
+          "hidden": true,
+          "holdHidden": true,
+          "width": 205.02,
+          "height": 38
+        }
+      },
+      "after": {
+        "panel": {
+          "display": "none",
+          "outline": "none",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "skills": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "itemdiff": {
+          "display": "block",
+          "outline": "none",
+          "content": 1,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 560,
+          "height": 413
+        },
+        "wards": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        },
+        "timers": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungler": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungle-route": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        }
+      }
+    },
+    "left the game": {
+      "models": [
+        "panel"
+      ],
+      "switchedOff": [],
+      "before": {
+        "panel": {
+          "display": "none",
+          "outline": "none",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "skills": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "itemdiff": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "wards": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        },
+        "timers": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungler": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungle-route": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "during": {
+        "panel": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 222.83,
+          "height": 68
+        },
+        "skills": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Skill order",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 113.2,
+          "height": 38
+        },
+        "itemdiff": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Item difference",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 121.45,
+          "height": 22
+        },
+        "wards": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Control wards used",
+          "hidden": true,
+          "holdHidden": true,
+          "width": 142.64,
+          "height": 22
+        },
+        "timers": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Timers",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 90,
+          "height": 22
+        },
+        "jungler": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Enemy jungler",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 127.33,
+          "height": 38
+        },
+        "jungle-route": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Recommended jungle route",
+          "hidden": true,
+          "holdHidden": true,
+          "width": 205.02,
+          "height": 38
+        }
+      },
+      "after": {
+        "panel": {
+          "display": "none",
+          "outline": "none",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "skills": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "itemdiff": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "wards": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        },
+        "timers": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungler": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungle-route": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        }
+      }
+    },
+    "build fully bought": {
+      "models": [
+        "itemdiff"
+      ],
+      "switchedOff": [],
+      "before": {
+        "panel": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "skills": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "itemdiff": {
+          "display": "block",
+          "outline": "none",
+          "content": 1,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 560,
+          "height": 413
+        },
+        "wards": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        },
+        "timers": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungler": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungle-route": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "during": {
+        "panel": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Item progress",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 127.33,
+          "height": 38
+        },
+        "skills": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Skill order",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 113.2,
+          "height": 38
+        },
+        "itemdiff": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 1,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 560,
+          "height": 413
+        },
+        "wards": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Control wards used",
+          "hidden": true,
+          "holdHidden": true,
+          "width": 142.64,
+          "height": 22
+        },
+        "timers": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Timers",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 90,
+          "height": 22
+        },
+        "jungler": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Enemy jungler",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 127.33,
+          "height": 38
+        },
+        "jungle-route": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Recommended jungle route",
+          "hidden": true,
+          "holdHidden": true,
+          "width": 205.02,
+          "height": 38
+        }
+      },
+      "after": {
+        "panel": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "skills": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "itemdiff": {
+          "display": "block",
+          "outline": "none",
+          "content": 1,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 560,
+          "height": 413
+        },
+        "wards": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        },
+        "timers": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungler": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungle-route": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        }
+      }
+    },
     "control wards": {
       "models": [
         "panel",

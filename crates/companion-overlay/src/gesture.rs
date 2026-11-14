@@ -7,7 +7,8 @@
 //! batch leaves no trace in `drag_started()` or `clicked()`. The page starts
 //! its drag at `pointerdown` instead. This module reads the batch the way the
 //! page's listeners would run: the input events in their order, each press
-//! owned by whatever the caller finds at the press position.
+//! owned by whatever the [`Gesture`] finds at the press position *at that
+//! moment* (an earlier gesture of the same batch may have moved things).
 //!
 //! - A release goes to the owner of its press, wherever it lands.
 //! - A lost focus cancels the press like `pointercancel`; what follows it
@@ -42,12 +43,21 @@ pub enum Step<O> {
     Cancel { owner: O },
 }
 
-/// The steps of one batch.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Replay<O> {
-    /// Who held a press from an earlier frame when this batch began.
-    pub held: Option<O>,
-    pub steps: Vec<Step<O>>,
+/// What a reader of the batch does with it. [`replay`] calls it in the order
+/// of the events, so a step may change what the next press finds.
+pub trait Gesture {
+    /// What a press can land on.
+    type Owner: Clone + Send + Sync + 'static;
+
+    /// Who holds the press when this batch begins, if a frame before it saw
+    /// the press go down.
+    fn begin(&mut self, _held: Option<&Self::Owner>) {}
+
+    /// What lies at `pos` now.
+    fn owner_at(&self, pos: Pos2) -> Self::Owner;
+
+    /// The next thing the button did.
+    fn step(&mut self, step: Step<Self::Owner>);
 }
 
 /// The press held from an earlier frame, with the pass that last saw it.
@@ -57,31 +67,26 @@ struct Held<O> {
     pass: u64,
 }
 
-/// Turns the input events of this frame into [`Step`]s. `key` names the
-/// gesture in the context's memory, `seen` says whether the caller takes part
-/// in this pass at all, and `owner_at` finds what a press at a position
-/// lands on, against the layout of this frame.
-pub fn replay<O>(ui: &egui::Ui, key: Id, seen: bool, owner_at: impl Fn(Pos2) -> O) -> Replay<O>
-where
-    O: Clone + Send + Sync + 'static,
-{
+/// Feeds the input events of this frame to `gesture` as [`Step`]s. `key`
+/// names the gesture in the context's memory and `seen` says whether the
+/// caller takes part in this pass at all.
+pub fn replay<G: Gesture>(ui: &egui::Ui, key: Id, seen: bool, gesture: &mut G) {
     let pass = ui.ctx().cumulative_pass_nr();
     let mut held = ui
         .ctx()
-        .data(|data| data.get_temp::<Held<O>>(key))
+        .data(|data| data.get_temp::<Held<G::Owner>>(key))
         .filter(|held| seen && held.pass + 1 == pass)
         .map(|held| held.owner);
-    let began = held.clone();
-    let mut steps = Vec::new();
+    gesture.begin(held.as_ref());
     let mut last = None;
-    // Cloned, so the hit tests of the caller do not read the context while
+    // Cloned, so the hit tests of the reader do not read the context while
     // the input is borrowed.
     let events = ui.input(|input| input.events.clone());
     for event in &events {
         match event {
             egui::Event::PointerMoved(pos) => {
                 if let Some(owner) = &held {
-                    steps.push(Step::Move {
+                    gesture.step(Step::Move {
                         pos: *pos,
                         owner: owner.clone(),
                     });
@@ -94,8 +99,8 @@ where
                 pressed: true,
                 ..
             } => {
-                let owner = owner_at(*pos);
-                steps.push(Step::Press {
+                let owner = gesture.owner_at(*pos);
+                gesture.step(Step::Press {
                     pos: *pos,
                     owner: owner.clone(),
                 });
@@ -109,7 +114,7 @@ where
                 ..
             } => {
                 if let Some(owner) = held.take() {
-                    steps.push(Step::Release {
+                    gesture.step(Step::Release {
                         pos: *pos,
                         owner,
                         at_last_pointer: last == Some(*pos),
@@ -119,7 +124,7 @@ where
             }
             egui::Event::WindowFocused(false) => {
                 if let Some(owner) = held.take() {
-                    steps.push(Step::Cancel { owner });
+                    gesture.step(Step::Cancel { owner });
                 }
             }
             _ => {}
@@ -129,8 +134,7 @@ where
         if let Some(owner) = held {
             data.insert_temp(key, Held { owner, pass });
         } else {
-            data.remove::<Held<O>>(key);
+            data.remove::<Held<G::Owner>>(key);
         }
     });
-    Replay { held: began, steps }
 }

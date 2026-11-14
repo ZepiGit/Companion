@@ -415,6 +415,88 @@ fn field(rig: &ShellRig, label: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A frame much smaller than its target buttons, so that every button
+/// reaches out of it, and a panel placeholder lying under the part of the
+/// first such button that is outside the frame. Returns that point.
+///
+/// The page's targets are above the panels (`z-index: 21`,
+/// `pointer-events: auto`, ui/overlay.html:315-317), whole boxes and not only
+/// the part on the frame.
+fn panel_under_a_protruding_target(rig: &mut ShellRig) -> egui::Pos2 {
+    for (label, text) in [
+        ("X", "1000"),
+        ("Y", "500"),
+        ("Width", "64"),
+        ("Height", "64"),
+    ] {
+        type_into(rig, label, text);
+    }
+    let frame = rig.harness.get_by_label(&en("minimap.frame")).rect();
+    let outside = rig
+        .harness
+        .query_all(by().role(Role::Button))
+        .map(|node| node.rect())
+        .filter(|rect| rect.intersects(frame) && !frame.contains_rect(*rect))
+        .find_map(|rect| {
+            let step = 2.0;
+            let mut y = rect.top() + 1.0;
+            while y < rect.bottom() {
+                let mut x = rect.left() + 1.0;
+                while x < rect.right() {
+                    let at = egui::pos2(x, y);
+                    if !frame.contains(at) {
+                        return Some(at);
+                    }
+                    x += step;
+                }
+                y += step;
+            }
+            None
+        })
+        .expect("a target reaches out of the small frame");
+    // The timeline's placeholder (90 x 22) with the point inside it.
+    let corner = outside - egui::vec2(20.0, 8.0);
+    rig.shared.lock().expect("state").prefs_mut().set_item(
+        keys::OVERLAY_PANEL_POS_V1,
+        &format!(r#"{{"timers":{{"x":{},"y":{}}}}}"#, corner.x, corner.y),
+    );
+    rig.harness.run_steps(2);
+    outside
+}
+
+#[test]
+fn a_press_on_the_part_of_a_target_outside_the_frame_is_not_the_panels() {
+    let golden = case("tool-anchor-pick");
+    let mut rig = ShellRig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    rig.play_case(&golden, 2);
+    let at = panel_under_a_protruding_target(&mut rig);
+    let before = stored(&rig, keys::OVERLAY_PANEL_POS_V1);
+    gesture_in_one_batch(&mut rig, at, at + egui::vec2(60.0, 40.0));
+    assert_eq!(
+        stored(&rig, keys::OVERLAY_PANEL_POS_V1),
+        before,
+        "the target is above the panel: the panel was not dragged or saved"
+    );
+}
+
+#[test]
+fn a_target_press_over_a_panel_is_the_targets_when_the_gesture_is_split_too() {
+    let golden = case("tool-anchor-pick");
+    let mut rig = ShellRig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    rig.play_case(&golden, 2);
+    let at = panel_under_a_protruding_target(&mut rig);
+    let before = stored(&rig, keys::OVERLAY_PANEL_POS_V1);
+    rig.harness.hover_at(at);
+    rig.harness.run_steps(1);
+    rig.harness.drag_at(at);
+    rig.harness.run_steps(2);
+    rig.harness.hover_at(at + egui::vec2(60.0, 40.0));
+    rig.harness.run_steps(2);
+    rig.harness.drop_at(at + egui::vec2(60.0, 40.0));
+    rig.harness.run_steps(2);
+    assert_eq!(stored(&rig, keys::OVERLAY_PANEL_POS_V1), before);
+}
+
 #[test]
 fn a_press_that_moves_on_in_its_batch_still_places_the_point() {
     // The page places on pointerdown, where the press landed; the moves and

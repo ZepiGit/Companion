@@ -4,6 +4,8 @@
 //! of `ui/overlay.js:243-285`). The decisions themselves are
 //! `tests/move_mode.rs`; these cases drive the whole frame.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -354,4 +356,199 @@ fn a_dropped_placeholder_is_clamped_with_its_own_box() {
         (y - (720.0 - 22.0)).abs() <= 0.01,
         "the box is 22 px tall, the drop left y = {y}"
     );
+}
+
+/// The `live` payload of a scenario, edited.
+fn live_of(scenario: &str, edit: impl FnOnce(&mut Value)) -> Value {
+    let path = repo_root()
+        .join("crates/companion-core/tests/fixtures/scenarios")
+        .join(format!("{scenario}.json"));
+    let pairs: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("scenario exists"))
+            .expect("scenario is JSON");
+    let mut live = pairs
+        .into_iter()
+        .find(|pair| pair[0] == "live")
+        .map(|pair| pair[1].clone())
+        .expect("every scenario has a live event");
+    edit(&mut live);
+    live
+}
+
+fn storage_changed(rig: &Rig, key: &str, value: &str) {
+    rig.feed(
+        EventName::AppStorageChanged,
+        json!({ "key": key, "value": value, "sourceId": "main" }),
+    );
+}
+
+/// The gold line of the target row at the start of the scenario.
+const TARGET_GOLD: &str = "\u{2212}2,100 g";
+
+#[test]
+fn the_item_plate_keeps_what_it_showed_when_its_switch_goes_off() {
+    // overlay.js:366-369 — a disabled panel is only hidden, its children
+    // stay, and move mode forces it on screen with them.
+    let mut rig = Rig::new(play("ingame-early", prefs("always")), WINDOW);
+    rig.harness.run_steps(3);
+    rig.harness.get_by_label(TARGET_GOLD);
+    storage_changed(&rig, "itemProgress_v1", "0");
+    rig.harness.run_steps(3);
+    assert!(!has_label(&rig, TARGET_GOLD), "the switch hides the plate");
+
+    rig.move_mode(true);
+    rig.harness.get_by_label(TARGET_GOLD);
+    assert!(
+        !has_label(&rig, &name("overlay.panel.items")),
+        "a plate with content has no placeholder"
+    );
+
+    rig.move_mode(false);
+    assert!(
+        !has_label(&rig, TARGET_GOLD),
+        "the switch is back in charge"
+    );
+}
+
+#[test]
+fn the_item_plate_keeps_what_it_showed_when_the_game_ends() {
+    // overlay.js:358-361 — not in a game: hidden, children kept.
+    let mut rig = Rig::new(play("ingame-early", prefs("always")), WINDOW);
+    rig.harness.run_steps(3);
+    rig.feed(
+        EventName::Live,
+        live_of("ingame-early", |live| live["inGame"] = json!(false)),
+    );
+    rig.harness.run_steps(3);
+    assert!(!has_label(&rig, TARGET_GOLD));
+
+    rig.move_mode(true);
+    rig.harness.get_by_label(TARGET_GOLD);
+}
+
+#[test]
+fn a_fully_bought_build_clears_the_plate_and_move_mode_shows_the_name() {
+    // overlay.js:397-401 — the one hiding that empties the panel.
+    let mut rig = Rig::new(play("ingame-full-build", prefs("always")), WINDOW);
+    rig.harness.run_steps(3);
+    rig.move_mode(true);
+    rig.harness.get_by_label(&name("overlay.panel.items"));
+}
+
+#[test]
+fn the_plate_a_bought_build_emptied_stays_empty_behind_a_switch() {
+    // Rendered, then emptied by the last purchase, then switched off: the
+    // switch only hides, so nothing comes back.
+    let mut rig = Rig::new(play("ingame-early", prefs("always")), WINDOW);
+    rig.harness.run_steps(3);
+    rig.feed(EventName::Live, live_of("ingame-full-build", |_| {}));
+    rig.harness.run_steps(3);
+    storage_changed(&rig, "itemProgress_v1", "0");
+    rig.harness.run_steps(3);
+    rig.move_mode(true);
+    assert!(!has_label(&rig, TARGET_GOLD));
+    rig.harness.get_by_label(&name("overlay.panel.items"));
+}
+
+#[test]
+fn what_arrives_after_move_mode_began_waits_for_its_end() {
+    // The renderers return at once while the mode is on (overlay.js:357,
+    // 534, 636, 698, 716): the plate is what it was at the start. The
+    // observation goes on underneath, and the end of the mode draws it.
+    let mut rig = Rig::new(play("ingame-early", prefs("always")), WINDOW);
+    rig.harness.run_steps(3);
+    rig.move_mode(true);
+    rig.harness.get_by_label(TARGET_GOLD);
+
+    rig.feed(
+        EventName::Live,
+        live_of("ingame-early", |live| live["gold"] = json!(3000)),
+    );
+    rig.harness.run_steps(3);
+    rig.harness.get_by_label(TARGET_GOLD);
+    assert_eq!(
+        rig.harness.query_all_by_label("buy now!").count(),
+        1,
+        "the new gold is not drawn: only the component that was affordable shows it"
+    );
+
+    rig.move_mode(false);
+    assert!(!has_label(&rig, TARGET_GOLD), "the current state is back");
+}
+
+#[test]
+fn a_switch_changed_in_move_mode_changes_nothing_until_the_end() {
+    let mut rig = Rig::new(play("ingame-early", prefs("always")), WINDOW);
+    rig.harness.run_steps(3);
+    rig.move_mode(true);
+    rig.harness.get_by_label("Next: Q");
+
+    storage_changed(&rig, "skills_v1", "0");
+    rig.harness.run_steps(3);
+    rig.harness.get_by_label("Next: Q");
+
+    rig.move_mode(false);
+    assert!(!has_label(&rig, "Next: Q"), "the switch counts again");
+}
+
+#[test]
+fn a_panel_that_was_empty_at_the_start_keeps_its_name_when_data_arrives() {
+    let mut stored = prefs("always");
+    let saved_orders = stored.remove("skillOrder_v1");
+    let mut rig = Rig::new(play("ingame-early", stored), WINDOW);
+    rig.harness.run_steps(3);
+    rig.move_mode(true);
+    rig.harness.get_by_label(&name("overlay.panel.skills"));
+
+    storage_changed(&rig, "skillOrder_v1", &saved_orders.expect("saved orders"));
+    rig.harness.run_steps(3);
+    rig.harness.get_by_label(&name("overlay.panel.skills"));
+    assert!(!has_label(&rig, "Next: Q"));
+
+    rig.move_mode(false);
+    rig.harness.get_by_label("Next: Q");
+}
+
+#[test]
+fn the_boxes_of_move_mode_are_the_ones_the_page_measures() {
+    // The golden's `during` boxes of the scene with filled panels: the plate
+    // is as wide as its rows in move mode (`min-width: 90px` replaces the
+    // 340 px of the plate, ui/overlay.html:46-48 and :74-80), not 340.
+    let mut rig = Rig::new(
+        play("ingame-early", prefs("always")),
+        egui::vec2(1920.0, 1080.0),
+    );
+    rig.harness.run_steps(3);
+    rig.move_mode(true);
+    let boxes = rig.harness.state().panel_boxes().to_vec();
+    let scene = &common::move_mode_scenes()["filled panels"]["during"];
+    // The page measures with the oracle machine's fallback monospace face,
+    // whose lines are shorter than JetBrains Mono's: every text line of the
+    // plates is up to 2 px shorter there. The widths do not depend on the
+    // line height and agree to a pixel.
+    for (panel, id, lines) in [
+        (companion_overlay::gate::Panel::Items, "panel", 3.0),
+        (companion_overlay::gate::Panel::Skills, "skills", 3.0),
+        (companion_overlay::gate::Panel::ItemDiff, "itemdiff", 0.0),
+    ] {
+        let rect = boxes
+            .iter()
+            .find(|(shown, _)| *shown == panel)
+            .map(|(_, rect)| *rect)
+            .unwrap_or_else(|| panic!("{id} is not shown"));
+        let (width, height) = (
+            scene[id]["width"].as_f64().expect("width"),
+            scene[id]["height"].as_f64().expect("height"),
+        );
+        assert!(
+            (f64::from(rect.width()) - width).abs() <= 1.0,
+            "{id} is {} wide, the page measures {width}",
+            rect.width()
+        );
+        assert!(
+            (f64::from(rect.height()) - height).abs() <= 1.0 + 2.0 * lines,
+            "{id} is {} tall, the page measures {height}",
+            rect.height()
+        );
+    }
 }

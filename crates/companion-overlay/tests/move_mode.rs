@@ -14,9 +14,10 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use common::move_mode_scenes;
+use companion_core::overlay::next_buy::{NextBuyModel, View};
 use companion_core::prefs::HoldMode;
 use companion_overlay::gate::{GateInput, MoveView, Panel, PanelGate};
-use companion_overlay::move_mode;
+use companion_overlay::move_mode::{self, Render, Retained};
 
 fn input() -> GateInput {
     GateInput {
@@ -228,8 +229,9 @@ fn a_panel_with_content_is_shown_whatever_gates_it_outside_move_mode() {
 
 #[test]
 fn a_switched_off_panel_shows_its_name_even_with_data() {
+    // The renderers of these panels empty the node when they hide it.
     let gate = PanelGate::new();
-    for panel in [Panel::Items, Panel::Skills, Panel::ItemDiff, Panel::Wards] {
+    for panel in [Panel::Skills, Panel::ItemDiff, Panel::Wards] {
         let mut gated = input();
         gated.switch_on = false;
         assert_eq!(
@@ -238,6 +240,24 @@ fn a_switched_off_panel_shows_its_name_even_with_data() {
             "{panel:?} is switched off"
         );
     }
+}
+
+#[test]
+fn the_item_plate_stands_on_what_it_kept_not_on_its_switch() {
+    // `render` only hides `#panel` when its switch is off (overlay.js:366-369):
+    // what the shell says it kept decides, whatever the switch says.
+    let gate = PanelGate::new();
+    let mut gated = input();
+    gated.switch_on = false;
+    assert_eq!(
+        gate.move_view(Panel::Items, &gated, true),
+        MoveView::Content
+    );
+    gated.switch_on = true;
+    assert_eq!(
+        gate.move_view(Panel::Items, &gated, false),
+        MoveView::Placeholder
+    );
 }
 
 #[test]
@@ -330,4 +350,58 @@ fn move_mode_shows_exactly_what_the_gate_forces_visible() {
             }
         }
     }
+}
+
+fn plate(view: View, emptied: bool) -> NextBuyModel {
+    NextBuyModel {
+        view,
+        icon_mode: false,
+        opacity_percent: 55.0,
+        emptied,
+    }
+}
+
+#[test]
+fn only_a_fully_bought_build_empties_the_item_plate() {
+    // overlay.js:356-401, in the order of the JS: master and game and table,
+    // then the switch, then the build.
+    let note = plate(View::Note("0 G".to_owned()), false);
+    let hidden = plate(View::Hidden, false);
+    let bought = plate(View::Hidden, true);
+    assert_eq!(move_mode::next_buy_render(true, true, &note), Render::Show);
+    assert_eq!(
+        move_mode::next_buy_render(true, true, &hidden),
+        Render::Keep
+    );
+    assert_eq!(
+        move_mode::next_buy_render(true, true, &bought),
+        Render::Clear
+    );
+    // A switch or the master switch hides first; the bought build behind
+    // them is never looked at.
+    assert_eq!(
+        move_mode::next_buy_render(true, false, &bought),
+        Render::Keep
+    );
+    assert_eq!(
+        move_mode::next_buy_render(false, true, &bought),
+        Render::Keep
+    );
+    assert_eq!(move_mode::next_buy_render(true, false, &note), Render::Keep);
+}
+
+#[test]
+fn the_node_keeps_the_last_content_through_every_hiding_but_the_emptying() {
+    let shown = plate(View::Note("1 G".to_owned()), false);
+    let mut node = Retained::default();
+    assert_eq!(node.get(), None);
+    node.apply(Render::Show, &shown);
+    assert_eq!(node.get(), Some(&shown));
+    node.apply(Render::Keep, &plate(View::Hidden, false));
+    assert_eq!(node.get(), Some(&shown), "hiding leaves the children");
+    let newer = plate(View::Note("2 G".to_owned()), false);
+    node.apply(Render::Show, &newer);
+    assert_eq!(node.get(), Some(&newer));
+    node.apply(Render::Clear, &plate(View::Hidden, true));
+    assert_eq!(node.get(), None);
 }

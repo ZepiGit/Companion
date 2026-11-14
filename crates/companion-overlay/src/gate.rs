@@ -356,17 +356,20 @@ impl PanelGate {
         self.fresh(panel.freshness(), input)
     }
 
-    /// What `panel` shows while move mode is on. `has_model` says whether the
-    /// panel's model has anything to draw; the model is built from the live
-    /// data alone, so the gates the panel keeps outside move mode (its switch
-    /// and its evidence age) are asked here, and the hold is not.
+    /// What `panel` shows when move mode starts. `has_model` says whether the
+    /// panel's model has anything to draw; for most panels the model is built
+    /// from the live data alone, so the gates the panel keeps outside move mode
+    /// (its switch and its evidence age) are asked here, and the hold is not.
     ///
     /// The page forces every grabbable panel on screen (ui/overlay.html:74-80,
     /// ui/jungle-tracker.css:18) but leaves the content its renderer built in
     /// it, and the renderers only stop at the mode's start
     /// (overlay.js:357 and the likes): a panel a hold hides has built its
     /// content and keeps it, a panel the switch turned off had its content
-    /// cleared and gets the name.
+    /// cleared and gets the name. The two exceptions state their own presence
+    /// in `has_model`: the timeline's rows already passed their gates, and
+    /// the item plate keeps what it last showed through every hiding that
+    /// does not empty it (`move_mode::Retained`).
     pub fn move_view(self, panel: Panel, input: &GateInput, has_model: bool) -> MoveView {
         // A panel is grabbable only while overlays are allowed and the page is
         // shown; `visible` owns both conditions.
@@ -378,8 +381,10 @@ impl PanelGate {
             // placeholder is added.
             Panel::JungleRoute => false,
             // The rows of the two groups were filtered by their own switches,
-            // holds and evidence when the model was built.
-            Panel::Timers => has_model,
+            // holds and evidence when the model was built; the item plate
+            // is only hidden by its switch and the game (overlay.js:358-370),
+            // its content stays. The caller passes what the plate kept.
+            Panel::Timers | Panel::Items => has_model,
             _ => {
                 let mut outside = input.clone();
                 outside.moving = false;
