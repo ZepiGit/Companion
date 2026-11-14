@@ -117,6 +117,7 @@ pub(super) fn CollectionPage(page: u64, lang: Lang) -> Element {
                         data,
                         open.catalog.as_deref().map(Vec::as_slice),
                         &open.assets,
+                        &open.picker_assets,
                     ),
                     _ => Vec::new(),
                 },
@@ -157,6 +158,7 @@ pub(super) fn CollectionPage(page: u64, lang: Lang) -> Element {
             let tr = |key: &str| i18n_ctx::tr(lang, key).into_owned();
             let env = Env {
                 assets: &open.assets,
+                picker_assets: &open.picker_assets,
                 collator: &collator,
                 t: &tr,
             };
@@ -188,7 +190,13 @@ pub(super) fn CollectionPage(page: u64, lang: Lang) -> Element {
             div { class: "col-body",
                 aside { class: "col-rail", aria_label: t("profile.col.railAria"),
                     if let Some(rail) = rail {
-                        Rail { page, rail, search_epoch: open.search_epoch, lang }
+                        Rail {
+                            page,
+                            rail,
+                            search_epoch: open.search_epoch,
+                            picker_epoch: open.picker_build,
+                            lang,
+                        }
                     }
                 }
                 div { class: "col-content",
@@ -282,7 +290,7 @@ fn TopBar(
 /// `renderRail`: the counts, the rarity grid, the search and the champion
 /// picker.
 #[component]
-fn Rail(page: u64, rail: RailView, search_epoch: u64, lang: Lang) -> Element {
+fn Rail(page: u64, rail: RailView, search_epoch: u64, picker_epoch: u64, lang: Lang) -> Element {
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     rsx! {
         div { class: "col-sum",
@@ -327,7 +335,7 @@ fn Rail(page: u64, rail: RailView, search_epoch: u64, lang: Lang) -> Element {
             div { class: "col-rail-label", {t("profile.col.champLabel")} }
             div { class: "col-champ-grid", role: "group", aria_label: t("profile.col.champAria"),
                 for (index, chip) in chips.into_iter().enumerate() {
-                    ChampChipView { key: "{index}", page, chip }
+                    ChampChipView { key: "{picker_epoch}-{index}", page, chip }
                 }
             }
         }
@@ -469,10 +477,10 @@ fn Content(page: u64, epoch: u64, content: ContentView, lang: Lang) -> Element {
                     for (card_index, card) in group.cards.iter().enumerate() {
                         match card {
                             Card::Skin(skin) => rsx! {
-                                SkinCardView { key: "{group_index}-{card_index}", card: skin.clone(), lang }
+                                SkinCardView { key: "{epoch}-{group_index}-{card_index}", card: skin.clone(), lang }
                             },
                             Card::Plain(plain) => rsx! {
-                                PlainCardView { key: "{group_index}-{card_index}", card: plain.clone(), epoch }
+                                PlainCardView { key: "{epoch}-{group_index}-{card_index}", card: plain.clone(), epoch }
                             },
                         }
                     }

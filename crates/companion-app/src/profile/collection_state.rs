@@ -100,12 +100,16 @@ pub struct Page {
     /// `catalogRows`: `Some` once the catalog request answered, an empty list
     /// when it failed.
     pub catalog: Option<Rc<Vec<SkinEntry>>>,
-    /// The champion catalog of the last render of the page. The old UI builds
+    /// The champion catalog of the last render of the content. The old UI builds
     /// the image sources of its cards when it renders; a catalog that arrives
     /// later is picked up by the next render, never by a card that is there.
     pub assets: Rc<Assets>,
+    /// The catalog of the last render of the champion picker.
+    pub picker_assets: Rc<Assets>,
     /// Counts every render of the content: the cards of an older one are gone.
     pub build: u64,
+    /// Counts every render of the champion picker.
+    pub picker_build: u64,
     /// The remount key of the search input: it is cleared by the reset.
     pub search_epoch: u64,
     open_request: Option<u64>,
@@ -113,8 +117,17 @@ pub struct Page {
 }
 
 impl Page {
-    /// A render: new image sources for everything on the page.
+    /// `render()`, the search and a click on a chip: the content and the
+    /// champion picker are built anew, each with the catalog of this moment.
     fn render(&mut self, assets: Rc<Assets>) {
+        self.picker_build += 1;
+        self.picker_assets = assets.clone();
+        self.render_content(assets);
+    }
+
+    /// `renderContent()` alone: the catalog switch and its answer rebuild the
+    /// cards and leave the champion picker as it was built.
+    fn render_content(&mut self, assets: Rc<Assets>) {
         self.build += 1;
         self.assets = assets;
     }
@@ -162,7 +175,9 @@ impl CollectionState {
             view: ViewState::default(),
             catalog: None,
             assets: assets.clone(),
+            picker_assets: assets.clone(),
             build: 0,
+            picker_build: 0,
             search_epoch: 0,
             open_request: None,
             catalog_request: None,
@@ -302,9 +317,9 @@ impl CollectionState {
             (ShowAll::FetchCatalog, Some(answer), _) => apply_catalog(page, &answer, assets),
             (ShowAll::FetchCatalog, None, request) => {
                 page.catalog_request = request;
-                page.render(assets);
+                page.render_content(assets);
             }
-            (ShowAll::Rebuild, ..) => page.render(assets),
+            (ShowAll::Rebuild, ..) => page.render_content(assets),
         }
         request.map(|request| Fetch {
             request,
@@ -344,7 +359,7 @@ fn apply_catalog(page: &mut Page, answer: &Answer, assets: Rc<Assets>) {
     };
     page.catalog = Some(Rc::new(rows));
     page.view.catalog_loading = false;
-    page.render(assets);
+    page.render_content(assets);
 }
 
 /// The request of the open page: `get_collection` with the account and

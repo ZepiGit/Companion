@@ -17,8 +17,7 @@ use std::rc::Rc;
 use companion_core::i18n::Lang;
 use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_pool::{
-    pool_detail, pool_rows, row_key_toggles, ChampionPerformance, Mastery, PoolDetailView, PoolEnv,
-    PoolRowView,
+    pool_detail, pool_rows, row_key_toggles, ChampionPerformance, Mastery, PoolEnv, PoolRowView,
 };
 use companion_core::shell::TabId;
 use dioxus::html::Key;
@@ -124,28 +123,17 @@ fn PoolEntry(
     matches: Rc<Vec<HistoryRow>>,
     lang: Lang,
 ) -> Element {
-    let live = use_context::<AssetsMemo>();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let mut open = use_signal(|| false);
-    let mut panel = use_signal(|| None::<Rc<PoolDetailView>>);
-    let toggle = use_callback({
-        let perf = perf.clone();
-        move |()| {
-            let is_open = open();
-            if !is_open && panel.peek().is_none() {
-                let assets = live.peek().clone();
-                let env = PoolEnv {
-                    assets: &assets,
-                    lang: lang_code(lang),
-                    now_ms: now_ms() as f64,
-                };
-                let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
-                panel.set(Some(Rc::new(pool_detail(
-                    &perf, &mastery, &matches, &env, &t,
-                ))));
-            }
-            open.set(!is_open);
+    // Whether the panel was ever opened: it is built on the first open and
+    // then only shown and hidden.
+    let mut built = use_signal(|| false);
+    let toggle = use_callback(move |()| {
+        let is_open = open();
+        if !is_open {
+            built.set(true);
         }
+        open.set(!is_open);
     });
     let is_open = open();
     rsx! {
@@ -184,17 +172,48 @@ fn PoolEntry(
                     span { class: "champ-pool-caret", aria_hidden: "true", "\u{25be}" }
                 }
             }
-            if let Some(detail) = panel() {
-                PoolPanel { detail, hidden: !is_open }
+            if built() {
+                // Keyed by the language: a language switch renders the profile
+                // again in the old UI, and a panel is built with the current
+                // `I18N.t`, so the panel is built anew — open or closed.
+                for code in [lang_code(lang)] {
+                    PoolPanel {
+                        key: "{code}",
+                        perf: perf.clone(),
+                        mastery: mastery.clone(),
+                        matches: matches.clone(),
+                        lang,
+                        hidden: !is_open,
+                    }
+                }
             }
         }
     }
 }
 
-/// `.champ-pool-detail`: the panel of one champion.
+/// `.champ-pool-detail`: the panel of one champion. Its text is built once
+/// when the component mounts, from the data and the catalog of that moment; a
+/// catalog that arrives later does not rebuild it.
 #[component]
-fn PoolPanel(detail: Rc<PoolDetailView>, hidden: bool) -> Element {
+fn PoolPanel(
+    perf: ChampionPerformance,
+    mastery: Rc<Vec<Mastery>>,
+    matches: Rc<Vec<HistoryRow>>,
+    lang: Lang,
+    hidden: bool,
+) -> Element {
     let state = use_context::<AppState>();
+    let live = use_context::<AssetsMemo>();
+    let detail = use_hook(|| {
+        let assets = live.peek().clone();
+        let env = PoolEnv {
+            assets: &assets,
+            lang: lang_code(lang),
+            now_ms: now_ms() as f64,
+        };
+        let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
+        Rc::new(pool_detail(&perf, &mastery, &matches, &env, &t))
+    });
     let target = detail.builds_target.clone();
     rsx! {
         div { id: "{detail.detail_id}", class: "champ-pool-detail", hidden,

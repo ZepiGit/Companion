@@ -218,10 +218,18 @@ pub struct Inputs<'a> {
 }
 
 /// What the page needs besides its data: the catalog of champions, the name
-/// order and the translator.
+/// order and the translator. The old page reads the catalog where it builds
+/// things, and builds the content (`renderContent`) and the champion picker
+/// (`renderChampGrid`) at different moments, so the two get their own
+/// snapshot: after late metadata a render of the content alone must not change
+/// the picker's names and portraits.
 #[derive(Clone, Copy)]
 pub struct Env<'a> {
+    /// The catalog of the last render of the content: the splash URLs, the
+    /// champion names of the cards and of the groups.
     pub assets: &'a Assets,
+    /// The catalog of the last render of the champion picker.
+    pub picker_assets: &'a Assets,
     pub collator: &'a Collator<'a>,
     pub t: &'a dyn Fn(&str) -> String,
 }
@@ -721,7 +729,7 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
             icon: None,
         }];
         let mut all: Vec<(i64, String)> = env
-            .assets
+            .picker_assets
             .champs
             .iter()
             .flat_map(|champs| champs.iter())
@@ -750,7 +758,7 @@ pub fn page_view(inputs: &Inputs<'_>, state: &ViewState, env: &Env<'_>) -> PageV
             text: name.clone(),
             dim: !champion_ids.contains(&Some(*id)),
             pressed: state.champ == ChampFilter::One(*id),
-            icon: env.assets.champ_icon_url(*id),
+            icon: env.picker_assets.champ_icon_url(*id),
         }));
         chips
     });

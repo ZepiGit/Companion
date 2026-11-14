@@ -536,3 +536,40 @@ test("the page follows the language of the interface, in the pool and in the col
   await page.locator("#profile-subtab-btn-pool").click();
   await expect(page.locator(".champ-pool-row").first()).toHaveAttribute("title", "Champion-Details anzeigen");
 });
+
+test("an open pool panel and the panel opened again follow a language switch", async ({ page }) => {
+  await openPool(page);
+  await page.locator("#champ-pool-row-222").click();
+  await expect(page.locator("#champ-pool-detail-222 .cp-stat-label").first()).toHaveText("Averages");
+  const german = async () => {
+    await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+    await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  };
+  await german();
+  await expect(page.locator("#champ-pool-row-222")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#champ-pool-detail-222 .cp-stat-label").first()).toHaveText("Durchschnitte");
+  await expect(page.locator("#champ-pool-detail-222 .cp-builds-btn")).toHaveText("Builds & Empfehlungen öffnen");
+  await expect(page.locator("#champ-pool-detail-222 .cp-match-result").first()).toHaveText("Sieg");
+  await page.locator("#champ-pool-row-222").click();
+  await page.locator("#champ-pool-row-222").click();
+  await expect(page.locator("#champ-pool-detail-222 .cp-stat-label").first()).toHaveText("Durchschnitte");
+});
+
+test("a splash that gave up loads again when a control builds the content anew", async ({ page }) => {
+  // The CDN answers the splash with something that is no image (the request and its retry fail
+  // to decode), then recovers. A broken body fails the image without a failed request.
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  let broken = true;
+  // One skin: the grouping switch keeps its position and URL, so only a fresh image can recover.
+  await overrideCommands(page, { get_collection: "(answer) => ({ ...answer, skins: answer.skins.slice(0, 1) })" });
+  await page.route("**/cdn/img/champion/splash/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: broken ? Buffer.from("not an image") : PNG }));
+  await openCollection(page);
+  await expect(page.locator(".col-card")).toHaveCount(1);
+  await expect(page.locator(".col-card img").first()).toHaveClass(/img-missing/, { timeout: 8000 });
+  broken = false;
+  // The grouping switch builds the content anew: the same skin and URL get a new image.
+  await page.locator(".col-seg.right button").nth(1).click();
+  await expect(page.locator(".col-card img").first()).not.toHaveClass(/img-missing/);
+  await expect.poll(() => page.locator(".col-card img").first().evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
+});

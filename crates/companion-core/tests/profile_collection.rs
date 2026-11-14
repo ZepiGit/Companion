@@ -318,6 +318,7 @@ impl Replay {
         let collator = Collator::root();
         let env = Env {
             assets: &self.assets,
+            picker_assets: &self.assets,
             collator: &collator,
             t: &tr,
         };
@@ -507,6 +508,7 @@ fn the_lightbox_reproduces_the_js_golden() {
         let collator = Collator::root();
         let env = Env {
             assets: &assets,
+            picker_assets: &assets,
             collator: &collator,
             t: &tr,
         };
@@ -668,6 +670,106 @@ fn every_rarity_class_has_its_gem_rule_and_its_colour_token_in_the_stylesheets()
 }
 
 #[test]
+fn the_content_and_the_champion_picker_read_their_own_catalog() {
+    // `renderContent` and `renderChampGrid` build at different moments: the
+    // cards take the splash and the names of the content's snapshot, the
+    // picker its portraits and names from its own.
+    let cases = load_golden("profile_collection");
+    let catalog = case(&cases, "catalog").result.clone();
+    let full = assets_of(&catalog, None);
+    let early = Assets::default();
+    let data = preview_collection(&cases);
+    let tr = |key: &str| key.to_owned();
+    let collator = Collator::root();
+    let view_of = |assets: &Assets, picker_assets: &Assets| {
+        let env = Env {
+            assets,
+            picker_assets,
+            collator: &collator,
+            t: &tr,
+        };
+        page_view(
+            &Inputs {
+                data: &data,
+                catalog: None,
+            },
+            &ViewState::default(),
+            &env,
+        )
+    };
+    let content_late = view_of(&full, &early);
+    let chips = content_late.rail.champs.as_ref().expect("a picker");
+    assert_eq!(
+        chips.len(),
+        1,
+        "the early picker knows no champion: only `All`"
+    );
+    let splashes: Vec<_> = content_late
+        .content
+        .groups
+        .iter()
+        .flat_map(|group| group.cards.iter())
+        .filter_map(|card| match card {
+            Card::Skin(skin) => skin.splash.clone(),
+            Card::Plain(_) => None,
+        })
+        .collect();
+    assert_eq!(splashes.len(), 6, "the late content has its splashes");
+    assert!(
+        content_late
+            .content
+            .groups
+            .iter()
+            .all(|group| !group.title.starts_with('#')),
+        "and its champion names"
+    );
+
+    let picker_late = view_of(&early, &full);
+    assert!(
+        picker_late
+            .rail
+            .champs
+            .as_ref()
+            .expect("a picker")
+            .iter()
+            .skip(1)
+            .all(|chip| chip.icon.is_some()),
+        "the late picker has its portraits"
+    );
+    assert!(
+        picker_late
+            .content
+            .groups
+            .iter()
+            .all(|group| group.title.starts_with('#')),
+        "while the early content shows ids"
+    );
+}
+
+#[test]
+fn the_sorted_names_cover_the_names_of_both_catalog_snapshots() {
+    use companion_core::profile_collection::collation_names;
+    let cases = load_golden("profile_collection");
+    let catalog = case(&cases, "catalog").result.clone();
+    let full = assets_of(&catalog, None);
+    let early = Assets::default();
+    let data = preview_collection(&cases);
+    let both = collation_names(&data, None, &early, &full);
+    let content_only = collation_names(&data, None, &full, &early);
+    for name in ["Ahri", "Jinx", "Garen", "Star Guardian Ahri", "#103"] {
+        assert!(both.iter().any(|known| known == name), "{name}: {both:?}");
+        assert!(
+            content_only.iter().any(|known| known == name),
+            "{name}: {content_only:?}"
+        );
+    }
+    assert!(
+        both.windows(2).all(|pair| pair[0] < pair[1]),
+        "sorted and without repeats"
+    );
+}
+
+#[test]
 fn the_keys_of_the_lightbox_are_one_table_the_script_reads() {
     assert_eq!(key_action("Escape"), KeyAction::Close);
     assert_eq!(key_action("Tab"), KeyAction::FocusClose);
@@ -721,6 +823,7 @@ fn an_image_from_a_foreign_host_never_becomes_a_source() {
     let collator = Collator::root();
     let env = Env {
         assets: &assets,
+        picker_assets: &assets,
         collator: &collator,
         t: &tr,
     };

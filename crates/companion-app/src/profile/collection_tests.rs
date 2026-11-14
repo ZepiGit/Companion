@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use companion_core::assets_url::{Assets, ChampionAsset};
-use companion_core::profile_collection::Category;
+use companion_core::profile_collection::{Category, Grouping};
 use companion_ipc::backend::Backend;
 use companion_ipc::{AppEvent, CommandName};
 use futures_util::stream::Stream;
@@ -734,4 +734,131 @@ fn a_ward_answer_that_arrives_after_its_card_left_is_dropped() {
             None
         );
     }
+}
+
+// The two subtrees of the page that build image sources: the content (cards
+// and groups) and the champion picker of the rail.
+
+fn catalog_of(slug: &str) -> Rc<Assets> {
+    Rc::new(Assets {
+        champs: Some(
+            [(
+                103,
+                ChampionAsset {
+                    slug: slug.to_owned(),
+                    name: slug.to_owned(),
+                    title: String::new(),
+                    abilities: Default::default(),
+                },
+            )]
+            .into_iter()
+            .collect(),
+        ),
+        ..Assets::default()
+    })
+}
+
+/// An open page over the Ahri skin with a catalog that is still empty, as
+/// when the metadata has not arrived yet.
+fn early_page() -> (CollectionState, u64, Rc<Assets>) {
+    let mut state = CollectionState::default();
+    let early = Rc::new(Assets::default());
+    let (page, fetch) = state.begin_page(None, early.clone());
+    state.finish(
+        page,
+        &fetch.expect("a request"),
+        Ok(ahri_page()),
+        early.clone(),
+    );
+    (state, page, early)
+}
+
+#[test]
+fn the_catalog_toggle_and_its_answer_refresh_the_content_and_not_the_champion_picker() {
+    // `toggleShowAll` and its answer call `renderContent()` alone; the picker
+    // is `renderChampGrid()`, its own boundary.
+    let (mut state, page, early) = early_page();
+    let late = catalog_of("Ahri");
+    let fetch = state
+        .toggle_show_all(page, late.clone())
+        .expect("the first switch asks for the catalog");
+    let open = state.page().expect("a page");
+    assert!(
+        Rc::ptr_eq(&open.assets, &late),
+        "the content takes the catalog of the switch"
+    );
+    assert!(
+        Rc::ptr_eq(&open.picker_assets, &early),
+        "the picker keeps its sources"
+    );
+    let (content_build, picker_build) = (open.build, open.picker_build);
+    // The answer arrives with a still newer catalog.
+    let newest = catalog_of("AhriNewest");
+    state.finish(page, &fetch, Ok(json!({ "catalog": [] })), newest.clone());
+    let open = state.page().expect("a page");
+    assert!(
+        Rc::ptr_eq(&open.assets, &newest),
+        "the response refreshes the content"
+    );
+    assert!(
+        Rc::ptr_eq(&open.picker_assets, &early),
+        "and still not the picker"
+    );
+    assert!(open.build > content_build, "the content was built anew");
+    assert_eq!(open.picker_build, picker_build, "the picker was not");
+    // Switching it off again rebuilds the content only, too.
+    let off = catalog_of("AhriOff");
+    state.toggle_show_all(page, off.clone());
+    let open = state.page().expect("a page");
+    assert!(Rc::ptr_eq(&open.assets, &off));
+    assert!(Rc::ptr_eq(&open.picker_assets, &early));
+}
+
+#[test]
+fn a_full_render_refreshes_both_subtrees_and_so_do_the_search_and_the_champion_pick() {
+    // `render()` (category, grouping, reset) calls `renderChampGrid()` and
+    // `renderContent()`, and so do the search and a click on a chip.
+    for (label, change) in [
+        ("category", 0),
+        ("grouping", 1),
+        ("search", 2),
+        ("pick", 3),
+        ("reset", 4),
+    ] {
+        let (mut state, page, early) = early_page();
+        let late = catalog_of("Ahri");
+        match change {
+            0 => state.set_category(page, Category::Icons, late.clone()),
+            1 => state.set_grouping(page, Grouping::Rarity, late.clone()),
+            2 => state.set_query(page, "a".to_owned(), late.clone()),
+            3 => state.pick_champion(page, Some(103), late.clone()),
+            _ => state.reset_search(page, late.clone()),
+        }
+        let open = state.page().expect("a page");
+        assert!(Rc::ptr_eq(&open.assets, &late), "{label}: the content");
+        assert!(
+            Rc::ptr_eq(&open.picker_assets, &late),
+            "{label}: the picker"
+        );
+        assert!(!Rc::ptr_eq(&open.picker_assets, &early), "{label}");
+    }
+}
+
+#[test]
+fn a_catalog_that_is_already_cached_arrives_as_a_content_refresh_only() {
+    let (mut state, page, early) = early_page();
+    let first = catalog_of("One");
+    let fetch = state
+        .toggle_show_all(page, first.clone())
+        .expect("a request");
+    state.finish(page, &fetch, Ok(json!({ "catalog": [] })), first);
+    state.toggle_show_all(page, early.clone());
+    let later = catalog_of("Two");
+    assert!(
+        state.toggle_show_all(page, later.clone()).is_none(),
+        "the session has it"
+    );
+    let open = state.page().expect("a page");
+    assert!(Rc::ptr_eq(&open.assets, &later));
+    assert!(Rc::ptr_eq(&open.picker_assets, &early));
 }

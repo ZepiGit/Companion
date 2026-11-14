@@ -13,7 +13,9 @@ use std::rc::Rc;
 
 use companion_core::assets_url::{Assets, ChampionAsset};
 use companion_core::i18n::{t, Lang};
+use companion_core::prefs::{keys as PrefKeys, RemoteChange};
 use companion_core::profile_collection::{lightbox_view, Category, Grouping, LightboxSkin, Rarity};
+use companion_core::profile_overview::replace_tokens;
 use companion_ipc::{ProfilePayload, ProfileStatsPayload};
 use dioxus::prelude::*;
 use serde_json::{json, Value};
@@ -316,6 +318,114 @@ fn a_catalog_that_arrives_late_moves_no_pool_row_and_changes_no_open_panel() {
         before,
         "the rows keep the sources they were built with, and an open panel stays open"
     );
+}
+
+/// A pool whose language is the window's (`uiLang_v1`), so a storage event
+/// changes it under the mounted rows.
+fn pool_in_window_language() -> (Page, Rc<RefCell<Option<AppState>>>) {
+    let (displayed, aggregates) = pool_case("fixture-stats");
+    let assets = oracle_assets(POOL_GOLDEN);
+    let handle: Rc<RefCell<Option<AppState>>> = Rc::default();
+    let page = Page::new({
+        let handle = handle.clone();
+        move || {
+            let state = use_hook(AppState::new);
+            use_context_provider(|| state.clone());
+            let catalog = assets.clone();
+            let memo: AssetsMemo = use_memo(move || catalog.clone());
+            use_context_provider(|| memo);
+            *handle.borrow_mut() = Some(state.clone());
+            let lang = state.lang();
+            rsx! {
+                PoolSubtab { displayed: displayed.clone(), aggregates: aggregates.clone(), lang }
+            }
+        }
+    });
+    (page, handle)
+}
+
+/// The `app-storage-changed` event of another window that sets the language.
+fn switch_language(page: &mut Page, handle: &Rc<RefCell<Option<AppState>>>, code: &str) {
+    let state = handle.borrow().clone().expect("the page rendered");
+    page.update(|| {
+        let remote = RemoteChange {
+            key: PrefKeys::UI_LANG_V1.to_owned(),
+            value: Some(code.to_owned()),
+            source_id: "backend".to_owned(),
+        };
+        let mut prefs = state.prefs();
+        prefs.write().apply_remote_change(&remote);
+    });
+}
+
+#[test]
+fn a_language_switch_retranslates_an_open_panel_and_the_panel_that_is_opened_again() {
+    // `onI18nApply` renders the profile again, and a panel is built with the
+    // current `I18N.t`: its headings, result labels, relative times and the
+    // builds button follow the language, open or closed.
+    let (mut page, handle) = pool_in_window_language();
+    page.click(1);
+    let english = page.html();
+    for text in [
+        "Averages",
+        "Recent games on Jinx",
+        "Victory",
+        "Open builds &#38; recommendations",
+    ] {
+        assert!(english.contains(text), "{text}: {english}");
+    }
+    switch_language(&mut page, &handle, "de");
+    let tr = |key: &str| escaped(&t(key, Lang::De));
+    let german = page.html();
+    let panel = &german[position(&german, r#"id="champ-pool-detail-222""#)..];
+    for key in [
+        "profile.pool.stats",
+        "profile.pool.openBuilds",
+        "profile.match.victory",
+    ] {
+        assert!(
+            panel.contains(&tr(key)),
+            "the open panel shows `{key}` in German: {panel}"
+        );
+    }
+    assert!(
+        panel.contains(&escaped(&replace_tokens(
+            &t("profile.pool.matches", Lang::De),
+            &[("champ", "Jinx".to_owned())]
+        ))),
+        "{panel}"
+    );
+    assert!(
+        !panel.contains("Averages") && !panel.contains("Victory"),
+        "{panel}"
+    );
+    assert!(
+        !german.contains("days ago") && !german.contains("hours ago"),
+        "the relative times are German too: {german}"
+    );
+    let row = element_of(&german, r#"id="champ-pool-row-222""#);
+    assert!(
+        row.contains(r#"aria-expanded="true""#),
+        "the panel stays open: {row}"
+    );
+
+    // Closed and opened again: still German.
+    page.click(1);
+    page.click(1);
+    let reopened = page.html();
+    let panel = &reopened[position(&reopened, r#"id="champ-pool-detail-222""#)..];
+    assert!(panel.contains(&tr("profile.pool.stats")), "{panel}");
+    assert!(!panel.contains("Averages"), "{panel}");
+    // A closed panel is translated while it is closed, too.
+    page.click(1);
+    switch_language(&mut page, &handle, "es");
+    let closed = page.html();
+    let panel = &closed[position(&closed, r#"id="champ-pool-detail-222""#)..];
+    assert!(
+        panel.contains(&escaped(&t("profile.pool.stats", Lang::Es))),
+        "{panel}"
+    );
+    assert!(element_of(&closed, r#"id="champ-pool-detail-222""#).contains("hidden"));
 }
 
 #[test]
@@ -922,5 +1032,152 @@ fn a_click_on_the_lightbox_closes_it() {
         page.html(),
         "",
         "any click closes: the image and the bar included"
+    );
+}
+
+/// One Ahri skin over a catalog that knows only Ahri.
+fn ahri_only_page() -> (Page, Rc<Harness>) {
+    let mut assets = oracle_assets(COLLECTION_GOLDEN);
+    assets.champs = assets
+        .champs
+        .map(|champs| champs.into_iter().filter(|(id, _)| *id == 103).collect());
+    seeded(
+        Seed {
+            data: Some(json!({ "skins": [
+                { "skinId": 103014, "championId": 103, "num": 14, "name": "Star Guardian Ahri", "rarity": "epic" }
+            ] })),
+            answer: None,
+            prepare: None,
+            assets,
+        },
+        Lang::En,
+    )
+}
+
+#[test]
+fn a_splash_that_gave_up_loads_again_after_a_content_rebuild_and_not_after_an_incidental_render() {
+    // The old page clears the content and builds new images on every control
+    // that renders it; an image that failed its retry stays hidden only until
+    // then. A render of the framework that the old page does not have must not
+    // start the attempts over.
+    let (mut page, harness) = ahri_only_page();
+    assert!(page.html().contains("splash/Ahri_14.jpg"));
+    // The first `error` listener is the splash (the picker's portrait follows).
+    page.fire_image("error", 0);
+    page.fire_image("error", 0);
+    // The portrait of the picker gives up too.
+    page.fire_image("error", 1);
+    page.fire_image("error", 1);
+    let exhausted = page.html();
+    let picker_of = |html: &str| {
+        let from = position(html, "col-champ-grid");
+        html[from..from + html[from..].find("</aside>").expect("a rail")].to_owned()
+    };
+    assert!(picker_of(&exhausted).contains("img-missing"), "{exhausted}");
+    let card_of = |html: &str| {
+        let from = position(html, r#"<article class="col-card"#);
+        html[from..from + html[from..].find("</article>").expect("a card")].to_owned()
+    };
+    assert!(
+        card_of(&exhausted).contains("img-missing"),
+        "the splash gave up: {exhausted}"
+    );
+    let state = harness.state.borrow().clone().expect("the state");
+
+    // An incidental render: the table of the name order changes.
+    page.update(|| {
+        let mut ranks = state.profile.name_ranks;
+        ranks.write().request(&["Ahri".to_owned()]);
+    });
+    assert!(
+        card_of(&page.html()).contains("img-missing"),
+        "attempts survive renders the old page does not have"
+    );
+
+    // The grouping switch is a content rebuild: the same skin, the same URL,
+    // a new image.
+    let current = harness.page.get();
+    let assets = Rc::new(oracle_assets(COLLECTION_GOLDEN));
+    page.update(|| {
+        let mut collection = state.profile.collection;
+        collection
+            .write()
+            .set_grouping(current, Grouping::Rarity, assets);
+    });
+    let recovered = page.html();
+    assert!(
+        recovered.contains(
+            r#"src="https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Ahri_14.jpg""#
+        ),
+        "the splash is requested again: {recovered}"
+    );
+    assert!(!card_of(&recovered).contains("img-missing"), "{recovered}");
+    assert!(
+        !picker_of(&recovered).contains("img-missing"),
+        "the picker is built anew by a full render: {recovered}"
+    );
+}
+
+#[test]
+fn late_meta_and_then_a_catalog_toggle_change_the_content_and_not_the_champion_rail() {
+    let (mut page, harness) = late_catalog_page();
+    let state = harness.state.borrow().clone().expect("the state");
+    let current = harness.page.get();
+    // The metadata arrives while the page is mounted: nothing moves.
+    let mut live = harness.live.get().expect("the page rendered");
+    page.update(|| live.set(collection_assets()));
+    let rail_of = |html: &str| {
+        let from = position(html, r#"<aside class="col-rail""#);
+        let to = html[from..].find("</aside>").expect("a rail") + from;
+        html[from..to].to_owned()
+    };
+    let before = page.html();
+    let rail = rail_of(&before);
+    assert!(!rail.contains("champion/"), "no portraits yet: {rail}");
+    assert!(!before.contains("splash/Ahri_14.jpg"));
+
+    // The catalog switch builds the content anew, with the catalog of this
+    // moment, and leaves the picker alone.
+    let snapshot = Rc::new(live.peek().clone());
+    let fetch = page.update_with(|| {
+        let mut collection = state.profile.collection;
+        let fetch = collection
+            .write()
+            .toggle_show_all(current, snapshot.clone());
+        fetch
+    });
+    let toggled = page.html();
+    assert!(
+        toggled.contains("splash/Ahri_14.jpg"),
+        "the content takes the catalog of the switch: {toggled}"
+    );
+    assert_eq!(
+        rail_of(&toggled),
+        rail,
+        "the rail is not rebuilt by the switch"
+    );
+
+    // Its answer is a content refresh as well.
+    let fetch = fetch.expect("the switch asks for the catalog");
+    let snapshot = Rc::new(live.peek().clone());
+    page.update(|| {
+        let mut collection = state.profile.collection;
+        collection
+            .write()
+            .finish(current, &fetch, Ok(collection_json()), snapshot);
+    });
+    assert_eq!(rail_of(&page.html()), rail, "nor is it by the answer");
+
+    // A control that renders the whole page refreshes the picker too.
+    let snapshot = Rc::new(live.peek().clone());
+    page.update(|| {
+        let mut collection = state.profile.collection;
+        collection
+            .write()
+            .set_grouping(current, Grouping::Rarity, snapshot);
+    });
+    assert!(
+        rail_of(&page.html()).contains("champion/Ahri.png"),
+        "a full render builds the portraits"
     );
 }

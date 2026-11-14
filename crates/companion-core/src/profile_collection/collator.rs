@@ -59,16 +59,10 @@ impl<'a> Collator<'a> {
     }
 }
 
-/// Every name the collection compares: the champions of the catalog (the
-/// picker), the champions the skins belong to (`#<id>` when the catalog does not
-/// know them) and the skin names. The app asks the WebView to sort exactly
-/// these.
-pub fn collation_names(
-    data: &Collection,
-    catalog: Option<&[SkinEntry]>,
-    assets: &Assets,
-) -> Vec<String> {
-    let mut names: Vec<String> = assets
+/// The names of the champion table of one catalog snapshot (`#<id>` for a
+/// champion without a name).
+fn table_names(assets: &Assets) -> impl Iterator<Item = String> + '_ {
+    assets
         .champs
         .iter()
         .flat_map(|champs| champs.iter())
@@ -79,13 +73,31 @@ pub fn collation_names(
                 champ.name.clone()
             }
         })
+}
+
+/// Every name the collection compares: the champions of both catalog
+/// snapshots (the picker lists one, the group order reads the other), the
+/// champions the skins belong to (`#<id>` when a catalog does not know them)
+/// and the skin names. The app asks the WebView to sort exactly these. The
+/// picker and the content may hold different snapshots, and each sort must
+/// find its names in the table.
+pub fn collation_names(
+    data: &Collection,
+    catalog: Option<&[SkinEntry]>,
+    content_assets: &Assets,
+    picker_assets: &Assets,
+) -> Vec<String> {
+    let mut names: Vec<String> = table_names(picker_assets)
+        .chain(table_names(content_assets))
         .collect();
     for skin in data
         .owned_skins()
         .iter()
         .chain(catalog.into_iter().flatten())
     {
-        names.push(champion_name(assets, skin.champion_id.get()));
+        for assets in [content_assets, picker_assets] {
+            names.push(champion_name(assets, skin.champion_id.get()));
+        }
         names.push(skin.name.as_str().unwrap_or_default().to_owned());
     }
     names.sort();

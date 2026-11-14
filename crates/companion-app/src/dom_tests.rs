@@ -167,8 +167,14 @@ impl Page {
 
     /// Changes a signal of the page from outside, as a parent would.
     pub fn update(&mut self, change: impl FnOnce()) {
-        self.dom.in_runtime(change);
+        self.update_with(change);
+    }
+
+    /// Like [`Page::update`], handing back what the change returned.
+    pub fn update_with<R>(&mut self, change: impl FnOnce() -> R) -> R {
+        let result = self.dom.in_runtime(change);
         self.settle();
+        result
     }
 
     /// The `nth` image event of that name, in the order the elements were
