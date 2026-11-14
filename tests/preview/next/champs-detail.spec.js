@@ -17,9 +17,10 @@ const DICTIONARY = JSON.parse(readFileSync("crates/companion-core/assets/i18n.js
 
 // Holds the requests of the listed commands until the test settles them.
 // Installed before the mock bridge exists, so the boot requests can be held
-// too; `window.__hold.commands` can change at any time.
-async function holdCommands(page, commands = []) {
-  await page.addInitScript((initial) => {
+// too; `window.__hold.commands` can change at any time. `storage` joins the
+// storage snapshot the app boots with.
+async function holdCommands(page, commands = [], storage = {}) {
+  await page.addInitScript(({ initial, storage }) => {
     const hold = { commands: new Set(initial), pending: [] };
     window.__hold = hold;
     let installed;
@@ -29,6 +30,7 @@ async function holdCommands(page, commands = []) {
       set(value) {
         const invoke = value.core.invoke;
         value.core.invoke = (command, args) => {
+          if (command === "storage_initialize") return Promise.resolve(invoke(command, args)).then((snapshot) => ({ ...snapshot, ...storage }));
           if (!hold.commands.has(command)) return invoke(command, args);
           return new Promise((resolve, reject) =>
             hold.pending.push({
@@ -44,7 +46,7 @@ async function holdCommands(page, commands = []) {
         installed = value;
       },
     });
-  }, commands);
+  }, { initial: commands, storage });
 }
 
 const setHeld = (page, commands) => page.evaluate((list) => (window.__hold.commands = new Set(list)), commands);
@@ -121,6 +123,21 @@ const syncRegionFromOtherWindow = (page) =>
 
 const shownChampion = (page) => page.evaluate(() => window.lastRec?.championId ?? null);
 
+// The screenshot helper of champ-detail.spec.js: no animations, no caret, the
+// images, the preview badge, the "updated" stamps and the pet hidden. The
+// baseline belongs to the Dioxus build (`-next-…-linux.png`).
+async function expectStableScreenshot(page, name) {
+  await page.addStyleTag({
+    content: `
+    *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
+    img, #dev-preview-badge, [id$="-updated"] { visibility: hidden !important; }
+    #pet-sky, #pet-layer { display: none !important; }
+  `,
+  });
+  await page.waitForTimeout(300);
+  await expect(page).toHaveScreenshot(name, { animations: "disabled", fullPage: true });
+}
+
 async function expectInViewport(page, selector) {
   await expect
     .poll(async () => {
@@ -133,6 +150,9 @@ async function expectInViewport(page, selector) {
 }
 
 test("the champion page is one continuous page; the anchors scroll and only Trends swaps the panel", async ({ page }) => {
+  // The anchors scroll smoothly unless the user asks for reduced motion; the
+  // screenshot at the end needs the scroll to have arrived, not a frame of it.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await openPage(page);
   for (const selector of ["#sec-runes", "#rec-spells", "#rec-variants-sec", "#rec-starter", "#rec-completed", "#rec-probuilds", "#sec-matchups"]) {
     await expect(page.locator(selector)).toBeVisible();
@@ -165,6 +185,10 @@ test("the champion page is one continuous page; the anchors scroll and only Tren
   await expect(page.locator("#champion-build-panel")).toBeVisible();
   await expect(page.locator("#champion-trends-panel")).toHaveAttribute("hidden");
   await expect(page.locator("#champion-view-trends")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#sec-runes")).toBeVisible();
+  await expect(page.locator("#sec-matchups")).toBeVisible();
+
+  await expectStableScreenshot(page, "champs-continuous-ahri.png");
 });
 
 test("the head names the champion, and the variants, spells and items follow the recommendation", async ({ page }) => {
@@ -334,6 +358,28 @@ test("a failing recommendation shows the error card, and its retry loads the pag
   await expect(page.locator("#rec-empty")).toBeHidden();
 });
 
+// The cold start: the last champion comes back from the storage before the
+// first names load (the manifest version) has resolved. The load waits for
+// that load and then finishes.
+test("a champion restored before the first names load resolves loads its page once they are in", async ({ page }) => {
+  await holdCommands(page, ["get_static_meta"], { lastChamp_v1: JSON.stringify({ id: 103, name: "Ahri" }) });
+  await page.goto("/?preview=disconnected");
+  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
+  await page.locator('.tab[data-tab="recs"]').click();
+  await expect.poll(() => heldCount(page, "get_static_meta")).toBeGreaterThan(0);
+  await expect(page.locator("#rec-empty .state-card--loading")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await callsOf(page, "fetch_recommendations")).toEqual([]);
+  expect(await page.evaluate(() => window.__companionData?.version ?? null)).toBeNull();
+
+  await settle(page, "get_static_meta");
+  await expect.poll(async () => (await callsOf(page, "fetch_recommendations")).filter((args) => args.championId === 103).length).toBeGreaterThan(0);
+  await expect(page.locator("#rec-content")).toBeVisible();
+  await expect(page.locator("#rec-empty")).toBeHidden();
+  await expect(page.locator("#rec-champion-name")).toHaveText("Ahri");
+  await expect(page.locator('#rec-content img[src$="/3089.png"]').first()).toBeVisible();
+});
+
 test("a load that starts while the names load again does not leave the page loading", async ({ page }) => {
   await holdCommands(page, []);
   await openPage(page);
@@ -448,11 +494,82 @@ test("Auto-Import writes to the client only on the click and reports through the
   await expect(toast).toBeVisible();
   await expect(toast).toHaveText("Runes and summoner spells sent to the client");
 
+  // Each command reports its own outcome: the runes fail, the spells go out.
   await page.evaluate(() => window.previewRuntime.setCommandFailure("import_runes", "LCU not connected"));
   await page.locator("#btn-auto-import").click();
   await expect.poll(async () => (await callsOf(page, "import_runes")).length).toBe(2);
+  await expect(toast).toHaveText("Summoner spells sent; runes failed \u2014 is the League client open?");
+  // The spells fail, the runes go out.
+  await page.evaluate(() => {
+    window.previewRuntime.setCommandFailure("import_runes", null);
+    window.previewRuntime.setCommandFailure("import_spells", "LCU not connected");
+  });
+  await page.locator("#btn-auto-import").click();
+  await expect.poll(async () => (await callsOf(page, "import_runes")).length).toBe(3);
+  await expect(toast).toHaveText("Runes sent; summoner spells failed \u2014 is the League client open?");
+  // Both fail.
+  await page.evaluate(() => window.previewRuntime.setCommandFailure("import_runes", "LCU not connected"));
+  await page.locator("#btn-auto-import").click();
+  await expect.poll(async () => (await callsOf(page, "import_runes")).length).toBe(4);
   await expect(toast).toHaveText("Import failed \u2014 is the League client open?");
   expect(runtimeFailures.unexpected()).toEqual([]);
+});
+
+// The recommendation of the load, changed by `patch` on its way.
+async function openPatchedPage(page, patch) {
+  await holdCommands(page, ["fetch_recommendations"]);
+  await openChamps(page);
+  await pick(page, "Ahri");
+  await settle(page, "fetch_recommendations", { championId: 103 }, { patch });
+  await expect(page.locator("#rec-content")).toBeVisible();
+  await setHeld(page, []);
+}
+
+async function importAndRead(page) {
+  const before = { runes: (await callsOf(page, "import_runes")).length, spells: (await callsOf(page, "import_spells")).length };
+  await page.locator("#btn-auto-import").click();
+  const toast = page.locator("#dashboard-toast");
+  await expect(toast).toBeVisible();
+  await page.waitForTimeout(200);
+  return {
+    runes: (await callsOf(page, "import_runes")).length - before.runes,
+    spells: (await callsOf(page, "import_spells")).length - before.spells,
+    toast: (await toast.textContent()).trim(),
+  };
+}
+
+test("Auto-Import names only what it sent: runes alone", async ({ page }) => {
+  await openPatchedPage(page, (rec) => ({ ...rec, spells: [] }));
+  expect(await importAndRead(page)).toEqual({ runes: 1, spells: 0, toast: "Runes sent to the client" });
+});
+
+test("Auto-Import names only what it sent: spells alone in a mode without a rune page", async ({ page }) => {
+  await holdCommands(page, ["fetch_recommendations"]);
+  await openChamps(page);
+  await setMode(page, "aram");
+  await pick(page, "Ahri");
+  await settle(page, "fetch_recommendations", { championId: 103 }, { patch: (rec) => ({ ...rec, runePages: [] }) });
+  await expect(page.locator("#rec-content")).toBeVisible();
+  expect(await importAndRead(page)).toEqual({ runes: 0, spells: 1, toast: "Summoner spells sent to the client" });
+});
+
+test("Auto-Import says when the rune page is incomplete and only the spells went out", async ({ page }) => {
+  await openPatchedPage(page, (rec) => ({ ...rec, runePages: [{ runes: [8112], secondary: [], shards: [] }] }));
+  expect(await importAndRead(page)).toEqual({
+    runes: 0,
+    spells: 1,
+    toast: "Summoner spells sent \u2014 rune page incomplete, runes not imported",
+  });
+});
+
+test("Auto-Import says when there is nothing to import", async ({ page }) => {
+  await holdCommands(page, ["fetch_recommendations"]);
+  await openChamps(page);
+  await setMode(page, "aram");
+  await pick(page, "Ahri");
+  await settle(page, "fetch_recommendations", { championId: 103 }, { patch: (rec) => ({ ...rec, runePages: [], spells: [] }) });
+  await expect(page.locator("#rec-content")).toBeVisible();
+  expect(await importAndRead(page)).toEqual({ runes: 0, spells: 0, toast: "Nothing to import \u2014 no complete rune page or spell pair" });
 });
 
 test("save as build stores the chosen variant for the champion and opens the builds tab", async ({ page }) => {
@@ -540,6 +657,106 @@ test("a pro row opens as an accordion and Escape closes it on the champion page"
   await page.locator("#rec-champ").focus();
   await page.keyboard.press("Escape");
   await expect(page.locator("#rec-probuilds .pb-row.open")).toHaveCount(0);
+});
+
+// probuilds.js closes `document.querySelector(".pb-row.open")` once per key:
+// with a row open in both lists, one Escape closes the first in the document
+// (the Champs tab comes before the Builds tab), the next one the other.
+test("one Escape closes only the first open pro row of the document, the next one the other", async ({ page }) => {
+  await openPage(page);
+  const champsOpen = page.locator("#rec-probuilds .pb-row.open");
+  const buildsOpen = page.locator("#builds-probuilds .pb-row.open");
+  const openBoth = async () => {
+    await page.locator('.tab[data-tab="recs"]').click();
+    await page.locator("#rec-probuilds .pb-head").first().click();
+    await expect(champsOpen).toHaveCount(1);
+    await page.locator('.tab[data-tab="builds"]').click();
+    await page.locator("#builds-probuilds .pb-head").first().click();
+    await expect(buildsOpen).toHaveCount(1);
+    await expect(champsOpen).toHaveCount(1);
+  };
+
+  // From a field of the shell.
+  await openBoth();
+  await page.locator("#item-search").focus();
+  await page.keyboard.press("Escape");
+  await expect(champsOpen).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(buildsOpen).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(buildsOpen).toHaveCount(0);
+
+  // With the focus on the page.
+  await openBoth();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("Escape");
+  await expect(champsOpen).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(buildsOpen).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(buildsOpen).toHaveCount(0);
+});
+
+// The second names load of the client locale renames the keystone (and gives
+// it an icon no other image of the page uses) and the first row's opponent.
+async function renameOnLocale(page) {
+  await page.addInitScript(() => {
+    let installed;
+    Object.defineProperty(window, "__TAURI__", {
+      configurable: true,
+      get: () => installed,
+      set(value) {
+        const invoke = value.core.invoke;
+        value.core.invoke = async (command, args) => {
+          const answer = await invoke(command, args);
+          if (command === "get_static_meta" && args?.locale === "de_DE") {
+            answer.runes[8112] = { ...answer.runes[8112], name: "Renamed keystone", icon: "perk-images/Renamed/Keystone.png" };
+            answer.champions[222] = { ...answer.champions[222], name: "Renamed opponent" };
+          }
+          return answer;
+        };
+        installed = value;
+      },
+    });
+  });
+}
+
+// A request counter for one image whose every load fails (a body that is no
+// image): the first attempt, the retry after 700 ms, then the image hides.
+async function breakImage(page, pattern) {
+  const requests = { count: 0 };
+  await page.route(pattern, (route) => {
+    requests.count += 1;
+    return route.fulfill({ status: 200, contentType: "image/png", body: "not an image" });
+  });
+  return requests;
+}
+
+test("a pro detail is built on its first opening with the names of then and only hidden when it collapses", async ({ page }) => {
+  await renameOnLocale(page);
+  await openPage(page);
+  const row = page.locator("#rec-probuilds .pb-row").first();
+  await expect(row.locator(".pb-vs-icon")).toHaveAttribute("title", "Jinx");
+  await expect(row.locator(".pb-detail .rune-icon")).toHaveCount(0);
+  await page.evaluate(() => window.previewRuntime.emit("locale", { locale: "de_DE" }));
+  await expect.poll(() => page.evaluate(() => window.__companionData?.locale)).toBe("de_DE");
+
+  const keystone = await breakImage(page, /Renamed\/Keystone\.png/);
+  await row.locator(".pb-head").click();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveAttribute("title", "Renamed keystone");
+  await expect(row.locator(".pb-vs-icon")).toHaveAttribute("title", "Jinx");
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveClass(/img-missing/);
+  expect(keystone.count).toBe(2);
+
+  // Collapsed, the detail stays in the document; reopened, nothing loads again.
+  await row.locator(".pb-head").click();
+  await expect(row).not.toHaveClass(/open/);
+  await expect(row.locator(".pb-detail")).toBeHidden();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveCount(1);
+  await row.locator(".pb-head").click();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveClass(/img-missing/);
+  await page.waitForTimeout(1000);
+  expect(keystone.count).toBe(2);
 });
 
 test("the language switch retranslates the page", async ({ page }) => {

@@ -27,6 +27,8 @@ pub mod web_hooks;
 #[cfg(test)]
 mod chain_tests;
 #[cfg(test)]
+mod pro_detail_tests;
+#[cfg(test)]
 mod remount_tests;
 
 use std::cell::RefCell;

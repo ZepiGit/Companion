@@ -74,8 +74,8 @@ pub fn ProBuildsSection(lang: Lang) -> Element {
     }
 }
 
-/// The rows of one answer. The catalog is taken when the rows are built and
-/// stays with them.
+/// The rows of one answer. The headers take the catalog when the rows are
+/// built and keep it; a row's detail takes the catalog of its first opening.
 #[component]
 fn ProRows(response: ProBuildsResponse, now_ms: u64, lang: Lang, expanded: bool) -> Element {
     let state = use_context::<AppState>();
@@ -85,6 +85,8 @@ fn ProRows(response: ProBuildsResponse, now_ms: u64, lang: Lang, expanded: bool)
     let open = *detail.pro_open.read();
     let matches = response.matches.clone();
     let favorite_state = state.clone();
+    // A row's detail is built on its first opening with the catalog of then.
+    let detail_state = state.clone();
     let favorites = matches.clone();
     rsx! {
         ProList {
@@ -92,6 +94,8 @@ fn ProRows(response: ProBuildsResponse, now_ms: u64, lang: Lang, expanded: bool)
             now_ms,
             lang,
             assets: snapshot,
+            detail_assets: move |_| Shared(Rc::new(detail_state.data.static_data.state.peek().assets())),
+            generation: 0,
             expanded,
             open,
             on_toggle: move |index: usize| {

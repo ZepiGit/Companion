@@ -21,7 +21,7 @@ use crate::state::AppState;
 
 const VERSION: &str = "16.18.1";
 
-fn static_meta() -> StaticMeta {
+pub(super) fn static_meta() -> StaticMeta {
     let trees: Value = serde_json::from_str(include_str!(
         "../../../../companion-backend/tests/fixtures/runes_reforged_16.18.1_en_US.json"
     ))
@@ -49,7 +49,7 @@ fn static_meta() -> StaticMeta {
     };
     StaticMeta::from_value(&json!({
         "version": VERSION,
-        "champions": { "103": champion("Ahri"), "86": champion("Garen"), "55": champion("Katarina") },
+        "champions": { "103": champion("Ahri"), "86": champion("Garen"), "55": champion("Katarina"), "222": champion("Jinx") },
         "runes": runes,
         "spells": {
             "4": { "img": "SummonerFlash.png", "name": "Flash" },
@@ -104,7 +104,7 @@ fn synergies() -> Value {
 
 /// The answers of one load: the page shows the recommendation, the pro list
 /// and the matchups.
-fn answer_everything(state: &AppState, seq: u64, pro_key: &str, syn_key: &str) {
+pub(super) fn answer_everything(state: &AppState, seq: u64, pro_key: &str, syn_key: &str) {
     let now = context_of(state, Some(103));
     let lang = state.lang_peek();
     let mut page = state.data.champs.detail.page;
@@ -127,7 +127,7 @@ fn answer_everything(state: &AppState, seq: u64, pro_key: &str, syn_key: &str) {
 
 /// Seeds the catalogs and runs one load of Ahri through the chain; returns
 /// the load and the keys of its ProBuilds and synergies requests.
-fn seed(state: &AppState) -> (u64, String, String) {
+pub(super) fn seed(state: &AppState) -> (u64, String, String) {
     let rows: Value = serde_json::from_str(include_str!(
         "../../../../../ui/tests/fixtures/item-db-preview-16.18.1.json"
     ))

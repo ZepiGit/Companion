@@ -10,7 +10,9 @@
 use companion_core::build::BuildData;
 use companion_core::builds_model::{pro_import_ids, BuildAction, BuildList};
 use companion_core::i18n::Lang;
-use companion_core::rec_model::{adopt_build, auto_import, runes_import_log, spells_import_log};
+use companion_core::rec_model::{
+    adopt_build, auto_import, import_feedback, runes_import_log, spells_import_log, ImportOutcome,
+};
 use companion_core::shell::TabId;
 use companion_ipc::backend::Backend;
 use companion_ipc::payloads::ProMatch;
@@ -53,22 +55,19 @@ pub fn ActionButtons(lang: Lang) -> Element {
     }
 }
 
-/// Which toast a finished import shows: a failure first, then a page that
-/// could not be sent, then the success; nothing when nothing was asked.
-pub fn import_toast(failed: bool, incomplete: bool, sent: bool) -> Option<&'static str> {
-    if failed {
-        Some("import.failed")
-    } else if incomplete {
-        Some("import.incomplete")
-    } else if sent {
-        Some("import.sent")
-    } else {
-        None
+/// What became of one command: `None` when it was not sent.
+fn outcome(result: Option<bool>, incomplete: bool) -> ImportOutcome {
+    match result {
+        Some(true) => ImportOutcome::Sent,
+        Some(false) => ImportOutcome::Failed,
+        None if incomplete => ImportOutcome::Incomplete,
+        None => ImportOutcome::Absent,
     }
 }
 
 /// The Auto-Import click: the first rune page and the first spell pair of the
-/// shown recommendation go to the client.
+/// shown recommendation go to the client, and the toast names what the client
+/// got, command by command.
 pub fn run_auto_import(state: &AppState) {
     let detail = state.data.champs.detail.clone();
     let (rec, champion) = {
@@ -87,15 +86,10 @@ pub fn run_auto_import(state: &AppState) {
     if let Some(line) = plan.log {
         log_info(line);
     }
-    if rec.is_none() || champion.is_none() {
-        return;
-    }
-    let incomplete = plan.runes.is_none() && plan.log.is_some();
+    let incomplete = plan.runes_incomplete();
     let backend = state.backend();
     let lang = state.lang_peek();
     spawn(async move {
-        let mut failed = false;
-        let mut sent = false;
         // Both commands go out at once, like the two independent invokes of
         // the old handler; each logs its own answer.
         let runes = async {
@@ -121,13 +115,10 @@ pub fn run_auto_import(state: &AppState) {
             }
         };
         let (runes, spells) = futures_util::join!(runes, spells);
-        for outcome in [runes, spells].into_iter().flatten() {
-            sent = true;
-            failed |= !outcome;
-        }
-        if let Some(key) = import_toast(failed, incomplete, sent) {
-            show_toast(lang, key);
-        }
+        show_toast(
+            lang,
+            import_feedback(outcome(runes, incomplete), outcome(spells, false)),
+        );
     });
 }
 
@@ -259,25 +250,14 @@ pub fn save_pro_favorite(state: &AppState, m: &ProMatch) {
 
 #[cfg(test)]
 mod tests {
-    use super::import_toast;
+    use super::outcome;
+    use companion_core::rec_model::ImportOutcome;
 
     #[test]
-    fn the_toast_names_a_failure_first_then_an_incomplete_page_then_the_success() {
-        assert_eq!(import_toast(true, true, true), Some("import.failed"));
-        assert_eq!(import_toast(false, true, true), Some("import.incomplete"));
-        assert_eq!(import_toast(false, true, false), Some("import.incomplete"));
-        assert_eq!(import_toast(false, false, true), Some("import.sent"));
-        assert_eq!(
-            import_toast(false, false, false),
-            None,
-            "nothing asked, nothing shown"
-        );
-        for key in ["import.failed", "import.incomplete", "import.sent"] {
-            assert_ne!(
-                companion_core::i18n::t(key, companion_core::i18n::Lang::De),
-                key,
-                "{key} has a text"
-            );
-        }
+    fn a_command_that_was_not_sent_is_incomplete_only_for_an_incomplete_page() {
+        assert_eq!(outcome(Some(true), true), ImportOutcome::Sent);
+        assert_eq!(outcome(Some(false), false), ImportOutcome::Failed);
+        assert_eq!(outcome(None, true), ImportOutcome::Incomplete);
+        assert_eq!(outcome(None, false), ImportOutcome::Absent);
     }
 }

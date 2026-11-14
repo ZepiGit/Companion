@@ -10,9 +10,11 @@ import { expect, test } from "../live-suite.fixture.js";
 // live in next/champs-detail.spec.js. The file runs inside the manifest-
 // registered project family "next".
 
-async function openBuilds(page) {
-  await page.addInitScript(() => {
-    const hold = { pending: [] };
+// `cold` restores Jinx from the storage and holds the first names load (the
+// manifest version) until the test releases it with `releaseMeta`.
+async function openBuilds(page, { cold = false } = {}) {
+  await page.addInitScript((cold) => {
+    const hold = { pending: [], meta: [] };
     window.contextRepair = hold;
     let installed;
     Object.defineProperty(window, "__TAURI__", {
@@ -22,6 +24,7 @@ async function openBuilds(page) {
         const invoke = value.core.invoke;
         value.core.invoke = async (command, args) => {
           if (command === "get_static_meta") {
+            if (cold && !hold.metaReleased) await new Promise((resolve) => hold.meta.push(resolve));
             // Extra champion metadata stays local to this test.
             const meta = await invoke(command, args);
             meta.champions[131] = { ...meta.champions[103], name: "Diana", slug: "Diana" };
@@ -32,7 +35,8 @@ async function openBuilds(page) {
             const snapshot = await invoke(command, args);
             const builds = JSON.parse(snapshot.builds_v2 || '{"default":{"builds":[],"active":0},"perChamp":{}}');
             for (const id of [131, 2, 222]) builds.perChamp[id] = { builds: [{ name: "Context fixture", items: [], off: [] }], active: 0 };
-            return { ...snapshot, builds_v2: JSON.stringify(builds) };
+            const restored = cold ? { lastChamp_v1: JSON.stringify({ id: 222, name: "Jinx" }) } : {};
+            return { ...snapshot, ...restored, builds_v2: JSON.stringify(builds) };
           }
           if (command !== "fetch_recommendations") return invoke(command, args);
           return new Promise((resolve) =>
@@ -42,10 +46,10 @@ async function openBuilds(page) {
         installed = value;
       },
     });
-  });
+  }, cold);
   await page.goto("/?preview=disconnected");
   await expect(page.locator("#app-loading-screen")).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
+  if (!cold) await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
   await page.locator('.tab[data-tab="builds"]').click();
   await expect(page.locator("#tab-builds")).toHaveClass(/active/);
 }
@@ -225,6 +229,35 @@ test("core combination frequencies never become item popularity and popular tile
   await expect(page.locator('#build-list img[src$="/3031.png"]')).toHaveCount(1);
   await expectQuickPicks(page, []);
   await expect(page.locator("#build-item-qp-empty")).toHaveAttribute("data-i18n", "builds.popularityIncluded");
+});
+
+async function releaseMeta(page) {
+  await expect.poll(() => page.evaluate(() => window.contextRepair.meta.length)).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    window.contextRepair.metaReleased = true;
+    for (const resolve of window.contextRepair.meta.splice(0)) resolve();
+  });
+}
+
+// The old case clears `LolData.version` before Jinx is selected: the first
+// load of the champion starts while the manifest version is unresolved. Here
+// Jinx comes back from the storage before the first names load answers.
+test("SS10 cold manifest resolution finishes the browsed champion item quick picks", async ({ page }) => {
+  await openBuilds(page, { cold: true });
+  await expect(page.locator("#build-champ-pill-name")).toHaveText("Jinx");
+  await expect.poll(() => page.evaluate(() => window.contextRepair.meta.length)).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  // No version yet, so no request and no quick picks.
+  expect(await page.evaluate(() => window.__companionData?.version ?? null)).toBeNull();
+  expect(await page.evaluate(() => window.contextRepair.pending.length)).toBe(0);
+  await expectQuickPicks(page, []);
+
+  await releaseMeta(page);
+  await expect.poll(() => page.evaluate(() => window.__companionData?.version ?? null)).toBe("16.18.1");
+  await release(page, 222, [3031]);
+  await expectQuickPicks(page, [3031]);
+  await expect(page.locator("#build-item-qp-empty")).toBeHidden();
+  await expect(page.locator("#build-champ-pill-name")).toHaveText("Jinx");
 });
 
 test("a meta reload while a champion is browsed finishes the champion's item quick picks", async ({ page }) => {

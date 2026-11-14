@@ -98,6 +98,8 @@ pub struct BuildsCtx {
     pub pro_expanded: Signal<bool>,
     /// The pro row whose detail is open (an accordion: at most one).
     pub pro_open: Signal<Option<usize>>,
+    /// Counts the pro answers that rendered: each one is a new list.
+    pub pro_gen: Signal<u64>,
     /// The time of day, asked at every render of the pro card.
     pub clock: Clock,
 }
@@ -256,6 +258,7 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
         pro: use_signal(ProLoad::default),
         pro_expanded: use_signal(|| false),
         pro_open,
+        pro_gen: use_signal(|| 0),
         clock,
     }
 }

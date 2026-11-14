@@ -8,6 +8,9 @@
 //! champion, a memo against re-fetching on every render, and a sequence
 //! number so a stale answer, success or failure, never renders.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use companion_core::assets_url::Assets;
 use companion_core::builds_model::{
     grouped_number, pro_import_ids, provider_diagnostic_text, BuildAction, ProView, Shown,
@@ -130,8 +133,10 @@ pub fn use_pro_loader(ctx: &BuildsCtx) {
                 // A new answer starts collapsed, like a fresh render.
                 let mut expanded = ctx.pro_expanded;
                 let mut open = ctx.pro_open;
+                let mut generation = ctx.pro_gen;
                 expanded.set(false);
                 open.set(None);
+                generation += 1;
             }
         });
     });
@@ -165,6 +170,8 @@ pub fn ProBuildsCard() -> Element {
     let toggle_ctx = ctx.clone();
     let open_ctx = ctx.clone();
     let favorite_ctx = ctx.clone();
+    let detail_ctx = ctx.clone();
+    let generation = *ctx.pro_gen.read();
     let matches_for_favorite = loaded
         .as_ref()
         .map(|response| response.matches.clone())
@@ -217,6 +224,8 @@ pub fn ProBuildsCard() -> Element {
                             now_ms: now,
                             lang,
                             assets,
+                            detail_assets: move |_| detail_ctx.assets.peek().clone(),
+                            generation,
                             expanded,
                             open,
                             on_toggle: move |index: usize| {
@@ -332,13 +341,19 @@ fn save_as_favorite(ctx: &BuildsCtx, m: &ProMatch) {
     );
 }
 
-/// The rows of the loaded matches.
+/// The rows of the loaded matches. The row headers use `assets`, the catalog
+/// the list is built with; a row's detail is built on its first opening with
+/// the catalog `detail_assets` hands out then (`buildProDetail` reads
+/// `LolData` at that moment). A new `generation` is a new list: new rows, and
+/// no detail until a row opens again.
 #[component]
 pub fn ProList(
     matches: Vec<ProMatch>,
     now_ms: u64,
     lang: Lang,
     assets: Shared<Assets>,
+    detail_assets: Callback<(), Shared<Assets>>,
+    generation: u64,
     expanded: bool,
     open: Option<usize>,
     on_toggle: Callback<usize>,
@@ -347,12 +362,13 @@ pub fn ProList(
     rsx! {
         for (index, m) in matches.iter().enumerate() {
             ProRow {
-                key: "{index}",
+                key: "{generation}-{index}",
                 m: m.clone(),
                 index,
                 now_ms,
                 lang,
                 assets: assets.clone(),
+                detail_assets,
                 hidden: index >= INITIAL_ROWS && !expanded,
                 open: open == Some(index),
                 on_toggle,
@@ -376,11 +392,19 @@ fn ProRow(
     now_ms: u64,
     lang: Lang,
     assets: Shared<Assets>,
+    detail_assets: Callback<(), Shared<Assets>>,
     hidden: bool,
     open: bool,
     on_toggle: Callback<usize>,
     on_favorite: Callback<usize>,
 ) -> Element {
+    // The detail is built once, on the first opening, and then only hidden
+    // and shown: its elements and their image attempts stay with the row.
+    let built = use_hook(|| Rc::new(RefCell::new(None::<Shared<Assets>>)));
+    if open && built.borrow().is_none() {
+        *built.borrow_mut() = Some(detail_assets.call(()));
+    }
+    let detail = built.borrow().clone();
     let shared = assets.clone();
     let assets = &shared.0;
     let win = m.win == Some(true);
@@ -454,8 +478,8 @@ fn ProRow(
                 class: "pb-detail",
                 hidden: !open,
                 onclick: move |_| on_toggle.call(index),
-                if open {
-                    ProDetail { m: m.clone(), lang, assets: shared.clone() }
+                if let Some(assets) = detail {
+                    ProDetail { m: m.clone(), lang, assets }
                 }
             }
         }

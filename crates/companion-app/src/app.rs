@@ -41,6 +41,10 @@ const SHELL_CSS: &str = concat!(
     include_str!("../../../ui/terminal.css"),
 );
 
+/// The class of the shell root; the Escape bridge of the pro rows leaves the
+/// keys typed inside it to the root's own handler.
+pub const SHELL_ROOT_CLASS: &str = "companion-root";
+
 #[component]
 pub fn App() -> Element {
     let state = use_hook(AppState::new);
@@ -136,7 +140,7 @@ pub fn App() -> Element {
         // entry points (index.html / with_custom_index), because the CSS uses
         // :root selectors.
         div {
-            class: "companion-root",
+            class: SHELL_ROOT_CLASS,
             "data-theme": "terminal",
             onkeydown: move |event| {
                 crate::builds::escape::close_open_row_on_escape(pro_rows, &event.key());

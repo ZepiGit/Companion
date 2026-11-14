@@ -28,6 +28,10 @@ pub struct SpellsImport {
     pub spell2: i64,
 }
 
+/// The old UI's log line when the rune page cannot be sent.
+pub const RUNES_INCOMPLETE_LOG: &str =
+    "Runen-Import \u{fc}bersprungen: Empfehlung ist unvollst\u{e4}ndig.";
+
 /// What a click sends, and the log line of a page that cannot be sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportPlan {
@@ -35,6 +39,43 @@ pub struct ImportPlan {
     pub spells: Option<SpellsImport>,
     /// The old UI's log line when nothing or not all of it can go out.
     pub log: Option<&'static str>,
+}
+
+impl ImportPlan {
+    /// The rune page could not be sent and the old UI says so in its log
+    /// (not in a mode without runes).
+    pub fn runes_incomplete(&self) -> bool {
+        self.runes.is_none() && self.log == Some(RUNES_INCOMPLETE_LOG)
+    }
+}
+
+/// What became of one half of a click: the command went out and the client
+/// took it, it went out and failed, the rune page was incomplete, or there was
+/// nothing to send.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportOutcome {
+    Sent,
+    Failed,
+    Incomplete,
+    Absent,
+}
+
+/// The toast after a click, naming what the client got: each command reports
+/// its own outcome (the old UI logs one line per command), and a click that
+/// sends nothing says so.
+pub fn import_feedback(runes: ImportOutcome, spells: ImportOutcome) -> &'static str {
+    use ImportOutcome::{Absent, Failed, Incomplete, Sent};
+    match (runes, spells) {
+        (Sent, Sent) => "import.sent",
+        (Sent, Failed) => "import.runesSentSpellsFailed",
+        (Sent, Absent | Incomplete) => "import.runesSent",
+        (Failed, Sent) => "import.spellsSentRunesFailed",
+        (Incomplete, Sent) => "import.spellsSentRunesIncomplete",
+        (Absent, Sent) => "import.spellsSent",
+        (Incomplete, Absent | Incomplete) => "import.incomplete",
+        (Absent, Absent | Incomplete) => "import.nothing",
+        (Failed, _) | (_, Failed) => "import.failed",
+    }
 }
 
 impl RunesImport {
@@ -122,7 +163,7 @@ pub fn auto_import(
                 Some(position) => position.as_str().unwrap_or_default(),
             };
             if !mode_hides_runes(mode, position) {
-                log = Some("Runen-Import \u{fc}bersprungen: Empfehlung ist unvollst\u{e4}ndig.");
+                log = Some(RUNES_INCOMPLETE_LOG);
             }
             None
         }
@@ -156,5 +197,98 @@ pub fn spells_import_log(result: &Result<Value, String>) -> String {
     match result {
         Ok(_) => "Spells erfolgreich importiert.".to_owned(),
         Err(error) => format!("Fehler beim Spell-Import: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ImportOutcome::{Absent, Failed, Incomplete, Sent};
+    use super::*;
+
+    #[test]
+    fn the_toast_names_each_command_that_went_out() {
+        assert_eq!(import_feedback(Sent, Sent), "import.sent");
+        assert_eq!(
+            import_feedback(Sent, Absent),
+            "import.runesSent",
+            "runes alone"
+        );
+        assert_eq!(
+            import_feedback(Absent, Sent),
+            "import.spellsSent",
+            "spells alone"
+        );
+        assert_eq!(
+            import_feedback(Incomplete, Sent),
+            "import.spellsSentRunesIncomplete",
+            "the spells went out, the rune page could not"
+        );
+    }
+
+    #[test]
+    fn a_failed_command_is_named_next_to_the_one_that_went_out() {
+        assert_eq!(
+            import_feedback(Sent, Failed),
+            "import.runesSentSpellsFailed"
+        );
+        assert_eq!(
+            import_feedback(Failed, Sent),
+            "import.spellsSentRunesFailed"
+        );
+        for (runes, spells) in [
+            (Failed, Failed),
+            (Failed, Absent),
+            (Absent, Failed),
+            (Incomplete, Failed),
+        ] {
+            assert_eq!(
+                import_feedback(runes, spells),
+                "import.failed",
+                "{runes:?} {spells:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_click_that_sends_nothing_says_so() {
+        assert_eq!(import_feedback(Absent, Absent), "import.nothing");
+        assert_eq!(import_feedback(Incomplete, Absent), "import.incomplete");
+    }
+
+    #[test]
+    fn every_feedback_has_a_text_in_each_language() {
+        let outcomes = [Sent, Failed, Incomplete, Absent];
+        for runes in outcomes {
+            for spells in outcomes {
+                let key = import_feedback(runes, spells);
+                for lang in [
+                    crate::i18n::Lang::En,
+                    crate::i18n::Lang::De,
+                    crate::i18n::Lang::Es,
+                    crate::i18n::Lang::Ko,
+                ] {
+                    assert_ne!(crate::i18n::t(key, lang), key, "{key} in {lang:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_page_the_mode_shows_counts_as_incomplete() {
+        let assets = Assets::default();
+        let rec = json!({ "position": "MID", "runePages": [{ "runes": [8112] }], "spells": [] });
+        let plan = auto_import(Some(&rec), Some("Ahri"), &assets, Mode::Rift, "AUTO");
+        assert!(plan.runes_incomplete());
+        let aram = json!({ "position": "ARAM", "runePages": [], "spells": [] });
+        let plan = auto_import(Some(&aram), Some("Ahri"), &assets, Mode::Aram, "AUTO");
+        assert!(
+            !plan.runes_incomplete(),
+            "a mode without runes has nothing incomplete"
+        );
+        let plan = auto_import(None, None, &assets, Mode::Rift, "AUTO");
+        assert!(
+            !plan.runes_incomplete(),
+            "no recommendation is not an incomplete page"
+        );
     }
 }

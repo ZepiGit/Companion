@@ -11,6 +11,9 @@
 //!   the desktop exe alike and reports back through the eval channel, so no
 //!   renderer has its own code.
 //!
+//! Each key has one of the two paths: the listener leaves a key whose target
+//! sits inside the shell root to the root's handler, so one Escape closes one
+//! row, like the one `querySelector` + `_collapse()` of the old listener.
 //! Like the old listener, the script reads the DOM live, acts only while a row
 //! is open, treats form fields like any other target and neither prevents the
 //! default nor stops the event, so every other Escape handler still runs.
@@ -48,6 +51,9 @@ const install = {
 window.__companionProRowEscape = install;
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
+  // A key typed inside the shell is the shell root's: it bubbled through the
+  // root's handler already, and one key closes one row.
+  if (event.target instanceof Element && event.target.closest(".companion-root")) return;
   if (!document.querySelector(".pb-row.open")) return;
   dioxus.send("escape");
 }, { signal: controller.signal });
@@ -235,6 +241,21 @@ mod tests {
                 "the old listener has no {foreign}: fields and later handlers keep their Escape"
             );
         }
+    }
+
+    #[test]
+    fn the_listener_leaves_keys_inside_the_shell_to_the_root_handler() {
+        let skip = BRIDGE_SCRIPT
+            .find(r#"event.target.closest(".companion-root")) return;"#)
+            .expect("the listener skips keys from inside the shell root");
+        let send = BRIDGE_SCRIPT
+            .find("dioxus.send")
+            .expect("the listener reports");
+        assert!(skip < send, "the skip comes before the report");
+        assert!(
+            crate::app::SHELL_ROOT_CLASS == "companion-root",
+            "the script names the class the shell root carries"
+        );
     }
 
     #[test]

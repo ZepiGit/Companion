@@ -41,7 +41,8 @@ pub use context::{
 };
 pub use head::{head_view, meta_view, HeadView, MetaView, Provenance};
 pub use import::{
-    auto_import, runes_import_log, spells_import_log, ImportPlan, RunesImport, SpellsImport,
+    auto_import, import_feedback, runes_import_log, spells_import_log, ImportOutcome, ImportPlan,
+    RunesImport, SpellsImport, RUNES_INCOMPLETE_LOG,
 };
 pub use js::{finite, locale_number};
 pub use matchups::{matchups_view, MatchupRow, MatchupSide, MatchupsView, SIDE_ROWS};

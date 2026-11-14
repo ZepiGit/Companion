@@ -519,6 +519,30 @@ test("the shell root handler closes the open pro row without the document listen
   await expect(head).toHaveAttribute("aria-expanded", "false");
 });
 
+// probuilds.js builds a row's detail on its first opening and only hides it
+// when the row collapses: the images in it are not loaded again.
+test("a pro detail is built on its first opening and only hidden when it collapses", async ({ page }) => {
+  await withChampion(page);
+  const row = page.locator("#builds-probuilds .pb-row").first();
+  await expect(row).toBeVisible();
+  await expect(row.locator(".pb-detail .rune-icon")).toHaveCount(0);
+  const requests = { count: 0 };
+  await page.route(/Electrocute\.png/, (route) => {
+    requests.count += 1;
+    return route.fulfill({ status: 200, contentType: "image/png", body: "not an image" });
+  });
+  await row.locator(".pb-head").click();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveClass(/img-missing/);
+  expect(requests.count).toBe(2);
+  await row.locator(".pb-head").click();
+  await expect(row.locator(".pb-detail")).toBeHidden();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveCount(1);
+  await row.locator(".pb-head").click();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveClass(/img-missing/);
+  await page.waitForTimeout(1000);
+  expect(requests.count).toBe(2);
+});
+
 test("Escape without an open pro row leaves the page alone", async ({ page }) => {
   await withChampion(page);
   await page.locator("#item-search").fill("Archangel");
