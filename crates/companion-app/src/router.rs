@@ -203,6 +203,11 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
             // does not exist as an element id there either — reproduced
             // byte-equal, since the specs key on the current attributes.
             aria_labelledby: "tab-{name}-btn",
+            // The Champs tab hosts its surface; the other hulls stay empty
+            // until their surfaces land.
+            if tab == TabId::Recs {
+                crate::champs::ChampsTab {}
+            }
         }
     }
 }

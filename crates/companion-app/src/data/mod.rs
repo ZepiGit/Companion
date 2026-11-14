@@ -21,11 +21,14 @@ use crate::state::AppBackend;
 pub struct DataLayer {
     pub static_data: static_data::StaticData,
     pub champion: champion::ChampionSelection,
+    /// The left column of the Champs tab: lists, hub, drawer and their loads.
+    pub champs: crate::champs::ChampsState,
 }
 
 impl DataLayer {
     pub fn new(backend: Rc<AppBackend>) -> Self {
         Self {
+            champs: crate::champs::ChampsState::new(backend.clone()),
             static_data: static_data::StaticData::new(backend),
             champion: champion::ChampionSelection::new(),
         }
