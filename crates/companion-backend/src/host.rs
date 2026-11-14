@@ -20,7 +20,7 @@ use companion_ipc::EventName;
 use serde_json::{json, Value};
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 /// Screen rectangle in pixels, the shell-independent twin of the Win32 layer's
 /// `RectPx`.
@@ -333,6 +333,33 @@ impl Handle {
     pub fn augment_overlay_on_game_end(&self) {
         #[cfg(windows)]
         crate::augment_overlay::on_game_end(self);
+    }
+}
+
+/// A [`Handle`] that does not keep the host alive. The bus's sink lives inside
+/// the host's own state; if it held a strong handle, the host would own itself.
+#[derive(Clone)]
+pub struct WeakHandle {
+    host: Weak<dyn Host>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl WeakHandle {
+    /// The handle, unless the host is gone.
+    pub fn upgrade(&self) -> Option<Handle> {
+        Some(Handle {
+            host: self.host.upgrade()?,
+            runtime: self.runtime.clone(),
+        })
+    }
+}
+
+impl Handle {
+    pub fn downgrade(&self) -> WeakHandle {
+        WeakHandle {
+            host: Arc::downgrade(&self.host),
+            runtime: self.runtime.clone(),
+        }
     }
 }
 
