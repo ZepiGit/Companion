@@ -24,7 +24,7 @@ use companion_core::profile_history::gold::{fmt_minutes, gold_at, gold_curve};
 use companion_core::profile_history::perf::perf_chart;
 use companion_core::profile_history::row::{row_view, RowEnv, RowView};
 use companion_core::profile_history::runes::{
-    detail_strip, normalize_runes, rune_board, runes_preview, BoardLine, BoardOption, Mini,
+    detail_strip, normalize_runes, rune_board, runes_preview, Board, BoardLine, BoardOption, Mini,
     RunesPreview, StripItem,
 };
 use companion_core::profile_history::skills::{full_skill_order, skill_panel};
@@ -33,6 +33,7 @@ use companion_core::profile_history::source::{
     SyncAnswer, HISTORY_FILTERS, HISTORY_LIMIT,
 };
 use companion_core::profile_history::{Icon, SvgShape};
+use companion_core::rune_trees::parse_rune_trees;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -119,6 +120,7 @@ impl Oracle {
                     .map(|(id, row)| (id, parse(&row)))
                     .collect(),
             ),
+            rune_trees: parse_rune_trees(catalog.get("runeTrees")),
         };
         Self {
             assets,
@@ -321,29 +323,64 @@ fn project_option(option: &BoardOption) -> Value {
     }
 }
 
+/// A board as the oracle records it. The tree selector holds bare images, so
+/// its options carry no check mark.
+fn project_board(board: &Board) -> Value {
+    json!({
+        "aria": board.aria,
+        "role": "img",
+        "cols": board.columns.iter().map(|column| column.iter().map(|line| match line {
+            BoardLine::Row { keystone_row, options } => json!({
+                "line": format!("md-rune-rowline {}", if *keystone_row { "keys" } else { "wells" }),
+                "options": options.iter().map(project_option).collect::<Vec<_>>(),
+            }),
+            BoardLine::Trees(options) => json!({
+                "line": "md-rune-rowline trees",
+                "options": options.iter().map(|option| {
+                    let mut projected = project_option(option);
+                    projected["mark"] = json!(false);
+                    projected
+                }).collect::<Vec<_>>(),
+            }),
+            BoardLine::Shards(rows) => json!({
+                "shards": rows.iter().map(|row| row.iter().map(project_option).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            }),
+        }).collect::<Vec<_>>()).collect::<Vec<_>>(),
+    })
+}
+
+/// The catalog one board op ran against in the recorded JS: `runeBoard` had no
+/// trees (the compact fallback), `runeBoardTrees` the trees of the catalog,
+/// `runeBoardWith` the trees its second argument names.
+fn assets_of_board_op(oracle: &Oracle, op: &str, args: &[Value]) -> Assets {
+    let mut assets = oracle.assets.clone();
+    match op {
+        "runeBoard" => assets.rune_trees = None,
+        "runeBoardTrees" => {}
+        "runeBoardWith" => assets.rune_trees = parse_rune_trees(args.get(1)),
+        other => panic!("unknown board op {other}"),
+    }
+    assets
+}
+
 #[test]
 fn the_rune_board_reproduces_the_js_golden() {
     let oracle = Oracle::load();
-    let cases = oracle.op("runeBoard");
-    assert!(cases.len() >= 8);
     let t = |key: &str| oracle.t(key);
-    for (id, args, expected) in cases {
-        let actual = rune_board(Some(&args[0]), &oracle.assets, &t).map_or(Value::Null, |board| {
-            json!({
-                "aria": board.aria,
-                "role": "img",
-                "cols": board.columns.iter().map(|column| column.iter().map(|line| match line {
-                    BoardLine::Row { keystone_row, options } => json!({
-                        "line": format!("md-rune-rowline {}", if *keystone_row { "keys" } else { "wells" }),
-                        "options": options.iter().map(project_option).collect::<Vec<_>>(),
-                    }),
-                    BoardLine::Shards(rows) => json!({
-                        "shards": rows.iter().map(|row| row.iter().map(project_option).collect::<Vec<_>>()).collect::<Vec<_>>(),
-                    }),
-                }).collect::<Vec<_>>()).collect::<Vec<_>>(),
-            })
-        });
-        assert_case(id, &actual, expected);
+    for (op, at_least) in [
+        ("runeBoard", 8),
+        ("runeBoardTrees", 10),
+        ("runeBoardWith", 5),
+    ] {
+        let cases = oracle.op(op);
+        assert!(cases.len() >= at_least, "{op} is recorded");
+        for (id, args, expected) in cases {
+            let assets = assets_of_board_op(&oracle, op, args);
+            let actual = rune_board(Some(&args[0]), &assets, &t)
+                .as_ref()
+                .map_or(Value::Null, project_board);
+            assert_case(id, &actual, expected);
+        }
     }
 }
 
@@ -385,13 +422,38 @@ fn chosen_and_total(board: &Value) -> (Vec<String>, usize) {
 }
 
 #[test]
-fn the_full_rune_board_needs_trees_the_catalog_does_not_carry() {
-    // The old UI keeps the runesReforged document it fetches from Data Dragon
-    // itself (shared.js `loadMeta`) and draws every option of every slot with
-    // the chosen ones lit. `get_static_meta` flattens that document into an id
-    // index — the slots are gone — so the port draws the compact board. The
-    // recorded full board pins what is missing: the same chosen runes, plus
-    // the unchosen options and the tree selector rows.
+fn the_full_rune_board_lights_what_the_compact_one_shows_and_draws_the_rest() {
+    // Both boards of the same runes, drawn from the same catalog: the compact
+    // one holds the chosen options only, the full one every option of every
+    // slot plus the tree selector rows.
+    let oracle = Oracle::load();
+    assert!(
+        oracle.assets.rune_trees.is_some(),
+        "the catalog carries the trees"
+    );
+    let t = |key: &str| oracle.t(key);
+    let runes: Value = serde_json::from_str(FULL_RUNES_JSON).expect("json");
+    let compact = rune_board(
+        Some(&runes),
+        &assets_of_board_op(&oracle, "runeBoard", &[]),
+        &t,
+    )
+    .map(|board| project_board(&board))
+    .expect("a compact board");
+    let full = rune_board(Some(&runes), &oracle.assets, &t)
+        .map(|board| project_board(&board))
+        .expect("a full board");
+    let (compact_chosen, compact_total) = chosen_and_total(&compact);
+    let (full_chosen, full_total) = chosen_and_total(&full);
+    assert_eq!(compact_chosen, full_chosen, "the same runes are lit");
+    assert!(
+        full_total > compact_total + 6,
+        "the full board draws the unchosen options and the selectors: {full_total} vs {compact_total}"
+    );
+}
+
+#[test]
+fn a_catalog_without_trees_draws_the_compact_board() {
     let oracle = Oracle::load();
     let t = |key: &str| oracle.t(key);
     let compact_golden = oracle
@@ -401,29 +463,11 @@ fn the_full_rune_board_needs_trees_the_catalog_does_not_carry() {
         .expect("recorded")
         .2
         .clone();
-    let full = oracle
-        .op("runeBoardTrees")
-        .into_iter()
-        .find(|(id, _, _)| *id == "board-tree-full")
-        .expect("recorded")
-        .2
-        .clone();
-    let (compact_chosen, compact_total) = chosen_and_total(&compact_golden);
-    let (full_chosen, full_total) = chosen_and_total(&full);
-    assert_eq!(compact_chosen, full_chosen, "the same runes are lit");
-    assert!(full_total > compact_total + 6, "the full board draws the unchosen options and the selectors: {full_total} vs {compact_total}");
-    // What the port draws is the compact recording.
-    let ours = rune_board(
-        Some(&serde_json::from_str::<Value>(FULL_RUNES_JSON).expect("json")),
-        &oracle.assets,
-        &t,
-    )
-    .expect("a board");
-    assert_eq!(ours.columns.len(), 2);
-    assert_eq!(
-        compact_golden["cols"].as_array().expect("columns").len(),
-        ours.columns.len()
-    );
+    let mut assets = oracle.assets.clone();
+    assets.rune_trees = None;
+    let runes: Value = serde_json::from_str(FULL_RUNES_JSON).expect("json");
+    let board = rune_board(Some(&runes), &assets, &t).expect("a board");
+    assert_case("board-full", &project_board(&board), &compact_golden);
 }
 
 #[test]

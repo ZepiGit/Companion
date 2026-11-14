@@ -14,6 +14,7 @@ use companion_core::prefs::PrefStore;
 use companion_core::profile_history::data::{HistoryRow, MatchDetail, Timeline, V5Timeline};
 use companion_core::profile_history::field::Field;
 use companion_core::profile_history::source::{HistoryNote, HistorySource};
+use companion_core::rune_trees::parse_rune_trees;
 use companion_ipc::ProfilePayload;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
@@ -80,6 +81,7 @@ fn assets() -> Assets {
                 .map(|(id, row)| (id, serde_json::from_value(row).expect("a spell")))
                 .collect(),
         ),
+        rune_trees: parse_rune_trees(catalog.get("runeTrees")),
     }
 }
 
@@ -94,11 +96,20 @@ type Seed = Rc<dyn Fn(&mut HistoryState, &mut ProfileState, &mut PrefStore)>;
 /// Renders `body` inside an app whose history, tab state and storage the seed
 /// prepared; `body` sees the icon catalog the way the profile tab provides it.
 fn render_in_app(seed: Seed, body: impl Fn() -> Element + Clone + 'static) -> String {
+    render_in_app_over(assets(), seed, body)
+}
+
+/// `render_in_app` over a catalog of the test's choosing.
+fn render_in_app_over(
+    catalog: Assets,
+    seed: Seed,
+    body: impl Fn() -> Element + Clone + 'static,
+) -> String {
     render(move || {
         let seed = seed.clone();
         let state = use_hook(AppState::new);
         use_context_provider(|| state.clone());
-        let catalog = assets();
+        let catalog = catalog.clone();
         let memo: AssetsMemo = use_memo(move || catalog.clone());
         use_context_provider(|| memo);
         use_hook(|| {
@@ -447,6 +458,11 @@ fn the_recap_describes_the_selection_the_list_shows() {
 
 /// A detail panel in the state `load` puts it in.
 fn panel(load: PanelLoad) -> String {
+    panel_over(assets(), load)
+}
+
+/// `panel` over a catalog of the test's choosing.
+fn panel_over(catalog: Assets, load: PanelLoad) -> String {
     let rows = rows_of(&golden("fixture-matches"));
     let row = rows[1].clone();
     let own: ProfilePayload = serde_json::from_value(json!({
@@ -491,7 +507,7 @@ fn panel(load: PanelLoad) -> String {
             )),
         );
     });
-    render_in_app(seed, move || {
+    render_in_app_over(catalog, seed, move || {
         let row = row.clone();
         rsx! { MatchDetailPanel { row, game_id: 9_000_001, hidden: false, lang: Lang::En } }
     })
@@ -573,6 +589,61 @@ fn an_opened_detail_matches_the_counts_of_the_old_contract_spec() {
         count(&gold[..gold.find("</svg>").expect("an svg")], "<circle"),
         1
     );
+}
+
+#[test]
+fn a_catalog_with_the_trees_draws_the_full_rune_board() {
+    // The own participant plays Domination (keystone Dark Harvest) with
+    // Precision as the secondary tree. The recorded catalog holds both trees:
+    // Domination with 2 options per slot, Precision with 3, 3, 3, 2.
+    let catalog = assets();
+    assert!(catalog.rune_trees.is_some(), "the golden catalog has trees");
+    let html = panel_over(catalog, detail());
+    assert_eq!(count(&html, r#"class="md-rune-board""#), 1);
+    assert_eq!(
+        count(&html, r#"class="md-rune-rowline trees""#),
+        2,
+        "one tree selector per column: {html}"
+    );
+    assert_eq!(
+        count(&html, "md-tree"),
+        3,
+        "both trees on the left, the secondary one alone on the right"
+    );
+    assert_eq!(
+        count(&html, r#"class="md-tree on""#),
+        2,
+        "the player's tree is lit in each selector"
+    );
+    assert_eq!(
+        count(&html, "md-ks"),
+        2,
+        "every keystone of the primary tree"
+    );
+    assert_eq!(
+        count(&html, "md-well"),
+        3 * 2 + (3 + 3 + 2),
+        "the three rows of the primary tree and the three below the keystone row of the secondary tree"
+    );
+    assert_eq!(
+        count(&html, "md-rune-option is-selected"),
+        9,
+        "the same runes are lit as on the compact board"
+    );
+    assert_eq!(count(&html, "md-shard"), 9, "the shard rows are unchanged");
+}
+
+#[test]
+fn a_catalog_without_the_trees_draws_the_compact_board() {
+    let mut catalog = assets();
+    catalog.rune_trees = None;
+    let html = panel_over(catalog, detail());
+    assert_eq!(count(&html, r#"class="md-rune-board""#), 1);
+    assert_eq!(count(&html, "md-rune-rowline trees"), 0, "{html}");
+    assert_eq!(count(&html, "md-tree"), 0);
+    assert_eq!(count(&html, "md-ks"), 1, "the chosen keystone only");
+    assert_eq!(count(&html, "md-well"), 3 + 2, "the chosen runes only");
+    assert_eq!(count(&html, "md-rune-option is-selected"), 9);
 }
 
 #[test]

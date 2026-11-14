@@ -148,7 +148,112 @@
             "name": "",
             "image": "6653.png"
           }
-        }
+        },
+        "runeTrees": [
+          {
+            "id": 8000,
+            "name": "Precision",
+            "icon": "perk-images/Styles/7201_Precision.png",
+            "slots": [
+              {
+                "runes": [
+                  {
+                    "id": 8005
+                  },
+                  {
+                    "id": 8021
+                  },
+                  {
+                    "id": 8010
+                  }
+                ]
+              },
+              {
+                "runes": [
+                  {
+                    "id": 8009
+                  },
+                  {
+                    "id": 9111
+                  },
+                  {
+                    "id": 9101
+                  }
+                ]
+              },
+              {
+                "runes": [
+                  {
+                    "id": 9104
+                  },
+                  {
+                    "id": 9105
+                  },
+                  {
+                    "id": 9103
+                  }
+                ]
+              },
+              {
+                "runes": [
+                  {
+                    "id": 8014
+                  },
+                  {
+                    "id": 8017
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 8100,
+            "name": "Domination",
+            "icon": "perk-images/Styles/7200_Domination.png",
+            "slots": [
+              {
+                "runes": [
+                  {
+                    "id": 8112
+                  },
+                  {
+                    "id": 8128
+                  }
+                ]
+              },
+              {
+                "runes": [
+                  {
+                    "id": 8126
+                  },
+                  {
+                    "id": 8139
+                  }
+                ]
+              },
+              {
+                "runes": [
+                  {
+                    "id": 8137
+                  },
+                  {
+                    "id": 8141
+                  }
+                ]
+              },
+              {
+                "runes": [
+                  {
+                    "id": 8135
+                  },
+                  {
+                    "id": 8105
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -19734,6 +19839,13 @@
                   "title": "",
                   "on": false,
                   "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
                 }
               ]
             },
@@ -19746,6 +19858,13 @@
                   "title": "Legend: Alacrity",
                   "on": true,
                   "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
                 },
                 {
                   "cls": "md-well",
@@ -19998,6 +20117,13 @@
                   "title": "",
                   "on": false,
                   "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
                 }
               ]
             },
@@ -20008,6 +20134,13 @@
                   "cls": "md-well",
                   "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LegendAlacrity/LegendAlacrity.png",
                   "title": "Legend: Alacrity",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
                   "on": false,
                   "mark": false
                 },
@@ -20098,6 +20231,1907 @@
                   "cls": "md-well on",
                   "src": null,
                   "title": "",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-legacy",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardTrees",
+        {
+          "primaryStyle": 8000,
+          "subStyle": 8100,
+          "perks": [
+            8005,
+            8009,
+            9104,
+            8014,
+            8126,
+            8137,
+            5008
+          ]
+        }
+      ],
+      "result": {
+        "aria": "profile.match.runes: Press the Attack · Presence of Mind · Legend: Alacrity · Coup de Grace · Cheap Shot · Sixth Sense",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png",
+                  "title": "Precision",
+                  "on": true,
+                  "mark": false
+                },
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline keys",
+              "options": [
+                {
+                  "cls": "md-ks on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PressTheAttack/PressTheAttack.png",
+                  "title": "Press the Attack",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-ks",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-ks",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PresenceOfMind/PresenceOfMind.png",
+                  "title": "Presence of Mind",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LegendAlacrity/LegendAlacrity.png",
+                  "title": "Legend: Alacrity",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/CoupDeGrace/CoupDeGrace.png",
+                  "title": "Coup de Grace",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": true,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/CheapShot/CheapShot.png",
+                  "title": "Cheap Shot",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/SixthSense/SixthSense.png",
+                  "title": "Sixth Sense",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-no-shards",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardTrees",
+        {
+          "keystone": 8005,
+          "primary": [
+            8005,
+            8009
+          ],
+          "secondary": [
+            8126
+          ]
+        }
+      ],
+      "result": {
+        "aria": "profile.match.runes: Press the Attack · Presence of Mind · Cheap Shot",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png",
+                  "title": "Precision",
+                  "on": true,
+                  "mark": false
+                },
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline keys",
+              "options": [
+                {
+                  "cls": "md-ks on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PressTheAttack/PressTheAttack.png",
+                  "title": "Press the Attack",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-ks",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-ks",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PresenceOfMind/PresenceOfMind.png",
+                  "title": "Presence of Mind",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LegendAlacrity/LegendAlacrity.png",
+                  "title": "Legend: Alacrity",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/CoupDeGrace/CoupDeGrace.png",
+                  "title": "Coup de Grace",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": true,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/CheapShot/CheapShot.png",
+                  "title": "Cheap Shot",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/SixthSense/SixthSense.png",
+                  "title": "Sixth Sense",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-styles-from-the-catalog",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardTrees",
+        {
+          "keystone": 8112,
+          "primary": [
+            8112,
+            8126
+          ],
+          "secondary": [
+            8009,
+            9104
+          ],
+          "shards": [
+            5008,
+            5010,
+            5011
+          ]
+        }
+      ],
+      "result": {
+        "aria": "profile.match.runes: Electrocute · Cheap Shot · Presence of Mind · Legend: Alacrity · Adaptive Kraft, Tempo, HP",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png",
+                  "title": "Precision",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": true,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline keys",
+              "options": [
+                {
+                  "cls": "md-ks on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/Electrocute/Electrocute.png",
+                  "title": "Electrocute",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-ks",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/CheapShot/CheapShot.png",
+                  "title": "Cheap Shot",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/SixthSense/SixthSense.png",
+                  "title": "Sixth Sense",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png",
+                  "title": "Precision",
+                  "on": true,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PresenceOfMind/PresenceOfMind.png",
+                  "title": "Presence of Mind",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LegendAlacrity/LegendAlacrity.png",
+                  "title": "Legend: Alacrity",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/CoupDeGrace/CoupDeGrace.png",
+                  "title": "Coup de Grace",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "shards": [
+                [
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+                    "title": "Adaptive Kraft",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAttackSpeedIcon.png",
+                    "title": "AS",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsCDRScalingIcon.png",
+                    "title": "Fähigkeits-Tempo",
+                    "on": false,
+                    "mark": false
+                  }
+                ],
+                [
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+                    "title": "Adaptive Kraft",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMovementSpeedIcon.png",
+                    "title": "Tempo",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png",
+                    "title": "HP-Skal.",
+                    "on": false,
+                    "mark": false
+                  }
+                ],
+                [
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png",
+                    "title": "HP",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsTenacityIcon.png",
+                    "title": "Zähigkeit",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png",
+                    "title": "HP-Skal.",
+                    "on": false,
+                    "mark": false
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-secondary-style-unknown",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardTrees",
+        {
+          "keystone": 8005,
+          "primary": [
+            8005,
+            8009
+          ],
+          "secondary": [
+            7776
+          ],
+          "primaryStyle": 8000,
+          "secondaryStyle": 9999
+        }
+      ],
+      "result": {
+        "aria": "profile.match.runes: Press the Attack · Presence of Mind",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png",
+                  "title": "Precision",
+                  "on": true,
+                  "mark": false
+                },
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline keys",
+              "options": [
+                {
+                  "cls": "md-ks on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PressTheAttack/PressTheAttack.png",
+                  "title": "Press the Attack",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-ks",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-ks",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PresenceOfMind/PresenceOfMind.png",
+                  "title": "Presence of Mind",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LegendAlacrity/LegendAlacrity.png",
+                  "title": "Legend: Alacrity",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/CoupDeGrace/CoupDeGrace.png",
+                  "title": "Coup de Grace",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": null,
+                  "title": "",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-primary-style-unknown",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardTrees",
+        {
+          "keystone": 7777,
+          "primary": [
+            7777,
+            7776
+          ],
+          "secondary": [
+            8126
+          ],
+          "primaryStyle": 9999,
+          "secondaryStyle": 8100
+        }
+      ],
+      "result": {
+        "aria": "profile.match.runes: Cheap Shot",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png",
+                  "title": "Precision",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline keys",
+              "options": [
+                {
+                  "cls": "md-ks on",
+                  "src": null,
+                  "title": "",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png",
+                  "title": "Precision",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": true,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/CheapShot/CheapShot.png",
+                  "title": "Cheap Shot",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/SixthSense/SixthSense.png",
+                  "title": "Sixth Sense",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-secondary-only",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardTrees",
+        {
+          "secondary": [
+            8126,
+            8137
+          ],
+          "secondaryStyle": 8100,
+          "shards": [
+            5008,
+            5010,
+            5011
+          ]
+        }
+      ],
+      "result": {
+        "aria": "profile.match.runes: Cheap Shot · Sixth Sense · Adaptive Kraft, Tempo, HP",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png",
+                  "title": "Precision",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png",
+                  "title": "Precision",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": true,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/CheapShot/CheapShot.png",
+                  "title": "Cheap Shot",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/SixthSense/SixthSense.png",
+                  "title": "Sixth Sense",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "shards": [
+                [
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+                    "title": "Adaptive Kraft",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAttackSpeedIcon.png",
+                    "title": "AS",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsCDRScalingIcon.png",
+                    "title": "Fähigkeits-Tempo",
+                    "on": false,
+                    "mark": false
+                  }
+                ],
+                [
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+                    "title": "Adaptive Kraft",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMovementSpeedIcon.png",
+                    "title": "Tempo",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png",
+                    "title": "HP-Skal.",
+                    "on": false,
+                    "mark": false
+                  }
+                ],
+                [
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png",
+                    "title": "HP",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsTenacityIcon.png",
+                    "title": "Zähigkeit",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png",
+                    "title": "HP-Skal.",
+                    "on": false,
+                    "mark": false
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-shards-only-is-null",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardTrees",
+        {
+          "shards": [
+            5008,
+            5010,
+            5011
+          ]
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "board-tree-null",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardTrees",
+        null
+      ],
+      "result": null
+    },
+    {
+      "id": "board-tree-empty-list",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardWith",
+        {
+          "keystone": 8005,
+          "primary": [
+            8005,
+            8009,
+            9104,
+            8014
+          ],
+          "secondary": [
+            8126,
+            8137
+          ],
+          "primaryStyle": 8000,
+          "secondaryStyle": 8100,
+          "shards": [
+            5008,
+            5010,
+            5011
+          ]
+        },
+        []
+      ],
+      "result": {
+        "aria": "profile.match.runes: Press the Attack · Presence of Mind · Legend: Alacrity · Coup de Grace · Cheap Shot · Sixth Sense · Adaptive Kraft, Tempo, HP",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline keys",
+              "options": [
+                {
+                  "cls": "md-ks on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PressTheAttack/PressTheAttack.png",
+                  "title": "Press the Attack",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PresenceOfMind/PresenceOfMind.png",
+                  "title": "Presence of Mind",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LegendAlacrity/LegendAlacrity.png",
+                  "title": "Legend: Alacrity",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/CoupDeGrace/CoupDeGrace.png",
+                  "title": "Coup de Grace",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/CheapShot/CheapShot.png",
+                  "title": "Cheap Shot",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/SixthSense/SixthSense.png",
+                  "title": "Sixth Sense",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            },
+            {
+              "shards": [
+                [
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+                    "title": "Adaptive Kraft",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAttackSpeedIcon.png",
+                    "title": "AS",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsCDRScalingIcon.png",
+                    "title": "Fähigkeits-Tempo",
+                    "on": false,
+                    "mark": false
+                  }
+                ],
+                [
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+                    "title": "Adaptive Kraft",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMovementSpeedIcon.png",
+                    "title": "Tempo",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png",
+                    "title": "HP-Skal.",
+                    "on": false,
+                    "mark": false
+                  }
+                ],
+                [
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png",
+                    "title": "HP",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsTenacityIcon.png",
+                    "title": "Zähigkeit",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png",
+                    "title": "HP-Skal.",
+                    "on": false,
+                    "mark": false
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-not-a-list",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardWith",
+        {
+          "keystone": 8005,
+          "primary": [
+            8005,
+            8009,
+            9104,
+            8014
+          ],
+          "secondary": [
+            8126,
+            8137
+          ],
+          "primaryStyle": 8000,
+          "secondaryStyle": 8100,
+          "shards": [
+            5008,
+            5010,
+            5011
+          ]
+        },
+        {
+          "id": 8000
+        }
+      ],
+      "result": {
+        "aria": "profile.match.runes: Press the Attack · Presence of Mind · Legend: Alacrity · Coup de Grace · Cheap Shot · Sixth Sense · Adaptive Kraft, Tempo, HP",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline keys",
+              "options": [
+                {
+                  "cls": "md-ks on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PressTheAttack/PressTheAttack.png",
+                  "title": "Press the Attack",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PresenceOfMind/PresenceOfMind.png",
+                  "title": "Presence of Mind",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LegendAlacrity/LegendAlacrity.png",
+                  "title": "Legend: Alacrity",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/CoupDeGrace/CoupDeGrace.png",
+                  "title": "Coup de Grace",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/CheapShot/CheapShot.png",
+                  "title": "Cheap Shot",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/SixthSense/SixthSense.png",
+                  "title": "Sixth Sense",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            },
+            {
+              "shards": [
+                [
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+                    "title": "Adaptive Kraft",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAttackSpeedIcon.png",
+                    "title": "AS",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsCDRScalingIcon.png",
+                    "title": "Fähigkeits-Tempo",
+                    "on": false,
+                    "mark": false
+                  }
+                ],
+                [
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+                    "title": "Adaptive Kraft",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMovementSpeedIcon.png",
+                    "title": "Tempo",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png",
+                    "title": "HP-Skal.",
+                    "on": false,
+                    "mark": false
+                  }
+                ],
+                [
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png",
+                    "title": "HP",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsTenacityIcon.png",
+                    "title": "Zähigkeit",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png",
+                    "title": "HP-Skal.",
+                    "on": false,
+                    "mark": false
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-sparse",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardWith",
+        {
+          "keystone": 8005,
+          "primary": [
+            8005,
+            8009,
+            9104,
+            8014
+          ],
+          "secondary": [
+            8126,
+            8137
+          ],
+          "primaryStyle": 8000,
+          "secondaryStyle": 8100,
+          "shards": [
+            5008,
+            5010,
+            5011
+          ]
+        },
+        [
+          {
+            "id": 8000,
+            "name": "Precision"
+          },
+          {
+            "id": 8100,
+            "name": "Domination",
+            "slots": [
+              {},
+              {
+                "runes": [
+                  {
+                    "id": 8126
+                  },
+                  {}
+                ]
+              },
+              {
+                "runes": null
+              },
+              {
+                "runes": [
+                  {
+                    "id": 8137
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": {
+        "aria": "profile.match.runes: Press the Attack · Presence of Mind · Legend: Alacrity · Coup de Grace · Cheap Shot · Sixth Sense · Adaptive Kraft, Tempo, HP",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png",
+                  "title": "Precision",
+                  "on": true,
+                  "mark": false
+                },
+                {
+                  "cls": "md-tree",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png",
+                  "title": "Domination",
+                  "on": true,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/CheapShot/CheapShot.png",
+                  "title": "Cheap Shot",
+                  "on": true,
+                  "mark": true
+                },
+                {
+                  "cls": "md-well",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": []
+            },
+            {
+              "line": "md-rune-rowline wells",
+              "options": [
+                {
+                  "cls": "md-well on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/SixthSense/SixthSense.png",
+                  "title": "Sixth Sense",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            },
+            {
+              "shards": [
+                [
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+                    "title": "Adaptive Kraft",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAttackSpeedIcon.png",
+                    "title": "AS",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsCDRScalingIcon.png",
+                    "title": "Fähigkeits-Tempo",
+                    "on": false,
+                    "mark": false
+                  }
+                ],
+                [
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+                    "title": "Adaptive Kraft",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMovementSpeedIcon.png",
+                    "title": "Tempo",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png",
+                    "title": "HP-Skal.",
+                    "on": false,
+                    "mark": false
+                  }
+                ],
+                [
+                  {
+                    "cls": "md-shard on",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png",
+                    "title": "HP",
+                    "on": true,
+                    "mark": true
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsTenacityIcon.png",
+                    "title": "Zähigkeit",
+                    "on": false,
+                    "mark": false
+                  },
+                  {
+                    "cls": "md-shard",
+                    "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png",
+                    "title": "HP-Skal.",
+                    "on": false,
+                    "mark": false
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-null-ids",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardWith",
+        {
+          "keystone": 7777
+        },
+        [
+          {
+            "id": null,
+            "name": "Ghost",
+            "slots": [
+              {
+                "runes": [
+                  {
+                    "id": null
+                  },
+                  {
+                    "id": 7777
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": {
+        "aria": "profile.match.runes: –",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": [
+                {
+                  "cls": "md-tree on",
+                  "src": null,
+                  "title": "Ghost",
+                  "on": true,
+                  "mark": false
+                }
+              ]
+            },
+            {
+              "line": "md-rune-rowline keys",
+              "options": [
+                {
+                  "cls": "md-ks",
+                  "src": null,
+                  "title": "",
+                  "on": false,
+                  "mark": false
+                },
+                {
+                  "cls": "md-ks on",
+                  "src": null,
+                  "title": "",
+                  "on": true,
+                  "mark": true
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "line": "md-rune-rowline trees",
+              "options": []
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "board-tree-id-of-the-wrong-type",
+      "fn": "Date.__profileHistoryOracle",
+      "args": [
+        "runeBoardWith",
+        {
+          "keystone": 8005,
+          "primaryStyle": 8000
+        },
+        [
+          {
+            "id": "8000",
+            "name": "Precision",
+            "slots": [
+              {
+                "runes": [
+                  {
+                    "id": "8005"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "result": {
+        "aria": "profile.match.runes: Press the Attack",
+        "role": "img",
+        "cols": [
+          [
+            {
+              "line": "md-rune-rowline keys",
+              "options": [
+                {
+                  "cls": "md-ks on",
+                  "src": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PressTheAttack/PressTheAttack.png",
+                  "title": "Press the Attack",
                   "on": true,
                   "mark": true
                 }

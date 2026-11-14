@@ -25,6 +25,8 @@ test("the app loads the item DB and the static meta from the preview mock", asyn
   const loaded = await page.evaluate(() => window.__companionData);
   expect(loaded.version).toMatch(/^\d+\.\d+\.\d+$/);
   expect(loaded.patch).toBe(loaded.version.split(".").slice(0, 2).join("."));
+  // The meta carries the runesReforged trees next to the flat rune index.
+  expect(loaded.runeTreeCount).toBeGreaterThan(0);
   // Exactly one load of each command at boot, each carrying a locale argument.
   expect(await callsOf(page, "get_item_db")).toHaveLength(1);
   expect(await callsOf(page, "get_static_meta")).toHaveLength(1);
