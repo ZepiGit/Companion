@@ -28,6 +28,7 @@ use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::profile::state::{Aggregates, Displayed};
 use crate::profile::{lang_code, now_ms, use_snapshot_assets, AssetsMemo};
+use crate::remount::Remount;
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
@@ -173,12 +174,10 @@ fn PoolEntry(
                 }
             }
             if built() {
-                // Keyed by the language: a language switch renders the profile
-                // again in the old UI, and a panel is built with the current
-                // `I18N.t`, so the panel is built anew — open or closed.
-                for code in [lang_code(lang)] {
+                // Built anew by a language change: a panel is built with the
+                // current `I18N.t`, open or closed.
+                Remount { epoch: lang_code(lang),
                     PoolPanel {
-                        key: "{code}",
                         perf: perf.clone(),
                         mastery: mastery.clone(),
                         matches: matches.clone(),

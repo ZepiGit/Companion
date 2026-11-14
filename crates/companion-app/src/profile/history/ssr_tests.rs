@@ -888,7 +888,7 @@ fn the_list_section_is_a_plain_component_for_both_profiles() {
     let rows = rows_of(&golden("fixture-matches"));
     let html = render_in_app(Rc::new(|_, _, _| {}), move || {
         let rows = rows.clone();
-        rsx! { MatchesSection { rows, generation: 0, lang: Lang::En } }
+        rsx! { MatchesSection { rows, lang: Lang::En } }
     });
     assert_eq!(count(&html, "match-entry"), 8);
     assert!(html.contains("profile-section-title"));

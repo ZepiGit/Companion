@@ -16,6 +16,7 @@ pub mod i18n_ctx;
 pub mod image;
 pub mod onboarding;
 pub mod profile;
+pub mod remount;
 pub mod router;
 pub mod settings;
 pub mod state;

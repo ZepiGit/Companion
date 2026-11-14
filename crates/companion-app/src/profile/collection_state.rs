@@ -110,7 +110,7 @@ pub struct Page {
     pub build: u64,
     /// Counts every render of the champion picker.
     pub picker_build: u64,
-    /// The remount key of the search input: it is cleared by the reset.
+    /// The epoch the search input is mounted under: the reset starts a new one.
     pub search_epoch: u64,
     open_request: Option<u64>,
     catalog_request: Option<u64>,
@@ -388,6 +388,12 @@ pub struct WardImages {
 }
 
 impl WardImages {
+    /// How many cards asked so far.
+    #[cfg(test)]
+    pub fn asked(&self) -> u64 {
+        self.next
+    }
+
     /// A ward card was built: the request number it asks with.
     pub fn begin(&mut self) -> u64 {
         self.next += 1;

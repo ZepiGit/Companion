@@ -38,6 +38,7 @@ use crate::image::{sleep_ms, FallbackImg};
 use crate::profile::collection_state::{run_fetch, run_ward, Fetch, Phase};
 use crate::profile::lightbox::OpenLightbox;
 use crate::profile::{host_of, AssetsMemo};
+use crate::remount::Remount;
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
@@ -323,9 +324,8 @@ fn Rail(page: u64, rail: RailView, search_epoch: u64, picker_epoch: u64, lang: L
             }
         }
         // The reset builds the input anew, so it shows the empty text.
-        for built in [search_epoch] {
+        Remount { epoch: search_epoch,
             SearchBox {
-                key: "{built}",
                 page,
                 placeholder: rail.search_placeholder.clone(),
                 lang,
@@ -480,7 +480,7 @@ fn Content(page: u64, epoch: u64, content: ContentView, lang: Lang) -> Element {
                                 SkinCardView { key: "{epoch}-{group_index}-{card_index}", card: skin.clone(), lang }
                             },
                             Card::Plain(plain) => rsx! {
-                                PlainCardView { key: "{epoch}-{group_index}-{card_index}", card: plain.clone(), epoch }
+                                PlainCardView { key: "{epoch}-{group_index}-{card_index}", card: plain.clone() }
                             },
                         }
                     }
@@ -543,15 +543,16 @@ fn SkinCardView(card: SkinCard, lang: Lang) -> Element {
 
 /// `plainCard`: an icon, ward or emote.
 #[component]
-fn PlainCardView(card: PlainCard, epoch: u64) -> Element {
+fn PlainCardView(card: PlainCard) -> Element {
     rsx! {
         article { class: "col-card", title: card.title.clone(),
             div { class: "{card.art_class}",
                 // The emblem of a ward without an image path is fetched; it
                 // joins the monogram, in front of it, when it arrives. The card is
-                // built anew by every render, and asks anew.
+                // built anew by every render of the content (its key carries the
+                // epoch), and so asks anew.
                 if let Some(ward_id) = card.hydrate {
-                    WardEmblem { key: "{epoch}", ward_id }
+                    WardEmblem { ward_id }
                 }
                 if let Some(img) = card.img.clone() {
                     FallbackImg { class: String::new(), title: card.alt.clone(), primary: img, loading: Some("lazy".to_owned()) }

@@ -172,6 +172,16 @@ impl Page {
         self.remember_listeners(mutations.edits);
     }
 
+    /// How many listeners of that name the page has created so far. An element
+    /// that is built again creates its listeners again, so the count moves by a
+    /// remount and by nothing else.
+    pub fn listener_count(&self, name: &str) -> usize {
+        self.listeners
+            .iter()
+            .filter(|(listener, _)| listener == name)
+            .count()
+    }
+
     /// Lets the effects and the tasks of the page run, as the event loop of a
     /// renderer would between two renders, and renders what they changed.
     pub fn run_effects(&mut self) {
