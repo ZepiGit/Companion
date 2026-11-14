@@ -24,6 +24,7 @@ In der Champion-Auswahl zeigt der Live-Tab das Draft-Board: Teams, Bans, Pick-Ad
 2. Pick-Advisor (`get_pick_suggestions`), Team-Analyse (`get_draft_intel` + `normalize_draft_intel`), Lane-Matchup (`live_matchup::resolve`, auch als Chip `#banner-matchup` in der Topbar), Trinket/Wards/Level-Plan/Prognose aus `companion_core::draft`.
 3. Lobby-Scout: je Mitspieler Rang, Winrate, Top-Mastery über `get_profile_for`, mit Sequenzzähler und Zustandskarten.
 4. Timer und „unbekannt/wartet"-Zustände wie im JS.
+5. Übergabe aus dem Review von Ticket 49: Während der Champion-Auswahl setzt `updateMatchContext(p)` (`ui/main.js:338–366`) den Match-Kontext, den auch die Inline-Vorschau der Overlay-Karten liest (`activeMatchContext || buildsDataContext()`, `ui/main.js:5710`). Den Kontext samt seinem Ende in den gemeinsamen App-Zustand schreiben, den die Vorschau aus Ticket 49 liest (Naht im Answer von Ticket 49); Test: Browse-Modus Rift, Arena-Auswahl mit nur-Arena-Build → die Vorschau zeigt das Arena-Ziel.
 
 ## Orakel
 Draft-Fälle der Specs im Paritäts-Manifest; Roundtrip-Tests gegen die `champ-select`-Fixtures. Mutationsprobe an der `seq`-Regel.

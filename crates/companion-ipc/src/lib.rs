@@ -50,6 +50,8 @@ pub use payloads::history::{
     Participant, ParticipantTimeline, RiotBackfillArgs, SkillPoint, SyncAnswer, Timeline, V5Event,
     V5Participant, V5Timeline,
 };
+// The static catalogs (`get_static_meta`).
+pub use payloads::meta::{RuneOption, RuneSlot, RuneTree, StaticMetaPayload};
 // The profile commands (profile tab).
 pub use payloads::profile::{
     ChampionPerformance, GetProfileForArgs, GetProfileStatsArgs, GetRankHistoryArgs,

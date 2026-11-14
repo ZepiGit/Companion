@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 
 pub mod collection;
 pub mod history;
+pub mod meta;
 pub mod profile;
 
 /// `status` — lifecycle of one backend source (data dragon, game watcher, LCU).

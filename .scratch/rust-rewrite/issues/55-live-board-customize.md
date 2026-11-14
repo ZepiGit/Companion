@@ -25,6 +25,7 @@ Im Spiel zeigt der Live-Tab Runen, Skill-Reihenfolge, Matchups, Next-Buy mit Kom
 3. Customize-Drawer: Reihenfolge per Drag und Tastatur, Verstecken, Zurücksetzen; Persistenz in `liveLayout_v1`, `liveHidden_v1` über `companion_core::layout`.
 4. Mayhem-Karte: gewählte Augments aus `augment-picks` und Tiers.
 5. Leerzustand `#live-empty` mit den zwei Sprungknöpfen.
+6. Übergabe aus dem Review von Ticket 49: der Lebenszyklus des `live`-Handlers, den die Overlay-Vorschau mitliest, muss in den gemeinsamen Zustand schreiben (Naht im Answer von Ticket 49): `LolData.setCurrentChamp({ id, name })` aus dem Snapshot vor dem Goldziel (`ui/main.js:5844`), `skips_v1` beim Betreten eines Matches leeren (`:5830–5831`), gekaufte Rezeptbäume anrechnen und `flexTarget_v1`/`targetMode_v1` beim Kauf des manuellen Ziels zurücksetzen (`:5852–5866`). Tests über echte `live`-Events: anderer Live-Champion als der gespeicherte Pick, Skips aus dem Vormatch, Kauf des manuellen Ziels.
 
 ## Orakel
 `ingame-*`-Fälle im Paritäts-Manifest; Unit-Tests für das Layout. Mutationsprobe an der Persistenz der Reihenfolge.

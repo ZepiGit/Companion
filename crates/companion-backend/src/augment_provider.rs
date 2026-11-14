@@ -225,10 +225,9 @@ fn http() -> Result<&'static reqwest::Client, String> {
     static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     CLIENT
         .get_or_init(|| {
-            reqwest::Client::builder()
-                .user_agent(crate::recommendations::UA)
-                .timeout(Duration::from_secs(12))
-                .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            crate::http::external_with_redirect(
+                Duration::from_secs(12),
+                reqwest::redirect::Policy::custom(|attempt| {
                     let url = attempt.url();
                     if attempt.previous().len() < 3
                         && url.scheme() == "https"
@@ -241,9 +240,9 @@ fn http() -> Result<&'static reqwest::Client, String> {
                     } else {
                         attempt.stop()
                     }
-                }))
-                .build()
-                .map_err(|e| e.to_string())
+                }),
+            )
+            .map_err(|e| e.to_string())
         })
         .as_ref()
         .map_err(Clone::clone)

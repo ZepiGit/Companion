@@ -394,10 +394,11 @@ impl StaticData {
 
     /// The web-build test hook the next-suite specs read: the old UI exposes
     /// `LolData` as a window global; the Dioxus build publishes the loaded
-    /// item count, the patch and the locale of the finished load instead. A
-    /// load that is no longer the newest request publishes nothing, so the
-    /// hook never pairs an old locale with newer catalogs. Web build only: the
-    /// desktop exe has no spec reading it, and SSR runs no tasks.
+    /// item count, the patch, the number of rune trees and the locale of the
+    /// finished load instead. A load that is no longer the newest request
+    /// publishes nothing, so the hook never pairs an old locale with newer
+    /// catalogs. Web build only: the desktop exe has no spec reading it, and
+    /// SSR runs no tasks.
     async fn publish_loaded_hook(&self, locale: &str) {
         #[cfg(target_arch = "wasm32")]
         {
@@ -418,6 +419,7 @@ impl StaticData {
                     "itemCount": items.len(),
                     "version": meta.version,
                     "patch": companion_core::assets_url::patch_prefix(&meta.version),
+                    "runeTreeCount": meta.rune_trees.as_ref().map(Vec::len),
                 });
                 format!("window.__companionData = {hook};")
             };
@@ -648,6 +650,33 @@ mod tests {
             assets.icon_url(3074).as_deref(),
             Some("https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/3074.png")
         );
+    }
+
+    /// What the real backend parser writes for a real runesReforged.json.
+    fn backend_meta_with_trees() -> Value {
+        serde_json::from_str(include_str!(
+            "../../../companion-ipc/tests/fixtures/static_meta_backend.json"
+        ))
+        .expect("the fixture is JSON")
+    }
+
+    #[test]
+    fn the_catalog_carries_the_rune_trees_of_the_backend_answer() {
+        let backend = FakeBackend::new(Ok(backend_items()), Ok(backend_meta_with_trees()));
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock(), "en_US"));
+        let assets = state.into_inner().assets();
+        let trees = assets.rune_trees.expect("the URL-builder state has trees");
+        let ids: Vec<Option<i64>> = trees.iter().map(|tree| tree.id.get()).collect();
+        assert_eq!(ids, [8100, 8300, 8000, 8400, 8200].map(Some));
+        assert_eq!(trees[2].slots().len(), 4);
+
+        // A producer without the key leaves the catalog without trees, so the
+        // boards fall back to the chosen runes.
+        let backend = FakeBackend::new(Ok(backend_items()), Ok(backend_meta()));
+        let state = RefCell::new(StaticDataState::default());
+        wait_immediate(reload(&state, &backend, &clock(), "en_US"));
+        assert_eq!(state.into_inner().assets().rune_trees, None);
     }
 
     #[test]

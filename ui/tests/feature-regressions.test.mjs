@@ -875,7 +875,7 @@ test("P1-Slice 1: Draft-Board ist die einzige Champ-Select-Fläche", () => {
     assert.ok(shared.includes(fn), fn);
   }
   // Backend: full lane list in the synergy envelope; the pick advisor reads it first.
-  const recRust = read("crates", "companion-backend", "src", "recommendations.rs");
+  const recRust = read("crates", "companion-backend", "src", "recommendations", "opgg.rs");
   assert.match(recRust, /fn matchup_envelope\(/);
   assert.match(recRust, /"matchups": matchups,/);
   const advisorRust = read("crates", "companion-backend", "src", "pick_advisor.rs");

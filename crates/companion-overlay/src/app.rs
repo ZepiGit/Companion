@@ -22,7 +22,7 @@ use companion_core::overlay::panels::{read_panel_pos, PanelPos};
 use companion_core::overlay::skills::SkillsModel;
 use companion_core::overlay::timeline::{self, Timeline, TimelineInput};
 use companion_core::overlay::wards::WardsModel;
-use companion_core::prefs::{keys, Mutation, OverlayHold};
+use companion_core::prefs::{keys, HoldMode, Mutation, OverlayHold};
 use companion_ipc::events::AppEvent;
 use egui::Color32;
 
@@ -31,6 +31,7 @@ use crate::drag::PanelDrag;
 use crate::gate::{Deadlines, GateInput, Panel, PanelGate, Stamp, WallObservation};
 use crate::icons::IconCache;
 use crate::layout;
+use crate::panels::augment_badges;
 use crate::panels::item_diff;
 use crate::panels::next_buy;
 use crate::panels::skills;
@@ -76,6 +77,11 @@ pub trait Shell: Send + Sync {
     }
     /// The "Fertig" button of move mode (ui/overlay.js:1127).
     fn finish_move_mode(&self);
+    /// `invoke("publish_native_overlay_minimap", { frame })`
+    /// (ui/overlay.js:1138). A host that refuses it clears the store's
+    /// bridge memory, so the same frame goes out again at the next render.
+    /// Preview and the tests that do not look at the bridge send nothing.
+    fn publish_minimap(&self, _frame: serde_json::Value) {}
 }
 
 /// `OVERLAY_PANELS`' nameKey per panel (ui/shared.js:900-911), for the
@@ -136,6 +142,8 @@ pub struct OverlayApp {
     /// positions and clamps with the measured `offsetWidth`/`offsetHeight`;
     /// a panel that was never painted falls back to the default size.
     sizes: HashMap<Panel, (f64, f64)>,
+    /// The window as the frames saw it, for the draws it causes.
+    augment_window: augment_badges::WindowWatch,
 }
 
 impl OverlayApp {
@@ -152,6 +160,7 @@ impl OverlayApp {
             catalog: ItemCatalog::new(),
             icons: IconCache::detached(),
             sizes: HashMap::new(),
+            augment_window: augment_badges::WindowWatch::default(),
         }
     }
 
@@ -219,55 +228,7 @@ impl OverlayApp {
     }
 
     fn gate_input(&self, panel: Panel, now: Duration) -> GateInput {
-        let evidence = self.evidence(panel);
-        let hold = self
-            .state
-            .prefs()
-            .get_json::<OverlayHold>(keys::OVERLAY_HOLD_V1)
-            .unwrap_or_default();
-        let config = PanelGate::hold_for(&hold, panel);
-        let stored = match panel {
-            // The jungler and relic switches are JSON configs the backend owns,
-            // not the "1"/"0" spelling of the other switches.
-            Panel::Jungler => self
-                .state
-                .prefs()
-                .get_json::<serde_json::Value>(keys::JUNGLE_TRACKER_V1)
-                .and_then(|value| value.get("enabled")?.as_bool())
-                .map(|on| if on { "1" } else { "0" }),
-            Panel::Relics => self
-                .state
-                .prefs()
-                .get_json::<serde_json::Value>(keys::RELIC_TRACKER_V1)
-                .and_then(|value| value.get("enabled")?.as_bool())
-                .map(|on| if on { "1" } else { "0" }),
-            _ => self.state.prefs().get(panel.switch_key()),
-        };
-        GateInput {
-            master_enabled: self.state.overlays_allowed(),
-            switch_on: self.gate.switch_on(panel, stored),
-            received_at: evidence.map(|received| received.received_at),
-            observed: evidence.and_then(|received| self.observation(received)),
-            live: self.state.live().map(|received| Stamp {
-                received_at: received.received_at,
-                observed: self.observation(received),
-            }),
-            // An event carries no transfer time: the JS counts one only for
-            // the reply of a snapshot request, which this process never makes.
-            deadlines: if panel == Panel::Augments {
-                evidence.and_then(|received| {
-                    Deadlines::from_payload(&received.value.raw, Duration::ZERO)
-                })
-            } else {
-                None
-            },
-            now,
-            hold_mode: config.mode,
-            hold_key: config.key,
-            down_keys: self.state.down_keys().clone(),
-            moving: self.state.moving(),
-            window_hidden: false,
-        }
+        gate_input_for(&self.state, panel, now)
     }
 
     /// The timeline of one frame. The two row groups open by their own gate:
@@ -298,32 +259,16 @@ impl OverlayApp {
     /// after that moment, so its rows are gone in the frame that follows. The
     /// gate owns the freshness rule; this only asks it for every panel.
     pub fn repaint_after(&self, now: Duration) -> Duration {
-        Panel::ALL
+        let due = Panel::ALL
             .into_iter()
             .filter_map(|panel| self.gate.next_expiry(panel, &self.gate_input(panel, now)))
             .map(|left| whole_ms(left) + EXPIRY_MARGIN)
-            .fold(IDLE_REPAINT, Duration::min)
-    }
-
-    /// What the payload says about when it was observed, against the wall
-    /// clock of this moment.
-    fn observation(&self, received: &Received<Parsed<RawPayload>>) -> Option<WallObservation> {
-        Some(WallObservation {
-            observed_ms: observed_at_unix_ms(&received.value.raw)?,
-            now_ms: self.state.wall_now_ms(),
-        })
-    }
-
-    /// The evidence the panel paints from. Panels without an evidence stream
-    /// report nothing; `Panel::freshness` decides whether and how the age of
-    /// what is reported counts.
-    fn evidence(&self, panel: Panel) -> Option<&Received<Parsed<RawPayload>>> {
-        match panel {
-            Panel::Relics => self.state.relic_timers(),
-            Panel::Augments => self.state.augment_selection(),
-            Panel::Jungler => self.state.jungle_tracker(),
-            Panel::Skills | Panel::Wards => None,
-            _ => self.state.live(),
+            .fold(IDLE_REPAINT, Duration::min);
+        // The minimap view renders when its evidence runs out, whether a
+        // layer shows or not (its frame goes to the bridge as well).
+        match self.state.minimap_expiry() {
+            Some(at) => due.min(at.saturating_sub(now)),
+            None => due,
         }
     }
 
@@ -451,6 +396,154 @@ impl OverlayApp {
     fn paint_finish_button(&self, ui: &mut egui::Ui, language: &str) {
         paint_finish_button(ui, language, self.shell.as_ref());
     }
+
+    /// The minimap layer of this frame and, in move mode, its calibration
+    /// tool. The expiry render of the page runs first, on the shared store,
+    /// so the frame paints what it decided.
+    fn paint_minimap(&mut self, ui: &mut egui::Ui, now: Duration, language: &str) {
+        let origin = crate::minimap::origin_of(ui.ctx());
+        if let Some(shared) = &self.shared {
+            if let Ok(mut state) = shared.lock() {
+                let shell = self.shell.as_deref().unwrap_or(&NoShell);
+                if crate::bridge_frame::on_frame(&mut state, now, shell) {
+                    self.state = state.clone();
+                }
+            }
+        }
+        let view = crate::minimap::layer_view(&self.state, now, origin);
+        let tool = crate::minimap::tool_view(&self.state, origin);
+        let texts = panels::minimap_tool::ToolTexts {
+            fields: crate::minimap::Field::ALL
+                .map(|field| self.state.minimap_tool().field_text(field).to_owned()),
+            duration: self.state.minimap_tool().duration_text().to_owned(),
+        };
+        let dragging = self.state.minimap_tool().dragging();
+        let ctx = PanelCtx {
+            theme: &self.theme,
+            language,
+            scale: ui.ctx().pixels_per_point(),
+        };
+        panels::minimap_layer::paint(ui, &view, &ctx);
+        let Some(tool) = tool else {
+            return;
+        };
+        let actions = panels::minimap_tool::paint(ui, &tool, &texts, dragging, &ctx);
+        if actions.is_empty() {
+            return;
+        }
+        // The actions change the store the pipe thread writes too, in the
+        // order the user made them; this frame's copy follows.
+        let shell = self.shell.clone();
+        let shell: &dyn Shell = shell.as_deref().unwrap_or(&NoShell);
+        let apply = |state: &mut OverlayState| {
+            for action in actions {
+                crate::minimap::apply_tool_action(state, action, now, origin, shell);
+            }
+        };
+        match &self.shared {
+            Some(shared) => {
+                if let Ok(mut state) = shared.lock() {
+                    apply(&mut state);
+                    self.state = state.clone();
+                }
+            }
+            None => apply(&mut self.state),
+        }
+        ui.ctx().request_repaint();
+    }
+}
+
+/// The host of a shell that has none (preview): every call goes nowhere,
+/// like the page's invokes before a backend exists.
+struct NoShell;
+
+impl Shell for NoShell {
+    fn save_panel_pos(&self, _mutation: Mutation) {}
+
+    fn finish_move_mode(&self) {}
+}
+
+/// What `panel`'s gate reads from the store at `now`. One function for the
+/// frame and for the minimap layer, which combines the gates of several
+/// panels the way `renderObservedMinimapLayers` does.
+pub(crate) fn gate_input_for(state: &OverlayState, panel: Panel, now: Duration) -> GateInput {
+    let gate = PanelGate::new();
+    let evidence = evidence_of(state, panel);
+    let hold = state
+        .prefs()
+        .get_json::<OverlayHold>(keys::OVERLAY_HOLD_V1)
+        .unwrap_or_default();
+    let config = PanelGate::hold_for(&hold, panel);
+    let stored = match panel {
+        // The jungler and relic switches are JSON configs the backend owns,
+        // not the "1"/"0" spelling of the other switches.
+        Panel::Jungler => state
+            .prefs()
+            .get_json::<serde_json::Value>(keys::JUNGLE_TRACKER_V1)
+            .and_then(|value| value.get("enabled")?.as_bool())
+            .map(|on| if on { "1" } else { "0" }),
+        Panel::Relics => state
+            .prefs()
+            .get_json::<serde_json::Value>(keys::RELIC_TRACKER_V1)
+            .and_then(|value| value.get("enabled")?.as_bool())
+            .map(|on| if on { "1" } else { "0" }),
+        _ => state.prefs().get(panel.switch_key()),
+    };
+    GateInput {
+        master_enabled: state.overlays_allowed(),
+        switch_on: gate.switch_on(panel, stored),
+        received_at: evidence.map(|received| received.received_at),
+        observed: evidence.and_then(|received| observation_of(state, received)),
+        live: state.live().map(|received| Stamp {
+            received_at: received.received_at,
+            observed: observation_of(state, received),
+        }),
+        // An event carries no transfer time: the JS counts one only for
+        // the reply of a snapshot request, which this process never makes.
+        deadlines: if panel == Panel::Augments {
+            evidence
+                .and_then(|received| Deadlines::from_payload(&received.value.raw, Duration::ZERO))
+        } else {
+            None
+        },
+        now,
+        // The plates have no hold row: `renderAugmentBadges` never reads
+        // `overlayHold_v1`, so a missing entry must not default them to Tab.
+        hold_mode: if panel == Panel::Augments {
+            HoldMode::Always
+        } else {
+            config.mode
+        },
+        hold_key: config.key,
+        down_keys: state.down_keys().clone(),
+        moving: state.moving(),
+        window_hidden: !state.window_visible(),
+    }
+}
+
+/// What the payload says about when it was observed, against the wall
+/// clock of this moment.
+fn observation_of(
+    state: &OverlayState,
+    received: &Received<Parsed<RawPayload>>,
+) -> Option<WallObservation> {
+    Some(WallObservation {
+        observed_ms: observed_at_unix_ms(&received.value.raw)?,
+        now_ms: state.wall_now_ms(),
+    })
+}
+
+/// The evidence the panel paints from. Panels without an evidence stream
+/// report nothing; `Panel::freshness` decides whether and how the age of
+/// what is reported counts.
+fn evidence_of(state: &OverlayState, panel: Panel) -> Option<&Received<Parsed<RawPayload>>> {
+    match panel {
+        Panel::Relics => state.relic_timers(),
+        Panel::Augments => state.augment_selection(),
+        Panel::Jungler => state.jungle_tracker(),
+        Panel::Skills | Panel::Wards => None,
+        _ => state.live(),
+    }
 }
 
 /// One event of the pipe loop, applied to the store the way the JS handlers
@@ -471,6 +564,9 @@ pub fn apply_event(
     for mutation in state.apply_with(event, now, items) {
         shell.save_pref(mutation);
     }
+    // Every event the page answers with a render reaches the minimap view:
+    // its frame, its bridge publish and its read of the calibrations.
+    crate::bridge_frame::after_event(state, now, shell);
 }
 
 /// An event the pipe loop has just received: stamped with the store's own
@@ -603,6 +699,9 @@ impl eframe::App for OverlayApp {
         let view = ui.max_rect();
         let view_size = (view.width() as f64, view.height() as f64);
         let moving = self.state.moving();
+        // The window is looked at every frame, whether or not plates are due.
+        self.augment_window
+            .observe(&self.state, ui.ctx(), view_size);
         let timeline = self.timeline(now, view_size.1);
 
         // Movable panels: one positioned slot each, the shared `stackY` of
@@ -710,7 +809,10 @@ impl eframe::App for OverlayApp {
             }
         }
 
-        // The layer panels (inhibitors, minimap, live evidence) render inside
+        // The minimap layers (markers, inhibitors, relics) and the tool.
+        self.paint_minimap(ui, now, &language);
+
+        // The other layer panels (live evidence, augment cards) render inside
         // other panels or layers; until those tickets land the shell paints
         // the placeholders in flow.
         let ctx = PanelCtx {
@@ -719,11 +821,24 @@ impl eframe::App for OverlayApp {
             scale: ui.ctx().pixels_per_point(),
         };
         for panel in Panel::ALL {
+            let minimap = matches!(panel, Panel::Inhibitors | Panel::Minimap | Panel::Relics);
             if !Panel::MOVABLE.contains(&panel)
+                && !minimap
+                && panel != Panel::Augments
                 && self.gate.visible(panel, &self.gate_input(panel, now))
             {
                 panels::paint(ui, panel, &model, &ctx);
             }
+        }
+        // The augment plates sit over the game's cards, at the coordinates the
+        // controller's snapshot gives them.
+        if self
+            .gate
+            .visible(Panel::Augments, &self.gate_input(Panel::Augments, now))
+        {
+            let plates =
+                augment_badges::plates(&self.state, ui.ctx(), view_size, now, &self.augment_window);
+            augment_badges::paint(ui, &plates, &ctx);
         }
 
         if moving {

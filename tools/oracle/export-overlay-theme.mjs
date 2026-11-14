@@ -175,8 +175,86 @@ function driveItemsIncomplete() {
   previewRuntime.emit("live", F.w2.items({ unknownKey: "W2Enemy1#EUW", observedAtUnixMs: Date.now() }));
 }
 
+// One augment offer through the preview runtime: a fixture snapshot of the
+// preview scenario's stage in `mode`, optionally with the first card rated D
+// (the fixtures carry S, A, B and, on a reopened offer, C).
+function augmentOf(revision, stage, mode, generation, rated) {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  const snapshot = JSON.parse(JSON.stringify(F.augmentSelectionSnapshot(revision, stage, mode, generation)));
+  if (rated) Object.assign(snapshot.choices[0].rating, rated);
+  previewRuntime.emit("augment-selection", snapshot);
+}
+
+const driveAugmentsArena = () => augmentOf(50, "visible", "arena", 1);
+const driveAugmentsArenaC = () => augmentOf(51, "reopened", "arena", 1);
+const driveAugmentsArenaD = () => augmentOf(52, "visible", "arena", 1, { label: "D", tierId: 5 });
+const driveAugmentsMayhem = () => augmentOf(53, "visible", "mayhem", 2);
+const driveAugmentsMayhemC = () => augmentOf(54, "reopened", "mayhem", 2);
+const driveAugmentsMayhemD = () => augmentOf(55, "visible", "mayhem", 2, { label: "D", tierId: 5 });
+
 function driveMoveMode() {
   previewRuntime.emit("move-mode", { on: true });
+}
+
+// The minimap layer on the W2 Rift scenario: a saved frame for the W2 HUD
+// (1920x1080, minimap scale 1000, global scale 1000) confirms the minimap, so
+// the legacy baron marker draws next to the observed inhibitor labels. Live
+// ticks keep the evidence fresh while the page is read.
+function driveMinimapMarkers() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  AppStorage.setItem("overlayHold_v1", JSON.stringify({
+    timers: { mode: "always", key: "Tab" }, inhibitors: { mode: "always", key: "Tab" },
+  }));
+  AppStorage.setItem("minimapCalibration_v1", JSON.stringify({
+    "11:Default:1920:1080:1000:1000:0": { rect: { x: 1640, y: 800, width: 280, height: 280 }, anchors: {} },
+  }));
+  const baron = { id: 10, name: "BaronKill", time: 800, dragon: "", inhib: "", killerTeam: "ORDER", inhibTeam: null, inhibLane: null };
+  const tick = () => previewRuntime.emit("live", F.w2.inhibSr({
+    events: [...F.w2.inhibSrEvents(), baron], observedAtUnixMs: Date.now(),
+  }));
+  tick();
+  globalThis.__minimapTick = setInterval(tick, 250);
+}
+
+// The calibration tool, its frame and the target buttons: move mode.
+function driveMinimapTool() {
+  previewRuntime.emit("move-mode", { on: true });
+}
+
+// A camp started by hand from its target button, then move mode off: the
+// manual marker.
+function driveManualCamp() {
+  document.getElementById("minimap-duration").value = "90";
+  document.querySelector('.minimap-target[data-target="jungle:OrderBlueBuff1"]').click();
+  previewRuntime.emit("move-mode", { on: false });
+}
+
+// The heal relic layer on the W2 ARAM scenario: an observed pickup of heal:1
+// at 110 s (next spawn 202.5 s), with fresh live and relic evidence while the
+// page is read. At 150 s the number has 53 s left, at 175 s 28 s (gold).
+// Each driver runs alone in the page, so the two carry the same body.
+function driveRelicsNormal() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  AppStorage.setItem("overlayHold_v1", JSON.stringify({ timers: { mode: "always", key: "Tab" } }));
+  clearInterval(globalThis.__relicTick);
+  globalThis.__relicRevision = globalThis.__relicRevision ?? 500;
+  const tick = () => {
+    previewRuntime.emit("live", F.w2.relicLive({ gameTime: 150, observedAtUnixMs: Date.now() }));
+    previewRuntime.relic.set(F.w2.relicSnapshot({ revision: globalThis.__relicRevision++, observedAtUnixMs: Date.now() }));
+  };
+  tick();
+  globalThis.__relicTick = setInterval(tick, 200);
+}
+
+function driveRelicsGold() {
+  const F = globalThis.__LOLCOMPANION_PREVIEW_FIXTURES__;
+  clearInterval(globalThis.__relicTick);
+  const tick = () => {
+    previewRuntime.emit("live", F.w2.relicLive({ gameTime: 175, observedAtUnixMs: Date.now() }));
+    previewRuntime.relic.set(F.w2.relicSnapshot({ revision: globalThis.__relicRevision++, observedAtUnixMs: Date.now() }));
+  };
+  tick();
+  globalThis.__relicTick = setInterval(tick, 200);
 }
 
 // ---------------------------------------------------------------------------
@@ -372,6 +450,133 @@ const OVERLAY_SCENES = [
       },
     ],
   },
+  {
+    id: "minimap layer and calibration tool",
+    scenario: "overlay-w2-inhib-sr",
+    steps: [
+      {
+        run: driveMinimapMarkers,
+        wait: '#minimap-timers > .minimap-timer[data-source="live"]',
+        measure: {
+          "minimap.marker_fill": ['#minimap-timers > .minimap-timer[data-source="live"]', "backgroundColor"],
+          "minimap.marker_border": ['#minimap-timers > .minimap-timer[data-source="live"]', "borderTopColor"],
+          "minimap.marker_text": ['#minimap-timers > .minimap-timer[data-source="live"]', "color"],
+          "minimap.inhibitor_text": ["#inhibitor-timers > .inhibitor-timer", "color"],
+          "minimap.inhibitor_shadow": ["#inhibitor-timers > .inhibitor-timer", "textShadow"],
+        },
+      },
+      {
+        run: driveMinimapTool,
+        wait: ".minimap-target-layer:not([hidden]) > .minimap-target",
+        measure: {
+          "minimap.tool_fill": ["#minimap-tool", "backgroundColor"],
+          "minimap.tool_border": ["#minimap-tool", "borderTopColor"],
+          "minimap.tool_text": ["#minimap-tool", "color"],
+          "minimap.control_fill": ["#minimap-save", "backgroundColor"],
+          "minimap.control_border": ["#minimap-save", "borderTopColor"],
+          "minimap.control_text": ["#minimap-save", "color"],
+          "minimap.input_fill": ["#minimap-x", "backgroundColor"],
+          "minimap.input_border": ["#minimap-x", "borderTopColor"],
+          "minimap.frame_border": [".minimap-calibration", "borderTopColor"],
+          "minimap.frame_fill": [".minimap-calibration", "backgroundColor"],
+          "minimap.handle_fill": [".minimap-calibration > .minimap-resize", "backgroundColor"],
+          "minimap.handle_border": [".minimap-calibration > .minimap-resize", "borderTopColor"],
+          "minimap.target_fill": [".minimap-target-layer > .minimap-target", "backgroundColor"],
+          "minimap.target_text": [".minimap-target-layer > .minimap-target", "color"],
+          "minimap.target_border": [".minimap-target-layer > .minimap-target", "borderTopColor"],
+        },
+      },
+      {
+        run: driveManualCamp,
+        wait: '#minimap-timers > .minimap-timer[data-source="manual"]',
+        measure: {
+          "minimap.manual_border": ['#minimap-timers > .minimap-timer[data-source="manual"]', "borderTopColor"],
+        },
+      },
+    ],
+  },
+  {
+    id: "heal relics",
+    scenario: "overlay-w2-relic",
+    steps: [
+      {
+        run: driveRelicsNormal,
+        wait: '#aram-heal-timers > .aram-heal-timer[data-relic-id="heal:1"]',
+        measure: {
+          "minimap.heal_normal": ['#aram-heal-timers > .aram-heal-timer[data-relic-id="heal:1"]', "color"],
+          "minimap.heal_outline": ['#aram-heal-timers > .aram-heal-timer[data-relic-id="heal:1"]', "textShadow"],
+        },
+      },
+      {
+        run: driveRelicsGold,
+        wait: "#aram-heal-timers > .aram-heal-timer:not([style*='226, 228, 233'])",
+        measure: {
+          "minimap.heal_gold": ['#aram-heal-timers > .aram-heal-timer[data-relic-id="heal:1"]', "color"],
+        },
+      },
+    ],
+  },
+];
+
+// The augment plates over the selection cards (ui/overlay.html `.aug-badge`):
+// the plate, its border, its three text colours and the accent edge of every
+// tier on both scales. The fixture offer lives 1.2 s, so each step drives a
+// fresh snapshot and reads at once.
+const plate = (slot) => `#augment-badges .aug-badge[data-slot="${slot}"]`;
+const edges = (scale, mode, tiers) =>
+  Object.fromEntries(
+    tiers.map(([key, slot, tier]) => [
+      `augment.edge_${scale}_${key}`,
+      [`${plate(slot)}[data-mode="${mode}"][data-tier="${tier}"]`, "borderLeftColor"],
+    ]),
+  );
+const AUGMENT_SCENES = [
+  {
+    id: "augment plates",
+    scenario: "ingame-augment-choice",
+    steps: [
+      {
+        run: driveAugmentsArena,
+        wait: `${plate(0)}[data-mode="arena"][data-tier="S"]`,
+        measure: {
+          "augment.background": [plate(1), "backgroundColor"],
+          "augment.border": [plate(1), "borderTopColor"],
+          "augment.border_right": [plate(1), "borderRightColor"],
+          "augment.tier": [`${plate(0)} > .aug-badge-tier`, "color"],
+          "augment.context": [`${plate(1)} .aug-badge-context`, "color"],
+          "augment.source": [`${plate(1)} .aug-badge-source`, "color"],
+          "augment.pick_rate_label": [`${plate(0)} .aug-badge-pick-rate-label`, "color"],
+          "augment.pick_rate_value": [`${plate(0)} .aug-badge-pick-rate-value`, "color"],
+          ...edges("arena", "arena", [["s", 0, "S"], ["b", 1, "B"], ["a", 2, "A"]]),
+        },
+      },
+      {
+        run: driveAugmentsArenaC,
+        wait: `${plate(0)}[data-mode="arena"][data-tier="C"]`,
+        measure: edges("arena", "arena", [["c", 0, "C"]]),
+      },
+      {
+        run: driveAugmentsArenaD,
+        wait: `${plate(0)}[data-mode="arena"][data-tier="D"]`,
+        measure: edges("arena", "arena", [["d", 0, "D"]]),
+      },
+      {
+        run: driveAugmentsMayhem,
+        wait: `${plate(0)}[data-mode="mayhem"][data-tier="S"]`,
+        measure: edges("mayhem", "mayhem", [["s", 0, "S"], ["b", 1, "B"], ["a", 2, "A"]]),
+      },
+      {
+        run: driveAugmentsMayhemC,
+        wait: `${plate(0)}[data-mode="mayhem"][data-tier="C"]`,
+        measure: edges("mayhem", "mayhem", [["c", 0, "C"]]),
+      },
+      {
+        run: driveAugmentsMayhemD,
+        wait: `${plate(0)}[data-mode="mayhem"][data-tier="D"]`,
+        measure: edges("mayhem", "mayhem", [["d", 0, "D"]]),
+      },
+    ],
+  },
 ];
 
 const LOADSCREEN_SCENES = [
@@ -418,7 +623,15 @@ function readColours({ measure, tokens }) {
   for (const [key, [selector, property]] of Object.entries(measure)) {
     const element = document.querySelector(selector);
     if (!element) throw new Error(`${key}: nothing matches ${selector}`);
-    found.elements[key] = toHex(getComputedStyle(element)[property]);
+    let value = getComputedStyle(element)[property];
+    // A text shadow lists offsets next to its colour; every layer the
+    // minimap scripts write shares one colour, the first one is read.
+    if (property === "textShadow") {
+      const first = value.match(/(?:rgba?|color)\([^)]*\)/);
+      if (!first) throw new Error(`${key}: no shadow colour in ${value}`);
+      value = first[0];
+    }
+    found.elements[key] = toHex(value);
   }
   // A probe element, appended only for the reading, asks the cascade for the
   // token alone.
@@ -497,6 +710,7 @@ async function runScene(browser, file, scene, into, tokenList) {
     }
     // The drivers share this helper; they run in the page and see it as a global.
     await page.evaluate(`globalThis.liveOf = ${liveOf.toString()}`);
+    await page.evaluate(`globalThis.augmentOf = ${augmentOf.toString()}`);
     for (const step of scene.steps) {
       if (step.run) await page.evaluate(step.run);
       await page.waitForSelector(step.wait, { state: "attached", timeout: 15000 });
@@ -526,7 +740,12 @@ async function measureDocument(browser, file, scenes, tokenList) {
 const browser = await chromium.launch();
 let golden;
 try {
-  const overlay = await measureDocument(browser, "overlay.html", OVERLAY_SCENES, OVERLAY_TOKENS);
+  const overlay = await measureDocument(
+    browser,
+    "overlay.html",
+    [...OVERLAY_SCENES, ...AUGMENT_SCENES],
+    OVERLAY_TOKENS,
+  );
   const loadscreen = await measureDocument(browser, "loadscreen.html", LOADSCREEN_SCENES, LOADSCREEN_TOKENS);
   golden = {
     document: "ui/overlay.html and ui/loadscreen.html with their own scripts, computed by Chromium",

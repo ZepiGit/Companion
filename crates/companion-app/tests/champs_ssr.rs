@@ -692,6 +692,7 @@ fn seed_meta(state: &AppState) {
         champions,
         runes: BTreeMap::new(),
         spells: BTreeMap::new(),
+        rune_trees: None,
     });
 }
 

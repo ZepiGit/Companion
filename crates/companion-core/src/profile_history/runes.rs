@@ -3,22 +3,19 @@
 //! (`normalizeRunes`, `matchRunesPreview`, `mdRuneBoardV2`,
 //! `mdPlayerDetailStrip` of ui/profile-view.js).
 //!
-//! The board is the compact one: every option the player chose, plus the
-//! three rows of stat shards. The old UI draws the full runes-reforged tree
-//! (all options of every slot, the chosen ones lit) when the catalog carries
-//! it, and falls back to this compact form without. The old UI gets
-//! `LolData.runeTrees` by fetching `runesReforged.json` from the CDN itself
-//! (`loadMeta`, ui/shared.js:507). The backend downloads the same file for
-//! `get_static_meta` but flattens it into the rune index (`parse_meta`,
-//! static_data.rs), so no existing response carries the trees or the slots:
-//! the full board has no data to draw from until the catalog keeps them. The
-//! golden `board-tree-full` records what the old UI draws with trees, and
-//! `the_full_rune_board_needs_trees_the_catalog_does_not_carry` pins the gap.
+//! The board is the full runes-reforged board (all options of every slot, the
+//! chosen ones lit) when the catalog carries the trees, and the compact one
+//! (only the options the player chose) without; both end with the three rows
+//! of stat shards. The catalog gets the trees from `get_static_meta`
+//! (`LolData.runeTrees`, ui/shared.js `loadMeta`). The board is built from the
+//! `Assets` it is given, so a catalog that gains its trees later changes no
+//! board that was already built.
 
 use serde_json::Value;
 
 use super::{js_to_number, rune_icon, rune_name, shard_label, shard_name, Icon, SHARD_ROWS};
 use crate::assets_url::Assets;
+use crate::rune_trees::{RuneOption, RuneSlot, RuneTree};
 
 /// The one internal form of the two rune contracts: the full form
 /// (keystone, primary, secondary, shards, both styles) and the compact legacy
@@ -189,6 +186,9 @@ pub enum BoardLine {
         keystone_row: bool,
         options: Vec<BoardOption>,
     },
+    /// `md-rune-rowline trees`: the tree selector of the full board, one bare
+    /// image per tree (class `md-tree`), the tree of the player lit.
+    Trees(Vec<BoardOption>),
     /// `md-rune-shards`: the three rows of stat shard options.
     Shards(Vec<Vec<BoardOption>>),
 }
@@ -212,8 +212,154 @@ fn chosen(assets: &Assets, id: i64, class: &'static str) -> BoardOption {
     }
 }
 
-/// `mdRuneBoardV2` without tree metadata: `None` without a keystone, a
-/// primary or a secondary rune.
+/// `rowline("keys"|"wells")` of one tree slot: every option of the slot, the
+/// chosen ones lit.
+fn slot_row(
+    assets: &Assets,
+    slot: &RuneSlot,
+    keystone_row: bool,
+    is_on: impl Fn(&RuneOption) -> bool,
+) -> BoardLine {
+    BoardLine::Row {
+        keystone_row,
+        options: slot
+            .runes()
+            .iter()
+            .map(|option| BoardOption {
+                class: if keystone_row { "md-ks" } else { "md-well" },
+                icon: option_icon(assets, option),
+                on: is_on(option),
+                dot: false,
+            })
+            .collect(),
+    }
+}
+
+/// `LolData.runeIconUrl(opt.id)` and the name the catalog gives that rune; a
+/// rune the document gives no number has neither.
+fn option_icon(assets: &Assets, option: &RuneOption) -> Icon {
+    option.id.get().map_or_else(
+        || Icon {
+            url: None,
+            title: String::new(),
+        },
+        |id| rune_icon(assets, id),
+    )
+}
+
+/// The tree selector: one bare image per tree, lit when it is `lit`. The
+/// image title is the name the tree document gives it, not the catalog's.
+fn tree_row<'a>(
+    assets: &Assets,
+    trees: impl Iterator<Item = &'a RuneTree>,
+    lit: Option<i64>,
+) -> BoardLine {
+    BoardLine::Trees(
+        trees
+            .map(|tree| BoardOption {
+                class: "md-tree",
+                icon: Icon {
+                    url: tree.id.get().and_then(|id| assets.rune_icon_url(id)),
+                    title: tree.name.as_str().unwrap_or_default().to_owned(),
+                },
+                on: tree.is(lit),
+                dot: false,
+            })
+            .collect(),
+    )
+}
+
+/// The primary and the secondary column of the full board, or `None` when the
+/// catalog has no trees, or neither of the player's two trees is among them
+/// (`trees.length && (primTree || secTree)`): then the compact board is
+/// drawn.
+///
+/// The primary column holds the tree selector, then every slot of the
+/// primary tree. The secondary column holds the selector without the primary
+/// tree and the slots of the secondary tree after its keystone row. A tree the
+/// document does not have falls back to the chosen runes of that column.
+fn tree_columns(runes: &Runes, assets: &Assets) -> Option<(Vec<BoardLine>, Vec<BoardLine>)> {
+    let trees = assets.rune_trees.as_deref().unwrap_or_default();
+    let tree_of = |id: Option<i64>| id.and_then(|id| assets.runes.as_ref()?.get(&id)?.tree);
+    let primary_id = runes.primary_style.or_else(|| tree_of(runes.keystone));
+    let secondary_id = runes
+        .secondary_style
+        .or_else(|| tree_of(runes.secondary.first().copied()));
+    let primary_tree = trees.iter().find(|tree| tree.is(primary_id));
+    let secondary_tree = trees.iter().find(|tree| tree.is(secondary_id));
+    if trees.is_empty() || (primary_tree.is_none() && secondary_tree.is_none()) {
+        return None;
+    }
+
+    let mut primary = vec![tree_row(assets, trees.iter(), primary_id)];
+    if let Some(tree) = primary_tree {
+        for (index, slot) in tree.slots().iter().enumerate() {
+            primary.push(slot_row(assets, slot, index == 0, |option| {
+                if index == 0 {
+                    option.is(runes.keystone)
+                } else {
+                    option.is_in(&runes.primary)
+                }
+            }));
+        }
+    } else if let Some(keystone) = runes.keystone {
+        primary.push(BoardLine::Row {
+            keystone_row: true,
+            options: vec![chosen(assets, keystone, "md-ks")],
+        });
+    }
+
+    let mut secondary = vec![tree_row(
+        assets,
+        trees.iter().filter(|tree| !tree.is(primary_id)),
+        secondary_id,
+    )];
+    if let Some(tree) = secondary_tree {
+        for slot in tree.slots().iter().skip(1) {
+            secondary.push(slot_row(assets, slot, false, |option| {
+                option.is_in(&runes.secondary)
+            }));
+        }
+    } else if !runes.secondary.is_empty() {
+        secondary.push(chosen_row(assets, &runes.secondary));
+    }
+    Some((primary, secondary))
+}
+
+/// The one well row of chosen runes.
+fn chosen_row(assets: &Assets, ids: &[i64]) -> BoardLine {
+    BoardLine::Row {
+        keystone_row: false,
+        options: ids
+            .iter()
+            .map(|id| chosen(assets, *id, "md-well"))
+            .collect(),
+    }
+}
+
+/// The columns of the compact board: the chosen runes only.
+fn compact_columns(runes: &Runes, assets: &Assets) -> (Vec<BoardLine>, Vec<BoardLine>) {
+    let mut primary = Vec::new();
+    if let Some(keystone) = runes.keystone {
+        primary.push(BoardLine::Row {
+            keystone_row: true,
+            options: vec![chosen(assets, keystone, "md-ks")],
+        });
+    }
+    if runes.primary.len() > 1 {
+        primary.push(chosen_row(assets, &runes.primary[1..]));
+    }
+    let mut secondary = Vec::new();
+    if !runes.secondary.is_empty() {
+        secondary.push(chosen_row(assets, &runes.secondary));
+    }
+    (primary, secondary)
+}
+
+/// `mdRuneBoardV2`: `None` without a keystone, a primary or a secondary rune.
+/// With the trees of the catalog it is the full board (every option of every
+/// slot, the chosen ones lit); without them the compact one (the chosen runes
+/// only). Both end with the three rows of stat shards.
 pub fn rune_board(
     runes: Option<&Value>,
     assets: &Assets,
@@ -250,33 +396,8 @@ pub fn rune_board(
         }
     );
 
-    let mut primary = Vec::new();
-    if let Some(keystone) = runes.keystone {
-        primary.push(BoardLine::Row {
-            keystone_row: true,
-            options: vec![chosen(assets, keystone, "md-ks")],
-        });
-    }
-    if runes.primary.len() > 1 {
-        primary.push(BoardLine::Row {
-            keystone_row: false,
-            options: runes.primary[1..]
-                .iter()
-                .map(|id| chosen(assets, *id, "md-well"))
-                .collect(),
-        });
-    }
-    let mut secondary = Vec::new();
-    if !runes.secondary.is_empty() {
-        secondary.push(BoardLine::Row {
-            keystone_row: false,
-            options: runes
-                .secondary
-                .iter()
-                .map(|id| chosen(assets, *id, "md-well"))
-                .collect(),
-        });
-    }
+    let (primary, mut secondary) =
+        tree_columns(&runes, assets).unwrap_or_else(|| compact_columns(&runes, assets));
     // The stat shards: every option of each row, the chosen one lit.
     if !runes.shards.is_empty() {
         let rows: Vec<Vec<BoardOption>> = SHARD_ROWS

@@ -928,6 +928,75 @@
         "left": 200,
         "top": 50
       }
+    },
+    {
+      "id": "anchor-second-monitor-dpi-1.5",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "cardAnchor",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": -2560,
+              "y": 120,
+              "width": 2560,
+              "height": 1440
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": -2560,
+          "y": 0,
+          "scale": 1.5
+        }
+      ],
+      "result": {
+        "left": 266.6666666666667,
+        "top": 168.88888888888889
+      }
+    },
+    {
+      "id": "anchor-zero-scale",
+      "fn": "Date.__augmentOracle",
+      "args": [
+        "cardAnchor",
+        {
+          "geometry": {
+            "captureWidthPx": 1920,
+            "captureHeightPx": 1080,
+            "gameClientRectPx": {
+              "x": -2560,
+              "y": 120,
+              "width": 2560,
+              "height": 1440
+            }
+          }
+        },
+        {
+          "cardRectPx": {
+            "x": 200,
+            "y": 100,
+            "width": 200,
+            "height": 400
+          }
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "scale": 0
+        }
+      ],
+      "result": null
     }
   ]
 }

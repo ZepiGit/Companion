@@ -370,6 +370,26 @@ impl PanelGate {
         hold_config_for(hold, panel.hold_id())
     }
 
+    /// Whether the evidence in `input` is fresh by `panel`'s rule, with the
+    /// switch, hold and move-mode decisions left to the caller. The minimap
+    /// layer combines the pieces the way `renderObservedMinimapLayers` does.
+    pub fn evidence_fresh(self, panel: Panel, input: &GateInput) -> bool {
+        self.fresh(panel.freshness(), input)
+    }
+
+    /// How long the evidence in `input` stays fresh by `rule`, from
+    /// `input.now`; `None` when it is not fresh now. The minimap layer plans
+    /// its expiry render on it, the way `scheduleEvidenceExpiry` reads
+    /// `evidenceRemainingMs` of both streams.
+    pub fn evidence_left(self, rule: Freshness, input: &GateInput) -> Option<Duration> {
+        self.remaining(rule, input)
+    }
+
+    /// `panelHoldVisible` for the hold in `input`.
+    pub fn hold_visible(self, input: &GateInput) -> bool {
+        self.hold_open(input)
+    }
+
     fn hold_open(self, input: &GateInput) -> bool {
         // ui/shared.js:938 — "always", or the panel's key is held.
         input.hold_mode == HoldMode::Always || input.down_keys.contains(&input.hold_key)

@@ -2,8 +2,11 @@
 //! panel may paint and then calls it. An empty panel still has an accessible
 //! name, so the snapshot test can find it.
 
+pub mod augment_badges;
 pub mod item_diff;
 pub mod loadscreen;
+pub mod minimap_layer;
+pub mod minimap_tool;
 
 use crate::gate::Panel;
 use crate::theme::Theme;

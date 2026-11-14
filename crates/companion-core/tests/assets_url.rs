@@ -98,6 +98,7 @@ fn assets_of(spec: &Value) -> Assets {
                 name: str_field(row, "name"),
             }
         }),
+        rune_trees: None,
     }
 }
 
@@ -228,6 +229,51 @@ fn parse_static_meta_from_both_producers() {
     let meta =
         companion_core::assets_url::StaticMeta::from_value(&mock).expect("the mock shape parses");
     assert!(meta.champions[&222].abilities.is_empty());
+}
+
+/// The answer of the real backend parser for a real runesReforged.json
+/// (`companion-ipc/tests/fixtures/static_meta_backend.json`).
+fn backend_meta_answer() -> Value {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../companion-ipc/tests/fixtures/static_meta_backend.json");
+    serde_json::from_str(&std::fs::read_to_string(path).expect("fixture readable"))
+        .expect("fixture is JSON")
+}
+
+#[test]
+fn the_meta_keeps_the_rune_trees_of_the_backend_answer() {
+    use companion_core::assets_url::StaticMeta;
+    let meta = StaticMeta::from_value(&backend_meta_answer()).expect("the answer parses");
+    let trees = meta.rune_trees.expect("the trees are kept");
+    let ids: Vec<Option<i64>> = trees.iter().map(|tree| tree.id.get()).collect();
+    assert_eq!(ids, [8100, 8300, 8000, 8400, 8200].map(Some));
+    let keystones: Vec<Option<i64>> = trees[2].slots()[0]
+        .runes()
+        .iter()
+        .map(|rune| rune.id.get())
+        .collect();
+    assert_eq!(keystones, [8005, 8008, 8021, 8010].map(Some));
+    assert_eq!(trees[2].slots().len(), 4);
+}
+
+#[test]
+fn a_meta_without_a_tree_list_has_no_trees() {
+    use companion_core::assets_url::StaticMeta;
+    let mut answer = backend_meta_answer();
+    answer
+        .as_object_mut()
+        .expect("an object")
+        .remove("runeTrees");
+    let meta = StaticMeta::from_value(&answer).expect("an older producer parses");
+    assert_eq!(meta.rune_trees, None, "no key: no trees");
+    for not_a_list in [json!(null), json!({ "id": 8000 }), json!("trees")] {
+        answer["runeTrees"] = not_a_list;
+        let meta = StaticMeta::from_value(&answer).expect("parses");
+        assert_eq!(meta.rune_trees, None, "only a list is a tree document");
+    }
+    answer["runeTrees"] = json!([]);
+    let meta = StaticMeta::from_value(&answer).expect("parses");
+    assert_eq!(meta.rune_trees, Some(vec![]), "an empty list is a list");
 }
 
 #[test]

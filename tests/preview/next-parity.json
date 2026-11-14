@@ -33,6 +33,14 @@
       "identity actions precede historical ranks and tabs: foreign, ranks=true",
       "identity actions precede historical ranks and tabs: cached, ranks=false",
       "identity actions precede historical ranks and tabs: cached, ranks=true"
-    ]
+    ],
+    "settings-previews.spec.js": "all",
+    "fullscreen-card.spec.js": "all",
+    "overlay-control.spec.js": [
+      "failed master persistence restores its authoritative check state and exposes the error",
+      "off invalidates a delayed preview_overlay response",
+      "off invalidates a delayed set_overlay_move_mode response"
+    ],
+    "next/overlay.spec.js": "all"
   }
 }

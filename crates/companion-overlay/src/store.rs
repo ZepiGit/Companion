@@ -13,9 +13,12 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use companion_core::items::ItemDb;
+use companion_core::overlay::augments::Controller;
 use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
 };
+use companion_core::overlay::minimap_layer::{BridgePublisher, Calibrations, MinimapController};
+use companion_core::overlay::minimap_tool::{CalibrationTool, DURATION_KEY};
 use companion_core::overlay::next_buy::press_build_hotkey;
 use companion_core::overlay::timeline::clock_ran_backwards;
 use companion_core::overlay::wards::{self, WardState, WardTick};
@@ -29,6 +32,15 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::window::LOADSCREEN_INITIAL_SIZE;
+
+/// A moment at which the page drew: on the monotonic clock, which orders draws,
+/// and the wall clock read at that moment, which rates the cards. The wall
+/// clock can step back, so it never orders anything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RedrawStamp {
+    pub at: Duration,
+    pub wall_ms: f64,
+}
 
 /// One received event plus the time the caller says it arrived, on the line
 /// of [`OverlayState::evidence_now`].
@@ -216,7 +228,18 @@ pub struct OverlayState {
     /// Highest `relic-timers` revision accepted so far (`relicHighwater`).
     relic_highwater: Option<u64>,
     jungle_tracker: Option<Received<Parsed<RawPayload>>>,
+    /// The latest snapshot the augment consumer accepted, with its receipt.
+    /// One it dropped (an older revision, an ended generation) leaves both
+    /// as they were, like the deadlines the script keeps.
     augment_selection: Option<Received<Parsed<RawPayload>>>,
+    /// The consumer of that stream: the offer on screen and its ratings.
+    augments: Controller,
+    /// The last event after which the page draws the augment plates again.
+    /// The page rates the cards when it draws, so a frame between two draws
+    /// keeps the decision of the last.
+    augment_redraw: Option<RedrawStamp>,
+    /// Whether the overlay window is shown (the host's `Window` messages).
+    window_visible: bool,
     move_mode: Option<Received<Parsed<MoveModePayload>>>,
     overlay_control: Option<Received<Parsed<OverlayControlPayload>>>,
     global_key: Option<Received<Parsed<GlobalKeyPayload>>>,
@@ -244,6 +267,17 @@ pub struct OverlayState {
     /// The control ward counter, folded from every `live` tick when it
     /// arrives (ui/overlay.js:749): a tick between two frames still counts.
     wards: WardState,
+    /// The minimap marker controller, which observes every `live` payload
+    /// when it arrives (ui/overlay.js:750) and keeps the manual camps.
+    minimap: MinimapController,
+    /// The calibration tool; its draft follows the layout key of each `live`
+    /// payload as it arrives.
+    minimap_tool: CalibrationTool,
+    /// The last bridge frame that went out (`lastNativeMinimapFrame`).
+    minimap_publisher: BridgePublisher,
+    /// When the next render of the minimap view is due without an event:
+    /// the expiry of the live or relic evidence (`scheduleEvidenceExpiry`).
+    minimap_expiry: Option<Duration>,
 }
 
 impl Default for OverlayState {
@@ -263,6 +297,11 @@ impl OverlayState {
             relic_highwater: None,
             jungle_tracker: None,
             augment_selection: None,
+            // `create({ enabled: overlaysAllowed() })` before the master
+            // switch is known (ui/overlay.js:807).
+            augments: Controller::new(false),
+            augment_redraw: None,
+            window_visible: true,
             move_mode: None,
             overlay_control: None,
             global_key: None,
@@ -277,6 +316,10 @@ impl OverlayState {
             wall_clock: WallClock::system(),
             down_keys: BTreeSet::new(),
             wards: WardState::default(),
+            minimap: MinimapController::new(),
+            minimap_tool: CalibrationTool::new(),
+            minimap_publisher: BridgePublisher::default(),
+            minimap_expiry: None,
         }
     }
 
@@ -341,6 +384,7 @@ impl OverlayState {
                 self.live_clock_backwards =
                     clock_ran_backwards(self.live.as_ref().map(|live| &live.value.raw), Some(&raw));
                 self.observe_wards(&raw);
+                self.observe_minimap(&raw);
                 self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::Locale => {
@@ -351,10 +395,18 @@ impl OverlayState {
                 self.jungle_tracker = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::AugmentSelection => {
-                self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                // ui/overlay.js:901 — the listener hands the event to the
+                // consumer, which keeps the offer and its own deadlines; its
+                // receipt is only renewed by a snapshot the consumer takes.
+                if self.augments.accept(&raw, millis(now), 0.0) {
+                    self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                    self.redraw_augments();
+                }
             }
             EventName::MoveMode => {
                 self.move_mode = Some(received(Parsed::<MoveModePayload>::parse(raw), now));
+                // The handler re-reads the window's origin, which draws.
+                self.redraw_augments();
             }
             EventName::OverlayControl => self.apply_overlay_control(raw, now),
             EventName::GlobalKey => writes = self.apply_global_key(raw, now, items),
@@ -388,9 +440,32 @@ impl OverlayState {
         let notifications = self.control.emissions();
         let accepted = self.control.accept(value);
         if self.control.emissions() != notifications {
+            // ui/overlay.js:913-916 — a notification that leaves the overlays
+            // off ends move mode and forgets the held keys; switching back on
+            // starts with neither, until a new edge or move-mode event.
+            if !self.control.is_enabled() {
+                self.down_keys.clear();
+                if let Some(mode) = &mut self.move_mode {
+                    mode.value.on = Some(false);
+                }
+            }
             self.render_loadscreen();
+            // ui/overlay.js:910-922 — every notification of the master switch
+            // tells the augment consumer; only a known state is authoritative.
+            self.augments
+                .set_enabled(self.control.is_enabled(), self.control.get().is_some());
+            self.redraw_augments();
         }
         accepted
+    }
+
+    /// The page draws the augment plates now: the plates are rated as of this
+    /// wall-clock moment until the next draw.
+    fn redraw_augments(&mut self) {
+        self.augment_redraw = Some(RedrawStamp {
+            at: self.evidence_now(),
+            wall_ms: self.wall_now_ms(),
+        });
     }
 
     /// Replaces the pref map with the `storage_initialize` snapshot. Values are
@@ -402,6 +477,61 @@ impl OverlayState {
         V: Into<String>,
     {
         self.prefs = PrefStore::with_snapshot("overlay", snapshot);
+        // The duration input takes the stored value once, when the view is
+        // created after the storage is loaded (minimap-timers.js:184).
+        self.minimap_tool
+            .set_stored_duration(self.prefs.get(DURATION_KEY));
+    }
+
+    /// `minimapController.observe(lastLive)` and the tool's layout check of
+    /// the same render: the manual camps and the draft follow each payload
+    /// in event order, whatever a frame later sees.
+    fn observe_minimap(&mut self, raw: &Value) {
+        self.minimap.observe(Some(raw));
+        let calibrations = self.minimap_calibrations();
+        let lang = companion_core::i18n::ui_lang(&self.prefs);
+        self.minimap_tool
+            .observe_live(Some(raw), &calibrations, lang);
+    }
+
+    /// `minimapCalibration_v1` as the minimap reads it.
+    pub fn minimap_calibrations(&self) -> Calibrations {
+        Calibrations::read(self.prefs.get(keys::MINIMAP_CALIBRATION_V1))
+    }
+
+    pub fn minimap(&self) -> &MinimapController {
+        &self.minimap
+    }
+
+    pub fn minimap_mut(&mut self) -> &mut MinimapController {
+        &mut self.minimap
+    }
+
+    pub fn minimap_tool(&self) -> &CalibrationTool {
+        &self.minimap_tool
+    }
+
+    pub fn minimap_tool_mut(&mut self) -> &mut CalibrationTool {
+        &mut self.minimap_tool
+    }
+
+    /// The tool and the controller together: a manual start changes both.
+    pub fn minimap_parts_mut(&mut self) -> (&mut CalibrationTool, &mut MinimapController) {
+        (&mut self.minimap_tool, &mut self.minimap)
+    }
+
+    /// When the minimap view renders next without an event.
+    pub fn minimap_expiry(&self) -> Option<Duration> {
+        self.minimap_expiry
+    }
+
+    pub fn set_minimap_expiry(&mut self, at: Option<Duration>) {
+        self.minimap_expiry = at;
+    }
+
+    /// The bridge frame memory; the host's refusal of a publish clears it.
+    pub fn minimap_publisher_mut(&mut self) -> &mut BridgePublisher {
+        &mut self.minimap_publisher
     }
 
     /// `wardState = WardCounter.update(wardState, lastLive)`: observation runs
@@ -478,12 +608,22 @@ impl OverlayState {
             let resets_keys = change.key == companion_core::prefs::keys::OVERLAY_HOLD_V1;
             // ui/loadscreen.js:171-173 — the page re-renders for every visible
             // change of these keys, whether or not the effective value moved.
-            let renders = self
-                .prefs
-                .apply_remote_change(&change)
+            let changed = self.prefs.apply_remote_change(&change);
+            let renders = changed
+                .as_ref()
                 .is_some_and(|changed| renders_loadscreen(&changed.key));
             if renders {
                 self.render_loadscreen();
+            }
+            // ui/overlay.js:905 and the language handler (`onI18nApply`):
+            // the Mayhem switch and the UI language draw the plates again.
+            if changed.as_ref().is_some_and(|changed| {
+                matches!(
+                    changed.key.as_str(),
+                    keys::MAYHEM_TIER_V1 | keys::UI_LANG_V1
+                )
+            }) {
+                self.redraw_augments();
             }
             if resets_keys {
                 self.down_keys.clear();
@@ -516,6 +656,31 @@ impl OverlayState {
 
     pub fn augment_selection(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.augment_selection.as_ref()
+    }
+
+    /// The last draw of the augment plates an event caused. `None` before the
+    /// first one.
+    pub fn augment_redraw(&self) -> Option<RedrawStamp> {
+        self.augment_redraw
+    }
+
+    /// The host shows or hides the overlay window. A transition is the page's
+    /// `visibilitychange`, which re-reads the origin and draws (ui/overlay.js:909);
+    /// a message that repeats the state changes nothing.
+    pub fn set_window_visible(&mut self, visible: bool) {
+        if self.window_visible != visible {
+            self.window_visible = visible;
+            self.redraw_augments();
+        }
+    }
+
+    pub fn window_visible(&self) -> bool {
+        self.window_visible
+    }
+
+    /// The augment consumer: the offer the badges are drawn for.
+    pub fn augments(&self) -> &Controller {
+        &self.augments
     }
 
     pub fn move_mode(&self) -> Option<&Received<Parsed<MoveModePayload>>> {
@@ -649,6 +814,12 @@ fn renders_loadscreen(key: &str) -> bool {
 
 fn received<T>(value: T, received_at: Duration) -> Received<T> {
     Received { value, received_at }
+}
+
+/// A point on the monotonic clock in the milliseconds the augment consumer
+/// counts in.
+pub fn millis(at: Duration) -> f64 {
+    at.as_secs_f64() * 1000.0
 }
 
 /// `Number.MAX_SAFE_INTEGER`, the bound of `Number.isSafeInteger`.
