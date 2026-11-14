@@ -11,10 +11,14 @@ pub mod bridge_frame;
 pub mod catalog;
 pub mod drag;
 pub mod gate;
+/// How the primary button's presses are read from a frame's input events.
+pub mod gesture;
 pub mod icons;
 pub mod layout;
 /// The shell side of the minimap layer and its calibration tool.
 pub mod minimap;
+/// The box a panel has in move mode.
+pub mod move_mode;
 pub mod panels;
 pub mod preview;
 pub mod store;
