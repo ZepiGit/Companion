@@ -180,16 +180,21 @@ fn TabIcon(tab: TabId) -> Element {
 #[component]
 fn ProfileChipAvatar() -> Element {
     let state = use_context::<AppState>();
-    let (primary, fallback) = match state.profile.chip().and_then(|chip| chip.icon_id) {
-        Some(id) => {
-            // Only the patch matters for the icon URL: build the lookup from it
-            // instead of cloning the catalogs into every rail render.
-            let version = match &state.data.static_data.state.read().meta {
-                CatalogState::Ready(meta) => Some(meta.version.clone()),
-                _ => None,
-            };
+    // Only the patch matters for the icon URL: build the lookup from it
+    // instead of cloning the catalogs into every rail render.
+    let version = match &state.data.static_data.state.read().meta {
+        CatalogState::Ready(meta) => Some(meta.version.clone()),
+        _ => None,
+    };
+    // updateProfileChip (ui/main.js) sets no source until the patch is known —
+    // not even the CDragon fallback, which needs no patch. The icon id is known
+    // earlier than the catalog, and a source offered in that gap is requested
+    // and then replaced by Data Dragon's (an aborted request). A failed catalog
+    // load leaves the icon empty, as the old `.catch(() => {})` does.
+    let (primary, fallback) = match (state.profile.chip().and_then(|chip| chip.icon_id), version) {
+        (Some(id), Some(version)) => {
             let assets = Assets {
-                version,
+                version: Some(version),
                 ..Assets::default()
             };
             (
@@ -197,7 +202,7 @@ fn ProfileChipAvatar() -> Element {
                 assets.profile_icon_fallback_url(id),
             )
         }
-        None => (None, None),
+        _ => (None, None),
     };
     rsx! {
         span { class: "rail-avatar-wrap", "aria-hidden": true,
