@@ -97,6 +97,12 @@ const FULL = {
   spells: { 14: { img: "SummonerIgnite.png" } },
 };
 
+// A champion whose display name and Data Dragon id differ.
+const WUKONG = {
+  version: V,
+  champs: { 62: { slug: "MonkeyKing", name: "Wukong", title: "the Monkey King" } },
+};
+
 // Everything empty: the builders must all refuse.
 const EMPTY = { version: null, itemVersion: null, metaVersion: null };
 
@@ -219,6 +225,10 @@ const splashCases = [
   op("splash-id-zero", "profileBackgroundUrl", FULL, { backgroundSkinId: 0 }),
   op("splash-id-negative", "profileBackgroundUrl", FULL, { backgroundSkinId: -1 }),
   op("splash-no-champs", "profileBackgroundUrl", EMPTY, { backgroundSkinId: 222000 }),
+  // Wukong's Data Dragon id is MonkeyKing: the file is named after the slug,
+  // never after the display name (the other champions here have slug == name).
+  op("splash-slug-differs-from-name", "profileBackgroundUrl", WUKONG, { backgroundSkinId: 62001 }),
+  op("splash-slug-differs-from-name-base-skin", "profileBackgroundUrl", WUKONG, { backgroundSkinId: 62000 }),
 ];
 
 export default {

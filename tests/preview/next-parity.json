@@ -10,6 +10,15 @@
       "unknown preview scenarios use the disconnected fixture",
       "main navigation fits the minimum Tauri viewport",
       "main navigation fits the native Tauri viewport"
+    ],
+    "next/profile.spec.js": "all",
+    "profile-repair.spec.js": [
+      "identity actions precede historical ranks and tabs: own, ranks=false",
+      "identity actions precede historical ranks and tabs: own, ranks=true",
+      "identity actions precede historical ranks and tabs: foreign, ranks=false",
+      "identity actions precede historical ranks and tabs: foreign, ranks=true",
+      "identity actions precede historical ranks and tabs: cached, ranks=false",
+      "identity actions precede historical ranks and tabs: cached, ranks=true"
     ]
   }
 }

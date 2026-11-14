@@ -88,6 +88,14 @@ impl<'a> StoreAccess<'a> {
         }
     }
 
+    /// `AppStorage.setItem(key, value)` for a value that is serialized
+    /// already (the profile snapshots are written as the JSON text they hold).
+    pub fn set_item(&mut self, key: &str, value: &str) {
+        if let Some(mutation) = self.store.set_item(key, value) {
+            self.mutations.push(mutation);
+        }
+    }
+
     /// `AppStorage.removeItem`.
     pub fn remove_item(&mut self, key: &str) {
         if let Some(mutation) = self.store.remove_item(key) {

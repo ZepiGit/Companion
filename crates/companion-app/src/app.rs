@@ -28,7 +28,7 @@ pub const WRAPPER_CSS: &str =
     "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; }";
 
 /// The stylesheets of the real UI, embedded as one `<style>` element in the
-/// order of ui/index.html's head (tokens, style, themes, variants, terminal)
+/// order of ui/index.html's head (tokens, style, themes, variants, profile, terminal)
 /// followed by the wrapper chain rules. ui/ itself stays untouched; the
 /// terminal block must stay behind style.css to keep the old cascade.
 const SHELL_CSS: &str = concat!(
@@ -36,6 +36,7 @@ const SHELL_CSS: &str = concat!(
     include_str!("../../../ui/style.css"),
     include_str!("../../../ui/themes.css"),
     include_str!("../../../ui/variants.css"),
+    include_str!("../../../ui/profile.css"),
     include_str!("../../../ui/terminal.css"),
 );
 
