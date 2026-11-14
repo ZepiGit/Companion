@@ -22,7 +22,7 @@ use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
 use std::rc::Rc;
-use std::task::Poll;
+use std::task::{Poll, Waker};
 
 use companion_core::prefs::WriteTicket;
 use companion_ipc::CommandName;
@@ -53,6 +53,12 @@ struct Inner {
     /// task ends, in the same synchronous step in which it finds the queue
     /// empty, so a push never misses a drain.
     draining: bool,
+    /// How many writes were pushed, and how many of them were answered or
+    /// abandoned: the two counters `settled()` compares.
+    issued: u64,
+    settled: u64,
+    /// The tasks that wait for a write to settle.
+    waiters: Vec<Waker>,
     send: SendWrite,
     settle: SettleWrite,
     spawn: SpawnTask,
@@ -70,6 +76,9 @@ impl WriteQueue {
             inner: Rc::new(RefCell::new(Inner {
                 waiting: VecDeque::new(),
                 draining: false,
+                issued: 0,
+                settled: 0,
+                waiters: Vec::new(),
                 send,
                 settle,
                 spawn,
@@ -82,6 +91,7 @@ impl WriteQueue {
     pub fn push(&self, command: CommandName, args: Value, ticket: WriteTicket) {
         let guard = {
             let mut inner = self.inner.borrow_mut();
+            inner.issued += 1;
             inner.waiting.push_back(QueuedWrite {
                 command,
                 args,
@@ -100,6 +110,35 @@ impl WriteQueue {
         };
         let spawn = self.inner.borrow().spawn.clone();
         spawn(Box::pin(drain(guard)));
+    }
+
+    /// `AppStorage.flush()`: resolves once every write pushed before the call
+    /// was answered, whether it succeeded or not. Writes pushed later do not
+    /// hold it back, like the chain tail `flush()` awaits in ui/storage.js.
+    /// Which writes failed is the store's record (`take_write_errors`).
+    pub fn settled(&self) -> impl Future<Output = ()> {
+        let inner = self.inner.clone();
+        let target = inner.borrow().issued;
+        std::future::poll_fn(move |cx| {
+            let mut inner = inner.borrow_mut();
+            if inner.settled >= target {
+                return Poll::Ready(());
+            }
+            inner.waiters.push(cx.waker().clone());
+            Poll::Pending
+        })
+    }
+}
+
+/// One more write is settled: wake the tasks that wait for the count.
+fn note_settled(inner: &Rc<RefCell<Inner>>) {
+    let waiters = {
+        let mut inner = inner.borrow_mut();
+        inner.settled += 1;
+        std::mem::take(&mut inner.waiters)
+    };
+    for waiter in waiters {
+        waiter.wake();
     }
 }
 
@@ -145,6 +184,7 @@ impl Drop for DrainGuard {
             let _ = catch_unwind(AssertUnwindSafe(|| {
                 settle(&ticket, command, Err(ABANDONED.to_owned()));
             }));
+            note_settled(&self.inner);
         }
         // Last, so that a push made by the settlement above only queues: it
         // must not start a drain from inside a destructor.
@@ -199,6 +239,7 @@ async fn drain(mut guard: DrainGuard) {
             // The panic hook has reported it already; the next write must
             // not wait for it.
             let _ = catch_unwind(AssertUnwindSafe(|| settle(&ticket, command, outcome)));
+            note_settled(&guard.inner);
         }
     }
 }
@@ -495,5 +536,99 @@ mod tests {
 
         rig.push("c");
         assert_eq!(rig.spawned().len(), 1, "an idle queue starts a new drain");
+    }
+
+    // `settled()` is the Rust twin of `AppStorage.flush()`: it resolves once
+    // every write issued before the call has been answered.
+
+    fn ready(future: &mut LocalBoxFuture<()>) -> bool {
+        poll_once(future).is_ready()
+    }
+
+    #[test]
+    fn settled_is_ready_at_once_while_nothing_is_queued() {
+        let rig = Rig::new();
+        let mut settled: LocalBoxFuture<()> = Box::pin(rig.queue.settled());
+        assert!(ready(&mut settled));
+    }
+
+    #[test]
+    fn settled_waits_for_the_writes_issued_before_the_call_and_for_no_later_one() {
+        let rig = Rig::new();
+        rig.host([Host::Answer, Host::Hang]);
+        rig.push("a");
+        let mut settled: LocalBoxFuture<()> = Box::pin(rig.queue.settled());
+        assert!(!ready(&mut settled), "the first write is still queued");
+        rig.push("b");
+        let mut tasks = rig.spawned();
+        assert_eq!(tasks.len(), 1);
+        assert!(!ready(&mut tasks[0]), "the second write never answers");
+        assert_eq!(rig.sent(), ["a", "b"]);
+        assert!(
+            ready(&mut settled),
+            "the call only covers the write issued before it"
+        );
+    }
+
+    #[test]
+    fn settled_counts_a_rejected_write_as_answered() {
+        let rig = Rig::new();
+        rig.host([Host::Reject]);
+        rig.push("a");
+        let mut settled: LocalBoxFuture<()> = Box::pin(rig.queue.settled());
+        assert!(!ready(&mut settled));
+        rig.run_the_drain();
+        assert!(ready(&mut settled));
+        assert_eq!(rig.outcomes(), [false]);
+    }
+
+    #[test]
+    fn settled_wakes_the_task_that_waits_for_it() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        use std::task::Wake;
+
+        struct Flag(AtomicBool);
+        impl Wake for Flag {
+            fn wake(self: Arc<Self>) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+
+        let rig = Rig::new();
+        rig.push("a");
+        let flag = Arc::new(Flag(AtomicBool::new(false)));
+        let waker = Waker::from(flag.clone());
+        let mut settled = Box::pin(rig.queue.settled());
+        assert!(settled
+            .as_mut()
+            .poll(&mut Context::from_waker(&waker))
+            .is_pending());
+        assert!(!flag.0.load(Ordering::SeqCst));
+        rig.run_the_drain();
+        assert!(
+            flag.0.load(Ordering::SeqCst),
+            "the answer wakes the waiting task"
+        );
+        assert!(settled
+            .as_mut()
+            .poll(&mut Context::from_waker(&waker))
+            .is_ready());
+    }
+
+    #[test]
+    fn settled_follows_an_abandoned_write_too() {
+        let rig = Rig::new();
+        rig.host([Host::Hang]);
+        rig.push("a");
+        let mut settled: LocalBoxFuture<()> = Box::pin(rig.queue.settled());
+        let mut tasks = rig.spawned();
+        assert!(!ready(&mut tasks[0]));
+        assert!(!ready(&mut settled), "the write is on its way");
+        drop(tasks);
+        assert!(
+            ready(&mut settled),
+            "a write that was abandoned is settled as failed"
+        );
     }
 }

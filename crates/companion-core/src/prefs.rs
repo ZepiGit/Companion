@@ -51,6 +51,8 @@ pub mod keys {
     pub const TARGET_MODE_V1: &str = "targetMode_v1";
     pub const BUILD_HOTKEYS_V1: &str = "buildHotkeys_v1";
     pub const OVERLAY_PANEL_POS_V1: &str = "overlayPanelPos_v1";
+    /// Which renderer draws the overlay: `"webview"` (default) or `"native"`.
+    pub const OVERLAY_RENDERER_V1: &str = "overlayRenderer_v1";
     /// Minimap und Loadscreen.
     pub const MINIMAP_CALIBRATION_V1: &str = "minimapCalibration_v1";
     pub const MINIMAP_DURATION_V1: &str = "minimapDuration_v1";
@@ -116,10 +118,10 @@ pub mod keys {
         format!("profile_cache_v1_{puuid}")
     }
 
-    /// All 54 contract keys exactly once: the 51 constants plus the three
+    /// All 55 contract keys exactly once: the 52 constants plus the three
     /// parametric families written as in contract.md. The count test pins
     /// this list.
-    pub const KEYS: [&str; 54] = [
+    pub const KEYS: [&str; 55] = [
         TIMERS_V1,
         INHIBITORS_V1,
         SKILLS_V1,
@@ -134,6 +136,7 @@ pub mod keys {
         TARGET_MODE_V1,
         BUILD_HOTKEYS_V1,
         OVERLAY_PANEL_POS_V1,
+        OVERLAY_RENDERER_V1,
         MINIMAP_CALIBRATION_V1,
         MINIMAP_DURATION_V1,
         LOADING_CALIBRATION_V1,
@@ -230,6 +233,13 @@ pub struct WriteTicket {
     pub(crate) seq: u64,
     pub(crate) old_value: Option<String>,
     pub(crate) desired_value: Option<String>,
+}
+
+impl WriteTicket {
+    /// The key the write is for.
+    pub fn key(&self) -> &str {
+        &self.key
+    }
 }
 
 /// A change plus its write: what set_item/remove_item return when the map
