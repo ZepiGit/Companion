@@ -18,6 +18,7 @@ Review von Ticket 29 (Befund „Move-Mode ersetzt auch ein gefülltes Skill-Pane
 1. Paint-Schleife: Inhalt zeichnen, wenn das Panel Inhalt hat (unabhängig vom Move-Mode), danach den Move-Rahmen darüber; ohne Inhalt den Namen als Platzhalter wie das JS.
 2. Sichtbarkeit im Move-Mode wie `overlay.html:74–80` (auch gegatete oder ausgeschaltete Panels? exakt nach CSS).
 3. Gemessene Größe: im Move-Mode die Größe des sichtbaren Inhalts, beim Platzhalter die des Platzhalters.
+4. Drag in einem Frame (Fund aus Ticket 33, Runde 3): `wire_drag` in `crates/companion-overlay/src/app.rs` stützt sich auf `drag_started()`/`dragged()`. egui prüft Treffer einmal je Frame an der letzten Zeigerposition und verwirft die Kandidaten, wenn das Loslassen im selben Stapel ankommt; eine ganze Geste (Drücken, Bewegen über die Klickschwelle, Loslassen) in einem Frame geht so verloren, während `ui/overlay.js` den Drag auf `pointerdown` beginnt. Den Besitz der Geste wie im Minimap-Werkzeug (Ticket 33, `panels/minimap_tool.rs`) an der Position des Drückens festmachen; Test mit einer Geste in einem Stapel.
 
 ## Orakel
 kittest je Panel: gefülltes Panel im Move-Mode zeigt Inhalt und Rahmen; leeres Panel zeigt den Namen; Übergang hinein und hinaus. Snapshots. Mutationsprobe: Inhalt im Move-Mode ausblenden → rot.
@@ -29,6 +30,6 @@ kittest je Panel: gefülltes Panel im Move-Mode zeigt Inhalt und Rahmen; leeres 
 - Commit `fix(overlay): keep panel content visible in move mode`.
 
 ## Grenzen
-Keine Änderung an Drag, Klemmen oder Schreibkette.
+Keine Änderung an Klemmen oder Schreibkette; am Drag nur der Gestenbeginn aus Schritt 4.
 
 ## Answer

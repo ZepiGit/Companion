@@ -1,0 +1,171 @@
+[
+  {
+    "gameId": 7301234567,
+    "puuid": "own-puuid",
+    "participantId": 4,
+    "championId": 222,
+    "queueId": 420,
+    "gameMode": "CLASSIC",
+    "win": true,
+    "kills": 8,
+    "deaths": 3,
+    "assists": 7,
+    "level": 15,
+    "gold": 13400,
+    "damageDealt": 24500,
+    "damageTaken": 18200,
+    "visionScore": 31,
+    "durationSec": 1860,
+    "createdAt": 1750000000000,
+    "role": "CARRY",
+    "lane": "BOTTOM",
+    "position": "ADC",
+    "cs": 210,
+    "runes": {
+      "primaryStyle": 8000,
+      "subStyle": 8100,
+      "perks": [
+        8005,
+        8009,
+        9104,
+        8014,
+        8126,
+        8137
+      ],
+      "keystone": 8005,
+      "primary": [
+        8005,
+        8009,
+        9104,
+        8014
+      ],
+      "secondary": [
+        8126,
+        8137
+      ],
+      "secondaryStyle": 8100,
+      "shards": [
+        5008,
+        5010,
+        5011
+      ]
+    },
+    "items": [
+      3153,
+      3111,
+      3340
+    ],
+    "spells": [
+      4,
+      7
+    ]
+  },
+  {
+    "gameId": 7301234001,
+    "puuid": "own-puuid",
+    "participantId": 3,
+    "championId": 40,
+    "queueId": 450,
+    "gameMode": "ARAM",
+    "win": false,
+    "kills": 3,
+    "deaths": 11,
+    "assists": 25,
+    "level": 18,
+    "gold": 11200,
+    "damageDealt": 14100,
+    "damageTaken": 31200,
+    "visionScore": 0,
+    "durationSec": 1420,
+    "createdAt": 1749990000000,
+    "cs": 24,
+    "runes": {
+      "primaryStyle": 8200,
+      "subStyle": 8300,
+      "perks": [
+        8214,
+        8226,
+        8210,
+        8237,
+        8313,
+        8347
+      ]
+    },
+    "items": [
+      3504,
+      3107,
+      3222
+    ],
+    "spells": [
+      4,
+      7
+    ]
+  },
+  {
+    "gameId": 7301233500,
+    "puuid": "own-puuid",
+    "participantId": 1,
+    "subteamId": 2,
+    "placement": 3,
+    "championId": 103,
+    "queueId": 1700,
+    "gameMode": "CHERRY",
+    "win": false,
+    "kills": 14,
+    "deaths": 9,
+    "assists": 2,
+    "level": 12,
+    "gold": 9800,
+    "damageDealt": 21000,
+    "damageTaken": 20300,
+    "visionScore": 0,
+    "durationSec": 1100,
+    "createdAt": 1749980000000,
+    "cs": 0,
+    "items": [],
+    "spells": []
+  },
+  {
+    "gameId": 7301000001,
+    "puuid": "own-puuid",
+    "championId": 15,
+    "queueId": 440,
+    "gameMode": "CLASSIC",
+    "win": true,
+    "kills": 6,
+    "deaths": 4,
+    "assists": 9,
+    "level": 16,
+    "gold": 12300,
+    "durationSec": 2010,
+    "createdAt": 1749000000000,
+    "role": "SOLO",
+    "lane": "MIDDLE",
+    "position": "MID",
+    "items": [
+      3031,
+      3094
+    ],
+    "spells": [
+      4,
+      7
+    ]
+  },
+  {
+    "gameId": 7300999999,
+    "puuid": "own-puuid",
+    "championId": 51,
+    "queueId": 420,
+    "gameMode": "CLASSIC",
+    "kills": 0,
+    "deaths": 0,
+    "assists": 0,
+    "durationSec": 195,
+    "createdAt": 1748000000000,
+    "items": [],
+    "spells": [
+      4,
+      7
+    ]
+  }
+]

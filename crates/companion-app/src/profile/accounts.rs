@@ -16,7 +16,7 @@ use dioxus::prelude::*;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::profile::state::go_back_to_own;
-use crate::profile::{host_of, lang_code, spawn_open_foreign, AssetsMemo};
+use crate::profile::{host_of, lang_code, spawn_open_foreign, use_snapshot_assets};
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
@@ -154,7 +154,7 @@ pub fn FavoriteToggle(identity: AccountIdentity, lang: Lang) -> Element {
 #[component]
 pub fn RecentAccounts(lang: Lang) -> Element {
     let state = use_context::<AppState>();
-    let assets = use_context::<AssetsMemo>();
+    let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let recents: Vec<RecentAccount> = accounts::recent_accounts(&*state.prefs().read());
     let stamps: Vec<i64> = recents
@@ -180,7 +180,6 @@ pub fn RecentAccounts(lang: Lang) -> Element {
                             };
                             let (primary, fallback) = match account.profile_icon_id {
                                 Some(id) => {
-                                    let assets = assets.read();
                                     (assets.profile_icon_url(id), assets.profile_icon_fallback_url(id))
                                 }
                                 None => (None, None),

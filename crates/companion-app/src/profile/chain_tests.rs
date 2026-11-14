@@ -1,172 +1,19 @@
-//! The load chains of the profile tab against a scripted backend: the answers
-//! of `get_profile` & co. arrive in the order the script holds them, a parked
-//! answer resolves only when the test polls again — so a test can let a newer
-//! chain overtake an older one and check that the old answer, `Ok` or `Err`,
-//! never renders.
+//! The load chains of the profile tab against the scripted backend of
+//! `test_support`: a test can let a newer chain overtake an older one and
+//! check that the old answer, `Ok` or `Err`, never renders.
 
-use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::future::Future;
-use std::task::{Context, Poll, Waker};
+use std::task::{Context, Waker};
 
-use companion_core::prefs::PrefStore;
-use companion_ipc::backend::Backend;
-use companion_ipc::{AppEvent, CommandName, SummonerPayload};
-use futures_util::stream::Stream;
+use companion_ipc::SummonerPayload;
 use serde_json::{json, Value};
 
 use super::state::{
     go_back_to_own, load_details, load_own, on_lcu_disconnected, on_rail_click, on_summoner,
-    open_foreign, submit_search, Aggregates, Body, ProfileHost, ProfileState, ProfileView,
-    SearchOutcome, Shown,
+    open_foreign, submit_search, Aggregates, Body, ProfileView, SearchOutcome, Shown,
 };
-use crate::data::StoreAccess;
 
-const NOW: i64 = 1_750_050_000_000;
-
-/// One scripted answer; a parked one stays pending for exactly one poll.
-enum Answer {
-    Now(Result<Value, String>),
-    Parked(Result<Value, String>),
-}
-
-/// Answers every command from its own queue and records the calls.
-#[derive(Default)]
-struct Script {
-    answers: RefCell<HashMap<&'static str, VecDeque<Answer>>>,
-    calls: RefCell<Vec<(String, Value)>>,
-}
-
-impl Script {
-    fn answer(self, command: &'static str, answers: Vec<Answer>) -> Self {
-        self.answers.borrow_mut().insert(command, answers.into());
-        self
-    }
-
-    fn calls_of(&self, command: &str) -> Vec<Value> {
-        self.calls
-            .borrow()
-            .iter()
-            .filter(|(name, _)| name == command)
-            .map(|(_, args)| args.clone())
-            .collect()
-    }
-}
-
-impl Backend for Script {
-    async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
-        self.calls
-            .borrow_mut()
-            .push((cmd.as_str().to_owned(), args));
-        let next = self
-            .answers
-            .borrow_mut()
-            .get_mut(cmd.as_str())
-            .and_then(VecDeque::pop_front);
-        match next {
-            Some(Answer::Now(result)) => result,
-            Some(Answer::Parked(result)) => {
-                park_once().await;
-                result
-            }
-            None => Err(format!("no scripted answer for {}", cmd.as_str())),
-        }
-    }
-
-    fn subscribe(&self) -> impl Stream<Item = AppEvent> {
-        futures_util::stream::empty()
-    }
-}
-
-async fn park_once() {
-    let mut first = true;
-    std::future::poll_fn::<(), _>(move |_| {
-        if first {
-            first = false;
-            Poll::Pending
-        } else {
-            Poll::Ready(())
-        }
-    })
-    .await;
-}
-
-/// Drives a future whose awaits all resolve within a few polls.
-fn wait_immediate<F: Future>(future: F) -> F::Output {
-    let mut cx = Context::from_waker(Waker::noop());
-    let mut future = std::pin::pin!(future);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
-            return output;
-        }
-    }
-}
-
-struct FakeHost {
-    state: RefCell<ProfileState>,
-    prefs: RefCell<PrefStore>,
-    details: RefCell<Vec<Shown>>,
-    tab_shown: Cell<u32>,
-}
-
-impl FakeHost {
-    fn new() -> Self {
-        Self::with_storage(&[])
-    }
-
-    fn with_storage(entries: &[(&str, String)]) -> Self {
-        let snapshot: BTreeMap<String, String> = entries
-            .iter()
-            .map(|(key, value)| ((*key).to_owned(), value.clone()))
-            .collect();
-        Self {
-            state: RefCell::new(ProfileState::default()),
-            prefs: RefCell::new(PrefStore::with_snapshot("main", snapshot)),
-            details: RefCell::new(Vec::new()),
-            tab_shown: Cell::new(0),
-        }
-    }
-
-    fn stored(&self, key: &str) -> Option<String> {
-        self.prefs.borrow().get(key).map(str::to_owned)
-    }
-
-    fn started(&self) -> Vec<Shown> {
-        self.details.borrow().clone()
-    }
-}
-
-impl ProfileHost for FakeHost {
-    fn with_state<R>(&self, apply: impl FnOnce(&mut ProfileState) -> R) -> R {
-        apply(&mut self.state.borrow_mut())
-    }
-
-    fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R {
-        let mut prefs = self.prefs.borrow_mut();
-        let mut access = StoreAccess::new(&mut prefs);
-        apply(&mut access)
-    }
-
-    fn now_ms(&self) -> i64 {
-        NOW
-    }
-
-    fn start_details(&self, shown: Shown) {
-        self.details.borrow_mut().push(shown);
-    }
-
-    fn show_profile_tab(&self) {
-        self.tab_shown.set(self.tab_shown.get() + 1);
-    }
-}
-
-fn ok(value: Value) -> Answer {
-    Answer::Now(Ok(value))
-}
-
-fn err(message: &str) -> Answer {
-    Answer::Now(Err(message.to_owned()))
-}
+use super::test_support::{err, ok, wait_immediate, Answer, FakeHost, Script, NOW};
 
 // Preview-shaped payloads the scripted backend answers with.
 
