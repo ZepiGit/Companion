@@ -30,6 +30,9 @@ struct Inputs {
     db: Option<Shared<companion_core::items::ItemDb>>,
     owned: Vec<i64>,
     gold: f64,
+    /// The live snapshot of a running game that asked for this pass: equal
+    /// inputs still replace a preview-only target.
+    live_renders: u64,
     match_context: Option<ItemContext>,
     live_champion: Option<String>,
     mode: companion_core::shell::Mode,
@@ -78,6 +81,7 @@ pub fn use_preview_page(state: &AppState) {
             db: db.read().clone(),
             owned: reader.owned_items(),
             gold: facts.gold,
+            live_renders: facts.live_renders,
             match_context: facts.match_context,
             live_champion: facts.live_champion,
             mode: reader.mode(),
@@ -252,6 +256,7 @@ mod tests {
             db: None,
             owned: vec![1036],
             gold: 500.0,
+            live_renders: 0,
             match_context: None,
             live_champion: None,
             mode: Mode::Aram,

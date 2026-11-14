@@ -40,9 +40,15 @@ fn live_context(live: &Value) -> LiveContext {
     }
 }
 
-/// `updateMatchContext`: the rule context of the running match. The asset
-/// version is pinned from the item table where the preview reads it. A snapshot
-/// without a champion id takes the pick of the champions tab.
+/// The rule context of the running match, derived from the snapshot alone. The
+/// asset version is pinned from the item table where the preview reads it. A
+/// snapshot without a champion id takes the pick of the champions tab.
+///
+/// This is the seam of the Live-tab lifecycle: `updateMatchContext` of
+/// ui/main.js (also from champion select) belongs to that tab and is not
+/// ported here. When it is, it writes `Facts::match_context` (and the pick,
+/// `skips_v1`, `flexTarget_v1`, `targetMode_v1` in the store) and this
+/// derivation is dropped; the preview reads only those slots.
 fn match_context(live: &Value, state: &AppState) -> ItemContext {
     let mut payload = live.clone();
     let champion = live["championId"]
@@ -78,6 +84,7 @@ pub fn live(state: &AppState, payload: &str, was_in_game: bool, in_game: bool) {
         }
         if let Some(gold) = gold {
             facts.gold = gold;
+            facts.live_renders += 1;
         }
         facts.match_context = match_context;
         facts.live_champion = in_game

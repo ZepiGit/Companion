@@ -233,6 +233,24 @@ test("the preview shows the real build target and the diagram buttons cycle a pr
   await expect(page.locator(".hk-chain-item.on")).toHaveCount(1);
 });
 
+test("the next live snapshot of the game replaces a preview-only target, even an identical one", async ({ page }) => {
+  await openOverlay(page, "ingame-gold-short");
+  const preview = page.locator("#overlay-inline-preview");
+  await expect(preview.locator(".ov-prev-total")).toBeAttached();
+  const current = () => preview.locator(".ov-prev-name").textContent();
+  const real = await current();
+  await page.locator("#hk-cycle-next").click();
+  await expect.poll(current).not.toBe(real);
+  await expect(preview).toHaveAttribute("data-preview-target", /^\d+$/);
+  // The scenario's own snapshot once more: nothing in it is new.
+  await page.evaluate(() => {
+    const live = __LOLCOMPANION_PREVIEW_FIXTURES__.scenarios["ingame-gold-short"].find(([event]) => event === "live")[1];
+    previewRuntime.emit("live", structuredClone(live));
+  });
+  await expect.poll(current).toBe(real);
+  await expect(page.locator(".hk-chain-item.on .hk-chain-name")).toHaveText(real);
+});
+
 test("the augment switch hands the stored value to the capture backend", async ({ page }) => {
   await openOverlay(page);
   await expect.poll(() => callsOf(page, "set_augment_overlay_enabled")).toEqual([{ enabled: false }]);

@@ -42,6 +42,10 @@ pub struct Facts {
     pub ticks: u64,
     /// Speech output exists in this window.
     pub speech: bool,
+    /// Counts the live snapshots of a running game: the old page ran
+    /// `updateGoldTarget` for each of them, so a preview-only target lasts
+    /// until the next one.
+    pub live_renders: u64,
     /// The gold of the last in-game snapshot (`lastGold`).
     pub gold: f64,
     /// The rule context of the running match; `None` outside a game.
@@ -57,6 +61,7 @@ impl Default for Facts {
             live: None,
             ticks: 0,
             speech: false,
+            live_renders: 0,
             gold: 0.0,
             match_context: None,
             live_champion: None,
