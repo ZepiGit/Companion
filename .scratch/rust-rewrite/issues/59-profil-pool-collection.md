@@ -1,5 +1,5 @@
 # 59 — Dioxus: Profil, Champion-Pool und Collection
-Status: ready
+Status: resolved
 Blocked by: 58
 Phase: P5
 Type: task
@@ -36,3 +36,92 @@ Pool- und Collection-Fälle im Paritäts-Manifest (inklusive axe). Mutationsprob
 Bilder nur von den erlaubten Hosts.
 
 ## Answer
+
+### Was gebaut wurde
+
+**companion-core** (rein; Uhr, Sprache und Katalog als Argument):
+- `profile_pool`: Zeilen und Detail-Panel des Champion-Pools (`championPoolView`, `championPoolDetail`) — `ChampionPerformance` (tolerante `Field`-Zeilen, `wins` als explizites `null`), `pool_rows`, `pool_detail`, `row_key_toggles` (Enter/Leertaste, nie Wiederholungen). Baut auf `profile_aggregate_kda`, `stats_winrate`, `winrate_class`, `fmt_compact`, `profile_time_ago` (= `relative_time`) und `match_result`/`queue_label` der Historie auf; `pool_match_excluded` ist jetzt die eine Regel der Augment-Queues für `pool_matches` und das Panel.
+- `profile_collection::{data, rarity, collator, view, lightbox}`: getypte Antwort von `get_collection` (`Collection`, `SkinEntry`, `InventoryEntry` mit nackter ID oder Objekt), `Rarity` + `rarity_bucket` (Name „Prestige…“ vor Token, `\b` nur ASCII), `Collator` (Rang-Tabelle des WebViews wie bei den Champs-Listen, sonst Wurzelordnung — nie gemischt), `page_view` (Top-Leiste, Rail, Kopf, Gruppen, Karten, Leerzustand als reine Funktion des `ViewState`), `ViewState` mit den Übergängen (`toggle_show_all` …), `allowed_image_url` (nur `https` auf den CSP-Hosts, ohne Zugangsdaten/Port), `lightbox_view`, `key_action`/`key_table`.
+- Kleine Eingriffe: `Field`-Leser (`int`, `num`, `text`, `flag`, `records`) `pub(crate)`; `queue_label` und `builds_model::locale_compare` öffentlich.
+
+**companion-ipc**: `payloads/collection.rs` (`GetCollectionArgs` mit explizitem `null` für Konto und Katalog, `GetCollectionAssetArgs`, Re-Exporte der Core-Typen); `ProfileStatsPayload.champion_performance` ist jetzt `Vec<ChampionPerformance>` statt roher Zeilen.
+
+**companion-backend**: zwei Tests, die die Fixtures der IPC-Crate aus dem **echten Produzenten-Code** schreiben und vergleichen (`UPDATE_IPC_FIXTURES=1` schreibt neu): `collection_answers_are_the_fixtures_of_the_ipc_crate` (`parse_collection_skins`, `catalog_from_meta`, `enrich_inventory_ids`; mit Metadaten, offline, leer) und `champion_performance_rows_are_the_fixture_of_the_ipc_crate` (echte SQLite-Zeilen, `wins: null` bei unbekanntem Ergebnis). Die Roundtrip-Tests der IPC-Crate lesen dieselben Dateien.
+
+**companion-app** (`profile/`):
+- `collection_state.rs` (Dioxus-frei): offene Seite (`Page`: Steuerung, Daten, Katalog, Katalog-Schnappschuss, Render-Zähler), Session-Cache je (Konto, Katalog) wie `collectionCache` (auch Fehler), `begin_page`/`finish`/`toggle_show_all` und die Ketten `run_fetch`/`run_ward` über `ProfileHost`. **Identität:** jede Anfrage hat eine Nummer; je Cache-Schlüssel zählt nur die neueste (ein überholter Treffer **und** Fehler wird verworfen, ohne Cache und ohne Anzeige); die Antwort erreicht nur die Seite, die gefragt hat; jede Ward-Karte ist Gastgeber ihrer Anfrage (`WardImages`: eine Antwort für eine entfernte Karte wird verworfen, `Ok` wie `Err`).
+- `collection.rs`: Seite, Top-Leiste, Rail, Suche (150 ms Debounce, Eingabe ohne `value`, weil der Renderer ein gebundenes `value` bei jedem Render zurückschreibt), Champion-Chips, Inhalt, Skin-/Plain-Karten, `WardEmblem`. Bildquellen entstehen an den Render-Grenzen der alten Seite: die Seite hält den Katalog ihres letzten Renders (Steuerung ändert sich, Daten kommen an), spätere Meta bewegt keine vorhandene Quelle. Alle Bilder über `FallbackImg` (neu: `loading="lazy"`).
+- `lightbox.rs`: modaler Dialog im Shell-Root (`app.rs`, wie das `<body>`-Element der alten UI, außerhalb des `container-type` der Seite). Tastatur und Fokusfalle über **eine** `document::eval`-Brücke (Capture-Listener, Tabelle aus `key_table`, Tab wird im keydown selbst angewendet, Escape stoppt das Ereignis und geht an Rust, Freigabefunktion beim Unmount, ein zweiter Einbau ersetzt den ersten). Jeder Klick schließt, der Fokus geht an die Vorschau-Schaltfläche (`data-skin-id`) zurück, falls sie noch da ist.
+- `pool.rs`: Zeilen (`role=button`, `aria-expanded`/`aria-controls`, Enter/Leertaste), Panel beim ersten Öffnen gebaut und danach nur gezeigt/versteckt, Builds-Schaltfläche (`select` + `switch_tab(Recs)`, Schreibzugriff über die Schreibqueue wie beim Recap).
+- Verdrahtet: `mod.rs` (Sub-Tabs ersetzen die Hüllen, `ProfileHandle` +4 Signale, `LiveHost`), `state.rs` (`ProfileHost` +3 Methoden), `app.rs` (Lightbox), `image.rs` (`loading`, `sleep_ms` crate-öffentlich), `state_card.rs` (`extra_class` für `profile-state` am Leerzustand), `web_hooks.rs` (Test-Hooks `LolData.champs` und `profileBackgroundUrl`, Letzteres fragt die echte Rust-Funktion und liefert ein Promise).
+
+**Orakel und Tests:**
+- `tools/oracle/cases/_profile_window.mjs` (jsdom mit echtem `shared.js`, `dom.js`, `i18n.js`, `profile-view.js`; Timer von Hand, `Date.now` fest, `localeCompare` unter en-US), `profile_pool.mjs` (**59** Golden-Fälle: DOM der echten `championPoolView`/`championPoolDetail`, inkl. de/ko, Tastatur, Builds-Knopf, der Fall aus `profile-data.test.mjs`), `profile_collection.mjs` (**112** Golden-Fälle: Rarity, Splash-URL, Seiten-Sitzungen mit Klicks, Eingabe und Debounce, Katalog-/Fehler-/Spät-Antworten über gehaltene Antworten, Ward-Hydration, Lightbox mit Tastatur, Klicks, Fokus und Ereignisfluss). Alle Texte sind die echten Übersetzungen.
+- `tests/profile_pool.rs` (4), `tests/profile_collection.rs` (9, darunter 88 Seiten-Sitzungen und alle Lightbox-Fälle gegen das Golden; Token-Test gegen `ui/tokens.css`/`ui/profile.css`), `companion-ipc/tests/collection_roundtrip.rs` (9), `profile/collection_tests.rs` (17 Ketten-Tests: Phasen und `get_collection`-Aufrufe aller 88 aufgezeichneten Sitzungen gegen das Golden, dazu die Identitätsregeln), `profile/collection_ssr_tests.rs` (16: Pool, Seite, Zustände, i18n aller `data-i18n` in en/de/es/ko, Lightbox, späte Meta für Pool und Seite), vier Tests in `lightbox.rs` (Skript, Tabelle, Freigabe).
+- `tests/preview/next/collection.spec.js` (**29** Tests gegen den Dioxus-Build: Pool-Tastatur/Laden/Leer/Fehler/Überlauf/axe, Session-Cache, Defaults je Öffnung, Debounce, Reset, Chips, Katalog einmal, Katalog-Karte, Katalog-Fehler, späte Antworten, Fehler-/Leerzustand, Inventare, Ward-Emblem je Karte, verworfene und fehlgeschlagene Emblems, erlaubte Hosts, Lightbox-Klicks/Fokusfalle/Escape/Mehrfachöffnen/über allen Tabs/axe, Überlauf und axe je Kategorie und Viewport, Sprache). `profile-v2-contract.spec.js` steht jetzt mit **`"all"`** im Manifest (11 Fälle, unverändert, inkl. axe): der Originalfall `profile skin background …` liest `LolData.champs`/`profileBackgroundUrl` und läuft über die neuen Test-Hooks.
+
+### Rot-Belege und Mutationsproben
+
+Rot zuerst: `profile_pool.rs` ohne Modul (`E0432 unresolved import companion_core::profile_pool`); für die Sammlung wurde das Modell vor dem Test geschrieben, die Rot-Belege sind deshalb (a) Modul vorübergehend aus dem Baum (`E0433/E0432 cannot find profile_collection in companion_core`, ebenso `payloads::collection` in der IPC-Crate), (b) die ersten Läufe des Golden-Tests deckten echte Modellfehler auf (ein Ward mit Bildpfad bekam zusätzlich ein Monogramm; JS zeichnet es nur ohne Bild) und eine Abweichung des Alt-Verhaltens (die „Angezeigt“-Zahl der Rail, siehe Abweichung 3), (c) die Ketten-Tests liefen erst rot (zwei Fehlschläge), (d) der erste Lauf von `next/collection.spec.js` fand einen **echten Fehler**: die Suche wurde beim Tippen zurückgesetzt (Dioxus schreibt `value` bei jedem Render neu) — behoben, siehe `SearchBox`.
+
+Mutationsproben (je Mutation rot, danach zurückgesetzt; das Skript prüft vorher, dass die Stelle genau einmal vorkommt, und danach den Dateiinhalt):
+
+| Mutation | roter Test |
+|---|---|
+| Prestige-Wortgrenze entfernt | `the_rarity_of_a_skin_reproduces_the_js_golden` |
+| unbekanntes Token → Epic statt Rare | `the_rarity_of_a_skin_reproduces_the_js_golden` |
+| Reihenfolge Ultimate/Prestige vertauscht | `the_page_reproduces_the_js_golden_for_every_state_of_its_controls` |
+| Klasse `epic` → `purple` (Token `--rarity-epic`) | `every_rarity_class_has_its_gem_rule_and_its_colour_token_in_the_stylesheets` |
+| Anfragen-Guard (nur die neueste Anfrage je Schlüssel) entfernt | `an_older_answer_never_replaces_a_newer_one_ok_or_err`, `a_late_success_never_replaces_a_newer_failure` |
+| Seiten- **und** Anfragen-Identität entfernt | `an_answer_for_a_replaced_page_reaches_the_new_one_only_through_its_own_request` |
+| Ward-Karten-Identität (`live.contains`) entfernt | `an_emblem_answer_for_a_card_that_is_gone_is_dropped_ok_and_err`, `each_card_asks_for_itself…`, `a_ward_answer_that_arrives_after_its_card_left_is_dropped` |
+| Tab nicht mehr auf die Fokus-Aktion gelegt (Tabelle) | `the_keys_of_the_lightbox_are_one_table_the_script_reads`, `the_lightbox_reproduces_the_js_golden` |
+| Skript fokussiert nicht mehr | `lightbox::tests::tab_is_applied_inside_the_keydown_and_escape_is_the_only_round_trip` |
+| Skript hört in der Bubble-Phase | `lightbox::tests::the_listener_runs_before_the_page_and_goes_away_with_the_dialog` |
+| Escape stoppt das Ereignis nicht mehr | `lightbox::tests::tab_is_applied_inside_…` |
+| ganzer Tab-Zweig aus dem Skript, **im Browser** (Dioxus-Build neu gebaut) | `profile-v2-contract.spec.js › collection lightbox traps focus…` (`Expected: focused, Received: inactive`) |
+| unbekanntes Ergebnis als 0 Siege (`stats_winrate`) | `the_pool_reproduces_the_js_golden` |
+| `null` wie fehlender Schlüssel gelesen (`Field::read`) | `the_pool_rows_of_the_producer_roundtrip_with_their_explicit_null`, `an_explicit_null_stays_a_null_and_a_missing_key_stays_missing` |
+| Host-Allowlist: jeder https-Host | `only_the_hosts_of_the_content_security_policy_pass_as_image_sources`, `an_image_from_a_foreign_host_never_becomes_a_source` |
+
+Überlebende Mutante: nur eine der beiden Antwort-Prüfungen der Seite zu entfernen (Seiten-Nummer **oder** Anfragen-Nummer). Beide schützen dasselbe, weil eine Anfragennummer genau eine Seite bezeichnet (äquivalente Mutante); beide zusammen entfernt wird sofort rot (Zeile 2 dieser Gruppe).
+
+### Zuordnung der Fälle
+
+**`tests/preview/profile-v2-contract.spec.js`** (11 Fälle, alle im Manifest, `"all"`, grün gegen `next`):
+
+| Spec-Fall | neue Stelle |
+|---|---|
+| overview v2 classifies every touchpoint, client windows, match detail v2 | unverändert im Manifest (Ticket 57/58) |
+| profile skin background uses the Data-Dragon slug | unverändert im Manifest; `LolData.champs`/`profileBackgroundUrl` sind Test-Hooks, die die Rust-Funktion `Assets::profile_background_url` fragen; der Produktivpfad steht in `next/profile.spec.js` (Slug-Test) und im Golden `assets_url` |
+| collection v2 classifies filters, groups by rarity, and shows the catalog | unverändert im Manifest; Golden `fixture-group-rarity`, `fixture-show-all`, `fixture-show-all-search`; SSR `the_page_has_the_controls_of_the_old_contract_with_exact_counts` |
+| collection lightbox traps focus, closes with Escape, and restores focus | unverändert im Manifest; Golden `lightbox-*` (19 Fälle); `next/collection.spec.js` (Klicks, Escape-Fluss, Mehrfachöffnen) |
+| champion pool rows expand to detail panels … | unverändert im Manifest; Golden `fixture-stats-open-all`, `fixture-stats-toggle`, `builds-shortcut` |
+| collection grid holds 5–8 skin card tracks per row | unverändert im Manifest (gleiches CSS) |
+| profile v2 has no horizontal overflow (2) | unverändert im Manifest (Sammlungs-Teil jetzt dabei); `next/collection.spec.js` zusätzlich je Kategorie |
+| profile v2 overview and collection have no axe violations | unverändert im Manifest; `next/collection.spec.js` zusätzlich Pool (offene Panels), Lightbox, jede Kategorie bei zwei Viewports |
+
+**`ui/tests/profile-data.test.mjs`:** `champion pool shows one aggregate and recent eligible games across queues` → Golden `node-pool-aggregate` (dieselben Zeilen und Spiele; Namen, fünf Spiele, kein `.cp-wr` bei `wins: null`, `0%`, ein Stat bei `csPerMin: null`, `–/–/–`) plus `pool_match_excluded` in `profile.rs`. Die übrigen Fälle der Datei gehören zu 57/58.
+
+**`ui/tests/released-interactions.test.mjs`** (`late CDN preserves own profile pool/collection interaction`): `a_catalog_that_arrives_late_moves_no_pool_row_and_changes_no_open_panel`, `a_catalog_that_arrives_late_moves_no_image_until_the_page_renders_again`; Unterregister und Fokus bleiben, weil das Rendern an Ort und Stelle patcht.
+
+### Abweichungen
+
+1. **Dateien außerhalb der Ticketliste:** `companion-core` (`lib.rs`, `profile.rs`, `profile_history/{data,row}.rs`, `builds_model{,/champions}.rs`, Tests, Golden), `companion-backend` (`game_watcher.rs`, `match_history.rs`: nur Tests), `companion-ipc` (`lib.rs`, `payloads.rs`, `payloads/profile.rs`, Tests, Fixtures), `companion-app` (`app.rs`, `image.rs`, `state.rs`, `state_card.rs`, `profile/{mod,web_hooks,test_support,ssr_tests}.rs`, `collection_state.rs` und die Test-Dateien), `tools/oracle/cases/` (drei neue Module). Keine neue Dependency, `Cargo.lock` unverändert.
+2. **Pool-Quelle:** die Pool-Zeilen sind `stats.championPerformance` aus `get_profile_stats` (so baut `championPoolView(statsData)` sie), nicht `champion_summary_from_matches`. Das ist die Meistgespielt-Karte der Übersicht (Ticket 57) und liest das Client-Fenster; der Pool hat Werte (CS/min, Schaden/min, Stichproben), die sie nicht kennt. Der Pool braucht keine eigene Ladekette: er liest die Aggregate, die die Übersicht mit Session- und Render-Nummer lädt (überholte Antworten erreichen ihn nie).
+3. **Rail-Zähler „Angezeigt“ live:** die alte Seite baut die Rail nur bei Kategorie- und Gruppenwechsel; die „Angezeigt“-Zahl bleibt bei Icons/Wards/Emotes beim Suchen veraltet stehen (6 bei einer Karte). Der Port zeigt die tatsächliche Kartenzahl. Der Golden-Vergleich ersetzt genau diesen Wert und sagt es im Test.
+4. **Fehlgeschlagener Katalog:** wie im JS ist die Liste dann leer (`showAll && Array.isArray(catalogRows)` mit `[]`), obwohl der Kommentar der alten Seite „owned items stay visible“ sagt. Aufgenommen und übernommen, als Beobachtung (D-46), nicht korrigiert.
+5. **Fehler bleiben im Session-Cache** (auch ein fehlgeschlagenes `get_collection` wird in dieser Sitzung nicht neu gefragt), wie `collectionCache`.
+6. **Bild-Hosts:** `img` aus der Nutzlast wird nur als Quelle genommen, wenn es `https` auf Data Dragon, `raw.communitydragon.org` oder Blitz ist (alte UI: ungeprüft); Ward-Emblem-Antworten müssen `data:image/` sein (alt: jedes `data:`). Ein verworfenes `img` fällt auf Monogramm bzw. das Data-Dragon-Icon zurück.
+7. **Zahlen als Strings** (`"103"`) lesen als unbekannt (JS `Number("103")`); kein Produzent schreibt so.
+8. **Fokus** bleibt bei Kategorie-/Gruppenwechsel auf der Schaltfläche (die alte Seite baut sie neu und verliert den Fokus); die Suche wird nicht neu gebaut, außer beim Reset.
+9. **`log("Sammlung: …")`** der alten Seite (Fehlertext in `#log`) fehlt; die Seite zeigt nur die „nicht verfügbar“-Karte.
+10. **Ketten-Verhalten bei überlappenden Anfragen:** beantworten sich zwei Anfragen desselben Schlüssels außer der Reihe, gewinnt die neuere (JS: die zuletzt eingetroffene). Das ist die verlangte Regel „überholte Antwort verwerfen“.
+11. **Port:** `NEXT_BASE_URL=http://127.0.0.1:5259 NEXT_PORT=5259`.
+
+### Offen bis Push
+- Das Desktop-Backend ist noch `StubBackend`: der Windows-Build zeigt Pool und Sammlung bis dahin als Lade-/Leerzustand. Die Ketten laufen nativ im Test und im Web-Build gegen den Preview-Mock; der Windows-Build wurde nur per `cargo clippy --target x86_64-pc-windows-gnu` geprüft.
+- Die `document::eval`-Brücke der Lightbox (Capture-Listener, Freigabefunktion) und der Fokus-Rücksprung sind im Browser mit Playwright belegt; ihr Verhalten in WebView2 prüft erst die Windows-CI mit einem Desktop-Backend.
+- Die Rang-Tabelle des WebViews (`localeCompare` der Champion- und Skin-Namen) ist unter Chromium belegt, WebView2 nutzt dieselbe ICU, aber eine andere Systemsprache.
+
+CHANGELOG-Zeile: - **Champion-Pool und Sammlung (Ticket 59):** der Profil-Tab der Dioxus-App zeigt den Champion-Pool (aufklappbare Zeilen mit Mastery, Durchschnitten, letzten Spielen und Builds-Sprung) und die Sammlung aus Skins, Icons, Ward-Skins und Emotes mit Suche, Champion-Auswahl, Gruppierung nach Champion oder Seltenheit (`--rarity-*`), „Alle Skins“-Katalog und Splash-Lightbox mit Tastatursteuerung und Fokusfalle. Die reine Logik liegt in `companion_core::profile_pool` und `::profile_collection` (59 und 112 Golden-Fälle aus dem laufenden `ui/profile-view.js` in jsdom), die Payloads in `companion_ipc` (Roundtrip gegen Fixtures, die die Produzenten-Tests des Backends schreiben; `wins: null` bleibt `null`); jede Ladekette trägt eine Anfragennummer: eine überholte Antwort wird verworfen (`Ok` wie `Err`), eine Antwort erreicht nur die Seite und die Ward-Karte, die gefragt hat, und der Sitzungs-Cache nimmt nur die neueste Anfrage je Schlüssel auf. Bildquellen entstehen einmal je Render (späte Meta bewegt keine Karte), Bilder kommen nur von den erlaubten Hosts. **Warum:** Pool und Sammlung laufen ohne JS gegen dieselben Daten wie die alte UI; die Lightbox hält Tab und Escape über eine `document::eval`-Brücke, die in beiden Renderern gilt und beim Schließen ihren Listener entfernt. **Gates:** `rust` (1912 Tests), `win`, `next` (206 Tests; `profile-v2-contract.spec.js` jetzt vollständig im Manifest, inklusive axe, dazu 29 neue) und `js` (720/720, `oracle:check`) je Exit 0; Mutationsproben an Seltenheits-Zuordnung, Anfragen-Guards und Lightbox-Fokusfalle (auch im Browser) rot und zurückgesetzt. Offen bis Push: Desktop-Backend (Stub), WebView2-Verhalten der Eval-Brücken.

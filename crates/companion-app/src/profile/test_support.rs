@@ -7,14 +7,17 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::future::Future;
+use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
+use companion_core::assets_url::Assets;
 use companion_core::prefs::PrefStore;
 use companion_ipc::backend::Backend;
 use companion_ipc::{AppEvent, CommandName};
 use futures_util::stream::Stream;
 use serde_json::Value;
 
+use super::collection_state::{CollectionState, WardImages};
 use super::history::state::HistoryState;
 use super::state::{ProfileHost, ProfileState, Shown};
 use crate::data::StoreAccess;
@@ -102,6 +105,10 @@ pub(super) fn wait_immediate<F: Future>(future: F) -> F::Output {
 pub(super) struct FakeHost {
     pub(super) state: RefCell<ProfileState>,
     pub(super) history: RefCell<HistoryState>,
+    pub(super) collection: RefCell<CollectionState>,
+    pub(super) wards: RefCell<WardImages>,
+    /// The catalog the next render builds its image sources from.
+    pub(super) assets: RefCell<Rc<Assets>>,
     pub(super) prefs: RefCell<PrefStore>,
     pub(super) details: RefCell<Vec<Shown>>,
     pub(super) tab_shown: Cell<u32>,
@@ -120,6 +127,9 @@ impl FakeHost {
         Self {
             state: RefCell::new(ProfileState::default()),
             history: RefCell::new(HistoryState::default()),
+            collection: RefCell::new(CollectionState::default()),
+            wards: RefCell::new(WardImages::default()),
+            assets: RefCell::new(Rc::new(Assets::default())),
             prefs: RefCell::new(PrefStore::with_snapshot("main", snapshot)),
             details: RefCell::new(Vec::new()),
             tab_shown: Cell::new(0),
@@ -142,6 +152,18 @@ impl ProfileHost for FakeHost {
 
     fn with_history<R>(&self, apply: impl FnOnce(&mut HistoryState) -> R) -> R {
         apply(&mut self.history.borrow_mut())
+    }
+
+    fn with_collection<R>(&self, apply: impl FnOnce(&mut CollectionState) -> R) -> R {
+        apply(&mut self.collection.borrow_mut())
+    }
+
+    fn with_wards<R>(&self, apply: impl FnOnce(&mut WardImages) -> R) -> R {
+        apply(&mut self.wards.borrow_mut())
+    }
+
+    fn live_assets(&self) -> Rc<Assets> {
+        self.assets.borrow().clone()
     }
 
     fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R {

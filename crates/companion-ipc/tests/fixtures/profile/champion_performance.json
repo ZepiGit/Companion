@@ -1,0 +1,29 @@
+[
+  {
+    "championId": 64,
+    "games": 3,
+    "wins": null,
+    "resultGames": 2,
+    "kdaGames": 3,
+    "csGames": 3,
+    "damageGames": 3,
+    "goldGames": 3,
+    "kills": 8.0,
+    "deaths": 3.0,
+    "assists": 11.0,
+    "kda": 6.33,
+    "csPerMin": 4.5,
+    "damagePerMin": 1089.49,
+    "goldPerMin": 478.75
+  },
+  {
+    "championId": 17,
+    "games": 1,
+    "wins": 1,
+    "resultGames": 1,
+    "kdaGames": 0,
+    "csGames": 0,
+    "damageGames": 0,
+    "goldGames": 0
+  }
+]

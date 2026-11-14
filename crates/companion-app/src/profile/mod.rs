@@ -1,8 +1,9 @@
 //! The profile tab: identity header, the current and past season ranks with
 //! the LP history, the recurring teammates, the account switcher with its
 //! search, and the match history with its performance chart, recap and
-//! expandable details ([`history`]) — the overview of ui/profile-view.js. The
-//! champion pool and the collection fill their sub-view hulls later.
+//! expandable details ([`history`]) — the overview of ui/profile-view.js —
+//! and the two other sub-tabs: the champion pool ([`pool`]) and the collection
+//! ([`collection`]) with its splash lightbox ([`lightbox`]).
 //!
 //! The decisions are `companion_core::profile_overview` and
 //! `companion_core::profile_history`; the load chains with
@@ -11,10 +12,14 @@
 //! storage goes through [`LiveHost`], so the chains run headless in the tests.
 
 pub mod accounts;
+pub mod collection;
+pub mod collection_state;
 pub mod history;
 pub mod identity;
+pub mod lightbox;
 pub mod local_time;
 pub mod lp_chart;
+pub mod pool;
 pub mod ranks;
 pub mod recap;
 pub mod search;
@@ -27,6 +32,10 @@ mod web_hooks;
 #[cfg(test)]
 mod chain_tests;
 #[cfg(test)]
+mod collection_ssr_tests;
+#[cfg(test)]
+mod collection_tests;
+#[cfg(test)]
 mod late_assets_tests;
 #[cfg(test)]
 mod ssr_tests;
@@ -36,6 +45,7 @@ mod test_support;
 use std::rc::Rc;
 
 use companion_core::assets_url::Assets;
+use companion_core::champs_model::NameRanks;
 use companion_core::i18n::Lang;
 use companion_core::profile::fmt_compact;
 use companion_core::profile_history::data::HistoryRow;
@@ -49,9 +59,13 @@ use crate::data::StoreAccess;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::profile::accounts::{BackRow, CacheNotice, Favorites, Welcome};
+use crate::profile::collection::CollectionTab;
+use crate::profile::collection_state::{CollectionState, WardImages};
 use crate::profile::history::state::HistoryState;
 use crate::profile::history::{HistorySection, MatchesSection};
 use crate::profile::identity::Hero;
+use crate::profile::lightbox::OpenLightbox;
+use crate::profile::pool::PoolSubtab;
 use crate::profile::ranks::RankCard;
 use crate::profile::recap::MostPlayedCard;
 use crate::profile::state::{
@@ -93,6 +107,17 @@ pub struct ProfileHandle {
     /// The match history of the overview: its list, note and caches. A
     /// signal of its own, so a history answer never re-renders the tab.
     pub history: Signal<HistoryState>,
+    /// The collection sub-tab: its open page and the session cache of its
+    /// answers.
+    pub collection: Signal<CollectionState>,
+    /// The ward emblems that arrived as data URIs; a signal of its own, so an
+    /// emblem arriving re-renders its card and not the page.
+    pub wards: Signal<WardImages>,
+    /// The open splash lightbox, mounted by the shell above every tab.
+    pub lightbox: Signal<Option<OpenLightbox>>,
+    /// The name order of the WebView's own collation, for the collection's
+    /// sorted names (see `champs::name_order`).
+    pub name_ranks: Signal<NameRanks>,
     /// Bumped by every switch to the profile tab; the panel reloads the own
     /// profile on it (unless a foreign one is open).
     pub activation: Signal<u64>,
@@ -104,6 +129,10 @@ impl ProfileHandle {
         Self {
             state: Signal::new(ProfileState::default()),
             history: Signal::new(HistoryState::default()),
+            collection: Signal::new(CollectionState::default()),
+            wards: Signal::new(WardImages::default()),
+            lightbox: Signal::new(None),
+            name_ranks: Signal::new(NameRanks::default()),
             activation: Signal::new(0),
             backend,
         }
@@ -162,6 +191,22 @@ impl ProfileHost for LiveHost {
         let mut signal = self.app.profile.history;
         let mut guard = signal.write();
         apply(&mut guard)
+    }
+
+    fn with_collection<R>(&self, apply: impl FnOnce(&mut CollectionState) -> R) -> R {
+        let mut signal = self.app.profile.collection;
+        let mut guard = signal.write();
+        apply(&mut guard)
+    }
+
+    fn with_wards<R>(&self, apply: impl FnOnce(&mut WardImages) -> R) -> R {
+        let mut signal = self.app.profile.wards;
+        let mut guard = signal.write();
+        apply(&mut guard)
+    }
+
+    fn live_assets(&self) -> Rc<Assets> {
+        Rc::new(self.app.data.static_data.state.peek().assets())
     }
 
     fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R {
@@ -319,9 +364,10 @@ fn ProfileContent(
             div { class: "profile-subview",
                 match subtab {
                     Subtab::Overview => rsx! { Overview { displayed: displayed.clone(), aggregates, lang } },
-                    // The champion pool and the collection render into these hulls.
-                    Subtab::Pool => rsx! { div { id: "profile-pool-slot" } },
-                    Subtab::Collection => rsx! { div { id: "profile-collection-slot" } },
+                    Subtab::Pool => rsx! { PoolSubtab { displayed: displayed.clone(), aggregates, lang } },
+                    Subtab::Collection => rsx! {
+                        CollectionTab { puuid: displayed.data.puuid.clone(), lang }
+                    },
                 }
             }
         }

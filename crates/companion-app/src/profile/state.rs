@@ -10,6 +10,9 @@
 //! Every chain carries a sequence number; an answer whose chain was overtaken
 //! — `Ok` and `Err` alike — is dropped without touching the state.
 
+use std::rc::Rc;
+
+use companion_core::assets_url::Assets;
 use companion_core::profile::{seed_rank_history_from_ranked, LpHistory, LpPoint};
 use companion_core::profile_overview::accounts::{self, OwnAccount};
 use companion_core::profile_overview::ranks::SeasonRank;
@@ -26,6 +29,7 @@ use futures_util::future::{join, join3};
 use serde_json::{json, Value};
 
 use crate::data::StoreAccess;
+use crate::profile::collection_state::{CollectionState, WardImages};
 use crate::profile::history::state::HistoryState;
 
 /// What the tab shows (`profileView` of ui/profile-view.js): nothing yet or
@@ -221,6 +225,14 @@ pub trait ProfileHost {
     /// The match history of the overview: its list, note and caches live
     /// next to the tab state, so a history answer never rebuilds the tab.
     fn with_history<R>(&self, apply: impl FnOnce(&mut HistoryState) -> R) -> R;
+    /// The collection sub-tab: its open page and the session cache of its
+    /// answers.
+    fn with_collection<R>(&self, apply: impl FnOnce(&mut CollectionState) -> R) -> R;
+    /// The ward emblems that arrived as data URIs.
+    fn with_wards<R>(&self, apply: impl FnOnce(&mut WardImages) -> R) -> R;
+    /// The champion catalog as it is now: what a render that starts at this
+    /// moment builds its image sources from.
+    fn live_assets(&self) -> Rc<Assets>;
     /// The storage mirror; writes are flushed by the host after the closure.
     fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R;
     /// `Date.now()`.

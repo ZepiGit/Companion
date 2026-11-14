@@ -130,7 +130,7 @@ fn fold(c: char) -> (char, u8) {
 /// case-insensitive letter order, accents break ties, lower case before upper
 /// case, spaces and punctuation before digits before letters, Hangul in
 /// syllable order.
-fn locale_compare(a: &str, b: &str) -> Ordering {
+pub fn locale_compare(a: &str, b: &str) -> Ordering {
     let (pa, aa, ca) = weights(a);
     let (pb, ab, cb) = weights(b);
     pa.cmp(&pb).then(aa.cmp(&ab)).then(ca.cmp(&cb))
