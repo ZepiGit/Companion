@@ -833,6 +833,29 @@ impl Rig {
         self.moved_ms.fetch_add(ms, Ordering::SeqCst);
     }
 
+    /// Only the monotonic clock moves.
+    fn advance_monotonic(&self, ms: u64) {
+        self.mono_ms.fetch_add(ms, Ordering::SeqCst);
+    }
+
+    /// The wall clock steps forward; the monotonic one does not.
+    fn step_wall_forward(&self, ms: u64) {
+        self.moved_ms.fetch_add(ms, Ordering::SeqCst);
+    }
+
+    /// The wall clock steps back (a clock correction); the monotonic one does not.
+    fn step_wall_back(&self, ms: u64) {
+        self.moved_ms.fetch_sub(ms, Ordering::SeqCst);
+    }
+
+    /// The host shows or hides the overlay window.
+    fn show_window(&self, visible: bool) {
+        self.shared
+            .lock()
+            .expect("state")
+            .set_window_visible(visible);
+    }
+
     /// The window reports another position.
     fn move_window_to(&mut self, at: egui::Pos2) {
         self.harness
@@ -1135,6 +1158,111 @@ fn a_rating_is_decided_when_the_page_draws_and_not_when_it_expires() {
     rig.advance(1);
     rig.frame();
     assert!(!rig.visible(), "+2.2 s: the evidence runs out");
+}
+
+#[test]
+fn a_restored_window_rates_the_cards_anew_and_a_hidden_one_shows_none() {
+    // ui/overlay.js:909, 826, 833-836 — `visibilitychange` re-reads the origin
+    // and draws; while `document.hidden` the layer is cleared. The geometry of
+    // the window is the same after the restore, the ratings are not: they ran
+    // out at +1 s while the evidence (1.2 s) is still good at +1.1 s.
+    let mut rig = Rig::hd();
+    rig.offer(short_lived_ratings(3, 1));
+    rig.frame();
+    assert!(rig.visible());
+    rig.show_window(false);
+    rig.frame();
+    assert!(!rig.visible(), "no plates while the window is hidden");
+    rig.advance(1_100);
+    rig.show_window(true);
+    rig.frame();
+    assert!(!rig.visible(), "the restore draws, and the ratings ran out");
+
+    // A restore inside the life of the ratings keeps the plates.
+    let mut rig = Rig::hd();
+    rig.offer(short_lived_ratings(3, 2));
+    rig.frame();
+    rig.show_window(false);
+    rig.advance(100);
+    rig.show_window(true);
+    rig.frame();
+    assert!(rig.visible());
+    // A host that says "shown" again changes nothing.
+    rig.advance(1_000);
+    rig.show_window(true);
+    rig.frame();
+    assert!(rig.visible(), "no transition, no draw");
+}
+
+#[test]
+fn the_first_frame_after_an_accepted_snapshot_invents_no_draw() {
+    // augment-selection.js:262, overlay.js:898 — the page draws at the
+    // acceptance; presenting a later frame does not rate again. Ratings of 1 s,
+    // accepted at a source age of 900 ms, first frame at 1050 ms.
+    let mut rig = Rig::hd();
+    rig.advance(900);
+    rig.offer(short_lived_ratings(3, 1));
+    rig.advance(150);
+    rig.frame();
+    assert!(rig.visible(), "rated at 900 ms, shown at 1050 ms");
+}
+
+#[test]
+fn a_window_that_was_first_seen_changes_nothing_and_a_later_change_does() {
+    // The first position the window reports is the one it already had.
+    let mut rig = Rig::hd();
+    rig.frame();
+    rig.advance(900);
+    rig.offer(short_lived_ratings(3, 1));
+    rig.advance(100);
+    rig.frame();
+    assert!(
+        rig.visible(),
+        "the first observation was long before the offer"
+    );
+    // The window moves while no plates are due (the evidence of the first offer
+    // has run out), and a frame sees it. The snapshot accepted afterwards is
+    // the newer draw; observing the window only once plates are due would stamp
+    // the move after that acceptance and rate the cards again.
+    let mut rig = Rig::hd();
+    rig.offer(short_lived_ratings(3, 2));
+    rig.frame();
+    assert!(rig.visible());
+    rig.advance(1_300);
+    rig.move_window_to(egui::pos2(5.0, 5.0));
+    rig.frame();
+    assert!(!rig.visible(), "the evidence ran out");
+    rig.advance(100);
+    rig.offer(short_lived_ratings(4, 2));
+    rig.advance(700);
+    rig.frame();
+    assert!(
+        rig.visible(),
+        "rated at 1.4 s; the move was before the snapshot"
+    );
+}
+
+#[test]
+fn the_latest_draw_is_the_one_on_the_monotonic_clock_not_the_larger_wall_stamp() {
+    // The wall clock jumps forward, the window draws, the clock is corrected
+    // back, and a newer snapshot is accepted: the page rated that snapshot at
+    // the corrected time, so its (smaller) wall time is the one that counts,
+    // not the larger stamp of the older window draw.
+    let mut rig = Rig::hd();
+    rig.offer(short_lived_ratings(3, 5));
+    rig.frame();
+    assert!(rig.visible());
+    rig.step_wall_forward(6_000);
+    rig.move_window_to(egui::pos2(1.0, 0.0));
+    rig.frame();
+    rig.step_wall_back(5_000);
+    rig.advance_monotonic(10);
+    rig.offer(short_lived_ratings(4, 5));
+    rig.frame();
+    assert!(
+        rig.visible(),
+        "rated at +1 s of the wall clock, not at the +6 s of the older window draw"
+    );
 }
 
 #[test]

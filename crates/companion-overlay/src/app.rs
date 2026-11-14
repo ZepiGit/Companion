@@ -137,8 +137,8 @@ pub struct OverlayApp {
     /// positions and clamps with the measured `offsetWidth`/`offsetHeight`;
     /// a panel that was never painted falls back to the default size.
     sizes: HashMap<Panel, (f64, f64)>,
-    /// When the augment plates were last drawn because of the window.
-    augment_redraw: augment_badges::Redraw,
+    /// The window as the frames saw it, for the draws it causes.
+    augment_window: augment_badges::WindowWatch,
 }
 
 impl OverlayApp {
@@ -155,7 +155,7 @@ impl OverlayApp {
             catalog: ItemCatalog::new(),
             icons: IconCache::detached(),
             sizes: HashMap::new(),
-            augment_redraw: augment_badges::Redraw::default(),
+            augment_window: augment_badges::WindowWatch::default(),
         }
     }
 
@@ -276,7 +276,7 @@ impl OverlayApp {
             hold_key: config.key,
             down_keys: self.state.down_keys().clone(),
             moving: self.state.moving(),
-            window_hidden: false,
+            window_hidden: !self.state.window_visible(),
         }
     }
 
@@ -613,6 +613,9 @@ impl eframe::App for OverlayApp {
         let view = ui.max_rect();
         let view_size = (view.width() as f64, view.height() as f64);
         let moving = self.state.moving();
+        // The window is looked at every frame, whether or not plates are due.
+        self.augment_window
+            .observe(&self.state, ui.ctx(), view_size);
         let timeline = self.timeline(now, view_size.1);
 
         // Movable panels: one positioned slot each, the shared `stackY` of
@@ -742,13 +745,8 @@ impl eframe::App for OverlayApp {
             .gate
             .visible(Panel::Augments, &self.gate_input(Panel::Augments, now))
         {
-            let plates = augment_badges::plates(
-                &self.state,
-                ui.ctx(),
-                view_size,
-                now,
-                &mut self.augment_redraw,
-            );
+            let plates =
+                augment_badges::plates(&self.state, ui.ctx(), view_size, now, &self.augment_window);
             augment_badges::paint(ui, &plates, &ctx);
         }
 

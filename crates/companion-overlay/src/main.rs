@@ -499,6 +499,13 @@ fn spawn_pipe_app() -> OverlayApp {
                     item = windows.next() => match item {
                         Some(Ok(window)) => match window.target {
                             WindowTarget::Overlay => {
+                                // The page's `visibilitychange`: a shown or
+                                // hidden overlay window draws the augment
+                                // plates again (ui/overlay.js:909).
+                                shared
+                                    .lock()
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                    .set_window_visible(window.visible);
                                 pending_window = Some(window);
                                 apply_pending_window(&mut pending_window, OVERLAY_TITLE);
                             }

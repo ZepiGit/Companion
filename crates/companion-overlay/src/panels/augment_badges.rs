@@ -20,7 +20,7 @@ use egui::{
 
 use super::PanelCtx;
 use crate::app::lang_of;
-use crate::store::{millis, OverlayState};
+use crate::store::{millis, OverlayState, RedrawStamp};
 use crate::theme::{css_mono, has_bold, Theme, BOLD_FAMILY};
 
 /// `border: 1px solid` on three sides of a plate.
@@ -196,57 +196,75 @@ pub fn origin_of(ctx: &egui::Context) -> Option<Origin> {
     )
 }
 
-/// When the page last drew the plates, on the wall clock. The page rates the
-/// cards when it draws, on an event of the stream, a switch, the language,
-/// move mode or a change of the window (`renderAugmentBadges`); between two
-/// draws the plates stay as they are, and only the evidence running out takes
-/// them away. A frame therefore rates the cards as of the last draw: the store
-/// notes the draws that events cause, this notes the window's.
+/// The window as the frames have seen it, and the draw a change of it caused.
+///
+/// The page draws the plates when the window changes (a resize, a move, a
+/// scale change) as well as on events, and rates the cards as of that moment;
+/// between two draws the plates stay as they are, and only the evidence
+/// running out takes them away. The store notes the draws events cause, this
+/// the window's; [`last_redraw`](Self::last_redraw) is the later of the two on
+/// the monotonic clock, with the wall time read at that draw.
 #[derive(Clone, Debug, Default)]
-pub struct Redraw {
-    window: Option<(Option<Origin>, (f64, f64))>,
-    window_wall_ms: f64,
+pub struct WindowWatch {
+    seen: Option<(Option<Origin>, (f64, f64))>,
+    redraw: Option<RedrawStamp>,
 }
 
-impl Redraw {
-    /// The wall clock, in Unix milliseconds, of the last draw: the newest of
-    /// the store's and the one a change of origin or size of the window caused.
-    pub fn wall_ms(
-        &mut self,
-        state: &OverlayState,
-        origin: Option<Origin>,
-        view: (f64, f64),
-    ) -> f64 {
-        if self.window != Some((origin, view)) {
-            self.window = Some((origin, view));
-            self.window_wall_ms = state.wall_now_ms();
+impl WindowWatch {
+    /// Looks at the window, every frame whether or not plates are due. The
+    /// first position the window reports is the one it already had, not a
+    /// change; any later difference of origin or size is a draw.
+    pub fn observe(&mut self, state: &OverlayState, ctx: &egui::Context, view: (f64, f64)) {
+        let now = (origin_of(ctx), view);
+        match self.seen {
+            None if now.0.is_none() => {}
+            Some(before) if before == now => {}
+            Some(_) => {
+                self.redraw = Some(RedrawStamp {
+                    at: state.evidence_now(),
+                    wall_ms: state.wall_now_ms(),
+                });
+                self.seen = Some(now);
+            }
+            None => self.seen = Some(now),
         }
-        self.window_wall_ms
-            .max(state.augment_redraw_wall_ms().unwrap_or(f64::MIN))
+    }
+
+    /// The latest draw of the plates. At the same moment of the monotonic
+    /// clock the window's wins: a frame looks at the window after the events
+    /// it was handed.
+    pub fn last_redraw(&self, state: &OverlayState) -> Option<RedrawStamp> {
+        match (state.augment_redraw(), self.redraw) {
+            (Some(event), Some(window)) if event.at > window.at => Some(event),
+            (event, window) => window.or(event),
+        }
     }
 }
 
 /// The plates this frame draws: what `renderAugmentBadges` would put on
 /// screen for the store as it is now, at `now` on the store's clock, with the
-/// cards rated as of the last draw (see [`Redraw`]). `view` is the window's
-/// size in points.
+/// cards rated as of the last draw (see [`WindowWatch`]). `view` is the
+/// window's size in points.
 pub fn plates(
     state: &OverlayState,
     ctx: &egui::Context,
     view: (f64, f64),
     now: Duration,
-    redraw: &mut Redraw,
+    watch: &WindowWatch,
 ) -> Vec<Badge> {
     let origin = origin_of(ctx);
     let env = Env {
         overlays_allowed: state.overlays_allowed(),
-        window_hidden: false,
+        window_hidden: !state.window_visible(),
         moving: state.moving(),
         origin,
         mayhem_enabled: state.prefs().get(keys::MAYHEM_TIER_V1) == Some("1"),
         viewport: view,
         now_ms: millis(now),
-        wall_now_s: redraw.wall_ms(state, origin, view) / 1000.0,
+        wall_now_s: watch
+            .last_redraw(state)
+            .map_or_else(|| state.wall_now_ms(), |draw| draw.wall_ms)
+            / 1000.0,
         lang: lang_of(&state.language()),
     };
     badges(state.augments(), &env)

@@ -31,6 +31,15 @@ use serde_json::Value;
 
 use crate::window::LOADSCREEN_INITIAL_SIZE;
 
+/// A moment at which the page drew: on the monotonic clock, which orders draws,
+/// and the wall clock read at that moment, which rates the cards. The wall
+/// clock can step back, so it never orders anything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RedrawStamp {
+    pub at: Duration,
+    pub wall_ms: f64,
+}
+
 /// One received event plus the time the caller says it arrived, on the line
 /// of [`OverlayState::evidence_now`].
 #[derive(Clone, Debug, PartialEq)]
@@ -223,10 +232,12 @@ pub struct OverlayState {
     augment_selection: Option<Received<Parsed<RawPayload>>>,
     /// The consumer of that stream: the offer on screen and its ratings.
     augments: Controller,
-    /// The wall clock, in Unix milliseconds, of the last event after which
-    /// the page draws the augment plates again. The page rates the cards when
-    /// it draws, so a frame between two draws keeps the decision of the last.
-    augment_redraw_wall_ms: Option<f64>,
+    /// The last event after which the page draws the augment plates again.
+    /// The page rates the cards when it draws, so a frame between two draws
+    /// keeps the decision of the last.
+    augment_redraw: Option<RedrawStamp>,
+    /// Whether the overlay window is shown (the host's `Window` messages).
+    window_visible: bool,
     move_mode: Option<Received<Parsed<MoveModePayload>>>,
     overlay_control: Option<Received<Parsed<OverlayControlPayload>>>,
     global_key: Option<Received<Parsed<GlobalKeyPayload>>>,
@@ -276,7 +287,8 @@ impl OverlayState {
             // `create({ enabled: overlaysAllowed() })` before the master
             // switch is known (ui/overlay.js:807).
             augments: Controller::new(false),
-            augment_redraw_wall_ms: None,
+            augment_redraw: None,
+            window_visible: true,
             move_mode: None,
             overlay_control: None,
             global_key: None,
@@ -423,7 +435,10 @@ impl OverlayState {
     /// The page draws the augment plates now: the plates are rated as of this
     /// wall-clock moment until the next draw.
     fn redraw_augments(&mut self) {
-        self.augment_redraw_wall_ms = Some(self.wall_now_ms());
+        self.augment_redraw = Some(RedrawStamp {
+            at: self.evidence_now(),
+            wall_ms: self.wall_now_ms(),
+        });
     }
 
     /// Replaces the pref map with the `storage_initialize` snapshot. Values are
@@ -561,10 +576,24 @@ impl OverlayState {
         self.augment_selection.as_ref()
     }
 
-    /// When the page last drew the augment plates because of an event, on the
-    /// wall clock in Unix milliseconds. `None` before the first one.
-    pub fn augment_redraw_wall_ms(&self) -> Option<f64> {
-        self.augment_redraw_wall_ms
+    /// The last draw of the augment plates an event caused. `None` before the
+    /// first one.
+    pub fn augment_redraw(&self) -> Option<RedrawStamp> {
+        self.augment_redraw
+    }
+
+    /// The host shows or hides the overlay window. A transition is the page's
+    /// `visibilitychange`, which re-reads the origin and draws (ui/overlay.js:909);
+    /// a message that repeats the state changes nothing.
+    pub fn set_window_visible(&mut self, visible: bool) {
+        if self.window_visible != visible {
+            self.window_visible = visible;
+            self.redraw_augments();
+        }
+    }
+
+    pub fn window_visible(&self) -> bool {
+        self.window_visible
     }
 
     /// The augment consumer: the offer the badges are drawn for.
