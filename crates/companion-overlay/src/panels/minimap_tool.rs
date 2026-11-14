@@ -1,0 +1,411 @@
+//! The calibration tool of the minimap, open in move mode: the panel
+//! `#minimap-tool` (title, help, status, the four frame inputs, the target
+//! select, the duration and the five buttons), the frame
+//! `.minimap-calibration` with its resize handle `.minimap-resize`, and the
+//! target buttons `.minimap-target` on it. Measures and colours are the
+//! inline styles of ui/overlay.html (colours through the theme), texts the
+//! i18n keys of `createView` in ui/minimap-timers.js.
+//!
+//! What the tool shows comes from [`ToolView`]
+//! (`companion_core::overlay::minimap_tool`); this module draws it and
+//! reports what the user did as [`ToolAction`]s, which the shell applies to
+//! the store. The window takes input only in move mode, the only time the
+//! tool exists.
+
+use companion_core::i18n::{t, Lang};
+use companion_core::overlay::minimap_tool::{Field, FrameView, TargetButton, ToolView};
+use egui::{
+    Color32, FontFamily, FontId, Id, Order, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind,
+    TextStyle, Vec2, WidgetInfo,
+};
+
+use crate::app::lang_of;
+use crate::minimap::ToolAction;
+use crate::panels::PanelCtx;
+use crate::theme::{css_mono, MinimapPalette};
+
+/// `#minimap-tool { left: 18px; top: 18px; width: 340px; padding: 14px;
+/// border: 1px; font: 13px/1.45 Consolas, monospace }`, `h3 { font-size:
+/// 15px; margin: 0 0 8px }`, `p { margin: 6px 0 12px }`.
+pub const TOOL_LEFT: f32 = 18.0;
+pub const TOOL_TOP: f32 = 18.0;
+pub const TOOL_WIDTH: f32 = 340.0;
+pub const TOOL_PADDING: f32 = 14.0;
+pub const TOOL_BORDER: f32 = 1.0;
+pub const TOOL_FONT: f32 = 13.0;
+pub const HEADING_FONT: f32 = 15.0;
+/// `.minimap-fields { gap: 6px }`, `.minimap-actions { gap: 6px;
+/// margin-top: 12px }`, `label { margin-top: 8px }`.
+pub const GAP: f32 = 6.0;
+pub const ACTIONS_TOP: f32 = 12.0;
+pub const LABEL_TOP: f32 = 8.0;
+/// `.minimap-calibration { border: 2px dashed }`, `.minimap-resize { width:
+/// 24px; height: 24px; border: 1px }`.
+pub const FRAME_BORDER: f32 = 2.0;
+pub const HANDLE_SIZE: f32 = 24.0;
+/// `.minimap-target { font: 11px/1.3 …; padding: 2px 4px; border: 1px }`.
+pub const TARGET_FONT: f32 = 11.0;
+pub const TARGET_LINE: f32 = 1.3;
+pub const TARGET_PAD_X: f32 = 4.0;
+pub const TARGET_PAD_Y: f32 = 2.0;
+
+/// The raw text of the inputs, which the user edits; the view carries what
+/// the page reads from them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ToolTexts {
+    pub fields: [String; 4],
+    pub duration: String,
+}
+
+/// Paints the frame, its targets and the tool panel, and returns what the
+/// user did this frame. `dragging` says whether the frame is held.
+pub fn paint(
+    ui: &mut egui::Ui,
+    view: &ToolView,
+    texts: &ToolTexts,
+    dragging: bool,
+    ctx: &PanelCtx<'_>,
+) -> Vec<ToolAction> {
+    let mut actions = paint_frame(ui, view, dragging, ctx);
+    actions.extend(paint_panel(ui, view, texts, ctx));
+    actions
+}
+
+/// The frame and its target buttons (`z-index` 20 and 21 of the page),
+/// while the draft is a valid frame.
+pub fn paint_frame(
+    ui: &mut egui::Ui,
+    view: &ToolView,
+    dragging: bool,
+    ctx: &PanelCtx<'_>,
+) -> Vec<ToolAction> {
+    let lang = lang_of(ctx.language);
+    let palette = &ctx.theme.minimap;
+    let mut actions = Vec::new();
+    if let Some(frame) = view.frame {
+        frame_box(ui, frame, dragging, palette, lang, &mut actions);
+        for target in &view.targets {
+            target_button(ui, target, palette, &mut actions);
+        }
+    }
+    actions
+}
+
+/// The tool panel at its fixed place above everything (`z-index: 30`).
+pub fn paint_panel(
+    ui: &mut egui::Ui,
+    view: &ToolView,
+    texts: &ToolTexts,
+    ctx: &PanelCtx<'_>,
+) -> Vec<ToolAction> {
+    let lang = lang_of(ctx.language);
+    let palette = &ctx.theme.minimap;
+    let mut actions = Vec::new();
+    egui::Area::new(Id::unique("minimap-tool"))
+        .order(Order::Foreground)
+        .fixed_pos(Pos2::new(TOOL_LEFT, TOOL_TOP))
+        .show(ui.ctx(), |ui| {
+            panel(ui, view, texts, palette, lang, &mut actions);
+        });
+    actions
+}
+
+/// The frame rect of the view in window points.
+pub fn frame_rect(frame: FrameView) -> Rect {
+    Rect::from_min_size(
+        Pos2::new(frame.left as f32, frame.top as f32),
+        Vec2::new(frame.width as f32, frame.height as f32),
+    )
+}
+
+/// The resize handle in the frame's bottom-right corner, inside its border.
+pub fn handle_rect(frame: FrameView) -> Rect {
+    let rect = frame_rect(frame).shrink(FRAME_BORDER);
+    Rect::from_min_max(rect.max - Vec2::splat(HANDLE_SIZE), rect.max)
+}
+
+fn frame_box(
+    ui: &mut egui::Ui,
+    frame: FrameView,
+    dragging: bool,
+    palette: &MinimapPalette,
+    lang: Lang,
+    actions: &mut Vec<ToolAction>,
+) {
+    let rect = frame_rect(frame);
+    let handle = handle_rect(frame);
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, palette.frame_fill);
+    // `border: 2px dashed`, drawn inside the box like `box-sizing: border-box`.
+    let inner = rect.shrink(FRAME_BORDER / 2.0);
+    let stroke = Stroke::new(FRAME_BORDER, palette.frame_border);
+    for side in [
+        [inner.left_top(), inner.right_top()],
+        [inner.right_top(), inner.right_bottom()],
+        [inner.right_bottom(), inner.left_bottom()],
+        [inner.left_bottom(), inner.left_top()],
+    ] {
+        painter.extend(Shape::dashed_line(&side, stroke, 6.0, 6.0));
+    }
+    painter.rect_filled(handle, 0.0, palette.handle_fill);
+    painter.rect_stroke(
+        handle,
+        0.0,
+        Stroke::new(1.0, palette.handle_border),
+        StrokeKind::Inside,
+    );
+    let body = ui.interact(
+        rect,
+        Id::unique("minimap-calibration"),
+        Sense::click_and_drag(),
+    );
+    body.widget_info(|| {
+        WidgetInfo::labeled(egui::accesskit::Role::Group, true, t("minimap.frame", lang))
+    });
+    let grip = ui.interact(
+        handle,
+        Id::unique("minimap-resize"),
+        Sense::click_and_drag(),
+    );
+    grip.widget_info(|| {
+        WidgetInfo::labeled(
+            egui::accesskit::Role::Button,
+            true,
+            t("minimap.resize", lang),
+        )
+    });
+    let (pressed, released, down, origin, latest, moved) = ui.input(|input| {
+        let pointer = &input.pointer;
+        (
+            pointer.primary_pressed(),
+            pointer.primary_released(),
+            pointer.primary_down(),
+            pointer.press_origin(),
+            pointer.latest_pos(),
+            pointer.delta() != Vec2::ZERO,
+        )
+    });
+    // The press lands on whatever lies on top (a target button, the tool);
+    // the frame hears only its own, like the page's pointerdown listener.
+    if pressed && (body.is_pointer_button_down_on() || grip.is_pointer_button_down_on()) {
+        if let Some(at) = origin {
+            actions.push(ToolAction::PointerDown {
+                x: f64::from(at.x),
+                y: f64::from(at.y),
+                resize: grip.is_pointer_button_down_on() && handle.contains(at),
+            });
+        }
+    }
+    if dragging {
+        if let Some(at) = latest {
+            // The release frame still moves first: the browser sends the
+            // last pointermove before pointerup.
+            if moved || released {
+                actions.push(ToolAction::PointerMove {
+                    x: f64::from(at.x),
+                    y: f64::from(at.y),
+                });
+            }
+        }
+        if released || !down {
+            actions.push(ToolAction::PointerUp);
+        }
+    }
+}
+
+fn target_button(
+    ui: &mut egui::Ui,
+    target: &TargetButton,
+    palette: &MinimapPalette,
+    actions: &mut Vec<ToolAction>,
+) {
+    let font = FontId::new(TARGET_FONT, css_mono(ui.ctx()));
+    let galley = ui
+        .painter()
+        .layout_no_wrap(target.label.clone(), font, palette.target_text);
+    let size = Vec2::new(
+        galley.size().x + 2.0 * (TARGET_PAD_X + 1.0),
+        TARGET_FONT * TARGET_LINE + 2.0 * (TARGET_PAD_Y + 1.0),
+    );
+    let rect = Rect::from_center_size(Pos2::new(target.left as f32, target.top as f32), size);
+    let response = ui.interact(
+        rect,
+        Id::unique(("minimap-target", &target.id)),
+        Sense::click(),
+    );
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, palette.target_fill);
+    painter.rect_stroke(
+        rect,
+        0.0,
+        Stroke::new(1.0, palette.target_border),
+        StrokeKind::Inside,
+    );
+    painter.galley(
+        rect.center() - galley.size() / 2.0,
+        galley,
+        palette.target_text,
+    );
+    response.widget_info(|| {
+        WidgetInfo::labeled(egui::accesskit::Role::Button, true, target.label.as_str())
+    });
+    if response.clicked() {
+        actions.push(ToolAction::Target(target.id.clone()));
+    }
+}
+
+fn panel(
+    ui: &mut egui::Ui,
+    view: &ToolView,
+    texts: &ToolTexts,
+    palette: &MinimapPalette,
+    lang: Lang,
+    actions: &mut Vec<ToolAction>,
+) {
+    let family = css_mono(ui.ctx());
+    style(ui, palette, &family);
+    egui::Frame::new()
+        .fill(palette.tool_fill)
+        .stroke(Stroke::new(TOOL_BORDER, palette.tool_border))
+        .inner_margin(TOOL_PADDING)
+        .show(ui, |ui| {
+            ui.set_width(TOOL_WIDTH);
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            ui.label(
+                RichText::new(t("minimap.title", lang))
+                    .size(HEADING_FONT)
+                    .color(palette.tool_text),
+            );
+            ui.add_space(8.0 + 6.0);
+            ui.add(egui::Label::new(t("minimap.help", lang)).wrap());
+            ui.add_space(12.0 + 6.0);
+            // The status line (`role="status"`); empty before a layout key.
+            let status = view.status.map(|key| t(key, lang).into_owned());
+            ui.add(egui::Label::new(status.unwrap_or_default()).wrap());
+            ui.add_space(12.0);
+            fields(ui, view, texts, lang, actions);
+            target_select(ui, view, lang, actions);
+            if view.manual {
+                ui.add_space(LABEL_TOP);
+                let caption = ui.label(t("minimap.duration", lang));
+                let mut text = texts.duration.clone();
+                let edit = ui.add(
+                    egui::TextEdit::singleline(&mut text)
+                        .id(Id::unique("minimap-duration"))
+                        .desired_width(f32::INFINITY),
+                );
+                let edit = edit.labelled_by(caption.id);
+                if edit.changed() {
+                    actions.push(ToolAction::Duration(text));
+                }
+            }
+            ui.add_space(ACTIONS_TOP);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::splat(GAP);
+                let button = |ui: &mut egui::Ui, enabled: bool, key: &str| {
+                    ui.add_enabled(enabled, egui::Button::new(t(key, lang)))
+                        .clicked()
+                };
+                if button(ui, view.inputs_enabled, "minimap.save") {
+                    actions.push(ToolAction::Save);
+                }
+                if button(ui, view.inputs_enabled, "minimap.anchor") {
+                    actions.push(ToolAction::Anchor);
+                }
+                // Start exists only for a target that starts by hand.
+                if view.manual && button(ui, true, "minimap.start") {
+                    actions.push(ToolAction::Start);
+                }
+                if button(ui, true, "minimap.clear") {
+                    actions.push(ToolAction::Clear);
+                }
+                if button(ui, true, "minimap.finish") {
+                    actions.push(ToolAction::Finish);
+                }
+            });
+        });
+}
+
+/// The tool's own look: its font and the colours of its controls.
+fn style(ui: &mut egui::Ui, palette: &MinimapPalette, family: &FontFamily) {
+    let style = ui.style_mut();
+    for text_style in [TextStyle::Body, TextStyle::Button, TextStyle::Monospace] {
+        style
+            .text_styles
+            .insert(text_style, FontId::new(TOOL_FONT, family.clone()));
+    }
+    let visuals = &mut style.visuals;
+    visuals.override_text_color = Some(palette.tool_text);
+    visuals.extreme_bg_color = palette.control_fill;
+    visuals.selection.stroke = Stroke::new(2.0, palette.tool_text);
+    let widgets = &mut visuals.widgets;
+    for visual in [
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+        &mut widgets.open,
+    ] {
+        visual.bg_fill = palette.control_fill;
+        visual.weak_bg_fill = palette.control_fill;
+        visual.bg_stroke = Stroke::new(1.0, palette.control_border);
+        visual.fg_stroke = Stroke::new(1.0, palette.tool_text);
+        visual.corner_radius = egui::CornerRadius::ZERO;
+    }
+    // `:focus-visible { outline: 2px solid #fff }`.
+    widgets.active.bg_stroke = Stroke::new(2.0, palette.tool_text);
+    widgets.noninteractive.fg_stroke = Stroke::new(1.0, palette.tool_text);
+    widgets.noninteractive.bg_stroke = Stroke::new(1.0, Color32::TRANSPARENT);
+}
+
+fn fields(
+    ui: &mut egui::Ui,
+    view: &ToolView,
+    texts: &ToolTexts,
+    lang: Lang,
+    actions: &mut Vec<ToolAction>,
+) {
+    ui.columns(4, |columns| {
+        for (column, field) in columns.iter_mut().zip(Field::ALL) {
+            column.spacing_mut().item_spacing = Vec2::ZERO;
+            let caption = column.label(t(field.label_key(), lang));
+            let mut text = texts.fields[field as usize].clone();
+            let edit = column.add_enabled(
+                view.inputs_enabled,
+                egui::TextEdit::singleline(&mut text)
+                    .id(Id::unique(("minimap-field", field as usize)))
+                    .desired_width(f32::INFINITY),
+            );
+            let edit = edit.labelled_by(caption.id);
+            if edit.changed() {
+                actions.push(ToolAction::Field(field, text));
+            }
+        }
+    });
+}
+
+fn target_select(ui: &mut egui::Ui, view: &ToolView, lang: Lang, actions: &mut Vec<ToolAction>) {
+    ui.add_space(LABEL_TOP);
+    let caption = ui.label(t("minimap.target", lang));
+    let selected_label = view
+        .selected
+        .as_ref()
+        .and_then(|id| view.options.iter().find(|option| &option.value == id))
+        .map(|option| option.label.clone())
+        .unwrap_or_default();
+    let mut chosen = None;
+    let response = egui::ComboBox::from_id_salt("minimap-target")
+        .selected_text(selected_label)
+        .width(TOOL_WIDTH)
+        .show_ui(ui, |ui| {
+            for option in &view.options {
+                let selected = view.selected.as_deref() == Some(option.value.as_str());
+                if ui.selectable_label(selected, &option.label).clicked() {
+                    chosen = Some(option.value.clone());
+                }
+            }
+        });
+    response.response.labelled_by(caption.id);
+    if let Some(value) = chosen {
+        actions.push(ToolAction::Select(value));
+    }
+}

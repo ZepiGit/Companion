@@ -24,7 +24,8 @@ use companion_core::overlay::next_buy::in_game;
 use companion_core::prefs::{Mutation, WriteCommand};
 #[cfg(windows)]
 use companion_ipc::commands::{
-    CommandName, SetOverlayMoveModeArgs, StorageRemoveArgs, StorageSetArgs,
+    CommandName, PublishNativeOverlayMinimapArgs, SetOverlayMoveModeArgs, StorageRemoveArgs,
+    StorageSetArgs,
 };
 #[cfg(windows)]
 use companion_ipc::events::EventName;
@@ -247,6 +248,8 @@ struct PipeShell {
     writes: companion_overlay::writes::WriteChain,
     session: ClientSession<companion_ipc::pipe::PipeClient>,
     runtime: tokio::runtime::Handle,
+    /// Minimap frames, published one after the other in render order.
+    minimap: tokio::sync::mpsc::UnboundedSender<serde_json::Value>,
 }
 
 #[cfg(windows)]
@@ -293,6 +296,11 @@ impl Shell for PipeShell {
             }
         });
     }
+
+    fn publish_minimap(&self, frame: serde_json::Value) {
+        // The task that drains this channel ends only with the session.
+        let _ = self.minimap.send(frame);
+    }
 }
 
 /// The shell commands reach the session only after the pipe connect, but the
@@ -320,6 +328,12 @@ impl Shell for LateShell {
     fn finish_move_mode(&self) {
         if let Some(shell) = self.inner.get() {
             shell.finish_move_mode();
+        }
+    }
+
+    fn publish_minimap(&self, frame: serde_json::Value) {
+        if let Some(shell) = self.inner.get() {
+            shell.publish_minimap(frame);
         }
     }
 }
@@ -412,10 +426,35 @@ fn spawn_pipe_app() -> OverlayApp {
                     }
                 },
             ));
+            // `invoke("publish_native_overlay_minimap", { frame })` of
+            // ui/overlay.js:1138, in the order the renders made the frames. A
+            // refusal clears the bridge memory, so the next render sends the
+            // same frame again, as the page's `.catch` does.
+            let (minimap_tx, mut minimap_rx) = tokio::sync::mpsc::unbounded_channel();
+            let minimap_session = backend.session().clone();
+            let shared_for_minimap = Arc::clone(&shared);
+            tokio::spawn(async move {
+                while let Some(frame) = minimap_rx.recv().await {
+                    let args = serde_json::to_value(PublishNativeOverlayMinimapArgs { frame })
+                        .expect("publish_native_overlay_minimap args serialize");
+                    if minimap_session
+                        .invoke(CommandName::PublishNativeOverlayMinimap.as_str(), args)
+                        .await
+                        .is_err()
+                    {
+                        shared_for_minimap
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .minimap_publisher_mut()
+                            .rejected();
+                    }
+                }
+            });
             let _ = shell_for_pipe.inner.set(Arc::new(PipeShell {
                 writes: write_chain,
                 session: backend.session().clone(),
                 runtime: handle,
+                minimap: minimap_tx,
             }));
             // The events below are applied with this shell: a build hotkey
             // saves its target when its key event arrives, into the same

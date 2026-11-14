@@ -18,16 +18,18 @@ use companion_overlay::theme::install_fonts;
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
 
-/// A panel that asks for both halves of the evidence check (the inhibitor
-/// rows and layer follow `liveEvidenceAllowed`).
-const INHIBITORS: &str = "panel:inhibitors";
+/// A layer that asks for both halves of the evidence check (the inhibitor
+/// layer follows `liveEvidenceAllowed`): the label of the inhibitor that
+/// [`live_tick`] reports, three minutes and 59 seconds from its return.
+const INHIBITORS: &str = "3:59";
 /// A panel the JS paints without any evidence age: the item value panel, named
 /// by its team label. It draws nothing without a roster, so a test that wants
 /// it sends [`duel`].
 const ITEM_DIFF: &str = "Your team";
-/// The heal relics share the `timers` hold id with the timeline; the rig
-/// switches the timer switch off, so only they paint under this label.
-const RELICS: &str = "panel:timers";
+/// The heal relic countdown of [`relic_snapshot`] against [`relic_live`]:
+/// 31.5 s left, shown as "32". The relics share the `timers` hold with the
+/// timeline and have no storage switch of their own.
+const RELICS: &str = "32";
 /// The augment cards, which live on the lifetimes their snapshot leaves.
 const AUGMENTS: &str = "panel:augment-badges";
 const TTL: Duration = Duration::from_millis(1_200);
@@ -129,6 +131,16 @@ impl Rig {
             ("timers_v1", "0".to_owned()),
             ("mayhemTier_v1", "1".to_owned()),
             ("relicTracker_v1", json!({ "enabled": true }).to_string()),
+            // A frame for the bridge map in this window, with the relic's
+            // point, so the heal layer has a geometry on screen.
+            (
+                "minimapCalibration_v1",
+                json!({ "12:Default:1280:720:1000:1000:0": {
+                    "rect": { "x": 1000, "y": 440, "width": 260, "height": 260 },
+                    "anchors": { "heal:1": { "x": 0.5, "y": 0.5 } },
+                } })
+                .to_string(),
+            ),
         ]);
         state
     }
@@ -136,12 +148,23 @@ impl Rig {
     fn with_state(state: OverlayState, clock: HandClock) -> Self {
         let shared = Arc::new(Mutex::new(state.clone()));
         let app = OverlayApp::new(state, true).with_shared(Arc::clone(&shared));
-        let harness = Harness::builder()
+        let mut harness = Harness::builder()
             .with_size(egui::vec2(1280.0, 720.0))
             .build_eframe(move |cc| {
                 install_test_fonts(&cc.egui_ctx);
                 app
             });
+        // The window sits at the desktop origin, where the game client is:
+        // the minimap layers place themselves from this origin.
+        harness
+            .input_mut()
+            .viewports
+            .get_mut(&egui::ViewportId::ROOT)
+            .expect("root viewport")
+            .inner_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1280.0, 720.0),
+        ));
         Self {
             harness,
             shared,
@@ -165,6 +188,11 @@ impl Rig {
         self.receive_live_observed_at(self.clock.unix_now());
     }
 
+    /// A `live` tick of the bridge map observed just now.
+    fn receive_relic_live(&self) {
+        self.receive(EventName::Live, relic_live(self.clock.unix_now()));
+    }
+
     fn painted(&mut self, label: &str) -> bool {
         self.harness.run_steps(2);
         self.harness.query_all_by_label(label).next().is_some()
@@ -178,8 +206,35 @@ fn install_test_fonts(ctx: &egui::Context) {
     install_fonts(ctx, regular, bold);
 }
 
+/// The HUD of a game client that fills the test window.
+fn hud() -> Value {
+    json!({
+        "gameClientRectPx": { "x": 0, "y": 0, "width": 1280, "height": 720 },
+        "gameForeground": true, "flipMinimap": false,
+        "minimapScaleMilli": 1000, "globalScaleMilli": 1000,
+    })
+}
+
+/// A ranked Rift tick whose top inhibitor of the blue side returns in
+/// 3:59; the observation time is the given JSON value.
 fn live_tick(observed_at: Value) -> Value {
-    json!({ "inGame": true, "gameTime": 961, "observedAtUnixMs": observed_at })
+    json!({
+        "inGame": true, "gameTime": 961, "gameId": 1, "sessionKey": "match-1",
+        "gameMode": "CLASSIC", "queueId": 420, "mapId": 11, "mapNumber": 11,
+        "mapTerrain": "Default", "hud": hud(),
+        "events": [{ "name": "InhibKilled", "time": 900, "inhibTeam": "ORDER", "inhibLane": "top" }],
+        "observedAtUnixMs": observed_at,
+    })
+}
+
+/// A bridge-map tick of the session [`relic_snapshot`] belongs to.
+fn relic_live(observed_at: u64) -> Value {
+    json!({
+        "inGame": true, "gameTime": 961, "gameId": 2, "sessionKey": "match-1",
+        "gameMode": "ARAM", "queueId": 450, "mapId": 12, "mapNumber": 12,
+        "mapTerrain": "Default", "hud": hud(), "events": [],
+        "observedAtUnixMs": observed_at,
+    })
 }
 
 /// A `live` tick of a one-against-one roster, which the item value panel
@@ -202,7 +257,8 @@ fn duel(observed_at: Option<u64>) -> Value {
     live
 }
 
-/// A `relic-timers` snapshot of the shape ui/overlay.js accepts.
+/// A `relic-timers` snapshot of the shape ui/overlay.js accepts: the first
+/// relic was observed taken at 900, so it is back at 992.5.
 fn relic_snapshot(revision: u64, observed_at: u64) -> Value {
     json!({
         "schemaVersion": 1,
@@ -210,13 +266,17 @@ fn relic_snapshot(revision: u64, observed_at: u64) -> Value {
         "revision": revision,
         "status": "tracking",
         "reason": null,
-        "relics": (1..=4).map(|slot| json!({
-            "id": format!("heal:{slot}"),
-            "state": "unknown",
-            "pickupGameTime": null,
-            "nextSpawnGameTime": null,
-            "assumption": null,
-        })).collect::<Vec<_>>(),
+        "relics": (1..=4).map(|slot| if slot == 1 {
+            json!({
+                "id": "heal:1", "state": "absent", "pickupGameTime": 900,
+                "nextSpawnGameTime": 992.5, "assumption": "wiki-beam-2.5s",
+            })
+        } else {
+            json!({
+                "id": format!("heal:{slot}"), "state": "unknown", "pickupGameTime": null,
+                "nextSpawnGameTime": null, "assumption": null,
+            })
+        }).collect::<Vec<_>>(),
         "observedAtUnixMs": observed_at,
     })
 }
@@ -299,8 +359,13 @@ fn a_payload_without_a_usable_observation_time_is_no_evidence() {
     // not stand in for the missing observation. (NaN cannot be written in
     // JSON; the gate's own oracle covers it.)
     let mut rig = Rig::new();
+    let mut absent = live_tick(Value::Null);
+    absent
+        .as_object_mut()
+        .expect("an object")
+        .remove("observedAtUnixMs");
     let unusable = [
-        ("absent", json!({ "inGame": true, "gameTime": 961 })),
+        ("absent", absent),
         ("null", live_tick(Value::Null)),
         ("a string", live_tick(json!("1800000000000"))),
         ("a boolean", live_tick(json!(true))),
@@ -460,13 +525,13 @@ fn a_duplicate_relic_snapshot_renews_nothing() {
     // is exactly where a renewed stamp would show. The live stream is kept
     // fresh, so that only the relic stamp decides.
     let mut rig = Rig::new();
-    rig.receive_live();
+    rig.receive_relic_live();
     let snapshot = relic_snapshot(5, rig.clock.unix_now());
     rig.receive(EventName::RelicTimers, snapshot.clone());
     assert!(rig.painted(RELICS), "a new revision is evidence");
 
     rig.clock.advance_monotonic(TTL + Duration::from_millis(1));
-    rig.receive_live();
+    rig.receive_relic_live();
     assert!(!rig.painted(RELICS), "the receipt ran out");
 
     rig.receive(EventName::RelicTimers, snapshot);
@@ -485,7 +550,7 @@ fn a_duplicate_relic_snapshot_renews_nothing() {
 #[test]
 fn an_older_relic_revision_is_dropped() {
     let mut rig = Rig::new();
-    rig.receive_live();
+    rig.receive_relic_live();
     rig.receive(
         EventName::RelicTimers,
         relic_snapshot(8, rig.clock.unix_now()),
@@ -493,7 +558,7 @@ fn an_older_relic_revision_is_dropped() {
     assert!(rig.painted(RELICS));
 
     rig.clock.advance_monotonic(TTL + Duration::from_millis(1));
-    rig.receive_live();
+    rig.receive_relic_live();
     rig.receive(
         EventName::RelicTimers,
         relic_snapshot(7, rig.clock.unix_now()),
@@ -518,7 +583,7 @@ fn the_heal_relics_need_fresh_live_evidence_next_to_their_own() {
         "a fresh relic snapshot with no live evidence at all"
     );
 
-    rig.receive_live();
+    rig.receive_relic_live();
     assert!(rig.painted(RELICS), "both streams are fresh");
 
     // The relic stream renews, the live stream runs out.
@@ -533,12 +598,12 @@ fn the_heal_relics_need_fresh_live_evidence_next_to_their_own() {
         "stale live removes the relics although the relic snapshot is fresh"
     );
 
-    rig.receive_live();
+    rig.receive_relic_live();
     assert!(rig.painted(RELICS), "live evidence is back");
 
     // The live stream renews, the relic stream runs out.
     rig.clock.advance(Duration::from_millis(1_201));
-    rig.receive_live();
+    rig.receive_relic_live();
     assert!(
         !rig.painted(RELICS),
         "stale relics stay gone although live evidence is fresh"
@@ -548,13 +613,13 @@ fn the_heal_relics_need_fresh_live_evidence_next_to_their_own() {
 #[test]
 fn a_relic_snapshot_of_the_wrong_shape_neither_renews_nor_raises_the_highwater() {
     let mut rig = Rig::new();
-    rig.receive_live();
+    rig.receive_relic_live();
     rig.receive(
         EventName::RelicTimers,
         relic_snapshot(5, rig.clock.unix_now()),
     );
     rig.clock.advance_monotonic(TTL + Duration::from_millis(1));
-    rig.receive_live();
+    rig.receive_relic_live();
     assert!(!rig.painted(RELICS));
 
     let mut wrong = relic_snapshot(6, rig.clock.unix_now());

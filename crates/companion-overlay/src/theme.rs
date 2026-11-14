@@ -69,6 +69,72 @@ pub struct Theme {
     pub font_size_sm: f32,
     /// Plate font size, in px (ui/overlay.html:66).
     pub plate_font_px: f32,
+    /// The minimap layer and its calibration tool.
+    pub minimap: MinimapPalette,
+}
+
+/// The colours of the minimap layer and its calibration tool: the inline
+/// styles of ui/overlay.html (`.minimap-timer`, `#minimap-tool`,
+/// `.minimap-calibration`, `.minimap-resize`, `.minimap-target`) and the
+/// styles the two observed layers set on their labels
+/// (ui/inhibitor-timers.js, ui/aram-heal-timers.js). A manual marker's
+/// border is `--state-warning`, which is the theme's `warn`; a heal number's
+/// colour comes with its model row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MinimapPalette {
+    /// `.minimap-timer` background, border and text.
+    pub marker_fill: Color32,
+    pub marker_border: Color32,
+    pub marker_text: Color32,
+    /// An inhibitor label and its eight zero-blur shadows.
+    pub inhibitor_text: Color32,
+    pub inhibitor_shadow: Color32,
+    /// The four diagonal outline shadows of a heal countdown.
+    pub heal_outline: Color32,
+    /// `#minimap-tool` background, border and text.
+    pub tool_fill: Color32,
+    pub tool_border: Color32,
+    pub tool_text: Color32,
+    /// The tool's inputs, select and buttons: background and border.
+    pub control_fill: Color32,
+    pub control_border: Color32,
+    /// `.minimap-calibration`: the dashed border and the faint fill.
+    pub frame_border: Color32,
+    pub frame_fill: Color32,
+    /// `.minimap-resize`: the handle and its border.
+    pub handle_fill: Color32,
+    pub handle_border: Color32,
+    /// `.minimap-target`: background, text and border.
+    pub target_fill: Color32,
+    pub target_text: Color32,
+    pub target_border: Color32,
+}
+
+impl MinimapPalette {
+    /// The values of ui/overlay.html and the two layer scripts.
+    pub fn overlay() -> Self {
+        Self {
+            marker_fill: css_color("#050607"),
+            marker_border: css_color("#8c8c8c"),
+            marker_text: css_color("#fff"),
+            inhibitor_text: css_color("#fff"),
+            inhibitor_shadow: css_color("#1c1c1f"),
+            heal_outline: css_color("#000000"),
+            tool_fill: css_color("#07090b"),
+            tool_border: css_color("#8c8c8c"),
+            tool_text: css_color("#fff"),
+            control_fill: css_color("#14181b"),
+            control_border: css_color("#727a80"),
+            frame_border: css_color("#fff"),
+            // rgba(0,0,0,.08)
+            frame_fill: Color32::from_rgba_unmultiplied(0, 0, 0, 20),
+            handle_fill: css_color("#fff"),
+            handle_border: css_color("#111"),
+            target_fill: css_color("#0b1115"),
+            target_text: css_color("#fff"),
+            target_border: css_color("#8c8c8c"),
+        }
+    }
 }
 
 impl Theme {
@@ -97,6 +163,7 @@ impl Theme {
             radius_sm: 6.0,
             font_size_sm: 12.0,
             plate_font_px: 12.0,
+            minimap: MinimapPalette::overlay(),
         }
     }
 

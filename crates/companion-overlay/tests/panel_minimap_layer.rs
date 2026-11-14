@@ -1,0 +1,492 @@
+//! The minimap layer (`#minimap-timers`, `#inhibitor-timers`,
+//! `#aram-heal-timers`) against the real page in the oracle: the markers
+//! with their texts, sources, titles and positions, both observed layers
+//! with their hosts, labels, sizes, colours and shadows, after every op.
+//! Then the egui side: the shell paints exactly those labels where the model
+//! puts them, on Map 11 and Map 12, with and without a saved frame, and the
+//! layer's colours and measures are the page's.
+
+mod minimap_replay;
+
+use companion_core::overlay::minimap_layer::LayerView;
+use companion_overlay::minimap::{self, Origin};
+use companion_overlay::panels::minimap_layer::{self as layer, MARKER_BORDER, MARKER_FONT};
+use companion_overlay::panels::PanelCtx;
+use companion_overlay::theme::{css_color, Theme};
+use egui_kittest::Harness;
+use minimap_replay::{
+    assert_close, case, install_test_fonts, layer_json, replay_all, repo_root, Replay, ShellRig,
+};
+use serde_json::json;
+
+#[test]
+fn the_layers_reproduce_the_js_golden() {
+    let theme = Theme::terminal();
+    let checked = replay_all(|case, index, replay, snapshot| {
+        let actual = layer_json(&replay.layer(), &theme);
+        for key in ["markers", "inhibitors", "heals"] {
+            assert_close(
+                &actual[key],
+                &snapshot[key],
+                &format!("{} op {index} {key}", case.id),
+            );
+        }
+    });
+    assert!(checked > 200, "the golden replays {checked} snapshots");
+}
+
+/// The layer after the first `count` ops of a golden case, seen from a
+/// window at `origin` (scale 1) so the minimap sits in a small canvas.
+fn view_after(id: &str, count: usize, origin: (f64, f64)) -> LayerView {
+    let golden = case(id);
+    let mut replay = Replay::new(&golden.setup);
+    for op in &golden.ops[..count] {
+        replay.apply(op);
+    }
+    minimap::layer_view(
+        &replay.state,
+        replay.now(),
+        Some(Origin {
+            x: origin.0,
+            y: origin.1,
+            scale: 1.0,
+        }),
+    )
+}
+
+fn snapshot(name: &str, view: LayerView, size: f32) {
+    let theme = Theme::terminal();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(size, size))
+        .with_context_setup(install_test_fonts)
+        .build_ui(move |ui| {
+            theme.apply(ui.ctx());
+            // The game's minimap under the layer: a dark square, so the
+            // labels show as they would over the map.
+            ui.painter()
+                .rect_filled(ui.max_rect(), 0.0, css_color("#1d2a24"));
+            let ctx = PanelCtx {
+                theme: &theme,
+                language: "en",
+                scale: 1.0,
+            };
+            layer::paint(ui, &view, &ctx);
+        });
+    harness.run();
+    harness.snapshot(name);
+}
+
+#[test]
+fn snapshot_map11_uncalibrated() {
+    // The formula places the observed inhibitor boxes; no legacy marker.
+    let view = view_after("markers-map11-uncalibrated-formula", 1, (1600.0, 760.0));
+    assert!(view.markers.is_empty());
+    assert_eq!(view.inhibitors.as_ref().map(|l| l.spans.len()), Some(2));
+    snapshot("minimap_map11-uncalibrated", view, 360.0);
+}
+
+#[test]
+fn snapshot_map11_calibrated() {
+    // A saved frame with points: dragon on its point, baron on its pit, an
+    // inhibitor on its point and one in its 280-unit box.
+    let view = view_after("markers-map11-point-anchors", 1, (1560.0, 720.0));
+    assert_eq!(view.markers.len(), 2);
+    snapshot("minimap_map11-calibrated", view, 380.0);
+}
+
+#[test]
+fn snapshot_map11_manual_camp() {
+    let view = view_after("manual-camp-start-and-session", 7, (1600.0, 760.0));
+    assert_eq!(
+        view.markers
+            .iter()
+            .map(|m| m.text.as_str())
+            .collect::<Vec<_>>(),
+        ["4:10", "M 1:20"]
+    );
+    snapshot("minimap_map11-manual-camp", view, 360.0);
+}
+
+/// Map 12 without a saved frame: the measured profile carries the middle
+/// inhibitors and the four relic points.
+fn map12_measured() -> LayerView {
+    let heals = case("heals-map12-measured");
+    let inhibitors = case("inhibitors-map12-measured");
+    let mut replay = Replay::new(&heals.setup);
+    let mut live = heals.ops[0].clone();
+    live["payload"]["events"] = inhibitors.ops[0]["payload"]["events"].clone();
+    let mut hold = json!({ "op": "storage", "key": "overlayHold_v1" });
+    hold["value"] = json!(json!({
+        "timers": { "mode": "always", "key": "Tab" },
+        "inhibitors": { "mode": "always", "key": "Tab" },
+    })
+    .to_string());
+    replay.apply(&hold);
+    replay.apply(&live);
+    replay.apply(&heals.ops[1]);
+    minimap::layer_view(
+        &replay.state,
+        replay.now(),
+        Some(Origin {
+            x: 2124.0,
+            y: 1002.0,
+            scale: 1.0,
+        }),
+    )
+}
+
+#[test]
+fn snapshot_map12_measured() {
+    let view = map12_measured();
+    assert_eq!(view.inhibitors.as_ref().map(|l| l.spans.len()), Some(1));
+    assert_eq!(view.heals.as_ref().map(|l| l.spans.len()), Some(2));
+    snapshot("minimap_map12-measured", view, 460.0);
+}
+
+#[test]
+fn snapshot_map12_calibrated() {
+    // tests/preview/minimap-timers.spec.js:99 — the inhibitor on the point
+    // picked inside a saved frame of this HUD.
+    let view = view_after("tool-map12-user-inhibitor-anchor", 14, (1980.0, 980.0));
+    assert_eq!(view.inhibitors.as_ref().map(|l| l.spans.len()), Some(1));
+    snapshot("minimap_map12-calibrated", view, 440.0);
+}
+
+/// The shell on a case after `count` ops, in a window that covers the
+/// game client.
+fn shell_after(id: &str, count: usize, size: (f32, f32)) -> ShellRig {
+    let golden = case(id);
+    let mut rig = ShellRig::new(&golden.setup, egui::vec2(size.0, size.1));
+    rig.play_case(&golden, count);
+    rig
+}
+
+fn assert_at(rig: &ShellRig, label: &str, at: (f64, f64)) {
+    let centre = rig.centre_of(label);
+    assert!(
+        (f64::from(centre.x) - at.0).abs() < 0.5 && (f64::from(centre.y) - at.1).abs() < 0.5,
+        "{label} sits at {centre:?}, the page puts it at {at:?}"
+    );
+}
+
+#[test]
+fn map11_without_a_frame_shows_the_inhibitors_and_no_legacy_marker() {
+    let mut rig = shell_after("markers-map11-uncalibrated-formula", 1, (1920.0, 1080.0));
+    assert!(rig.painted("0:50"), "ORDER bot");
+    assert!(rig.painted("1:40"), "CHAOS top");
+    assert!(!rig.painted("4:20"), "the formula unlocks no baron marker");
+    // The 280-unit box hangs from its top edge and is centred on its x.
+    let golden = case("markers-map11-uncalibrated-formula");
+    let span = &golden.snapshots[0]["inhibitors"]["spans"][0];
+    let centre = rig.centre_of("0:50");
+    assert!((f64::from(centre.x) - span["left"].as_f64().unwrap()).abs() < 0.5);
+    assert!(f64::from(centre.y) > span["top"].as_f64().unwrap());
+}
+
+#[test]
+fn map11_with_a_frame_shows_dragon_and_baron_on_their_pits() {
+    let mut rig = shell_after("markers-map11-calibrated", 1, (1920.0, 1080.0));
+    assert!(rig.painted("1:40"));
+    assert!(rig.painted("4:20"));
+    let golden = case("markers-map11-calibrated");
+    for marker in golden.snapshots[0]["markers"].as_array().unwrap() {
+        let at = (
+            marker["left"].as_f64().unwrap(),
+            marker["top"].as_f64().unwrap(),
+        );
+        assert_at(&rig, marker["text"].as_str().unwrap(), at);
+    }
+}
+
+#[test]
+fn map12_without_a_frame_uses_the_measured_profile() {
+    let mut rig = shell_after("heals-map12-measured", 2, (2560.0, 1440.0));
+    assert!(rig.painted("53"));
+    assert!(rig.painted("23"));
+    assert_at(&rig, "53", (2306.0, 1304.0));
+    // The game clock moves: 30 then gold 29, and the expired relic is gone.
+    let golden = case("heals-map12-measured");
+    rig.play(&golden.ops[2]);
+    assert!(rig.painted("30"));
+    assert!(!rig.painted("23"));
+    // Another HUD layout has no measured profile and no formula: nothing.
+    let mut other = golden.ops[3].clone();
+    other["payload"]["hud"]["minimapScaleMilli"] = json!(1000);
+    rig.play(&other);
+    assert!(!rig.painted("29"));
+}
+
+#[test]
+fn map12_with_a_frame_uses_the_saved_points_only() {
+    let mut rig = shell_after("heals-user-profile", 2, (2560.0, 1440.0));
+    assert!(rig.painted("53"), "heal:1 on its saved point");
+    assert_at(&rig, "53", (170.0, 310.0));
+    assert!(
+        !rig.painted("1:03"),
+        "heal:2's saved point is outside the frame"
+    );
+    // A saved frame that is not valid blocks the measured profile too.
+    let golden = case("heals-user-profile");
+    rig.play(&golden.ops[2]);
+    assert!(!rig.painted("53"));
+    // An unreadable value is removed and the measured profile returns.
+    rig.play(&golden.ops[3]);
+    assert!(rig.painted("53"));
+    assert!(rig.painted("1:03"));
+    assert_eq!(
+        rig.shared
+            .lock()
+            .unwrap()
+            .prefs()
+            .get("minimapCalibration_v1"),
+        None
+    );
+}
+
+#[test]
+fn map12_with_a_frame_at_a_scale_of_two() {
+    // Desktop pixels to points once: the origin and the scale of the window.
+    let mut rig = shell_after("heals-origin-dpi", 2, (1280.0, 720.0));
+    assert!(rig.painted("53"));
+    assert!(rig.painted("43"));
+    assert!(rig.painted("1:23"));
+}
+
+#[test]
+fn move_mode_keeps_the_markers_and_takes_the_observed_numbers_away() {
+    let mut rig = shell_after("markers-map11-point-anchors", 1, (1920.0, 1080.0));
+    assert!(rig.painted("4:20"));
+    assert!(rig.painted("0:50"));
+    rig.play(&json!({ "op": "move", "on": true }));
+    assert!(
+        rig.painted("4:20"),
+        "markers stay in move mode (holdVisible)"
+    );
+    assert!(!rig.painted("0:50"), "no observed numbers in move mode");
+    rig.play(&json!({ "op": "master", "enabled": false, "revision": 9 }));
+    assert!(!rig.painted("4:20"), "the master switch takes everything");
+    assert!(!rig.painted("0:50"));
+}
+
+#[test]
+fn the_layer_reads_the_ui_language() {
+    let mut rig = shell_after("markers-map11-point-anchors", 1, (1920.0, 1080.0));
+    rig.play(&json!({ "op": "storage", "key": "uiLang_v1", "value": "de" }));
+    let state = rig.shared.lock().unwrap().clone();
+    let view = minimap::layer_view(&state, state.evidence_now(), Some(rig.origin));
+    assert_eq!(view.markers[0].title, "Beobachtetes Ereignis · Drache");
+    assert!(rig.painted("1:40"), "the numbers keep their form");
+}
+
+/// The declarations of the first rule whose selector starts with `selector`.
+fn rule(html: &str, selector: &str) -> String {
+    let start = html
+        .find(&format!("{selector} {{"))
+        .unwrap_or_else(|| panic!("rule {selector} is missing"));
+    let body = &html[start..];
+    body[..body.find('}').expect("rule ends")].to_owned()
+}
+
+/// The first hex colour after `property:` in `rule`.
+fn hex_of(rule: &str, property: &str) -> egui::Color32 {
+    let start = rule
+        .find(&format!("{property}:"))
+        .unwrap_or_else(|| panic!("{property} is missing in {rule}"));
+    let tail = &rule[start..];
+    let hash = tail.find('#').expect("a hex colour");
+    let hex: String = tail[hash..]
+        .chars()
+        .take_while(|ch| *ch == '#' || ch.is_ascii_hexdigit())
+        .collect();
+    css_color(&hex)
+}
+
+#[test]
+fn the_colours_and_measures_are_the_pages() {
+    let root = repo_root();
+    let html = std::fs::read_to_string(root.join("ui/overlay.html")).expect("overlay.html");
+    let palette = Theme::terminal().minimap;
+    let marker = rule(&html, ".minimap-timer");
+    assert_eq!(hex_of(&marker, "background"), palette.marker_fill);
+    assert_eq!(hex_of(&marker, "border"), palette.marker_border);
+    assert_eq!(hex_of(&marker, "color"), palette.marker_text);
+    assert!(marker.contains("font: 600 12px/1.4"), "{marker}");
+    assert!(marker.contains("padding: 1px 4px"), "{marker}");
+    assert!(marker.contains("border: 1px solid"), "{marker}");
+    assert_eq!(MARKER_FONT, 12.0);
+    assert_eq!(MARKER_BORDER, 1.0);
+    // `[data-source="manual"]` borders in `--state-warning`, which is `--warn`.
+    let manual = rule(&html, ".minimap-timer[data-source=\"manual\"]");
+    assert!(manual.contains("var(--state-warning"), "{manual}");
+    let tokens = std::fs::read_to_string(root.join("ui/tokens.css")).expect("tokens.css");
+    assert!(tokens.contains("--state-warning: var(--warn);"));
+    assert_eq!(hex_of(&tokens, "--warn"), Theme::terminal().warn);
+    // The two layers style their labels in their scripts.
+    let inhibitors =
+        std::fs::read_to_string(root.join("ui/inhibitor-timers.js")).expect("inhibitor-timers.js");
+    assert!(inhibitors.contains("s.color = \"#fff\";"));
+    assert_eq!(palette.inhibitor_text, css_color("#fff"));
+    assert!(inhibitors.contains("0px #1c1c1f"));
+    assert_eq!(palette.inhibitor_shadow, css_color("#1c1c1f"));
+    let heals =
+        std::fs::read_to_string(root.join("ui/aram-heal-timers.js")).expect("aram-heal-timers.js");
+    assert!(heals.contains("const OUTLINE_COLOR = \"#000000\";"));
+    assert_eq!(palette.heal_outline, css_color("#000000"));
+}
+
+/// Every shape one frame of the layer put on a canvas under `theme`.
+fn painted_shapes(theme: &Theme, view: &LayerView) -> Vec<egui::Shape> {
+    fn flatten(shape: egui::Shape, into: &mut Vec<egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.into_iter().for_each(|inner| flatten(inner, into)),
+            other => into.push(other),
+        }
+    }
+    let ctx = egui::Context::default();
+    install_test_fonts(&ctx);
+    let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(460.0, 460.0));
+    let mut shapes = Vec::new();
+    for _ in 0..2 {
+        shapes.clear();
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(canvas),
+                ..egui::RawInput::default()
+            },
+            |ui| {
+                let panel = PanelCtx {
+                    theme,
+                    language: "en",
+                    scale: 1.0,
+                };
+                layer::paint(ui, view, &panel);
+            },
+        );
+        let drawn = std::mem::take(&mut output.shapes);
+        output.drop_without_applying_deltas();
+        for clipped in drawn {
+            flatten(clipped.shape, &mut shapes);
+        }
+    }
+    shapes
+}
+
+fn text_colours(shapes: &[egui::Shape], text: &str) -> Vec<egui::Color32> {
+    shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Text(shape) if shape.galley.text() == text => Some(
+                shape
+                    .override_text_color
+                    .unwrap_or(shape.galley.job.sections[0].format.color),
+            ),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_layer_takes_its_colours_from_the_theme_it_is_given() {
+    // spec.md:155 — the layer reads the shell's theme, never a hex of its own.
+    let mut theme = Theme::terminal();
+    theme.warn = css_color("#102030");
+    theme.minimap.marker_fill = css_color("#112233");
+    theme.minimap.marker_border = css_color("#223344");
+    theme.minimap.marker_text = css_color("#334455");
+    theme.minimap.inhibitor_text = css_color("#445566");
+    theme.minimap.inhibitor_shadow = css_color("#556677");
+    theme.minimap.heal_outline = css_color("#667788");
+    let markers = view_after("manual-camp-start-and-session", 7, (1600.0, 760.0));
+    let shapes = painted_shapes(&theme, &markers);
+    let fills: Vec<egui::Color32> = shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Rect(rect) if rect.fill != egui::Color32::TRANSPARENT => Some(rect.fill),
+            _ => None,
+        })
+        .collect();
+    let borders: Vec<egui::Color32> = shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Rect(rect) if rect.stroke.width > 0.0 => Some(rect.stroke.color),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fills, [theme.minimap.marker_fill; 2], "both badges");
+    assert_eq!(
+        borders,
+        [theme.minimap.marker_border, theme.warn],
+        "an observed marker, then a manual one in --state-warning"
+    );
+    assert_eq!(text_colours(&shapes, "4:10"), [theme.minimap.marker_text]);
+
+    let observed = map12_measured();
+    let shapes = painted_shapes(&theme, &observed);
+    let inhibitor = text_colours(&shapes, "4:10");
+    assert_eq!(inhibitor.len(), 9, "eight shadows and the label");
+    assert_eq!(
+        inhibitor
+            .iter()
+            .filter(|c| **c == theme.minimap.inhibitor_shadow)
+            .count(),
+        8
+    );
+    assert_eq!(inhibitor[8], theme.minimap.inhibitor_text);
+    let heal = text_colours(&shapes, "53");
+    assert_eq!(heal.len(), 5, "four diagonal shadows and the number");
+    assert_eq!(
+        heal.iter()
+            .filter(|c| **c == theme.minimap.heal_outline)
+            .count(),
+        4
+    );
+    // The number keeps its model colour (normal; gold below 30 s).
+    assert_eq!(heal[4], css_color("#E2E4E9"));
+    assert_eq!(text_colours(&shapes, "23")[4], css_color("#F0BD69"));
+}
+
+#[test]
+fn every_label_is_centred_with_its_measured_size() {
+    let ctx = egui::Context::default();
+    install_test_fonts(&ctx);
+    let view = map12_measured();
+    let mut checks = Vec::new();
+    for _ in 0..2 {
+        checks.clear();
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let inhibitors = view.inhibitors.as_ref().expect("inhibitors");
+            for span in &inhibitors.spans {
+                checks.push((
+                    layer::inhibitor_rect(ui, &inhibitors.host, span),
+                    span.left + inhibitors.host.left,
+                    span.top + inhibitors.host.top,
+                ));
+            }
+            let heals = view.heals.as_ref().expect("heals");
+            for span in &heals.spans {
+                checks.push((
+                    layer::heal_rect(ui, &heals.host, span),
+                    span.left + heals.host.left,
+                    span.top + heals.host.top,
+                ));
+            }
+        });
+        output.drop_without_applying_deltas();
+    }
+    for (rect, left, top) in checks {
+        // `translate(-50%, -50%)`: the point is the box centre.
+        assert!((f64::from(rect.center().x) - left).abs() < 1e-3, "{rect:?}");
+        assert!((f64::from(rect.center().y) - top).abs() < 1e-3, "{rect:?}");
+        assert!(rect.width() > 0.0 && rect.height() > 0.0);
+    }
+}
+
+#[test]
+fn nothing_paints_without_a_window_origin() {
+    // `clientToCss` and `placeMinimapHost` need the window's position.
+    let golden = case("markers-map11-point-anchors");
+    let mut replay = Replay::new(&golden.setup);
+    replay.apply(&golden.ops[0]);
+    let view = minimap::layer_view(&replay.state, replay.now(), None);
+    assert_eq!(view, LayerView::default());
+}

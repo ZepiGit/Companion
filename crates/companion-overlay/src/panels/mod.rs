@@ -4,6 +4,8 @@
 
 pub mod item_diff;
 pub mod loadscreen;
+pub mod minimap_layer;
+pub mod minimap_tool;
 
 use crate::gate::Panel;
 use crate::theme::Theme;

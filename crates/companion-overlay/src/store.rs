@@ -16,6 +16,8 @@ use companion_core::items::ItemDb;
 use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
 };
+use companion_core::overlay::minimap_layer::{BridgePublisher, Calibrations, MinimapController};
+use companion_core::overlay::minimap_tool::{CalibrationTool, DURATION_KEY};
 use companion_core::overlay::next_buy::press_build_hotkey;
 use companion_core::overlay::timeline::clock_ran_backwards;
 use companion_core::overlay::wards::{self, WardState, WardTick};
@@ -244,6 +246,17 @@ pub struct OverlayState {
     /// The control ward counter, folded from every `live` tick when it
     /// arrives (ui/overlay.js:749): a tick between two frames still counts.
     wards: WardState,
+    /// The minimap marker controller, which observes every `live` payload
+    /// when it arrives (ui/overlay.js:750) and keeps the manual camps.
+    minimap: MinimapController,
+    /// The calibration tool; its draft follows the layout key of each `live`
+    /// payload as it arrives.
+    minimap_tool: CalibrationTool,
+    /// The last bridge frame that went out (`lastNativeMinimapFrame`).
+    minimap_publisher: BridgePublisher,
+    /// When the next render of the minimap view is due without an event:
+    /// the expiry of the live or relic evidence (`scheduleEvidenceExpiry`).
+    minimap_expiry: Option<Duration>,
 }
 
 impl Default for OverlayState {
@@ -277,6 +290,10 @@ impl OverlayState {
             wall_clock: WallClock::system(),
             down_keys: BTreeSet::new(),
             wards: WardState::default(),
+            minimap: MinimapController::new(),
+            minimap_tool: CalibrationTool::new(),
+            minimap_publisher: BridgePublisher::default(),
+            minimap_expiry: None,
         }
     }
 
@@ -341,6 +358,7 @@ impl OverlayState {
                 self.live_clock_backwards =
                     clock_ran_backwards(self.live.as_ref().map(|live| &live.value.raw), Some(&raw));
                 self.observe_wards(&raw);
+                self.observe_minimap(&raw);
                 self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::Locale => {
@@ -388,6 +406,15 @@ impl OverlayState {
         let notifications = self.control.emissions();
         let accepted = self.control.accept(value);
         if self.control.emissions() != notifications {
+            // ui/overlay.js:913-916 — a notification that leaves the overlays
+            // off ends move mode and forgets the held keys; switching back on
+            // starts with neither, until a new edge or move-mode event.
+            if !self.control.is_enabled() {
+                self.down_keys.clear();
+                if let Some(mode) = &mut self.move_mode {
+                    mode.value.on = Some(false);
+                }
+            }
             self.render_loadscreen();
         }
         accepted
@@ -402,6 +429,61 @@ impl OverlayState {
         V: Into<String>,
     {
         self.prefs = PrefStore::with_snapshot("overlay", snapshot);
+        // The duration input takes the stored value once, when the view is
+        // created after the storage is loaded (minimap-timers.js:184).
+        self.minimap_tool
+            .set_stored_duration(self.prefs.get(DURATION_KEY));
+    }
+
+    /// `minimapController.observe(lastLive)` and the tool's layout check of
+    /// the same render: the manual camps and the draft follow each payload
+    /// in event order, whatever a frame later sees.
+    fn observe_minimap(&mut self, raw: &Value) {
+        self.minimap.observe(Some(raw));
+        let calibrations = self.minimap_calibrations();
+        let lang = companion_core::i18n::ui_lang(&self.prefs);
+        self.minimap_tool
+            .observe_live(Some(raw), &calibrations, lang);
+    }
+
+    /// `minimapCalibration_v1` as the minimap reads it.
+    pub fn minimap_calibrations(&self) -> Calibrations {
+        Calibrations::read(self.prefs.get(keys::MINIMAP_CALIBRATION_V1))
+    }
+
+    pub fn minimap(&self) -> &MinimapController {
+        &self.minimap
+    }
+
+    pub fn minimap_mut(&mut self) -> &mut MinimapController {
+        &mut self.minimap
+    }
+
+    pub fn minimap_tool(&self) -> &CalibrationTool {
+        &self.minimap_tool
+    }
+
+    pub fn minimap_tool_mut(&mut self) -> &mut CalibrationTool {
+        &mut self.minimap_tool
+    }
+
+    /// The tool and the controller together: a manual start changes both.
+    pub fn minimap_parts_mut(&mut self) -> (&mut CalibrationTool, &mut MinimapController) {
+        (&mut self.minimap_tool, &mut self.minimap)
+    }
+
+    /// When the minimap view renders next without an event.
+    pub fn minimap_expiry(&self) -> Option<Duration> {
+        self.minimap_expiry
+    }
+
+    pub fn set_minimap_expiry(&mut self, at: Option<Duration>) {
+        self.minimap_expiry = at;
+    }
+
+    /// The bridge frame memory; the host's refusal of a publish clears it.
+    pub fn minimap_publisher_mut(&mut self) -> &mut BridgePublisher {
+        &mut self.minimap_publisher
     }
 
     /// `wardState = WardCounter.update(wardState, lastLive)`: observation runs
