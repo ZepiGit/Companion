@@ -45,7 +45,10 @@ window.profileView = "none";
 // handed to Rust with the question, and the answer comes back through
 // `__companionBackgroundAnswer` — the function returns a promise, which a
 // spec's `page.evaluate` awaits.
-window.LolData = window.LolData || { champs: {} };
+// Another hook (the overlay cards) may have created `LolData` with its own
+// fields first, so the champion table is added to whatever object is there.
+window.LolData = window.LolData || {};
+window.LolData.champs = window.LolData.champs || {};
 const backgroundWaiters = new Map();
 let backgroundRequests = 0;
 window.__companionBackgroundAnswer = (id, url) => {
