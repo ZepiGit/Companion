@@ -8,6 +8,8 @@
 //! (ui/overlay.js:635-690) and the old Node test it stands for
 //! (`ui/tests/overlay-skills.test.mjs`).
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::PathBuf;
@@ -27,7 +29,7 @@ use companion_overlay::panels::skills;
 use companion_overlay::panels::PanelCtx;
 use companion_overlay::preview::Scenario;
 use companion_overlay::store::OverlayState;
-use companion_overlay::theme::{css_color, install_fonts, Theme};
+use companion_overlay::theme::{install_fonts, Theme};
 use companion_overlay::writes::WriteHost;
 use egui_kittest::{
     kittest::{NodeT, Queryable},
@@ -511,7 +513,7 @@ fn install_test_fonts(ctx: &egui::Context) {
 }
 
 fn panel_harness(model: SkillsModel) -> Harness<'static> {
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let mut fonts_ready = false;
     let mut harness = Harness::builder()
         .with_size(egui::vec2(260.0, 140.0))
@@ -682,35 +684,28 @@ fn declared(rule: &str, property: &str) -> String {
 }
 
 #[test]
-fn the_panel_colours_match_overlay_html() {
-    let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
+fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
     let colors = skills::Colors::css();
     let checks = [
-        (".op-title", "color", colors.title),
-        (".op-title", "border-bottom", colors.title_rule),
-        (".sk-key", "border", colors.key_border),
-        (".sk-key", "color", colors.key),
-        (".sk-key.next", "border-color", colors.next_border),
-        (".sk-key.next", "color", colors.next),
-        (".sk-next", "color", colors.line),
-        (".sk-next b", "color", colors.line_key),
+        ("skills.title", colors.title),
+        ("skills.title_rule", colors.title_rule),
+        ("skills.key_border", colors.key_border),
+        ("skills.key", colors.key),
+        ("skills.next_border", colors.next_border),
+        ("skills.next", colors.next),
+        ("skills.line", colors.line),
+        ("skills.line_key", colors.line_key),
+        ("skills.border", colors.border),
     ];
-    for (selector, property, expected) in checks {
-        let value = declared(&rule(&html, selector), property);
-        let hex: String = value
-            .split_whitespace()
-            .find(|word| word.starts_with('#'))
-            .unwrap_or_else(|| panic!("{selector} {property}: no colour in `{value}`"))
-            .to_owned();
+    for (key, expected) in checks {
         assert_eq!(
             expected,
-            css_color(&hex),
-            "{selector} {property} drifted from the CSS"
+            common::overlay_element(key),
+            "{key} differs from the computed overlay document"
         );
     }
+    let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
     let plate = rule(&html, "#panel, #timers, .opanel");
-    assert!(plate.contains("border: 1px solid #262626"));
-    assert_eq!(colors.border, css_color("#262626"));
     assert!(plate.contains("padding: 7px 9px"));
     assert_eq!(skills::PLATE_PADDING, egui::vec2(9.0, 7.0));
 }

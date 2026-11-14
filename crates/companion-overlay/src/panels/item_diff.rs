@@ -75,9 +75,10 @@ const COUNT_PADDING: f32 = 1.0;
 const DASH: f32 = 3.0;
 
 /// The colours of `ui/item-diff.css`, resolved for the overlay window. The CSS
-/// names theme tokens, the overlay resolves them through `ui/themes.css`
-/// (terminal block) and the four `:root` overrides of `ui/overlay.html`;
-/// `tests/panel_item_diff.rs` reads those files and compares each one.
+/// names theme tokens; the overlay page resolves them to the base tokens of
+/// `ui/tokens.css` with its own `:root` overrides (it has no `data-theme`).
+/// `tests/panel_item_diff.rs` compares each one with the computed styles
+/// recorded in `tests/golden/overlay_theme.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Colors {
     /// `--bg2`, the plate.
@@ -111,19 +112,19 @@ pub struct Colors {
 impl Colors {
     pub fn css() -> Self {
         Self {
-            plate: css_color("#000000"),
-            line: css_color("#222222"),
-            line_soft: css_color("#181818"),
-            line_strong: css_color("#2A2A2A"),
-            text: css_color("#FFFFFF"),
-            muted: css_color("#8c8c8c"),
+            plate: css_color("#0f0f16"),
+            line: css_color("#25252f"),
+            line_soft: css_color("#1b1b23"),
+            line_strong: css_color("#34343f"),
+            text: css_color("#ededf2"),
+            muted: css_color("#a0a0b0"),
             gold: css_color("#c8aa6e"),
-            accent: css_color("#FF4444"),
-            background: css_color("#000000"),
+            accent: css_color("#6e7bff"),
+            background: css_color("#08080c"),
             warning: css_color("#f5c451"),
             success: css_color("#52e39c"),
             danger: css_color("#ffb3b3"),
-            disabled: css_color("#848484"),
+            disabled: css_color("#868695"),
         }
     }
 
