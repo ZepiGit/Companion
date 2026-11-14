@@ -614,6 +614,165 @@ fn render_list_in(
     dioxus_ssr::render(&dom)
 }
 
+/// Renders the list over a given catalog state, with the first row open.
+fn render_list_over(assets: Assets, matches: Vec<ProMatch>) -> String {
+    let mut dom = VirtualDom::new_with_props(
+        move |_| {
+            rsx! {
+                ProList {
+                    matches: matches.clone(),
+                    now_ms: 1_700_000_000_000u64,
+                    lang: Lang::En,
+                    assets: Shared(Rc::new(assets.clone())),
+                    expanded: false,
+                    open: Some(0),
+                    on_toggle: move |_: usize| {},
+                    on_favorite: move |_: usize| {},
+                }
+            }
+        },
+        (),
+    );
+    dom.rebuild_in_place();
+    dioxus_ssr::render(&dom)
+}
+
+/// The value of one attribute inside a tag, if the tag has it.
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let open = format!(" {name}=\"");
+    let from = tag.find(&open)? + open.len();
+    Some(tag[from..from + tag[from..].find('"')?].to_owned())
+}
+
+/// `(title, alt)` of every `<img>` of one class in a fragment, in order.
+fn img_labels(fragment: &str, class: &str) -> Vec<(Option<String>, String)> {
+    let needle = format!(r#"class="{class}""#);
+    fragment
+        .split("<img ")
+        .skip(1)
+        .map(|rest| rest.split('>').next().unwrap_or_default())
+        .filter(|tag| tag.contains(&needle))
+        .map(|tag| {
+            (
+                attribute(tag, "title"),
+                attribute(tag, "alt").expect("every image has an alt"),
+            )
+        })
+        .collect()
+}
+
+/// The two item groups of an open row: the header bar and the item path.
+fn item_groups(html: &str) -> (&str, &str) {
+    let detail = html.find(r#"class="pb-detail""#).expect("the detail");
+    let path = html.find("icon-row pb-path").expect("the item path");
+    (&html[..detail], &html[path..])
+}
+
+/// A match whose items are named, nameless and unknown in the catalog below.
+fn match_with_catalog_items() -> ProMatch {
+    serde_json::from_value(json!({
+        "name": "Faker",
+        "finalBuild": [3020, 3089, 3135],
+        "itemPath": [3020, 3089, 3135],
+    }))
+    .expect("the match parses")
+}
+
+#[test]
+fn item_titles_use_the_catalog_name_and_fall_back_to_the_id() {
+    // probuilds.js:55 and :189: `LolData.items?.[id]?.name || `Item ${id}``,
+    // so an empty name falls back like a missing row does.
+    let items = parse_item_db(&json!({
+        "3020": { "name": "Sorcerer Boots" },
+        "3089": { "name": "" },
+    }))
+    .expect("the items parse");
+    let loaded = Assets::from_catalogs(Some(items), Some(meta()));
+    let html = render_list_over(loaded, vec![match_with_catalog_items()]);
+    let (bar, path) = item_groups(&html);
+    let expected = |name: &str| (Some(name.to_owned()), name.to_owned());
+    let named = vec![
+        expected("Sorcerer Boots"),
+        expected("Item 3089"),
+        expected("Item 3135"),
+    ];
+    assert_eq!(img_labels(bar, "pb-item"), named, "the item bar");
+    assert_eq!(img_labels(path, "pb-item"), named, "the item path");
+
+    let bare = render_list_over(
+        Assets::from_catalogs(None, Some(meta())),
+        vec![match_with_catalog_items()],
+    );
+    let (bar, path) = item_groups(&bare);
+    let ids = vec![
+        expected("Item 3020"),
+        expected("Item 3089"),
+        expected("Item 3135"),
+    ];
+    assert_eq!(img_labels(bar, "pb-item"), ids, "the bar without a catalog");
+    assert_eq!(
+        img_labels(path, "pb-item"),
+        ids,
+        "the path without a catalog"
+    );
+}
+
+#[test]
+fn the_other_image_titles_have_no_id_fallback() {
+    // probuilds.js:45, :154, :159, :174: `LolData.<table>?.[id]?.name` with no
+    // `||`, so a missing or empty name leaves the image without a title. The
+    // opponent is a plain table lookup there, without the +60000 offset that
+    // only the icon URL resolves.
+    let meta = StaticMeta::from_value(&json!({
+        "version": VERSION,
+        "champions": { "222": { "slug": "Jinx", "name": "Jinx" } },
+        "runes": {
+            "8112": { "icon": "perk-images/a.png", "name": "Electrocute" },
+            "8126": { "icon": "perk-images/b.png", "name": "" },
+        },
+        "spells": {
+            "4": { "img": "SummonerFlash.png", "name": "Flash" },
+        },
+    }))
+    .expect("the meta parses");
+    let m = |opponent: i64| -> ProMatch {
+        serde_json::from_value(json!({
+            "name": "Faker",
+            "opponentChampionId": opponent,
+            "runes": { "primary": [8112, 8126, 8137], "secondary": [], "shards": [] },
+            "spells": [4, 14],
+        }))
+        .expect("the match parses")
+    };
+    let html = render_list_over(
+        Assets::from_catalogs(None, Some(meta.clone())),
+        vec![m(222)],
+    );
+    let label = |title: &str| (Some(title.to_owned()), title.to_owned());
+    let empty = || (None, String::new());
+    assert_eq!(img_labels(&html, "pb-vs-icon"), vec![label("Jinx")]);
+    assert_eq!(
+        img_labels(&html, "rune-icon keystone"),
+        vec![label("Electrocute")]
+    );
+    assert_eq!(img_labels(&html, "rune-icon"), vec![empty(), empty()]);
+    assert_eq!(
+        img_labels(&html, "spell-icon"),
+        vec![label("Flash"), empty()]
+    );
+
+    let offset = render_list_over(Assets::from_catalogs(None, Some(meta)), vec![m(60222)]);
+    assert_eq!(img_labels(&offset, "pb-vs-icon"), vec![empty()]);
+    assert!(
+        offset.contains("img/champion/Jinx.png"),
+        "the offset id still draws the base champion icon"
+    );
+
+    let bare = render_list_over(Assets::default(), vec![m(222)]);
+    assert_eq!(img_labels(&bare, "pb-vs-icon"), vec![empty()]);
+    assert_eq!(img_labels(&bare, "spell-icon"), vec![empty(), empty()]);
+}
+
 /// How many pro rows carry the hidden attribute.
 fn hidden_rows(html: &str) -> usize {
     html.split("<div class=\"pb-row ")

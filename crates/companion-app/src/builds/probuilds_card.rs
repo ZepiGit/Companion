@@ -58,6 +58,19 @@ fn shard_label(slot: Option<i64>) -> String {
     })
 }
 
+/// The title and alt text of an item image: the catalog name, else
+/// `Item <id>`. An empty name falls back as well, like the old UI's `||`
+/// (`LolData.items?.[id]?.name || `Item ${id}``).
+fn item_title(assets: &Assets, id: i64) -> String {
+    assets
+        .items
+        .as_ref()
+        .and_then(|items| items.get(&id))
+        .map(|item| item.name.as_str())
+        .filter(|name| !name.is_empty())
+        .map_or_else(|| format!("Item {id}"), str::to_owned)
+}
+
 /// The part of a match the saved build keeps for the live tab: runes, spells,
 /// skill order and the raw final build.
 pub fn pro_summary(m: &ProMatch) -> Value {
@@ -378,13 +391,16 @@ fn ProRow(
         .collect::<Vec<_>>()
         .join(" \u{b7} ");
     let opponent = m.opponent_champion_id.filter(|id| *id != 0);
+    // A plain table lookup, not `champ_by_id`: the old UI reads
+    // `LolData.champs?.[id]?.name`, so a +60000 special-mode id has an icon
+    // but no title.
     let opponent_name = opponent
-        .and_then(|id| assets.champ_by_id(id))
+        .and_then(|id| assets.champs.as_ref()?.get(&id))
         .map(|champ| champ.name.clone())
         .unwrap_or_default();
     let when = time_ago_in(m.timestamp.unwrap_or(0.0), now_ms as f64, lang);
     let icon = |id: i64| assets.icon_url(id).or_else(|| assets.item_icon_url(id));
-    let item_name = |id: i64| format!("Item {id}");
+    let item_name = |id: i64| item_title(assets, id);
     let row_class = format!("pb-row {outcome}{}", if open { " open" } else { "" });
 
     rsx! {
@@ -516,7 +532,7 @@ fn ProDetail(m: ProMatch, lang: Lang, assets: Shared<Assets>) -> Element {
                         }
                         FallbackImg {
                             class: "pb-item".to_owned(),
-                            title: format!("Item {id}"),
+                            title: item_title(assets, id),
                             primary: assets.icon_url(id).or_else(|| assets.item_icon_url(id)),
                         }
                     }
