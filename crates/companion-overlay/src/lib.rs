@@ -12,6 +12,8 @@ pub mod catalog;
 pub mod drag;
 pub mod gate;
 pub mod icons;
+/// The shell side of the static jungle route: its gates and the ring's clock.
+pub mod jungle_route;
 pub mod layout;
 /// The shell side of the minimap layer and its calibration tool.
 pub mod minimap;

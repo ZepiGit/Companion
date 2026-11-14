@@ -83,6 +83,51 @@ pub struct Theme {
     pub tier_mayhem: [Color32; 5],
     /// The minimap layer and its calibration tool.
     pub minimap: MinimapPalette,
+    /// The static jungle route: its list and its path on the minimap.
+    pub jungle_route: JungleRoutePalette,
+}
+
+/// The colours of `ui/jungle-route.css` and of the shapes
+/// `ui/jungle-route.js` draws that are not theme tokens: plain hex values in
+/// the stylesheet and the two translucent tones of the path. The plate's
+/// border and rules are `--line` ([`Theme::line`]), the notice is `--warn`
+/// and the camp names are the plate's text colour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JungleRoutePalette {
+    /// `.jungle-route__title`.
+    pub title: Color32,
+    /// `.jungle-route__static`.
+    pub static_line: Color32,
+    /// `.jungle-route__num`.
+    pub number: Color32,
+    /// `.jungle-route__time`.
+    pub time: Color32,
+    /// `.jungle-route__meta`.
+    pub meta: Color32,
+    /// The first target's line, dot and ring: `rgba(255,148,23,120/255)`.
+    pub first: Color32,
+    /// Every other line and dot: `rgba(255,255,255,120/255)`.
+    pub other: Color32,
+    /// `.jungle-route__digit` fill and its outline.
+    pub digit: Color32,
+    pub digit_outline: Color32,
+}
+
+impl JungleRoutePalette {
+    /// The values of ui/jungle-route.css and ui/jungle-route.js.
+    pub fn overlay() -> Self {
+        Self {
+            title: css_color("#fff"),
+            static_line: css_color("#c8c8c8"),
+            number: css_color("#fff"),
+            time: css_color("#c8c8c8"),
+            meta: css_color("#a9a9a9"),
+            first: Color32::from_rgba_unmultiplied(255, 148, 23, 120),
+            other: Color32::from_rgba_unmultiplied(255, 255, 255, 120),
+            digit: css_color("#fff"),
+            digit_outline: css_color("#000"),
+        }
+    }
 }
 
 /// The colours of the minimap layer and its calibration tool: the inline
@@ -191,6 +236,7 @@ impl Theme {
                 css_color("#ef5b52"),
             ],
             minimap: MinimapPalette::overlay(),
+            jungle_route: JungleRoutePalette::overlay(),
         }
     }
 

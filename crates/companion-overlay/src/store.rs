@@ -14,6 +14,10 @@ use std::time::{Duration, Instant};
 
 use companion_core::items::ItemDb;
 use companion_core::overlay::augments::Controller;
+use companion_core::overlay::jungle_route::{
+    Clocks as RouteClocks, Controller as RouteController, Gates as RouteGates, RequestId,
+    RouteRequest, Snapshot as RouteSnapshot,
+};
 use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
 };
@@ -278,6 +282,11 @@ pub struct OverlayState {
     /// When the next render of the minimap view is due without an event:
     /// the expiry of the live or relic evidence (`scheduleEvidenceExpiry`).
     minimap_expiry: Option<Duration>,
+    /// The static jungle route: asked for once per session, observed at every
+    /// `live` tick, whatever the window shows.
+    jungle_route: RouteController,
+    /// Routes the controller wants from the host and nobody has taken yet.
+    route_requests: Vec<RouteRequest>,
 }
 
 impl Default for OverlayState {
@@ -320,6 +329,8 @@ impl OverlayState {
             minimap_tool: CalibrationTool::new(),
             minimap_publisher: BridgePublisher::default(),
             minimap_expiry: None,
+            jungle_route: RouteController::new(),
+            route_requests: Vec::new(),
         }
     }
 
@@ -386,6 +397,10 @@ impl OverlayState {
                 self.observe_wards(&raw);
                 self.observe_minimap(&raw);
                 self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                // Observation runs before any gate, so the session, the
+                // switches and a master change are handled while the window
+                // is hidden too (ui/overlay.js:751).
+                self.observe_jungle_route(now);
             }
             EventName::Locale => {
                 self.locale = Some(received(Parsed::<LocalePayload>::parse(raw), now))
@@ -454,9 +469,57 @@ impl OverlayState {
             // tells the augment consumer; only a known state is authoritative.
             self.augments
                 .set_enabled(self.control.is_enabled(), self.control.get().is_some());
+            // A master change clears the route and its generation at once;
+            // switching on starts without a live tick (ui/overlay.js:923).
+            self.observe_jungle_route(self.evidence_now());
             self.redraw_augments();
         }
         accepted
+    }
+
+    /// `jungleRoute.observe(lastLive, { enabled, masterEnabled })`
+    /// (ui/overlay.js:47). A request the controller makes waits in the
+    /// outbox for [`take_route_requests`](Self::take_route_requests).
+    fn observe_jungle_route(&mut self, now: Duration) {
+        let gates = RouteGates {
+            enabled: self.prefs.get(keys::JUNGLE_ROUTE_V1) == Some("1"),
+            master_enabled: self.overlays_allowed(),
+        };
+        let clocks = self.route_clocks(now);
+        let live = self.live.as_ref().map(|live| &live.value.raw);
+        if let Some(request) = self.jungle_route.observe(live, gates, clocks) {
+            self.route_requests.push(request);
+        }
+    }
+
+    /// The two clocks the route judges its evidence on: the wall clock and
+    /// the monotonic line of the store at `now`.
+    fn route_clocks(&self, now: Duration) -> RouteClocks {
+        RouteClocks {
+            wall_ms: self.wall_now_ms(),
+            mono_ms: millis(now),
+        }
+    }
+
+    /// The route requests `observe` made since the last call, oldest first.
+    /// The caller sends each as `get_jungle_route` and reports the answer to
+    /// [`commit_jungle_route`](Self::commit_jungle_route) under its id.
+    #[must_use = "a request that is not sent leaves the route loading"]
+    pub fn take_route_requests(&mut self) -> Vec<RouteRequest> {
+        std::mem::take(&mut self.route_requests)
+    }
+
+    /// The host's answer to a route request; an error text is a failed call.
+    /// The controller drops an answer of a request that is no longer the
+    /// newest, whichever way it went.
+    pub fn commit_jungle_route(&mut self, id: RequestId, answer: Result<Value, String>) {
+        let clocks = self.route_clocks(self.evidence_now());
+        self.jungle_route.commit(id, answer.ok().as_ref(), clocks);
+    }
+
+    /// `jungleRoute.get()` at `now`.
+    pub fn jungle_route(&self, now: Duration) -> RouteSnapshot {
+        self.jungle_route.get(self.route_clocks(now))
     }
 
     /// The page draws the augment plates now: the plates are rated as of this
@@ -614,6 +677,14 @@ impl OverlayState {
                 .is_some_and(|changed| renders_loadscreen(&changed.key));
             if renders {
                 self.render_loadscreen();
+            }
+            // ui/overlay.js:786 — the opt-in was confirmed in the main
+            // window: observe first, then draw.
+            if changed
+                .as_ref()
+                .is_some_and(|changed| changed.key == keys::JUNGLE_ROUTE_V1)
+            {
+                self.observe_jungle_route(self.evidence_now());
             }
             // ui/overlay.js:905 and the language handler (`onI18nApply`):
             // the Mayhem switch and the UI language draw the plates again.

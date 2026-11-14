@@ -229,6 +229,14 @@ function driveManualCamp() {
   previewRuntime.emit("move-mode", { on: false });
 }
 
+// The minimap frame of the W2 HUD gets an invalid rectangle: the geometry is
+// missing, so the route list shows its notice instead of the minimap path.
+function driveRouteNote() {
+  AppStorage.setItem("minimapCalibration_v1", JSON.stringify({
+    "11:Default:1920:1080:1000:1000:0": { rect: { x: 1640, y: 800, width: 0, height: 280 }, anchors: {} },
+  }));
+}
+
 // The heal relic layer on the W2 ARAM scenario: an observed pickup of heal:1
 // at 110 s (next spawn 202.5 s), with fresh live and relic evidence while the
 // page is read. At 150 s the number has 53 s left, at 175 s 28 s (gold).
@@ -496,6 +504,45 @@ const OVERLAY_SCENES = [
     ],
   },
   {
+    // The preview scenario seeds the opt-in and the hold; the mock answers
+    // `get_jungle_route` for the Lee Sin of the blue side. The path has two
+    // lines and three dots, so the first and the other tone of each exist.
+    id: "static jungle route",
+    scenario: "ingame-jungle-route",
+    steps: [
+      {
+        wait: "#jungle-route-minimap .jungle-route__ring",
+        measure: {
+          "jungle_route.border": ["#jungle-route", "borderTopColor"],
+          "jungle_route.background": ["#jungle-route", "backgroundColor"],
+          "jungle_route.text": ["#jungle-route", "color"],
+          "jungle_route.title": ["#jungle-route .jungle-route__title", "color"],
+          "jungle_route.static": ["#jungle-route .jungle-route__static", "color"],
+          "jungle_route.static_rule": ["#jungle-route .jungle-route__static", "borderBottomColor"],
+          "jungle_route.number": ["#jungle-route .jungle-route__step > .jungle-route__num", "color"],
+          "jungle_route.name": ["#jungle-route .jungle-route__step > .jungle-route__name", "color"],
+          "jungle_route.time": ["#jungle-route .jungle-route__step > .jungle-route__time", "color"],
+          "jungle_route.meta": ["#jungle-route .jungle-route__meta", "color"],
+          "jungle_route.meta_rule": ["#jungle-route .jungle-route__list + .jungle-route__meta", "borderTopColor"],
+          "jungle_route.link_first": ["#jungle-route-minimap .jungle-route__link:nth-child(1)", "stroke"],
+          "jungle_route.link_other": ["#jungle-route-minimap .jungle-route__link:nth-child(2)", "stroke"],
+          "jungle_route.dot_first": ['#jungle-route-minimap .jungle-route__dot[data-step="1"]', "fill"],
+          "jungle_route.dot_other": ['#jungle-route-minimap .jungle-route__dot[data-step="2"]', "fill"],
+          "jungle_route.digit": ["#jungle-route-minimap .jungle-route__digit", "fill"],
+          "jungle_route.digit_outline": ["#jungle-route-minimap .jungle-route__digit", "stroke"],
+          "jungle_route.ring": ["#jungle-route-minimap .jungle-route__ring", "borderTopColor"],
+        },
+      },
+      {
+        run: driveRouteNote,
+        wait: "#jungle-route .jungle-route__note",
+        measure: {
+          "jungle_route.note": ["#jungle-route .jungle-route__note", "color"],
+        },
+      },
+    ],
+  },
+  {
     id: "heal relics",
     scenario: "overlay-w2-relic",
     steps: [
@@ -737,6 +784,76 @@ async function measureDocument(browser, file, scenes, tokenList) {
   return { dataTheme: into.dataTheme, tokens: into.tokens, elements: into.elements };
 }
 
+// ---------------------------------------------------------------------------
+// The jungle route's ring: the one thing the overlay animates that is not a
+// colour. Chromium runs `jungle-route-ring 1s ease-out infinite`
+// (ui/jungle-route.css) on the real element; the page's animation is paused at
+// fixed moments and the computed transform and opacity are read, so the Rust
+// keyframes are compared with what the browser interpolates. `uiAnim_v1 = "0"`
+// (html.no-anim) and the system's reduced-motion preference switch it off.
+
+// Runs in the page: the animation of the ring at the given moments, or the
+// element as it stands when there is none.
+function readRing(moments) {
+  const ring = document.querySelector("#jungle-route-minimap .jungle-route__ring");
+  const style = getComputedStyle(ring);
+  const scaleOf = () => {
+    const matrix = style.transform.match(/^matrix\(([^,]+),/);
+    return matrix ? Number(matrix[1]) : 1;
+  };
+  const read = () => ({ scale: scaleOf(), opacity: Number(style.opacity) });
+  const animation = ring.getAnimations()[0] ?? null;
+  const found = {
+    animationName: style.animationName,
+    duration: style.animationDuration,
+    timing: style.animationTimingFunction,
+    iterations: style.animationIterationCount,
+    scale0: Number(ring.style.getPropertyValue("--jr-s0")),
+    border: style.borderTopWidth,
+    running: animation !== null,
+  };
+  if (!animation) return { ...found, still: read(), samples: [] };
+  animation.pause();
+  const samples = moments.map((milliseconds) => {
+    animation.currentTime = milliseconds;
+    return { milliseconds, ...read() };
+  });
+  return { ...found, still: null, samples };
+}
+
+async function measureRing(browser) {
+  const open = async (options) => {
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, ...options });
+    const page = await context.newPage();
+    await serve(page);
+    await page.goto(`${ORIGIN}/overlay.html?preview=ingame-jungle-route`);
+    await page.waitForFunction(() => document.getElementById("panel")?.style.left, undefined, { timeout: 15000 });
+    await page.evaluate(() => previewRuntime.replaySettled());
+    await page.waitForSelector("#jungle-route-minimap .jungle-route__ring", { state: "attached", timeout: 15000 });
+    return { context, page };
+  };
+  const moments = [...Array.from({ length: 20 }, (_, step) => step * 50), 999];
+  const found = {};
+  const animated = await open({ reducedMotion: "no-preference" });
+  try {
+    found.animated = await animated.page.evaluate(readRing, moments);
+    // The Windows animation switch of the main window: the same preference
+    // the page's `html.no-anim` follows.
+    await animated.page.evaluate(() => AppStorage.setItem("uiAnim_v1", "0"));
+    await animated.page.waitForSelector("html.no-anim", { state: "attached", timeout: 15000 });
+    found.noAnim = await animated.page.evaluate(readRing, moments);
+  } finally {
+    await animated.context.close();
+  }
+  const reduced = await open({ reducedMotion: "reduce" });
+  try {
+    found.reducedMotion = await reduced.page.evaluate(readRing, moments);
+  } finally {
+    await reduced.context.close();
+  }
+  return found;
+}
+
 const browser = await chromium.launch();
 let golden;
 try {
@@ -751,6 +868,7 @@ try {
     document: "ui/overlay.html and ui/loadscreen.html with their own scripts, computed by Chromium",
     overlay,
     loadscreen,
+    jungleRouteRing: await measureRing(browser),
   };
 } finally {
   await browser.close();

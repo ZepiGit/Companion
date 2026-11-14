@@ -17,6 +17,7 @@ use std::time::Duration;
 use companion_core::i18n::{t as tr, Lang};
 use companion_core::items::ItemDb;
 use companion_core::overlay::item_diff::view::ItemDiffView;
+use companion_core::overlay::jungle_route::{RouteRequest, RouteView};
 use companion_core::overlay::next_buy::NextBuyModel;
 use companion_core::overlay::panels::{read_panel_pos, PanelPos};
 use companion_core::overlay::skills::SkillsModel;
@@ -30,9 +31,11 @@ use crate::catalog::ItemCatalog;
 use crate::drag::PanelDrag;
 use crate::gate::{Deadlines, GateInput, Panel, PanelGate, Stamp, WallObservation};
 use crate::icons::IconCache;
+use crate::jungle_route::{self, RingClock};
 use crate::layout;
 use crate::panels::augment_badges;
 use crate::panels::item_diff;
+use crate::panels::jungle_route as route_panel;
 use crate::panels::next_buy;
 use crate::panels::skills;
 use crate::panels::timers;
@@ -82,6 +85,12 @@ pub trait Shell: Send + Sync {
     /// bridge memory, so the same frame goes out again at the next render.
     /// Preview and the tests that do not look at the bridge send nothing.
     fn publish_minimap(&self, _frame: serde_json::Value) {}
+    /// `invoke("get_jungle_route", { championKey, side })`
+    /// (ui/overlay.js:38). The host answers later through
+    /// `OverlayState::commit_jungle_route` under the request's id, a failed
+    /// call included. Preview and the tests that do not look at the route
+    /// ask nobody, so the route stays loading, as before a backend exists.
+    fn fetch_jungle_route(&self, _request: RouteRequest) {}
 }
 
 /// `OVERLAY_PANELS`' nameKey per panel (ui/shared.js:900-911), for the
@@ -144,6 +153,8 @@ pub struct OverlayApp {
     sizes: HashMap<Panel, (f64, f64)>,
     /// The window as the frames saw it, for the draws it causes.
     augment_window: augment_badges::WindowWatch,
+    /// When the jungle route's ring began its animation.
+    route_ring: RingClock,
 }
 
 impl OverlayApp {
@@ -161,6 +172,7 @@ impl OverlayApp {
             icons: IconCache::detached(),
             sizes: HashMap::new(),
             augment_window: augment_badges::WindowWatch::default(),
+            route_ring: RingClock::default(),
         }
     }
 
@@ -400,7 +412,13 @@ impl OverlayApp {
     /// The minimap layer of this frame and, in move mode, its calibration
     /// tool. The expiry render of the page runs first, on the shared store,
     /// so the frame paints what it decided.
-    fn paint_minimap(&mut self, ui: &mut egui::Ui, now: Duration, language: &str) {
+    fn paint_minimap(
+        &mut self,
+        ui: &mut egui::Ui,
+        now: Duration,
+        language: &str,
+        route: Option<&RouteView>,
+    ) {
         let origin = crate::minimap::origin_of(ui.ctx());
         if let Some(shared) = &self.shared {
             if let Ok(mut state) = shared.lock() {
@@ -424,6 +442,17 @@ impl OverlayApp {
             scale: ui.ctx().pixels_per_point(),
         };
         panels::minimap_layer::paint(ui, &view, &ctx);
+        // The route's path sits over the observed layers and under the tool
+        // (z-index 16, ui/jungle-route.css).
+        if let Some(path) = route.and_then(RouteView::path) {
+            let animates =
+                jungle_route::ring_animates(&self.state, crate::window::reduced_motion());
+            let pose = self.route_ring.pose(now, path.ring.scale0, animates);
+            route_panel::paint_path(ui, &path, pose, &self.theme);
+            if animates {
+                ui.ctx().request_repaint_after(jungle_route::RING_FRAME);
+            }
+        }
         let Some(tool) = tool else {
             return;
         };
@@ -564,6 +593,11 @@ pub fn apply_event(
     for mutation in state.apply_with(event, now, items) {
         shell.save_pref(mutation);
     }
+    // The controller asked for a route while it handled the event (a tick,
+    // the opt-in or the master switch), and the call leaves at once.
+    for request in state.take_route_requests() {
+        shell.fetch_jungle_route(request);
+    }
     // Every event the page answers with a render reaches the minimap view:
     // its frame, its bridge publish and its read of the calibrations.
     crate::bridge_frame::after_event(state, now, shell);
@@ -703,6 +737,10 @@ impl eframe::App for OverlayApp {
         self.augment_window
             .observe(&self.state, ui.ctx(), view_size);
         let timeline = self.timeline(now, view_size.1);
+        // The route of this frame: its list takes a slot among the panels,
+        // its path goes over the minimap.
+        let route = jungle_route::view(&self.state, now, crate::minimap::origin_of(ui.ctx()));
+        self.route_ring.observe(route.as_ref(), now);
 
         // Movable panels: one positioned slot each, the shared `stackY` of
         // one `applyPanelPositions` pass (overlay.js:128-152).
@@ -736,6 +774,11 @@ impl eframe::App for OverlayApp {
             }
             if let (Panel::Wards, Some(model)) = (panel, &wards_model) {
                 let size = wards::plate_size(ui, model);
+                self.sizes
+                    .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
+            }
+            if let (Panel::JungleRoute, Some(route)) = (panel, &route) {
+                let size = route_panel::plate_size(ui, route, &self.theme);
                 self.sizes
                     .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
             }
@@ -803,6 +846,12 @@ impl eframe::App for OverlayApp {
                     if let Some(model) = &wards_model {
                         paint_wards_at(ui, rect, model, &ctx, &self.icons);
                     }
+                } else if panel == Panel::JungleRoute {
+                    // The route decides for itself whether it shows (its
+                    // view is `None` otherwise), and draws no placeholder.
+                    if let Some(route) = &route {
+                        paint_jungle_route_at(ui, rect, route, &ctx, self.opacity_percent());
+                    }
                 } else {
                     paint_panel_at(ui, rect, panel, &model, &ctx);
                 }
@@ -810,7 +859,7 @@ impl eframe::App for OverlayApp {
         }
 
         // The minimap layers (markers, inhibitors, relics) and the tool.
-        self.paint_minimap(ui, now, &language);
+        self.paint_minimap(ui, now, &language, route.as_ref());
 
         // The other layer panels (live evidence, augment cards) render inside
         // other panels or layers; until those tickets land the shell paints
@@ -921,6 +970,23 @@ fn paint_timers_at(ui: &mut egui::Ui, rect: egui::Rect, axis: &timeline::Axis) {
             .id_salt(("panel_at", Panel::Timers.hold_id())),
     );
     timers::paint(&mut panel_ui, axis);
+}
+
+/// Paints the jungle route's list inside its positioned slot, the same child
+/// Ui on the fixed rect as every other panel.
+fn paint_jungle_route_at(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    view: &RouteView,
+    ctx: &PanelCtx<'_>,
+    opacity_percent: f64,
+) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::JungleRoute.hold_id())),
+    );
+    route_panel::paint(&mut panel_ui, view, ctx, opacity_percent);
 }
 
 /// Paints the control ward counter inside its positioned slot, the same child
