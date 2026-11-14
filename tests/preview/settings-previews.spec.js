@@ -312,7 +312,10 @@ test("Settings offers a keyboard-operable hold control for every overlay panel a
   await expect(figure.locator("svg")).not.toContainText(/\bWR\b|win\s*rate|%/i);
 });
 
-test("Settings preview captions and card texts follow every existing language, closed and opened", async ({ page }) => {
+test("Settings preview captions and card texts follow every existing language, closed and opened", async ({ page }, testInfo) => {
+  // About 900 browser round trips: 28-35 s on the old UI and the Dioxus build alike, so the 30 s limit
+  // leaves no room for a busy machine. Only the Dioxus project gets the longer limit.
+  test.slow(testInfo.project.name.startsWith("next:"), "about 900 browser round trips");
   await openOverlaySettings(page);
   const checkLanguage = async () => {
     for (const figure of await page.locator("#overlay-card-grid .settings-preview").all()) {

@@ -416,6 +416,8 @@ for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 102
 }
 
 test("the overview has no axe violations, with the search open and on the welcome card", async ({ page }) => {
+  // Three full axe scans: 9-11 s idle, 2-3x that next to a Rust build.
+  test.slow(true, "three full axe scans");
   const scan = async () => {
     // Panels and cards fade in; axe samples the settled colors.
     await page.evaluate(async () => {
