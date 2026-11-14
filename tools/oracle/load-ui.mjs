@@ -55,7 +55,7 @@ function sandboxWith(store) {
 
 // The pinned clock, exported for the other oracle sandbox (export-fixtures.mjs
 // loads tools/preview/fixtures.js, not ui/*.js, but needs the same clock).
-export { FixedDate };
+export { FixedDate, ORACLE_NOW_MS };
 
 // loadUi(["shared.js", ...]) -> vm context with the scripts loaded in order.
 export function loadUi(scripts) {

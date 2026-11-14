@@ -7,6 +7,8 @@
 //! every `live` tick when it arrives, that the panel draws what the model
 //! says, and that the shell shows it under the same switches as the JS.
 
+mod common;
+
 use std::cell::Cell as StdCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -409,7 +411,7 @@ fn panel_harness(
     icons: IconCache,
     language: &'static str,
 ) -> (Harness<'static>, Rc<StdCell<Painted>>) {
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let painted = Rc::new(StdCell::new(Painted {
         plate: egui::Rect::NOTHING,
         planned: egui::Vec2::ZERO,
@@ -720,24 +722,6 @@ fn rule(html: &str, selector: &str) -> String {
     body[..body.find('}').expect("rule ends")].to_owned()
 }
 
-/// The hex value of `--token` in the terminal block of themes.css.
-fn terminal_token(token: &str) -> egui::Color32 {
-    let themes = std::fs::read_to_string(repo_root().join("ui/themes.css")).expect("themes.css");
-    let block = &themes[themes
-        .find(":root[data-theme=\"terminal\"]")
-        .expect("the terminal block")..];
-    let needle = format!("--{token}:");
-    let start = block
-        .find(&needle)
-        .unwrap_or_else(|| panic!("--{token} is not in the terminal block"));
-    let hex: String = block[start + needle.len()..]
-        .trim_start()
-        .chars()
-        .take_while(|ch| *ch == '#' || ch.is_ascii_hexdigit())
-        .collect();
-    css_color(&hex)
-}
-
 /// Every shape one frame of the panel put on the canvas under `theme`,
 /// flattened.
 fn painted_shapes(theme: &Theme, model: &WardsModel) -> Vec<egui::Shape> {
@@ -786,7 +770,7 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
     // spec.md:155 — a panel reads the shell's theme, never a hex of its own.
     // Every token below is a distinct value that no panel has a constant for,
     // so a swapped or hard-coded colour shows.
-    let mut theme = Theme::terminal();
+    let mut theme = Theme::overlay();
     theme.line = css_color("#112233");
     theme.bg2 = css_color("#223344");
     theme.text = css_color("#334455");
@@ -841,54 +825,30 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
 #[test]
 fn the_panel_colours_and_sizes_match_overlay_html() {
     let html = std::fs::read_to_string(repo_root().join("ui/overlay.html")).expect("overlay.html");
-    let colors = wards::Colors::from_theme(&Theme::terminal());
-    // Every colour is a token the CSS names; the token's value in the
-    // terminal block is the colour.
+    let colors = wards::Colors::from_theme(&Theme::overlay());
+    // Every colour is a token the CSS names; the overlay document computes
+    // the colour of each element.
     let checks = [
-        (
-            ".ward-counter",
-            "border:1px solid var(--",
-            "line",
-            colors.border,
-        ),
-        (
-            ".ward-counter",
-            "background:var(--",
-            "bg2",
-            colors.background,
-        ),
-        (".ward-counter", "color:var(--", "text", colors.text),
-        (".ward-counter__hint", "color:var(--", "muted", colors.muted),
-        (
-            ".ward-counter__cell",
-            "background:var(--",
-            "card",
-            colors.field,
-        ),
-        (
-            ".ward-counter__count",
-            "background:var(--",
-            "bg",
-            colors.badge,
-        ),
+        ("wards.border", colors.border),
+        ("wards.background", colors.background),
+        ("wards.text", colors.text),
+        ("wards.hint", colors.muted),
+        ("wards.field", colors.field),
+        ("wards.badge", colors.badge),
+        // The panel paints the count and the cell text in `--text`, a field
+        // that cannot be tracked or is unknown in `--muted`.
+        ("wards.badge_text", colors.text),
+        ("wards.cell_text", colors.text),
+        ("wards.cell_untrackable", colors.muted),
+        ("wards.cell_unknown", colors.muted),
     ];
-    for (selector, property, token, expected) in checks {
-        let body = rule(&html, selector);
-        assert!(
-            body.contains(&format!("{property}{token})")),
-            "{selector} no longer says `{property}{token})`"
-        );
+    for (key, expected) in checks {
         assert_eq!(
             expected,
-            terminal_token(token),
-            "--{token} drifted from themes.css"
+            common::overlay_element(key),
+            "{key} differs from the computed overlay document"
         );
     }
-    let muted_cell = rule(
-        &html,
-        ".ward-counter__cell.is-untrackable, .ward-counter__cell.is-unknown",
-    );
-    assert!(muted_cell.contains("color:var(--muted)"));
 
     let counter = rule(&html, ".ward-counter");
     assert!(counter.contains("width:140px") && counter.contains("padding:8px"));

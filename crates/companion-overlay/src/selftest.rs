@@ -227,7 +227,7 @@ mod imp {
                 pending_check: None,
                 loadscreen: None,
                 loadscreen_state: OverlayState::new(),
-                theme: Theme::terminal(),
+                theme: Theme::overlay(),
                 loadscreen_pending: None,
                 loadscreen_hwnd: None,
             }

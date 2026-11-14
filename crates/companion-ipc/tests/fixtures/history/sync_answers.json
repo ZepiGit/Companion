@@ -1,0 +1,28 @@
+{
+  "sync": {
+    "synced": 3,
+    "total": 42,
+    "detailBackfilled": 3
+  },
+  "syncNothingNew": {
+    "synced": 0,
+    "total": 42,
+    "detailBackfilled": 0
+  },
+  "backfill": {
+    "synced": 12,
+    "total": 100,
+    "stoppedAt": 100
+  },
+  "backfillNothing": {
+    "synced": 0,
+    "total": 0,
+    "stoppedAt": 0
+  },
+  "backfillStopped": {
+    "synced": 5,
+    "total": 100,
+    "stoppedAt": 40,
+    "error": "HTTP 429"
+  }
+}

@@ -1,0 +1,81 @@
+[
+  {
+    "puuid": "own-puuid",
+    "participantId": 4,
+    "level": 15,
+    "damageDealt": 24500,
+    "position": "ADC",
+    "items": [
+      3153,
+      3111,
+      3340
+    ],
+    "spells": [
+      4,
+      7
+    ],
+    "gameId": 7301234567,
+    "championId": 222,
+    "queueId": 420,
+    "gameMode": "CLASSIC",
+    "win": true,
+    "kills": 8,
+    "deaths": 3,
+    "assists": 7,
+    "cs": 210,
+    "gold": 13400,
+    "durationSec": 1860,
+    "createdAt": 1750000000000,
+    "runes": {
+      "primaryStyle": 8000,
+      "subStyle": 8100,
+      "perks": [
+        8005,
+        8009,
+        9104,
+        8014,
+        8126,
+        8137
+      ],
+      "keystone": 8005,
+      "primary": [
+        8005,
+        8009,
+        9104,
+        8014
+      ],
+      "secondary": [
+        8126,
+        8137
+      ],
+      "secondaryStyle": 8100,
+      "shards": [
+        5008,
+        5010,
+        5011
+      ]
+    }
+  },
+  {
+    "puuid": "own-puuid",
+    "participantId": 1,
+    "subteamId": 2,
+    "placement": 3,
+    "level": 12,
+    "damageDealt": 21000,
+    "items": [],
+    "spells": [],
+    "gameId": 7301233500,
+    "championId": 103,
+    "queueId": 1700,
+    "gameMode": "CHERRY",
+    "win": false,
+    "kills": 14,
+    "deaths": 9,
+    "assists": 2,
+    "cs": 0,
+    "gold": 9800,
+    "durationSec": 1100,
+    "createdAt": 1749980000000
+  }
+]

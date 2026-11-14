@@ -7,6 +7,8 @@
 //! that must not replace a newer one, the fly-in clock, the always
 //! click-through viewport, and a snapshot per scenario.
 
+mod common;
+
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -79,7 +81,7 @@ fn install_bundled_fonts(ctx: &egui::Context) {
 /// One frame of the viewport's content, the way `LoadscreenWindow::show`
 /// draws it, at rest, in a window of `size` points.
 fn harness(state: OverlayState, size: (f32, f32), language: &'static str) -> Harness<'static> {
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     let mut harness = Harness::builder()
         .with_size(egui::vec2(size.0, size.1))
         .with_context_setup(install_bundled_fonts)
@@ -456,7 +458,7 @@ impl Frames {
         );
         let shared = Rc::clone(&state);
         let mut window = window;
-        let theme = Theme::terminal();
+        let theme = Theme::overlay();
         let harness = Harness::builder()
             .with_size(egui::vec2(SIZE_1080.0, SIZE_1080.1))
             .with_step_dt(0.1)
@@ -889,29 +891,40 @@ fn the_loadscreen_message_is_never_interactive() {
 // Colours of the page's own style scope.
 
 #[test]
-fn the_colours_match_the_root_variables_of_loadscreen_html() {
-    let html = std::fs::read_to_string(repo_root().join("ui/loadscreen.html"))
-        .expect("ui/loadscreen.html is readable");
-    let variable = |name: &str| -> Color32 {
-        let needle = format!("--{name}:");
-        let start = html
-            .find(&needle)
-            .unwrap_or_else(|| panic!("--{name} is declared"));
-        let value = html[start + needle.len()..]
-            .trim_start()
-            .split(|ch: char| ch == ';' || ch.is_whitespace())
-            .next()
-            .unwrap();
-        companion_overlay::theme::css_color(value)
-    };
-    assert_eq!(INK, variable("ink"));
-    assert_eq!(INK2, variable("ink2"));
-    assert_eq!(INK3, variable("ink3"));
-    assert_eq!(RUN, variable("run"));
-    assert_eq!(DIM, variable("dim"));
-    assert_eq!(RULE, variable("rule"));
-    assert_eq!(EDGE, variable("edge"));
-    assert_eq!(HOT, variable("hot"));
+fn the_colours_are_the_computed_inks_of_loadscreen_html() {
+    // The page has its own style scope and no app tokens, so the ink variables
+    // of its `:root` are the whole palette; the golden holds what Chromium
+    // computes for them.
+    assert_eq!(INK, common::loadscreen_ink("--ink"));
+    assert_eq!(INK2, common::loadscreen_ink("--ink2"));
+    assert_eq!(INK3, common::loadscreen_ink("--ink3"));
+    assert_eq!(RUN, common::loadscreen_ink("--run"));
+    assert_eq!(DIM, common::loadscreen_ink("--dim"));
+    assert_eq!(RULE, common::loadscreen_ink("--rule"));
+    assert_eq!(EDGE, common::loadscreen_ink("--edge"));
+    assert_eq!(HOT, common::loadscreen_ink("--hot"));
+}
+
+#[test]
+fn each_field_is_drawn_in_the_computed_colour_of_its_element() {
+    let checks = [
+        ("role", DIM),
+        ("role_lane", HOT),
+        ("rule", RULE),
+        ("rank", INK),
+        ("winrate", INK2),
+        ("form", INK2),
+        ("kda", INK3),
+        ("run", RUN),
+        ("tick", HOT),
+    ];
+    for (key, expected) in checks {
+        assert_eq!(
+            expected,
+            common::loadscreen_element(key),
+            "{key} differs from the computed loadscreen document"
+        );
+    }
 }
 
 // Snapshots.
