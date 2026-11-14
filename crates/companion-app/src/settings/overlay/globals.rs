@@ -15,6 +15,7 @@ use crate::settings::text;
 use crate::state::AppState;
 
 use super::hold::KeyOption;
+use super::preview::HotkeyDiagram;
 use super::{read_overlay, runtime, use_host, Disclosures};
 
 /// The section `#overlay-globals`.
@@ -247,18 +248,7 @@ pub fn Globals(hidden: bool, lang: Lang, bound: bool) -> Element {
                 "data-i18n": hotkey_status,
                 {hotkey_status.map(|key| text(lang, key).into_owned()).unwrap_or_default()}
             }
-            // Without a build target the diagram has nothing to cycle through
-            // and its buttons stay off once the cards are bound.
-            div { class: "hotkey-diagram",
-                button { r#type: "button", class: "hk-chip", id: "hk-cycle-prev", "data-i18n": "settings.overlay.diagram.previous", disabled: bound,
-                    {text(lang, "settings.overlay.diagram.previous").into_owned()}
-                }
-                span { class: "hk-chain", "data-i18n": "settings.overlay.diagram.chain", {text(lang, "settings.overlay.diagram.chain").into_owned()} }
-                button { r#type: "button", class: "hk-chip", id: "hk-cycle-next", "data-i18n": "settings.overlay.diagram.next", disabled: bound,
-                    {text(lang, "settings.overlay.diagram.next").into_owned()}
-                }
-            }
-            p { class: "settings-hint hk-example", "data-i18n": "settings.overlay.diagram.example", {text(lang, "settings.overlay.diagram.example").into_owned()} }
+            HotkeyDiagram { lang, bound }
             div { class: "overlay-renderer settings-control-block", id: "overlay-renderer",
                 label { class: "switch-row", r#for: "overlay-renderer-native",
                     input {

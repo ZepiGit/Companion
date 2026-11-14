@@ -29,6 +29,7 @@ use super::jungle::{
 use super::loadscreen::{self, LoadscreenModel};
 use super::native::NativeSwitch;
 use super::preflight::{preflight, Preflight};
+use super::preview::{Page, PreviewState};
 use super::registry::{
     build_keys, key_label_key, mode_label_key, CardDef, Source, CARDS, FULLSCREEN, HOLD_KEYS,
     HOLD_MODES, PREFIX,
@@ -64,6 +65,8 @@ pub struct OverlayModel {
     /// The key of the line under the hotkey selects, `None` while it is empty.
     pub hotkey_status: Option<&'static str>,
     pub native: NativeSwitch,
+    /// The inline preview and the hotkey diagram.
+    pub preview: PreviewState,
     augment: AugmentSync,
 }
 
@@ -127,7 +130,7 @@ impl OverlayModel {
         }
         self.control.bind();
         self.render_settings(ctx);
-        self.inline_preview_rendered();
+        self.render_preview(store);
     }
 
     /// A card's value changed in its owner (a storage change, the tracker, the
@@ -157,17 +160,44 @@ impl OverlayModel {
         ]
         .contains(&key)
         {
-            self.inline_preview_rendered();
+            self.render_preview(store);
         }
         StorageEffects {
             poll_keys: key == K::OVERLAY_HOLD_V1 || key == K::BUILD_HOTKEYS_V1,
         }
     }
 
-    /// The inline preview was rendered. Without a build target it says so
-    /// under the hotkey selects.
-    pub fn inline_preview_rendered(&mut self) {
-        self.hotkey_status = Some("settings.hotkeys.noTarget");
+    /// `renderOverlayInlinePreview()`. Without an open build target it also
+    /// says so under the hotkey selects.
+    pub fn render_preview(&mut self, store: &PrefStore) {
+        self.preview.render_inline(store);
+        self.note_cycle_state();
+    }
+
+    /// What the page knows about the running state changed; nothing is drawn
+    /// before the pass the old page ran at that moment.
+    pub fn set_preview_page(&mut self, page: Page) {
+        self.preview.set_page(page);
+    }
+
+    /// `updateGoldTarget(gold)`: the diagram and the preview follow the real
+    /// build target.
+    pub fn gold_target(&mut self, gold: f64, store: &PrefStore) {
+        self.preview.gold_target(gold, store);
+        self.note_cycle_state();
+    }
+
+    /// A diagram button: the preview-only target moves one step. Without an
+    /// open target the buttons switch off.
+    pub fn cycle_preview(&mut self, direction: i64, store: &PrefStore) {
+        self.preview.cycle(direction, store);
+        self.note_cycle_state();
+    }
+
+    fn note_cycle_state(&mut self) {
+        if !self.preview.frame().can_cycle {
+            self.hotkey_status = Some("settings.hotkeys.noTarget");
+        }
     }
 
     /// The jungle controller notified its listeners: the card takes the
@@ -185,6 +215,11 @@ impl OverlayModel {
         }
         self.augment.running = true;
         true
+    }
+
+    /// The startup handover is on its way; a switch write waits for it.
+    pub fn augment_sync_running(&self) -> bool {
+        self.augment.running
     }
 
     /// The handover finished. A failure marks the card.
@@ -421,10 +456,16 @@ impl OverlayModel {
         if let Some(key) = self.hotkey_status {
             put(&t(key, lang));
         }
+        let diagram = self.preview.diagram().paint(lang);
         put(&t("settings.overlay.diagram.previous", lang));
-        put(&t("settings.overlay.diagram.chain", lang));
+        if diagram.chain_default {
+            put(&t("settings.overlay.diagram.chain", lang));
+        }
+        for chip in &diagram.chips {
+            put(&chip.name);
+        }
         put(&t("settings.overlay.diagram.next", lang));
-        put(&t("settings.overlay.diagram.example", lang));
+        put(&diagram.example);
         text
     }
 
@@ -497,7 +538,7 @@ impl OverlayModel {
                 text.push_str(&t("settings.itemIcon", lang));
                 // The preview box stays empty until the cards are bound.
                 if self.is_bound() {
-                    text.push_str(&inline_preview_text(store, lang));
+                    text.push_str(&self.preview.frame().paint(lang).text());
                 }
                 text.push_str(&hold_row("panel"));
             }
@@ -607,16 +648,6 @@ pub fn opacity_percent(store: &PrefStore) -> f64 {
         .and_then(|value| value.trim().parse::<f64>().ok())
         .filter(|value| *value != 0.0 && value.is_finite())
         .unwrap_or(55.0)
-}
-
-/// The text of the sample the inline preview shows while no build target is
-/// known: the name row and the note with the opacity.
-pub fn inline_preview_text(store: &PrefStore, lang: Lang) -> String {
-    let sample = t("settings.previewSample", lang);
-    format!(
-        "{sample}★ {sample} · {}%",
-        loadscreen::js_number(opacity_percent(store))
-    )
 }
 
 /// The label of a key option.

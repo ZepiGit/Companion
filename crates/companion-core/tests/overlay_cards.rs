@@ -1784,3 +1784,141 @@ fn the_renderer_switch_texts_exist_in_every_language() {
         Some("Native overlay (beta)")
     );
 }
+
+// ---- the settings preview ---------------------------------------------------------------------
+
+use companion_core::items::{ItemContext, ItemDb};
+use companion_core::overlay_cards::preview::Page;
+use std::rc::Rc;
+
+const ITEM_VERSION: &str = "16.18.1";
+
+/// The preview catalog of the Playwright overlay specs, normalized like the
+/// oracle's `LolData.normalizeItemData`.
+fn preview_items() -> Rc<ItemDb> {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../ui/tests/fixtures/items-preview-16.18.1.json");
+    let fixture: Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("the preview catalog exists"))
+            .expect("the preview catalog is JSON");
+    let db = ItemDb::from_data_dragon(
+        &fixture["dataDragon"],
+        Some(&fixture["evidence"]),
+        ITEM_VERSION,
+        "en_US",
+    )
+    .expect("the preview catalog normalizes")
+    .with_versions(Some(ITEM_VERSION.to_owned()), Some(ITEM_VERSION.to_owned()));
+    Rc::new(db)
+}
+
+/// What the oracle reads from the DOM, from the model's frame and diagram.
+fn preview_observation(model: &OverlayModel, lang: Lang) -> Value {
+    let painted = model.preview.frame().paint(lang);
+    let diagram = model.preview.diagram().paint(lang);
+    let status_key = model.hotkey_status;
+    let can_cycle = model.preview.frame().can_cycle;
+    json!({
+        "hidden": false,
+        "text": painted.text(),
+        "background": painted.background,
+        "icon": painted.icon,
+        "name": painted.name,
+        "total": painted.total,
+        "scale": painted.scale,
+        "components": painted.components.iter().map(|row| json!({
+            "affordable": row.affordable, "icon": row.icon, "title": row.name,
+            "name": row.name, "missing": row.missing, "label": row.label,
+            "now": row.now.to_string(), "width": row.width,
+        })).collect::<Vec<_>>(),
+        "note": painted.note,
+        "prevDisabled": !can_cycle,
+        "nextDisabled": !can_cycle,
+        "statusKey": status_key,
+        "status": status_key.map(|key| t(key, lang).into_owned()).unwrap_or_default(),
+        "chainKey": diagram.chain_default.then_some("settings.overlay.diagram.chain"),
+        "chainText": diagram.chain_default.then(|| t("settings.overlay.diagram.chain", lang).into_owned()),
+        "chips": diagram.chips.iter().map(|chip| json!({
+            "on": chip.on, "icon": chip.icon, "name": chip.name,
+        })).collect::<Vec<_>>(),
+        "exampleKey": diagram.example_default.then_some("settings.overlay.diagram.example"),
+        "example": diagram.example,
+        "previewTarget": model.preview.dataset_target().map(|id| id.to_string()),
+    })
+}
+
+#[test]
+fn the_settings_preview_reproduces_the_js_golden() {
+    let golden = cases("preview/");
+    assert!(golden.len() >= 25, "the populated preview cases are there");
+    let db = preview_items();
+    for case in golden {
+        let wire = &case.args[1];
+        let mut lang = lang_of(wire["lang"].as_str().unwrap_or("en"));
+        let mut store = store_with(lang.code(), &wire["values"]);
+        let mut model = OverlayModel::new();
+        let mut page = Page::default();
+        if wire["items"] == json!(true) {
+            page.db = Some(db.clone());
+        }
+        model.set_preview_page(page.clone());
+        model.bind(&store, &quiet_ctx(lang));
+        let mut steps = vec![preview_observation(&model, lang)];
+        for op in wire["ops"].as_array().expect("ops") {
+            match op["op"].as_str().expect("an op") {
+                "page" => {
+                    let patch = &op["page"];
+                    if let Some(owned) = patch.get("owned") {
+                        page.owned = owned
+                            .as_array()
+                            .expect("ids")
+                            .iter()
+                            .filter_map(Value::as_i64)
+                            .collect();
+                    }
+                    if let Some(builds) = patch.get("builds") {
+                        page.builds_context = ItemContext::from_json(builds);
+                    }
+                    if let Some(context) = patch.get("match") {
+                        page.match_context =
+                            (!context.is_null()).then(|| ItemContext::from_json(context));
+                    }
+                    if let Some(champion) = patch.get("recChampId") {
+                        page.champion_id = champion.as_i64();
+                    }
+                    if let Some(live) = patch.get("liveChampion") {
+                        page.live_champion = live.as_str().map(str::to_owned);
+                    }
+                    model.set_preview_page(page.clone());
+                }
+                "gold" => model.gold_target(op["gold"].as_f64().unwrap_or(0.0), &store),
+                "inline" => model.render_preview(&store),
+                "cycle" => {
+                    // A disabled button takes no click.
+                    if model.preview.frame().can_cycle {
+                        model.cycle_preview(op["dir"].as_i64().expect("a direction"), &store);
+                    }
+                }
+                "store" => {
+                    let key = op["key"].as_str().expect("a key");
+                    match op["value"].as_str() {
+                        Some(value) => store.set_item(key, value),
+                        None => store.remove_item(key),
+                    };
+                    model.storage_changed(key, &store);
+                }
+                "lang" => lang = lang_of(op["code"].as_str().expect("a language")),
+                other => panic!("unknown op {other}"),
+            }
+            steps.push(preview_observation(&model, lang));
+        }
+        let expected: Vec<Value> = case
+            .result
+            .as_array()
+            .expect("steps")
+            .iter()
+            .map(|step| step["view"].clone())
+            .collect();
+        assert_replay(&case.id, steps, &Value::Array(expected));
+    }
+}

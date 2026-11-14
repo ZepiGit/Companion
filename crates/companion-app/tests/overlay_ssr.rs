@@ -250,6 +250,10 @@ fn lines(node: &Node, depth: usize, out: &mut Vec<String>) {
         } => {
             let mut shown: Vec<(&str, &str)> = Vec::new();
             for (key, value) in attrs {
+                // The real page's DOM does not reflect `decoding`.
+                if key == "decoding" {
+                    continue;
+                }
                 if BOOLEAN.contains(&key.as_str()) {
                     if value != "false" && !(name == "option" && key == "selected") {
                         shown.push((key, ""));
@@ -335,7 +339,10 @@ fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
 
 /// The settings context the panel reads: the state (seeded with stored
 /// values), the log and the settings signals.
-fn panel(entries: Vec<(&'static str, &'static str)>, setup: fn(&AppState, &AppHost)) -> String {
+fn panel(
+    entries: Vec<(&'static str, &'static str)>,
+    setup: impl Fn(&AppState, &AppHost) + Clone + 'static,
+) -> String {
     render(move || {
         let state = use_hook(AppState::new);
         {
@@ -353,9 +360,17 @@ fn panel(entries: Vec<(&'static str, &'static str)>, setup: fn(&AppState, &AppHo
 
 fn unbound(_: &AppState, _: &AppHost) {}
 
-/// The page after the binding with every default: the master on, the
-/// loading-screen switches on, the heal relic off, the tracker disabled.
+/// The page after the binding with every default and a webview that speaks,
+/// like the page the golden comes from.
 fn bound(state: &AppState, host: &AppHost) {
+    bound_without_speech(state, host);
+    state.overlay.set_facts(|facts| facts.speech = true);
+}
+
+/// The page after the binding with every default: the master on, the
+/// loading-screen switches on, the heal relic off, the tracker disabled. The
+/// speech probe has not answered.
+fn bound_without_speech(state: &AppState, host: &AppHost) {
     state.overlay.modify(|model| {
         model.control.control.accept(&json!({ "enabled": true, "revision": 0 }));
         model.jungle.hydrate(
@@ -866,6 +881,22 @@ fn the_heal_card_follows_the_relic_snapshot_and_the_jungler_card_the_tracker() {
 }
 
 #[test]
+fn the_spoken_callouts_are_unavailable_until_the_webview_says_it_can_speak() {
+    // The probe has not answered (or the webview cannot speak): the hint shows
+    // and the slider stays locked, although the callouts are on.
+    let page = Page::with(Vec::new(), bound_without_speech);
+    assert!(has(page.node("jungle-callouts"), "checked"));
+    assert_eq!(
+        text_of_node(page.node("jungle-callouts-status")),
+        "Voice callouts are spoken in the overlay window; check that this system provides a speech voice."
+    );
+    assert!(has(page.node("jungle-lost-after"), "disabled"));
+    let page = Page::bound(Vec::new());
+    assert_eq!(text_of_node(page.node("jungle-callouts-status")), "");
+    assert!(!has(page.node("jungle-lost-after"), "disabled"));
+}
+
+#[test]
 fn the_search_hides_cards_by_their_position_and_keeps_the_markup() {
     let html = render(|| {
         let state = use_hook(AppState::new);
@@ -991,4 +1022,179 @@ fn every_illustration_node_has_one_preview_class_and_no_colour_attribute() {
         walk(node, &mut svgs);
     }
     assert_eq!(svgs, 12, "eleven cards and the fullscreen card");
+}
+
+// ---- the populated preview ------------------------------------------------------------------------
+
+fn find_class<'a>(nodes: &'a [Node], class: &str) -> Option<&'a Node> {
+    for node in nodes {
+        if let Node::Element {
+            attrs, children, ..
+        } = node
+        {
+            if attrs
+                .iter()
+                .any(|(key, value)| key == "class" && value.split(' ').any(|part| part == class))
+            {
+                return Some(node);
+            }
+            if let Some(found) = find_class(children, class) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+fn node_lines(node: &Node) -> Vec<String> {
+    let mut out = Vec::new();
+    lines(node, 0, &mut out);
+    out
+}
+
+/// The preview box, a separator, the diagram, its example and the status line,
+/// like the oracle's `previewLines`.
+fn preview_lines(html: &str) -> Vec<String> {
+    let tree = parse(html);
+    let mut out = node_lines(find_node(&tree, "overlay-inline-preview").expect("the preview box"));
+    out.push("--".to_owned());
+    out.extend(node_lines(
+        find_class(&tree, "hotkey-diagram").expect("the diagram"),
+    ));
+    out.extend(node_lines(
+        find_class(&tree, "hk-example").expect("the example"),
+    ));
+    out.extend(node_lines(
+        find_node(&tree, "build-hotkeys-status").expect("the status"),
+    ));
+    out
+}
+
+/// The oracle's preview case replayed into the model, then rendered.
+fn preview_page(id: &str) -> Vec<String> {
+    use companion_core::items::{ItemContext, ItemDb};
+    use companion_core::overlay_cards::preview::Page;
+    use std::rc::Rc;
+
+    let text = include_str!("../../companion-core/tests/golden/overlay_cards.json");
+    let file: Value = serde_json::from_str(text).expect("the golden parses");
+    let case = file["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["id"] == id)
+        .unwrap_or_else(|| panic!("golden case {id}"));
+    let wire = case["args"][1].clone();
+    let expected = lines_of(
+        &case["result"]
+            .as_array()
+            .expect("steps")
+            .last()
+            .expect("a step")["lines"],
+    );
+
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../ui/tests/fixtures/items-preview-16.18.1.json"
+    ))
+    .expect("the preview catalog");
+    let db = Rc::new(
+        ItemDb::from_data_dragon(
+            &fixture["dataDragon"],
+            Some(&fixture["evidence"]),
+            "16.18.1",
+            "en_US",
+        )
+        .expect("the catalog normalizes")
+        .with_versions(Some("16.18.1".to_owned()), Some("16.18.1".to_owned())),
+    );
+    // The stored values are static strings for the panel's snapshot.
+    let leak = |text: &str| -> &'static str { Box::leak(text.to_owned().into_boxed_str()) };
+    let mut entries: Vec<(&'static str, &'static str)> = wire["values"]
+        .as_object()
+        .map(|map| {
+            map.iter()
+                .map(|(key, value)| (leak(key), leak(value.as_str().expect("a stored string"))))
+                .collect()
+        })
+        .unwrap_or_default();
+    entries.push(("uiLang_v1", leak(wire["lang"].as_str().unwrap_or("en"))));
+    let html = panel(entries, move |state, host| {
+        bound(state, host);
+        let mut page = Page::default();
+        if wire["items"] == json!(true) {
+            page.db = Some(db.clone());
+        }
+        let prefs = state.prefs();
+        let store = prefs.peek().clone();
+        state
+            .overlay
+            .modify(|model| model.set_preview_page(page.clone()));
+        for op in wire["ops"].as_array().expect("ops") {
+            match op["op"].as_str().expect("an op") {
+                "page" => {
+                    let patch = &op["page"];
+                    if let Some(owned) = patch.get("owned") {
+                        page.owned = owned
+                            .as_array()
+                            .expect("ids")
+                            .iter()
+                            .filter_map(Value::as_i64)
+                            .collect();
+                    }
+                    if let Some(builds) = patch.get("builds") {
+                        page.builds_context = ItemContext::from_json(builds);
+                    }
+                    if let Some(context) = patch.get("match") {
+                        page.match_context =
+                            (!context.is_null()).then(|| ItemContext::from_json(context));
+                    }
+                    if let Some(champion) = patch.get("recChampId") {
+                        page.champion_id = champion.as_i64();
+                    }
+                    if let Some(live) = patch.get("liveChampion") {
+                        page.live_champion = live.as_str().map(str::to_owned);
+                    }
+                    state
+                        .overlay
+                        .modify(|model| model.set_preview_page(page.clone()));
+                }
+                "gold" => {
+                    let gold = op["gold"].as_f64().unwrap_or(0.0);
+                    state
+                        .overlay
+                        .modify(|model| model.gold_target(gold, &store));
+                }
+                "inline" => state.overlay.modify(|model| model.render_preview(&store)),
+                "cycle" => {
+                    if state.overlay.peek(|model| model.preview.frame().can_cycle) {
+                        let direction = op["dir"].as_i64().expect("a direction");
+                        runtime::cycle_preview(host, direction);
+                    }
+                }
+                other => panic!("the SSR replay has no op {other}"),
+            }
+        }
+    });
+    let actual = preview_lines(&html);
+    compare(actual, expected, id);
+    Vec::new()
+}
+
+#[test]
+fn the_populated_preview_renders_the_dom_of_the_old_page() {
+    for id in [
+        "preview/build-target",
+        "preview/gold-and-progress",
+        "preview/components-owned",
+        "preview/favorite-and-hold-note",
+        "preview/a-recipe-with-one-component-twice",
+        "preview/cycle-forward-and-wrap",
+        "preview/a-live-tick-replaces-the-preview-but-the-cycle-goes-on",
+        "preview/everything-bought",
+        "preview/a-lost-target-keeps-the-example-line",
+        "preview/language-de",
+        "preview/language-ko",
+    ] {
+        preview_page(id);
+    }
 }

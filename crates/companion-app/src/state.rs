@@ -816,6 +816,144 @@ mod tests {
         });
     }
 
+    /// The in-game snapshot with a minimap layout the calibration can use, on
+    /// the game `game_id`.
+    fn calibratable(game_id: u64) -> Value {
+        let mut snapshot = in_game_snapshot();
+        snapshot["mapId"] = json!(11);
+        snapshot["mapTerrain"] = json!("summoners_rift");
+        snapshot["gameId"] = json!(game_id);
+        snapshot["hud"] = json!({
+            "gameClientRectPx": { "x": 0, "y": 0, "width": 1920, "height": 1080 },
+            "flipMinimap": false, "minimapScaleMilli": 1000, "globalScaleMilli": 1000,
+        });
+        snapshot
+    }
+
+    /// The state with the cards bound, the master on, a tracked game on the
+    /// game 7 and a detected calibration proposal for it.
+    fn state_with_a_proposal() -> AppState {
+        use crate::settings::overlay::runtime::with_ctx;
+        let state = AppState::new();
+        state.apply_event(event(
+            EventName::OverlayControl,
+            &json!({ "enabled": true, "revision": 1 }),
+        ));
+        state.overlay.modify(|model| model.control.bind());
+        state.apply_event(event(
+            EventName::JungleTracker,
+            &json!({
+                "schemaVersion": 1, "revision": 1, "sessionKey": "sess", "gameTime": 120,
+                "status": "tracking", "reason": null,
+                "config": { "enabled": true, "heatmapEnabled": true, "calloutsEnabled": true, "lostAfterSeconds": 15 },
+                "observedAtUnixMs": crate::profile::now_ms(), "geometry": null, "jungler": null,
+                "probability": null, "sighting": null,
+            }),
+        ));
+        state.apply_event(live(&calibratable(7)));
+        let layout = state
+            .overlay
+            .facts_peek()
+            .live
+            .and_then(|live| live.layout_key)
+            .expect("the snapshot has a layout");
+        let context = with_ctx(&state, |model, _, ctx| model.begin_detect(ctx)).expect("a context");
+        with_ctx(&state, |model, _, ctx| {
+            model.finish_detect(
+                ctx,
+                &context,
+                Ok(&json!({
+                    "layoutKey": layout,
+                    "rect": { "x": 10, "y": 20, "width": 200, "height": 210 },
+                    "confidence": 0.9,
+                })),
+            );
+        });
+        assert!(
+            state
+                .overlay
+                .peek(|model| model.settings.proposal().is_some()),
+            "the detection produced a proposal"
+        );
+        state
+    }
+
+    fn proposal_stands(state: &AppState) -> bool {
+        state
+            .overlay
+            .peek(|model| model.settings.proposal().is_some())
+    }
+
+    #[test]
+    fn a_live_context_that_changed_expires_the_proposal_for_good_even_while_nothing_renders() {
+        in_runtime(|| {
+            // Nothing here renders the settings: only the events run.
+            let state = state_with_a_proposal();
+            state.apply_event(live(&calibratable(7)));
+            assert!(proposal_stands(&state), "the same context keeps it");
+            // A -> unavailable -> A: the proposal is gone and stays gone.
+            state.apply_event(live(&json!({ "inGame": false })));
+            assert!(!proposal_stands(&state), "no live context");
+            state.apply_event(live(&calibratable(7)));
+            assert!(
+                !proposal_stands(&state),
+                "the old context coming back revives nothing"
+            );
+
+            // A -> B: another game expires it.
+            let state = state_with_a_proposal();
+            state.apply_event(live(&calibratable(8)));
+            assert!(!proposal_stands(&state), "another game");
+        });
+    }
+
+    #[test]
+    fn the_master_switching_off_expires_the_proposal_through_the_event() {
+        in_runtime(|| {
+            let state = state_with_a_proposal();
+            state.apply_event(event(
+                EventName::OverlayControl,
+                &json!({ "enabled": false, "revision": 2 }),
+            ));
+            assert!(
+                !proposal_stands(&state),
+                "the calibration cannot be opened any more"
+            );
+            state.apply_event(event(
+                EventName::OverlayControl,
+                &json!({ "enabled": true, "revision": 3 }),
+            ));
+            assert!(
+                !proposal_stands(&state),
+                "and the master coming back revives nothing"
+            );
+        });
+    }
+
+    #[test]
+    fn a_live_snapshot_gives_the_preview_its_gold_context_and_champion() {
+        in_runtime(|| {
+            let state = AppState::new();
+            let mut snapshot = in_game_snapshot();
+            snapshot["gold"] = json!(1234.5);
+            snapshot["champion"] = json!("Ahri");
+            snapshot["championId"] = json!(103);
+            state.apply_event(live(&snapshot));
+            let facts = state.overlay.facts_peek();
+            assert_eq!(facts.gold, 1234.5);
+            assert_eq!(facts.live_champion.as_deref(), Some("Ahri"));
+            let context = facts.match_context.expect("a match context");
+            assert_eq!(context.champion_id, Some(103));
+            assert_eq!(context.mode, companion_core::items::ItemMode::Rift);
+
+            // The game ends: the match is gone, the last gold stays.
+            state.apply_event(live(&json!({ "inGame": false })));
+            let facts = state.overlay.facts_peek();
+            assert_eq!(facts.gold, 1234.5);
+            assert!(facts.live_champion.is_none() && facts.match_context.is_none());
+        });
+    }
+
     #[test]
     fn a_storage_change_of_a_card_switch_reaches_its_card_whoever_wrote_it() {
         in_runtime(|| {

@@ -911,6 +911,43 @@ fn the_augment_switch_hands_over_after_the_flush_and_takes_a_refusal_back() {
 }
 
 #[test]
+fn an_augment_click_waits_for_the_startup_hand_over_and_its_failure_cannot_mark_the_newer_write() {
+    in_runtime(|| {
+        for startup in [Err("capture denied".to_owned()), Ok(Value::Null)] {
+            let host = bound_host(&[]);
+            host.backend.answer(
+                "set_augment_overlay_enabled",
+                [Answer::Hold, Answer::Now(Ok(Value::Null))],
+            );
+            let mut tasks = Tasks::new();
+            let sync = host.clone();
+            tasks.spawn(async move { runtime::sync_augments(&*sync).await });
+            let click = host.clone();
+            tasks.spawn(async move { runtime::change_card(&*click, AUGMENTS, true).await });
+            // The click did not write and did not call before the hand-over ended.
+            assert_eq!(host.stored("mayhemTier_v1"), None);
+            assert_eq!(
+                host.backend.calls_of("set_augment_overlay_enabled"),
+                [json!({ "enabled": false })]
+            );
+            host.backend.settle("set_augment_overlay_enabled", startup);
+            tasks.run();
+            assert_eq!(host.stored("mayhemTier_v1").as_deref(), Some("1"));
+            assert_eq!(
+                host.backend.calls_of("set_augment_overlay_enabled"),
+                [json!({ "enabled": false }), json!({ "enabled": true })]
+            );
+            let view = view_of(&host, AUGMENTS);
+            assert!(view.checked, "the confirmed write shows");
+            assert!(
+                !view.error,
+                "the older failure does not mark the newer write"
+            );
+        }
+    });
+}
+
+#[test]
 fn the_heal_relic_switch_takes_the_snapshot_the_backend_answers_with() {
     in_runtime(|| {
         let host = bound_host(&[]);

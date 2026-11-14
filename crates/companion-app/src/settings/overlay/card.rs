@@ -6,9 +6,7 @@
 use companion_core::i18n::Lang;
 use companion_core::overlay_cards::card::status_text;
 use companion_core::overlay_cards::control::ActionKind;
-use companion_core::overlay_cards::model::{
-    inline_preview_text, label, opacity_percent, overlay_bg_color, OverlayModel,
-};
+use companion_core::overlay_cards::model::{label, OverlayModel};
 use companion_core::overlay_cards::registry::{CardDef, CARDS, PREFIX};
 use companion_core::prefs::keys as K;
 use dioxus::html::Key;
@@ -20,6 +18,7 @@ use crate::state::AppState;
 use super::calibration::{JunglerDetails, LoadingDetails};
 use super::hold::HoldBlock;
 use super::illustration::Illustration;
+use super::preview::InlinePreview;
 use super::{read_overlay, runtime, use_host, Disclosures};
 
 /// The card at `index` of the registry.
@@ -209,26 +208,14 @@ fn CardDetails(index: usize, lang: Lang, bound: bool) -> Element {
 fn ItemsDetails(lang: Lang, bound: bool) -> Element {
     let state = use_context::<AppState>();
     let host = use_host();
-    let (mode, preview) = {
+    let mode = {
         let prefs = state.prefs();
         let store = prefs.read();
-        let mode = store
+        store
             .get(K::OVERLAY_ITEM_MODE_V1)
             .filter(|mode| !mode.is_empty())
             .unwrap_or("name")
-            .to_owned();
-        // The preview box stays empty until the cards are bound. Without a
-        // build target it shows a sample at the stored opacity.
-        let preview = bound.then(|| {
-            let percent = opacity_percent(&store);
-            (
-                overlay_bg_color(percent),
-                inline_preview_text(&store, lang),
-                text(lang, "settings.previewSample").into_owned(),
-                companion_core::overlay_cards::loadscreen::js_number(percent),
-            )
-        });
-        (mode, preview)
+            .to_owned()
     };
     let choose = |value: &'static str| {
         let host = host.clone();
@@ -251,24 +238,7 @@ fn ItemsDetails(lang: Lang, bound: bool) -> Element {
                 span { "data-i18n": "settings.itemIcon", {text(lang, "settings.itemIcon").into_owned()} }
             }
         }
-        match preview {
-            Some((background, _, sample, percent)) => rsx! {
-                div { class: "ov-inline-preview", id: "overlay-inline-preview", style: "background-color: {background};",
-                    div { class: "live-buy-target",
-                        div { class: "live-buy-main",
-                            div { class: "live-buy-name-row",
-                                span { class: "ov-prev-name", "{sample}" }
-                            }
-                            div { class: "live-gold-track",
-                                span { style: "transform: scaleX(0.6);" }
-                            }
-                        }
-                    }
-                    p { class: "settings-hint ov-prev-note", "★ {sample} · {percent}%" }
-                }
-            },
-            None => rsx! { div { class: "ov-inline-preview", id: "overlay-inline-preview" } },
-        }
+        InlinePreview { lang, bound }
         HoldBlock { panel: "panel", lang, bound }
     }
 }

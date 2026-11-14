@@ -21,12 +21,22 @@ const SOURCE = Object.fromEntries(
 );
 
 const MAIN = read("main.js");
-const INLINE_PREVIEW = (() => {
-  const start = MAIN.indexOf("function renderOverlayInlinePreview(");
-  const end = MAIN.indexOf("// The settings diagram is a pure preview", start);
-  if (start < 0 || end < 0) throw new Error("oracle: renderOverlayInlinePreview moved in ui/main.js");
+const slice = (from, to, label) => {
+  const start = MAIN.indexOf(from);
+  const end = MAIN.indexOf(to, start);
+  if (start < 0 || end < 0) throw new Error(`oracle: ${label} moved in ui/main.js`);
   return MAIN.slice(start, end);
-})();
+};
+// The real settings preview of ui/main.js: the gold row helpers, the gold
+// target that feeds the hotkey diagram and the preview, the diagram, the inline
+// preview and the preview-only target cycling.
+const PREVIEW_SOURCE = [
+  slice("// Accessible gold progress track", "function updateGoldTarget(", "the gold row helpers"),
+  slice("function updateGoldTarget(", "// The diagram shows the real target chain", "updateGoldTarget"),
+  slice("// The diagram shows the real target chain", "let wasInGame = false;", "the settings preview"),
+].join("\n");
+const ITEM_FIXTURE = JSON.parse(read("tests/fixtures/items-preview-16.18.1.json"));
+export const ITEM_VERSION = "16.18.1";
 
 export const tick = async () => { for (let i = 0; i < 25; i++) await Promise.resolve(); };
 
@@ -88,14 +98,30 @@ export function makeEnv({ lang = "en", values = {}, loadingView = false, jungle 
   // The terminal design is fixed, so the preview background reads the terminal
   // --bg2 (#000000) like the real page; jsdom does not load the stylesheets.
   w.testLolData._bg2Rgb = [0, 0, 0];
-  // The real inline preview of ui/main.js in the state without a loaded item
-  // table (no champion, no build): the sample branch plus the hotkey buttons.
+  // The real settings preview of ui/main.js over a page state the cases set:
+  // without an item table it is the sample branch plus the hotkey buttons.
   evaluate(`(function () {
     const $ = (id) => document.getElementById(id);
-    let lastRecChampObj = null, activeMatchContext = null, ownedIds = [], lastGold = 0, recChampId = null;
-    const buildsDataContext = () => ({});
-    const componentGoldRow = () => document.createElement("div");
-    ${INLINE_PREVIEW}
+    let lastRecChampObj = null, activeMatchContext = null, ownedIds = [], lastGold = 0, recChampId = null, wasInGame = false;
+    let buildsContext = {};
+    const buildsDataContext = () => buildsContext;
+    const liveBuildLabel = () => "";
+    const replaceTokens = (template, values) => Object.entries(values).reduce((out, [key, value]) => out.replaceAll("{" + key + "}", String(value)), template);
+    ${PREVIEW_SOURCE}
+    window.__page = {
+      set(patch) {
+        if ("owned" in patch) ownedIds = patch.owned;
+        if ("gold" in patch) lastGold = patch.gold;
+        if ("match" in patch) activeMatchContext = patch.match;
+        if ("builds" in patch) buildsContext = patch.builds;
+        if ("recChampId" in patch) recChampId = patch.recChampId;
+        // The champion of the running game: the live tab names it.
+        if ("liveChampion" in patch) { wasInGame = patch.liveChampion != null; $("live-champ").textContent = patch.liveChampion ?? ""; }
+      },
+      updateGoldTarget,
+      renderInline: renderOverlayInlinePreview,
+      cycle: cycleSettingsPreview,
+    };
     window.__renderInline = renderOverlayInlinePreview;
   })();`);
   evaluate(SOURCE["overlay-control.js"]);
@@ -150,7 +176,7 @@ export function makeEnv({ lang = "en", values = {}, loadingView = false, jungle 
       return () => { listenerRemovals++; set.delete(callback); };
     },
     getInGame: () => inGame, getFullscreenHint: () => fullscreen,
-    renderInlinePreview: () => { inlineCount++; w.__renderInline(); }, cycleSettingsPreview: (direction) => cycles.push(direction),
+    renderInlinePreview: () => { inlineCount++; w.__renderInline(); }, cycleSettingsPreview: (direction) => { cycles.push(direction); w.__page.cycle(direction); },
     log: (value) => logs.push(value), onControlStateChanged: () => { controlCount++; },
   };
   evaluate(SOURCE["overlay-cards.js"]);
@@ -176,6 +202,12 @@ export function makeEnv({ lang = "en", values = {}, loadingView = false, jungle 
     mount() { cards.mount(host); },
     async bind() { const result = cards.bind(ctx); await tick(); return result; },
     setLang(code) { w.testI18n.setLang(code); },
+    // The item table of the preview catalog, normalized by the real LolData.
+    installItems() {
+      const next = w.testLolData.normalizeItemData(structuredClone(ITEM_FIXTURE.dataDragon), structuredClone(ITEM_FIXTURE.evidence), ITEM_VERSION, "en_US");
+      w.testLolData.items = next.items; w.testLolData.nameIndex = next.nameIndex;
+      w.testLolData.version = ITEM_VERSION; w.testLolData.itemVersion = ITEM_VERSION;
+    },
     runLoadingView() { evaluate(SOURCE["loading-view.js"]); },
     close() { w.dispatchEvent(new w.Event("pagehide")); w.close(); },
   };

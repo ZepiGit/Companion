@@ -16,7 +16,9 @@ pub mod globals;
 pub mod hold;
 pub mod host;
 pub mod illustration;
+pub mod preview;
 pub mod runtime;
+pub mod speech;
 #[cfg(target_arch = "wasm32")]
 mod web_hooks;
 
@@ -133,6 +135,19 @@ pub fn OverlayPanel(hidden: Vec<bool>) -> Element {
             }
         });
     }
+
+    // The preview follows the page: the item table, the carried items, the
+    // gold and the builds.
+    preview::use_preview_page(&state);
+
+    // Whether this window can speak; until the probe answers there is no
+    // speech.
+    use_hook({
+        let overlay = state.overlay.clone();
+        move || {
+            spawn(async move { speech::detect(&overlay).await });
+        }
+    });
 
     // The binding of the cards: once the storage snapshot is in.
     use_effect({

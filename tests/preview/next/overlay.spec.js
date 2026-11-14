@@ -127,6 +127,112 @@ test("the master off cancels preview and move, keeps the module choices and surv
   await expect(page.locator("#ov-move")).toBeEnabled();
 });
 
+const MODULE_KEYS = ["skills_v1", "mayhemTier_v1", "overlayHold_v1"];
+
+test("the master off disables preview and move, keeps every stored choice and stays off after a reload", async ({ page }) => {
+  await openOverlay(page);
+  await page.locator("#skills-toggle").uncheck();
+  await expect.poll(() => stored(page, "skills_v1")).toBe("0");
+  const choices = await page.evaluate((keys) => keys.map((key) => AppStorage.getItem(key)), MODULE_KEYS);
+  await page.locator("#overlay-master-toggle").uncheck();
+  await expect(page.locator("#overlay-master-status")).toContainText("Overlays off");
+  await expect(page.locator("#ov-preview")).toBeDisabled();
+  await expect(page.locator("#ov-move")).toBeDisabled();
+  await expect(page.locator("#skills-toggle")).not.toBeChecked();
+  expect(await page.evaluate((keys) => keys.map((key) => AppStorage.getItem(key)), MODULE_KEYS)).toEqual(choices);
+  // A stale "on" announcement from the same window never turns it back on.
+  await page.evaluate(() => previewRuntime.emit("overlay-control", { enabled: true, revision: 0 }));
+  await expect(page.locator("#overlay-master-toggle")).not.toBeChecked();
+  await page.reload();
+  await page.locator('.tab[data-tab="settings"]').click();
+  await expect(page.locator("#overlay-card-grid > .overlay-card")).toHaveCount(12);
+  await expect(page.locator("#overlay-master-toggle")).not.toBeChecked();
+  await expect(page.locator("#overlay-master-status")).toContainText("Overlays off");
+  await page.locator("#overlay-master-toggle").check();
+  await expect(page.locator("#overlay-master-toggle")).toBeChecked();
+  await expect(page.locator("#ov-move")).toBeEnabled();
+});
+
+test("a delayed initial snapshot cannot overwrite a newer off event", async ({ page }) => {
+  await page.goto("/?preview=dashboard&pet=off&overlaySnapshotDelay=5000");
+  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
+  await page.locator('.tab[data-tab="settings"]').click();
+  await expect(page.locator("#overlay-card-grid > .overlay-card")).toHaveCount(12);
+  // The state is unknown until the answer arrives.
+  await expect(page.locator("#overlay-master-toggle")).toBeDisabled();
+  await page.evaluate(() => previewRuntime.invoke("set_overlay_control", { enabled: false }));
+  await expect(page.locator("#overlay-master-status")).toContainText("Overlays off");
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 5500)));
+  // The delayed answer carries the older revision and was dropped.
+  await expect(page.locator("#overlay-master-toggle")).not.toBeChecked();
+  await expect(page.locator("#overlay-master-toggle")).toBeEnabled();
+  await expect(page.locator("#overlay-master-status")).toContainText("Overlays off");
+  await expect(page.locator("#ov-preview")).toBeDisabled();
+  await expect(page.locator("#ov-move")).toBeDisabled();
+});
+
+test("master off leaves the live-page switches of the loading screen usable", async ({ page }) => {
+  await openOverlay(page, "loading-live");
+  await page.evaluate(() => previewRuntime.invoke("set_overlay_control", { enabled: false }));
+  await expect(page.locator("#overlay-master-toggle")).not.toBeChecked();
+  await expect(page.locator("#ls-live-toggle")).toBeEnabled();
+  await expect(page.locator("#ls-live-toggle")).toBeChecked();
+});
+
+test("without an open build target the preview is a sample and the diagram buttons are off", async ({ page }) => {
+  await openOverlay(page);
+  const preview = page.locator("#overlay-inline-preview");
+  await expect(preview.locator(".ov-prev-name")).toHaveText("Sample build target");
+  await expect(preview.locator(".ov-prev-total")).toHaveCount(0);
+  await expect(page.locator("#hk-cycle-prev")).toBeDisabled();
+  await expect(page.locator("#hk-cycle-next")).toBeDisabled();
+  await expect(page.locator("#build-hotkeys-status")).toHaveText("No open item target is available in the active build.");
+  await expect(page.locator(".hk-chain")).toHaveText(/Infinity Edge/);
+});
+
+test("the preview shows the real build target and the diagram buttons cycle a preview-only target through the build", async ({ page }) => {
+  await openOverlay(page, "ingame-gold-short");
+  const preview = page.locator("#overlay-inline-preview");
+  await expect(preview.locator(".ov-prev-total")).toBeAttached();
+  const chips = page.locator(".hk-chain .hk-chain-item");
+  await expect(chips).toHaveCount(3);
+  await expect(page.locator("#hk-cycle-next")).toBeEnabled();
+  const names = await chips.locator(".hk-chain-name").allTextContents();
+  const current = () => preview.locator(".ov-prev-name").textContent();
+  const marked = () => page.locator(".hk-chain-item.on .hk-chain-name").textContent();
+  const first = await current();
+  expect(names).toContain(first);
+  expect(await marked()).toBe(first);
+  // The note names the favourite build of the pick and the star prefix.
+  await expect(preview.locator(".ov-prev-note")).toContainText("Preview Build");
+  await expect(preview.locator(".live-component-row .live-component").first()).toBeAttached();
+
+  // Forward through the whole chain and back to the start.
+  const seen = [first];
+  for (let step = 0; step < names.length; step++) {
+    await page.locator("#hk-cycle-next").click();
+    await expect.poll(current).not.toBe(seen[seen.length - 1]);
+    seen.push(await current());
+    expect(await marked()).toBe(seen[seen.length - 1]);
+    await expect(page.locator(".hk-example")).toContainText(seen[seen.length - 1]);
+  }
+  expect(seen.at(-1)).toBe(first);
+  expect(new Set(seen).size).toBe(names.length);
+  await expect(preview).toHaveAttribute("data-preview-target", /^\d+$/);
+  await page.locator("#hk-cycle-prev").click();
+  await expect.poll(current).toBe(seen.at(-2));
+
+  // A preview changes neither the live target nor anything stored.
+  expect(await stored(page, "flexTarget_v1")).toBeNull();
+  expect(await stored(page, "targetMode_v1")).toBeNull();
+  // The opacity redraws the preview box with the real target again; the
+  // diagram keeps the chain.
+  await page.locator("#overlay-card-items-customize").click();
+  await page.locator("#ov-alpha").fill("80");
+  await expect(preview.locator(".ov-prev-note")).toContainText("80%");
+  await expect(page.locator(".hk-chain-item.on")).toHaveCount(1);
+});
+
 test("the augment switch hands the stored value to the capture backend", async ({ page }) => {
   await openOverlay(page);
   await expect.poll(() => callsOf(page, "set_augment_overlay_enabled")).toEqual([{ enabled: false }]);
@@ -198,6 +304,25 @@ test("a calibration is only proposed by the detection and written when the user 
   await page.locator("#jungle-confirm").click();
   await expect.poll(() => stored(page, "minimapCalibration_v1")).toContain('"rect":{"x":1520,"y":680,"width":380,"height":380}');
   await expect(page.locator("#jungle-calibration-status")).toContainText("saved");
+});
+
+test("the spoken callout slider follows what the webview can speak", async ({ page }) => {
+  await openOverlay(page, "ingame-jungler");
+  await page.locator("#overlay-card-jungler-customize").click();
+  await expect(page.locator("#jungle-callouts")).toBeChecked();
+  await expect(page.locator("#jungle-lost-after")).toBeEnabled();
+  await expect(page.locator("#jungle-callouts-status")).toHaveText("");
+
+  // A webview without speech synthesis: the hint shows and the slider stays locked.
+  const mute = await page.context().newPage();
+  await mute.addInitScript(() => {
+    Object.defineProperty(window, "speechSynthesis", { value: undefined, configurable: true });
+  });
+  await openOverlay(mute, "ingame-jungler");
+  await mute.locator("#overlay-card-jungler-customize").click();
+  await expect(mute.locator("#jungle-callouts")).toBeChecked();
+  await expect(mute.locator("#jungle-callouts-status")).toContainText("speech voice");
+  await expect(mute.locator("#jungle-lost-after")).toBeDisabled();
 });
 
 test("the search counts the thirteen overlay cards and filters the hidden detail text", async ({ page }) => {

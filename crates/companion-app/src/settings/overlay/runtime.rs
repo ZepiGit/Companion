@@ -11,7 +11,9 @@
 
 use std::cell::RefCell;
 use std::future::Future;
+use std::pin::Pin;
 use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
 
 use companion_core::i18n::{t, Lang};
 use companion_core::overlay_cards::control::ActionKind;
@@ -40,6 +42,12 @@ pub struct Facts {
     pub ticks: u64,
     /// Speech output exists in this window.
     pub speech: bool,
+    /// The gold of the last in-game snapshot (`lastGold`).
+    pub gold: f64,
+    /// The rule context of the running match; `None` outside a game.
+    pub match_context: Option<companion_core::items::ItemContext>,
+    /// The champion of the running game; `None` outside a game.
+    pub live_champion: Option<String>,
 }
 
 impl Default for Facts {
@@ -48,7 +56,10 @@ impl Default for Facts {
             fullscreen_hint: false,
             live: None,
             ticks: 0,
-            speech: true,
+            speech: false,
+            gold: 0.0,
+            match_context: None,
+            live_champion: None,
         }
     }
 }
@@ -67,6 +78,8 @@ pub struct OverlayHandle {
     /// The state of the live-page switch the loading card last confirmed; the
     /// live tab follows it (`loading-view:enabled-changed`).
     pub live_page: Signal<Option<bool>>,
+    /// Writes of the augment switch waiting for the startup hand-over.
+    augment_waiters: Rc<RefCell<Vec<Waker>>>,
 }
 
 impl Default for OverlayHandle {
@@ -83,6 +96,19 @@ impl OverlayHandle {
             facts: Signal::new(Facts::default()),
             bound: Signal::new(false),
             live_page: Signal::new(None),
+            augment_waiters: Rc::default(),
+        }
+    }
+
+    /// Resolves once no startup hand-over of the augment switch is running
+    /// (`if (ctx && augmentSync) await augmentSync`).
+    pub fn augment_sync_idle(&self) -> impl Future<Output = ()> + '_ {
+        AugmentIdle(self)
+    }
+
+    fn augment_sync_ended(&self) {
+        for waker in self.augment_waiters.borrow_mut().drain(..) {
+            waker.wake();
         }
     }
 
@@ -181,6 +207,21 @@ impl OverlayHandle {
     }
 }
 
+struct AugmentIdle<'a>(&'a OverlayHandle);
+
+impl Future for AugmentIdle<'_> {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if self.0.peek(|model| model.augment_sync_running()) {
+            self.0.augment_waiters.borrow_mut().push(cx.waker().clone());
+            Poll::Pending
+        } else {
+            Poll::Ready(())
+        }
+    }
+}
+
 /// Everything a chain needs from the page around it.
 pub trait OverlayHost {
     type Backend: Backend;
@@ -252,6 +293,22 @@ pub fn with_model<H: OverlayHost, R>(
     });
     host.overlay().notify();
     result
+}
+
+/// A diagram button of the hotkey selects: the preview-only target moves one
+/// step; without an open target the buttons switch off.
+pub fn cycle_preview<H: OverlayHost>(host: &H, direction: i64) {
+    with_model(host, |model, store, _| {
+        model.cycle_preview(direction, store)
+    });
+}
+
+/// `window.jungleUi.refresh()`, the control-state callback of the cards: the
+/// settings binder expires a calibration proposal whose context is gone.
+pub fn refresh_settings<H: OverlayHost>(host: &H) {
+    with_model(host, |model, _, ctx| {
+        model.render_settings(ctx);
+    });
 }
 
 /// `report(error)`: the failure goes to the diagnostic log.
@@ -397,7 +454,7 @@ async fn hydrate_window_switch<H: OverlayHost>(host: &H) {
 }
 
 /// Hands the stored augment switch to the capture backend once per page.
-async fn sync_augments<H: OverlayHost>(host: &H) {
+pub async fn sync_augments<H: OverlayHost>(host: &H) {
     if !with_model(host, |model, _, _| model.begin_augment_sync()) {
         return;
     }
@@ -410,6 +467,7 @@ async fn sync_augments<H: OverlayHost>(host: &H) {
         )
         .await;
     with_model(host, |model, _, _| model.finish_augment_sync(reply.is_ok()));
+    host.overlay().augment_sync_ended();
     if let Err(error) = reply {
         report(host, &error);
     }
@@ -451,6 +509,7 @@ pub async fn change_master<H: OverlayHost>(host: &H, desired: bool) {
     };
     // The box shows the confirmed state while the save runs.
     sync_master(host);
+    refresh_settings(host);
     let reply = host
         .backend()
         .invoke(
@@ -462,6 +521,7 @@ pub async fn change_master<H: OverlayHost>(host: &H, desired: bool) {
         model.control.finish_master(ticket, reply)
     });
     sync_master(host);
+    refresh_settings(host);
     if let Err(error) = outcome {
         report(host, &error);
     }
@@ -490,6 +550,7 @@ pub async fn change_action<H: OverlayHost>(host: &H, kind: ActionKind) {
     let Some(ticket) = ticket else {
         return;
     };
+    refresh_settings(host);
     let reply = host
         .backend()
         .invoke(action_command(kind), kind.args(ticket.desired))
@@ -498,6 +559,7 @@ pub async fn change_action<H: OverlayHost>(host: &H, kind: ActionKind) {
     let logged = with_model(host, |model, _, _| {
         model.control.finish_action(ticket, reply)
     });
+    refresh_settings(host);
     if let Some(error) = logged {
         report(host, &error);
     }
@@ -529,6 +591,7 @@ pub async fn change_card<H: OverlayHost>(host: &H, index: usize, desired: bool) 
         let read = model.read(index, store);
         model.records[index].finish_change(outcome.map_err(|_| ()), || read);
     });
+    refresh_settings(host);
     sync_card(host, index);
 }
 
@@ -595,6 +658,9 @@ async fn write_augments<H: OverlayHost>(
     value: &str,
     default_on: bool,
 ) -> Result<bool, String> {
+    // The hand-over of the startup value ends first: its late answer must
+    // neither overtake this write nor mark the card after it.
+    host.overlay().augment_sync_idle().await;
     let previous = host.with_store(|store| read_switch(store.get(key), default_on));
     host.store_set(key, value);
     host.flush().await?;

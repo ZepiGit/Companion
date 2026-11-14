@@ -933,6 +933,105 @@ addCalibrationCase("out-of-range-input", { ops: [{ op: "on", checked: true }, { 
 addCalibrationCase("fractional-values", { ops: [{ op: "on", checked: true }, { op: "input", key: "scale", value: "33" }, { op: "input", key: "x", value: "0.5" }, { op: "input", key: "y", value: "-0.5" }] });
 addCalibrationCase("input-before-enable", { ops: [{ op: "input", key: "scale", value: "120" }, { op: "on", checked: true }] });
 
+// ---- preview/* --------------------------------------------------------------------------------------------------------------
+// The settings preview with a populated item and build context: the inline
+// preview of the first card, the hotkey diagram with its chain and example,
+// and the preview-only target cycling. Ops: page {owned, gold, match, builds,
+// inGame} sets the page state, gold {gold} is updateGoldTarget (diagram and
+// preview), inline is renderOverlayInlinePreview alone, cycle {dir} is the
+// diagram button and store {key, value} writes through AppStorage (the cards
+// re-render the preview for the display keys). A language change is left out:
+// the old page repaints the preview texts only with its next live render, the
+// port repaints at once.
+const V = "16.18.1";
+const BUILDS = {
+  default: { builds: [{ name: "Standard", items: [1001, 3031], off: [] }], active: 0 },
+  perChamp: {
+    103: { builds: [{ name: "Spare", items: [3089], off: [] }, { name: "Hydra rush", items: [1036, 3077, 3074, 3031], off: [], fav: true }], active: 0 },
+  },
+};
+const CHAMP = { id: 103, name: "Ahri" };
+const RIFT = { mode: "RIFT", championId: 103, modeVariant: null, assetVersion: V };
+const previewSemantic = (doc) => {
+  const host = doc.getElementById("overlay-inline-preview");
+  const img = (node) => (node ? node.getAttribute("src") : null);
+  const text = (node) => (node ? node.textContent : null);
+  const head = host.querySelector(".live-buy-target");
+  const fill = host.querySelector(".live-buy-main > .live-gold-track > span");
+  const chain = doc.querySelector(".hk-chain"), example = doc.querySelector(".hk-example"), status = doc.getElementById("build-hotkeys-status");
+  return {
+    hidden: host.hidden, text: host.textContent, background: host.style.backgroundColor,
+    icon: img(head?.querySelector(".live-buy-icon")), name: text(host.querySelector(".ov-prev-name")), total: text(host.querySelector(".ov-prev-total")),
+    scale: fill ? fill.style.transform : null,
+    components: [...host.querySelectorAll(".live-component")].map((row) => ({
+      affordable: row.classList.contains("affordable"), icon: img(row.querySelector("img")), title: row.querySelector("img")?.title ?? null,
+      name: text(row.querySelector(".component-name")), missing: text(row.querySelector(".component-missing")),
+      label: row.querySelector("[role=progressbar]").getAttribute("aria-label"), now: row.querySelector("[role=progressbar]").getAttribute("aria-valuenow"),
+      width: row.querySelector("[role=progressbar] > span").style.width,
+    })),
+    note: text(host.querySelector(".ov-prev-note")),
+    prevDisabled: doc.getElementById("hk-cycle-prev").disabled, nextDisabled: doc.getElementById("hk-cycle-next").disabled,
+    statusKey: status.dataset.i18n ?? null, status: status.textContent,
+    chainKey: chain.dataset.i18n ?? null, chainText: chain.childElementCount ? null : chain.textContent,
+    chips: [...chain.querySelectorAll(".hk-chain-item")].map((chip) => ({ on: chip.classList.contains("on"), icon: img(chip.querySelector("img")), name: text(chip.querySelector(".hk-chain-name")) })),
+    exampleKey: example.dataset.i18n ?? null, example: example.textContent,
+    previewTarget: host.dataset.previewTarget ?? null,
+  };
+};
+const previewLines = (env) => [
+  ...lines(tree(env.doc.getElementById("overlay-inline-preview"))), "--",
+  ...lines(tree(env.doc.querySelector(".hotkey-diagram"))), ...lines(tree(env.doc.querySelector(".hk-example"))),
+  ...lines(tree(env.doc.getElementById("build-hotkeys-status"))),
+];
+function addPreviewCase(id, spec) {
+  addCase(`preview/${id}`, spec, async (wire) => {
+    const env = makeEnv({ values: wire.values || {}, lang: wire.lang || "en" });
+    if (wire.items) env.installItems();
+    env.mount();
+    await env.bind();
+    const step = () => ({ view: previewSemantic(env.doc), lines: previewLines(env) });
+    const steps = [step()];
+    for (const op of wire.ops) {
+      if (op.op === "page") env.w.__page.set(op.page);
+      else if (op.op === "gold") env.w.__page.updateGoldTarget(op.gold);
+      else if (op.op === "inline") env.w.__page.renderInline();
+      else if (op.op === "cycle") env.click(op.dir < 0 ? "hk-cycle-prev" : "hk-cycle-next");
+      else if (op.op === "store") { if (op.value === null) env.w.AppStorage.removeItem(op.key); else env.w.AppStorage.setItem(op.key, op.value); }
+      else if (op.op === "lang") env.setLang(op.code);
+      await tick();
+      steps.push(step());
+    }
+    env.close();
+    return steps;
+  });
+}
+const withBuilds = { builds_v2: JSON.stringify(BUILDS), currentChamp: JSON.stringify(CHAMP) };
+const rift = (page = {}) => ({ op: "page", page: { builds: RIFT, recChampId: 103, ...page } });
+addPreviewCase("no-catalog", { ops: [{ op: "gold", gold: 100 }, { op: "inline" }] });
+addPreviewCase("catalog-without-a-build", { items: true, ops: [rift({ owned: [] }), { op: "gold", gold: 500 }] });
+addPreviewCase("build-target", { items: true, values: withBuilds, ops: [rift(), { op: "gold", gold: 500 }] });
+addPreviewCase("gold-and-progress", { items: true, values: withBuilds, ops: [rift({ owned: [1036] }), { op: "gold", gold: 1200 }, { op: "gold", gold: 5000 }, { op: "gold", gold: 0 }] });
+addPreviewCase("components-owned", { items: true, values: withBuilds, ops: [rift({ owned: [3077, 1053] }), { op: "gold", gold: 700 }] });
+addPreviewCase("a-recipe-with-one-component-twice", { items: true, values: { builds_v2: JSON.stringify({ default: { builds: [{ name: "Standard", items: [3089, 1001], off: [] }], active: 0 }, perChamp: {} }) }, ops: [rift(), { op: "gold", gold: 1500 }, { op: "cycle", dir: 1 }] });
+addPreviewCase("favorite-and-hold-note", { items: true, values: { ...withBuilds, overlayHold_v1: JSON.stringify({ panel: { mode: "hold", key: "Z" } }), overlayOpacity_v1: "80" }, ops: [rift(), { op: "gold", gold: 100 }] });
+addPreviewCase("default-build-without-a-champion", { items: true, values: { builds_v2: JSON.stringify(BUILDS) }, ops: [{ op: "page", page: { builds: RIFT } }, { op: "gold", gold: 300 }] });
+addPreviewCase("live-champion-other-than-the-pick-uses-the-default-build", { items: true, values: withBuilds, ops: [rift({ liveChampion: "Garen" }), { op: "gold", gold: 300 }, { op: "inline" }] });
+addPreviewCase("a-lost-target-keeps-the-example-line", { items: true, values: withBuilds, ops: [rift(), { op: "gold", gold: 500 }, { op: "page", page: { owned: [3031, 3074] } }, { op: "gold", gold: 500 }] });
+addPreviewCase("fractional-gold", { items: true, values: withBuilds, ops: [rift({ owned: [1036] }), { op: "gold", gold: 1234.5 }, { op: "gold", gold: "oops" }] });
+addPreviewCase("cycle-forward-and-wrap", { items: true, values: withBuilds, ops: [rift(), { op: "gold", gold: 500 }, { op: "cycle", dir: 1 }, { op: "cycle", dir: 1 }, { op: "cycle", dir: 1 }, { op: "cycle", dir: 1 }] });
+addPreviewCase("cycle-backward", { items: true, values: withBuilds, ops: [rift(), { op: "gold", gold: 500 }, { op: "cycle", dir: -1 }, { op: "cycle", dir: -1 }] });
+addPreviewCase("cycle-before-any-render-of-the-target", { items: true, values: withBuilds, ops: [rift(), { op: "cycle", dir: 1 }, { op: "cycle", dir: 1 }] });
+addPreviewCase("a-live-tick-replaces-the-preview-but-the-cycle-goes-on", { items: true, values: withBuilds, ops: [rift(), { op: "gold", gold: 500 }, { op: "cycle", dir: 1 }, { op: "gold", gold: 520 }, { op: "cycle", dir: 1 }] });
+addPreviewCase("opacity-redraws-the-preview-only", { items: true, values: withBuilds, ops: [rift(), { op: "gold", gold: 500 }, { op: "cycle", dir: 1 }, { op: "store", key: "overlayOpacity_v1", value: "80" }, { op: "store", key: "overlayHold_v1", value: JSON.stringify({ panel: { mode: "hold", key: "Q" } }) }] });
+addPreviewCase("cycle-without-a-target-disables-the-buttons", { items: true, ops: [rift(), { op: "cycle", dir: 1 }] });
+addPreviewCase("everything-bought", { items: true, values: withBuilds, ops: [rift({ owned: [3031, 3074] }), { op: "gold", gold: 100 }, { op: "cycle", dir: 1 }] });
+addPreviewCase("manual-target", { items: true, values: { ...withBuilds, targetMode_v1: "manual", flexTarget_v1: "3031" }, ops: [rift(), { op: "gold", gold: 2000 }] });
+addPreviewCase("manual-target-that-is-illegal-falls-back", { items: true, values: { ...withBuilds, targetMode_v1: "manual", flexTarget_v1: "999999" }, ops: [rift(), { op: "gold", gold: 2000 }] });
+addPreviewCase("skipped-steps", { items: true, values: { ...withBuilds, skips_v1: JSON.stringify([1036, 3077]) }, ops: [rift(), { op: "gold", gold: 2000 }] });
+addPreviewCase("match-context-decides-the-rules", { items: true, values: withBuilds, ops: [{ op: "page", page: { builds: RIFT, match: { mode: "ARENA", championId: 103, assetVersion: V } } }, { op: "gold", gold: 2000 }] });
+addPreviewCase("aram-context", { items: true, values: withBuilds, ops: [{ op: "page", page: { builds: { mode: "ARAM", championId: 103, modeVariant: null, assetVersion: V } } }, { op: "gold", gold: 2000 }] });
+for (const code of ["de", "es", "ko", "fr"]) addPreviewCase(`language-${code}`, { items: true, lang: code, values: withBuilds, ops: [rift({ owned: [1036] }), { op: "gold", gold: 3300 }, { op: "cycle", dir: 1 }] });
+
 // ---- run -----------------------------------------------------------------------------------------------------------------------------------------------------------
 const recorded = new Map();
 for (const { id, spec } of cases) {

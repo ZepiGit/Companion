@@ -3,6 +3,8 @@
 //! the live snapshots. They reach the model in the order the pump delivers
 //! them; the model's own revision rules decide which of them count.
 
+use companion_core::context::normalize_context;
+use companion_core::items::ItemContext;
 use companion_core::minimap::{layout_key, Live};
 use companion_core::overlay_cards::jungle::{ClientRect, LiveContext};
 use companion_core::overlay_cards::model::OverlayModel;
@@ -38,22 +40,65 @@ fn live_context(live: &Value) -> LiveContext {
     }
 }
 
+/// `updateMatchContext`: the rule context of the running match. The asset
+/// version is pinned from the item table where the preview reads it. A snapshot
+/// without a champion id takes the pick of the champions tab.
+fn match_context(live: &Value, state: &AppState) -> ItemContext {
+    let mut payload = live.clone();
+    let champion = live["championId"]
+        .as_i64()
+        .filter(|id| *id > 0)
+        .or_else(|| {
+            state
+                .data
+                .champion
+                .current
+                .peek()
+                .as_ref()
+                .map(|pick| pick.id)
+        });
+    payload["championId"] = champion.map_or(Value::Null, Value::from);
+    ItemContext::from(&normalize_context(&payload))
+}
+
 /// A `live` event: the game facts the calibration reads, the tick that ages
 /// the relic status, and the end of the fullscreen hint of the last match when
 /// a new game starts.
 pub fn live(state: &AppState, payload: &str, was_in_game: bool, in_game: bool) {
     let overlay: &OverlayHandle = &state.overlay;
     let value: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
+    // The gold stays as it was when the game ends, like `lastGold`.
+    let gold = in_game.then(|| value["gold"].as_f64().unwrap_or(0.0));
+    let match_context = in_game.then(|| match_context(&value, state));
     overlay.set_facts(|facts| {
         facts.live = in_game.then(|| live_context(&value));
         facts.ticks += 1;
         if in_game && !was_in_game {
             facts.fullscreen_hint = false;
         }
+        if let Some(gold) = gold {
+            facts.gold = gold;
+        }
+        facts.match_context = match_context;
+        facts.live_champion = in_game
+            .then(|| value["champion"].as_str().map(str::to_owned))
+            .flatten();
     });
+    // The calibration proposal is checked against the new context whether or
+    // not the settings are showing.
+    refresh_settings(state);
     if overlay.peek(OverlayModel::is_bound) {
         overlay.notify();
     }
+}
+
+/// `settings.render()`: a proposal whose context is gone expires. Runs for
+/// every change of what the context is made of, visible or not, so a context
+/// that changed and came back cannot make it confirmable again.
+fn refresh_settings(state: &AppState) {
+    with_ctx(state, |model, _, ctx| {
+        model.render_settings(ctx);
+    });
 }
 
 /// The overlay events other than `live`.
@@ -67,8 +112,12 @@ pub fn apply(state: &AppState, name: EventName, payload: &str) {
             overlay.modify(|model| {
                 model.control.accept(&value);
             });
+            refresh_settings(state);
         }
-        EventName::MoveMode => overlay.modify(|model| model.control.move_mode(&value)),
+        EventName::MoveMode => {
+            overlay.modify(|model| model.control.move_mode(&value));
+            refresh_settings(state);
+        }
         EventName::RelicTimers => {
             let prefs = state.prefs();
             overlay.modify_if_changed(
