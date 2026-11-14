@@ -18,6 +18,7 @@ use companion_core::overlay::loadscreen::{
 };
 use companion_core::overlay::next_buy::press_build_hotkey;
 use companion_core::overlay::timeline::clock_ran_backwards;
+use companion_core::overlay::wards::{self, WardState, WardTick};
 use companion_core::overlay_control::OverlayControl;
 use companion_core::prefs::{keys, Mutation, PrefStore, RemoteChange};
 use companion_ipc::events::{AppEvent, EventName};
@@ -240,6 +241,9 @@ pub struct OverlayState {
     page_clock: PageClock,
     wall_clock: WallClock,
     down_keys: BTreeSet<String>,
+    /// The control ward counter, folded from every `live` tick when it
+    /// arrives (ui/overlay.js:749): a tick between two frames still counts.
+    wards: WardState,
 }
 
 impl Default for OverlayState {
@@ -272,6 +276,7 @@ impl OverlayState {
             page_clock: PageClock::monotonic(),
             wall_clock: WallClock::system(),
             down_keys: BTreeSet::new(),
+            wards: WardState::default(),
         }
     }
 
@@ -335,6 +340,7 @@ impl OverlayState {
                 // replaces, before it is replaced.
                 self.live_clock_backwards =
                     clock_ran_backwards(self.live.as_ref().map(|live| &live.value.raw), Some(&raw));
+                self.observe_wards(&raw);
                 self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::Locale => {
@@ -396,6 +402,15 @@ impl OverlayState {
         V: Into<String>,
     {
         self.prefs = PrefStore::with_snapshot("overlay", snapshot);
+    }
+
+    /// `wardState = WardCounter.update(wardState, lastLive)`: observation runs
+    /// before any gate, so the switch, the hold key and move mode never keep a
+    /// tick out. A payload nobody can read is no tick and leaves the state as
+    /// it was; a new `sessionKey` starts the state empty inside `update`.
+    fn observe_wards(&mut self, raw: &Value) {
+        let tick = serde_json::from_value::<WardTick>(raw.clone()).unwrap_or_default();
+        self.wards = wards::update(std::mem::take(&mut self.wards), &tick);
     }
 
     /// ui/overlay.js:1022 `acceptRelicSnapshot`: a snapshot of the wrong shape
@@ -517,6 +532,11 @@ impl OverlayState {
 
     pub fn loading_screen(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.loading_screen.as_ref()
+    }
+
+    /// The control ward counter the panel draws from.
+    pub fn wards(&self) -> &WardState {
+        &self.wards
     }
 
     pub fn app_storage_changed(&self) -> Option<&Received<Parsed<RawPayload>>> {
