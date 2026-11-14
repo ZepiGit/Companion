@@ -42,10 +42,20 @@ base64 = "0.22"
 png = "0.18"
 
 [target.'cfg(windows)'.dependencies]
+# The speech of the jungle tracker's callouts takes the WinRT namespaces of the
+# same locked windows version: the synthesizer, the player and the stream
+# between them, the event handlers (Foundation) and the user's languages
+# (Globalization), which pick the voice as the WebView did.
 windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
     "Win32_Graphics_Gdi",
+    "Foundation",
+    "Globalization",
+    "Media_Core",
+    "Media_Playback",
+    "Media_SpeechSynthesis",
+    "Storage_Streams",
 ] }
 
 [dev-dependencies]

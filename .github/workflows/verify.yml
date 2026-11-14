@@ -103,6 +103,10 @@ jobs:
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer wgpu
       - name: Overlay self-test (glow)
         run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest --renderer glow
+      # The callouts' engine: one sentence synthesized through WinRT, nothing
+      # played; JSON report, exit 0.
+      - name: Overlay speech self-test
+        run: target\x86_64-pc-windows-msvc\release\companion-overlay.exe --selftest-speech
       # Ticket 09 answer: --smoke exits 0 five seconds after the first render.
       # The built binary is companion-app.exe; lol-companion.exe is a later rename.
       - name: Shell smoke

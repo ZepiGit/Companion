@@ -117,6 +117,7 @@ pub(crate) fn unit_point(value: &Value) -> Option<Point> {
     .then_some(point)
 }
 pub mod augments;
+pub mod callouts;
 pub mod jungle_route;
 pub mod jungler;
 pub mod jungler_page;

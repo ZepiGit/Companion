@@ -4,7 +4,8 @@
 //! pulls the storage snapshot, the master switch and a runtime replay, and
 //! paints from the events that follow. `--preview <scenario>` skips the pipe
 //! and plays a recorded scenario into the same shell, in a normal opaque
-//! window. `--selftest` (Windows only) probes the window styles. `--licenses`
+//! window. `--selftest` (Windows only) probes the window styles,
+//! `--selftest-speech` synthesizes one callout without playing it. `--licenses`
 //! prints the license of the embedded font.
 
 use std::path::PathBuf;
@@ -89,6 +90,8 @@ impl RendererChoice {
 
 struct Args {
     selftest: bool,
+    /// `--selftest-speech`: synthesize one callout, play nothing, report.
+    selftest_speech: bool,
     renderer: RendererChoice,
     /// `--preview <scenario>`: play a recorded scenario instead of connecting.
     preview: Option<String>,
@@ -105,6 +108,7 @@ struct Args {
 fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
     let mut parsed = Args {
         selftest: false,
+        selftest_speech: false,
         renderer: RendererChoice::default(),
         preview: None,
         fixtures: None,
@@ -114,6 +118,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--selftest" => parsed.selftest = true,
+            "--selftest-speech" => parsed.selftest_speech = true,
             "--licenses" => parsed.licenses = true,
             "--renderer" => {
                 let value = args
@@ -137,7 +142,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Args, String> {
             }
             other => {
                 return Err(format!(
-                    "unknown argument {other:?}: use --selftest, --renderer wgpu|glow, --pipe, --preview <scenario>, --fixtures <dir>, --licenses"
+                    "unknown argument {other:?}: use --selftest, --selftest-speech, --renderer wgpu|glow, --pipe, --preview <scenario>, --fixtures <dir>, --licenses"
                 ))
             }
         }
@@ -157,6 +162,10 @@ fn main() -> eframe::Result<()> {
     if args.licenses {
         println!("{}", companion_overlay::theme::FONT_LICENSE);
         return Ok(());
+    }
+
+    if args.selftest_speech {
+        std::process::exit(selftest_speech());
     }
 
     if args.selftest {
@@ -195,6 +204,40 @@ fn main() -> eframe::Result<()> {
             Ok(Box::new(app))
         }),
     )
+}
+
+/// Prints what `speech::selftest` found as JSON: 0 when a callout was
+/// synthesized, 1 when it failed. Without Windows there is nothing to probe.
+fn selftest_speech() -> i32 {
+    if !cfg!(windows) {
+        println!("selftest requires Windows");
+        return 0;
+    }
+    match companion_overlay::speech::selftest() {
+        Ok(report) => {
+            let ok = report.bytes > 0;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "ok": ok,
+                    "voices": report.voices,
+                    "voice": report.voice,
+                    "text": report.text,
+                    "contentType": report.content_type,
+                    "bytes": report.bytes,
+                })
+            );
+            if ok {
+                0
+            } else {
+                1
+            }
+        }
+        Err(error) => {
+            println!("{}", serde_json::json!({ "ok": false, "error": error }));
+            1
+        }
+    }
 }
 
 /// Development path: the recorded scenarios are test fixtures of
@@ -446,6 +489,19 @@ fn spawn_pipe_app() -> OverlayApp {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .set_icon_lookup(catalog.champion_icon_lookup());
+    // The callouts speak through the system's engine. One that fails an
+    // utterance it took reports here, and the card shows it.
+    let errors_for = Arc::clone(&state);
+    let speaker = companion_overlay::speech::system(Arc::new(move |reason: String| {
+        errors_for
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .speech_error(Some(&reason));
+    }));
+    state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .set_speaker(speaker);
     let (icons, icon_requests) = companion_overlay::icons::IconCache::new();
     let icons_for_pipe = icons.clone();
     std::thread::spawn(move || {

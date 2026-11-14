@@ -426,7 +426,7 @@ struct ProbabilityReceipt {
 
 /// Where a snapshot came from (`source` of `accept`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Source {
+pub enum Source {
     /// The `jungle-tracker` event.
     Event,
     /// The host's answer to `get_jungle_tracker_snapshot`.
@@ -1195,22 +1195,23 @@ impl Page {
     /// answer that leaves the page without any snapshot, a failed call or an
     /// invalid one, is a failure: the page renders and asks again after
     /// [`RETRY_MS`]. An answer to a request that is not the one out is
-    /// ignored.
+    /// ignored. Returns whether the answer's snapshot was taken.
     pub fn hydrated(
         &mut self,
         id: HydrationId,
         answer: Result<&Value, ()>,
         env: &Env,
         clocks: Clocks,
-    ) {
+    ) -> bool {
         if self.hydration.in_flight != Some(id.0) {
-            return;
+            return false;
         }
         self.hydration.in_flight = None;
         self.hydration.connecting = false;
-        if let Ok(raw) = answer {
-            self.accept_from(raw, Source::Snapshot, env, clocks);
-        }
+        let taken = match answer {
+            Ok(raw) => self.accept_from(raw, Source::Snapshot, env, clocks),
+            Err(()) => false,
+        };
         if self.tracker.current.is_none() {
             self.render(env, clocks);
             if self.timers.retry.is_none() {
@@ -1218,6 +1219,12 @@ impl Page {
                 self.timers.retry = Some(timer);
             }
         }
+        taken
+    }
+
+    /// The validated snapshot the controller holds (`controller.get()`).
+    pub fn snapshot(&self) -> Option<&Value> {
+        self.tracker.current.as_ref().map(|held| &held.value)
     }
 
     /// `renderJungle()`: the card, then the layer.
