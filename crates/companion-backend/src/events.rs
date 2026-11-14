@@ -8,12 +8,23 @@
 //! The channel mirrors the event tap (ticket 21): `broadcast` clones once per
 //! subscriber, `AppEvent` is not `Clone`, so it carries `Arc<AppEvent>`; a full
 //! channel drops the oldest event and a publish without subscribers is harmless.
+//!
+//! Two paths leave the bus. [`EventBus::publish`] is the queued one: the event
+//! reaches a forwarder task later, in publish order, and a lagging receiver
+//! loses the oldest events. It suits events nobody reacts to in the same step
+//! (storage changes, which are published under the storage lock).
+//! [`EventBus::publish_sync`] is the direct one for the runtime events of the
+//! LCU, live client, game watcher and loading screen. The shell's sink runs
+//! inside the call, on the publishing thread, so Rust listeners and the webview
+//! queue see the event before the publisher continues, in call order, and no
+//! channel sits in between that could drop it.
 
 use companion_ipc::{AppEvent, EventName};
 use serde::Serialize;
 use serde_json::value::RawValue;
+use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::broadcast;
 
 use crate::lock_ext::LockExt;
@@ -21,10 +32,25 @@ use crate::lock_ext::LockExt;
 /// Slots in the channel, same rationale and value as the event tap.
 const CAPACITY: usize = 256;
 
+/// Receives every [`EventBus::publish_sync`] event inside the publishing call.
+/// An `Err` is the delivery failure, handed back to the publisher.
+type Sink = Box<dyn Fn(DeliveredEvent) -> Result<(), String> + Send + Sync>;
+
+thread_local! {
+    /// Sink gates (by address) that this thread is currently delivering
+    /// through, innermost last. A publish from inside a sink call finds its own
+    /// gate here and delivers inline instead of waiting for itself.
+    static DELIVERING: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+
 /// Publishes backend events in-process. `Send + Sync` through the `broadcast`
 /// sender, so the Tauri shell can `manage()` it.
 pub struct EventBus {
     tx: broadcast::Sender<Arc<AppEvent>>,
+    sink: OnceLock<Sink>,
+    /// Serializes the sink calls, so every consumer of the sink sees one total
+    /// order no matter which threads publish.
+    gate: Mutex<()>,
 }
 
 impl Default for EventBus {
@@ -36,24 +62,96 @@ impl Default for EventBus {
 impl EventBus {
     pub fn new() -> Self {
         let (tx, _) = broadcast::channel(CAPACITY);
-        Self { tx }
+        Self {
+            tx,
+            sink: OnceLock::new(),
+            gate: Mutex::new(()),
+        }
     }
 
-    /// Serializes `payload` once and puts it on the channel. The JSON text is
-    /// kept as `RawValue`, so a forwarder re-emits the exact bytes. Fails only
-    /// if the payload cannot be serialized.
-    pub fn publish(&self, name: EventName, payload: impl Serialize) -> Result<(), String> {
+    /// Serializes `payload` once. The JSON text is kept as `RawValue`, so every
+    /// consumer re-emits the exact bytes. Fails only if the payload cannot be
+    /// serialized.
+    fn encode(name: EventName, payload: impl Serialize) -> Result<DeliveredEvent, String> {
         let json = serde_json::to_string(&payload).map_err(|error| error.to_string())?;
         let payload = RawValue::from_string(json).map_err(|error| error.to_string())?;
+        Ok(Arc::new(AppEvent { name, payload }))
+    }
+
+    /// Puts the event on the channel, for a forwarder to deliver later. Fails
+    /// only if the payload cannot be serialized.
+    pub fn publish(&self, name: EventName, payload: impl Serialize) -> Result<(), String> {
         // `send` never blocks: a full channel overwrites the oldest slot, and
         // without subscribers it only errors, which is fine.
-        let _ = self.tx.send(Arc::new(AppEvent { name, payload }));
+        let _ = self.tx.send(Self::encode(name, payload)?);
         Ok(())
+    }
+
+    /// Installs the sink of [`EventBus::publish_sync`]. Only the first call
+    /// takes effect; a second one is refused so the delivery target cannot
+    /// change under running publishers.
+    pub fn set_sink(
+        &self,
+        sink: impl Fn(DeliveredEvent) -> Result<(), String> + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        self.sink
+            .set(Box::new(sink))
+            .map_err(|_| "event sink is already set".to_owned())
+    }
+
+    /// Hands the event to the sink inside this call and returns after the sink
+    /// has returned. Calls are serialized, so the sink sees them one at a time
+    /// in one total order; a publish from inside the sink (a Rust listener that
+    /// publishes) is delivered right there, as a nested emit would have been.
+    /// The channel is not involved, so nothing is dropped under load.
+    ///
+    /// The sink's error is the result of this call, as the error of the direct
+    /// `app.emit` was; callers that never looked at it (the runtime events of
+    /// the watchers) discard it, the replay passes it on.
+    ///
+    /// The sink runs while this call holds the bus's serialization gate: the
+    /// caller must hold no lock that the sink or a listener reached through it
+    /// takes again, or the thread waits for itself.
+    ///
+    /// Without a sink (a backend that runs without a shell) the event goes to
+    /// the channel like [`EventBus::publish`], so subscribers still see it.
+    pub fn publish_sync(&self, name: EventName, payload: impl Serialize) -> Result<(), String> {
+        let event = Self::encode(name, payload)?;
+        let Some(sink) = self.sink.get() else {
+            let _ = self.tx.send(event);
+            return Ok(());
+        };
+        let gate_id = &self.gate as *const Mutex<()> as usize;
+        if DELIVERING.with(|held| held.borrow().contains(&gate_id)) {
+            return sink(event);
+        }
+        let _turn = self.gate.lock_recover();
+        let _delivering = Delivering::enter(gate_id);
+        sink(event)
     }
 
     /// A new receiver that sees every event published from now on.
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<AppEvent>> {
         self.tx.subscribe()
+    }
+}
+
+/// Marks this thread as delivering through a gate for as long as it lives, also
+/// when the sink panics.
+struct Delivering;
+
+impl Delivering {
+    fn enter(gate_id: usize) -> Self {
+        DELIVERING.with(|held| held.borrow_mut().push(gate_id));
+        Self
+    }
+}
+
+impl Drop for Delivering {
+    fn drop(&mut self) {
+        DELIVERING.with(|held| {
+            held.borrow_mut().pop();
+        });
     }
 }
 
@@ -349,5 +447,263 @@ mod tests {
         filter.register(EventName::Status, r#""x""#);
         filter.unregister(EventName::Status, r#""x""#);
         assert!(!filter.take(EventName::Status, r#""x""#));
+    }
+
+    type Seen = Arc<Mutex<Vec<(EventName, String)>>>;
+
+    fn recording_sink(bus: &EventBus) -> Seen {
+        let seen: Seen = Arc::default();
+        let log = Arc::clone(&seen);
+        bus.set_sink(move |event| {
+            log.lock()
+                .unwrap()
+                .push((event.name, event.payload.get().to_owned()));
+            Ok(())
+        })
+        .unwrap();
+        seen
+    }
+
+    /// A delivery failure of the sink is the result of the publish, in the
+    /// direct call and in a nested one; the event still counts as handed over.
+    #[test]
+    fn publish_sync_returns_the_error_of_the_sink() {
+        let bus = EventBus::new();
+        let calls = Arc::new(Mutex::new(0_usize));
+        let counted = Arc::clone(&calls);
+        bus.set_sink(move |event| {
+            *counted.lock().unwrap() += 1;
+            Err(format!("no delivery of {}", event.name))
+        })
+        .unwrap();
+        assert_eq!(
+            bus.publish_sync(EventName::Status, json!("x")),
+            Err("no delivery of status".to_owned())
+        );
+        assert_eq!(*calls.lock().unwrap(), 1);
+        // The gate was released: a later publish reaches the sink again.
+        assert!(bus.publish_sync(EventName::Status, json!("y")).is_err());
+        assert_eq!(*calls.lock().unwrap(), 2);
+    }
+
+    #[test]
+    fn a_nested_publish_gets_the_sink_error_too() {
+        let bus = Arc::new(EventBus::new());
+        let nested = Arc::new(Mutex::new(None));
+        {
+            let (inner_bus, nested) = (Arc::clone(&bus), Arc::clone(&nested));
+            bus.set_sink(move |event| {
+                if event.payload.get() == r#""outer""# {
+                    *nested.lock().unwrap() =
+                        Some(inner_bus.publish_sync(EventName::Status, json!("inner")));
+                    Ok(())
+                } else {
+                    Err("inner failed".to_owned())
+                }
+            })
+            .unwrap();
+        }
+        bus.publish_sync(EventName::Status, json!("outer")).unwrap();
+        assert_eq!(
+            nested.lock().unwrap().clone(),
+            Some(Err("inner failed".to_owned()))
+        );
+    }
+
+    /// The old `app.emit` contract: when the call returns, the listener has
+    /// already seen the event.
+    #[test]
+    fn publish_sync_reaches_the_sink_before_it_returns_and_in_call_order() {
+        let bus = EventBus::new();
+        let seen = recording_sink(&bus);
+        for n in 0..5 {
+            bus.publish_sync(EventName::Gameflow, json!({ "n": n }))
+                .unwrap();
+            assert_eq!(
+                seen.lock().unwrap().len(),
+                n + 1,
+                "the event {n} must be delivered inside its own publish_sync call"
+            );
+        }
+        let payloads: Vec<_> = seen.lock().unwrap().iter().map(|e| e.1.clone()).collect();
+        assert_eq!(
+            payloads,
+            [
+                r#"{"n":0}"#,
+                r#"{"n":1}"#,
+                r#"{"n":2}"#,
+                r#"{"n":3}"#,
+                r#"{"n":4}"#
+            ]
+        );
+    }
+
+    /// The direct path has no channel in front of the sink, so a burst far
+    /// larger than the channel loses nothing and no receiver ever lags.
+    #[test]
+    fn publish_sync_loses_nothing_under_load_and_never_lags_a_receiver() {
+        let bus = EventBus::new();
+        let mut rx = bus.subscribe();
+        let seen = recording_sink(&bus);
+        let burst = CAPACITY * 8;
+        for n in 0..burst {
+            bus.publish_sync(EventName::Live, json!({ "n": n }))
+                .unwrap();
+        }
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), burst);
+        for (n, (name, payload)) in seen.iter().enumerate() {
+            assert_eq!(*name, EventName::Live);
+            assert_eq!(payload, &format!(r#"{{"n":{n}}}"#));
+        }
+        assert!(
+            matches!(rx.try_recv(), Err(TryRecvError::Empty)),
+            "the sink path must not put anything on the lossy channel"
+        );
+    }
+
+    /// The queued path is untouched by the sink: the storage events still go to
+    /// the forwarder's receiver and never to the sink.
+    #[test]
+    fn publish_stays_on_the_channel_when_a_sink_is_installed() {
+        let bus = EventBus::new();
+        let mut rx = bus.subscribe();
+        let seen = recording_sink(&bus);
+        bus.publish(
+            EventName::AppStorageChanged,
+            json!({ "key": "uiTheme_v1", "value": "oled", "sourceId": "backend" }),
+        )
+        .unwrap();
+        assert!(seen.lock().unwrap().is_empty());
+        assert_eq!(
+            rx.try_recv().unwrap().name,
+            EventName::AppStorageChanged,
+            "the storage event must still reach the forwarder"
+        );
+    }
+
+    #[test]
+    fn publish_sync_without_a_sink_falls_back_to_the_channel() {
+        let bus = EventBus::new();
+        let mut rx = bus.subscribe();
+        bus.publish_sync(EventName::Locale, json!({ "locale": "de_DE" }))
+            .unwrap();
+        let event = rx.try_recv().unwrap();
+        assert_eq!(event.name, EventName::Locale);
+        assert_eq!(event.payload.get(), r#"{"locale":"de_DE"}"#);
+    }
+
+    #[test]
+    fn a_second_sink_is_refused() {
+        let bus = EventBus::new();
+        let seen = recording_sink(&bus);
+        assert!(bus.set_sink(|_| Ok(())).is_err());
+        bus.publish_sync(EventName::Status, json!("x")).unwrap();
+        assert_eq!(seen.lock().unwrap().len(), 1, "the first sink stays");
+    }
+
+    /// Concurrent publishers: the sink is never entered twice at once (one
+    /// total order for every consumer), nothing is lost, and each thread's own
+    /// events keep their order.
+    #[test]
+    fn concurrent_publishers_are_serialized_and_keep_their_own_order() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        const THREADS: usize = 4;
+        const EACH: usize = 400;
+        let bus = Arc::new(EventBus::new());
+        let busy = Arc::new(AtomicBool::new(false));
+        let overlapped = Arc::new(AtomicBool::new(false));
+        let seen: Seen = Arc::default();
+        {
+            let (busy, overlapped, seen) = (busy.clone(), overlapped.clone(), seen.clone());
+            bus.set_sink(move |event| {
+                if busy.swap(true, Ordering::SeqCst) {
+                    overlapped.store(true, Ordering::SeqCst);
+                }
+                seen.lock()
+                    .unwrap()
+                    .push((event.name, event.payload.get().to_owned()));
+                std::thread::yield_now();
+                busy.store(false, Ordering::SeqCst);
+                Ok(())
+            })
+            .unwrap();
+        }
+        let workers: Vec<_> = (0..THREADS)
+            .map(|thread| {
+                let bus = Arc::clone(&bus);
+                std::thread::spawn(move || {
+                    for n in 0..EACH {
+                        bus.publish_sync(EventName::Live, json!({ "t": thread, "n": n }))
+                            .unwrap();
+                    }
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        assert!(
+            !overlapped.load(Ordering::SeqCst),
+            "two publishes ran in the sink at the same time"
+        );
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), THREADS * EACH);
+        for thread in 0..THREADS {
+            let own: Vec<usize> = seen
+                .iter()
+                .filter_map(|(_, payload)| {
+                    let value: serde_json::Value = serde_json::from_str(payload).unwrap();
+                    (value["t"] == thread).then(|| value["n"].as_u64().unwrap() as usize)
+                })
+                .collect();
+            assert_eq!(own, (0..EACH).collect::<Vec<_>>(), "thread {thread}");
+        }
+    }
+
+    /// A listener that publishes while the sink delivers must not wait for the
+    /// gate its own thread holds. The publish runs on a worker thread, so a
+    /// deadlock fails the test through the timeout instead of hanging it.
+    #[test]
+    fn a_publish_from_inside_the_sink_is_delivered_inline_and_does_not_deadlock() {
+        let bus = Arc::new(EventBus::new());
+        let seen: Seen = Arc::default();
+        {
+            let (inner_bus, log) = (Arc::clone(&bus), Arc::clone(&seen));
+            bus.set_sink(move |event| {
+                let payload = event.payload.get().to_owned();
+                log.lock().unwrap().push((event.name, payload.clone()));
+                if payload == r#""outer""# {
+                    inner_bus
+                        .publish_sync(EventName::Status, json!("nested"))
+                        .unwrap();
+                    log.lock()
+                        .unwrap()
+                        .push((EventName::Status, "after-nested".to_owned()));
+                }
+                Ok(())
+            })
+            .unwrap();
+        }
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let worker_bus = Arc::clone(&bus);
+        std::thread::spawn(move || {
+            worker_bus
+                .publish_sync(EventName::Status, json!("outer"))
+                .unwrap();
+            // A later publish proves the gate was released again.
+            worker_bus
+                .publish_sync(EventName::Status, json!("later"))
+                .unwrap();
+            let _ = done_tx.send(());
+        });
+        done_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("a nested publish_sync deadlocked on its own gate");
+        let payloads: Vec<_> = seen.lock().unwrap().iter().map(|e| e.1.clone()).collect();
+        assert_eq!(
+            payloads,
+            [r#""outer""#, r#""nested""#, "after-nested", r#""later""#]
+        );
     }
 }

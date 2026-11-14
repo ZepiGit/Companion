@@ -3758,6 +3758,296 @@
       ]
     },
     {
+      "id": "extra-rows-fractional-just-under",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        299.5
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": false,
+          "missing": 0.5,
+          "goldBefore": 299.5
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 100.5,
+          "goldBefore": 299.5
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-fractional-between",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        500.5
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 500.5
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 199.5,
+          "goldBefore": 200.5
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-fractional-both",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [],
+        700.25
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 300,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 700.25
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 400.25
+        }
+      ]
+    },
+    {
+      "id": "extra-rows-fractional-with-owned",
+      "fn": "Date.__buildOracle",
+      "args": [
+        "componentGoldRows",
+        {
+          "items": {
+            "1": {
+              "name": "CompA",
+              "gold": 300,
+              "from": [],
+              "final": false
+            },
+            "2": {
+              "name": "CompB",
+              "gold": 400,
+              "from": [],
+              "final": false
+            },
+            "3": {
+              "name": "CompX",
+              "gold": 500,
+              "from": [],
+              "final": false
+            },
+            "10": {
+              "name": "ItemC",
+              "gold": 900,
+              "from": [
+                1,
+                2
+              ],
+              "final": true
+            },
+            "11": {
+              "name": "ItemD",
+              "gold": 1000,
+              "from": [
+                1,
+                3
+              ],
+              "final": true
+            }
+          }
+        },
+        10,
+        [
+          1
+        ],
+        150.75
+      ],
+      "result": [
+        {
+          "id": 1,
+          "name": "CompA",
+          "gold": 300,
+          "cost": 0,
+          "owned": true,
+          "affordable": true,
+          "missing": 0,
+          "goldBefore": 150.75
+        },
+        {
+          "id": 2,
+          "name": "CompB",
+          "gold": 400,
+          "cost": 400,
+          "owned": false,
+          "affordable": false,
+          "missing": 249.25,
+          "goldBefore": 150.75
+        }
+      ]
+    },
+    {
       "id": "extra-rows-negative-gold",
       "fn": "Date.__buildOracle",
       "args": [

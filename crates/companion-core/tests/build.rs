@@ -304,10 +304,13 @@ fn named_types_serialize_like_js() {
         cost: 300,
         owned: false,
         affordable: false,
-        missing: 300,
-        gold_before: 0,
+        missing: 300.0,
+        gold_before: 0.0,
     };
     let value = serde_json::to_value(row).unwrap();
+    // A whole purse prints without a fraction, the way JSON.stringify does.
+    assert_eq!(value["missing"], json!(300));
+    assert_eq!(value["goldBefore"], json!(0));
     assert_eq!(
         value
             .as_object()

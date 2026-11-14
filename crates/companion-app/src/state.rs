@@ -15,6 +15,7 @@ use companion_core::shell::{normalize_mode, Mode, TabId};
 use companion_ipc::backend::Backend;
 use companion_ipc::payloads::{
     AppStorageChangedPayload, GameflowPayload, LivePayload, LocalePayload, StatusPayload,
+    SummonerPayload,
 };
 use companion_ipc::{AppEvent, CommandName, EventName};
 use dioxus::core::spawn_forever;
@@ -24,6 +25,7 @@ use serde_json::{json, Value};
 
 use crate::data::{DataLayer, StoreAccess};
 use crate::i18n_ctx;
+use crate::profile::ProfileHandle;
 use crate::write_queue::{SendWrite, SettleWrite, SpawnTask, WriteQueue};
 
 #[cfg(target_arch = "wasm32")]
@@ -64,6 +66,8 @@ pub struct AppState {
     pub active_tab: Signal<TabId>,
     /// Static catalogs and the champion selection; shares the backend.
     pub data: DataLayer,
+    /// The profile tab: its state, activation counter and backend handle.
+    pub profile: ProfileHandle,
 }
 
 impl Default for AppState {
@@ -111,6 +115,7 @@ impl AppState {
         });
         Self {
             data: DataLayer::new(backend.clone()),
+            profile: ProfileHandle::new(backend.clone()),
             backend,
             writes: WriteQueue::new(send, settle, spawn),
             prefs,
@@ -150,7 +155,8 @@ impl AppState {
         *self.in_game.read()
     }
 
-    /// The backend seam, for the tabs that run commands of their own.
+    /// The backend seam, for the tabs that run commands of their own (the
+    /// settings tab's game-config and backup actions).
     pub fn backend(&self) -> Rc<AppBackend> {
         self.backend.clone()
     }
@@ -175,6 +181,11 @@ impl AppState {
     pub fn switch_tab(&self, tab: TabId) {
         let mut active_tab = self.active_tab;
         active_tab.set(tab);
+        // The profile tab reloads the own profile on every switch to it
+        // (switchTab in tab-router.js); the panel acts on the counter.
+        if tab == TabId::Profile {
+            self.profile.note_activation();
+        }
     }
 
     /// `setMode` of tab-router.js: persists `mode_v1` and lets the signal
@@ -185,7 +196,7 @@ impl AppState {
 
     /// `AppStorage.setItem`: optimistic mirror update plus the queued backend
     /// write. The write confirms or rolls back like persist() in ui/storage.js.
-    fn store_set(&self, key: &str, value: &str) {
+    pub fn store_set(&self, key: &str, value: &str) {
         let mut prefs = self.prefs;
         let Some(mutation) = prefs.write().set_item(key, value) else {
             return;
@@ -277,8 +288,14 @@ impl AppState {
                     // Connection and identity are independent: only the LCU
                     // source drives the client badge.
                     if payload.source == "lcu" {
+                        let connected = companion_core::shell::badge_is_on(&payload.state);
                         let mut lcu_connected = self.lcu_connected;
-                        lcu_connected.set(companion_core::shell::badge_is_on(&payload.state));
+                        lcu_connected.set(connected);
+                        // Connection and identity are independent: the local
+                        // profiles survive the logout, the pending requests do not.
+                        if !connected {
+                            crate::profile::handle_disconnect(self);
+                        }
                     }
                 }
             }
@@ -302,6 +319,11 @@ impl AppState {
                 }
                 let mut in_game_signal = self.in_game;
                 in_game_signal.set(in_game);
+            }
+            EventName::Summoner => {
+                if let Ok(payload) = serde_json::from_str::<SummonerPayload>(payload) {
+                    crate::profile::handle_summoner(self, &payload);
+                }
             }
             EventName::Locale => {
                 if let Ok(payload) = serde_json::from_str::<LocalePayload>(payload) {

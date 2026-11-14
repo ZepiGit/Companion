@@ -28,7 +28,7 @@ pub const WRAPPER_CSS: &str =
     "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; }";
 
 /// The stylesheets of the real UI, embedded as one `<style>` element in the
-/// order of ui/index.html's head (tokens, style, themes, variants, terminal)
+/// order of ui/index.html's head (tokens, style, themes, variants, settings, profile, terminal)
 /// followed by the wrapper chain rules. ui/ itself stays untouched; the
 /// terminal block must stay behind style.css to keep the old cascade.
 const SHELL_CSS: &str = concat!(
@@ -36,6 +36,8 @@ const SHELL_CSS: &str = concat!(
     include_str!("../../../ui/style.css"),
     include_str!("../../../ui/themes.css"),
     include_str!("../../../ui/variants.css"),
+    include_str!("../../../ui/settings.css"),
+    include_str!("../../../ui/profile.css"),
     include_str!("../../../ui/terminal.css"),
 );
 
@@ -43,6 +45,8 @@ const SHELL_CSS: &str = concat!(
 pub fn App() -> Element {
     let state = use_hook(AppState::new);
     use_context_provider(|| state.clone());
+    crate::settings::log::provide_diagnostic_log();
+    crate::onboarding::provide_gate();
 
     // Boot + event pump: one task, like storage.js boot() plus the listen
     // wiring of main.js. Tasks do not run in SSR, so the oracle renders the
@@ -155,6 +159,8 @@ pub fn App() -> Element {
             }
 
             Toast {}
+
+            crate::onboarding::Onboarding {}
         }
     }
 }

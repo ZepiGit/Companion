@@ -1,46 +1,22 @@
 // Hide the console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[path = "shims/augment_catalog.rs"]
-mod augment_catalog;
-mod augment_overlay;
-mod augment_picks;
-#[path = "shims/augment_provider.rs"]
-mod augment_provider;
 mod commands;
-#[path = "shims/data_dragon.rs"]
-mod data_dragon;
 mod event_tap;
-mod game_config;
-#[path = "shims/game_context.rs"]
-mod game_context;
-mod game_watcher;
-mod hold_keys;
-mod jungle_tracker;
-mod lcu_client;
-mod live_client;
-mod loadscreen_manager;
-mod local_http;
+mod host;
 mod lock_ext;
-#[path = "shims/match_history.rs"]
-mod match_history;
-mod native_overlay_bridge;
 mod overlay_host;
-mod overlay_window;
-#[path = "shims/profile_parser.rs"]
-mod profile_parser;
-#[path = "shims/recommendations.rs"]
-mod recommendations;
-mod relic_tracker;
-#[path = "shims/season_archive.rs"]
-mod season_archive;
 mod settings;
 mod state;
-mod static_data_cmd;
-mod storage;
-mod updates;
-mod win_overlay;
 
+use companion_backend::host::RelicReset;
+use companion_backend::{
+    augment_overlay, augment_provider, data_dragon, game_config, game_watcher, hold_keys,
+    jungle_tracker, loadscreen_manager, native_overlay_bridge, overlay_window, overlay_windows,
+    recommendations, relic_tracker, storage,
+};
+use companion_ipc::protocol::WindowTarget;
+use companion_win::win_overlay;
 use lock_ext::LockExt;
 use std::sync::Mutex;
 
@@ -49,53 +25,6 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Listener, Manager, State, WindowEvent,
 };
-
-/// Single sink for relic snapshots (commands, live hook, worker). Callers pass a
-/// cloned snapshot. No lock is held here.
-pub(crate) fn publish_relic_snapshot(
-    app: &AppHandle,
-    snapshot: &relic_tracker::RelicTimersSnapshot,
-) {
-    let _ = app.emit(relic_tracker::EVENT, snapshot);
-}
-
-/// Lifecycle resets the relic tracker receives from its integrations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RelicReset {
-    /// The game ended (terminal gameflow phase). Moves the tracker to waiting/off.
-    GameEnd,
-    /// Live evidence is current but invalid. Moves the tracker to unavailable with this reason.
-    Invalidate(&'static str),
-}
-
-/// A reset with no bound session has nothing to clear, so it is skipped. Idle
-/// polls (no game, clock at 0 on the loading screen) return the same invalid
-/// evidence every second. Without this check, each poll would bump the revision
-/// and generation and emit an identical `relic-timers` event. A tracker already at
-/// `waiting|off` without a session (for example after a confirmed game end) must
-/// not be turned into `unavailable` by later transport errors.
-fn relic_reset_settled(snapshot: &relic_tracker::RelicTimersSnapshot, reset: RelicReset) -> bool {
-    use relic_tracker::RelicStatus;
-    snapshot.session_key.is_none()
-        && (matches!(snapshot.status, RelicStatus::Off | RelicStatus::Waiting)
-            || matches!(reset, RelicReset::Invalidate(reason)
-                if snapshot.status == RelicStatus::Unavailable
-                    && snapshot.reason.as_deref() == Some(reason)))
-}
-
-/// Runs a lifecycle reset. The snapshot is published only after the tracker lock
-/// is released (`on_game_end` and `invalidate` return a clone).
-pub(crate) fn reset_relic_tracker(app: &AppHandle, reset: RelicReset) {
-    let tracker = app.state::<relic_tracker::RelicTracker>();
-    if relic_reset_settled(&relic_tracker::get_snapshot(&tracker), reset) {
-        return;
-    }
-    let snapshot = match reset {
-        RelicReset::GameEnd => relic_tracker::on_game_end(&tracker),
-        RelicReset::Invalidate(reason) => relic_tracker::invalidate(&tracker, reason),
-    };
-    publish_relic_snapshot(app, &snapshot);
-}
 
 /// Only a terminal gameflow event that still matches the current
 /// `AppState.runtime.gameflow` ends the relic session. The LCU source stores the
@@ -141,8 +70,9 @@ fn set_relic_tracker_enabled(
     app: AppHandle,
     enabled: bool,
 ) -> Result<relic_tracker::RelicTimersSnapshot, String> {
-    let snapshot = relic_tracker::set_enabled(&app, enabled)?;
-    publish_relic_snapshot(&app, &snapshot);
+    let handle = host::handle(&app);
+    let snapshot = relic_tracker::set_enabled(&handle, enabled)?;
+    relic_tracker::publish_relic_snapshot(&handle, &snapshot);
     Ok(snapshot)
 }
 
@@ -153,21 +83,22 @@ fn set_relic_tracker_enabled(
 /// visibility, click-through, and the move-mode event.
 #[tauri::command]
 fn set_overlay_move_mode(app: AppHandle, enable: bool) {
+    let handle = host::handle(&app);
     let state = app.state::<state::AppState>();
     let enable = state.set_overlay_move(enable);
     if enable {
-        overlay_window::show_overlay(&app);
-        overlay_window::set_overlay_interactive(&app);
+        overlay_window::show_overlay(&handle);
+        overlay_window::set_overlay_interactive(&handle);
         let _ = app.emit("move-mode", serde_json::json!({ "on": true }));
     } else {
-        overlay_window::set_overlay_interactive(&app);
+        overlay_window::set_overlay_interactive(&handle);
         let _ = app.emit("move-mode", serde_json::json!({ "on": false }));
         if !state
             .overlay_preview
             .load(std::sync::atomic::Ordering::Acquire)
             && !(game_watcher::in_game(&state) && win_overlay::league_game_is_foreground())
         {
-            overlay_window::hide_overlay(&app);
+            overlay_window::hide_overlay(&handle);
         }
     }
 }
@@ -175,16 +106,17 @@ fn set_overlay_move_mode(app: AppHandle, enable: bool) {
 /// Shows or hides the overlay for positioning when no game is running.
 #[tauri::command]
 fn preview_overlay(app: AppHandle, show: bool) {
+    let handle = host::handle(&app);
     let state = app.state::<state::AppState>();
     let show = state.set_overlay_preview(show);
     if show {
-        overlay_window::show_overlay(&app);
+        overlay_window::show_overlay(&handle);
     } else if !state
         .overlay_move_mode
         .load(std::sync::atomic::Ordering::Acquire)
         && !(game_watcher::in_game(&state) && win_overlay::league_game_is_foreground())
     {
-        overlay_window::hide_overlay(&app);
+        overlay_window::hide_overlay(&handle);
     }
 }
 
@@ -228,6 +160,7 @@ fn set_overlay_control(
     app_state: State<state::AppState>,
     enabled: bool,
 ) -> Result<state::OverlayControl, String> {
+    let handle = host::handle(&app);
     let mut guard = settings_state.0.lock_recover();
     let (snapshot, relic) = persist_overlay_control(
         &app_state,
@@ -241,7 +174,7 @@ fn set_overlay_control(
     let selection = (!enabled)
         .then(|| app.state::<augment_overlay::AugmentOverlay>().stop())
         .flatten();
-    let jungle = (!enabled).then(|| jungle_tracker::stop(&app));
+    let jungle = (!enabled).then(|| jungle_tracker::stop(&handle));
     if !enabled {
         app.state::<native_overlay_bridge::NativeOverlayBridge>()
             .invalidate();
@@ -251,7 +184,7 @@ fn set_overlay_control(
         let _ = app.emit("jungle-tracker", jungle);
     }
     if let Some(relic) = relic {
-        publish_relic_snapshot(&app, &relic);
+        relic_tracker::publish_relic_snapshot(&handle, &relic);
     }
     let _ = app.emit("overlay-control", snapshot);
     if let Some(selection) = selection {
@@ -259,10 +192,10 @@ fn set_overlay_control(
     }
     if !enabled {
         let _ = app.emit("move-mode", serde_json::json!({ "on": false }));
-        overlay_window::set_overlay_interactive(&app);
-        overlay_window::hide_overlay(&app);
+        overlay_window::set_overlay_interactive(&handle);
+        overlay_window::hide_overlay(&handle);
     } else if app_state.in_game.load(std::sync::atomic::Ordering::Acquire) {
-        overlay_window::show_overlay(&app);
+        overlay_window::show_overlay(&handle);
     }
     sync_loading_settings(&app);
     Ok(snapshot)
@@ -303,20 +236,21 @@ fn get_loadscreen_enabled(app_state: State<state::AppState>) -> bool {
 }
 
 fn sync_loading_settings(app: &AppHandle) {
+    let handle = host::handle(app);
     let state = app.state::<state::AppState>();
     if !loadscreen_manager::enabled(&state) {
-        loadscreen_manager::finish_loading(app);
+        loadscreen_manager::finish_loading(&handle);
     } else {
         let phase = state.gameflow_phase.lock_recover().clone();
         let lcu = state.current_lcu.lock_recover().clone();
         if matches!(phase.as_str(), "GameStart" | "InProgress") {
             if let Some(lcu) = lcu {
-                loadscreen_manager::start_loading(app, &lcu);
+                loadscreen_manager::start_loading(&handle, &lcu);
             }
         }
     }
-    loadscreen_manager::sync_window(app);
-    loadscreen_manager::replay_loading_screen(app);
+    loadscreen_manager::sync_window(&handle);
+    loadscreen_manager::replay_loading_screen(&handle);
 }
 
 #[tauri::command]
@@ -422,34 +356,12 @@ fn restore_game_config() -> Result<(), String> {
 }
 
 /// Re-emits LCU states that may already have been emitted during the delayed SQLite
-/// boot. Clone the snapshot under the runtime mutex, and call `app.emit` only after
-/// the guard is dropped. Otherwise Tauri can request the same mutex again,
-/// reentrantly, on the synchronous command path.
+/// boot. The backend publishes them on the same direct path as the live runtime
+/// events (see `companion_backend::host::replay_runtime_snapshot`), so a replay
+/// never overtakes or is overtaken by an event of the watcher modules.
 #[tauri::command]
-fn replay_runtime_snapshot(
-    app: AppHandle,
-    app_state: State<state::AppState>,
-) -> Result<(), String> {
-    let snapshot = app_state.runtime.lock_recover().clone();
-    if let Some(status) = snapshot.lcu_status {
-        app.emit(
-            "status",
-            serde_json::json!({ "source": "lcu", "state": status }),
-        )
-        .map_err(|e| e.to_string())?;
-    }
-    for (event, payload) in [
-        ("gameflow", snapshot.gameflow),
-        ("locale", snapshot.locale),
-        ("summoner", snapshot.summoner),
-        ("champ-select", snapshot.champ_select),
-    ] {
-        if let Some(payload) = payload {
-            app.emit(event, payload).map_err(|e| e.to_string())?;
-        }
-    }
-    loadscreen_manager::replay_loading_screen(&app);
-    Ok(())
+fn replay_runtime_snapshot(app: AppHandle) -> Result<(), String> {
+    companion_backend::host::replay_runtime_snapshot(&host::handle(&app))
 }
 
 /// The fifteen commands the overlay process may call (`contract.md` section 3).
@@ -509,12 +421,7 @@ async fn dispatch_overlay(
             let window = app
                 .get_webview_window("overlay")
                 .ok_or_else(|| "overlay anchor window is missing".to_owned())?;
-            native_overlay_bridge::publish_native_overlay_minimap(
-                window,
-                app.clone(),
-                app.state(),
-                frame,
-            )?;
+            commands::publish_native_overlay_minimap(window, app.clone(), app.state(), frame)?;
             Ok(Value::Null)
         }
         "get_jungle_route" => {
@@ -526,27 +433,27 @@ async fn dispatch_overlay(
         "get_relic_timers_snapshot" => serde_json::to_value(get_relic_timers_snapshot(app.state()))
             .map_err(|error| error.to_string()),
         "get_jungle_tracker_snapshot" => {
-            serde_json::to_value(jungle_tracker::get_jungle_tracker_snapshot(app.state()))
+            serde_json::to_value(commands::get_jungle_tracker_snapshot(app.state()))
                 .map_err(|error| error.to_string())
         }
         "set_jungle_tracker_config" => {
             let config = arg(&args, "config")?;
-            let snapshot = jungle_tracker::set_jungle_tracker_config(app.clone(), config)?;
+            let snapshot = commands::set_jungle_tracker_config(app.clone(), config)?;
             serde_json::to_value(snapshot).map_err(|error| error.to_string())
         }
         "get_augment_selection_snapshot" => {
-            Ok(augment_overlay::get_augment_selection_snapshot(app.state()))
+            Ok(commands::get_augment_selection_snapshot(app.state()))
         }
         "storage_initialize" => {
             let legacy_entries = arg(&args, "legacyEntries")?;
             let legacy_read_succeeded = arg(&args, "legacyReadSucceeded")?;
             let snapshot =
-                storage::storage_initialize(app.state(), legacy_entries, legacy_read_succeeded)
+                commands::storage_initialize(app.state(), legacy_entries, legacy_read_succeeded)
                     .await?;
             serde_json::to_value(snapshot).map_err(|error| error.to_string())
         }
         "storage_set" => {
-            storage::storage_set(
+            commands::storage_set(
                 app.state::<companion_backend::events::EventBus>(),
                 app.state(),
                 arg(&args, "key")?,
@@ -556,7 +463,7 @@ async fn dispatch_overlay(
             Ok(Value::Null)
         }
         "storage_remove" => {
-            storage::storage_remove(
+            commands::storage_remove(
                 app.state::<companion_backend::events::EventBus>(),
                 app.state(),
                 arg(&args, "key")?,
@@ -565,7 +472,7 @@ async fn dispatch_overlay(
             Ok(Value::Null)
         }
         "replay_runtime_snapshot" => {
-            replay_runtime_snapshot(app.clone(), app.state())?;
+            replay_runtime_snapshot(app.clone())?;
             Ok(Value::Null)
         }
         "get_item_db" => {
@@ -573,20 +480,18 @@ async fn dispatch_overlay(
                 .get("locale")
                 .and_then(Value::as_str)
                 .map(str::to_owned);
-            Ok(static_data_cmd::get_item_db(app.clone(), locale).await?)
+            Ok(commands::get_item_db(app.clone(), locale).await?)
         }
         "get_static_meta" => {
             let locale = args
                 .get("locale")
                 .and_then(Value::as_str)
                 .map(str::to_owned);
-            Ok(static_data_cmd::get_static_meta(app.clone(), locale).await?)
+            Ok(commands::get_static_meta(app.clone(), locale).await?)
         }
         "get_image" => {
             let url = arg(&args, "url")?;
-            Ok(Value::String(
-                static_data_cmd::get_image(app.clone(), url).await?,
-            ))
+            Ok(Value::String(commands::get_image(app.clone(), url).await?))
         }
         _ => Err(COMMAND_REFUSED.to_owned()),
     }
@@ -606,8 +511,23 @@ fn config_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 /// event through `app.emit`. See `EventTap::forward_bus_event` for how the
 /// tap's own listener keeps the re-emit from reaching the pipe twice without
 /// dropping any foreign event delivered in the same window.
+///
+/// Two routes lead there. The runtime events of the watcher modules
+/// (`publish_sync`) go through the bus sink: `forward_bus_event` runs inside the
+/// publishing call, so the Rust listeners (`gameflow`) and the webview queue see
+/// them in call order before the publisher continues, as the direct `app.emit`
+/// of those modules did; a failed emit comes back as the result of the publish
+/// (the replay command passes it on, the watchers discard it as before). The
+/// queued events (`publish`, the storage changes)
+/// keep the ordered forwarder task.
 fn start_bus_forwarder(app: AppHandle) {
     let tap = app.state::<event_tap::EventTap>().inner().clone();
+    let bus = app.state::<companion_backend::events::EventBus>();
+    let sink_tap = tap.clone();
+    let sink_app = app.clone();
+    if let Err(error) = bus.set_sink(move |event| sink_tap.forward_bus_event(&sink_app, event)) {
+        tracing::error!("Event-Senke nicht gesetzt: {error}");
+    }
     let app_for_events = app.clone();
     // `block_on` enters the async runtime's context, so spawn_forwarder can
     // spawn its task from the setup hook. The subscription is taken inside
@@ -615,10 +535,13 @@ fn start_bus_forwarder(app: AppHandle) {
     // (see its doc and the `a_forwarder_publish_to_before_its_first_scheduling`
     // oracle, which fails if the subscription moves back into the task).
     tauri::async_runtime::block_on(async {
-        companion_backend::events::spawn_forwarder(
-            app.state::<companion_backend::events::EventBus>().inner(),
-            move |event| tap.forward_bus_event(&app_for_events, event),
-        );
+        companion_backend::events::spawn_forwarder(bus.inner(), move |event| {
+            let name = event.name;
+            // Nobody waits for a queued event, so its failure is only logged.
+            if let Err(error) = tap.forward_bus_event(&app_for_events, event) {
+                tracing::warn!("Bus-Event {name} nicht weitergeleitet: {error}");
+            }
+        });
     });
 }
 
@@ -724,13 +647,14 @@ fn main() {
         .manage(companion_backend::jungle_route::JungleRouteCache::default())
         .manage(relic_tracker::RelicTracker::default())
         .manage(native_overlay_bridge::NativeOverlayBridge::default())
+        .manage(overlay_windows::NativeWindows::default())
         .manage::<data_dragon::ChampMap>(Default::default())
         .invoke_handler(tauri::generate_handler![
             get_overlay_control,
-            native_overlay_bridge::publish_native_overlay_minimap,
+            commands::publish_native_overlay_minimap,
             set_overlay_control,
             set_overlay_move_mode,
-            hold_keys::set_monitored_keys,
+            commands::set_monitored_keys,
             preview_overlay,
             set_loadscreen_enabled,
             get_loadscreen_enabled,
@@ -744,24 +668,24 @@ fn main() {
             restore_game_config,
             replay_runtime_snapshot,
             commands::fetch_champion_augment_tiers,
-            augment_overlay::get_augment_selection_snapshot,
-            augment_overlay::set_augment_overlay_enabled,
-            jungle_tracker::get_jungle_tracker_snapshot,
-            jungle_tracker::set_jungle_tracker_config,
-            jungle_tracker::detect_jungle_tracker_calibration,
+            commands::get_augment_selection_snapshot,
+            commands::set_augment_overlay_enabled,
+            commands::get_jungle_tracker_snapshot,
+            commands::set_jungle_tracker_config,
+            commands::detect_jungle_tracker_calibration,
             commands::get_jungle_route,
             get_relic_timers_snapshot,
             set_relic_tracker_enabled,
-            game_watcher::get_profile,
-            game_watcher::get_match_detail,
-            game_watcher::get_match_timeline,
-            game_watcher::search_summoner,
-            game_watcher::get_profile_for,
-            game_watcher::import_runes,
-            game_watcher::import_spells,
-            game_watcher::get_season_ranks,
-            game_watcher::get_collection,
-            game_watcher::get_collection_asset,
+            commands::get_profile,
+            commands::get_match_detail,
+            commands::get_match_timeline,
+            commands::search_summoner,
+            commands::get_profile_for,
+            commands::import_runes,
+            commands::import_spells,
+            commands::get_season_ranks,
+            commands::get_collection,
+            commands::get_collection_asset,
             commands::sync_match_history,
             commands::get_match_history,
             commands::get_match_details,
@@ -778,16 +702,16 @@ fn main() {
             commands::get_mayhem_tiers,
             commands::riot_backfill,
             commands::get_match_v5_timeline,
-            updates::check_update,
-            updates::open_release,
-            storage::storage_initialize,
-            storage::storage_set,
-            storage::storage_remove,
-            storage::export_settings,
-            storage::import_settings,
-            static_data_cmd::get_item_db,
-            static_data_cmd::get_static_meta,
-            static_data_cmd::get_image
+            commands::check_update,
+            commands::open_release,
+            commands::storage_initialize,
+            commands::storage_set,
+            commands::storage_remove,
+            commands::export_settings,
+            commands::import_settings,
+            commands::get_item_db,
+            commands::get_static_meta,
+            commands::get_image
         ])
         .setup(|app| {
             initialize_logging(app.handle());
@@ -803,6 +727,8 @@ fn main() {
             app.manage(backend.settings);
             app.manage(backend.storage);
             app.manage(backend.events);
+            // The moved watcher modules reach the shell through this handle.
+            host::install(app.handle());
             start_bus_forwarder(app.handle().clone());
             // Stays idle unless the renderer switch is `native`. The webview
             // path is unchanged when it is not.
@@ -824,13 +750,14 @@ fn main() {
                         }),
                     );
                 } else {
+                    let handle = host::handle(&app_handle);
                     if let Some(relic) = load_tracker_configs(
-                        || jungle_tracker::load_config(&app_handle),
-                        || relic_tracker::load_config(&app_handle),
+                        || jungle_tracker::load_config(&handle),
+                        || relic_tracker::load_config(&handle),
                     ) {
                         // Publish only the opt-in state that was actually loaded. The
                         // worker starts on a valid live path, never during setup.
-                        publish_relic_snapshot(&app_handle, &relic);
+                        relic_tracker::publish_relic_snapshot(&handle, &relic);
                     }
                     // The renderer key is readable only now. No task starts
                     // unless it says native, and the environment variable wins.
@@ -853,7 +780,10 @@ fn main() {
                     confirmed_terminal_gameflow(&payload, runtime.gameflow.as_ref())
                 };
                 if confirmed {
-                    reset_relic_tracker(&gameflow_app, RelicReset::GameEnd);
+                    relic_tracker::reset_relic_tracker(
+                        &host::handle(&gameflow_app),
+                        RelicReset::GameEnd,
+                    );
                 }
             });
 
@@ -894,33 +824,33 @@ fn main() {
                 companion_backend::mayhem::preload(&commands::backend(&preload_app)).await
             });
 
-            let handle = app.handle().clone();
+            let handle = host::handle(app.handle());
             // Share the champion map as managed state. The watcher fills it from
             // Data Dragon at startup, and the get_draft_intel command reads it.
             let champs = app.state::<data_dragon::ChampMap>().inner().clone();
-            tauri::async_runtime::spawn(crate::game_watcher::run(handle, champs));
+            tauri::async_runtime::spawn(companion_backend::game_watcher::run(
+                handle.clone(),
+                champs,
+            ));
 
             // Global, read-only key state for overlay hold and optional item-target
             // hotkeys. Runs on its own thread, started once. It stays idle until the
             // frontend registers keys through set_monitored_keys.
-            hold_keys::spawn_poll(app.handle().clone());
+            hold_keys::spawn_poll(handle.clone());
 
             // Augment tiers on the selection cards. A dedicated thread records only
             // during an Arena or Mayhem game with augments enabled.
-            augment_overlay::spawn_observer(app.handle().clone());
-            native_overlay_bridge::start(app.handle().clone());
+            augment_overlay::spawn_observer(handle.clone());
+            native_overlay_bridge::start(handle.clone());
 
             // Harden the overlay windows against focus stealing and Alt-Tab, and
             // react to the League game window coming to the foreground. The
             // reassert is event-driven rather than polled. It must run on the thread
             // that pumps the Tauri event loop, which is the setup() callback here.
-            if let Some(w) = app.get_webview_window("overlay") {
-                win_overlay::harden_overlay_window(&w);
-            }
-            if let Some(w) = app.get_webview_window("loadscreen") {
-                win_overlay::harden_overlay_window(&w);
-            }
-            win_overlay::install_foreground_hook(app.handle().clone());
+            let windows = handle.overlay_windows();
+            win_overlay::harden_overlay_window(&*windows, WindowTarget::Overlay);
+            win_overlay::harden_overlay_window(&*windows, WindowTarget::Loadscreen);
+            win_overlay::install_foreground_hook(handle.clone());
 
             let show = MenuItem::with_id(app, "show", "Anzeigen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
@@ -1113,67 +1043,6 @@ mod window_tests {
         assert!(!super::confirmed_terminal_gameflow(
             &malformed,
             Some(&malformed)
-        ));
-    }
-
-    #[test]
-    fn w2_relic_reset_classification_skips_only_settled_states() {
-        use super::{relic_reset_settled, RelicReset};
-        use crate::relic_tracker::{invalidate, on_game_end, RelicStatus, RelicTracker};
-        let mut snapshot = crate::relic_tracker::RelicTimersSnapshot::default();
-        // Default off: neither a game end nor an invalidation changes anything.
-        assert!(relic_reset_settled(&snapshot, RelicReset::GameEnd));
-        assert!(relic_reset_settled(
-            &snapshot,
-            RelicReset::Invalidate("live_unavailable")
-        ));
-        snapshot.status = RelicStatus::Waiting;
-        assert!(relic_reset_settled(&snapshot, RelicReset::GameEnd));
-        assert!(relic_reset_settled(
-            &snapshot,
-            RelicReset::Invalidate("live_unavailable")
-        ));
-        snapshot.status = RelicStatus::NeedsCalibration;
-        snapshot.reason = Some("missing_geometry".into());
-        assert!(!relic_reset_settled(&snapshot, RelicReset::GameEnd));
-        assert!(!relic_reset_settled(
-            &snapshot,
-            RelicReset::Invalidate("live_unavailable")
-        ));
-        snapshot.status = RelicStatus::Unavailable;
-        snapshot.reason = Some("live_unavailable".into());
-        assert!(relic_reset_settled(
-            &snapshot,
-            RelicReset::Invalidate("live_unavailable")
-        ));
-        assert!(!relic_reset_settled(
-            &snapshot,
-            RelicReset::Invalidate("invalid_live_clock")
-        ));
-        assert!(!relic_reset_settled(&snapshot, RelicReset::GameEnd));
-        // A bound session is always reset.
-        for status in [
-            RelicStatus::Tracking,
-            RelicStatus::Waiting,
-            RelicStatus::Off,
-        ] {
-            snapshot.status = status;
-            snapshot.session_key = Some("live:1".into());
-            assert!(!relic_reset_settled(&snapshot, RelicReset::GameEnd));
-            assert!(!relic_reset_settled(
-                &snapshot,
-                RelicReset::Invalidate("live_unavailable")
-            ));
-        }
-        // The real reset paths produce exactly the states classified as settled.
-        let tracker = RelicTracker::default();
-        assert!(relic_reset_settled(
-            &on_game_end(&tracker),
-            RelicReset::GameEnd
-        ));
-        assert!(relic_reset_settled(
-            &invalidate(&tracker, "invalid_live_clock"),
-            RelicReset::Invalidate("invalid_live_clock")
         ));
     }
 

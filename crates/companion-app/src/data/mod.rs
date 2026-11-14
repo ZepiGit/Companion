@@ -81,7 +81,8 @@ impl<'a> StoreAccess<'a> {
     }
 
     /// `AppStorage.setItem(key, value)` for the keys that hold a plain
-    /// string, not JSON (`targetMode_v1`).
+    /// string, not JSON (`targetMode_v1`), and for a value that is serialized
+    /// already (the profile snapshots are written as the JSON text they hold).
     pub fn set_item(&mut self, key: &str, value: &str) {
         if let Some(mutation) = self.store.set_item(key, value) {
             self.mutations.push(mutation);

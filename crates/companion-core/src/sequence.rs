@@ -21,6 +21,13 @@ impl LoadSequence {
         self.latest
     }
 
+    /// The number of the newest started chain (`0` before the first
+    /// `begin()`): what a task that did not start the chain itself captures
+    /// to guard its response.
+    pub fn current(&self) -> u64 {
+        self.latest
+    }
+
     /// Whether `seq` is the newest started chain. `0` is never current: the
     /// counter issues `1` first, so a response without a captured number can
     /// never slip through.
