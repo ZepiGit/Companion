@@ -552,3 +552,129 @@ fn the_boxes_of_move_mode_are_the_ones_the_page_measures() {
         );
     }
 }
+
+/// The pixel of the plate of `panel`, a little inside its corner: past the
+/// outline, inside the padding, where nothing but the plate is painted.
+fn plate_pixel(rig: &mut Rig, panel: companion_overlay::gate::Panel) -> [u8; 4] {
+    let rect = rig
+        .harness
+        .state()
+        .panel_boxes()
+        .iter()
+        .find(|(shown, _)| *shown == panel)
+        .map(|(_, rect)| *rect)
+        .expect("the panel is shown");
+    let image = rig.harness.render().expect("the frame renders");
+    image
+        .get_pixel(rect.left() as u32 + 5, rect.top() as u32 + 5)
+        .0
+}
+
+fn with_opacity(mut stored: BTreeMap<String, String>, percent: &str) -> BTreeMap<String, String> {
+    stored.insert("overlayOpacity_v1".to_owned(), percent.to_owned());
+    stored
+}
+
+/// A slider moved in the main window while move mode is on reaches the plate
+/// the way it reaches every plate: `applyOpacity` has no move-mode guard
+/// (overlay.js:78-87), and the data, language and geometry stay as they were.
+fn assert_opacity_follows(scenario: &str, stored: BTreeMap<String, String>, plates: &[&str]) {
+    use companion_overlay::gate::Panel;
+    let panels = |names: &[&str]| -> Vec<Panel> {
+        names
+            .iter()
+            .map(|name| match *name {
+                "items" => Panel::Items,
+                "skills" => Panel::Skills,
+                other => panic!("no plate {other}"),
+            })
+            .collect()
+    };
+    let mut moved = Rig::new(play(scenario, stored.clone()), WINDOW);
+    moved.harness.run_steps(3);
+    moved.move_mode(true);
+    let before: Vec<_> = panels(plates)
+        .into_iter()
+        .map(|panel| plate_pixel(&mut moved, panel))
+        .collect();
+    storage_changed(&moved, "overlayOpacity_v1", "100");
+    moved.harness.run_steps(3);
+
+    let mut fresh = Rig::new(play(scenario, with_opacity(stored, "100")), WINDOW);
+    fresh.harness.run_steps(3);
+    fresh.move_mode(true);
+    for (panel, before) in panels(plates).into_iter().zip(before) {
+        let after = plate_pixel(&mut moved, panel);
+        assert_ne!(after, before, "{panel:?} did not follow the slider");
+        assert_eq!(
+            after,
+            plate_pixel(&mut fresh, panel),
+            "{panel:?} is not the plate of the current opacity"
+        );
+    }
+}
+
+#[test]
+fn the_opacity_slider_reaches_filled_plates_in_move_mode() {
+    assert_opacity_follows("ingame-early", prefs("always"), &["items", "skills"]);
+}
+
+#[test]
+fn the_opacity_slider_reaches_empty_plates_in_move_mode() {
+    assert_opacity_follows("overlay-hidden", prefs("always"), &["items", "skills"]);
+}
+
+/// The panels a game fills, as labels the content has and a placeholder has
+/// not.
+const POPULATED: [&str; 3] = [TARGET_GOLD, "Next: Q", "Your team"];
+
+fn populated(rig: &Rig) -> [bool; 3] {
+    POPULATED.map(|label| has_label(rig, label))
+}
+
+#[test]
+fn a_window_hidden_through_the_update_keeps_the_content_the_page_kept() {
+    // overlay.js:763-767 — a hidden window skips the render, the page keeps
+    // the children it had, and the renderers still return while the mode is
+    // on, whether or not the window is visible again.
+    let mut rig = Rig::new(play("ingame-early", prefs("always")), WINDOW);
+    rig.harness.run_steps(3);
+    assert_eq!(populated(&rig), [true; 3]);
+
+    rig.shared.lock().expect("state").set_window_visible(false);
+    rig.harness.run_steps(2);
+    rig.feed(
+        EventName::Live,
+        live_of("ingame-early", |live| live["inGame"] = json!(false)),
+    );
+    rig.harness.run_steps(2);
+    rig.move_mode(true);
+    rig.shared.lock().expect("state").set_window_visible(true);
+    rig.harness.run_steps(3);
+    assert_eq!(populated(&rig), [true; 3], "what the page kept stays");
+
+    rig.move_mode(false);
+    assert_eq!(populated(&rig), [false; 3], "the game is over");
+}
+
+#[test]
+fn a_populated_timeline_stays_through_a_hidden_window_in_move_mode() {
+    let mut rig = Rig::new(play("ingame-mid", prefs("always")), WINDOW);
+    rig.harness.run_steps(3);
+    assert!(has_label(&rig, "NOW"));
+
+    rig.shared.lock().expect("state").set_window_visible(false);
+    rig.harness.run_steps(2);
+    rig.feed(
+        EventName::Live,
+        live_of("ingame-mid", |live| live["inGame"] = json!(false)),
+    );
+    rig.harness.run_steps(2);
+    rig.move_mode(true);
+    rig.shared.lock().expect("state").set_window_visible(true);
+    rig.harness.run_steps(3);
+    assert!(has_label(&rig, "NOW"), "the axis the page kept stays");
+
+    rig.move_mode(false);
+    assert!(!has_label(&rig, "NOW"));
+}

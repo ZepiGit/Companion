@@ -50,11 +50,9 @@ fn every_scene_of_the_page_is_decided_like_the_page() {
     let gate = PanelGate::new();
     for (name, scene) in move_mode_scenes() {
         let models = names(scene, "models");
-        let switched_off = names(scene, "switchedOff");
         for panel in Panel::MOVABLE {
             let id = panel.hold_id();
             let mut gated = input();
-            gated.switch_on = !switched_off.iter().any(|off| off == id);
             // The page's own hold state before the mode: a held-back panel has
             // `data-holdhidden` and no key is down.
             if scene["before"][id]["holdHidden"] == true {
@@ -127,6 +125,11 @@ fn move_mode_ends_with_the_content_and_the_hold_back_in_charge() {
                 after["placeholder"], false,
                 "{name}: {id} keeps a placeholder"
             );
+            // A scene that changes the data while the mode is on has the page
+            // draw it at the mode's end: "after" is not "before" there.
+            if scene["caughtUp"] == true {
+                continue;
+            }
             assert_eq!(after["display"], before["display"], "{name}: {id}");
             assert_eq!(after["content"], before["content"], "{name}: {id}");
         }
@@ -228,18 +231,51 @@ fn a_panel_with_content_is_shown_whatever_gates_it_outside_move_mode() {
 }
 
 #[test]
-fn a_switched_off_panel_shows_its_name_even_with_data() {
-    // The renderers of these panels empty the node when they hide it.
+fn a_panel_stands_on_what_its_node_holds_not_on_its_gates() {
+    // The gates act on the renderer, which is not running in move mode: a
+    // switch, an evidence age or a hold now changes nothing of what the node
+    // holds.
     let gate = PanelGate::new();
-    for panel in [Panel::Skills, Panel::ItemDiff, Panel::Wards] {
+    for panel in [Panel::Items, Panel::Skills, Panel::ItemDiff, Panel::Wards] {
         let mut gated = input();
         gated.switch_on = false;
-        assert_eq!(
-            gate.move_view(panel, &gated, true),
-            MoveView::Placeholder,
-            "{panel:?} is switched off"
-        );
+        gated.hold_mode = HoldMode::Hold;
+        assert_eq!(gate.move_view(panel, &gated, true), MoveView::Content);
+        assert_eq!(gate.move_view(panel, &gated, false), MoveView::Placeholder);
     }
+}
+
+#[test]
+fn a_renderer_builds_for_a_shown_window_and_an_open_switch_whatever_the_hold() {
+    // What the node holds is decided where the renderer runs: not in move
+    // mode, not in a hidden window, not without master or switch; the hold
+    // only hides.
+    let gate = PanelGate::new();
+    for panel in [Panel::Skills, Panel::ItemDiff, Panel::Wards] {
+        assert!(gate.renders(panel, &input()));
+        let mut held = input();
+        held.hold_mode = HoldMode::Hold;
+        assert!(gate.renders(panel, &held), "{panel:?}: a hold only hides");
+        let mut hidden = input();
+        hidden.window_hidden = true;
+        assert!(
+            gate.renders(panel, &hidden),
+            "{panel:?}: asked for a shown window"
+        );
+        let mut off = input();
+        off.switch_on = false;
+        assert!(!gate.renders(panel, &off), "{panel:?}: the switch is off");
+        let mut master = input();
+        master.master_enabled = false;
+        assert!(!gate.renders(panel, &master), "{panel:?}: no master switch");
+    }
+}
+
+#[test]
+fn a_node_is_emptied_unless_the_panel_is_allowed_and_has_something_to_draw() {
+    assert_eq!(move_mode::panel_render(true, true), Render::Show);
+    assert_eq!(move_mode::panel_render(true, false), Render::Clear);
+    assert_eq!(move_mode::panel_render(false, true), Render::Clear);
 }
 
 #[test]
@@ -404,4 +440,15 @@ fn the_node_keeps_the_last_content_through_every_hiding_but_the_emptying() {
     assert_eq!(node.get(), Some(&newer));
     node.apply(Render::Clear, &plate(View::Hidden, true));
     assert_eq!(node.get(), None);
+}
+
+#[test]
+fn a_run_with_nothing_to_build_from_leaves_nothing() {
+    let mut node = Retained::default();
+    node.update(Render::Show, Some(&1));
+    assert_eq!(node.get(), Some(&1));
+    node.update(Render::Keep, None);
+    assert_eq!(node.get(), Some(&1));
+    node.update(Render::Show, None);
+    assert_eq!(node.get(), None, "a run that shows needs something to show");
 }

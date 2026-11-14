@@ -150,9 +150,9 @@ pub struct OverlayApp {
     augment_window: augment_badges::WindowWatch,
     /// The panels shown in move mode at the last frame, with their boxes.
     boxes: Vec<(Panel, egui::Rect)>,
-    /// What the item plate's node holds: the last content its renderer built
+    /// What the node of each panel holds: the last content its renderer built
     /// that nothing emptied since.
-    retained_items: move_mode::Retained<NextBuyModel>,
+    retained: RetainedNodes,
     /// The presented state of move mode, from the frame it began until it ends.
     frozen: Option<Frozen>,
 }
@@ -173,21 +173,21 @@ impl OverlayApp {
             sizes: HashMap::new(),
             augment_window: augment_badges::WindowWatch::default(),
             boxes: Vec::new(),
-            retained_items: move_mode::Retained::default(),
+            retained: RetainedNodes::default(),
             frozen: None,
         }
     }
 
-    /// The panels as they are when move mode begins: the content each has
-    /// then (the item plate's is what its node kept), the choice between
-    /// content and name, and the box of what is shown.
-    fn freeze(&self, ui: &egui::Ui, live: &Models<'_>, now: Duration, language: &str) -> Frozen {
+    /// The panels as they are when move mode begins: the content each node
+    /// holds (what its renderer built last, not what the data says now), the
+    /// choice between content and name, and the box of what is shown.
+    fn freeze(&self, ui: &egui::Ui, now: Duration, language: &str) -> Frozen {
         let mut frozen = Frozen {
-            next_buy: self.retained_items.get().cloned(),
-            item_diff: live.item_diff.cloned(),
-            skills: live.skills.clone(),
-            wards: live.wards.cloned(),
-            timeline: live.timeline.clone(),
+            next_buy: self.retained.next_buy.get().cloned(),
+            item_diff: self.retained.item_diff.get().cloned(),
+            skills: self.retained.skills.get().cloned(),
+            wards: self.retained.wards.get().cloned(),
+            timeline: self.retained.timeline.get().cloned(),
             language: language.to_owned(),
             panels: HashMap::new(),
         };
@@ -211,6 +211,32 @@ impl OverlayApp {
         }
         frozen.panels = panels;
         frozen
+    }
+
+    /// One run of the renderers of the panel, for a shown window: what its
+    /// node holds afterwards. `has_model` says whether the panel has anything
+    /// to draw (the item plate decides by its own view).
+    fn render_node(&mut self, panel: Panel, has_model: bool, models: &Models<'_>, now: Duration) {
+        let input = self.gate_input(panel, now);
+        let render = move_mode::panel_render(self.gate.renders(panel, &input), has_model);
+        match panel {
+            Panel::Items => {
+                if let Some(model) = models.next_buy {
+                    let render =
+                        move_mode::next_buy_render(input.master_enabled, input.switch_on, model);
+                    self.retained.next_buy.update(render, Some(model));
+                }
+            }
+            Panel::ItemDiff => self.retained.item_diff.update(render, models.item_diff),
+            Panel::Skills => self.retained.skills.update(render, models.skills),
+            Panel::Wards => self.retained.wards.update(render, models.wards),
+            // The rows passed their own gates when the timeline was built.
+            Panel::Timers => self
+                .retained
+                .timeline
+                .update(move_mode::panel_render(true, has_model), models.timeline),
+            _ => {}
+        }
     }
 
     /// The panels shown in move mode at the last frame and the box each
@@ -925,31 +951,26 @@ impl eframe::App for OverlayApp {
         let live_models = Models {
             next_buy: Some(&next_buy_model),
             item_diff: item_diff_view.as_ref(),
-            skills: &skills_model,
+            skills: Some(&skills_model),
             wards: wards_model.as_ref(),
-            timeline: &timeline,
+            timeline: Some(&timeline),
             in_move_mode: false,
         };
         // Move mode shows each panel as it stood when the mode began: the
         // page's renderers return at once while it is on (overlay.js:357,
         // 534, 636, 698, 716), so what arrives meanwhile waits for its end.
+        // The plate's colour is not part of it: the slider's variable is
+        // set on every storage change (overlay.js:78-87).
         if !moving {
             self.frozen = None;
-            // What the item plate's node holds follows its renderer, which
-            // does not run in a hidden window (overlay.js:757, 766).
-            if self.state.window_visible() {
-                let input = self.gate_input(Panel::Items, now);
-                let render = move_mode::next_buy_render(
-                    input.master_enabled,
-                    input.switch_on,
-                    &next_buy_model,
-                );
-                self.retained_items.apply(render, &next_buy_model);
-            }
         } else if self.frozen.is_none() {
-            self.frozen = Some(self.freeze(ui, &live_models, now, &language));
+            self.frozen = Some(self.freeze(ui, now, &language));
         }
-        let frozen = self.frozen.take();
+        let opacity = self.opacity_percent();
+        let mut frozen = self.frozen.take();
+        if let Some(frozen) = &mut frozen {
+            frozen.set_opacity(opacity);
+        }
         let frozen_models = frozen.as_ref().map(Frozen::models);
         let models = frozen_models.as_ref().unwrap_or(&live_models);
         let language = frozen
@@ -972,8 +993,14 @@ impl eframe::App for OverlayApp {
                     // instead of the placeholder size. A panel that is hidden
                     // now keeps the size of its last frame; one that never
                     // painted has the default.
-                    if let Some(size) = models.measure(ui, panel, &self.icons) {
+                    let measured = models.measure(ui, panel, &self.icons);
+                    if let Some(size) = measured {
                         self.sizes.insert(panel, size);
+                    }
+                    // The renderers run for a shown window only
+                    // (overlay.js:757, 766).
+                    if self.state.window_visible() {
+                        self.render_node(panel, measured.is_some(), models, now);
                     }
                     let size = self
                         .sizes
@@ -1096,10 +1123,10 @@ struct Models<'a> {
     /// `None` while the plate has nothing to show.
     next_buy: Option<&'a NextBuyModel>,
     item_diff: Option<&'a ItemDiffView>,
-    skills: &'a SkillsModel,
+    skills: Option<&'a SkillsModel>,
     /// `None` while the counter is hidden: outside a game or without a roster.
     wards: Option<&'a WardsModel>,
-    timeline: &'a Timeline,
+    timeline: Option<&'a Timeline>,
     /// Move mode gives the item plate another `min-width`.
     in_move_mode: bool,
 }
@@ -1125,15 +1152,21 @@ impl Models<'_> {
             }),
             // The axis has a fixed width and the height of the window, which
             // is what the JS measures once the panel is shown.
-            Panel::Timers => self.timeline.axis.as_ref().map(|axis| {
-                let (width, height) = axis.size();
-                (width.ceil(), height.ceil())
-            }),
+            Panel::Timers => self
+                .timeline
+                .and_then(|timeline| timeline.axis.as_ref())
+                .map(|axis| {
+                    let (width, height) = axis.size();
+                    (width.ceil(), height.ceil())
+                }),
             Panel::Wards => self.wards.map(|model| whole(wards::plate_size(ui, model))),
             Panel::ItemDiff => self
                 .item_diff
                 .map(|view| whole(item_diff::panel_size(ui, view))),
-            Panel::Skills => skills::plate_size(ui, self.skills).map(whole),
+            Panel::Skills => self
+                .skills
+                .and_then(|model| skills::plate_size(ui, model))
+                .map(whole),
             _ => None,
         }
     }
@@ -1160,7 +1193,11 @@ impl Models<'_> {
                     paint_item_diff_at(ui, rect, view, icons);
                 }
             }
-            Panel::Skills => paint_skills_at(ui, rect, self.skills, ctx),
+            Panel::Skills => {
+                if let Some(skills) = self.skills {
+                    paint_skills_at(ui, rect, skills, ctx);
+                }
+            }
             // A hidden counter has no model and draws nothing, not even the
             // placeholder label of the other panels.
             Panel::Wards => {
@@ -1169,7 +1206,7 @@ impl Models<'_> {
                 }
             }
             Panel::Timers => {
-                if let Some(axis) = &self.timeline.axis {
+                if let Some(axis) = self.timeline.and_then(|timeline| timeline.axis.as_ref()) {
                     paint_timers_at(ui, rect, axis);
                 }
             }
@@ -1178,14 +1215,25 @@ impl Models<'_> {
     }
 }
 
-/// The panels as they stood when move mode began: what each shows, its box,
-/// and the language of its texts.
+/// What the node of each movable panel holds, as its renderer left it
+/// (`move_mode::Retained`): the state move mode freezes at its start.
+#[derive(Default)]
+struct RetainedNodes {
+    next_buy: move_mode::Retained<NextBuyModel>,
+    item_diff: move_mode::Retained<ItemDiffView>,
+    skills: move_mode::Retained<SkillsModel>,
+    wards: move_mode::Retained<WardsModel>,
+    timeline: move_mode::Retained<Timeline>,
+}
+
+/// The panels as they stood when move mode began: what each node holds, its
+/// box, and the language of its texts.
 struct Frozen {
     next_buy: Option<NextBuyModel>,
     item_diff: Option<ItemDiffView>,
-    skills: SkillsModel,
+    skills: Option<SkillsModel>,
     wards: Option<WardsModel>,
-    timeline: Timeline,
+    timeline: Option<Timeline>,
     language: String,
     panels: HashMap<Panel, (MoveView, (f64, f64))>,
 }
@@ -1195,10 +1243,22 @@ impl Frozen {
         Models {
             next_buy: self.next_buy.as_ref(),
             item_diff: self.item_diff.as_ref(),
-            skills: &self.skills,
+            skills: self.skills.as_ref(),
             wards: self.wards.as_ref(),
-            timeline: &self.timeline,
+            timeline: self.timeline.as_ref(),
             in_move_mode: true,
+        }
+    }
+
+    /// The slider's current value: the plates are drawn with it, whatever the
+    /// state they stand frozen in (`--ov-plate` is set on every storage
+    /// change, ui/overlay.js:78-87).
+    fn set_opacity(&mut self, percent: f64) {
+        if let Some(model) = &mut self.next_buy {
+            model.opacity_percent = percent;
+        }
+        if let Some(model) = &mut self.skills {
+            model.opacity_percent = percent;
         }
     }
 }

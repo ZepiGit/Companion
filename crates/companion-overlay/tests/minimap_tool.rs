@@ -464,6 +464,85 @@ fn panel_under_a_protruding_target(rig: &mut ShellRig) -> egui::Pos2 {
     outside
 }
 
+/// A point on the frame that no button covers (targets, resize handle) and a
+/// panel placeholder under it, saved there. The frame is the page's own
+/// element above the panels: a press on the bare part is the frame's.
+fn panel_under_the_bare_frame(rig: &mut ShellRig) -> egui::Pos2 {
+    let frame = rig.harness.get_by_label(&en("minimap.frame")).rect();
+    let buttons: Vec<egui::Rect> = rig
+        .harness
+        .query_all(by().role(Role::Button))
+        .map(|node| node.rect().expand(4.0))
+        .collect();
+    let mut bare = None;
+    let mut y = frame.top() + 40.0;
+    'scan: while y < frame.bottom() - 40.0 {
+        let mut x = frame.left() + 40.0;
+        while x < frame.right() - 40.0 {
+            let at = egui::pos2(x, y);
+            if !buttons.iter().any(|rect| rect.contains(at)) {
+                bare = Some(at);
+                break 'scan;
+            }
+            x += 5.0;
+        }
+        y += 5.0;
+    }
+    let at = bare.expect("a bare part of the frame");
+    // The timeline's placeholder (90 x 22) with the point inside it.
+    let corner = at - egui::vec2(20.0, 8.0);
+    rig.shared.lock().expect("state").prefs_mut().set_item(
+        keys::OVERLAY_PANEL_POS_V1,
+        &format!(r#"{{"timers":{{"x":{},"y":{}}}}}"#, corner.x, corner.y),
+    );
+    rig.harness.run_steps(2);
+    at
+}
+
+#[test]
+fn a_whole_gesture_on_the_bare_frame_over_a_panel_moves_the_frame_only() {
+    let golden = case("tool-anchor-pick");
+    let mut rig = ShellRig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    rig.play_case(&golden, 2);
+    let at = panel_under_the_bare_frame(&mut rig);
+    let panels = stored(&rig, keys::OVERLAY_PANEL_POS_V1);
+    let frame = (field(&rig, "X"), field(&rig, "Y"));
+
+    gesture_in_one_batch(&mut rig, at, at - egui::vec2(100.0, 50.0));
+    assert_ne!(
+        (field(&rig, "X"), field(&rig, "Y")),
+        frame,
+        "the frame followed the pointer"
+    );
+    assert_eq!(
+        stored(&rig, keys::OVERLAY_PANEL_POS_V1),
+        panels,
+        "the panel under the frame was neither dragged nor saved"
+    );
+}
+
+#[test]
+fn a_split_gesture_on_the_bare_frame_over_a_panel_moves_the_frame_only() {
+    let golden = case("tool-anchor-pick");
+    let mut rig = ShellRig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    rig.play_case(&golden, 2);
+    let at = panel_under_the_bare_frame(&mut rig);
+    let panels = stored(&rig, keys::OVERLAY_PANEL_POS_V1);
+    let frame = (field(&rig, "X"), field(&rig, "Y"));
+    let to = at - egui::vec2(100.0, 50.0);
+
+    rig.harness.hover_at(at);
+    rig.harness.run_steps(1);
+    rig.harness.drag_at(at);
+    rig.harness.run_steps(2);
+    rig.harness.hover_at(to);
+    rig.harness.run_steps(2);
+    rig.harness.drop_at(to);
+    rig.harness.run_steps(2);
+    assert_ne!((field(&rig, "X"), field(&rig, "Y")), frame);
+    assert_eq!(stored(&rig, keys::OVERLAY_PANEL_POS_V1), panels);
+}
+
 #[test]
 fn a_press_on_the_part_of_a_target_outside_the_frame_is_not_the_panels() {
     let golden = case("tool-anchor-pick");

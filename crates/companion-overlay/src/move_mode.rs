@@ -103,6 +103,19 @@ pub fn next_buy_render(allowed: bool, switch_on: bool, model: &NextBuyModel) -> 
     }
 }
 
+/// What the renderer of a panel that empties its node whenever it hides it
+/// (`#skills`, `#itemdiff`, `#wards`, ui/overlay.js:635-726) does: it builds
+/// the content when the panel is allowed at all (master and switch) and has
+/// something to draw, and empties the node otherwise. The hold is not part of
+/// it: a panel a hold hides has built its content.
+pub fn panel_render(renders: bool, has_model: bool) -> Render {
+    if renders && has_model {
+        Render::Show
+    } else {
+        Render::Clear
+    }
+}
+
 /// The content a panel's node holds: what its renderer built last and has
 /// not emptied since. Move mode shows it whether the panel is hidden or not.
 #[derive(Clone, Debug, PartialEq)]
@@ -119,14 +132,22 @@ impl<T> Default for Retained<T> {
 impl<T: Clone + PartialEq> Retained<T> {
     /// One run of the renderer with `model`.
     pub fn apply(&mut self, render: Render, model: &T) {
-        match render {
-            Render::Show => {
+        self.update(render, Some(model));
+    }
+
+    /// One run of the renderer; `model` is what it built from, `None` when it
+    /// had nothing (a run that shows needs one).
+    pub fn update(&mut self, render: Render, model: Option<&T>) {
+        match (render, model) {
+            (Render::Show, Some(model)) => {
                 if self.content.as_ref() != Some(model) {
                     self.content = Some(model.clone());
                 }
             }
-            Render::Keep => {}
-            Render::Clear => self.content = None,
+            (Render::Show | Render::Clear, None) | (Render::Clear, Some(_)) => {
+                self.content = None;
+            }
+            (Render::Keep, _) => {}
         }
     }
 

@@ -356,43 +356,38 @@ impl PanelGate {
         self.fresh(panel.freshness(), input)
     }
 
+    /// Whether the renderer of `panel` builds its content in this state: the
+    /// panel's own gates (master switch, its switch, evidence age) as outside
+    /// move mode, without the hold, which only hides what was built, and for
+    /// a shown window (a hidden one does not render at all, overlay.js:766).
+    pub fn renders(self, panel: Panel, input: &GateInput) -> bool {
+        let mut outside = input.clone();
+        outside.moving = false;
+        outside.window_hidden = false;
+        outside.hold_mode = HoldMode::Always;
+        self.visible(panel, &outside)
+    }
+
     /// What `panel` shows when move mode starts. `has_model` says whether the
-    /// panel's model has anything to draw; for most panels the model is built
-    /// from the live data alone, so the gates the panel keeps outside move mode
-    /// (its switch and its evidence age) are asked here, and the hold is not.
+    /// panel's node holds content then: what its renderer built last and did
+    /// not empty since (`move_mode::Retained`, filled by the shell from
+    /// [`renders`](Self::renders) and `move_mode::panel_render`).
     ///
     /// The page forces every grabbable panel on screen (ui/overlay.html:74-80,
-    /// ui/jungle-tracker.css:18) but leaves the content its renderer built in
-    /// it, and the renderers only stop at the mode's start
-    /// (overlay.js:357 and the likes): a panel a hold hides has built its
-    /// content and keeps it, a panel the switch turned off had its content
-    /// cleared and gets the name. The two exceptions state their own presence
-    /// in `has_model`: the timeline's rows already passed their gates, and
-    /// the item plate keeps what it last showed through every hiding that
-    /// does not empty it (`move_mode::Retained`).
+    /// ui/jungle-tracker.css:18) and leaves the children in it; the renderers
+    /// only stop at the mode's start (overlay.js:357 and the likes). So a
+    /// panel a hold hides keeps its content, one the switch emptied or that
+    /// never had any gets the name, and whether the window shows is the only
+    /// thing the gate still decides live.
     pub fn move_view(self, panel: Panel, input: &GateInput, has_model: bool) -> MoveView {
         // A panel is grabbable only while overlays are allowed and the page is
         // shown; `visible` owns both conditions.
         if !self.visible(panel, input) || !Panel::MOVABLE.contains(&panel) {
             return MoveView::Hidden;
         }
-        let content = match panel {
-            // overlay.js:248-250 — the real route is cleared before the
-            // placeholder is added.
-            Panel::JungleRoute => false,
-            // The rows of the two groups were filtered by their own switches,
-            // holds and evidence when the model was built; the item plate
-            // is only hidden by its switch and the game (overlay.js:358-370),
-            // its content stays. The caller passes what the plate kept.
-            Panel::Timers | Panel::Items => has_model,
-            _ => {
-                let mut outside = input.clone();
-                outside.moving = false;
-                outside.hold_mode = HoldMode::Always;
-                has_model && self.visible(panel, &outside)
-            }
-        };
-        if content {
+        // overlay.js:248-250 — the real route is cleared before the
+        // placeholder is added.
+        if panel != Panel::JungleRoute && has_model {
             MoveView::Content
         } else {
             MoveView::Placeholder

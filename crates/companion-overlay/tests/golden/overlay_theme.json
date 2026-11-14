@@ -175,7 +175,7 @@
   "moveMode": {
     "nothing to show": {
       "models": [],
-      "switchedOff": [],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "none",
@@ -420,7 +420,7 @@
         "skills",
         "itemdiff"
       ],
-      "switchedOff": [],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "block",
@@ -665,7 +665,7 @@
         "skills",
         "itemdiff"
       ],
-      "switchedOff": [],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "none",
@@ -907,12 +907,9 @@
     "skills switched off": {
       "models": [
         "panel",
-        "skills",
         "itemdiff"
       ],
-      "switchedOff": [
-        "skills"
-      ],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "block",
@@ -1151,14 +1148,257 @@
         }
       }
     },
+    "window hidden through the update": {
+      "models": [
+        "panel",
+        "skills",
+        "itemdiff"
+      ],
+      "caughtUp": true,
+      "before": {
+        "panel": {
+          "display": "block",
+          "outline": "none",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 340,
+          "height": 68
+        },
+        "skills": {
+          "display": "block",
+          "outline": "none",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 131,
+          "height": 77
+        },
+        "itemdiff": {
+          "display": "block",
+          "outline": "none",
+          "content": 1,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 560,
+          "height": 413
+        },
+        "wards": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        },
+        "timers": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungler": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungle-route": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "during": {
+        "panel": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 222.83,
+          "height": 68
+        },
+        "skills": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 131,
+          "height": 77
+        },
+        "itemdiff": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 1,
+          "placeholder": false,
+          "hint": null,
+          "hidden": false,
+          "holdHidden": false,
+          "width": 560,
+          "height": 413
+        },
+        "wards": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Control wards used",
+          "hidden": true,
+          "holdHidden": true,
+          "width": 142.64,
+          "height": 22
+        },
+        "timers": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Timers",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 90,
+          "height": 22
+        },
+        "jungler": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Enemy jungler",
+          "hidden": true,
+          "holdHidden": false,
+          "width": 127.33,
+          "height": 38
+        },
+        "jungle-route": {
+          "display": "block",
+          "outline": "2px dashed",
+          "content": 0,
+          "placeholder": true,
+          "hint": "⠿ Recommended jungle route",
+          "hidden": true,
+          "holdHidden": true,
+          "width": 205.02,
+          "height": 38
+        }
+      },
+      "after": {
+        "panel": {
+          "display": "none",
+          "outline": "none",
+          "content": 3,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "skills": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "itemdiff": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "wards": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        },
+        "timers": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungler": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": false,
+          "width": 0,
+          "height": 0
+        },
+        "jungle-route": {
+          "display": "none",
+          "outline": "none",
+          "content": 0,
+          "placeholder": false,
+          "hint": null,
+          "hidden": true,
+          "holdHidden": true,
+          "width": 0,
+          "height": 0
+        }
+      }
+    },
     "item progress switched off": {
       "models": [
         "panel",
         "itemdiff"
       ],
-      "switchedOff": [
-        "panel"
-      ],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "none",
@@ -1401,7 +1641,7 @@
       "models": [
         "panel"
       ],
-      "switchedOff": [],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "none",
@@ -1644,7 +1884,7 @@
       "models": [
         "itemdiff"
       ],
-      "switchedOff": [],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "none",
@@ -1889,7 +2129,7 @@
         "itemdiff",
         "wards"
       ],
-      "switchedOff": [],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "block",
@@ -2133,7 +2373,7 @@
         "panel",
         "itemdiff"
       ],
-      "switchedOff": [],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "block",
@@ -2378,7 +2618,7 @@
         "itemdiff",
         "timers"
       ],
-      "switchedOff": [],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "block",
@@ -2622,7 +2862,7 @@
         "panel",
         "itemdiff"
       ],
-      "switchedOff": [],
+      "caughtUp": false,
       "before": {
         "panel": {
           "display": "none",
