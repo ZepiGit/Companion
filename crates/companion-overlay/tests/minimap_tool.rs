@@ -203,17 +203,25 @@ fn the_frame_moves_and_resizes_under_the_pointer() {
             .value()
             .unwrap_or_default()
     };
-    rig.harness.drag_at(egui::pos2(1100.0, 500.0));
+    // The oracle presses at (1100, 500); in a window a target button may
+    // sit there and would own the press, so the same moves start from a
+    // free spot in the frame's top-left corner.
+    let press = egui::pos2(1030.0, 470.0);
+    assert!(
+        free_of_targets(&rig, press),
+        "the press lands on the frame itself"
+    );
+    rig.harness.drag_at(press);
     rig.harness.run_steps(2);
-    rig.harness.hover_at(egui::pos2(1000.0, 450.0));
+    rig.harness.hover_at(press - egui::vec2(100.0, 50.0));
     rig.harness.run_steps(2);
     assert_eq!(
         (field(&rig, "X"), field(&rig, "Y")),
         ("1370".into(), "605".into())
     );
-    rig.harness.hover_at(egui::pos2(1300.0, 900.0));
+    rig.harness.hover_at(press + egui::vec2(200.0, 400.0));
     rig.harness.run_steps(2);
-    rig.harness.drop_at(egui::pos2(1300.0, 900.0));
+    rig.harness.drop_at(press + egui::vec2(200.0, 400.0));
     rig.harness.run_steps(2);
     assert_eq!(
         (field(&rig, "X"), field(&rig, "Y")),
@@ -272,6 +280,103 @@ fn set_location_places_the_selected_target_where_the_frame_is_pressed() {
     assert!(
         rig.painted("Blue Inhibitor R"),
         "the placed target has a button on the frame"
+    );
+}
+
+/// Whether `at` lies outside every button on the frame (targets and the
+/// resize handle).
+fn free_of_targets(rig: &ShellRig, at: egui::Pos2) -> bool {
+    rig.harness
+        .query_all(by().role(Role::Button))
+        .all(|node| !node.rect().contains(at))
+}
+
+/// The shell of `tool-anchor-pick` with "Set location" pressed for the
+/// selected blue bottom inhibitor, before anything is placed.
+fn locating_rig() -> ShellRig {
+    let golden = case("tool-anchor-pick");
+    let mut rig = ShellRig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    rig.play_case(&golden, 4);
+    assert!(rig.painted(&en("minimap.pickAnchor")));
+    rig
+}
+
+#[test]
+fn a_click_on_a_target_while_locating_places_nothing() {
+    // The page's targets live in a layer of their own: their press never
+    // reaches the frame's pointerdown (ui/minimap-timers.js:203-264). The
+    // click selects the target and, for a camp, tries to start it; picking
+    // goes on.
+    let mut rig = locating_rig();
+    let before = stored(&rig, keys::MINIMAP_CALIBRATION_V1);
+    click(&mut rig, "Blue Wolves", Role::Button);
+    assert_eq!(
+        stored(&rig, keys::MINIMAP_CALIBRATION_V1),
+        before,
+        "no point was written where the target sits"
+    );
+    let tool = rig.shared.lock().expect("state").minimap_tool().clone();
+    assert!(tool.locating(), "still picking");
+    assert!(tool.draft().expect("a draft").anchors.is_empty());
+    let view = tool.view(None, None, Lang::En);
+    assert_eq!(view.selected.as_deref(), Some("jungle:OrderWolves1"));
+    // Without a duration the start is refused, as the page refuses it.
+    assert_eq!(view.status, Some("minimap.startMissing"));
+}
+
+#[test]
+fn a_drag_that_starts_on_a_target_does_not_move_the_frame() {
+    let golden = case("tool-anchor-pick");
+    let mut rig = ShellRig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    rig.play_case(&golden, 2);
+    let field = |rig: &ShellRig, label: &str| {
+        rig.harness
+            .get(by().label(label).role(Role::TextInput))
+            .value()
+            .unwrap_or_default()
+    };
+    let start = rig.centre_of("Dragon");
+    rig.harness.drag_at(start);
+    rig.harness.run_steps(2);
+    rig.harness.hover_at(start - egui::vec2(150.0, 120.0));
+    rig.harness.run_steps(2);
+    rig.harness.drop_at(start - egui::vec2(150.0, 120.0));
+    rig.harness.run_steps(2);
+    assert_eq!(
+        (field(&rig, "X"), field(&rig, "Y")),
+        ("1640".into(), "800".into()),
+        "the frame stays where it was"
+    );
+    assert!(!rig.shared.lock().expect("state").minimap_tool().dragging());
+}
+
+#[test]
+fn a_press_and_its_release_in_one_batch_still_place_the_point() {
+    // The page places on pointerdown; a quick click whose press and release
+    // reach the window in the same frame is a press all the same.
+    let golden = case("tool-anchor-pick");
+    let mut rig = locating_rig();
+    let at = egui::pos2(1710.0, 1010.0);
+    let events = &mut rig.harness.input_mut().events;
+    events.push(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        events.push(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    rig.harness.step();
+    rig.harness.run_steps(2);
+    assert_eq!(
+        stored(&rig, keys::MINIMAP_CALIBRATION_V1).map(Value::String),
+        Some(golden.snapshots[5]["storage"]["calibration"].clone())
+    );
+    assert!(rig.painted(&en("minimap.saved")));
+    assert!(
+        !rig.shared.lock().expect("state").minimap_tool().dragging(),
+        "the release ended the press"
     );
 }
 

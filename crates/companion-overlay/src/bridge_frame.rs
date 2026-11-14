@@ -11,10 +11,17 @@
 //! 32-marker cap and the evidence binding are `companion_core`'s; the bridge
 //! sets its own TTL and refuses stale evidence on its side.
 
+use std::future::Future;
+use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use companion_core::overlay::minimap_layer::{bridge_payload, MinimapFrame, CALIBRATION_KEY};
+use companion_ipc::commands::{CommandName, PublishNativeOverlayMinimapArgs};
+use companion_ipc::protocol::session::ClientSession;
 use serde_json::Value;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::mpsc;
 
 use crate::app::{gate_input_for, Shell};
 use crate::gate::{Bound, Freshness, Panel, PanelGate};
@@ -71,6 +78,57 @@ fn next_expiry(state: &OverlayState, now: Duration) -> Option<Duration> {
     let relic = gate.evidence_left(rule, &gate_input_for(state, Panel::Relics, now));
     let left = [live, relic].into_iter().flatten().min()?;
     Some(now + Duration::from_millis(left.as_millis() as u64) + EXPIRY_MARGIN)
+}
+
+/// The task that carries the frames to the host:
+/// `invoke("publish_native_overlay_minimap", { frame })` for every frame the
+/// returned sender gets, at once and in that order, like the page's
+/// `invoke` without `await` (ui/overlay.js:1138). No reply holds back the
+/// next frame: the bridge takes a frame only while its evidence binding is
+/// younger than 1200 ms, and a reply may take the full invoke timeout. A
+/// refused publish calls `rejected`, whenever its reply comes.
+pub fn spawn_sender<S>(
+    session: ClientSession<S>,
+    rejected: impl Fn() + Send + Sync + 'static,
+) -> mpsc::UnboundedSender<Value>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let (sender, mut frames) = mpsc::unbounded_channel::<Value>();
+    let rejected = Arc::new(rejected);
+    tokio::spawn(async move {
+        while let Some(frame) = frames.recv().await {
+            let args = serde_json::to_value(PublishNativeOverlayMinimapArgs { frame })
+                .expect("publish_native_overlay_minimap args serialize");
+            let session = session.clone();
+            let mut call = Box::pin(async move {
+                session
+                    .invoke(CommandName::PublishNativeOverlayMinimap.as_str(), args)
+                    .await
+            });
+            // The first poll, here and in the order of the frames, takes the
+            // request id and writes the request, or queues for the writer,
+            // whose lock hands out in arrival order. Only the wait for the
+            // reply moves to a task of its own.
+            let first = std::future::poll_fn(|cx| Poll::Ready(call.as_mut().poll(cx))).await;
+            match first {
+                Poll::Ready(outcome) => {
+                    if outcome.is_err() {
+                        rejected();
+                    }
+                }
+                Poll::Pending => {
+                    let rejected = Arc::clone(&rejected);
+                    tokio::spawn(async move {
+                        if call.await.is_err() {
+                            rejected();
+                        }
+                    });
+                }
+            }
+        }
+    });
+    sender
 }
 
 fn offer(state: &mut OverlayState, frame: &MinimapFrame, shell: &dyn Shell) {

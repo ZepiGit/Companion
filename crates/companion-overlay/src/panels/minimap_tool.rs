@@ -22,7 +22,7 @@ use egui::{
 use crate::app::lang_of;
 use crate::minimap::ToolAction;
 use crate::panels::PanelCtx;
-use crate::theme::{css_mono, MinimapPalette};
+use crate::theme::{css_mono, css_mono_bold, MinimapPalette};
 
 /// `#minimap-tool { left: 18px; top: 18px; width: 340px; padding: 14px;
 /// border: 1px; font: 13px/1.45 Consolas, monospace }`, `h3 { font-size:
@@ -174,33 +174,41 @@ fn frame_box(
             t("minimap.resize", lang),
         )
     });
-    let (pressed, released, down, origin, latest, moved) = ui.input(|input| {
+    let (press, released, down, latest, moved) = ui.input(|input| {
         let pointer = &input.pointer;
         (
-            pointer.primary_pressed(),
+            primary_press(&input.events),
             pointer.primary_released(),
             pointer.primary_down(),
-            pointer.press_origin(),
             pointer.latest_pos(),
             pointer.delta() != Vec2::ZERO,
         )
     });
     // The press lands on whatever lies on top (a target button, the tool);
     // the frame hears only its own, like the page's pointerdown listener.
-    if pressed && (body.is_pointer_button_down_on() || grip.is_pointer_button_down_on()) {
-        if let Some(at) = origin {
-            actions.push(ToolAction::PointerDown {
-                x: f64::from(at.x),
-                y: f64::from(at.y),
-                resize: grip.is_pointer_button_down_on() && handle.contains(at),
-            });
-        }
+    // egui names the owner: the widget the button is down on, or, when the
+    // release came in the same batch, the widget it clicked.
+    let owns =
+        |response: &egui::Response| response.is_pointer_button_down_on() || response.clicked();
+    let mut pressed_here = None;
+    if let Some(at) = press.filter(|_| owns(&body) || owns(&grip)) {
+        actions.push(ToolAction::PointerDown {
+            x: f64::from(at.x),
+            y: f64::from(at.y),
+            resize: owns(&grip) && handle.contains(at),
+        });
+        pressed_here = Some(at);
     }
-    if dragging {
+    if dragging || pressed_here.is_some() {
         if let Some(at) = latest {
             // The release frame still moves first: the browser sends the
-            // last pointermove before pointerup.
-            if moved || released {
+            // last pointermove before pointerup. A press of this frame moves
+            // only once the pointer has left the spot it went down on.
+            let moved = match pressed_here {
+                Some(origin) => at != origin,
+                None => moved || released,
+            };
+            if moved {
                 actions.push(ToolAction::PointerMove {
                     x: f64::from(at.x),
                     y: f64::from(at.y),
@@ -211,6 +219,21 @@ fn frame_box(
             actions.push(ToolAction::PointerUp);
         }
     }
+}
+
+/// Where the primary button went down during this frame, if it did. Read
+/// from the events, because a release in the same batch has already cleared
+/// the pointer's own press state by the time the frame runs.
+fn primary_press(events: &[egui::Event]) -> Option<Pos2> {
+    events.iter().find_map(|event| match event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            ..
+        } => Some(*pos),
+        _ => None,
+    })
 }
 
 fn target_button(
@@ -228,10 +251,13 @@ fn target_button(
         TARGET_FONT * TARGET_LINE + 2.0 * (TARGET_PAD_Y + 1.0),
     );
     let rect = Rect::from_center_size(Pos2::new(target.left as f32, target.top as f32), size);
+    // A target owns every press on it, a drag as much as a click, so none
+    // reaches the frame underneath: the page keeps its targets in a layer
+    // above the frame whose events never bubble into it.
     let response = ui.interact(
         rect,
         Id::unique(("minimap-target", &target.id)),
-        Sense::click(),
+        Sense::click_and_drag(),
     );
     let painter = ui.painter();
     painter.rect_filled(rect, 0.0, palette.target_fill);
@@ -271,9 +297,10 @@ fn panel(
         .show(ui, |ui| {
             ui.set_width(TOOL_WIDTH);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
+            // An `h3`: the tool's Consolas in the bold weight of a heading.
             ui.label(
                 RichText::new(t("minimap.title", lang))
-                    .size(HEADING_FONT)
+                    .font(FontId::new(HEADING_FONT, css_mono_bold(ui.ctx())))
                     .color(palette.tool_text),
             );
             ui.add_space(8.0 + 6.0);

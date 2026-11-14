@@ -12,7 +12,10 @@ use companion_core::overlay::minimap_layer::LayerView;
 use companion_overlay::minimap::{self, Origin};
 use companion_overlay::panels::minimap_layer::{self as layer, MARKER_BORDER, MARKER_FONT};
 use companion_overlay::panels::PanelCtx;
-use companion_overlay::theme::{css_color, Theme};
+use companion_overlay::theme::{
+    css_color, install_fonts_and_faces, read_system_faces_from, system_face_paths, FontFiles,
+    SystemFaces, Theme, CSS_MONO_BOLD_FAMILY, CSS_MONO_FAMILY, CSS_SANS_BOLD_FAMILY,
+};
 use egui_kittest::Harness;
 use minimap_replay::{
     assert_close, case, install_test_fonts, layer_json, replay_all, repo_root, Replay, ShellRig,
@@ -443,6 +446,165 @@ fn the_layer_takes_its_colours_from_the_theme_it_is_given() {
     // The number keeps its model colour (normal; gold below 30 s).
     assert_eq!(heal[4], css_color("#E2E4E9"));
     assert_eq!(text_colours(&shapes, "23")[4], css_color("#F0BD69"));
+}
+
+/// The font family each painted text with this content was laid out in.
+fn families_of(shapes: &[egui::Shape], text: &str) -> Vec<egui::FontFamily> {
+    shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Text(shape) if shape.galley.text() == text => {
+                Some(shape.galley.job.sections[0].format.font_id.family.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn each_label_takes_the_family_its_css_stack_resolves_to() {
+    // `.minimap-timer { font: 600 … Consolas, monospace }` (ui/overlay.html),
+    // the inhibitor label `bold … Roboto, sans-serif`
+    // (ui/inhibitor-timers.js), the relic number `400 … Consolas, monospace`
+    // (ui/aram-heal-timers.js): three stacks, three families.
+    let theme = Theme::terminal();
+    let mono_bold = egui::FontFamily::Name("CssMonoBold".into());
+    let sans_bold = egui::FontFamily::Name("CssSansBold".into());
+    let mono = egui::FontFamily::Name("CssMono".into());
+    let markers = view_after("manual-camp-start-and-session", 7, (1600.0, 760.0));
+    let shapes = painted_shapes(&theme, &markers);
+    assert_eq!(
+        families_of(&shapes, "4:10"),
+        std::slice::from_ref(&mono_bold)
+    );
+    assert_eq!(families_of(&shapes, "M 1:20"), [mono_bold]);
+    let observed = map12_measured();
+    let shapes = painted_shapes(&theme, &observed);
+    assert_eq!(
+        families_of(&shapes, "4:10"),
+        vec![sans_bold; 9],
+        "label and its shadows"
+    );
+    assert_eq!(
+        families_of(&shapes, "53"),
+        vec![mono; 5],
+        "number and its outline"
+    );
+}
+
+/// The fonts of each minimap family after an install with `faces`.
+fn families_installed(faces: SystemFaces) -> [Vec<String>; 3] {
+    let ctx = egui::Context::default();
+    let dir = repo_root().join("ui/assets/fonts");
+    let files = FontFiles {
+        regular: std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).ok(),
+        bold: std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).ok(),
+        system_mono: Some(probe_face()),
+    };
+    install_fonts_and_faces(&ctx, files, faces);
+    let mut seen = None;
+    for _ in 0..2 {
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            seen = Some(ui.ctx().fonts(|fonts| {
+                [CSS_MONO_FAMILY, CSS_MONO_BOLD_FAMILY, CSS_SANS_BOLD_FAMILY].map(|name| {
+                    fonts.definitions().families[&egui::FontFamily::Name(name.into())].clone()
+                })
+            }));
+        });
+        output.drop_without_applying_deltas();
+    }
+    seen.expect("the frame ran")
+}
+
+/// A font file that stands in for a system face.
+fn probe_face() -> Vec<u8> {
+    std::fs::read(repo_root().join("ui/assets/fonts/JetBrainsMono-Regular.ttf")).expect("a font")
+}
+
+#[test]
+fn the_system_faces_lead_their_css_families_and_egui_stands_in_for_the_generic_ones() {
+    let defaults = egui::FontDefinitions::default().families;
+    let generic_mono = defaults[&egui::FontFamily::Monospace].clone();
+    let generic_sans = defaults[&egui::FontFamily::Proportional].clone();
+    let with = |first: &[&str], rest: &[String]| {
+        first
+            .iter()
+            .map(|name| (*name).to_owned())
+            .chain(rest.iter().cloned())
+            .collect::<Vec<_>>()
+    };
+
+    // Windows: bold Consolas for weight 600, the sans face for Roboto.
+    let [mono, mono_bold, sans_bold] = families_installed(SystemFaces {
+        mono_bold: Some(probe_face()),
+        sans_bold: Some(probe_face()),
+    });
+    assert_eq!(mono, with(&["SystemMono"], &generic_mono));
+    assert_eq!(
+        mono_bold,
+        with(&["SystemMonoBold", "SystemMono"], &generic_mono)
+    );
+    assert_eq!(sans_bold, with(&["SystemSansBold"], &generic_sans));
+
+    // No system faces: the generic families of egui, never the JetBrains
+    // Mono of the plate panels (which leads egui's proportional family here).
+    let [_, mono_bold, sans_bold] = families_installed(SystemFaces::default());
+    assert_eq!(mono_bold, with(&["SystemMono"], &generic_mono));
+    assert_eq!(sans_bold, generic_sans);
+    assert!(!sans_bold.iter().any(|name| name.starts_with("JetBrains")));
+    assert!(!mono_bold.iter().any(|name| name.starts_with("JetBrains")));
+}
+
+#[test]
+fn the_webview_faces_are_looked_up_where_windows_keeps_them() {
+    let paths = system_face_paths(
+        Some(std::ffi::OsStr::new("D:\\Win")),
+        Some(std::ffi::OsStr::new("C:\\Users\\me\\AppData\\Local")),
+    );
+    let fonts = std::path::PathBuf::from("D:\\Win").join("Fonts");
+    assert_eq!(paths.mono_bold, fonts.join("consolab.ttf"));
+    assert_eq!(
+        paths.sans_bold,
+        [
+            fonts.join("Roboto-Bold.ttf"),
+            std::path::PathBuf::from("C:\\Users\\me\\AppData\\Local")
+                .join("Microsoft")
+                .join("Windows")
+                .join("Fonts")
+                .join("Roboto-Bold.ttf"),
+            fonts.join("arialbd.ttf"),
+        ]
+    );
+    let default = system_face_paths(None, None);
+    assert_eq!(
+        default.mono_bold,
+        std::path::PathBuf::from("C:\\Windows")
+            .join("Fonts")
+            .join("consolab.ttf")
+    );
+    assert_eq!(
+        default.sans_bold.len(),
+        2,
+        "no per-user folder without LOCALAPPDATA"
+    );
+
+    // The first readable, non-empty file wins: Arial Bold without Roboto,
+    // Roboto when it is installed; an empty file is no font.
+    let dir = std::env::temp_dir().join(format!("overlay-faces-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("Fonts")).expect("temp folder");
+    let at = |name: &str| dir.join("Fonts").join(name);
+    std::fs::write(at("arialbd.ttf"), b"arial").expect("write");
+    std::fs::write(at("consolab.ttf"), b"").expect("write");
+    let paths = system_face_paths(Some(dir.as_os_str()), None);
+    let faces = read_system_faces_from(&paths);
+    assert_eq!(faces.sans_bold.as_deref(), Some(&b"arial"[..]));
+    assert_eq!(faces.mono_bold, None);
+    std::fs::write(at("Roboto-Bold.ttf"), b"roboto").expect("write");
+    std::fs::write(at("consolab.ttf"), b"consolas").expect("write");
+    let faces = read_system_faces_from(&paths);
+    std::fs::remove_dir_all(&dir).expect("temp folder goes");
+    assert_eq!(faces.sans_bold.as_deref(), Some(&b"roboto"[..]));
+    assert_eq!(faces.mono_bold.as_deref(), Some(&b"consolas"[..]));
 }
 
 #[test]

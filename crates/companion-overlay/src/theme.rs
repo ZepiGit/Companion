@@ -325,17 +325,33 @@ pub fn read_system_mono() -> Option<Vec<u8>> {
 /// exists in every case: without the system face it is egui's own monospace,
 /// the stand-in for the generic `monospace` of the stack.
 pub fn install_fonts_with(ctx: &egui::Context, files: FontFiles) {
+    install_fonts_and_faces(ctx, files, SystemFaces::default());
+}
+
+/// [`install_fonts_with`] plus the system faces of the minimap's two other
+/// stacks ([`read_system_faces`]). [`CSS_MONO_BOLD_FAMILY`] and
+/// [`CSS_SANS_BOLD_FAMILY`] exist in every case, built like
+/// [`CSS_MONO_FAMILY`]: the system face first, egui's own family of the
+/// generic name behind it.
+pub fn install_fonts_and_faces(ctx: &egui::Context, files: FontFiles, faces: SystemFaces) {
     let FontFiles {
         regular,
         bold,
         system_mono,
     } = files;
     let mut definitions = egui::FontDefinitions::default();
-    let mut css_mono = definitions
-        .families
-        .get(&FontFamily::Monospace)
-        .cloned()
-        .unwrap_or_default();
+    let generic = |definitions: &egui::FontDefinitions, family: FontFamily| {
+        definitions
+            .families
+            .get(&family)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let mut css_mono = generic(&definitions, FontFamily::Monospace);
+    let mut css_mono_bold = css_mono.clone();
+    // egui's proportional family before JetBrains Mono joins it below: the
+    // stand-in for the generic `sans-serif`.
+    let mut css_sans_bold = generic(&definitions, FontFamily::Proportional);
     if let Some(bytes) = system_mono {
         definitions.font_data.insert(
             SYSTEM_MONO.to_owned(),
@@ -343,10 +359,31 @@ pub fn install_fonts_with(ctx: &egui::Context, files: FontFiles) {
         );
         // First, so its glyphs win; what it lacks falls through to egui's.
         css_mono.insert(0, SYSTEM_MONO.to_owned());
+        // Without a bold face the browser emboldens the regular one; egui
+        // cannot, so the regular face stands in.
+        css_mono_bold.insert(0, SYSTEM_MONO.to_owned());
+    }
+    for (name, bytes, family) in [
+        (SYSTEM_MONO_BOLD, faces.mono_bold, &mut css_mono_bold),
+        (SYSTEM_SANS_BOLD, faces.sans_bold, &mut css_sans_bold),
+    ] {
+        if let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty()) {
+            definitions.font_data.insert(
+                name.to_owned(),
+                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+            );
+            family.insert(0, name.to_owned());
+        }
     }
     definitions
         .families
         .insert(FontFamily::Name(CSS_MONO_FAMILY.into()), css_mono);
+    definitions
+        .families
+        .insert(FontFamily::Name(CSS_MONO_BOLD_FAMILY.into()), css_mono_bold);
+    definitions
+        .families
+        .insert(FontFamily::Name(CSS_SANS_BOLD_FAMILY.into()), css_sans_bold);
     if let Some(regular) = regular.filter(|bytes| !bytes.is_empty()) {
         definitions.font_data.insert(
             "JetBrainsMono".to_owned(),
@@ -375,6 +412,108 @@ pub fn install_fonts_with(ctx: &egui::Context, files: FontFiles) {
 
 /// Font name of the system face inside [`CSS_MONO_FAMILY`].
 const SYSTEM_MONO: &str = "SystemMono";
+/// Font names of the system faces of [`SystemFaces`].
+const SYSTEM_MONO_BOLD: &str = "SystemMonoBold";
+const SYSTEM_SANS_BOLD: &str = "SystemSansBold";
+
+/// The family of `font: 600 … Consolas, monospace` (the minimap markers and
+/// the calibration tool's heading): weight 600 picks the bold Consolas face,
+/// and the browser emboldens the regular one where that is missing.
+pub const CSS_MONO_BOLD_FAMILY: &str = "CssMonoBold";
+
+/// The family of `font-weight: bold; font-family: Roboto, sans-serif` (the
+/// inhibitor labels). Windows ships no Roboto, so the webview falls back to
+/// its generic `sans-serif`, Arial; a Roboto the user installed comes first.
+pub const CSS_SANS_BOLD_FAMILY: &str = "CssSansBold";
+
+/// [`CSS_MONO_BOLD_FAMILY`] once the fonts are installed, else the plain
+/// monospace family.
+pub fn css_mono_bold(ctx: &egui::Context) -> FontFamily {
+    installed_or(ctx, CSS_MONO_BOLD_FAMILY, FontFamily::Monospace)
+}
+
+/// [`CSS_SANS_BOLD_FAMILY`] once the fonts are installed, else the plain
+/// proportional family.
+pub fn css_sans_bold(ctx: &egui::Context) -> FontFamily {
+    installed_or(ctx, CSS_SANS_BOLD_FAMILY, FontFamily::Proportional)
+}
+
+fn installed_or(ctx: &egui::Context, name: &str, fallback: FontFamily) -> FontFamily {
+    let family = FontFamily::Name(name.into());
+    if ctx.fonts(|fonts| fonts.families().contains(&family)) {
+        family
+    } else {
+        fallback
+    }
+}
+
+/// The system faces the webview reaches for the minimap's stacks on
+/// Windows, beyond the Consolas of `--font-mono`. Each is optional.
+#[derive(Default)]
+pub struct SystemFaces {
+    /// Consolas Bold, for weight 600 on `Consolas, monospace`.
+    pub mono_bold: Option<Vec<u8>>,
+    /// The bold sans-serif face behind `Roboto, sans-serif`.
+    pub sans_bold: Option<Vec<u8>>,
+}
+
+/// Where those faces live, in the order the webview would take them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SystemFacePaths {
+    pub mono_bold: std::path::PathBuf,
+    /// Roboto Bold installed for everyone or for the user, then Arial Bold.
+    pub sans_bold: Vec<std::path::PathBuf>,
+}
+
+/// The candidate files under the Windows directory (`SystemRoot`, falling
+/// back to `C:\Windows`) and the user's local application data, where
+/// Windows installs fonts for one user.
+pub fn system_face_paths(
+    windir: Option<&std::ffi::OsStr>,
+    local_app_data: Option<&std::ffi::OsStr>,
+) -> SystemFacePaths {
+    let fonts =
+        std::path::PathBuf::from(windir.unwrap_or_else(|| std::ffi::OsStr::new("C:\\Windows")))
+            .join("Fonts");
+    let mut sans_bold = vec![fonts.join("Roboto-Bold.ttf")];
+    if let Some(local) = local_app_data {
+        sans_bold.push(
+            std::path::PathBuf::from(local)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Fonts")
+                .join("Roboto-Bold.ttf"),
+        );
+    }
+    sans_bold.push(fonts.join("arialbd.ttf"));
+    SystemFacePaths {
+        mono_bold: fonts.join("consolab.ttf"),
+        sans_bold,
+    }
+}
+
+/// Reads the faces at `paths`: the first readable, non-empty file of each.
+pub fn read_system_faces_from(paths: &SystemFacePaths) -> SystemFaces {
+    let read = |path: &std::path::Path| std::fs::read(path).ok().filter(|bytes| !bytes.is_empty());
+    SystemFaces {
+        mono_bold: read(&paths.mono_bold),
+        sans_bold: paths.sans_bold.iter().find_map(|path| read(path)),
+    }
+}
+
+/// The faces of this Windows machine, none elsewhere.
+#[cfg(windows)]
+pub fn read_system_faces() -> SystemFaces {
+    let windir = std::env::var_os("SystemRoot").or_else(|| std::env::var_os("WINDIR"));
+    let local = std::env::var_os("LOCALAPPDATA");
+    read_system_faces_from(&system_face_paths(windir.as_deref(), local.as_deref()))
+}
+
+/// The faces of this Windows machine, none elsewhere.
+#[cfg(not(windows))]
+pub fn read_system_faces() -> SystemFaces {
+    SystemFaces::default()
+}
 
 /// Name of the family that carries the bold face (`font-weight: 600`). A
 /// context without the bundled fonts (tests, a missing file) has no such

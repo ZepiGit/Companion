@@ -17,12 +17,10 @@ use std::sync::Arc;
 use companion_core::overlay::inhibitors::InhibitorSpan;
 use companion_core::overlay::minimap_layer::{LayerHost, LayerView, MarkerBadge};
 use companion_core::overlay::relics::HealSpan;
-use egui::{
-    Color32, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, WidgetInfo,
-};
+use egui::{Color32, FontId, Galley, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, WidgetInfo};
 
 use crate::panels::PanelCtx;
-use crate::theme::{css_color, css_mono, has_bold, Theme, BOLD_FAMILY};
+use crate::theme::{css_color, css_mono, css_mono_bold, css_sans_bold, Theme};
 
 /// `.minimap-timer { font: 600 12px/1.4 Consolas, monospace }`.
 pub const MARKER_FONT: f32 = 12.0;
@@ -62,11 +60,9 @@ pub fn marker_rect(ui: &egui::Ui, badge: &MarkerBadge) -> Rect {
 }
 
 fn marker_galley(ui: &egui::Ui, badge: &MarkerBadge, color: Color32) -> Arc<Galley> {
-    let family = if has_bold(ui.ctx()) {
-        FontFamily::Name(BOLD_FAMILY.into())
-    } else {
-        css_mono(ui.ctx())
-    };
+    // `600 … Consolas, monospace`: the bold Consolas face where Windows has
+    // it, not the JetBrains Mono of the plate panels.
+    let family = css_mono_bold(ui.ctx());
     ui.painter()
         .layout_no_wrap(badge.text.clone(), FontId::new(MARKER_FONT, family), color)
 }
@@ -111,12 +107,9 @@ pub fn inhibitor_rect(ui: &egui::Ui, host: &LayerHost, span: &InhibitorSpan) -> 
 }
 
 fn inhibitor_galley(ui: &egui::Ui, span: &InhibitorSpan, color: Color32) -> Arc<Galley> {
-    // `font-weight: bold`; the page names Roboto and falls back to sans-serif.
-    let family = if has_bold(ui.ctx()) {
-        FontFamily::Name(BOLD_FAMILY.into())
-    } else {
-        FontFamily::Proportional
-    };
+    // `font-weight: bold; font-family: Roboto, sans-serif`: what the webview
+    // draws that with on this machine.
+    let family = css_sans_bold(ui.ctx());
     ui.painter().layout_no_wrap(
         span.label.clone(),
         FontId::new(span.font_px as f32, family),

@@ -24,8 +24,7 @@ use companion_core::overlay::next_buy::in_game;
 use companion_core::prefs::{Mutation, WriteCommand};
 #[cfg(windows)]
 use companion_ipc::commands::{
-    CommandName, PublishNativeOverlayMinimapArgs, SetOverlayMoveModeArgs, StorageRemoveArgs,
-    StorageSetArgs,
+    CommandName, SetOverlayMoveModeArgs, StorageRemoveArgs, StorageSetArgs,
 };
 #[cfg(windows)]
 use companion_ipc::events::EventName;
@@ -430,26 +429,17 @@ fn spawn_pipe_app() -> OverlayApp {
             // ui/overlay.js:1138, in the order the renders made the frames. A
             // refusal clears the bridge memory, so the next render sends the
             // same frame again, as the page's `.catch` does.
-            let (minimap_tx, mut minimap_rx) = tokio::sync::mpsc::unbounded_channel();
-            let minimap_session = backend.session().clone();
             let shared_for_minimap = Arc::clone(&shared);
-            tokio::spawn(async move {
-                while let Some(frame) = minimap_rx.recv().await {
-                    let args = serde_json::to_value(PublishNativeOverlayMinimapArgs { frame })
-                        .expect("publish_native_overlay_minimap args serialize");
-                    if minimap_session
-                        .invoke(CommandName::PublishNativeOverlayMinimap.as_str(), args)
-                        .await
-                        .is_err()
-                    {
-                        shared_for_minimap
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner())
-                            .minimap_publisher_mut()
-                            .rejected();
-                    }
-                }
-            });
+            let minimap_tx = companion_overlay::bridge_frame::spawn_sender(
+                backend.session().clone(),
+                move || {
+                    shared_for_minimap
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .minimap_publisher_mut()
+                        .rejected();
+                },
+            );
             let _ = shell_for_pipe.inner.set(Arc::new(PipeShell {
                 writes: write_chain,
                 session: backend.session().clone(),
@@ -607,12 +597,14 @@ fn overlay_builder(title: &str) -> egui::ViewportBuilder {
 fn install_fonts(ctx: &egui::Context) {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/assets/fonts");
     // Installed whatever was found: the item value panel follows `--font-mono`
-    // (Consolas on Windows) and needs none of the JetBrains Mono files.
-    companion_overlay::theme::install_fonts_with(
+    // (Consolas on Windows) and needs none of the JetBrains Mono files; the
+    // minimap's bold Consolas and sans-serif faces come from the system too.
+    companion_overlay::theme::install_fonts_and_faces(
         ctx,
         companion_overlay::theme::read_font_files(
             &dir,
             companion_overlay::theme::read_system_mono(),
         ),
+        companion_overlay::theme::read_system_faces(),
     );
 }
