@@ -56,6 +56,15 @@ pub fn overlay_data_theme() -> Option<String> {
     golden()["overlay"]["dataTheme"].as_str().map(str::to_owned)
 }
 
+/// What the overlay document does to its panels in move mode, one entry per
+/// scene (`moveMode` of the golden): the scene's inputs and the facts of every
+/// panel before, during and after the mode.
+pub fn move_mode_scenes() -> &'static serde_json::Map<String, Value> {
+    golden()["moveMode"]
+        .as_object()
+        .expect("the golden has move mode scenes")
+}
+
 /// A recorded element colour of the loadscreen document, as `role_lane`.
 pub fn loadscreen_element(key: &str) -> Color32 {
     colour(&golden()["loadscreen"], "elements", key)

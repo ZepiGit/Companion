@@ -103,7 +103,13 @@ fn rows_of(model: &NextBuyModel) -> Vec<RowKind<'_>> {
     }
 }
 
-fn plan(ui: &egui::Ui, rows: &[RowKind<'_>], icon_mode: bool, icons: &IconCache) -> Plan {
+fn plan(
+    ui: &egui::Ui,
+    rows: &[RowKind<'_>],
+    icon_mode: bool,
+    icons: &IconCache,
+    min_content_width: f32,
+) -> Plan {
     let measured: Vec<Measured> = rows
         .iter()
         .map(|kind| measure(ui, kind, icon_mode, icons))
@@ -111,7 +117,7 @@ fn plan(ui: &egui::Ui, rows: &[RowKind<'_>], icon_mode: bool, icons: &IconCache)
     let content_width = measured
         .iter()
         .map(|row| row.min_width)
-        .fold(MIN_CONTENT_WIDTH, f32::max);
+        .fold(min_content_width, f32::max);
     let content_height: f32 = measured.iter().map(|row| row.height).sum();
     let plate_size =
         Vec2::new(content_width, content_height) + PLATE_PADDING * 2.0 + Vec2::splat(BORDER * 2.0);
@@ -126,15 +132,38 @@ fn plan(ui: &egui::Ui, rows: &[RowKind<'_>], icon_mode: bool, icons: &IconCache)
 /// shell asks before it places the panel, so the position and the clamp use
 /// the real size, the `offsetWidth`/`offsetHeight` the JS positions with.
 pub fn plate_size(ui: &egui::Ui, model: &NextBuyModel, icons: &IconCache) -> Option<Vec2> {
+    plate_size_with(ui, model, icons, MIN_CONTENT_WIDTH)
+}
+
+/// [`plate_size`] under another `min-width` of the content box: move mode
+/// replaces the plate's 320 px by 90 (`body.moving #panel`,
+/// ui/overlay.html:74-80), so a filled plate is as wide as its rows.
+pub fn plate_size_with(
+    ui: &egui::Ui,
+    model: &NextBuyModel,
+    icons: &IconCache,
+    min_content_width: f32,
+) -> Option<Vec2> {
     let rows = rows_of(model);
     if rows.is_empty() {
         return None;
     }
-    Some(plan(ui, &rows, model.icon_mode, icons).plate_size)
+    Some(plan(ui, &rows, model.icon_mode, icons, min_content_width).plate_size)
 }
 
 /// Paints the plate and its rows at the top left of `ui`'s cursor.
 pub fn paint(ui: &mut egui::Ui, model: &NextBuyModel, ctx: &PanelCtx<'_>, icons: &IconCache) {
+    paint_with(ui, model, ctx, icons, MIN_CONTENT_WIDTH);
+}
+
+/// [`paint`] under the `min-width` of [`plate_size_with`].
+pub fn paint_with(
+    ui: &mut egui::Ui,
+    model: &NextBuyModel,
+    ctx: &PanelCtx<'_>,
+    icons: &IconCache,
+    min_content_width: f32,
+) {
     let colors = Colors::css();
     let rows = rows_of(model);
     if rows.is_empty() {
@@ -144,7 +173,7 @@ pub fn paint(ui: &mut egui::Ui, model: &NextBuyModel, ctx: &PanelCtx<'_>, icons:
         measured,
         content_width,
         plate_size,
-    } = plan(ui, &rows, model.icon_mode, icons);
+    } = plan(ui, &rows, model.icon_mode, icons, min_content_width);
     let (plate, _) = ui.allocate_exact_size(plate_size, Sense::hover());
 
     ui.painter().rect(

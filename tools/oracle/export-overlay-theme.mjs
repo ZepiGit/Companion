@@ -651,6 +651,231 @@ const LOADSCREEN_SCENES = [
 ];
 
 // ---------------------------------------------------------------------------
+// Move mode. What `body.moving` (ui/overlay.html) and the move-mode listener of
+// ui/overlay.js do to every movable panel, read from the real page before,
+// during and after the mode: whether the panel is displayed, whether it keeps
+// the content its renderer built or shows the name placeholder, which outline
+// it gets and how big the box is. The Rust shell decides the same things in
+// `PanelGate::move_view`; its tests replay these facts.
+
+const MOVE_PANEL_IDS = ["panel", "skills", "itemdiff", "wards", "timers", "jungler", "jungle-route"];
+
+// Runs in the page.
+function readMoveFacts(ids) {
+  const round = (value) => Math.round(value * 100) / 100;
+  const facts = {};
+  for (const id of ids) {
+    const element = document.getElementById(id);
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    const hint = element.querySelector(":scope > .op-move-hint");
+    facts[id] = {
+      display: style.display,
+      outline: style.outlineStyle === "none" ? "none" : `${style.outlineWidth} ${style.outlineStyle}`,
+      content: [...element.children].filter((child) => child !== hint).length,
+      placeholder: element.dataset.placeholder === "1",
+      hint: hint ? hint.textContent : null,
+      hidden: element.hasAttribute("hidden"),
+      holdHidden: element.hasAttribute("data-holdhidden"),
+      width: round(box.width),
+      height: round(box.height),
+    };
+  }
+  return facts;
+}
+
+// Every panel but the two timeline row groups on the default hold (Tab, no key
+// held), so the renderers have built their content and `data-holdhidden` hides
+// it.
+function driveHoldBack() {
+  AppStorage.setItem("overlayHold_v1", JSON.stringify({
+    timers: { mode: "always", key: "Tab" }, inhibitors: { mode: "always", key: "Tab" },
+  }));
+}
+
+// The timeline row groups held back as well: no key is down, so the rows are
+// filtered out and the renderer clears the panel.
+function driveTimelineHeld() {
+  AppStorage.setItem("overlayHold_v1", JSON.stringify({
+    timers: { mode: "hold", key: "Tab" }, inhibitors: { mode: "hold", key: "Tab" },
+  }));
+}
+
+async function driveSkillsHeldBack() {
+  await driveSkills();
+  driveHoldBack();
+}
+
+// The skill panel switched off after it was built.
+// The window is hidden, then the game ends in a live update that the page
+// does not render.
+async function driveSkillsThenHideAndEnd() {
+  await driveSkills();
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+  document.dispatchEvent(new Event("visibilitychange"));
+  previewRuntime.emit("live", { ...liveOf("ingame-early"), inGame: false });
+}
+
+// The window shows again while the mode is on.
+function showTheWindow() {
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+async function driveSkillsOff() {
+  await driveSkills();
+  AppStorage.setItem("skills_v1", "0");
+}
+
+// `models` names the panels whose node holds content when the mode begins, the
+// "has content" the Rust side keeps per panel (`move_mode::Retained`); the page
+// decides it by what its renderers built last, so a switch that emptied a node
+// leaves the panel out and a hold that only hid it does not. The Rust test
+// feeds it to the gate and compares with what the page did. `afterEnter` runs
+// in the page after the mode began, before it is read.
+const MOVE_SCENES = [
+  {
+    id: "nothing to show",
+    scenario: "lobby",
+    wait: "#panel[hidden]",
+    models: [],
+  },
+  {
+    id: "filled panels",
+    scenario: "ingame-early",
+    run: driveSkills,
+    wait: "#skills > .sk-keys",
+    models: ["panel", "skills", "itemdiff"],
+  },
+  {
+    id: "filled panels behind their hold",
+    scenario: "ingame-early",
+    run: driveSkillsHeldBack,
+    wait: "#skills[data-holdhidden] > .sk-keys",
+    models: ["panel", "skills", "itemdiff"],
+  },
+  {
+    id: "skills switched off",
+    scenario: "ingame-early",
+    run: driveSkillsOff,
+    wait: "#skills[hidden]",
+    models: ["panel", "itemdiff"],
+  },
+  {
+    // overlay.js:763-767 — a hidden window skips the render: the live update
+    // that ends the game changes nothing in the nodes, the mode keeps what
+    // they held, and the renderers still return when the window shows again.
+    id: "window hidden through the update",
+    scenario: "ingame-early",
+    run: driveSkillsThenHideAndEnd,
+    wait: "#skills > .sk-keys",
+    models: ["panel", "skills", "itemdiff"],
+    afterEnter: showTheWindow,
+  },
+  {
+    // overlay.js:366-369 — the switch only hides `#panel`, its children stay.
+    id: "item progress switched off",
+    scenario: "ingame-early",
+    run: () => AppStorage.setItem("itemProgress_v1", "0"),
+    wait: "#panel[hidden]",
+    models: ["panel", "itemdiff"],
+  },
+  {
+    // overlay.js:358-361 — nor does the end of the game empty it.
+    id: "left the game",
+    scenario: "ingame-early",
+    run: () => previewRuntime.emit("live", { ...liveOf("ingame-early"), inGame: false }),
+    wait: "#panel[hidden]",
+    models: ["panel"],
+  },
+  {
+    // overlay.js:397-401 — the one hiding that empties it.
+    id: "build fully bought",
+    scenario: "ingame-full-build",
+    wait: "#panel[hidden]",
+    models: ["itemdiff"],
+  },
+  {
+    id: "control wards",
+    scenario: "overlay-w2-wards",
+    run: driveWardsUsed,
+    wait: "#wards .ward-counter__cell > .ward-counter__count",
+    models: ["panel", "itemdiff", "wards"],
+  },
+  {
+    id: "item value",
+    scenario: "overlay-w2-items",
+    wait: "#itemdiff .item-diff__delta--lead",
+    models: ["panel", "itemdiff"],
+  },
+  {
+    id: "timeline",
+    scenario: "ingame-mid",
+    run: driveBusyTimers,
+    wait: "#timers .tmx > .tmx-row.soon",
+    models: ["panel", "itemdiff", "timers"],
+  },
+  {
+    id: "timeline behind its hold",
+    scenario: "ingame-mid",
+    run: () => { driveTimelineHeld(); driveBusyTimers(); },
+    wait: "#timers[hidden]",
+    // The timeline model is built from the rows the hold lets through, so it
+    // has none here.
+    models: ["panel", "itemdiff"],
+  },
+];
+
+async function measureMoveMode(browser) {
+  const states = {};
+  for (const scene of MOVE_SCENES) {
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    const page = await context.newPage();
+    const problems = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    await serve(page);
+    await page.goto(`${ORIGIN}/overlay.html?preview=${scene.scenario}`);
+    await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; animation: none !important; }" });
+    try {
+      await page.waitForFunction(() => document.getElementById("panel")?.style.left, undefined, { timeout: 15000 });
+      await page.evaluate(() => previewRuntime.replaySettled());
+      await page.evaluate(`globalThis.liveOf = ${liveOf.toString()}`);
+      for (const helper of [driveSkills, driveHoldBack, driveTimelineHeld, driveBusyTimers, driveWardsUsed]) {
+        await page.evaluate(`globalThis.${helper.name} = ${helper.toString()}`);
+      }
+      if (scene.run) await page.evaluate(scene.run);
+      await page.waitForSelector(scene.wait, { state: "attached", timeout: 15000 });
+      // The panels have rendered; a short pause lets the one-second paths settle.
+      await page.waitForTimeout(400);
+      const before = await page.evaluate(readMoveFacts, MOVE_PANEL_IDS);
+      await page.evaluate(driveMoveMode);
+      await page.waitForSelector("body.moving", { state: "attached", timeout: 15000 });
+      if (scene.afterEnter) await page.evaluate(scene.afterEnter);
+      await page.waitForTimeout(400);
+      const during = await page.evaluate(readMoveFacts, MOVE_PANEL_IDS);
+      await page.evaluate(() => previewRuntime.emit("move-mode", { on: false }));
+      await page.waitForSelector("body:not(.moving)", { state: "attached", timeout: 15000 });
+      await page.waitForTimeout(400);
+      const after = await page.evaluate(readMoveFacts, MOVE_PANEL_IDS);
+      states[scene.id] = {
+        models: scene.models,
+        // The scene changes what the data says while the mode is on; at its
+        // end the page draws that, so "after" is not "before".
+        caughtUp: Boolean(scene.afterEnter),
+        before,
+        during,
+        after,
+      };
+    } catch (error) {
+      throw new Error(`move mode scene "${scene.id}": ${error.message}\n${problems.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  }
+  return states;
+}
+
+// ---------------------------------------------------------------------------
 // Runner.
 
 // Computed colour string to "#rrggbb" / "#rrggbbaa". Runs in the page.
@@ -885,11 +1110,13 @@ try {
     OVERLAY_TOKENS,
   );
   const loadscreen = await measureDocument(browser, "loadscreen.html", LOADSCREEN_SCENES, LOADSCREEN_TOKENS);
+  const moveMode = await measureMoveMode(browser);
   golden = {
     document: "ui/overlay.html and ui/loadscreen.html with their own scripts, computed by Chromium",
     overlay,
     loadscreen,
     jungleRouteRing: await measureRing(browser),
+    moveMode,
   };
 } finally {
   await browser.close();
