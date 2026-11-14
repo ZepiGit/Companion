@@ -26,6 +26,7 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 |---|---|---|
 | 67 Item-DB-Frische über die Host-Naht | Review-Befunde aus Ticket 28 (Patch-Fallback, dauerhaft gecachte leere Evidenz), betreffen Overlay und App-Datenlayer | 28, 47 |
 | 68 Overlay-Gate-Uhr | `received_at` in Unix-ms gegen egui-Zeit: unter Windows ist kein gegatetes Panel frisch (Fund aus Ticket 38) | 28 |
+| 70 Overlay-Schriften einbetten | `install_fonts` liest JetBrains Mono zur Laufzeit vom Quellbaum-Pfad; im ausgelieferten Binary fehlt die Schrift (Fund aus Ticket 30) | 29, 30, 31, 32 |
 | 69 Move-Mode zeigt Panelinhalt | Shell zeichnet im Move-Mode Rahmen statt Inhalt für alle Panels (Review-Befund aus Ticket 29, Shell-Thema) | 29, 30, 31, 32 |
 
 Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quellenregel, Performance-Diagramm, Fremdprofil-Liste). Ticket 63 legt die Produktversion auf eine Quelle fest (`crates/companion-app/Cargo.toml`, 0.2.0 seit Ticket 48).
