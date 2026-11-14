@@ -12,6 +12,7 @@ pub mod name_order;
 pub mod picker;
 pub mod quick_pick;
 pub mod tier_lists;
+pub mod trends;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -150,6 +151,8 @@ pub struct ChampsState {
     pub editing: Signal<bool>,
     /// The right column: the champion page and its load chain.
     pub detail: detail::DetailHandle,
+    /// The trends view of the champion page.
+    pub trends: trends::TrendsHandle,
 }
 
 impl ChampsState {
@@ -170,7 +173,8 @@ impl ChampsState {
             name_ranks: Signal::new(NameRanks::default()),
             drawer: Signal::new(DrawerState::closed()),
             editing: Signal::new(false),
-            detail: detail::DetailHandle::new(backend),
+            detail: detail::DetailHandle::new(backend.clone()),
+            trends: trends::TrendsHandle::new(backend),
         }
     }
 

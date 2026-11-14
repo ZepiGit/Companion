@@ -49,6 +49,7 @@ use companion_ipc::CommandName;
 use dioxus::prelude::*;
 use serde_json::Value;
 
+use super::trends::{busy_attribute, TrendsContent};
 use super::StateCell;
 use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
@@ -286,6 +287,20 @@ impl DetailHandle {
         if show_build {
             let mut tab = self.tab;
             tab.set(DetailTab::Build);
+            state.data.champs.trends.show_build();
+        }
+    }
+
+    /// A detail tab was chosen: Trends swaps the panel and loads; the others
+    /// bring the build panel back and scroll to their section.
+    pub fn show_tab(&self, state: &AppState, view: DetailTab, target: &'static str) {
+        let mut current = self.tab;
+        current.set(view);
+        if view == DetailTab::Trends {
+            state.data.champs.trends.open(state);
+        } else {
+            state.data.champs.trends.show_build();
+            actions::scroll_into_view(target);
         }
     }
 
@@ -588,6 +603,7 @@ pub fn DetailColumn() -> Element {
     drop(page);
     let tab = *detail.tab.read();
     let trends = tab == DetailTab::Trends;
+    let busy = busy_attribute(state.data.champs.trends.page.read().busy);
 
     let live_state = state.clone();
     let save_state = state.clone();
@@ -668,9 +684,9 @@ pub fn DetailColumn() -> Element {
                     class: "champion-trends",
                     role: "region",
                     "aria-labelledby": "champion-view-trends",
-                    "aria-busy": "false",
+                    "aria-busy": "{busy}",
                     hidden: !trends,
-                    div { id: "champion-trends-content" }
+                    TrendsContent {}
                 }
             }
         }
@@ -690,12 +706,11 @@ fn DetailTabs(
     let state = use_context::<AppState>();
     let detail = state.data.champs.detail.clone();
     let label = i18n_ctx::tr(lang, "champions.detailNav").into_owned();
-    let show = move |view: DetailTab, target: &'static str| {
-        let mut current = detail.tab;
-        current.set(view);
-        if view != DetailTab::Trends {
-            actions::scroll_into_view(target);
-        }
+    let show = {
+        let state = state.clone();
+        Rc::new(move |view: DetailTab, target: &'static str| {
+            detail.show_tab(&state, view, target);
+        })
     };
     let button = |view: DetailTab,
                   id: &'static str,
@@ -703,6 +718,7 @@ fn DetailTabs(
                   key: &'static str,
                   hidden: bool| {
         let active = tab == view;
+        let show = show.clone();
         rsx! {
             button {
                 class: if active { "inner-tab active" } else { "inner-tab" },

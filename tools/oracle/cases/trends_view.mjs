@@ -1,0 +1,300 @@
+// Golden cases for the render path of the trends page (`trends::page` of
+// companion-core): what #champion-trends-content shows after every step of a
+// sequence, the Chart.js configs the real ui/trends.js hands to the chart
+// library, the history route it writes and the hand-offs of a restored deep
+// link.
+//
+// The module runs the real ui/trends.js in the harness of ui/tests/trends.test.mjs
+// (see _trends_env.mjs). Nothing is written by hand: the rendered tree is read
+// from the harness DOM, and each chart is described by evaluating what the
+// recorded config carries — the tick callback, the tooltip callbacks and the two
+// canvas plugins (rank markers, 50% line) are called against a recording
+// context. Every case is pre-run once at import (the sequences are async) and
+// the dispatcher only looks the result up by id.
+//
+// Step vocabulary (JSON, so the Rust replay reads the same specs):
+//   { set }            ChampionTrends.setContext(next)
+//   { open }           ChampionTrends.open()
+//   { click: "trends" | "build" | "runes" | "matchups" }   a detail tab
+//   { retry }          the retry button of the shown message
+//   { answer: [n, { ok } | { err }] }   settles the n-th fetch_champion_trends
+//   { hashchange }     the hash changed and `hashchange` fired
+// A case with `data` answers every fetch at once with it; a case with
+// `held: true` answers only through `answer` steps; a case with neither never
+// answers (the loading state).
+
+import { FixedDate } from "../load-ui.mjs";
+import {
+  DAILY_ARENA, LOW_PICKRATE, RANK_TONE, makeHarness, settle, trendContract,
+} from "./_trends_env.mjs";
+
+const OWN_PROPS = ["id", "src", "alt", "title", "type", "open", "height"];
+
+// The rendered tree in a plain form: tag, class, attributes, own properties,
+// own text and children (a text node is just its text).
+function serialize(node) {
+  if (node == null || typeof node !== "object") return { x: String(node) };
+  if (!node.tagName) return { x: node.textContent };
+  const out = { t: node.tagName.toLowerCase() };
+  if (typeof node.className === "string" && node.className) out.c = node.className;
+  const attrs = Object.fromEntries([...node.attributes.entries()].sort(([a], [b]) => a.localeCompare(b)));
+  if (Object.keys(attrs).length) out.a = attrs;
+  const props = {};
+  for (const name of OWN_PROPS) {
+    const value = node[name];
+    if (value !== undefined && value !== "" && value !== false) props[name] = value;
+  }
+  if (Object.keys(props).length) out.p = props;
+  if (node._text) out.x = node._text;
+  if (node.children.length) out.k = node.children.map(serialize);
+  return out;
+}
+
+// A canvas context that records what the plugins draw.
+function recordingContext() {
+  const calls = [];
+  const ctx = new Proxy({}, {
+    get: (_target, name) => (...args) => { calls.push([String(name), ...args]); },
+    set: (_target, name, value) => { calls.push(["set", String(name), value]); return true; },
+  });
+  return { ctx, calls };
+}
+
+// What a Chart config carries, evaluated instead of copied: the tick labels the
+// y callback makes, the tooltip lines, the rank markers and the 50% line the
+// plugins draw.
+function describeChart(config) {
+  const [dataset] = config.data.datasets;
+  const { x, y } = config.options.scales;
+  const labels = Array.from(config.data.labels);
+  const plugin = config.plugins[0];
+  const { ctx, calls } = recordingContext();
+  const chart = {
+    data: config.data,
+    options: config.options,
+    ctx,
+    chartArea: { left: 0, right: 100 },
+    scales: { y: { getPixelForValue: (value) => value } },
+    getDatasetMeta: () => ({ data: labels.map((_, index) => ({ x: index * 10, y: 100 - index })) }),
+  };
+  plugin.afterDatasetsDraw(chart);
+  const markers = calls.filter((call) => call[0] === "fillText").map((call) => ({ index: call[2] / 10, text: call[1] }));
+  const marker = { font: calls.find((c) => c[0] === "set" && c[1] === "font")?.[2], baseline: calls.find((c) => c[0] === "set" && c[1] === "textBaseline")?.[2] };
+  calls.length = 0;
+  plugin.beforeDatasetsDraw(chart);
+  const baseline = config.options.plugins.lolCompanionBaseline
+    ? {
+      from: calls.find((c) => c[0] === "moveTo").slice(1),
+      to: calls.find((c) => c[0] === "lineTo").slice(1),
+      dash: calls.find((c) => c[0] === "setLineDash")[1],
+      lineWidth: calls.find((c) => c[0] === "set" && c[1] === "lineWidth")[2],
+    }
+    : null;
+  const { callbacks } = config.options.plugins.tooltip;
+  return {
+    type: config.type,
+    labels,
+    data: Array.from(dataset.data),
+    spanGaps: dataset.spanGaps,
+    datasetLabel: dataset.label,
+    borderColor: dataset.borderColor,
+    backgroundColor: dataset.backgroundColor,
+    borderWidth: dataset.borderWidth,
+    pointRadius: dataset.pointRadius,
+    pointHoverRadius: dataset.pointHoverRadius,
+    fill: dataset.fill,
+    tension: dataset.tension,
+    layoutPadding: config.options.layout.padding,
+    xTitle: { display: x.title.display, text: x.title.text },
+    xGrid: x.grid.display,
+    yMin: y.min,
+    yMax: y.max,
+    yTicks: [0, 1, 12.5, 50, 100].map((value) => y.ticks.callback(value)),
+    legend: config.options.plugins.legend.display,
+    markers,
+    marker,
+    baseline,
+    tooltips: labels.map((_, index) => ({
+      label: callbacks.label({ dataIndex: index }),
+      after: callbacks.afterLabel({ dataIndex: index }),
+    })),
+  };
+}
+
+const AATROX_ADC = { championId: 266, position: "ADC", tier: "emerald" };
+
+async function runCase(spec) {
+  const pending = [];
+  const answerNow = spec.data !== undefined;
+  const harness = makeHarness({
+    storageSeed: spec.storageSeed || {},
+    hash: spec.hash || "",
+    invokeImpl: () => {
+      if (answerNow) return spec.data;
+      return new Promise((resolve, reject) => pending.push({ resolve, reject }));
+    },
+  });
+  const content = () => harness.elements.get("champion-trends-content");
+  const panel = harness.elements.get("champion-trends-panel");
+  const frame = () => ({
+    hash: harness.location.hash,
+    busy: panel.getAttribute("aria-busy"),
+    panelHidden: panel.hidden,
+    buildHidden: harness.elements.get("champion-build-panel").hidden,
+    invokes: harness.invokes.map((invoke) => invoke.args),
+    tabSwitches: [...harness.tabSwitches],
+    roleChanges: [...harness.roleChanges],
+    championChanges: [...harness.championChanges],
+    content: content().children.map(serialize),
+  });
+  const frames = [];
+  await settle();
+  if (spec.hash) frames.push({ step: "init", ...frame() });
+  for (const step of spec.steps) {
+    if (step.set) harness.api.setContext(step.set);
+    if (step.open) harness.api.open();
+    if (step.click) harness.tabs.find((tab) => tab.dataset.championView === step.click).click();
+    if (step.retry) {
+      const message = content().children[0];
+      message.children.find((child) => child.className === "btn trends-retry").click();
+    }
+    if (step.answer) {
+      const [index, outcome] = step.answer;
+      if ("ok" in outcome) pending[index].resolve(outcome.ok);
+      else pending[index].reject(outcome.err);
+    }
+    if (step.hashchange) {
+      harness.location.hash = step.hashchange;
+      harness.windowListeners.get("hashchange")();
+    }
+    await settle();
+    frames.push({ step: Object.keys(step)[0], ...frame() });
+  }
+  await settle();
+  const live = harness.chartConfigs.slice(harness.destroyed());
+  return { frames, charts: live.map(describeChart) };
+}
+
+const held = (extra) => ({ held: true, ...extra });
+const rate = (version, value, rank, extra = {}) => ({ version, rate: value, rank, ...extra });
+
+const caseSpecs = [
+  // The rendered page for each shape of answer.
+  { id: "rift-adc-data", steps: [{ set: AATROX_ADC }, { open: true }], data: trendContract("ADC", "emerald") },
+  { id: "rift-stale-answer", steps: [{ set: AATROX_ADC }, { open: true }], data: { ...trendContract("ADC", "emerald"), stale: true, patch: null } },
+  { id: "rift-answer-names-its-context", steps: [{ set: { championId: 266, position: "ADC", tier: "emerald", region: "EUW" } }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), context: { tier: "diamond", region: "KR" }, region: "EUW" } },
+  { id: "rift-answer-position-label", steps: [{ set: { championId: 266, position: "MID", tier: "all" } }, { open: true }],
+    data: { ...trendContract("MID", "all"), position: "SUPPORT" } },
+  { id: "rift-answer-without-position", steps: [{ set: { championId: 266, position: "JUNGLE", tier: "gold" } }, { open: true }],
+    data: { ...trendContract("JUNGLE", "gold"), position: undefined } },
+  { id: "aram-answer", steps: [{ set: { championId: 266, position: "ARAM", tier: "master" } }, { open: true }], data: trendContract("ARAM", "master") },
+  { id: "daily-arena-null-gaps", steps: [{ set: { championId: 266, position: "ARENA", tier: "all" } }, { open: true }], data: DAILY_ARENA },
+  { id: "low-pickrate-axis", steps: [{ set: { championId: 266, position: "ARENA", tier: "all" } }, { open: true }], data: LOW_PICKRATE },
+  { id: "rank-tone-good", steps: [{ set: AATROX_ADC }, { open: true }], data: RANK_TONE(10) },
+  { id: "rank-tone-neutral", steps: [{ set: AATROX_ADC }, { open: true }], data: RANK_TONE(20) },
+  { id: "rank-tone-bad", steps: [{ set: AATROX_ADC }, { open: true }], data: RANK_TONE(40) },
+  { id: "rank-tone-without-population", steps: [{ set: AATROX_ADC }, { open: true }], data: { ...RANK_TONE(10), population: null } },
+  { id: "summary-deltas", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), summary: { winRate: 52, pickRate: 7, banRate: null, rankDelta: { winRate: -3.9, pickRate: 2.6, banRate: 0 } } } },
+  { id: "summary-without-delta", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), summary: { winRate: 52.126, pickRate: null, banRate: 300 } } },
+  { id: "summary-empty-series-falls-back", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), summary: { winRate: 51.5, pickRate: 6.25, banRate: 1 },
+      metrics: { winRate: [rate("16.15", 52, 10)], pickRate: [], banRate: [rate("16.15", null, null)] } } },
+  { id: "rates-out-of-range", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), gameLength: [],
+      metrics: { winRate: [rate("16.13", 120, 4), rate("16.14", -1, 3), rate("16.15", 51, 0, { average: 130 })], pickRate: [], banRate: [] } } },
+  { id: "ranks-null-zero-missing", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), gameLength: [],
+      metrics: { winRate: [rate("16.13", 50, null), rate("16.14", 51, 0), { version: "16.15", rate: 52 }, rate("16.16", 53, 11), rate("16.17", 54, 22), rate("16.18", 55, 3)], pickRate: [], banRate: [] } } },
+  { id: "single-point-series", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), gameLength: [], metrics: { winRate: [rate("16.15", 50, 7)], pickRate: [], banRate: [] } } },
+  { id: "all-null-rates-axis", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), gameLength: [], metrics: { winRate: [rate("16.14", null, null), rate("16.15", null, null)], pickRate: [], banRate: [] } } },
+  { id: "axis-near-the-bounds", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), gameLength: [],
+      metrics: { winRate: [rate("16.14", 99.2, 1), rate("16.15", 100, 1)], pickRate: [rate("16.14", 0.3, 40), rate("16.15", 0, 41)], banRate: [rate("16.14", 33, 5), rate("16.15", 36.4, 4)] } } },
+  { id: "game-length-only", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), metrics: { winRate: [], pickRate: [], banRate: [] } } },
+  { id: "game-length-odd-buckets", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), metrics: { winRate: [], pickRate: [], banRate: [] }, population: null,
+      gameLength: [{ game_length: 0, rate: 49 }, { game_length: "25", rate: 50, average: null, rank: 3 }, { game_length: 42, rate: 52.5, average: 50, rank: 2 }, { game_length: null, rate: 51 }, { rate: 48 }] } },
+  { id: "metrics-without-game-length-list", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), gameLength: undefined } },
+
+  // States that are not data.
+  { id: "auto-waits-for-a-role", steps: [{ set: { championId: 266, position: "AUTO", tier: "emerald" } }, { open: true }] },
+  { id: "unknown-champion-is-empty", steps: [{ set: { championId: 999, position: "ADC", tier: "emerald" } }, { open: true }] },
+  { id: "loading-state", steps: [{ set: AATROX_ADC }, { open: true }] },
+  { id: "mayhem-unavailable", steps: [{ set: { championId: 266, position: "MAYHEM" } }, { open: true }],
+    data: { status: "unavailable", mode: "MAYHEM", reason: "mode-trends-unavailable" } },
+  { id: "not-applicable-section-status", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { sections: { trends: { status: "not-applicable" } }, mode: "RIFT", position: "ADC" } },
+  { id: "error-status-keeps-retry", steps: [{ set: AATROX_ADC }, { open: true }, { retry: true }],
+    data: { status: "error", reason: "network", mode: "RIFT", position: "ADC" } },
+  { id: "no-series-at-all", steps: [{ set: AATROX_ADC }, { open: true }],
+    data: { ...trendContract("ADC", "emerald"), metrics: { winRate: [], pickRate: [], banRate: [] }, gameLength: [] } },
+  { id: "invalid-shape-without-metrics", steps: [{ set: AATROX_ADC }, { open: true }], data: { mode: "RIFT", position: "ADC", gameLength: [] } },
+  { id: "invalid-shape-without-game-length", steps: [{ set: AATROX_ADC }, { open: true }], data: { mode: "RIFT", position: "ADC", metrics: { winRate: [], pickRate: [], banRate: [] } } },
+  { id: "wrong-champion-answer", steps: [{ set: { championId: 266, position: "ARAM" } }, { open: true }], data: { ...trendContract("ARAM", "all"), championId: 2 } },
+  { id: "right-champion-answer", steps: [{ set: { championId: 266, position: "ARAM" } }, { open: true }], data: { ...trendContract("ARAM", "all"), championId: 266 } },
+  { id: "champion-id-as-text-is-wrong", steps: [{ set: { championId: 266, position: "ARAM" } }, { open: true }], data: { ...trendContract("ARAM", "all"), championId: "266" } },
+  { id: "foreign-mode-answer", steps: [{ set: { championId: 266, position: "ARENA" } }, { open: true }], data: trendContract("TOP", "all") },
+  { id: "answer-without-mode-in-an-alternate-mode", steps: [{ set: { championId: 266, position: "ARAM" } }, { open: true }], data: { ...trendContract("ARAM", "all"), mode: undefined } },
+  { id: "foreign-position-answer", steps: [{ set: AATROX_ADC }, { open: true }], data: trendContract("TOP", "emerald") },
+
+  // Answers that arrive after the context moved on.
+  { id: "late-answer-after-an-unsupported-context", steps: [{ set: { championId: 266, position: "TOP", tier: "emerald" } }, { open: true }, { set: { championId: 266, position: "UNKNOWN", tier: "emerald" } }, { answer: [0, { ok: trendContract("TOP", "emerald") }] }], held: true },
+  { id: "late-ok-after-a-region-change", steps: [{ set: { championId: 266, position: "ARAM", region: "EUW" } }, { open: true }, { set: { championId: 266, position: "ARAM", region: "KR" } },
+    { answer: [1, { ok: { ...trendContract("ARAM", "all"), championId: 266 } }] }, { answer: [0, { ok: trendContract("TOP", "all") }] }], held: true },
+  { id: "late-err-after-a-region-change", steps: [{ set: { championId: 266, position: "ARAM", region: "EUW" } }, { open: true }, { set: { championId: 266, position: "ARAM", region: "KR" } },
+    { answer: [1, { ok: { ...trendContract("ARAM", "all"), championId: 266 } }] }, { answer: [0, { err: "provider down" }] }], held: true },
+  { id: "late-ok-after-a-rank-change", steps: [{ set: AATROX_ADC }, { open: true }, { set: { championId: 266, position: "ADC", tier: "diamond" } },
+    { answer: [0, { ok: trendContract("ADC", "emerald") }] }, { answer: [1, { ok: trendContract("ADC", "diamond") }] }], held: true },
+  { id: "late-err-after-a-champion-change", steps: [{ set: AATROX_ADC }, { open: true }, { set: { championId: 103, position: "ADC", tier: "emerald" } },
+    { answer: [0, { err: "provider down" }] }, { answer: [1, { ok: { ...trendContract("ADC", "emerald"), championId: 103 } }] }], held: true },
+  { id: "late-ok-after-a-lane-change", steps: [{ set: AATROX_ADC }, { open: true }, { set: { championId: 266, position: "TOP", tier: "emerald" } },
+    { answer: [1, { ok: trendContract("TOP", "emerald") }] }, { answer: [0, { ok: trendContract("ADC", "emerald") }] }], held: true },
+  { id: "late-answer-after-the-build-view", steps: [{ set: AATROX_ADC }, { open: true }, { click: "build" }, { answer: [0, { ok: trendContract("ADC", "emerald") }] }], held: true },
+  { id: "late-err-after-the-build-view", steps: [{ set: AATROX_ADC }, { open: true }, { click: "build" }, { answer: [0, { err: "provider down" }] }], held: true },
+  { id: "context-cleared-while-loading", steps: [{ set: AATROX_ADC }, { open: true }, { set: { championId: 999, position: "ADC" } }, { answer: [0, { ok: trendContract("ADC", "emerald") }] }], held: true },
+  { id: "equal-context-keeps-the-answer-valid", steps: [{ set: AATROX_ADC }, { open: true }, { set: AATROX_ADC }, { answer: [0, { ok: trendContract("ADC", "emerald") }] }], held: true },
+  { id: "name-change-keeps-the-answer-and-renames-the-page", steps: [{ set: AATROX_ADC }, { open: true }, { set: { ...AATROX_ADC, name: "The Darkin Blade" } }, { answer: [0, { ok: trendContract("ADC", "emerald") }] }], held: true },
+
+  // Retry, the route and the tabs.
+  { id: "retry-after-a-failed-load", steps: [{ set: AATROX_ADC }, { open: true }, { answer: [0, { err: "OP.GG offline 503" }] }, { retry: true }, { answer: [1, { ok: trendContract("ADC", "emerald") }] }], held: true },
+  { id: "failed-load-shows-its-text-as-given", steps: [{ set: AATROX_ADC }, { open: true }, { answer: [0, { err: "OP.GG offline 503" }] }], held: true },
+  { id: "route-follows-open-and-back-to-build", steps: [{ set: { championId: 266, position: "ADC", tier: "diamond", region: "euw" } }, { click: "trends" }, { click: "build" }], data: trendContract("ADC", "diamond") },
+  { id: "route-replaced-when-the-position-stops-being-ranked", steps: [{ set: AATROX_ADC }, { click: "trends" }, { set: { championId: 266, position: "AUTO", tier: "emerald" } }], data: trendContract("ADC", "emerald") },
+  { id: "inactive-context-change-does-not-load", steps: [{ set: AATROX_ADC }, { set: { championId: 266, position: "TOP", tier: "emerald" } }, { open: true }], data: trendContract("TOP", "emerald") },
+  { id: "tab-click-runes-leaves-trends", steps: [{ set: AATROX_ADC }, { click: "trends" }, { click: "runes" }], data: trendContract("ADC", "emerald") },
+  { id: "tab-click-matchups-leaves-trends", steps: [{ set: AATROX_ADC }, { click: "trends" }, { click: "matchups" }], data: trendContract("ADC", "emerald") },
+  { id: "reopening-after-build-asks-again", steps: [{ set: AATROX_ADC }, { click: "trends" }, { click: "build" }, { click: "trends" }], data: trendContract("ADC", "emerald") },
+
+  // Deep links.
+  { id: "deep-link-at-start", hash: "#/champions/266/trends/adc?region=global&tier=diamond", steps: [], data: trendContract("ADC", "diamond") },
+  { id: "deep-link-without-query", hash: "#/champions/266/trends/aram", steps: [], data: trendContract("ARAM", "emerald") },
+  { id: "deep-link-unknown-champion", hash: "#/champions/999/trends/adc", steps: [], data: trendContract("ADC", "emerald") },
+  { id: "deep-link-unknown-role", hash: "#/champions/266/trends/baron", steps: [], data: trendContract("ADC", "emerald") },
+  { id: "deep-link-upper-case-role", hash: "#/champions/266/trends/MID?tier=bogus&region=kr", steps: [], data: trendContract("MID", "emerald") },
+  { id: "deep-link-after-start", steps: [{ hashchange: "#/champions/103/trends/support?tier=platinum" }], data: { ...trendContract("SUPPORT", "platinum"), championId: 103 } },
+  { id: "deep-link-leaves-other-hashes-alone", steps: [{ hashchange: "#/profile" }], data: trendContract("ADC", "emerald") },
+];
+
+const specs = [];
+const results = new Map();
+for (const spec of caseSpecs) {
+  specs.push(spec);
+  results.set(spec.id, await runCase(spec));
+}
+
+FixedDate.__trendsViewOracle = (id) => results.get(id);
+
+// `args[1]` is the spec itself: the Rust replay drives its page with the same
+// steps and answers.
+export default {
+  module: "trends_view",
+  scripts: [],
+  cases: caseSpecs.map((spec) => ({ id: spec.id, fn: "Date.__trendsViewOracle", args: [spec.id, specs.find((s) => s.id === spec.id)] })),
+};

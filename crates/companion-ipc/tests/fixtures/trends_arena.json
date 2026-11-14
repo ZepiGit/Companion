@@ -1,0 +1,60 @@
+{
+  "status": "available",
+  "source": "lolalytics",
+  "patch": "16.19",
+  "championId": 131,
+  "mode": "ARENA",
+  "position": null,
+  "seriesKind": "daily",
+  "rateUnit": "percent",
+  "metrics": {
+    "winRate": [
+      {
+        "version": "2026-09-23",
+        "date": "2026-09-23",
+        "rate": 50.1,
+        "rank": null,
+        "games": 487
+      }
+    ],
+    "pickRate": [
+      {
+        "version": "2026-09-23",
+        "date": "2026-09-23",
+        "rate": 4.49,
+        "rank": null,
+        "games": 487
+      }
+    ],
+    "banRate": [
+      {
+        "version": "2026-09-23",
+        "date": "2026-09-23",
+        "rate": 0.0,
+        "rank": null,
+        "games": 487
+      }
+    ]
+  },
+  "gameLength": [],
+  "population": null,
+  "context": {
+    "championId": 131,
+    "mode": "ARENA",
+    "queue": "ARENA",
+    "role": null,
+    "position": null,
+    "tier": "all",
+    "region": "GLOBAL",
+    "patch": "16.19"
+  },
+  "sections": {
+    "trends": {
+      "status": "available"
+    }
+  },
+  "metadata": {
+    "population": "all-ranks",
+    "smoothing": "none"
+  }
+}

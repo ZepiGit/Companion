@@ -1,0 +1,537 @@
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "../live-suite.fixture.js";
+
+// The dictionary of ui/i18n.js as the oracle exports it for the Rust side.
+const DICTIONARY = JSON.parse(readFileSync("crates/companion-core/assets/i18n.json", "utf8"));
+
+// The trends view of the champion page in the Dioxus app: win, pick and ban
+// rate by patch and the win rate by game length as SVG charts, the summary
+// cards, the states (loading, empty, unavailable, failed with a retry), the
+// race rules (an answer of an earlier champion lane, rank, region or of a
+// closed panel never renders, `Ok` or `Err`) and the trends link. The cases
+// carry over the Node suite of the old page (ui/tests/trends.test.mjs, 11
+// cases); the old page drew a canvas through Chart.js, so no case reads one —
+// the charts are `svg.trend-chart` inside the same `.trend-canvas-wrap`. The
+// mock answers `unavailable` for every series, so the commands are held at the
+// IPC boundary and the tests answer them. The file runs inside the manifest-
+// registered project family "next".
+
+const SVG = "http://www.w3.org/2000/svg";
+
+// Holds the requests of the listed commands until the test settles them.
+// Installed before the mock bridge exists, so the boot requests can be held too.
+async function holdCommands(page, commands) {
+  await page.addInitScript((initial) => {
+    const hold = { commands: new Set(initial), pending: [] };
+    window.__hold = hold;
+    let installed;
+    Object.defineProperty(window, "__TAURI__", {
+      configurable: true,
+      get: () => installed,
+      set(value) {
+        const invoke = value.core.invoke;
+        value.core.invoke = (command, args) => {
+          if (!hold.commands.has(command)) return invoke(command, args);
+          return new Promise((resolve, reject) =>
+            hold.pending.push({ command, args: structuredClone(args ?? {}), released: false, answer: () => invoke(command, args), resolve, reject })
+          );
+        };
+        installed = value;
+      },
+    });
+  }, commands);
+}
+
+const held = (page, command) =>
+  page.evaluate((name) => window.__hold.pending.filter((entry) => entry.command === name).map((entry) => entry.args), command);
+
+const heldCount = async (page, command) => (await held(page, command)).length;
+
+// Settles the `nth` held request of `command` (0-based, in the order they
+// were asked): with `ok`, with the mock's answer changed by `patch`, or with a
+// rejection `err`.
+async function answer(page, command, nth, { ok = null, err = null, patch = null }) {
+  await expect.poll(() => heldCount(page, command)).toBeGreaterThan(nth);
+  await page.evaluate(
+    async ({ command, nth, ok, err, patch }) => {
+      const entry = window.__hold.pending.filter((candidate) => candidate.command === command)[nth];
+      entry.released = true;
+      if (err !== null) entry.reject(err);
+      else if (patch) entry.resolve(new Function("value", `return (${patch})(value);`)(structuredClone(await entry.answer())));
+      else entry.resolve(ok);
+      // The answer's microtasks and the paint after them, not a guessed delay.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    },
+    { command, nth, ok, err, patch: patch?.toString() ?? null }
+  );
+}
+
+const calls = (page, command) =>
+  page.evaluate((name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).map((call) => call.args), command);
+
+async function openChamps(page, hash = "") {
+  await page.goto(`/?preview=champ-select-ahri${hash}`);
+  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
+}
+
+async function pick(page, name) {
+  await page.locator('.tab[data-tab="recs"]').click();
+  await expect(page.locator("#tab-recs")).toHaveClass(/active/);
+  await page.locator("#rec-champ").fill(name);
+  await page.locator("#rec-champ-ac .champ-ac-opt").filter({ hasText: name }).first().click();
+  await expect(page.locator("#rec-champion-name")).toHaveText(name);
+}
+
+async function openPage(page, name = "Ahri") {
+  await openChamps(page);
+  await pick(page, name);
+  await expect(page.locator("#rec-content")).toBeVisible();
+}
+
+async function setMode(page, mode) {
+  if (mode !== "rift" && (await page.locator("#mode-alt-options").isHidden())) await page.locator("#mode-alt-toggle").click();
+  await page.locator(`.mode-btn[data-mode="${mode}"]`).click();
+  await expect(page.locator(`.mode-btn[data-mode="${mode}"]`)).toHaveAttribute("aria-pressed", "true");
+  if (mode === "rift") await expect(page.locator("#mode-alt-options")).toBeHidden();
+}
+
+// Another window of the app stores a setting (`app-storage-changed`).
+const storeFromOtherWindow = (page, key, value) =>
+  page.evaluate(
+    ({ key, value }) => window.previewRuntime.emit("app-storage-changed", { key, value, sourceId: "trends-other-window" }),
+    { key, value }
+  );
+
+const content = (page) => page.locator("#champion-trends-content");
+const openTrends = async (page) => {
+  await page.locator("#champion-view-trends").click();
+  await expect(page.locator("#champion-trends-panel")).toBeVisible();
+};
+
+// The provider's answer for a lane: two patches in each rate series and the
+// five game-length buckets, as the backend writes them.
+const series = (base, ranks = [12, 10]) => [
+  { version: "16.14", rate: base - 0.2, rank: ranks[0] },
+  { version: "16.15", rate: base, rank: ranks[1] },
+];
+const ALTERNATE = ["ARAM", "MAYHEM", "ARENA"];
+const contract = (position, tier = "emerald", extra = {}) => ({
+  status: "available",
+  source: "op.gg",
+  championId: 103,
+  mode: ALTERNATE.includes(position) ? position : "RIFT",
+  position: ALTERNATE.includes(position) ? null : position,
+  patch: "16.15",
+  seriesKind: "patch",
+  tier,
+  region: "GLOBAL",
+  population: 44,
+  summary: { winRate: 52, pickRate: 7, banRate: 2, rankDelta: { winRate: -2, pickRate: 1, banRate: 0 } },
+  metrics: { winRate: series(52), pickRate: series(7), banRate: series(2) },
+  gameLength: [0, 25, 30, 35, 40].map((gameLength, index) => ({ game_length: gameLength, rate: 49 + index, average: 50, rank: 20 - index })),
+  ...extra,
+});
+
+const DAILY = {
+  status: "available", mode: "ARENA", championId: 103, patch: "16.19", seriesKind: "daily", position: null, population: null,
+  context: { tier: "all", region: "GLOBAL" },
+  metrics: {
+    winRate: [
+      { version: "2026-09-21", rate: 51, rank: null },
+      { version: "2026-09-22", rate: null, rank: null },
+      { version: "2026-09-23", rate: 0, rank: null },
+    ],
+    pickRate: [], banRate: [],
+  },
+  gameLength: [],
+};
+
+// The Trends tab of an open champion page, asking for the lane the page resolved.
+async function openHeldTrends(page) {
+  await holdCommands(page, ["fetch_champion_trends"]);
+  await openPage(page);
+  await openTrends(page);
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(1);
+}
+
+test("the Trends tab asks for the resolved lane and draws the series as SVG charts", async ({ page }) => {
+  await openHeldTrends(page);
+  const [args] = await held(page, "fetch_champion_trends");
+  expect(args).toEqual({ championId: 103, slug: "Ahri", position: "MID", tier: "emerald", region: "GLOBAL" });
+  await expect(content(page).locator(".trends-state.loading")).toBeVisible();
+  await expect(page.locator("#champion-trends-panel")).toHaveAttribute("aria-busy", "true");
+
+  await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
+  await expect(page.locator("#champion-trends-panel")).toHaveAttribute("aria-busy", "false");
+  await expect(content(page).locator(".trends-title")).toHaveText("Ahri Trends");
+  await expect(content(page).locator(".trends-context")).toContainText("Mid");
+  await expect(content(page).locator(".trends-context")).toContainText("16.15");
+  await expect(content(page).locator(".trends-summary-card")).toHaveCount(3);
+  await expect(content(page).locator(".trends-summary-arrow")).toHaveText(["▲ 2", "▼ 1", "—"]);
+  await expect(content(page).locator(".trend-chart-card")).toHaveCount(4);
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
+  await expect(content(page).locator("canvas")).toHaveCount(0);
+  await expect(content(page).locator(".trend-canvas-wrap > svg")).toHaveCount(4);
+
+  // Every chart is a named image, described by the list of its values.
+  const first = content(page).locator("svg.trend-chart").first();
+  await expect(first).toHaveAttribute("role", "img");
+  await expect(first).toHaveAttribute("aria-label", "Mid Ahri Win rate");
+  await expect(page.getByRole("img", { name: "Mid Ahri Win rate", exact: true })).toBeVisible();
+  const described = await first.getAttribute("aria-describedby");
+  await expect(page.locator(`#${described} li`)).toHaveText(["16.14: 51.80%, #12", "16.15: 52.00%, #10"]);
+  await expect(content(page).locator(".trend-chart-card").last().locator("svg")).toHaveAttribute("aria-label", "Mid Ahri Win rate by game length");
+
+  // Each point carries an SVG <title> (not an HTML one) with its values.
+  const titles = await content(page).locator("svg.trend-chart").first().locator(".trend-dot > title").evaluateAll((nodes) =>
+    nodes.map((node) => ({ ns: node.namespaceURI, text: node.textContent }))
+  );
+  expect(titles).toEqual([
+    { ns: SVG, text: "16.14\nWin rate: 51.80% · 12th" },
+    { ns: SVG, text: "16.15\nWin rate: 52.00% · 10th" },
+  ]);
+  const lengthTitles = await content(page).locator("svg.trend-chart").last().locator(".trend-dot > title").evaluateAll((nodes) =>
+    nodes.map((node) => node.textContent)
+  );
+  expect(lengthTitles[0]).toBe("0-25\nWin rate: 49.00% · 20th\nChampion average: 50.00%");
+  expect(lengthTitles).toHaveLength(5);
+
+  // The curve and the colours: the series colour is a token, the fill is the token too.
+  const colours = await content(page).locator("svg.trend-chart").evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      series: node.style.getPropertyValue("--series"),
+      stroke: getComputedStyle(node.querySelector(".trend-line")).stroke,
+    }))
+  );
+  expect(colours.map((colour) => colour.series)).toEqual(["var(--trend-win)", "var(--trend-pick)", "var(--trend-ban)", "var(--trend-length)"]);
+  expect(colours.map((colour) => colour.stroke)).toEqual(["rgb(200, 170, 110)", "rgb(82, 182, 232)", "rgb(216, 108, 118)", "rgb(155, 124, 255)"]);
+  const rank = content(page).locator(".trend-chart-card").first().locator(".trend-rank");
+  await expect(rank).toHaveText("10th");
+  await expect(rank).toHaveClass(/good/);
+  await expect(content(page).locator(".trend-chart-current").first()).toContainText("/ 44");
+});
+
+test("a lane that is not resolved waits; an equal context does not ask again; a new rank asks once", async ({ page }) => {
+  // The provider names no lane: the page shows the recommendation, the lane stays AUTO.
+  await holdCommands(page, ["fetch_recommendations"]);
+  await openChamps(page);
+  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#rec-champ").fill("Ahri");
+  await page.locator("#rec-champ-ac .champ-ac-opt").filter({ hasText: "Ahri" }).first().click();
+  await expect(page.locator("#rec-champion-name")).toHaveText("Ahri");
+  await answer(page, "fetch_recommendations", 0, { patch: (rec) => ({ ...rec, position: null }) });
+  await expect(page.locator("#rec-content")).toBeVisible();
+  await openTrends(page);
+  await expect(content(page).locator(".trends-state.empty")).toContainText(DICTIONARY["trends.notRanked"].en);
+  await expect(content(page).locator(".trends-state")).toHaveAttribute("role", "status");
+  expect(await calls(page, "fetch_champion_trends")).toEqual([]);
+
+  // A lane tab resolves it.
+  await page.locator('.pos-tab[data-pos="MID"]').click();
+  await expect.poll(async () => (await calls(page, "fetch_champion_trends")).length).toBe(1);
+  expect((await calls(page, "fetch_champion_trends"))[0]).toEqual({ championId: 103, slug: "Ahri", position: "MID", tier: "emerald", region: "GLOBAL" });
+
+  // The same rank again is no new context.
+  await storeFromOtherWindow(page, "recTier_v1", "emerald");
+  await page.waitForTimeout(300);
+  expect(await calls(page, "fetch_champion_trends")).toHaveLength(1);
+
+  await storeFromOtherWindow(page, "recTier_v1", "diamond");
+  await expect.poll(async () => (await calls(page, "fetch_champion_trends")).length).toBe(2);
+  expect((await calls(page, "fetch_champion_trends"))[1].tier).toBe("diamond");
+});
+
+test("an alternate mode asks for its own series", async ({ page }) => {
+  await holdCommands(page, ["fetch_champion_trends"]);
+  await openPage(page);
+  await setMode(page, "aram");
+  await openTrends(page);
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBeGreaterThan(0);
+  const asked = await held(page, "fetch_champion_trends");
+  expect(asked.at(-1).position).toBe("ARAM");
+  await answer(page, "fetch_champion_trends", asked.length - 1, { ok: contract("ARAM", "all") });
+  await expect(content(page).locator(".trends-context")).toContainText("ARAM");
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
+});
+
+for (const late of ["ok", "err"]) {
+  test(`a late answer of an earlier rank never renders (${late})`, async ({ page }) => {
+    await openHeldTrends(page);
+    await storeFromOtherWindow(page, "recTier_v1", "diamond");
+    await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
+    expect((await held(page, "fetch_champion_trends"))[1].tier).toBe("diamond");
+
+    await answer(page, "fetch_champion_trends", 1, { ok: contract("MID", "diamond", { patch: "16.19" }) });
+    await expect(content(page).locator(".trends-context")).toContainText("16.19");
+    const shown = await content(page).innerHTML();
+    await answer(page, "fetch_champion_trends", 0, late === "ok" ? { ok: contract("MID", "emerald", { patch: "16.01" }) } : { err: "provider down" });
+    expect(await content(page).innerHTML()).toBe(shown);
+    await expect(content(page).locator(".trends-state")).toHaveCount(0);
+  });
+
+  test(`a late answer of an earlier lane never renders (${late})`, async ({ page }) => {
+    await openHeldTrends(page);
+    await page.locator('.pos-tab[data-pos="TOP"]').click();
+    await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
+    expect((await held(page, "fetch_champion_trends"))[1].position).toBe("TOP");
+
+    await answer(page, "fetch_champion_trends", 1, { ok: contract("TOP") });
+    await expect(content(page).locator(".trends-context")).toContainText("Top");
+    const shown = await content(page).innerHTML();
+    await answer(page, "fetch_champion_trends", 0, late === "ok" ? { ok: contract("MID") } : { err: "provider down" });
+    expect(await content(page).innerHTML()).toBe(shown);
+  });
+
+  test(`a late answer after a region change never renders (${late})`, async ({ page }) => {
+    await openHeldTrends(page);
+    await storeFromOtherWindow(page, "recRegion_v1", "KR");
+    await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
+    expect((await held(page, "fetch_champion_trends"))[1].region).toBe("KR");
+
+    await answer(page, "fetch_champion_trends", 1, { ok: contract("MID", "emerald", { region: "KR", patch: "16.22" }) });
+    await expect(content(page).locator(".trends-context")).toContainText("KR");
+    const shown = await content(page).innerHTML();
+    // The older answer comes from another mode, too: it would also fail the identity check.
+    await answer(page, "fetch_champion_trends", 0, late === "ok" ? { ok: contract("TOP") } : { err: "provider down" });
+    expect(await content(page).innerHTML()).toBe(shown);
+  });
+
+  test(`an answer that comes after the build view is back never renders (${late})`, async ({ page }) => {
+    await openHeldTrends(page);
+    await page.locator("#champion-view-build").click();
+    await expect(page.locator("#champion-build-panel")).toBeVisible();
+    await answer(page, "fetch_champion_trends", 0, late === "ok" ? { ok: contract("MID") } : { err: "provider down" });
+    await expect(content(page).locator("svg.trend-chart")).toHaveCount(0);
+    await expect(content(page).locator(".trends-state.error")).toHaveCount(0);
+    await expect(page.locator("#champion-trends-panel")).toBeHidden();
+  });
+}
+
+test("a lane the page cannot resolve any more empties an older in-flight load", async ({ page }) => {
+  await openHeldTrends(page);
+  // Another champion without a resolved lane: the lane tab says AUTO again.
+  await page.locator('.pos-tab[data-pos="AUTO"]').click();
+  await page.locator("#rec-champ").fill("Jinx");
+  await page.locator("#rec-champ-ac .champ-ac-opt").filter({ hasText: "Jinx" }).first().click();
+  await expect(page.locator("#rec-champion-name")).toHaveText("Jinx");
+  await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(0);
+  await expect(content(page).locator(".trends-title")).toHaveCount(0);
+});
+
+test("a failed load names the failure, keeps the raw text closed and retries", async ({ page }) => {
+  await openHeldTrends(page);
+  await answer(page, "fetch_champion_trends", 0, { err: "OP.GG offline 503" });
+  const box = content(page).locator(".trends-state.error");
+  await expect(box).toBeVisible();
+  await expect(box).toHaveAttribute("role", "status");
+  await expect(box).toHaveAttribute("aria-live", "assertive");
+  await expect(box.locator(".trends-state-title")).toHaveText(DICTIONARY["trends.failed"].en);
+  await expect(box.locator(".trends-state-title")).not.toContainText(/offline 503|op\.?gg/i);
+  const details = box.locator("details.data-provenance");
+  expect(await details.evaluate((node) => node.open)).toBe(false);
+  await expect(details.locator("pre")).toBeHidden();
+  await details.locator("summary").click();
+  await expect(details.locator("pre")).toHaveText("OP.GG offline 503");
+
+  // Build navigation stays available while the view shows the failure.
+  await page.locator("#champion-view-build").click();
+  await expect(page.locator("#champion-build-panel")).toBeVisible();
+  await openTrends(page);
+  // Opening again asks again (a new load of the same context); answer it by the retry button instead.
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
+  await answer(page, "fetch_champion_trends", 1, { err: "OP.GG offline 503" });
+  await content(page).locator("button.trends-retry").click();
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(3);
+  await answer(page, "fetch_champion_trends", 2, { ok: contract("MID") });
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
+  await expect(page.locator("#champion-build-panel")).toBeHidden();
+});
+
+test("an unavailable mode is not a failure and an error status keeps its retry without a disclosure", async ({ page }) => {
+  await openHeldTrends(page);
+  await answer(page, "fetch_champion_trends", 0, { ok: { status: "unavailable", mode: "RIFT", position: "MID", reason: "mode-trends-unavailable" } });
+  const box = content(page).locator(".trends-state.unavailable");
+  await expect(box).toBeVisible();
+  await expect(box).toHaveAttribute("role", "status");
+  await expect(box.locator("button")).toHaveCount(0);
+  await expect(box.locator(".trends-state-title")).toHaveText(DICTIONARY["trends.unavailable"].en);
+  await page.locator("#champion-view-build").click();
+  await expect(page.locator("#champion-build-panel")).toBeVisible();
+
+  await openTrends(page);
+  await answer(page, "fetch_champion_trends", 1, { ok: { status: "error", reason: "transport", mode: "RIFT", position: "MID" } });
+  const failed = content(page).locator(".trends-state.error");
+  await expect(failed.locator("button.trends-retry")).toBeVisible();
+  await expect(failed.locator("details")).toHaveCount(0);
+});
+
+test("an answer for another champion or another mode never becomes visible trend data", async ({ page }) => {
+  await openHeldTrends(page);
+  await answer(page, "fetch_champion_trends", 0, { ok: contract("MID", "emerald", { championId: 2 }) });
+  const wrong = content(page).locator(".trends-state.error");
+  await expect(wrong).toBeVisible();
+  await expect(wrong.locator(".trends-state-title")).toHaveText(DICTIONARY["trends.failed"].en);
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(0);
+  await wrong.locator("details summary").click();
+  await expect(wrong.locator("pre")).toHaveText(`Error: ${DICTIONARY["trends.invalid"].en}`);
+
+  // Another mode's series for this lane.
+  await wrong.locator("button.trends-retry").click();
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
+  await answer(page, "fetch_champion_trends", 1, { ok: contract("ARAM", "all") });
+  await expect(content(page).locator(".trends-state.error")).toBeVisible();
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(0);
+});
+
+test("a daily Arena series keeps its gaps and invents no rank", async ({ page }) => {
+  await holdCommands(page, ["fetch_champion_trends"]);
+  await openPage(page);
+  await setMode(page, "arena");
+  await openTrends(page);
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBeGreaterThan(0);
+  const asked = await held(page, "fetch_champion_trends");
+  expect(asked.at(-1).position).toBe("ARENA");
+  await answer(page, "fetch_champion_trends", asked.length - 1, { ok: DAILY });
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(1);
+  await expect(content(page).locator(".trend-dot")).toHaveCount(2);
+  await expect(content(page).locator(".trend-marker")).toHaveCount(0);
+  const list = content(page).locator(".trend-chart-data li");
+  await expect(list).toHaveText(["2026-09-21: 51.00%", "2026-09-22: —", "2026-09-23: 0.00%"]);
+  await expect(content(page).locator(".trend-axis-title")).toHaveText(DICTIONARY["trends.date"].en);
+  await expect(content(page).locator(".trends-context")).toContainText(DICTIONARY["trends.daily"].en);
+  const text = await content(page).innerText();
+  expect(text).not.toMatch(/#0|0th|null/);
+  await expect(content(page).locator(".trend-chart-current").first()).not.toContainText("/");
+});
+
+test("a low pick rate is drawn on an axis that resolves it, without a negative rate", async ({ page }) => {
+  await holdCommands(page, ["fetch_champion_trends"]);
+  await openPage(page);
+  await setMode(page, "arena");
+  await openTrends(page);
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBeGreaterThan(0);
+  const asked = await held(page, "fetch_champion_trends");
+  await answer(page, "fetch_champion_trends", asked.length - 1, {
+    ok: {
+      ...DAILY,
+      metrics: {
+        winRate: [],
+        pickRate: [{ version: "2026-09-21", rate: 1.1 }, { version: "2026-09-22", rate: 1.3 }, { version: "2026-09-23", rate: 1.2 }],
+        banRate: [],
+      },
+    },
+  });
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(1);
+  const ticks = await content(page).locator(".trend-axis-y").allTextContents();
+  const values = ticks.map((tick) => Number.parseFloat(tick));
+  expect(ticks.every((tick) => /^\d+(\.\d+)?%$/.test(tick))).toBe(true);
+  expect(Math.min(...values)).toBe(0);
+  expect(Math.max(...values)).toBeGreaterThanOrEqual(1.3);
+  expect(Math.max(...values)).toBeLessThan(10);
+});
+
+test("the route follows the Trends tab and the build view", async ({ page }) => {
+  await openHeldTrends(page);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions/103/trends/mid?region=GLOBAL&tier=emerald");
+  await storeFromOtherWindow(page, "recTier_v1", "diamond");
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions/103/trends/mid?region=GLOBAL&tier=diamond");
+  await page.locator("#champion-view-runes").click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions");
+  await openTrends(page);
+  await expect.poll(() => page.evaluate(() => location.hash)).toContain("#/champions/103/trends/mid");
+  await page.locator("#champion-view-build").click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions");
+});
+
+test("a trends link opens the champs tab, the champion, the lane and the Trends view", async ({ page }) => {
+  await holdCommands(page, ["fetch_champion_trends"]);
+  await openChamps(page, "#/champions/103/trends/mid?region=global&tier=diamond");
+  await expect(page.locator("#tab-recs")).toHaveClass(/active/);
+  await expect(page.locator("#champion-trends-panel")).toBeVisible();
+  await expect(page.locator("#champion-view-trends")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#rec-champ")).toHaveValue("Ahri");
+  await expect(page.locator('.pos-tab[data-pos="MID"]')).toHaveClass(/active/);
+  await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBeGreaterThan(0);
+  // The link's rank is what the first load asks for.
+  expect((await held(page, "fetch_champion_trends"))[0]).toEqual({ championId: 103, slug: "Ahri", position: "MID", tier: "diamond", region: "GLOBAL" });
+});
+
+test("a hash that is no trends link and a champion that does not exist change nothing", async ({ page }) => {
+  await holdCommands(page, ["fetch_champion_trends"]);
+  await openChamps(page, "#/champions/999/trends/mid");
+  await expect(page.locator(".tab.active")).toHaveAttribute("data-tab", "live");
+  await page.evaluate(() => { location.hash = "#/profile"; });
+  await page.waitForTimeout(300);
+  await expect(page.locator(".tab.active")).toHaveAttribute("data-tab", "live");
+  expect(await heldCount(page, "fetch_champion_trends")).toBe(0);
+});
+
+test("a language change repaints the page and keeps its numbers", async ({ page }) => {
+  await openHeldTrends(page);
+  await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
+  await expect(content(page).locator(".trends-summary-label").first()).toHaveText(DICTIONARY["trends.winRate"].en);
+  await storeFromOtherWindow(page, "uiLang_v1", "de");
+  await expect(content(page).locator(".trends-summary-label").first()).toHaveText(DICTIONARY["trends.winRate"].de);
+  await expect(content(page).locator(".trends-summary-value").first()).toContainText("52.00%");
+  await expect(content(page).locator("svg.trend-chart").first()).toHaveAttribute("aria-label", /^Mid Ahri /);
+  await expect(content(page).locator(".trend-axis-title").first()).toHaveText(DICTIONARY["trends.patch"].de);
+});
+
+test("the charts keep their drawing", async ({ page }) => {
+  await openHeldTrends(page);
+  await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
+  // No animations, no caret, the images hidden: the baselines are the Dioxus build's (`-next-…-linux.png`).
+  await page.addStyleTag({
+    content: `
+    *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
+    img, #dev-preview-badge, [id$="-updated"] { visibility: hidden !important; }
+  `,
+  });
+  await page.waitForTimeout(300);
+  // The column scrolls inside the window, so each card is shot on its own.
+  const cards = content(page).locator(".trend-chart-card");
+  await expect(cards.first()).toHaveScreenshot("trends-win-rate.png", { animations: "disabled" });
+  await expect(cards.last()).toHaveScreenshot("trends-game-length.png", { animations: "disabled" });
+});
+
+test("the trends page has no WCAG violations", async ({ page }) => {
+  await openHeldTrends(page);
+  await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
+  await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const animations = document.getAnimations().filter((animation) => animation.effect?.getTiming().iterations !== Infinity);
+    await Promise.allSettled(animations.map((animation) => animation.finished));
+  });
+  const violations = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
+  expect(violations).toEqual([]);
+});
+
+for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+  test(`the charts fit the column without horizontal overflow at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openHeldTrends(page);
+    await answer(page, "fetch_champion_trends", 0, { ok: contract("MID") });
+    await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
+    const overflow = await page.evaluate(() => {
+      const panel = document.getElementById("champion-trends-panel");
+      const bounds = panel.getBoundingClientRect();
+      return {
+        page: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+        panel: panel.scrollWidth > panel.clientWidth + 1,
+        clipped: [...panel.querySelectorAll("svg.trend-chart")].filter((svg) => {
+          const box = svg.getBoundingClientRect();
+          return box.left < bounds.left - 1 || box.right > bounds.right + 1;
+        }).length,
+        heights: [...panel.querySelectorAll("svg.trend-chart")].map((svg) => Math.round(svg.getBoundingClientRect().height)),
+      };
+    });
+    expect(overflow.page).toBe(false);
+    expect(overflow.panel).toBe(false);
+    expect(overflow.clipped).toBe(0);
+    for (const height of overflow.heights) expect(height).toBeGreaterThan(120);
+  });
+}

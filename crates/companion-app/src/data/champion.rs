@@ -180,6 +180,23 @@ impl ChampionSelection {
     /// The topbar names it (`updateBanner`); a running champ select keeps
     /// `currentChamp`.
     pub fn select(&self, state: &AppState, id: i64, name: &str, options: SelectOptions) {
+        self.pick(state, id, name, options, true);
+    }
+
+    /// `selectChampion` for a caller that sets the view itself (a deep link
+    /// opens the trends view): the page keeps the view it has.
+    pub fn select_keeping_view(&self, state: &AppState, id: i64, name: &str) {
+        self.pick(state, id, name, SelectOptions::default(), false);
+    }
+
+    fn pick(
+        &self,
+        state: &AppState,
+        id: i64,
+        name: &str,
+        options: SelectOptions,
+        show_build: bool,
+    ) {
         let options = SelectOptions {
             match_active: options.match_active || self.match_context.peek().is_some(),
             ..options
@@ -189,7 +206,7 @@ impl ChampionSelection {
         banner.set(Some(pick.clone()));
         let mut current = self.current;
         current.set(Some(pick));
-        self.count_pick(true);
+        self.count_pick(show_build);
     }
 
     /// The part of the `champ-select` listener the topbar and the champion
