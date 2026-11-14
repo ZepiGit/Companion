@@ -42,12 +42,11 @@ use futures_util::Stream;
 use serde::Serialize;
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
-use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::mpsc;
 
 /// Every state the backend owns when no shell manages it. The shell builds the
 /// same states one by one and registers them with Tauri; this is the owned form.
@@ -184,17 +183,14 @@ impl Host for HeadlessHost {
     }
 
     fn on_app_storage_changed_boxed(&self, handler: Box<dyn Fn(&str) + Send + Sync>) {
-        // Subscribed before the task exists, like `spawn_forwarder`: a storage
-        // write right after this call must not slip past the handler.
-        let mut receiver = self.parts.core.events.subscribe();
+        // Subscribed before the task exists: a storage write right after this
+        // call must not slip past the handler. Lossless, like the shell's
+        // listener: a burst of other events must not swallow a storage change.
+        let mut queue = self.parts.core.events.subscribe_lossless();
         self.runtime.spawn(async move {
-            loop {
-                match receiver.recv().await {
-                    Ok(event) if event.name == EventName::AppStorageChanged => {
-                        handler(event.payload.get());
-                    }
-                    Ok(_) | Err(RecvError::Lagged(_)) => {}
-                    Err(RecvError::Closed) => break,
+            while let Some(event) = queue.recv().await {
+                if event.name == EventName::AppStorageChanged {
+                    handler(event.payload.get());
                 }
             }
         });
@@ -283,7 +279,9 @@ impl Backend for InProcBackend {
     }
 
     fn subscribe(&self) -> impl Stream<Item = AppEvent> {
-        EventStream::new(self.handle.backend().events.subscribe())
+        EventStream {
+            queue: self.handle.backend().events.subscribe_lossless(),
+        }
     }
 }
 
@@ -705,61 +703,26 @@ fn set_monitored_keys(state: &AppState, keys: Vec<String>) {
 #[cfg(not(windows))]
 fn set_monitored_keys(_state: &AppState, _keys: Vec<String>) {}
 
-/// The event bus as a stream. `broadcast::Receiver::recv` is an `async fn`, so
-/// the stream keeps the pending receive as a boxed future that hands the
-/// receiver back; no crate beyond the ones already linked is needed.
+/// The event bus as a stream, over a lossless subscription (see
+/// `EventBus::subscribe_lossless`): nothing a slow reader leaves unread is
+/// dropped, and the order is the publish order of both paths.
 struct EventStream {
-    next: PendingReceive,
-}
-
-type Receiver = broadcast::Receiver<Arc<AppEvent>>;
-type PendingReceive =
-    Pin<Box<dyn Future<Output = (Result<Arc<AppEvent>, RecvError>, Receiver)> + Send>>;
-
-impl EventStream {
-    fn new(receiver: Receiver) -> Self {
-        Self {
-            next: Self::receive(receiver),
-        }
-    }
-
-    fn receive(mut receiver: Receiver) -> PendingReceive {
-        Box::pin(async move {
-            let event = receiver.recv().await;
-            (event, receiver)
-        })
-    }
+    queue: mpsc::UnboundedReceiver<Arc<AppEvent>>,
 }
 
 impl Stream for EventStream {
     type Item = AppEvent;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<AppEvent>> {
-        loop {
-            let (event, receiver) = match self.next.as_mut().poll(cx) {
-                Poll::Pending => return Poll::Pending,
-                Poll::Ready(received) => received,
-            };
-            match event {
-                Ok(event) => {
-                    self.next = Self::receive(receiver);
-                    // Only this stream holds the event unless another
-                    // subscriber still reads it; then the payload is copied.
-                    return Poll::Ready(Some(Arc::try_unwrap(event).unwrap_or_else(|shared| {
-                        AppEvent {
-                            name: shared.name,
-                            payload: shared.payload.clone(),
-                        }
-                    })));
-                }
-                // A slow reader loses the oldest events, as with the other
-                // consumers of the bus; the next receive continues after them.
-                Err(RecvError::Lagged(count)) => {
-                    tracing::warn!("Event-Strom hat {count} Events verworfen");
-                    self.next = Self::receive(receiver);
-                }
-                Err(RecvError::Closed) => return Poll::Ready(None),
-            }
-        }
+        self.queue.poll_recv(cx).map(|event| {
+            event.map(|event| {
+                // Only this subscription holds the event unless another one
+                // still has it queued; then the payload is copied.
+                Arc::try_unwrap(event).unwrap_or_else(|shared| AppEvent {
+                    name: shared.name,
+                    payload: shared.payload.clone(),
+                })
+            })
+        })
     }
 }

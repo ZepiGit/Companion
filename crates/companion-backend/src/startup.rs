@@ -23,14 +23,12 @@ use companion_ipc::EventName;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 /// One background task of the `setup` hook.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Task {
-    /// The bus sink that ends the relic session on a confirmed game end and
-    /// feeds the event stream. First, because it must be in place before
-    /// anything can publish.
+    /// The bus sink that ends the relic session on a confirmed game end. First,
+    /// because it must be in place before anything can publish.
     LifecycleSink,
     /// SQLite init, then the tracker configs that live in it.
     StorageInit,
@@ -133,8 +131,9 @@ fn launch(backend: &InProcBackend, task: Task) -> Result<(), String> {
 /// It runs inside the publishing call, on the publishing thread, like the
 /// shell's sink does:
 ///
-/// - Every event is put on the channel behind `subscribe()` first, so the
-///   stream sees the events in publish order, and what an event causes (the
+/// - The event stream needs no part in it: the bus puts every event on the
+///   lossless queues of the subscribers before it calls the sink, so the stream
+///   sees the events in publish order, and what an event causes (the
 ///   `relic-timers` snapshot of a reset) comes after it.
 /// - A confirmed terminal `gameflow` phase ends the relic session right there.
 ///   The LCU client replaces the runtime phase before it publishes and a
@@ -151,7 +150,6 @@ pub fn install_lifecycle_sink(handle: &Handle) -> Result<(), String> {
         let Some(handle) = weak.upgrade() else {
             return Ok(());
         };
-        handle.backend().events.broadcast(Arc::clone(&event));
         if event.name == EventName::Gameflow {
             on_gameflow(&handle, event.payload.get());
         }

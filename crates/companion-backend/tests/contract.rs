@@ -823,3 +823,185 @@ async fn arguments_that_are_not_an_object_have_no_keys() {
          command set_overlay_control missing required key enabled"
     );
 }
+
+/// The events the stream holds right now, in order, as `(name, payload)`.
+fn buffered_events(
+    stream: &mut Pin<&mut impl Stream<Item = AppEvent>>,
+) -> Vec<(EventName, String)> {
+    let mut cx = Context::from_waker(Waker::noop());
+    let mut events = Vec::new();
+    while let Poll::Ready(Some(event)) = stream.as_mut().poll_next(&mut cx) {
+        // The failed storage init reports itself on the bus from its own thread.
+        if event.name != EventName::Status {
+            events.push((event.name, event.payload.get().to_owned()));
+        }
+    }
+    events
+}
+
+/// More events than the bus channel holds (256 slots), published before the
+/// consumer polls once. Nothing may be lost: a dropped `locale` is a language
+/// that never changes, a dropped `global-key` edge is a user action.
+const BURST: usize = 300;
+
+#[test]
+fn a_burst_of_synchronous_events_reaches_the_stream_whole_and_in_order() {
+    let started = started_backend();
+    let backend = &started.backend;
+    let events = backend.handle().backend().events;
+    let mut stream = pin!(backend.subscribe());
+
+    events
+        .publish_sync(EventName::Locale, json!({ "locale": "de_DE" }))
+        .unwrap();
+    for n in 0..BURST {
+        events
+            .publish_sync(EventName::Live, json!({ "n": n }))
+            .unwrap();
+    }
+
+    let got = buffered_events(&mut stream);
+    let mut expected = vec![(EventName::Locale, r#"{"locale":"de_DE"}"#.to_owned())];
+    expected.extend((0..BURST).map(|n| (EventName::Live, format!(r#"{{"n":{n}}}"#))));
+    assert_eq!(got.len(), expected.len(), "events were lost");
+    assert_eq!(got, expected);
+}
+
+#[test]
+fn a_burst_of_queued_events_reaches_the_stream_whole_and_in_order() {
+    let started = started_backend();
+    let backend = &started.backend;
+    let events = backend.handle().backend().events;
+    let mut stream = pin!(backend.subscribe());
+
+    events
+        .publish(
+            EventName::MayhemTiers,
+            json!({ "ready": true, "cached": true, "status": {}, "error": null }),
+        )
+        .unwrap();
+    for n in 0..BURST {
+        events
+            .publish(
+                EventName::AppStorageChanged,
+                json!({ "key": "k", "value": n.to_string(), "sourceId": "burst" }),
+            )
+            .unwrap();
+    }
+
+    let got = buffered_events(&mut stream);
+    assert_eq!(got.len(), BURST + 1, "events were lost");
+    assert_eq!(got[0].0, EventName::MayhemTiers);
+    for (n, (name, payload)) in got[1..].iter().enumerate() {
+        assert_eq!(*name, EventName::AppStorageChanged);
+        assert_eq!(
+            payload,
+            &format!(r#"{{"key":"k","value":"{n}","sourceId":"burst"}}"#)
+        );
+    }
+}
+
+#[test]
+fn the_two_publish_paths_keep_one_order_in_the_stream() {
+    let started = started_backend();
+    let backend = &started.backend;
+    let events = backend.handle().backend().events;
+    let mut stream = pin!(backend.subscribe());
+
+    // Alternating, past the channel size: the order is the publish order,
+    // whichever path an event took.
+    for n in 0..BURST {
+        if n % 2 == 0 {
+            events
+                .publish_sync(EventName::Live, json!({ "n": n }))
+                .unwrap();
+        } else {
+            events
+                .publish(EventName::GlobalKey, json!({ "n": n }))
+                .unwrap();
+        }
+    }
+
+    let got = buffered_events(&mut stream);
+    assert_eq!(got.len(), BURST);
+    for (n, (name, payload)) in got.iter().enumerate() {
+        let expected = if n % 2 == 0 {
+            EventName::Live
+        } else {
+            EventName::GlobalKey
+        };
+        assert_eq!(
+            (*name, payload.as_str()),
+            (expected, format!(r#"{{"n":{n}}}"#).as_str())
+        );
+    }
+}
+
+#[test]
+fn every_subscription_gets_every_event() {
+    let started = started_backend();
+    let backend = &started.backend;
+    let events = backend.handle().backend().events;
+    let mut first = pin!(backend.subscribe());
+    let mut second = pin!(backend.subscribe());
+
+    for n in 0..BURST {
+        events
+            .publish_sync(EventName::Live, json!({ "n": n }))
+            .unwrap();
+    }
+
+    assert_eq!(buffered_events(&mut first).len(), BURST);
+    assert_eq!(buffered_events(&mut second).len(), BURST);
+}
+
+#[test]
+fn a_dropped_subscription_does_not_hold_events_back_from_the_others() {
+    let started = started_backend();
+    let backend = &started.backend;
+    let events = backend.handle().backend().events;
+    drop(backend.subscribe());
+    let mut kept = pin!(backend.subscribe());
+
+    events
+        .publish_sync(EventName::Live, json!({ "n": 1 }))
+        .unwrap();
+
+    assert_eq!(buffered_events(&mut kept).len(), 1);
+}
+
+#[tokio::test]
+async fn a_storage_listener_of_the_backend_sees_every_change_after_a_burst() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = backend_in(&dir);
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let listener = std::sync::Arc::clone(&seen);
+    backend
+        .handle()
+        .on_app_storage_changed(move |payload| listener.lock().unwrap().push(payload.to_owned()));
+    let events = backend.handle().backend().events;
+
+    // The listener task has not run yet; the burst is more than the bus
+    // channel holds, and unrelated events are among it.
+    for n in 0..BURST {
+        events
+            .publish_sync(EventName::Live, json!({ "n": n }))
+            .unwrap();
+        events
+            .publish(
+                EventName::AppStorageChanged,
+                json!({ "key": "k", "value": n.to_string(), "sourceId": "burst" }),
+            )
+            .unwrap();
+    }
+    for _ in 0..1000 {
+        if seen.lock().unwrap().len() == BURST {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), BURST);
+    assert_eq!(seen[0], r#"{"key":"k","value":"0","sourceId":"burst"}"#);
+}
