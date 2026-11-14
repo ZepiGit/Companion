@@ -1,0 +1,405 @@
+{
+  "source": "tools/preview/mock-bootstrap.js",
+  "handlers": [
+    {
+      "commands": [
+        "publish_native_overlay_minimap"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_overlay_control"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "set_overlay_control"
+      ],
+      "args": [
+        "enabled"
+      ]
+    },
+    {
+      "commands": [
+        "get_jungle_tracker_snapshot"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_relic_timers_snapshot"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_jungle_route"
+      ],
+      "args": [
+        "championKey",
+        "side"
+      ]
+    },
+    {
+      "commands": [
+        "set_relic_tracker_enabled"
+      ],
+      "args": [
+        "enabled"
+      ]
+    },
+    {
+      "commands": [
+        "set_jungle_tracker_config"
+      ],
+      "args": [
+        "config"
+      ]
+    },
+    {
+      "commands": [
+        "detect_jungle_tracker_calibration"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "storage_initialize"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "storage_set"
+      ],
+      "args": [
+        "key",
+        "value"
+      ]
+    },
+    {
+      "commands": [
+        "storage_remove"
+      ],
+      "args": [
+        "key"
+      ]
+    },
+    {
+      "commands": [
+        "export_settings"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "import_settings"
+      ],
+      "args": [
+        "jsonStr",
+        "mode"
+      ]
+    },
+    {
+      "commands": [
+        "replay_runtime_snapshot"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_app_version"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "check_update"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_profile"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_match_detail"
+      ],
+      "args": [
+        "gameId"
+      ]
+    },
+    {
+      "commands": [
+        "get_match_timeline"
+      ],
+      "args": [
+        "gameId"
+      ]
+    },
+    {
+      "commands": [
+        "get_profile_for"
+      ],
+      "args": [
+        "puuid"
+      ]
+    },
+    {
+      "commands": [
+        "get_match_details",
+        "search_summoner"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "sync_match_history"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_match_history"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_profile_stats"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_rank_history"
+      ],
+      "args": [
+        "queue"
+      ]
+    },
+    {
+      "commands": [
+        "get_season_ranks"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_collection"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_collection_asset"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_item_db"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_static_meta"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_image"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_loadscreen_enabled"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_loadscreen_live_enabled"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_loadscreen_live_only_enabled"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "set_loadscreen_live_enabled"
+      ],
+      "args": [
+        "enable"
+      ]
+    },
+    {
+      "commands": [
+        "set_loadscreen_live_only_enabled"
+      ],
+      "args": [
+        "enable"
+      ]
+    },
+    {
+      "commands": [
+        "set_loadscreen_enabled",
+        "set_monitored_keys",
+        "import_runes",
+        "import_spells",
+        "open_release"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "set_overlay_move_mode",
+        "preview_overlay"
+      ],
+      "args": [
+        "enable",
+        "show"
+      ]
+    },
+    {
+      "commands": [
+        "check_game_config"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_game_window_mode"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "set_borderless_windowed"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "restore_game_config"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "riot_backfill"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_match_v5_timeline"
+      ],
+      "args": [
+        "gameId"
+      ]
+    },
+    {
+      "commands": [
+        "fetch_recommendations"
+      ],
+      "args": [
+        "championId",
+        "position"
+      ]
+    },
+    {
+      "commands": [
+        "fetch_synergies"
+      ],
+      "args": [
+        "position"
+      ]
+    },
+    {
+      "commands": [
+        "fetch_probuilds"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "get_draft_intel"
+      ],
+      "args": [
+        "enemyIds"
+      ]
+    },
+    {
+      "commands": [
+        "fetch_tier_list"
+      ],
+      "args": [
+        "queue",
+        "role"
+      ]
+    },
+    {
+      "commands": [
+        "get_mayhem_tiers"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "fetch_mayhem_augments"
+      ],
+      "args": [
+        "championId",
+        "slug"
+      ]
+    },
+    {
+      "commands": [
+        "get_augment_selection_snapshot"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "set_augment_overlay_enabled"
+      ],
+      "args": []
+    },
+    {
+      "commands": [
+        "fetch_champion_augment_tiers"
+      ],
+      "args": [
+        "championId",
+        "mode"
+      ]
+    },
+    {
+      "commands": [
+        "fetch_champion_trends"
+      ],
+      "args": [
+        "position"
+      ]
+    },
+    {
+      "commands": [
+        "get_pick_suggestions"
+      ],
+      "args": []
+    }
+  ]
+}
