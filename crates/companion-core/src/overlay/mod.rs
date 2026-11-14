@@ -17,6 +17,8 @@
 pub mod inhibitors;
 pub mod item_diff;
 pub mod loadscreen;
+pub mod minimap_layer;
+pub mod minimap_tool;
 pub mod relics;
 pub mod timers;
 pub mod wards;
