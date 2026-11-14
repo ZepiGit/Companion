@@ -15,6 +15,7 @@ use std::rc::Rc;
 use companion_core::assets_url::{Assets, ChampionAsset, RuneAsset, SpellAsset};
 use companion_core::i18n::Lang;
 use companion_core::profile_history::data::{HistoryRow, MatchDetail};
+use companion_core::rune_trees::parse_rune_trees;
 use companion_ipc::ProfilePayload;
 use dioxus::prelude::*;
 use serde_json::json;
@@ -375,6 +376,65 @@ fn an_opened_detail_gains_no_blocks_and_changes_no_source_when_meta_arrives() {
         "no spell icons appear in a built detail: {html}"
     );
     assert_eq!(count(&html, "lo-key"), count(&before, "lo-key"), "{html}");
+    assert_eq!(count(&html, "<img"), count(&before, "<img"), "{html}");
+}
+
+/// `assets` plus the runesReforged trees of the two styles the detail's
+/// player runes belong to.
+fn with_trees(assets: Assets) -> Assets {
+    Assets {
+        rune_trees: parse_rune_trees(Some(&json!([
+            { "id": 8000, "name": "Precision", "slots": [
+                { "runes": [{ "id": 8005 }, { "id": 8010 }] },
+                { "runes": [{ "id": 8009 }, { "id": 9111 }] },
+            ] },
+            { "id": 8100, "name": "Domination", "slots": [
+                { "runes": [{ "id": 8112 }, { "id": 8128 }] },
+                { "runes": [{ "id": 8126 }, { "id": 8139 }] },
+            ] },
+        ]))),
+        ..assets
+    }
+}
+
+#[test]
+fn an_opened_detail_built_without_trees_stays_compact_when_the_trees_arrive() {
+    let (mut page, catalog) = detail_page(with_catalog("16.1.1"));
+    let before = page.html();
+    assert_eq!(count(&before, "md-rune-board"), 1, "{before}");
+    assert_eq!(
+        count(&before, "md-rune-rowline trees"),
+        0,
+        "no trees yet, so the compact board: {before}"
+    );
+    replace_catalog(&mut page, &catalog, with_trees(with_catalog("16.1.1")));
+    let html = page.html();
+    assert_eq!(
+        count(&html, "md-rune-rowline trees"),
+        0,
+        "the board is not redrawn full later: {html}"
+    );
+    assert_eq!(count(&html, "md-tree"), 0, "{html}");
+    assert_eq!(count(&html, "<img"), count(&before, "<img"), "{html}");
+}
+
+#[test]
+fn an_opened_detail_built_with_trees_keeps_the_full_board_when_the_catalog_changes() {
+    let (mut page, catalog) = detail_page(with_trees(with_catalog("16.1.1")));
+    let before = page.html();
+    assert_eq!(
+        count(&before, "md-rune-rowline trees"),
+        2,
+        "the full board: {before}"
+    );
+    replace_catalog(&mut page, &catalog, with_catalog("16.1.1"));
+    let html = page.html();
+    assert_eq!(
+        count(&html, "md-rune-rowline trees"),
+        2,
+        "the board is not flattened later: {html}"
+    );
+    assert_eq!(count(&html, "md-tree"), count(&before, "md-tree"), "{html}");
     assert_eq!(count(&html, "<img"), count(&before, "<img"), "{html}");
 }
 

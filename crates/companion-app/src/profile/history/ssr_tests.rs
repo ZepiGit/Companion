@@ -9,11 +9,12 @@
 
 use std::rc::Rc;
 
-use companion_core::assets_url::Assets;
+use companion_core::assets_url::{Assets, StaticMeta};
 use companion_core::prefs::PrefStore;
 use companion_core::profile_history::data::{HistoryRow, MatchDetail, Timeline, V5Timeline};
 use companion_core::profile_history::field::Field;
 use companion_core::profile_history::source::{HistoryNote, HistorySource};
+use companion_core::rune_trees::parse_rune_trees;
 use companion_ipc::ProfilePayload;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
@@ -80,6 +81,7 @@ fn assets() -> Assets {
                 .map(|(id, row)| (id, serde_json::from_value(row).expect("a spell")))
                 .collect(),
         ),
+        rune_trees: parse_rune_trees(catalog.get("runeTrees")),
     }
 }
 
@@ -94,11 +96,20 @@ type Seed = Rc<dyn Fn(&mut HistoryState, &mut ProfileState, &mut PrefStore)>;
 /// Renders `body` inside an app whose history, tab state and storage the seed
 /// prepared; `body` sees the icon catalog the way the profile tab provides it.
 fn render_in_app(seed: Seed, body: impl Fn() -> Element + Clone + 'static) -> String {
+    render_in_app_over(assets(), seed, body)
+}
+
+/// `render_in_app` over a catalog of the test's choosing.
+fn render_in_app_over(
+    catalog: Assets,
+    seed: Seed,
+    body: impl Fn() -> Element + Clone + 'static,
+) -> String {
     render(move || {
         let seed = seed.clone();
         let state = use_hook(AppState::new);
         use_context_provider(|| state.clone());
-        let catalog = assets();
+        let catalog = catalog.clone();
         let memo: AssetsMemo = use_memo(move || catalog.clone());
         use_context_provider(|| memo);
         use_hook(|| {
@@ -447,6 +458,11 @@ fn the_recap_describes_the_selection_the_list_shows() {
 
 /// A detail panel in the state `load` puts it in.
 fn panel(load: PanelLoad) -> String {
+    panel_over(assets(), load)
+}
+
+/// `panel` over a catalog of the test's choosing.
+fn panel_over(catalog: Assets, load: PanelLoad) -> String {
     let rows = rows_of(&golden("fixture-matches"));
     let row = rows[1].clone();
     let own: ProfilePayload = serde_json::from_value(json!({
@@ -491,7 +507,7 @@ fn panel(load: PanelLoad) -> String {
             )),
         );
     });
-    render_in_app(seed, move || {
+    render_in_app_over(catalog, seed, move || {
         let row = row.clone();
         rsx! { MatchDetailPanel { row, game_id: 9_000_001, hidden: false, lang: Lang::En } }
     })
@@ -573,6 +589,151 @@ fn an_opened_detail_matches_the_counts_of_the_old_contract_spec() {
         count(&gold[..gold.find("</svg>").expect("an svg")], "<circle"),
         1
     );
+}
+
+/// The catalog the app builds from the answer the real backend parser wrote
+/// for a real runesReforged.json: all five trees and the complete flat index
+/// (`StaticMeta::from_value`, `Assets::from_catalogs`), over the items,
+/// champions and spells of the recorded catalog.
+fn real_catalog() -> Assets {
+    let answer: Value = serde_json::from_str(include_str!(
+        "../../../../companion-ipc/tests/fixtures/static_meta_backend.json"
+    ))
+    .expect("the fixture is JSON");
+    let meta = StaticMeta::from_value(&answer).expect("the real answer parses");
+    let real = Assets::from_catalogs(None, Some(meta));
+    Assets {
+        rune_trees: real.rune_trees,
+        runes: real.runes,
+        ..assets()
+    }
+}
+
+/// The class and title of every `<img>` of `html` whose class starts with one
+/// of `prefixes`, in document order.
+fn images_of(html: &str, prefixes: &[&str]) -> Vec<(String, String)> {
+    let attr = |tag: &str, name: &str| {
+        let marker = format!(" {name}=\"");
+        let start = tag.find(&marker)? + marker.len();
+        Some(tag[start..start + tag[start..].find('"')?].to_owned())
+    };
+    html.split("<img ")
+        .skip(1)
+        .filter_map(|rest| {
+            let tag = &rest[..rest.find('>')?];
+            let tag = format!(" {tag}");
+            let class = attr(&tag, "class")?;
+            prefixes
+                .iter()
+                .any(|prefix| class.starts_with(prefix))
+                .then(|| (class, attr(&tag, "title").unwrap_or_default()))
+        })
+        .collect()
+}
+
+#[test]
+fn the_real_catalog_draws_both_selectors_and_every_slot_in_the_order_of_the_document() {
+    // The own participant plays Domination (keystone Dark Harvest) with
+    // Precision as the secondary tree. The expectation is written by hand
+    // from the real CDN document: the selector of the primary column lists
+    // all five trees, the one of the secondary column the other four.
+    let catalog = real_catalog();
+    assert_eq!(catalog.rune_trees.as_ref().map(Vec::len), Some(5));
+    let html = panel_over(catalog, detail());
+    assert_eq!(count(&html, r#"class="md-rune-board""#), 1);
+    assert_eq!(
+        count(&html, r#"class="md-rune-rowline trees""#),
+        2,
+        "one tree selector per column: {html}"
+    );
+    assert_eq!(
+        count(&html, "md-tree"),
+        5 + 4,
+        "five trees on the left, four on the right"
+    );
+    assert_eq!(
+        count(&html, r#"class="md-tree on""#),
+        2,
+        "the player's tree is lit in each selector"
+    );
+    assert_eq!(
+        count(&html, "md-ks"),
+        3,
+        "every keystone of the primary tree"
+    );
+    assert_eq!(
+        count(&html, "md-well"),
+        3 * 3 + 3 * 3,
+        "three rows of three below the keystones, in both trees"
+    );
+    assert_eq!(
+        count(&html, "md-rune-option is-selected"),
+        9,
+        "the same runes are lit as on the compact board"
+    );
+    assert_eq!(count(&html, "md-shard"), 9, "the shard rows are unchanged");
+
+    let lit = |on: bool, class: &str| format!("{class}{}", if on { " on" } else { "" });
+    let (tree, ks, well) = ("md-tree", "md-ks", "md-well");
+    let expected: Vec<(String, &str)> = [
+        // The primary column: all five trees, Domination lit, then its four
+        // slots.
+        (lit(true, tree), "Domination"),
+        (lit(false, tree), "Inspiration"),
+        (lit(false, tree), "Precision"),
+        (lit(false, tree), "Resolve"),
+        (lit(false, tree), "Sorcery"),
+        (lit(false, ks), "Electrocute"),
+        (lit(true, ks), "Dark Harvest"),
+        (lit(false, ks), "Hail of Blades"),
+        (lit(false, well), "Cheap Shot"),
+        (lit(true, well), "Taste of Blood"),
+        (lit(false, well), "Sudden Impact"),
+        (lit(false, well), "Sixth Sense"),
+        (lit(false, well), "Grisly Mementos"),
+        (lit(true, well), "Deep Ward"),
+        (lit(false, well), "Treasure Hunter"),
+        (lit(true, well), "Relentless Hunter"),
+        (lit(false, well), "Ultimate Hunter"),
+        // The secondary column: the other four trees, Precision lit, and the
+        // three rows of Precision after its keystone row.
+        (lit(false, tree), "Inspiration"),
+        (lit(true, tree), "Precision"),
+        (lit(false, tree), "Resolve"),
+        (lit(false, tree), "Sorcery"),
+        (lit(true, well), "Absorb Life"),
+        (lit(false, well), "Triumph"),
+        (lit(false, well), "Presence of Mind"),
+        (lit(false, well), "Legend: Alacrity"),
+        (lit(false, well), "Legend: Haste"),
+        (lit(false, well), "Legend: Bloodline"),
+        (lit(false, well), "Coup de Grace"),
+        (lit(true, well), "Cut Down"),
+        (lit(false, well), "Last Stand"),
+    ]
+    .into_iter()
+    .collect();
+    let drawn = images_of(&html, &["md-tree", "md-ks", "md-well"]);
+    assert_eq!(
+        drawn
+            .iter()
+            .map(|(class, title)| (class.clone(), title.as_str()))
+            .collect::<Vec<_>>(),
+        expected
+    );
+}
+
+#[test]
+fn a_catalog_without_the_trees_draws_the_compact_board() {
+    let mut catalog = assets();
+    catalog.rune_trees = None;
+    let html = panel_over(catalog, detail());
+    assert_eq!(count(&html, r#"class="md-rune-board""#), 1);
+    assert_eq!(count(&html, "md-rune-rowline trees"), 0, "{html}");
+    assert_eq!(count(&html, "md-tree"), 0);
+    assert_eq!(count(&html, "md-ks"), 1, "the chosen keystone only");
+    assert_eq!(count(&html, "md-well"), 3 + 2, "the chosen runes only");
+    assert_eq!(count(&html, "md-rune-option is-selected"), 9);
 }
 
 #[test]

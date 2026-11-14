@@ -39,6 +39,13 @@ pub struct StaticMeta {
     pub champions: Value,
     pub runes: Value,
     pub spells: Value,
+    /// The runesReforged document as the CDN sent it (tree → slots → runes),
+    /// the `LolData.runeTrees` of the old UI. The flat `runes` index loses the
+    /// slots and their order, which the rune boards need. Added next to the
+    /// existing fields: the old UI loads the document itself and ignores this
+    /// one.
+    #[serde(default)]
+    pub rune_trees: Value,
 }
 
 /// `LolData.mapLocale`: German, Spanish and Korean keep their file, everything
@@ -543,6 +550,7 @@ fn parse_meta(
         champions: Value::Object(champions),
         runes: Value::Object(runes),
         spells: Value::Object(spells),
+        rune_trees: runes_doc,
     })
 }
 

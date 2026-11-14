@@ -470,11 +470,11 @@ pub fn active_build(
 }
 
 /// The manual target of `flexTarget_v1`, `LolData.getFlexTarget`.
-fn flex_target(prefs: &PrefStore) -> Option<i64> {
+pub(crate) fn flex_target(prefs: &PrefStore) -> Option<i64> {
     prefs.get_json(keys::FLEX_TARGET_V1)
 }
 
-fn manual_mode(prefs: &PrefStore) -> bool {
+pub(crate) fn manual_mode(prefs: &PrefStore) -> bool {
     prefs.get(keys::TARGET_MODE_V1) == Some("manual")
 }
 

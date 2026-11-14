@@ -124,18 +124,11 @@ impl BuildsCtx {
 
     /// `buildsDataContext`: the mode and champion the item rules judge in.
     pub fn item_context(&self) -> ItemContext {
-        ItemContext {
-            mode: match self.state.mode() {
-                Mode::Rift => ItemMode::Rift,
-                Mode::Aram => ItemMode::Aram,
-                Mode::Mayhem => ItemMode::Mayhem,
-                Mode::Arena => ItemMode::Arena,
-            },
-            map_id: None,
-            asset_version: item_version(self.db.read().as_ref().map(|db| &*db.0)),
-            mode_variant: None,
-            champion_id: self.champion_id(),
-        }
+        item_context_of(
+            self.state.mode(),
+            item_version(self.db.read().as_ref().map(|db| &*db.0)),
+            self.champion_id(),
+        )
     }
 
     /// Applies one action to the stored document and saves it when it
@@ -156,6 +149,27 @@ impl BuildsCtx {
     }
 }
 
+/// The rule context of a mode and champion, pinned to the item snapshot
+/// (`buildsDataContext` of ui/main.js).
+pub fn item_context_of(
+    mode: Mode,
+    asset_version: Option<String>,
+    champion_id: Option<i64>,
+) -> ItemContext {
+    ItemContext {
+        mode: match mode {
+            Mode::Rift => ItemMode::Rift,
+            Mode::Aram => ItemMode::Aram,
+            Mode::Mayhem => ItemMode::Mayhem,
+            Mode::Arena => ItemMode::Arena,
+        },
+        map_id: None,
+        asset_version,
+        mode_variant: None,
+        champion_id,
+    }
+}
+
 /// The snapshot version the item rows were published for, which pins the
 /// asset version of the item context (`LolData.itemVersion`).
 pub fn item_version(db: Option<&ItemDb>) -> Option<String> {
@@ -168,6 +182,27 @@ pub fn item_version(db: Option<&ItemDb>) -> Option<String> {
 
 const EMPTY_DOCUMENT: &str =
     r#"{"default":{"builds":[{"name":"Standard","items":[],"off":[]}],"active":0},"perChamp":{}}"#;
+
+/// The item table with the shop rules, once both catalogs are loaded
+/// (`LolData.items`). Every reader keeps its own memo over the shared
+/// catalogs.
+pub fn use_item_db(state: &AppState) -> Memo<Option<Shared<ItemDb>>> {
+    let catalogs = state.data.static_data.state;
+    use_memo(move || {
+        let loaded = catalogs.read();
+        let CatalogState::Ready(meta) = &loaded.meta else {
+            return None;
+        };
+        let slugs = meta
+            .champions
+            .iter()
+            .map(|(id, champ)| (*id, champ.slug.clone()))
+            .collect();
+        item_db_from_catalog(loaded.item_rows.as_ref()?, &meta.version, slugs)
+            .ok()
+            .map(|db| Shared(Rc::new(db)))
+    })
+}
 
 /// Builds the tab's state, on the wall clock.
 fn use_builds_ctx(state: &AppState) -> BuildsCtx {
@@ -188,20 +223,7 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
     });
 
     let catalogs = state.data.static_data.state;
-    let db = use_memo(move || {
-        let loaded = catalogs.read();
-        let CatalogState::Ready(meta) = &loaded.meta else {
-            return None;
-        };
-        let slugs = meta
-            .champions
-            .iter()
-            .map(|(id, champ)| (*id, champ.slug.clone()))
-            .collect();
-        item_db_from_catalog(loaded.item_rows.as_ref()?, &meta.version, slugs)
-            .ok()
-            .map(|db| Shared(Rc::new(db)))
-    });
+    let db = use_item_db(state);
     let assets = use_memo(move || Shared(Rc::new(catalogs.read().assets())));
 
     let reader = state.clone();

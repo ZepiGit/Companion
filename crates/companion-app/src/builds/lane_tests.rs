@@ -47,6 +47,7 @@ fn meta() -> StaticMeta {
         )]),
         runes: BTreeMap::new(),
         spells: BTreeMap::new(),
+        rune_trees: None,
     }
 }
 

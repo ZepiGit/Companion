@@ -102,6 +102,8 @@ Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State
 
 Tauri wandelt Argumentnamen: Rust `champion_id` heißt im JSON `championId`. Diese camelCase-Form ist Teil des Vertrags.
 
+`get_static_meta` trägt seit Ticket 72 additiv `runeTrees`: die `runesReforged.json` der Locale unverändert (Array von Bäumen, je `slots[].runes[]` in Dateireihenfolge; Felder `id`, `key`, `icon`, `name`, `shortDesc`, `longDesc`), neben dem flachen Index `runes`. Ein älteres Backend lässt den Schlüssel weg, der Preview-Mock schreibt ihn ohne Beschreibungen; ein Leser behandelt fehlend, `null` und Nicht-Liste gleich als „keine Bäume“ (kompaktes Runen-Board), ein Schreiber (`companion-ipc::StaticMetaPayload`) hält fehlend und `null` getrennt. Die alte JS-UI liest das Feld nicht.
+
 28 Commands liefern untypisiertes `Value`; sie bekommen in `companion-ipc` Structs, sobald ein UI-Ticket sie braucht.
 Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIONS D-27).
 
@@ -140,14 +142,14 @@ Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIO
   `storage_set`, `storage_remove`, `replay_runtime_snapshot`.
 - Neu (Ticket 25), weil das JS heute selbst per `fetch` lädt: `get_item_db`, `get_static_meta`, `get_image`.
 
-## 4. Storage-Keys (54)
+## 4. Storage-Keys (55)
 
 Keys werden nie umbenannt. Werte sind Strings; JSON steht als String darin. „R" = Rust liest/schreibt den Key.
 
 | Gruppe | Keys (Form) |
 |---|---|
 | Overlay-Schalter (`"1"`/`"0"`) | `timers_v1`, `inhibitors_v1`, `skills_v1`, `itemdiff_v1`, `wards_v1`, `jungleRoute_v1`, `mayhemTier_v1`, `itemProgress_v1` |
-| Overlay-Darstellung | `overlayOpacity_v1` (`"0"`–`"100"`, Default `"55"`), `overlayHold_v1` (JSON `{panelId: key}`, R), `overlayItemMode_v1` (`name`/`gold`), `targetMode_v1` (`build`/`item`), `buildHotkeys_v1` (JSON `{previous, next}`), `overlayPanelPos_v1` (JSON `{panelId: {x, y}}`) |
+| Overlay-Darstellung | `overlayOpacity_v1` (`"0"`–`"100"`, Default `"55"`), `overlayHold_v1` (JSON `{panelId: key}`, R), `overlayItemMode_v1` (`name`/`gold`), `targetMode_v1` (`build`/`item`), `buildHotkeys_v1` (JSON `{previous, next}`), `overlayPanelPos_v1` (JSON `{panelId: {x, y}}`), `overlayRenderer_v1` (`webview`/`native`, Default `webview`, R) |
 | Minimap und Loadscreen | `minimapCalibration_v1` (JSON `{enabled, x, y, size, mode}`), `minimapDuration_v1` (Zahl-String), `loadingCalibration_v1` (JSON `{enabled, scale, x, y}`, R; scale 25–200, x/y ±50, wie `LolData.loadingCalibration()` liest und `ui/loading-view.js` schreibt), `lsField_<field>` (`"1"`/`"0"`) |
 | Tracker | `jungleTracker_v1` (JSON `Config`, R), `relicTracker_v1` (JSON `{enabled}`, R) |
 | Geheimnisse | `riotApiKey_v1` (R, nie exportiert), `parsebotApiKey_v1` (Legacy, R) |

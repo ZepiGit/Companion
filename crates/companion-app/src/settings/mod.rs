@@ -11,6 +11,7 @@ pub mod backup;
 pub mod game_config;
 pub mod hook;
 pub mod log;
+pub mod overlay;
 pub mod search;
 
 use std::borrow::Cow;
@@ -147,6 +148,16 @@ pub fn focus_element(id: &str) {
     let _ = dioxus::document::eval(&script);
 }
 
+/// Puts the DOM state of a checkbox to `checked` right away. The cards decide
+/// what a switch shows; the click has already toggled the box.
+pub fn set_checked(id: &str, checked: bool) {
+    let script = format!(
+        "const box = document.getElementById({}); if (box) box.checked = {checked};",
+        serde_json::to_string(id).expect("a string serializes")
+    );
+    let _ = dioxus::document::eval(&script);
+}
+
 /// A `section.card` that the search can hide: the old UI sets `hidden` and
 /// `data-search-hidden` on the cards a query rules out.
 #[component]
@@ -171,6 +182,11 @@ pub fn hidden_at(flags: &[bool], index: usize) -> bool {
 pub fn SettingsTab() -> Element {
     let state = use_context::<AppState>();
     let signals = use_context_provider(SettingsSignals::new);
+    use_context_provider(|| {
+        app::ConfigGate(std::rc::Rc::new(
+            companion_core::settings_model::BusyGate::default(),
+        ))
+    });
     let log = use_context::<log::DiagLog>();
     let lang = state.lang();
     let prefs = state.prefs();
@@ -232,7 +248,7 @@ pub fn SettingsTab() -> Element {
         autostart_available: AUTOSTART_AVAILABLE,
     };
     let texts = match active {
-        SettingsSubtab::Overlay => Vec::new(),
+        SettingsSubtab::Overlay => overlay::card_texts(&state, &ctx.config_status),
         SettingsSubtab::Appear => appearance::card_texts(&ctx),
         SettingsSubtab::App => app::card_texts(&ctx),
     };
@@ -274,7 +290,7 @@ pub fn SettingsTab() -> Element {
             }
         }
         SubtabPanel { tab: SettingsSubtab::Overlay, active: active == SettingsSubtab::Overlay,
-            div { id: "overlay-cards-host" }
+            overlay::OverlayPanel { hidden: flags_for(SettingsSubtab::Overlay) }
         }
         SubtabPanel { tab: SettingsSubtab::Appear, active: active == SettingsSubtab::Appear,
             appearance::AppearancePanel { hidden: flags_for(SettingsSubtab::Appear) }
