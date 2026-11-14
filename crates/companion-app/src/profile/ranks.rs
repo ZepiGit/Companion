@@ -9,7 +9,7 @@ use companion_core::profile_overview::ranks::{rank_card, season_stripe, RankedEn
 use dioxus::prelude::*;
 
 use crate::i18n_ctx;
-use crate::profile::image::FallbackImg;
+use crate::image::FallbackImg;
 use crate::profile::lp_chart::LpSpark;
 
 /// One `.rank-card`: emblem, queue, tier, LP and record, the LP history below.

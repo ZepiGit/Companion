@@ -1,0 +1,90 @@
+{
+  "updated": 1731484700,
+  "aramUpdated": 1731484700,
+  "arenaUpdated": 0,
+  "aram": [
+    {
+      "id": 11,
+      "name": "It's Critical",
+      "tier": "S",
+      "icon": "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/one.webp",
+      "description": null,
+      "topChampions": [],
+      "provider": "blitz.gg",
+      "scope": "mode"
+    },
+    {
+      "id": 1004,
+      "name": "Back To Basics",
+      "tier": "A",
+      "icon": "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/backtobasics_large.webp",
+      "description": "Gain increased Ability Damage.",
+      "topChampions": [
+        "Ryze",
+        "Taliyah"
+      ],
+      "provider": "blitz.gg",
+      "scope": "mode"
+    },
+    {
+      "id": 12,
+      "name": "Bread & Butter",
+      "tier": "B",
+      "icon": "",
+      "description": null,
+      "topChampions": [],
+      "provider": "blitz.gg",
+      "scope": "mode"
+    },
+    {
+      "id": 13,
+      "name": "No honest tier",
+      "tier": null,
+      "icon": "",
+      "description": null,
+      "topChampions": [],
+      "provider": "blitz.gg",
+      "scope": "mode"
+    }
+  ],
+  "arena": [],
+  "metadata": {
+    "aram": {
+      "source": "blitz.gg",
+      "sourceUrl": "https://blitz.gg/lol/aram-mayhem-augments",
+      "sourcePatch": null,
+      "region": null,
+      "mode": "mayhem",
+      "modeVariant": null,
+      "sourceVariant": null,
+      "metadataSchema": 2,
+      "championId": null,
+      "scope": "mode",
+      "scale": [
+        "S",
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "dataVersion": "fp-1",
+      "evaluatedAtUnixSeconds": 1731484700,
+      "ttlSeconds": 86400,
+      "coverage": "published-subset"
+    }
+  },
+  "status": {
+    "aram": {
+      "ready": true,
+      "cached": false,
+      "stale": false,
+      "error": null
+    },
+    "arena": {
+      "ready": false,
+      "cached": false,
+      "stale": false,
+      "error": "blitz.gg: HTTP 503"
+    }
+  }
+}

@@ -10,8 +10,8 @@ use common::{assert_json_close, load_scenario, repo_root, scenario_names};
 
 use companion_ipc::{
     AppStorageChangedPayload, EventName, GameflowPayload, GlobalKeyPayload, LivePayload,
-    LoadingScreenSnapshot, LocalePayload, MoveModePayload, OverlayControlPayload, StatusPayload,
-    SummonerPayload,
+    LoadingScreenSnapshot, LocalePayload, MayhemTiersEventPayload, MoveModePayload,
+    OverlayControlPayload, StatusPayload, SummonerPayload,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -49,6 +49,7 @@ fn scenario_events_with_typed_payloads_roundtrip() {
                 EventName::MoveMode => roundtrip::<MoveModePayload>(&payload),
                 EventName::GlobalKey => roundtrip::<GlobalKeyPayload>(&payload),
                 EventName::AppStorageChanged => roundtrip::<AppStorageChangedPayload>(&payload),
+                EventName::MayhemTiers => roundtrip::<MayhemTiersEventPayload>(&payload),
                 EventName::LoadingScreen => roundtrip::<LoadingScreenSnapshot>(&payload),
                 // No typed payload yet; UI tickets add their types here.
                 _ => {}

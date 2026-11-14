@@ -384,8 +384,13 @@ fn item_name(id: f64, items: Option<&ItemDb>) -> String {
 }
 
 /// `LolData.itemIconUrl(id)` (ui/shared.js:429): built from the id alone, so
-/// it needs no item table, only a patch.
-fn item_icon_url(id: f64, items: Option<&ItemDb>, versions: &AssetVersions) -> Option<String> {
+/// it needs no item table, only a patch. The control ward panel builds its
+/// icon the same way.
+pub(crate) fn item_icon_url(
+    id: f64,
+    items: Option<&ItemDb>,
+    versions: &AssetVersions,
+) -> Option<String> {
     let id = whole_id(id).filter(|id| *id > 0)?;
     let own = items
         .and_then(|db| db.item(id))
@@ -399,8 +404,9 @@ fn item_icon_url(id: f64, items: Option<&ItemDb>, versions: &AssetVersions) -> O
 /// `portraitUrl(championKey)` of ui/item-diff.js: only an exact slug match
 /// builds a URL, never a slug guessed from a localized name. The slugs are the
 /// champion table's (`LolData.champs`), which loads apart from the item table:
-/// a portrait needs no item table.
-fn portrait_url(
+/// a portrait needs no item table. The control ward panel builds its
+/// portraits the same way.
+pub(crate) fn portrait_url(
     champion_key: Option<&str>,
     champions: Option<&ChampionTable>,
     versions: &AssetVersions,

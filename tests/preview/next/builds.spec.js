@@ -1,0 +1,697 @@
+import { expect, test } from "../live-suite.fixture.js";
+
+// The Builds tab of the Dioxus build against the preview mock: several builds
+// per champion, the item search and quick pick, ordering by mouse and
+// keyboard, text import, the live-build marker and the pro builds card. The
+// stored `builds_v2` is read back through the mock's storage, so the tests
+// see the bytes the old UI and the overlays would read. The file runs inside
+// the manifest-registered project family "next".
+
+async function bootedApp(page, scenario = "dashboard") {
+  await page.goto(`/?preview=${scenario}`);
+  await expect(page.locator("#app-loading-screen")).toHaveCount(0);
+  // The catalogs the tab builds its item table from.
+  await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
+}
+
+async function openBuilds(page, scenario) {
+  await bootedApp(page, scenario);
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+}
+
+async function chooseChampion(page, typed, name = typed) {
+  await page.locator("#build-champ").fill(typed);
+  await expect(page.locator("#build-champ-ac")).toBeVisible();
+  await page.locator("#build-champ-ac .champ-ac-opt", { hasText: name }).first().click();
+  await expect(page.locator("#build-manager")).toBeVisible();
+}
+
+// A tab with the champion chosen and the first build created.
+async function withChampion(page, typed = "Ahri", scenario) {
+  await openBuilds(page, scenario);
+  await chooseChampion(page, typed);
+}
+
+const stored = (page, key) =>
+  page.evaluate(async (name) => (await window.__TAURI__.core.invoke("storage_initialize", {}))[name] ?? null, key);
+
+const storedBuilds = async (page) => JSON.parse(await stored(page, "builds_v2"));
+
+// The page updates before the write reaches the storage, so stored values are
+// polled, never read once.
+async function expectStoredBuilds(page, pick, expected) {
+  await expect
+    .poll(async () => {
+      const raw = await stored(page, "builds_v2");
+      return raw === null ? null : pick(JSON.parse(raw));
+    })
+    .toEqual(expected);
+}
+
+// Items are added through the search: the name finds exactly one Rift item.
+// The quick pick of the preview champions (Ahri: Liandry's, Rabadon's and the
+// Sorcerer's Shoes) leaves its items out of the results, so these tests add
+// Archangel's Staff, Ravenous Hydra and Infinity Edge.
+async function addBySearch(page, name) {
+  await page.locator("#item-search").fill(name);
+  await page.locator("#search-results .item-cell").first().click();
+}
+
+const rowNames = (page) => page.locator("#build-list li .item-name").allTextContents();
+
+test("the builds tab shows the hint until a champion is chosen", async ({ page }) => {
+  await openBuilds(page);
+  await expect(page.locator("#build-empty")).toBeVisible();
+  await expect(page.locator("#build-manager")).toBeHidden();
+  await expect(page.locator("#build-set-live")).toBeHidden();
+  await expect(page.locator("#build-champ-pill")).toBeHidden();
+  await expect(page.locator("#build-source")).toHaveText("\u2013");
+  // The pro card hides together with the manager.
+  await expect(page.locator("#builds-probuilds-card")).toBeHidden();
+});
+
+test("the champion search suggests by keyboard and mouse and opens the manager", async ({ page }) => {
+  await openBuilds(page);
+  const input = page.locator("#build-champ");
+  await expect(input).toHaveAttribute("role", "combobox");
+  await expect(input).toHaveAttribute("aria-expanded", "false");
+  await input.fill("a");
+  await expect(page.locator("#build-champ-ac")).toBeVisible();
+  await expect(input).toHaveAttribute("aria-expanded", "true");
+  const options = page.locator("#build-champ-ac .champ-ac-opt");
+  // Prefix matches first, in name order; the list stops at six.
+  await expect(options.first()).toHaveText("Aatrox");
+  expect(await options.count()).toBeLessThanOrEqual(6);
+  await expect(options.first()).toHaveClass(/active/);
+  await expect(input).toHaveAttribute("aria-activedescendant", "build-champ-ac-opt-0");
+  await page.keyboard.press("ArrowDown");
+  await expect(options.nth(1)).toHaveClass(/active/);
+  await page.keyboard.press("ArrowUp");
+  await expect(options.first()).toHaveClass(/active/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#build-champ-ac")).toBeHidden();
+
+  await input.fill("ahr");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#build-manager")).toBeVisible();
+  await expect(page.locator("#build-champ-pill-name")).toHaveText("Ahri");
+  await expect(input).toHaveValue("Ahri");
+  await expect(page.locator("#build-source")).toHaveText("Ahri");
+  await expect(page.locator("#build-empty")).toBeHidden();
+  // The pick edits the builds only; the champions tab selection stays.
+  expect(await stored(page, "currentChamp")).toBeNull();
+  // A first build exists in the view, the document is not written yet.
+  await expect(page.locator("#build-chips .chip")).toHaveCount(1);
+  await expect(page.locator("#build-chips .chip-name")).toHaveText("Build 1");
+  expect(await stored(page, "builds_v2")).toBeNull();
+});
+
+test("a typed name resolves on commit like the old change handler", async ({ page }) => {
+  await openBuilds(page);
+  await page.locator("#build-champ").fill("lee");
+  await page.locator("#build-champ").blur();
+  await expect(page.locator("#build-champ-pill-name")).toHaveText("Lee Sin");
+  await expect(page.locator("#build-champ")).toHaveValue("Lee Sin");
+});
+
+test("+ Build asks for a name, activates the new build and persists it", async ({ page }) => {
+  await withChampion(page);
+  let asked;
+  page.once("dialog", async (dialog) => {
+    asked = { message: dialog.message(), proposed: dialog.defaultValue() };
+    await dialog.accept("  Frisch  ");
+  });
+  await page.locator("#build-new").click();
+  await expect(page.locator("#build-chips .chip")).toHaveCount(2);
+  expect(asked.proposed).toBe("Build 2");
+  await expect(page.locator("#build-chips .chip.active .chip-name")).toHaveText("Frisch");
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].active, 1);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds.map((build) => build.name), ["Build 1", "Frisch"]);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds[1], { name: "Frisch", items: [], off: [] });
+
+  // A cancelled prompt changes nothing.
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.locator("#build-new").click();
+  await expect(page.locator("#build-chips .chip")).toHaveCount(2);
+});
+
+test("rename changes the active build and delete clears the last one", async ({ page }) => {
+  await withChampion(page);
+  page.once("dialog", (dialog) => dialog.accept("Umbenannt"));
+  await page.locator("#build-rename").click();
+  await expect(page.locator("#build-chips .chip-name")).toHaveText("Umbenannt");
+  await addBySearch(page, "Archangel");
+  await expect(page.locator("#build-list li")).toHaveCount(1);
+
+  // The only build is cleared, not deleted, and keeps its name.
+  await page.locator("#build-delete").click();
+  await expect(page.locator("#build-chips .chip")).toHaveCount(1);
+  await expect(page.locator("#build-chips .chip-name")).toHaveText("Umbenannt");
+  await expect(page.locator("#build-list li")).toHaveCount(0);
+  await expect(page.locator("#build-gold-total")).toHaveText("\u2013");
+
+  // With two builds, delete removes the active one.
+  page.once("dialog", (dialog) => dialog.accept("Zweiter"));
+  await page.locator("#build-new").click();
+  await expect(page.locator("#build-chips .chip")).toHaveCount(2);
+  await page.locator("#build-delete").click();
+  await expect(page.locator("#build-chips .chip")).toHaveCount(1);
+  await expect(page.locator("#build-chips .chip-name")).toHaveText("Umbenannt");
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds.length, 1);
+});
+
+test("search results add an item, the total sums the gold and Enter takes the best match", async ({ page }) => {
+  await withChampion(page);
+  // The empty query lists finished items of at least 2200 gold only.
+  const cells = page.locator("#search-results .item-cell");
+  await expect(cells.first()).toBeVisible();
+  expect(await page.locator("#search-results .item-cell.comp").count()).toBe(0);
+
+  await addBySearch(page, "Archangel");
+  await expect(page.locator("#build-list li")).toHaveCount(1);
+  await expect(page.locator("#build-list li .item-name")).toHaveText("Archangel's Staff");
+  await expect(page.locator("#build-list li .build-gold")).toHaveText("2,900 g");
+  await expect(page.locator("#build-gold-total")).toHaveText("2,900 g");
+  await expect(page.locator("#build-chips .chip-count")).toHaveText("1");
+
+  // Enter adds the top hit; a component is searchable too.
+  await page.locator("#item-search").fill("tiamat");
+  await expect(page.locator("#search-results .item-cell.comp")).toHaveCount(1);
+  await page.locator("#item-search").press("Enter");
+  await expect(page.locator("#build-list li")).toHaveCount(2);
+  await expect(page.locator("#build-gold-total")).toHaveText("4,100 g");
+
+  // Clear empties the field and keeps the focus there.
+  await page.locator("#search-clear").click();
+  await expect(page.locator("#item-search")).toHaveValue("");
+  await expect(page.locator("#item-search")).toBeFocused();
+
+  await page.locator("#item-search").fill("zzzz");
+  await expect(page.locator("#search-results .grid-empty")).toBeVisible();
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds[0].items, [3003, 3077]);
+});
+
+test("the include checkbox, the arrow buttons and remove edit one build", async ({ page }) => {
+  await withChampion(page);
+  for (const name of ["Archangel", "Hydra", "Infinity"]) await addBySearch(page, name);
+  await expect(page.locator("#build-list li")).toHaveCount(3);
+  expect(await rowNames(page)).toEqual(["Archangel's Staff", "Ravenous Hydra", "Infinity Edge"]);
+  // The first open step carries the next mark.
+  await expect(page.locator("#build-list li").first()).toHaveClass(/next/);
+
+  const rows = page.locator("#build-list li");
+  await rows.nth(0).locator('input[type="checkbox"]').uncheck();
+  await expect(rows.nth(0)).toHaveClass(/off/);
+  await expect(rows.nth(1)).toHaveClass(/next/);
+  // The switched-off row no longer counts.
+  await expect(page.locator("#build-gold-total")).toHaveText("6,800 g");
+
+  // Moving a row takes its off flag along.
+  await rows.nth(0).hover();
+  await rows.nth(0).locator("button.move", { hasText: "\u2193" }).click();
+  expect(await rowNames(page)).toEqual(["Ravenous Hydra", "Archangel's Staff", "Infinity Edge"]);
+  await expect(rows.nth(1)).toHaveClass(/off/);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds[0].off, [1]);
+
+  await rows.nth(2).hover();
+  await rows.nth(2).locator("button.remove").click();
+  await expect(rows).toHaveCount(2);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds[0].items, [3074, 3003]);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds[0].off, [1]);
+});
+
+test("rows reorder by drag and drop with the mouse", async ({ page }) => {
+  await withChampion(page);
+  for (const name of ["Archangel", "Hydra", "Infinity"]) await addBySearch(page, name);
+  const rows = page.locator("#build-list li");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toHaveAttribute("draggable", "true");
+  await rows.nth(0).dragTo(rows.nth(2));
+  await expect.poll(() => rowNames(page)).toEqual(["Ravenous Hydra", "Infinity Edge", "Archangel's Staff"]);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds[0].items, [3074, 3031, 3003]);
+  // The drag marks are gone once the drop is done.
+  await expect(page.locator("#build-list li.dragging, #build-list li.drop-target")).toHaveCount(0);
+});
+
+test("rows reorder by keyboard and the focus follows the item", async ({ page }) => {
+  await withChampion(page);
+  for (const name of ["Archangel", "Hydra", "Infinity"]) await addBySearch(page, name);
+  const rows = page.locator("#build-list li");
+  await expect(rows).toHaveCount(3);
+  await rows.nth(0).locator('input[type="checkbox"]').focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect.poll(() => rowNames(page)).toEqual(["Ravenous Hydra", "Archangel's Staff", "Infinity Edge"]);
+  await expect(rows.nth(1).locator('input[type="checkbox"]')).toBeFocused();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect.poll(() => rowNames(page)).toEqual(["Ravenous Hydra", "Infinity Edge", "Archangel's Staff"]);
+  await expect(rows.nth(2).locator('input[type="checkbox"]')).toBeFocused();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect.poll(() => rowNames(page)).toEqual(["Ravenous Hydra", "Archangel's Staff", "Infinity Edge"]);
+  // The ends refuse: the order stays and nothing is written beyond the list.
+  await rows.nth(0).locator('input[type="checkbox"]').focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  expect(await rowNames(page)).toEqual(["Ravenous Hydra", "Archangel's Staff", "Infinity Edge"]);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds[0].items, [3074, 3003, 3031]);
+});
+
+test("clicking an item name sets the manual target and the radios follow", async ({ page }) => {
+  await withChampion(page);
+  for (const name of ["Archangel", "Hydra"]) await addBySearch(page, name);
+  await expect(page.locator('input[name="tmode"][value="build"]')).toBeChecked();
+  await page.locator("#build-list li .item-name", { hasText: "Hydra" }).click();
+  await expect(page.locator('input[name="tmode"][value="manual"]')).toBeChecked();
+  await expect(page.locator("#build-list li.target")).toHaveCount(1);
+  await expect(page.locator("#build-list li.target .badge")).toBeVisible();
+  await expect.poll(() => stored(page, "flexTarget_v1")).toBe("3074");
+  await expect.poll(() => stored(page, "targetMode_v1")).toBe("manual");
+  // Back to the build order clears the manual target.
+  await page.locator('input[name="tmode"][value="build"]').check();
+  await expect(page.locator("#build-list li.target")).toHaveCount(0);
+  await expect.poll(() => stored(page, "flexTarget_v1")).toBeNull();
+  await expect.poll(() => stored(page, "targetMode_v1")).toBe("build");
+});
+
+test("chips switch builds, mark the favorite and the live button follows", async ({ page }) => {
+  await withChampion(page);
+  page.once("dialog", (dialog) => dialog.accept("Zweiter"));
+  await page.locator("#build-new").click();
+  const chips = page.locator("#build-chips .chip");
+  await expect(chips).toHaveCount(2);
+  // Source labels are neutral, never a provider.
+  await expect(chips.first().locator(".chip-src")).toHaveText("Custom");
+
+  // Setting live marks the active build as the exclusive favorite.
+  await expect(page.locator("#build-set-live")).not.toHaveClass(/is-active/);
+  await page.locator("#build-set-live").click();
+  await expect(chips.nth(1)).toHaveClass(/fav/);
+  await expect(chips.nth(1).locator(".chip-fav-badge")).toBeVisible();
+  await expect(page.locator("#build-set-live")).toHaveClass(/is-active/);
+  await expect(page.locator("#build-origin")).toBeHidden();
+
+  // Selecting the other chip makes it active and the favorite.
+  await chips.nth(0).click();
+  await expect(chips.nth(0)).toHaveClass(/active/);
+  await expect(chips.nth(0)).toHaveClass(/fav/);
+  await expect(chips.nth(1)).not.toHaveClass(/fav/);
+  // The star clears the favorite without moving the active build.
+  await chips.nth(0).locator(".chip-fav").click();
+  await expect(chips.nth(0)).not.toHaveClass(/fav/);
+  await expect(chips.nth(0)).toHaveClass(/active/);
+  await expect(page.locator("#build-set-live")).not.toHaveClass(/is-active/);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds.map((build) => build.fav), [false, false]);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].active, 0);
+});
+
+test("tags toggle on the active build and a custom tag is asked by prompt", async ({ page }) => {
+  await withChampion(page);
+  const tags = page.locator("#build-tags .tag-chip");
+  await expect(tags).toHaveCount(6);
+  await tags.filter({ hasText: "SoloQ" }).click();
+  await expect(tags.filter({ hasText: "SoloQ" })).toHaveClass(/on/);
+  await expect(page.locator("#build-chips .chip-tag")).toHaveText("SoloQ");
+  page.once("dialog", (dialog) => dialog.accept("  Eigen  "));
+  await page.locator("#build-tags .tag-chip.add").click();
+  await expect(page.locator("#build-tags .tag-chip.custom")).toHaveText("Eigen \u00d7");
+  await page.locator("#build-tags .tag-chip.custom").click();
+  await expect(page.locator("#build-tags .tag-chip.custom")).toHaveCount(0);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds[0].tags, ["SoloQ"]);
+});
+
+test("text import replaces the items and an unrecognized text is refused", async ({ page }) => {
+  await withChampion(page);
+  await addBySearch(page, "Tiamat");
+  await page.locator(".import-box summary").click();
+  await page.locator("#build-input").fill("Rabadon's Deathcap\n  Liandry's Torment \n\nnot an item\n3031");
+  await page.locator("#build-import").click();
+  await expect.poll(() => rowNames(page)).toEqual(["Rabadon's Deathcap", "Liandry's Torment", "Infinity Edge"]);
+  await expect(page.locator("#build-input")).toHaveValue("");
+  await expect(page.locator("#dashboard-toast")).toBeVisible();
+  await expect(page.locator("#dashboard-toast")).toHaveText(/imported|saved|loaded/i);
+  await expect(page.locator("#build-origin")).toBeVisible();
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds[0], {
+    name: "Build 1",
+    items: [3089, 6653, 3031],
+    off: [],
+    src: "Import",
+  });
+
+  // Nothing recognized: the failure toast shows and the build stays.
+  await page.locator("#build-input").fill("nonsense");
+  await page.locator("#build-import").click();
+  await expect(page.locator("#dashboard-toast")).toHaveText(/./);
+  expect(await rowNames(page)).toEqual(["Rabadon's Deathcap", "Liandry's Torment", "Infinity Edge"]);
+});
+
+test("an item-set JSON imports in purchase order", async ({ page }) => {
+  await withChampion(page);
+  await page.locator(".import-box summary").click();
+  const set = JSON.stringify({
+    title: "Carry",
+    associatedChampions: [103],
+    blocks: [{ type: "Core", items: [{ id: "1052", count: 1 }, { id: "3089", count: 1 }, { id: "2003", count: 5 }] }],
+  });
+  await page.locator("#build-input").fill(set);
+  await page.locator("#build-import").click();
+  await expect.poll(() => rowNames(page)).toEqual(["Amplifying Tome", "Rabadon's Deathcap"]);
+});
+
+test("the stored document keeps the key order and the fields the old UI reads", async ({ page }) => {
+  await withChampion(page);
+  page.once("dialog", (dialog) => dialog.accept("Zweiter"));
+  await page.locator("#build-new").click();
+  await addBySearch(page, "Archangel");
+  await page.locator("#build-set-live").click();
+  await expect.poll(async () => (await stored(page, "builds_v2")) ?? "").toContain('"fav":true');
+  const raw = await stored(page, "builds_v2");
+  // Exactly the bytes JSON.stringify writes for this document.
+  expect(raw).toBe(JSON.stringify(JSON.parse(raw)));
+  expect(raw).toBe(
+    '{"default":{"builds":[{"name":"Standard","items":[],"off":[]}],"active":0},' +
+      '"perChamp":{"103":{"builds":[{"name":"Build 1","items":[],"off":[],"fav":false},' +
+      '{"name":"Zweiter","items":[3003],"off":[],"fav":true}],"active":1}}}',
+  );
+});
+
+test("a champion added later lands in integer key order in the stored document", async ({ page }) => {
+  await withChampion(page, "Jinx");
+  await addBySearch(page, "Archangel");
+  await chooseChampion(page, "Ahri");
+  await addBySearch(page, "Hydra");
+  await expect.poll(async () => Object.keys((await storedBuilds(page)).perChamp)).toEqual(["103", "222"]);
+});
+
+test("the quick pick offers the champion's popular items and adds one", async ({ page }) => {
+  await withChampion(page);
+  const panel = page.locator("#build-item-qp");
+  await expect(panel).toBeVisible();
+  const tiles = page.locator("#build-item-qp-grid .qp-tile");
+  await expect(tiles).toHaveCount(3);
+  // Ordered by popularity; the item the table lacks stays out.
+  expect(await page.locator("#build-item-qp-grid .qp-tile-name").allTextContents()).toEqual([
+    "Liandry's Torment",
+    "Rabadon's Deathcap",
+    "Sorcerer's Shoes",
+  ]);
+  await expect(page.locator("#build-item-popularity-label")).toHaveAttribute("data-i18n", "builds.itemPickRate");
+  await expect(page.locator("#build-item-qp-empty")).toBeHidden();
+  const calls = await page.evaluate(() =>
+    window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_recommendations").map((call) => call.args),
+  );
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({ slug: "Ahri", championId: 103, position: "AUTO", region: "GLOBAL", tier: "emerald" });
+
+  await tiles.first().click();
+  await expect(page.locator("#build-list li .item-name")).toHaveText("Liandry's Torment");
+  // The item in the build leaves the quick pick and the results.
+  await expect(tiles).toHaveCount(2);
+  await expect(page.locator("#build-item-qp-grid .qp-tile-name", { hasText: "Liandry" })).toHaveCount(0);
+  // Re-rendering after the edit does not ask for the recommendation again.
+  const again = await page.evaluate(() =>
+    window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_recommendations").length,
+  );
+  expect(again).toBe(1);
+});
+
+test("a champion switch asks for that champion's recommendation once", async ({ page }) => {
+  await withChampion(page);
+  await expect(page.locator("#build-item-qp-grid .qp-tile")).toHaveCount(3);
+  await chooseChampion(page, "Jinx");
+  await expect(page.locator("#build-item-qp-grid .qp-tile-name").first()).toHaveText("Yun Tal Wildarrows");
+  const slugs = await page.evaluate(() =>
+    window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_recommendations").map((call) => call.args.slug),
+  );
+  expect(slugs).toEqual(["Ahri", "Jinx"]);
+});
+
+test("the pro card loads once per champion, shows six rows and expands", async ({ page }) => {
+  await openBuilds(page);
+  await expect(page.locator("#builds-probuilds-card")).toBeHidden();
+  await chooseChampion(page, "Ahri");
+  const card = page.locator("#builds-probuilds-card");
+  await expect(card).toBeVisible();
+  const rows = page.locator("#builds-probuilds .pb-row");
+  await expect(rows).toHaveCount(15);
+  await expect(page.locator("#builds-probuilds .pb-row:visible")).toHaveCount(6);
+  const toggle = page.locator("#builds-probuilds-toggle");
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toHaveAttribute("aria-controls", "builds-probuilds");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#builds-probuilds")).toHaveClass(/is-expanded/);
+  await expect(page.locator("#builds-probuilds .pb-row:visible")).toHaveCount(15);
+  await toggle.click();
+  await expect(page.locator("#builds-probuilds .pb-row:visible")).toHaveCount(6);
+
+  // A build edit re-renders without asking again.
+  await addBySearch(page, "Archangel");
+  await expect(rows).toHaveCount(15);
+  const calls = await page.evaluate(() =>
+    window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").map((call) => call.args),
+  );
+  expect(calls).toEqual([{ slug: "Ahri", championId: 103 }]);
+  // Another champion fetches again.
+  await chooseChampion(page, "Jinx");
+  await expect.poll(() =>
+    page.evaluate(() => window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").length),
+  ).toBe(2);
+});
+
+test("a pro row opens as an accordion by mouse and keyboard and Escape closes it", async ({ page }) => {
+  await withChampion(page);
+  const heads = page.locator("#builds-probuilds .pb-head");
+  await expect(heads.first()).toBeVisible();
+  await expect(heads.first()).toHaveAttribute("role", "button");
+  await expect(heads.first()).toHaveAttribute("aria-expanded", "false");
+  await heads.first().click();
+  await expect(heads.first()).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#builds-probuilds .pb-row.open .pb-detail")).toBeVisible();
+  await expect(page.locator("#builds-probuilds .pb-row.open .skill-matrix .sm-row")).toHaveCount(4);
+  // Opening another row closes the first one.
+  await heads.nth(1).focus();
+  await page.keyboard.press("Enter");
+  await expect(heads.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(heads.first()).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Escape");
+  await expect(heads.nth(1)).toHaveAttribute("aria-expanded", "false");
+  // A click inside the open detail closes it again.
+  await heads.nth(2).click();
+  await page.locator("#builds-probuilds .pb-row.open .pb-detail").click();
+  await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(0);
+});
+
+// The old listener sits on the document, so the key works wherever the focus
+// went after the row opened.
+test("Escape closes the open pro row after the focus moved into the item search", async ({ page }) => {
+  await withChampion(page);
+  const head = page.locator("#builds-probuilds .pb-head").first();
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await page.locator("#item-search").focus();
+  await page.keyboard.press("Escape");
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(0);
+});
+
+test("Escape closes the open pro row when no element holds the focus", async ({ page }) => {
+  await withChampion(page);
+  const head = page.locator("#builds-probuilds .pb-head").first();
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await page.evaluate(() => document.activeElement?.blur());
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+});
+
+// The document listener of the web build covers the same keys, so a listener
+// above the shell root that swallows the event takes it away from the
+// document and leaves the root handler alone in charge (the desktop renderer).
+test("the shell root handler closes the open pro row without the document listener", async ({ page }) => {
+  await withChampion(page);
+  const head = page.locator("#builds-probuilds .pb-head").first();
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await page.evaluate(() => document.body.addEventListener("keydown", (event) => event.stopPropagation()));
+  await page.locator("#item-search").focus();
+  await page.keyboard.press("Escape");
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+});
+
+test("Escape without an open pro row leaves the page alone", async ({ page }) => {
+  await withChampion(page);
+  await page.locator("#item-search").fill("Archangel");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#item-search")).toHaveValue("Archangel");
+  await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(0);
+});
+
+// onboarding.js and probuilds.js each keep a document listener without
+// stopPropagation, so one Escape ends both. The two bridges of the Dioxus
+// build must not release or swallow each other. The dialog covers the page,
+// so the open row is prepared with dispatched events.
+test("one Escape closes the first-start dialog and the open pro row together", async ({ page }) => {
+  await bootedApp(page, "onboarding");
+  await expect(page.locator("#onboarding-overlay")).toBeVisible();
+  await page.locator('.tab[data-tab="builds"]').dispatchEvent("click");
+  await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await page.locator("#build-champ").fill("Ahri");
+  await page.locator("#build-champ-ac .champ-ac-opt", { hasText: "Ahri" }).first().dispatchEvent("mousedown");
+  await expect(page.locator("#build-manager")).toBeVisible();
+  const head = page.locator("#builds-probuilds .pb-head").first();
+  await expect(head).toBeAttached();
+  await head.dispatchEvent("click");
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#onboarding-overlay")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#onboarding-overlay")).toHaveCount(0);
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(0);
+
+  // The listener of the closed dialog is released and the row bridge is
+  // still installed: a row opened afterwards closes on Escape as before.
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("Escape");
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+});
+
+test("import top build replaces the items with the pro's known final build", async ({ page }) => {
+  await withChampion(page);
+  await expect(page.locator("#builds-pro-actions")).toBeVisible();
+  await page.locator("#builds-pro-import").click();
+  // The mock's final build has three items the table knows.
+  await expect.poll(() => rowNames(page)).toEqual(["Liandry's Torment", "Sorcerer's Shoes", "Rabadon's Deathcap"]);
+  await expect(page.locator("#dashboard-toast")).toBeVisible();
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds[0], {
+    name: "Build 1",
+    items: [6653, 3020, 3089],
+    off: [],
+    src: "ProBuild",
+  });
+});
+
+test("the favorite button saves a pro match as a build and a second press clears it", async ({ page }) => {
+  await withChampion(page);
+  await page.locator("#builds-probuilds .pb-row").nth(1).locator(".pb-fav").click();
+  const chips = page.locator("#build-chips .chip");
+  await expect(chips).toHaveCount(2);
+  await expect(chips.nth(1).locator(".chip-name")).toHaveText("Pro: Chovy");
+  await expect(chips.nth(1)).toHaveClass(/fav/);
+  await expect(chips.nth(1)).toHaveClass(/active/);
+  await expect(chips.nth(1).locator(".chip-src")).toHaveText("Pro");
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds.length, 2);
+  await expect.poll(async () => (await storedBuilds(page)).perChamp["103"].builds[1].fav).toBe(true);
+  const saved = (await storedBuilds(page)).perChamp["103"].builds[1];
+  expect(saved).toMatchObject({ name: "Pro: Chovy", items: [6653, 3020, 3089], off: [], src: "ProBuild", fav: true });
+  expect(Object.keys(saved.pro)).toEqual(["name", "runes", "spells", "skillOrder", "finalBuild"]);
+  expect(saved.pro.finalBuild).toEqual([6653, 3020, 3089, 3135, 4645, 3157, 3041]);
+  expect(saved.assetVersion).toMatch(/^\d+\.\d+\.\d+$/);
+
+  await page.locator("#builds-probuilds .pb-row").nth(1).locator(".pb-fav").click();
+  await expect(chips.nth(1)).not.toHaveClass(/fav/);
+  await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds.map((build) => build.fav), [false, false]);
+});
+
+test("outside Rift the pro card hides and a returning Rift shows it again without a new request", async ({ page }) => {
+  await withChampion(page);
+  await expect(page.locator("#builds-probuilds-card")).toBeVisible();
+  await page.locator("#mode-alt-toggle").click();
+  await expect(page.locator("#builds-probuilds-card")).toBeHidden();
+  await page.locator('.mode-btn[data-mode="rift"]').click();
+  await expect(page.locator("#builds-probuilds-card")).toBeVisible();
+  await expect(page.locator("#builds-probuilds .pb-row")).toHaveCount(15);
+  const calls = await page.evaluate(() =>
+    window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").length,
+  );
+  expect(calls).toBe(1);
+});
+
+test("a failing pro request shows an error card and never the provider name", async ({ page }) => {
+  await openBuilds(page);
+  await page.evaluate(() => window.previewRuntime.setCommandFailure("fetch_probuilds", "probuildstats.com: HTTP 503"));
+  await chooseChampion(page, "Ahri");
+  const error = page.locator("#builds-probuilds .state-card--error");
+  await expect(error).toBeVisible();
+  await expect(error).toHaveAttribute("role", "alert");
+  await expect(error).toContainText("HTTP 503");
+  await expect(error).not.toContainText("probuildstats");
+  await expect(page.locator("#builds-probuilds .pb-row")).toHaveCount(0);
+  await expect(page.locator("#builds-probuilds-toggle")).toBeHidden();
+  // A failure is not remembered: the next champion asks again and succeeds.
+  await page.evaluate(() => window.previewRuntime.setCommandFailure("fetch_probuilds", null));
+  await chooseChampion(page, "Jinx");
+  await expect(page.locator("#builds-probuilds .pb-row")).toHaveCount(15);
+});
+
+test("the restored champion and the live inventory mark owned rows and the next step", async ({ page }) => {
+  // The scenario stores currentChamp (Ahri) and a favorite build
+  // [6653, 3020, 3089], and its live snapshot carries the same three items.
+  await openBuilds(page, "ingame-full-build");
+  await expect(page.locator("#build-manager")).toBeVisible();
+  await expect(page.locator("#build-champ-pill-name")).toHaveText("Ahri");
+  const rows = page.locator("#build-list li");
+  await expect(rows).toHaveCount(3);
+  for (const index of [0, 1, 2]) await expect(rows.nth(index)).toHaveClass(/owned/);
+  await expect(page.locator("#build-chips .chip")).toHaveClass(/fav/);
+  // A step the inventory does not cover is the next one.
+  await addBySearch(page, "Infinity");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(3)).toHaveClass(/next/);
+  await expect(rows.nth(0)).toHaveClass(/owned/);
+});
+
+test("the age of a pro match follows the UI language", async ({ page }) => {
+  await withChampion(page);
+  const age = page.locator("#builds-probuilds .pb-row .pb-time").first();
+  await expect(age).toHaveText(/ days ago$/);
+  const switchTo = async (lang) => {
+    await page.evaluate((value) => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value, sourceId: "backend" }), lang);
+    await page.evaluate((value) => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value, sourceId: "backend" }), lang);
+  };
+  await switchTo("de");
+  await expect(age).toHaveText(/^vor [\d.]+ Tagen$/);
+  await switchTo("es");
+  await expect(age).toHaveText(/^hace [\d.]+ d\u00edas$/);
+  await switchTo("ko");
+  await expect(age).toHaveText(/^[\d,]+\uc77c \uc804$/);
+  await switchTo("fr");
+  await expect(age).toHaveText("Baguette Baguette Baguette");
+  await switchTo("en");
+  await expect(age).toHaveText(/ days ago$/);
+});
+
+// The old page renders a memoised answer again on every render and reads the
+// clock each time, so the age keeps pace with the page instead of staying at
+// the moment the answer arrived.
+test("the age of a pro match counts from the time of each render", async ({ page }) => {
+  await withChampion(page);
+  const age = page.locator("#builds-probuilds .pb-row .pb-time").first();
+  await expect(age).toHaveText(/^\d+ days ago$/);
+  const days = Number((await age.textContent()).match(/^(\d+)/)[1]);
+  const requests = () =>
+    page.evaluate(() => window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").length);
+  expect(await requests()).toBe(1);
+  // Three days pass on the page's clock.
+  await page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 3 * 24 * 3600 * 1000;
+  });
+  // A language switch renders the card again from its memo.
+  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await expect(age).toHaveText(`vor ${days + 3} Tagen`);
+  expect(await requests(), "the memo answered, nothing was fetched again").toBe(1);
+});
+
+test("the language switch retranslates the tab", async ({ page }) => {
+  await withChampion(page);
+  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await expect(page.locator('[data-i18n="builds.orderTitle"]')).toHaveText("Build-Reihenfolge");
+  await expect(page.locator("#build-delete")).toHaveText("L\u00f6schen");
+  await expect(page.locator("#build-champ")).toHaveAttribute("placeholder", /Champion/);
+});

@@ -1,0 +1,61 @@
+{
+  "source": "blitz.gg",
+  "mode": "aram-mayhem",
+  "championId": 103,
+  "slug": "ahri",
+  "augments": [
+    {
+      "id": null,
+      "name": "Goliath",
+      "tier": "S",
+      "icon": "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/goliath_large.webp",
+      "description": null,
+      "topChampions": [],
+      "provider": "blitz.gg",
+      "scope": "champion-base-only"
+    },
+    {
+      "id": null,
+      "name": "One",
+      "tier": "S",
+      "icon": "",
+      "description": null,
+      "topChampions": [
+        "Ryze",
+        "Taliyah"
+      ],
+      "provider": "blitz.gg",
+      "scope": "champion-base-only"
+    },
+    {
+      "id": null,
+      "name": "Tap Dancer",
+      "tier": "A",
+      "icon": "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/tapdancer_large.webp",
+      "description": null,
+      "topChampions": [],
+      "provider": "blitz.gg",
+      "scope": "champion-base-only"
+    },
+    {
+      "id": null,
+      "name": "Scopiest Weapons",
+      "tier": "B",
+      "icon": "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/scopiestweapons_large.webp",
+      "description": null,
+      "topChampions": [],
+      "provider": "blitz.gg",
+      "scope": "champion-base-only"
+    },
+    {
+      "id": null,
+      "name": "No Tier Augment",
+      "tier": null,
+      "icon": "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/mystery_large.webp",
+      "description": null,
+      "topChampions": [],
+      "provider": "blitz.gg",
+      "scope": "champion-base-only"
+    }
+  ]
+}

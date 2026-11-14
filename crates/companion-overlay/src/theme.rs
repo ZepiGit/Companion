@@ -46,6 +46,8 @@ pub fn css_color(hex: &str) -> Color32 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub bg: Color32,
+    /// `--bg2`, the surface of the opaque panels (the control ward counter).
+    pub bg2: Color32,
     pub card: Color32,
     pub text: Color32,
     pub muted: Color32,
@@ -75,11 +77,12 @@ impl Theme {
         Self {
             // ui/themes.css, `:root[data-theme="terminal"]`.
             bg: css_color("#000000"),
+            bg2: css_color("#000000"),
             card: css_color("#0A0A0A"),
             text: css_color("#FFFFFF"),
+            muted: css_color("#8c8c8c"),
             // Tokens the terminal block does not override keep the base value
             // from ui/tokens.css.
-            muted: css_color("#a0a0b0"),
             off: css_color("#868695"),
             accent: css_color("#FF4444"),
             // ui/overlay.html:17 — the overlay window lightens accent2 for AA.

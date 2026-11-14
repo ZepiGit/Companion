@@ -1,0 +1,103 @@
+{
+  "source": "probuildstats.com",
+  "matches": [
+    {
+      "matchId": "EUW1_7001",
+      "win": true,
+      "name": "Faker",
+      "team": "T1",
+      "league": "LCK",
+      "kills": 5,
+      "deaths": 1,
+      "assists": 9,
+      "cs": 312,
+      "gold": 18250,
+      "durationSec": 1923,
+      "timestamp": 1700000000000.0,
+      "opponentChampionId": 222,
+      "spells": [4, 14],
+      "runes": {
+        "primary": [8112, 8126, 8137, 8135],
+        "secondary": [8009, 8014],
+        "shards": [5005, 5008, 5011],
+        "primaryStyle": 8100,
+        "subStyle": 8000
+      },
+      "skillOrder": ["Q", "W", "E", "Q", "Q", "R"],
+      "finalBuild": [6653, 3020, 3089],
+      "itemPath": [1052, 3020, 6653]
+    },
+    {
+      "matchId": null,
+      "win": false,
+      "name": "?",
+      "team": null,
+      "league": null,
+      "kills": null,
+      "deaths": null,
+      "assists": null,
+      "cs": null,
+      "gold": null,
+      "durationSec": null,
+      "timestamp": null,
+      "opponentChampionId": null,
+      "spells": [],
+      "runes": { "primary": [], "secondary": [], "shards": [], "primaryStyle": null, "subStyle": null },
+      "skillOrder": [],
+      "finalBuild": [],
+      "itemPath": []
+    },
+    {
+      "matchId": "EUW1_7002",
+      "win": true,
+      "name": "Caps",
+      "team": "G2",
+      "league": "LEC",
+      "kills": 3,
+      "deaths": 2,
+      "assists": 7,
+      "cs": 280,
+      "gold": 16100,
+      "durationSec": 1710,
+      "timestamp": 1700000500000.0,
+      "opponentChampionId": 61,
+      "spells": null,
+      "runes": {
+        "primary": [null, 8126, null, 8135],
+        "secondary": [8009, null],
+        "shards": null,
+        "primaryStyle": null,
+        "subStyle": 8000
+      },
+      "skillOrder": ["Q", "E"],
+      "finalBuild": [3020],
+      "itemPath": [3020]
+    },
+    {
+      "matchId": "EUW1_7003",
+      "win": false,
+      "name": "Humanoid",
+      "team": "FNC",
+      "league": "LEC",
+      "kills": 0,
+      "deaths": 4,
+      "assists": 1,
+      "cs": 150,
+      "gold": 9000,
+      "durationSec": 1200,
+      "timestamp": 1700001000000.0,
+      "opponentChampionId": 61,
+      "spells": [4, null],
+      "runes": {
+        "primary": [8112, 8126, 8137, null],
+        "secondary": [null, null],
+        "shards": [5005, null, 5011],
+        "primaryStyle": 8100,
+        "subStyle": 8000
+      },
+      "skillOrder": [],
+      "finalBuild": [],
+      "itemPath": []
+    }
+  ]
+}

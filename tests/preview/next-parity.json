@@ -2,6 +2,7 @@
   "specs": {
     "next/shell.spec.js": "all",
     "next/data.spec.js": "all",
+    "next/builds.spec.js": "all",
     "next/settings.spec.js": "all",
     "champ-detail.spec.js": [
       "Erststart-Onboarding erscheint einmalig und merkt sich den Abschluss"
@@ -14,7 +15,12 @@
     "preview.spec.js": [
       "unknown preview scenarios use the disconnected fixture",
       "main navigation fits the minimum Tauri viewport",
-      "main navigation fits the native Tauri viewport"
+      "main navigation fits the native Tauri viewport",
+      "dashboard DOM contains no unexpected duplicate element ids"
+    ],
+    "next/champs-left.spec.js": "all",
+    "interaction-contract.spec.js": [
+      "Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape"
     ],
     "next/profile.spec.js": "all",
     "profile-repair.spec.js": [

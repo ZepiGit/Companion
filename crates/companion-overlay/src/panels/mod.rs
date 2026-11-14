@@ -10,6 +10,8 @@ use crate::theme::Theme;
 
 pub mod next_buy;
 pub mod skills;
+pub mod timers;
+pub mod wards;
 
 /// What a panel paints from. Panel tickets replace the empty model with the
 /// one from `companion_core::overlay`.

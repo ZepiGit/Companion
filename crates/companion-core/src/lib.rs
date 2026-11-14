@@ -8,18 +8,22 @@
 
 pub mod assets_url;
 pub mod build;
+pub mod builds_model;
+pub mod champs_model;
 pub mod context;
 pub mod draft;
 pub mod format;
 pub mod i18n;
 pub mod items;
 pub mod layout;
+pub mod meta_chain;
 pub mod minimap;
 pub mod overlay;
 pub mod overlay_control;
 pub mod prefs;
 pub mod profile;
 pub mod profile_overview;
+pub mod relative_time;
 pub mod sequence;
 pub mod settings_model;
 pub mod shell;

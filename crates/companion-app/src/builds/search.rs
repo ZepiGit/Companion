@@ -1,0 +1,250 @@
+//! The item search of the builds tab: the popularity quick pick (the
+//! champion's most bought items that the build lacks), the search field with
+//! its results grid, and the loader that fetches the recommendation behind
+//! the quick pick.
+
+use companion_core::builds_model::{
+    popular_items, popularity_rows, quick_pick_empty_key, quick_pick_label_key, BuildAction,
+    PopularItem,
+};
+use companion_core::format::{js_fixed, pct};
+use companion_core::items::Purpose;
+use companion_core::items::DEFAULT_SEARCH_LIMIT;
+use companion_ipc::backend::Backend;
+use companion_ipc::CommandName;
+use dioxus::html::Key;
+use dioxus::prelude::*;
+use serde_json::{json, Value};
+
+use super::{focus_element, now_ms, BuildsCtx, QuickRequest};
+use crate::i18n_ctx;
+use crate::image::FallbackImg;
+
+/// `addItemToBuild`: appends an item to the active build unless the shop
+/// does not offer it in the current mode.
+fn add_item(ctx: &BuildsCtx, id: i64) {
+    let Some(champion) = ctx.champion_id() else {
+        return;
+    };
+    let legal = ctx
+        .db
+        .read()
+        .as_ref()
+        .is_some_and(|db| db.0.item_allowed(id, &ctx.item_context(), Purpose::Shop));
+    if legal {
+        ctx.dispatch(BuildAction::AddItem { champion, id });
+    }
+}
+
+/// The card with the search field, the quick pick and the results grid.
+#[component]
+pub fn ItemSearch() -> Element {
+    let ctx = use_context::<BuildsCtx>();
+    let lang = ctx.lang();
+    let mut query = use_signal(String::new);
+
+    let db = ctx.db.read().clone();
+    let item_ctx = ctx.item_context();
+    let list = ctx.list();
+    let build_ids = list
+        .active_build()
+        .map(|build| build.items.clone())
+        .unwrap_or_default();
+    let quick = ctx.quick.read().clone();
+    let rows = quick.rec().map(popularity_rows).unwrap_or_default();
+    let popular: Vec<PopularItem> = db
+        .as_ref()
+        .map(|db| popular_items(&db.0, &item_ctx, &rows, &build_ids))
+        .unwrap_or_default();
+    let first_metric = quick
+        .rec()
+        .and_then(|rec| rec["itemPopularity"][0]["metric"].as_str())
+        .map(str::to_owned);
+    let has_rows = quick.rec().is_some_and(|rec| {
+        rec["itemPopularity"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty())
+    });
+    let label_key = quick_pick_label_key(first_metric.as_deref());
+    let empty_key = quick_pick_empty_key(quick.status(), has_rows);
+    let panel_hidden = db.is_none() || list.active_build().is_none();
+
+    // The results leave out what the quick pick already shows.
+    let highlighted: Vec<i64> = popular.iter().map(|item| item.id).collect();
+    let hits = db
+        .as_ref()
+        .map(|db| {
+            db.0.search_items(&query.read(), DEFAULT_SEARCH_LIMIT, &item_ctx)
+                .into_iter()
+                .filter(|hit| !highlighted.contains(&hit.id))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let assets = ctx.assets.read().clone();
+    let icon_of = |id: i64| assets.0.icon_url(id).or_else(|| assets.0.item_icon_url(id));
+    let placeholder = i18n_ctx::tr(lang, "builds.itemSearch").into_owned();
+    let enter_ctx = ctx.clone();
+    let tile_ctx = ctx.clone();
+    let cell_ctx = ctx.clone();
+    let hit_count = hits.len();
+
+    rsx! {
+        section { class: "card",
+            h2 {
+                span { "data-i18n": "builds.addItem", {i18n_ctx::tr(lang, "builds.addItem").as_ref()} }
+                " "
+                span { id: "build-item-popularity-label", class: "tag", "data-i18n": "{label_key}", {i18n_ctx::tr(lang, label_key).as_ref()} }
+            }
+            div { class: "search-box",
+                input {
+                    id: "item-search",
+                    "type": "text",
+                    placeholder: "{placeholder}",
+                    "data-i18n-ph": "builds.itemSearch",
+                    value: "{query}",
+                    oninput: move |event| query.set(event.value()),
+                    // Enter takes the best match directly.
+                    onkeydown: move |event| {
+                        if event.key() != Key::Enter {
+                            return;
+                        }
+                        let top = enter_ctx.db.read().as_ref().and_then(|db| {
+                            db.0.search_items(&query.read(), 1, &enter_ctx.item_context()).first().map(|hit| hit.id)
+                        });
+                        if let Some(id) = top {
+                            add_item(&enter_ctx, id);
+                        }
+                    },
+                }
+                button {
+                    class: "mini",
+                    id: "search-clear",
+                    title: "Clear",
+                    onclick: move |_| {
+                        query.set(String::new());
+                        focus_element("item-search");
+                    },
+                    "\u{d7}"
+                }
+            }
+            div { class: "build-item-qp", id: "build-item-qp", hidden: panel_hidden,
+                div { class: "qp-grid", id: "build-item-qp-grid",
+                    for item in popular.iter() {
+                        {
+                            let id = item.id;
+                            let ctx = tile_ctx.clone();
+                            let rate = if item.metric == "buy-rate" {
+                                i18n_ctx::tr(lang, "items.buyRate").replace("{n}", &js_fixed(item.pick_rate, 2))
+                            } else {
+                                i18n_ctx::tr(lang, "items.pickRate").replace("{n}", &pct(item.pick_rate))
+                            };
+                            let gold = if item.gold > 0 {
+                                format!("{} g", companion_core::builds_model::grouped_number(item.gold, lang))
+                            } else {
+                                String::new()
+                            };
+                            let title = [item.name.clone(), rate, gold]
+                                .into_iter()
+                                .filter(|part| !part.is_empty())
+                                .collect::<Vec<_>>()
+                                .join(" \u{b7} ");
+                            rsx! {
+                                button {
+                                    key: "{id}",
+                                    class: "qp-tile",
+                                    "type": "button",
+                                    title: "{title}",
+                                    onclick: move |_| add_item(&ctx, id),
+                                    FallbackImg { class: "qp-tile-icon".to_owned(), title: item.name.clone(), primary: icon_of(id) }
+                                    span { class: "qp-tile-name", "{item.name}" }
+                                }
+                            }
+                        }
+                    }
+                }
+                p {
+                    class: "settings-hint",
+                    id: "build-item-qp-empty",
+                    hidden: !popular.is_empty(),
+                    "data-i18n": "{empty_key}",
+                    {i18n_ctx::tr(lang, empty_key).as_ref()}
+                }
+            }
+            div { class: "item-grid", id: "search-results",
+                for hit in hits.iter() {
+                    {
+                        let id = hit.id;
+                        let ctx = cell_ctx.clone();
+                        let title = format!(
+                            "{} \u{2014} {} G{}",
+                            hit.name,
+                            hit.gold,
+                            if hit.is_final { "" } else { " (Komponente)" }
+                        );
+                        rsx! {
+                            button {
+                                key: "{id}",
+                                class: if hit.is_final { "item-cell" } else { "item-cell comp" },
+                                title: "{title}",
+                                onclick: move |_| add_item(&ctx, id),
+                                if let Some(url) = icon_of(id) {
+                                    FallbackImg { class: String::new(), title: hit.name.clone(), primary: Some(url) }
+                                }
+                                span { class: "cost", "{hit.gold}" }
+                            }
+                        }
+                    }
+                }
+                if hit_count == 0 && db.is_some() {
+                    div { class: "grid-empty", "Keine Treffer." }
+                }
+            }
+        }
+    }
+}
+
+/// Loads the recommendation the quick pick draws on. The effect re-runs when
+/// the champion, mode, rank filters or catalogs move and after every edit of
+/// the builds (which is when the old page re-checked the cache age); the
+/// cache itself decides whether a request is needed.
+pub fn use_quick_pick_loader(ctx: &BuildsCtx) {
+    let ctx = ctx.clone();
+    use_effect(move || {
+        let Some(request) = ctx.quick_request.read().clone() else {
+            return;
+        };
+        let _ = ctx.data.read();
+        let ctx = ctx.clone();
+        spawn(async move { load_quick_pick(ctx, request).await });
+    });
+}
+
+async fn load_quick_pick(ctx: BuildsCtx, request: QuickRequest) {
+    let mut quick = ctx.quick;
+    let now = now_ms().await;
+    let Some(seq) = quick.write().request(&request.context, now) else {
+        return;
+    };
+    let context = &request.context;
+    let args = json!({
+        "slug": request.slug,
+        "championId": context.champion_id,
+        "position": context.position,
+        "tier": context.tier,
+        "region": context.region,
+        "modeVariant": Value::Null,
+    });
+    let result = ctx
+        .state
+        .backend()
+        .invoke(CommandName::FetchRecommendations, args)
+        .await;
+    let now = now_ms().await;
+    // The page may have moved on while the request ran.
+    let Some(current) = ctx.quick_request.peek().clone() else {
+        return;
+    };
+    quick
+        .write()
+        .arrive(seq, &request.context, &current.context, result, now);
+}
