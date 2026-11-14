@@ -120,9 +120,171 @@ fn the_license_of_the_font_ships_inside_the_binary() {
     );
 }
 
+/// The source with its comments blanked out (newlines kept, so offsets and
+/// line numbers hold). String literals are copied as they are: a `//` inside
+/// one is not a comment.
+fn without_comments(source: &str) -> String {
+    #[derive(PartialEq)]
+    enum State {
+        Code,
+        Str,
+        Line,
+        Block,
+    }
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::with_capacity(source.len());
+    let mut state = State::Code;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        match state {
+            State::Code => {
+                if c == '/' && next == Some('/') {
+                    state = State::Line;
+                    out.push_str("  ");
+                    i += 2;
+                    continue;
+                }
+                if c == '/' && next == Some('*') {
+                    state = State::Block;
+                    out.push_str("  ");
+                    i += 2;
+                    continue;
+                }
+                if c == '"' {
+                    state = State::Str;
+                }
+                out.push(c);
+            }
+            State::Str => {
+                out.push(c);
+                if c == '\\' {
+                    if let Some(escaped) = next {
+                        out.push(escaped);
+                        i += 1;
+                    }
+                } else if c == '"' {
+                    state = State::Code;
+                }
+            }
+            State::Line => {
+                if c == '\n' {
+                    state = State::Code;
+                    out.push('\n');
+                } else {
+                    out.push(' ');
+                }
+            }
+            State::Block => {
+                if c == '*' && next == Some('/') {
+                    state = State::Code;
+                    out.push_str("  ");
+                    i += 2;
+                    continue;
+                }
+                out.push(if c == '\n' { '\n' } else { ' ' });
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Whether the text before `open` (the index of a `(`) ends in the name of an
+/// `include_bytes!` or `include_str!` invocation, whitespace allowed.
+fn opens_an_include(code: &str, open: usize) -> bool {
+    let Some(name) = code[..open].trim_end().strip_suffix('!') else {
+        return false;
+    };
+    name.ends_with("include_bytes") || name.ends_with("include_str")
+}
+
+/// The 1-based lines on which `source` names the font folder anywhere but in a
+/// comment or inside the argument list of an `include_bytes!`/`include_str!`
+/// invocation, however many lines that invocation spans.
+fn font_folder_reads(source: &str) -> Vec<usize> {
+    let code = without_comments(source);
+    // The folder as a path spells it: forward slashes, a raw backslash, or the
+    // escaped backslash of an ordinary string literal.
+    let spellings = ["assets/fonts", "assets\\fonts", "assets\\\\fonts"];
+    let mut offending = Vec::new();
+    for needle in spellings {
+        for (at, _) in code.match_indices(needle) {
+            // Walk outwards through the open parentheses around the match; the
+            // path is embedded when one of them belongs to an include macro.
+            let mut depth = 0usize;
+            let mut embedded = false;
+            for (index, ch) in code[..at].char_indices().rev() {
+                match ch {
+                    ')' => depth += 1,
+                    '(' if depth > 0 => depth -= 1,
+                    '(' if opens_an_include(&code, index) => {
+                        embedded = true;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            if !embedded {
+                offending.push(code[..at].matches('\n').count() + 1);
+            }
+        }
+    }
+    offending.sort_unstable();
+    offending.dedup();
+    offending
+}
+
+#[test]
+fn the_guard_accepts_an_include_however_it_is_laid_out() {
+    let one_line =
+        r#"const A: &[u8] = include_bytes!("../../../ui/assets/fonts/JetBrainsMono-Regular.ttf");"#;
+    let wrapped = "const A: &[u8] = include_bytes!(\n    \"../../../ui/assets/fonts/JetBrainsMono-Regular.ttf\"\n);\n";
+    let spaced =
+        "const L: &str = include_str! (\n  // the licence\n  \"../ui/assets/fonts/OFL.txt\",\n);\n";
+    for (name, source) in [
+        ("one line", one_line),
+        ("wrapped", wrapped),
+        ("spaced", spaced),
+    ] {
+        assert_eq!(font_folder_reads(source), Vec::<usize>::new(), "{name}");
+    }
+}
+
+#[test]
+fn the_guard_ignores_comments_but_not_strings_that_look_like_them() {
+    let source = "// reads ui/assets/fonts at build time\n/* ui/assets/fonts,\n   ui\\assets\\fonts */\nfn f() {}\n";
+    assert_eq!(font_folder_reads(source), Vec::<usize>::new());
+    // A `//` inside a string literal starts no comment, so the path after it
+    // is code.
+    let in_string = "fn f() { let _ = std::fs::read(\"http://x/../ui/assets/fonts/a.ttf\"); }\n";
+    assert_eq!(font_folder_reads(in_string), vec![1]);
+}
+
+#[test]
+fn the_guard_rejects_the_old_runtime_reader() {
+    let one_line = "fn install_fonts() {\n    let regular = std::fs::read(PathBuf::from(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../ui/assets/fonts/JetBrainsMono-Regular.ttf\"));\n}\n";
+    let wrapped = "fn install_fonts() {\n    let dir = PathBuf::from(env!(\"CARGO_MANIFEST_DIR\"))\n        .join(\"../../ui/assets/fonts\");\n    let bytes = std::fs::read(\n        dir.join(\"JetBrainsMono-Regular.ttf\"),\n    );\n}\n";
+    assert_eq!(font_folder_reads(one_line), vec![2]);
+    assert_eq!(font_folder_reads(wrapped), vec![3]);
+
+    // Windows spellings: the escaped backslashes of an ordinary literal and
+    // the single ones of a raw literal.
+    let escaped = "fn f() { let _ = std::fs::read(\"..\\\\ui\\\\assets\\\\fonts\\\\a.ttf\"); }\n";
+    let raw = "fn f() { let _ = std::fs::read(r\"..\\ui\\assets\\fonts\\a.ttf\"); }\n";
+    assert_eq!(font_folder_reads(escaped), vec![1]);
+    assert_eq!(font_folder_reads(raw), vec![1]);
+
+    // Embedding one file does not excuse a run-time call elsewhere in the file.
+    let both = "const A: &[u8] = include_bytes!(\"../ui/assets/fonts/a.ttf\");\nfn f() { let _ = std::fs::read(\"../ui/assets/fonts/a.ttf\"); }\n";
+    assert_eq!(font_folder_reads(both), vec![2]);
+}
+
 /// Behaviour cannot tell an embedded face from one read through the manifest
-/// dir while the source tree is there, so the sources are checked instead: a
-/// line that names the font folder may only be a comment or an `include_*!`.
+/// dir while the source tree is there, so the sources are checked instead: the
+/// font folder may only be named in a comment or inside an `include_*!`
+/// invocation (see [`font_folder_reads`]).
 #[test]
 fn no_source_reads_the_font_folder_at_run_time() {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -133,20 +295,12 @@ fn no_source_reads_the_font_folder_at_run_time() {
             continue;
         }
         let text = std::fs::read_to_string(&path).expect("source file");
-        for (number, line) in text.lines().enumerate() {
-            let code = line.trim_start();
-            if code.starts_with("//") {
-                continue;
-            }
-            let font_path = code.contains("assets/fonts") || code.contains("assets\\fonts");
-            let embedded = code.contains("include_bytes!") || code.contains("include_str!");
-            assert!(
-                !font_path || embedded,
-                "{}:{} reads the font folder at run time: {code}",
-                path.display(),
-                number + 1
-            );
-        }
+        let lines = font_folder_reads(&text);
+        assert!(
+            lines.is_empty(),
+            "{} reads the font folder at run time on line(s) {lines:?}",
+            path.display()
+        );
         checked += 1;
     }
     assert!(checked > 5, "the guard saw the sources: {checked}");

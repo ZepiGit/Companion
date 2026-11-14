@@ -73,6 +73,10 @@ CHANGELOG-Zeile: - **Overlay-Schriften eingebettet (Ticket 70):** `companion-ove
 - `include_bytes!` verweist aus dem Crate hinaus auf `ui/assets/fonts` (Workspace-Wurzel); ein `cargo package` des Crates allein ginge nicht, das Crate wird aber nicht veröffentlicht.
 - Ein About- oder Lizenzdialog der neuen App (Dioxus-Shell) steht aus; der OFL-Text ist dort bei Bedarf über `theme::FONT_LICENSE` oder die Datei in `ui/assets/fonts` verfügbar.
 
+### Nachbesserung (Review)
+
+Der Quellwächter `no_source_reads_the_font_folder_at_run_time` prüfte zeilenweise und hätte eine mehrzeilige Einbettung (`include_bytes!(` und Pfad in der nächsten Zeile) abgelehnt; jetzt entfernt `font_folder_reads` Kommentare und verlangt für jede Nennung von `assets/fonts` (auch als `assets\fonts` und als `assets\\fonts` in gewöhnlichen Zeichenketten), dass sie in der Argumentliste eines `include_bytes!`/`include_str!` steht, gleich über wie viele Zeilen; drei Tests des Wächters selbst (`the_guard_accepts_an_include_however_it_is_laid_out`, `the_guard_ignores_comments_but_not_strings_that_look_like_them`, `the_guard_rejects_the_old_runtime_reader`) belegen, dass die mehrzeilige Einbettung besteht und der alte Laufzeit-Leser (ein- und mehrzeilig) durchfällt; Mutationsprobe: Laufzeit-Lesen in `theme.rs` zurück → Wächter rot (`theme.rs … on line(s) [223]`), zurückgesetzt.
+
 ### Gates
 
 `scripts/gates.sh rust` (Exit 0, inkl. fmt, clippy `-D warnings`, alle Tests der vier Crates und `companion-app`), `scripts/gates.sh win` (Exit 0), `scripts/gates.sh supply` (Exit 0, `cargo deny check` und `cargo audit`, elf erlaubte Warnungen wie zuvor).
