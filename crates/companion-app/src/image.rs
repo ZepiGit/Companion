@@ -193,6 +193,8 @@ pub fn FallbackImg(
     alt: Option<String>,
     primary: Option<String>,
     fallback: Option<String>,
+    /// An inline style the old renderer sets on the element.
+    style: Option<String>,
     /// `loading="lazy"` of the long grids: the browser fetches the image when
     /// it comes near the viewport.
     loading: Option<String>,
@@ -251,6 +253,7 @@ pub fn FallbackImg(
             title: if title.is_empty() { None } else { Some(title.clone()) },
             alt: alt.unwrap_or_else(|| title.clone()),
             decoding: "async",
+            style,
             loading,
             src,
             hidden,

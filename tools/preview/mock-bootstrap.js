@@ -533,18 +533,14 @@
       // Ticket 25. The preview has no Rust loader, so the handlers answer from
       // the fixtures the page already ships. The JS still loads Data Dragon
       // itself; these commands exist so a caller can ask the backend shape.
+      // The rows the backend answers for the preview documents: its parser over the Data
+      // Dragon items and the CommunityDragon evidence of the preview catalog (written and
+      // checked by crates/companion-core/tests/preview_item_db.rs). With the evidence the
+      // Mayhem and Arena items are proven, as in the real backend.
       case "get_item_db": {
-        const metadata = await itemMetadata();
-        const data = metadata.dataDragon;
-        const items = {};
-        for (const [id, raw] of Object.entries(data.data || {})) {
-          items[id] = {
-            name: raw.name, gold: raw.gold?.total, image: raw.image?.full,
-            maps: { ...(raw.maps || {}) }, sr: raw.maps?.["11"] === true,
-            from: (raw.from || []).map(Number), tags: raw.tags || [],
-          };
-        }
-        return items;
+        const response = await originalFetch("/tests/fixtures/item-db-preview-16.18.1.json");
+        if (!response.ok) throw new Error("Preview item table unavailable");
+        return response.json();
       }
       case "get_static_meta": {
         const metadata = await itemMetadata();

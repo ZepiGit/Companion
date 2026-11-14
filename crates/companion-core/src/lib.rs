@@ -27,6 +27,7 @@ pub mod profile_collection;
 pub mod profile_history;
 pub mod profile_overview;
 pub mod profile_pool;
+pub mod rec_model;
 pub mod relative_time;
 pub mod rune_trees;
 pub mod sequence;

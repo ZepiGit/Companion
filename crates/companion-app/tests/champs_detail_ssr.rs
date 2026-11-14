@@ -1,0 +1,506 @@
+//! SSR oracle for the right column of the Champs tab. The ids, classes, roles
+//! and aria attributes are the contract with `.champs-right` of ui/index.html
+//! (the Playwright specs and the old handlers key on them). The seeded cases
+//! drive the page through the load chain (`begin`, meta, answer, items) with
+//! the preview catalogs and render the column the way the renderers mount it.
+
+use companion_app::champs::detail::{context_of, item_db, with_inputs, DetailColumn};
+use companion_app::data::static_data::CatalogState;
+use companion_app::{App, AppState};
+use companion_core::assets_url::{parse_item_db, StaticMeta};
+use companion_core::i18n::{t, Lang};
+use companion_core::prefs::keys as PrefKeys;
+use companion_core::rec_model::{AfterItems, AfterMeta, AfterRec};
+use companion_ipc::payloads::ProBuildsResponse;
+use dioxus::prelude::*;
+use serde_json::{json, Value};
+
+const VERSION: &str = "16.18.1";
+const OLD_MARKUP: &str = include_str!("../../../ui/index.html");
+
+/// Renders a component the way the renderers mount it, without the embedded
+/// stylesheet (its selectors name the classes the assertions look for).
+fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
+    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
+    dom.rebuild_in_place();
+    let html = dioxus_ssr::render(&dom);
+    match (html.find("<style"), html.find("</style>")) {
+        (Some(start), Some(end)) if start < end => {
+            format!("{}{}", &html[..start], &html[end + "</style>".len()..])
+        }
+        _ => html,
+    }
+}
+
+fn count(html: &str, needle: &str) -> usize {
+    html.matches(needle).count()
+}
+
+/// The opening tag of the element with `id`.
+fn tag<'a>(html: &'a str, id: &str) -> &'a str {
+    let marker = format!(r#"id="{id}""#);
+    let at = html
+        .find(&marker)
+        .unwrap_or_else(|| panic!("#{id} is missing: {html}"));
+    let start = html[..at].rfind('<').expect("an opening tag");
+    let end = at + html[at..].find('>').expect("a closed tag");
+    &html[start..=end]
+}
+
+/// The markup from `from` to `to`.
+fn between<'a>(html: &'a str, from: &str, to: &str) -> &'a str {
+    let start = html
+        .find(from)
+        .unwrap_or_else(|| panic!("{from} is missing"));
+    let end = start
+        + html[start..]
+            .find(to)
+            .unwrap_or_else(|| panic!("{to} is missing"));
+    &html[start..end]
+}
+
+fn is_hidden(html: &str, id: &str) -> bool {
+    let tag = tag(html, id);
+    tag.contains(" hidden") && !tag.contains(r#"hidden="false""#)
+}
+
+/// The value of `name="..."` inside one tag.
+fn attr_of<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let marker = format!(" {name}=\"");
+    let start = tag.find(&marker)? + marker.len();
+    let len = tag[start..].find('"')?;
+    Some(&tag[start..start + len])
+}
+
+fn html_escaped(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+/// The ids the old markup gives the right column.
+fn old_ids() -> Vec<String> {
+    let start = OLD_MARKUP
+        .find(r#"<div class="champs-right">"#)
+        .expect("the old markup has the right column");
+    let end = start
+        + OLD_MARKUP[start..]
+            .find(r#"id="tab-builds""#)
+            .expect("the builds tab follows");
+    let block = &OLD_MARKUP[start..end];
+    block
+        .match_indices(r#" id=""#)
+        .map(|(at, marker)| {
+            let rest = &block[at + marker.len()..];
+            rest[..rest.find('"').expect("a closed id")].to_owned()
+        })
+        .collect()
+}
+
+/// The `get_static_meta` answer the preview mock builds for Ahri, Jinx and
+/// the four matchup champions, with the rune trees of the backend fixture.
+fn static_meta() -> StaticMeta {
+    let trees: Value = serde_json::from_str(include_str!(
+        "../../companion-backend/tests/fixtures/runes_reforged_16.18.1_en_US.json"
+    ))
+    .expect("the rune fixture parses");
+    let mut runes = serde_json::Map::new();
+    for tree in trees.as_array().expect("a tree list") {
+        runes.insert(
+            tree["id"].to_string(),
+            json!({ "icon": tree["icon"], "name": tree["name"] }),
+        );
+        for slot in tree["slots"].as_array().into_iter().flatten() {
+            for rune in slot["runes"].as_array().into_iter().flatten() {
+                runes.insert(
+                    rune["id"].to_string(),
+                    json!({ "icon": rune["icon"], "name": rune["name"], "tree": tree["id"] }),
+                );
+            }
+        }
+    }
+    let champion = |slug: &str, name: &str| {
+        json!({
+            "slug": slug, "name": name, "title": "", "tags": [],
+            "abilities": { "Q": format!("{slug}Q.png"), "W": format!("{slug}W.png"), "E": format!("{slug}E.png"), "R": format!("{slug}R.png") }
+        })
+    };
+    let value = json!({
+        "version": VERSION,
+        "champions": {
+            "103": champion("Ahri", "Ahri"),
+            "222": champion("Jinx", "Jinx"),
+            "86": champion("Garen", "Garen"),
+            "55": champion("Katarina", "Katarina"),
+        },
+        "runes": runes,
+        "spells": {
+            "4": { "img": "SummonerFlash.png", "name": "Flash" },
+            "14": { "img": "SummonerDot.png", "name": "Ignite" },
+            "12": { "img": "SummonerTeleport.png", "name": "Teleport" },
+        },
+        "runeTrees": trees,
+    });
+    StaticMeta::from_value(&value).expect("the meta parses")
+}
+
+/// The preview mock's recommendation for Ahri in `position`.
+fn recommendation(position: &str) -> Value {
+    let queue = if position == "ARAM" { "ARAM" } else { "SR" };
+    let pos = if position == "AUTO" { "MID" } else { position };
+    let core = if position == "ARAM" {
+        json!([
+            { "ids": [6631, 3073, 6333], "winRate": 0.63, "games": 183 },
+            { "ids": [6631, 3073, 3065], "winRate": 0.69, "games": 42 },
+            { "ids": [3074, 3073, 6333], "winRate": 0.52, "games": 23 },
+            { "ids": [6631, 3073, 6610], "winRate": 0.33, "games": 21 },
+        ])
+    } else {
+        json!([
+            { "ids": [6653, 3020, 3089], "winRate": 0.54, "games": 8000 },
+            { "ids": [3003, 3020, 3089], "winRate": 0.517, "games": 4300 },
+        ])
+    };
+    json!({
+        "provider": "Preview",
+        "championId": 103,
+        "context": { "championId": 103, "queue": queue, "position": pos, "region": "GLOBAL", "tier": "emerald", "patch": VERSION },
+        "itemPopularity": [],
+        "position": pos,
+        "patch": VERSION,
+        "runePages": [
+            { "runes": [8112, 8126, 8137, 8135], "secondary": [8009, 8014], "shards": [5005, 5008, 5011], "winRate": 0.538, "pickRate": 0.41, "games": 8200 },
+            { "runes": [8005, 8009, 9104, 8014], "secondary": [8126, 8137], "shards": [5005, 5008, 5011], "winRate": 0.512, "pickRate": 0.33, "games": 6100 },
+        ],
+        "spells": [
+            { "ids": [4, 14], "pickRate": 0.68, "winRate": 0.534, "games": 12500 },
+            { "ids": [4, 12], "pickRate": 0.27, "winRate": 0.549, "games": 4970 },
+        ],
+        "skills": { "priority": ["Q", "W", "E"], "order": ["Q", "W", "E", "Q", "Q", "R"], "winRate": 0.52, "games": 12500 },
+        "starter": [{ "ids": [1052], "winRate": 0.51, "games": 9000 }],
+        "core": core,
+        "boots": [{ "ids": [3020], "winRate": 0.52, "games": 6000 }],
+        "prism": [],
+        "late": [6653, 3089],
+    })
+}
+
+fn pro_builds() -> ProBuildsResponse {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../companion-ipc/tests/fixtures/probuilds_preview.json"
+    ))
+    .expect("the pro fixture parses");
+    let first = fixture["matches"][0].clone();
+    let matches: Vec<Value> = (0..15)
+        .map(|index| {
+            let mut row = first.clone();
+            row["name"] = json!(format!("Pro {index}"));
+            row
+        })
+        .collect();
+    serde_json::from_value(json!({ "matches": matches })).expect("the pro answer parses")
+}
+
+fn synergies() -> Value {
+    json!({
+        "position": "MID",
+        "synergies": [],
+        "favored": [{ "championId": 86, "position": "MID", "winRate": 0.552, "games": 8420 }],
+        "counters": [{ "championId": 55, "position": "MID", "winRate": 0.461, "games": 9140 }],
+    })
+}
+
+/// What a seeded case does with the provider answer.
+#[derive(Clone, Copy, PartialEq)]
+enum Answer {
+    Rendered,
+    Failed,
+    Unavailable,
+}
+
+/// Seeds the catalogs, the language and the mode, and runs one load of Ahri
+/// through the chain.
+fn seed(state: &AppState, lang: &str, mode: &str, answer: Answer) {
+    {
+        let mut prefs = state.prefs();
+        let mut prefs = prefs.write();
+        let _ = prefs.set_item(PrefKeys::UI_LANG_V1, lang);
+        let _ = prefs.set_item(PrefKeys::MODE_V1, mode);
+    }
+    let rows: Value = serde_json::from_str(include_str!(
+        "../../../ui/tests/fixtures/item-db-preview-16.18.1.json"
+    ))
+    .expect("the preview item rows parse");
+    {
+        let mut data = state.data.static_data.state;
+        let mut data = data.write();
+        data.items = CatalogState::Ready(parse_item_db(&rows).expect("the rows parse"));
+        data.item_rows = Some(rows);
+        data.meta = CatalogState::Ready(static_meta());
+    }
+    let lang = state.lang_peek();
+    let detail = state.data.champs.detail.clone();
+    let mut page = detail.page;
+    let now = context_of(state, Some(103));
+    let seq = page.write().begin(103, now.clone());
+    let champ = static_meta().champions.get(&103).cloned();
+    let AfterMeta::Proceed { pro, rec } =
+        page.write()
+            .meta_settled(seq, Ok(()), &now, champ.as_ref(), lang)
+    else {
+        panic!("a loaded meta lets the load proceed");
+    };
+    let result = match answer {
+        Answer::Rendered => Ok(recommendation(
+            rec.args["position"].as_str().unwrap_or("AUTO"),
+        )),
+        Answer::Failed => Err("provider down".to_owned()),
+        Answer::Unavailable => Ok(json!({
+            "championId": 103, "position": "MID", "context": recommendation("MID")["context"],
+            "status": "unavailable", "patch": null, "diagnostics": [{ "reason": "source-mode-mismatch" }],
+            "core": [], "starter": [], "boots": [], "spells": [], "runePages": [], "skills": null,
+        })),
+    };
+    let after = page.write().rec_settled(seq, result, &now, lang);
+    if answer != Answer::Rendered {
+        assert!(matches!(after, AfterRec::Failed | AfterRec::Unavailable));
+        return;
+    }
+    assert!(
+        matches!(after, AfterRec::WaitItems),
+        "the answer waits for the item table"
+    );
+    let db = item_db(state).expect("the item table builds");
+    let assets = state.data.static_data.state.peek().assets();
+    let after = with_inputs(state, &db, &assets, |inputs| {
+        page.write().items_settled(seq, Ok(()), &now, inputs)
+    });
+    let AfterItems::Rendered { syn } = after else {
+        panic!("the page renders");
+    };
+    if let Some(pro) = pro {
+        let response = pro_builds();
+        let rows = response.matches.len();
+        assert!(page.write().pro_settled(
+            seq,
+            &pro.key,
+            Ok((response, rows)),
+            &now,
+            1_700_000_000_000,
+            lang
+        ));
+    }
+    if let Some(syn) = syn {
+        with_inputs(state, &db, &assets, |inputs| {
+            page.write()
+                .syn_settled(seq, &syn.key, Ok(synergies()), &now, inputs)
+        });
+    }
+}
+
+fn seeded(lang: &'static str, mode: &'static str, answer: Answer) -> String {
+    render(move || {
+        let state = use_hook(AppState::new);
+        use_context_provider(|| state.clone());
+        use_hook({
+            let state = state.clone();
+            move || seed(&state, lang, mode, answer)
+        });
+        rsx! { DetailColumn {} }
+    })
+}
+
+#[test]
+fn ssr_renders_every_id_of_the_old_right_column_once() {
+    let html = render(|| rsx! { App {} });
+    let ids = old_ids();
+    assert!(ids.len() >= 30, "the old column has many ids: {ids:?}");
+    for id in ids {
+        assert_eq!(
+            count(&html, &format!(r#"id="{id}""#)),
+            1,
+            "#{id} must exist exactly once"
+        );
+    }
+}
+
+#[test]
+fn ssr_renders_the_empty_column_like_the_old_start() {
+    let html = render(|| rsx! { App {} });
+    assert!(is_hidden(&html, "rec-champion-head"));
+    assert!(is_hidden(&html, "rec-content"));
+    assert!(!is_hidden(&html, "rec-empty"));
+    assert!(tag(&html, "rec-empty").contains("rec-empty rec-empty-hero"));
+    assert!(html.contains(r#"class="rec-empty-title""#));
+    // The detail tabs: Build is current, Trends is a disclosure.
+    let nav = tag(&html, "champion-detail-tabs");
+    assert_eq!(attr_of(nav, "aria-label"), Some("Champion detail sections"));
+    assert_eq!(attr_of(nav, "data-i18n-aria"), Some("champions.detailNav"));
+    let build = tag(&html, "champion-view-build");
+    assert_eq!(attr_of(build, "aria-current"), Some("page"));
+    assert_eq!(
+        attr_of(build, "aria-controls"),
+        Some("champion-build-panel")
+    );
+    assert_eq!(
+        attr_of(tag(&html, "champion-view-runes"), "aria-controls"),
+        Some("sec-runes")
+    );
+    assert_eq!(
+        attr_of(tag(&html, "champion-view-matchups"), "aria-controls"),
+        Some("sec-matchups")
+    );
+    let trends = tag(&html, "champion-view-trends");
+    assert_eq!(attr_of(trends, "aria-expanded"), Some("false"));
+    assert_eq!(
+        attr_of(trends, "aria-controls"),
+        Some("champion-trends-panel")
+    );
+    let panel = tag(&html, "champion-trends-panel");
+    assert_eq!(attr_of(panel, "role"), Some("region"));
+    assert_eq!(
+        attr_of(panel, "aria-labelledby"),
+        Some("champion-view-trends")
+    );
+    assert!(is_hidden(&html, "champion-trends-panel"));
+    // The matchups wait for data; the list toggle waits for a long list.
+    assert!(is_hidden(&html, "sec-matchups"));
+    let toggle = tag(&html, "rec-probuilds-toggle");
+    assert!(is_hidden(&html, "rec-probuilds-toggle"));
+    assert_eq!(attr_of(toggle, "aria-controls"), Some("rec-probuilds"));
+    assert_eq!(attr_of(toggle, "aria-expanded"), Some("false"));
+    // Each section carries its hide button; the save buttons start hidden.
+    assert_eq!(count(&html, r#"class="card-hide-btn""#), 8);
+    assert!(is_hidden(&html, "rec-act-save"));
+    assert!(is_hidden(&html, "rec-adopt"));
+}
+
+#[test]
+fn ssr_renders_a_loaded_page_from_the_chain() {
+    let html = seeded("en", "rift", Answer::Rendered);
+    assert!(!is_hidden(&html, "rec-champion-head"), "{html}");
+    assert!(html.contains(r#"<strong id="rec-champion-name">Ahri</strong>"#));
+    assert!(attr_of(tag(&html, "rec-champion-icon"), "src")
+        .is_some_and(|src| src.ends_with("/img/champion/Ahri.png")));
+    assert!(!is_hidden(&html, "rec-content"));
+    assert!(is_hidden(&html, "rec-empty"));
+    assert!(!is_hidden(&html, "rec-act-save"));
+    // Two variants, the first chosen.
+    let variants = between(&html, r#"id="rec-variants-list""#, r#"data-elem="spells""#);
+    assert_eq!(
+        count(variants, r#"class="build-variant primary""#),
+        1,
+        "{variants}"
+    );
+    assert_eq!(count(variants, r#"aria-pressed="true""#), 1);
+    assert_eq!(count(variants, r#"aria-pressed="false""#), 1);
+    assert_eq!(count(variants, r#"class="build-variant-name""#), 2);
+    // One rune page shows: four primary and two secondary runes, three of
+    // nine shards, each with the check mark next to the color.
+    assert_eq!(count(&html, "rune-option is-selected"), 6, "{html}");
+    assert_eq!(count(&html, "rune-shard-option"), 9);
+    assert_eq!(count(&html, "rune-shard-option is-selected"), 3);
+    assert_eq!(count(&html, r#"class="rune-selected-mark""#), 9);
+    assert_eq!(
+        count(&html, r#"class="loadout-keychip"#),
+        2,
+        "two rune tabs"
+    );
+    // The skill grid: the champion head and one head per ability.
+    assert_eq!(count(&html, "g-head champ"), 1);
+    // The pro list: fifteen rows, six visible, the toggle collapsed.
+    assert_eq!(count(&html, r#"<div class="pb-row"#), 15, "{html}");
+    assert!(!is_hidden(&html, "rec-probuilds-toggle"));
+    // The matchups of the lane.
+    assert!(!is_hidden(&html, "sec-matchups"));
+    assert!(html.contains("Garen") && html.contains("Katarina"));
+    // Every image has a source.
+    assert!(!html.contains(r#"src="""#));
+}
+
+#[test]
+fn ssr_the_alternate_modes_swap_the_runes_for_the_variants() {
+    let html = seeded("en", "aram", Answer::Rendered);
+    assert!(is_hidden(&html, "sec-runes"), "{html}");
+    assert_eq!(count(&html, r#"class="build-variant-name""#), 4);
+    let runes = tag(&html, "champion-view-runes");
+    assert_eq!(attr_of(runes, "aria-controls"), Some("rec-variants-sec"));
+    assert_eq!(attr_of(runes, "data-i18n"), Some("champions.view.variants"));
+    assert!(is_hidden(&html, "champion-view-matchups"));
+    let at = html
+        .find(r#"data-elem="probuilds""#)
+        .expect("the pro section");
+    let start = html[..at].rfind('<').expect("its tag");
+    let section = &html[start..at + html[at..].find('>').expect("a closed tag")];
+    assert!(section.contains(" hidden"), "{section}");
+}
+
+#[test]
+fn ssr_a_failed_answer_shows_the_error_card_with_its_diagnostic() {
+    let html = seeded("en", "rift", Answer::Failed);
+    assert!(is_hidden(&html, "rec-content"));
+    let empty = &html[html.find(r#"id="rec-empty""#).unwrap()..];
+    assert!(empty.contains("state-card state-card--error"), "{empty}");
+    assert!(empty.contains(r#"role="alert""#));
+    assert!(empty.contains(r#"<pre class="provider-diagnostic">provider down</pre>"#));
+    assert!(empty.contains(r#"data-i18n="state.retry""#));
+}
+
+#[test]
+fn ssr_rejected_candidates_show_the_unavailable_card() {
+    let html = seeded("de", "rift", Answer::Unavailable);
+    let empty = &html[html.find(r#"id="rec-empty""#).unwrap()..];
+    assert!(
+        empty.contains("state-card state-card--unavailable"),
+        "{empty}"
+    );
+    assert!(empty.contains(&html_escaped(&t("rec.noCompatibleSource", Lang::De))));
+    assert!(!empty.contains(r#"<details class="data-provenance" open"#));
+}
+
+/// Every text and attribute the old i18n pass translates carries the text of
+/// the window's language, on the loaded page.
+#[test]
+fn ssr_translates_every_i18n_marked_text_and_attribute_for_each_language() {
+    for (code, lang) in [
+        ("en", Lang::En),
+        ("de", Lang::De),
+        ("es", Lang::Es),
+        ("ko", Lang::Ko),
+        ("fr", Lang::Fr),
+    ] {
+        let html = seeded(code, "rift", Answer::Rendered);
+        let mut checked = 0;
+        for piece in html.split('<').skip(1) {
+            let (tag, rest) = piece.split_once('>').unwrap_or((piece, ""));
+            for (marker, attribute) in [
+                ("data-i18n-aria", "aria-label"),
+                ("data-i18n-title", "title"),
+            ] {
+                if let Some(key) = attr_of(tag, marker) {
+                    let expected = html_escaped(&t(key, lang));
+                    assert_eq!(
+                        attr_of(tag, attribute),
+                        Some(expected.as_str()),
+                        "{marker}=\"{key}\" in {lang:?}: <{tag}>"
+                    );
+                    checked += 1;
+                }
+            }
+            // A text marker translates the element's own text.
+            if let Some(key) = attr_of(tag, "data-i18n") {
+                if !rest.is_empty() {
+                    let expected = html_escaped(&t(key, lang));
+                    assert_eq!(rest, expected, "data-i18n=\"{key}\" in {lang:?}: <{tag}>");
+                    checked += 1;
+                }
+            }
+        }
+        assert!(
+            checked >= 30,
+            "the column carries many markers, found {checked}"
+        );
+    }
+}

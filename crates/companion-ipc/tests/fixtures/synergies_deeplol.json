@@ -1,0 +1,21 @@
+{
+  "synergies": [],
+  "favored": [],
+  "counters": [],
+  "matchups": [],
+  "context": {
+    "championId": null,
+    "mode": "RIFT",
+    "modeVariant": null,
+    "queue": "SR",
+    "position": "ADC",
+    "role": "ADC",
+    "region": "KR",
+    "tier": "emerald",
+    "patch": "14.13",
+    "population": "ranked-solo"
+  },
+  "fetchedAt": 1794664329,
+  "stale": false,
+  "fallbackSource": "deeplol"
+}

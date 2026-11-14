@@ -339,6 +339,8 @@ fn RankDropdown() -> Element {
         let option = RANK_OPTIONS[index];
         if option.value != selected.value {
             choose_state.set_pref(PrefKeys::REC_TIER_V1, option.value);
+            // The rank handler reloads the champion page (`loadRecommendations`).
+            choose_state.data.champs.detail.reload(&choose_state);
         }
     });
     let count = RANK_OPTIONS.len();
@@ -514,6 +516,7 @@ fn CustomizeToggles() -> Element {
                                 checked,
                                 onchange: move |event| {
                                     write_state.set_pref(&storage_key, if event.checked() { "1" } else { "0" });
+                                    write_state.data.champs.detail.apply_visibility(&write_state);
                                 },
                             }
                             span { "data-i18n": "{label_key}", {i18n_ctx::tr(lang, label_key).as_ref()} }
@@ -531,7 +534,7 @@ fn CustomizeToggles() -> Element {
 fn PosTabs() -> Element {
     let state = use_context::<AppState>();
     let lang = state.lang();
-    let mut rec_pos = state.data.champs.rec_pos;
+    let rec_pos = state.data.champs.rec_pos;
     let current = rec_pos.read().clone();
     rsx! {
         div { class: "pos-tabs", id: "pos-tabs",
@@ -551,7 +554,10 @@ fn PosTabs() -> Element {
                     },
                     title: if tab.mode_tab { Some(match tab.text { PosText::Fixed(text) => text, PosText::Key(_) => "" }) } else { None },
                     "data-i18n": if let PosText::Key(key) = tab.text { Some(key) } else { None },
-                    onclick: move |_| rec_pos.set(tab.pos.to_owned()),
+                    onclick: {
+                        let state = state.clone();
+                        move |_| state.data.champs.set_rec_pos(&state, tab.pos)
+                    },
                     match tab.text {
                         PosText::Key(key) => rsx! { {i18n_ctx::tr(lang, key).as_ref()} },
                         PosText::Fixed(text) => rsx! { "{text}" },

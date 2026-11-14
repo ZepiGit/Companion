@@ -5,7 +5,20 @@
     "next/builds.spec.js": "all",
     "next/settings.spec.js": "all",
     "champ-detail.spec.js": [
-      "Erststart-Onboarding erscheint einmalig und merkt sich den Abschluss"
+      "Erststart-Onboarding erscheint einmalig und merkt sich den Abschluss",
+      "Runen-Board zeigt Primär-, Sekundär- und Stat-Auswahl vollständig und eindeutig",
+      "Auto-Import übergibt die normalisierte 4+2+3-Runenseite an die LCU-Grenze",
+      "Data-Dragon-Manifest liefert Ability-Dateien und kein Renderer erzeugt leere src",
+      "Terminal-Layout hält Runen und Items bei 1080px räumlich getrennt",
+      "Terminal-Layout hält Runen und Items bei 1568px räumlich getrennt",
+      "ProBuilds zeigen 6 Zeilen und expandieren per Toggle auf alle 15",
+      "Runen-Tabs zeigen auch ohne Statistik genau eine Seite",
+      "Mode-Selektor: Rift + Obergruppe, Untermodi erst nach Auswahl",
+      "Continuous-Seite, Modusgruppe und App-Settings ohne Overflow (minimum)",
+      "Continuous-Seite, Modusgruppe und App-Settings ohne Overflow (native)",
+      "Champs-Continuous-Seite bleibt frei von WCAG-Verstößen",
+      "Mayhem item tiers form compact wrapping icon rows at 1080x720",
+      "Mayhem item tiers form compact wrapping icon rows at 1568x1029"
     ],
     "versions.spec.js": [
       "Settings shows the version the running preview runtime serves (not a stale literal)",
@@ -19,6 +32,8 @@
       "dashboard DOM contains no unexpected duplicate element ids"
     ],
     "next/champs-left.spec.js": "all",
+    "next/champs-detail.spec.js": "all",
+    "next/context-repair.spec.js": "all",
     "interaction-contract.spec.js": [
       "Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape"
     ],
