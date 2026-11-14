@@ -22,6 +22,7 @@ pub mod overlay;
 pub mod overlay_control;
 pub mod prefs;
 pub mod profile;
+pub mod profile_history;
 pub mod profile_overview;
 pub mod relative_time;
 pub mod sequence;

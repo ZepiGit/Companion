@@ -9,14 +9,14 @@ use dioxus::prelude::*;
 
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
-use crate::profile::AssetsMemo;
+use crate::profile::use_snapshot_assets;
 use crate::state_card::StateCard;
 
 /// `.teammates-card`; `window_label` names the local window (empty while it
 /// is unknown).
 #[component]
 pub fn TeammatesCard(rows: Vec<Teammate>, window_label: String, lang: Lang) -> Element {
-    let assets = use_context::<AssetsMemo>();
+    let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let list = teammate_card_rows(&rows);
     rsx! {
@@ -38,7 +38,6 @@ pub fn TeammatesCard(rows: Vec<Teammate>, window_label: String, lang: Lang) -> E
                         {
                             let (primary, fallback) = match row.icon_id {
                                 Some(id) => {
-                                    let assets = assets.read();
                                     (assets.profile_icon_url(id), assets.profile_icon_fallback_url(id))
                                 }
                                 None => (None, None),
