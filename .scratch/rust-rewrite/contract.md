@@ -140,7 +140,7 @@ Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIO
   `storage_set`, `storage_remove`, `replay_runtime_snapshot`.
 - Neu (Ticket 25), weil das JS heute selbst per `fetch` lädt: `get_item_db`, `get_static_meta`, `get_image`.
 
-## 4. Storage-Keys (52)
+## 4. Storage-Keys (54)
 
 Keys werden nie umbenannt. Werte sind Strings; JSON steht als String darin. „R" = Rust liest/schreibt den Key.
 
@@ -157,6 +157,7 @@ Keys werden nie umbenannt. Werte sind Strings; JSON steht als String darin. „R
 | Legacy, nur Aufräumen | `uiTheme_v1`, `uiVariant_v1`, `themeTight_v1` |
 | Profil | `profile_own_account_v1`, `profile_favorites_v1`, `profile_recent_accounts_v1`, `profile_cache_v1_<puuid>` |
 | Haustier | `petSettings_v1`, `petBond_v1` |
+| Desktop-Shell (`"1"`/`"0"`, Default `"0"`; neu im Rewrite, Wirkung in der Desktop-Shell) | `minimizeTray_v1`, `autoStart_v1` |
 
 Fundstellen: `ui/shared.js:866-1127`, `ui/overlay.js:70-97`, `ui/overlay-cards.js:748-1136`,
 `ui/main.js:1267-6262`, `ui/profile-view.js:23-245`, `ui/theme.js:7-47`, `ui/pet.js:12-13`,

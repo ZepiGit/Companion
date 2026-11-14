@@ -1,8 +1,8 @@
 //! Tab rail and tab hulls: `nav#tabs-nav` with roving focus and the five
-//! empty `#tab-*` panels, reproducing ui/index.html and the routing decisions
+//! `#tab-*` panels, reproducing ui/index.html and the routing decisions
 //! of ui/tab-router.js. The decisions (wrapping, Home/End, digit shortcuts)
 //! come from companion-core::shell; this module stays the thin renderer. Tab
-//! contents follow with the dedicated tab surfaces.
+//! contents are the dedicated tab surfaces, mounted into their panels.
 
 use dioxus::prelude::*;
 
@@ -10,9 +10,10 @@ use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
 use companion_core::shell::{roving_next, RovingKey, TabId, MAIN_TABS};
 
+use crate::builds::BuildsTab;
 use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
-use crate::profile::image::FallbackImg;
+use crate::image::FallbackImg;
 use crate::profile::state::on_rail_click;
 use crate::profile::{host_of, ProfilePanel};
 use crate::state::AppState;
@@ -216,9 +217,10 @@ fn ProfileChipAvatar() -> Element {
     }
 }
 
-/// The five empty tab hulls in `main#main`, with the classes and ARIA wiring
-/// of ui/index.html. `#tab-live` keeps its `dashboard-grid` layout class — the
-/// widget grid lands there with the tab surfaces.
+/// The five tab panels in `main#main`, with the classes and ARIA wiring of
+/// ui/index.html. `#tab-live` keeps its `dashboard-grid` layout class — the
+/// widget grid lands there with the tab surfaces; a panel holds its tab's
+/// surface once that exists.
 #[component]
 pub fn TabPanels() -> Element {
     let state = use_context::<AppState>();
@@ -257,8 +259,14 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
             // does not exist as an element id there either — reproduced
             // byte-equal, since the specs key on the current attributes.
             aria_labelledby: "tab-{name}-btn",
+            if tab == TabId::Builds {
+                BuildsTab {}
+            }
             if tab == TabId::Profile {
                 ProfilePanel {}
+            }
+            if tab == TabId::Settings {
+                crate::settings::SettingsTab {}
             }
         }
     }

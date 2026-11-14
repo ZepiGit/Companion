@@ -183,7 +183,7 @@ test("Arena blendet die Spells-Sektion aus statt „No Data Yet“ zu zeigen", (
 });
 
 test("Build-Hotkeys bleiben Companion-only und nutzen den read-only Tastenpoller", () => {
-  const backend = read("src-tauri", "src", "hold_keys.rs");
+  const backend = read("crates", "companion-backend", "src", "hold_keys.rs");
   assert.match(main, /if \(!down \|\| !key \|\| !wasInGame \|\| !LolData\.items\) return/);
   assert.match(main, /LolData\.cycleBuildTarget\(/);
   // The hold-and-build union has exactly one owner: the card module.

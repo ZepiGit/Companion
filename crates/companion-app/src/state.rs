@@ -18,6 +18,7 @@ use companion_ipc::payloads::{
     SummonerPayload,
 };
 use companion_ipc::{AppEvent, CommandName, EventName};
+use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use futures_util::StreamExt;
 use serde_json::{json, Value};
@@ -25,6 +26,7 @@ use serde_json::{json, Value};
 use crate::data::{DataLayer, StoreAccess};
 use crate::i18n_ctx;
 use crate::profile::ProfileHandle;
+use crate::write_queue::{SendWrite, SettleWrite, SpawnTask, WriteQueue};
 
 #[cfg(target_arch = "wasm32")]
 pub type AppBackend = crate::backend_web::WebMockBackend;
@@ -40,6 +42,8 @@ const SOURCE_ID: &str = "main";
 #[derive(Clone)]
 pub struct AppState {
     backend: Rc<AppBackend>,
+    /// The one FIFO every storage write of every tab goes through.
+    writes: WriteQueue,
     /// The synchronous mirror of the persistence. Boot replaces the empty
     /// store with the `storage_initialize` snapshot.
     prefs: Signal<PrefStore>,
@@ -47,6 +51,10 @@ pub struct AppState {
     lcu_connected: Signal<bool>,
     /// `live { inGame }` drives the in-game badge.
     in_game: Signal<bool>,
+    /// The carried item ids of the latest in-game snapshot (`live.items`).
+    /// Like `ownedIds` of ui/main.js it only moves with an in-game snapshot,
+    /// so the last inventory stays after the game.
+    owned_items: Signal<Vec<i64>>,
     /// The raw gameflow phase; the topbar derives the second banner line.
     phase: Signal<String>,
     /// The client locale from `locale` events; tab content uses it later.
@@ -71,13 +79,49 @@ impl Default for AppState {
 impl AppState {
     pub fn new() -> Self {
         let backend = Rc::new(AppBackend::new());
+        let send: SendWrite = {
+            let backend = backend.clone();
+            Rc::new(move |command, args| {
+                let backend = backend.clone();
+                Box::pin(async move { backend.invoke(command, args).await })
+            })
+        };
+        // On the root scope, not on the component that raised the write: a
+        // handler of a row that the same update removes would otherwise
+        // cancel the task that carries its own write.
+        let spawn: SpawnTask = Rc::new(|task| {
+            spawn_forever(task);
+        });
+        Self::with_hooks(backend, send, spawn)
+    }
+
+    /// The state over an explicit write path: the host call a storage write
+    /// makes and the executor the write queue drains on.
+    fn with_hooks(backend: Rc<AppBackend>, send: SendWrite, spawn: SpawnTask) -> Self {
+        let prefs = Signal::new(PrefStore::new(SOURCE_ID));
+        let settle: SettleWrite = Rc::new(move |ticket, command, outcome| {
+            let mut prefs = prefs;
+            match outcome {
+                // `null` is the mock's success shape for storage writes.
+                Ok(_) => prefs.write().write_succeeded(ticket),
+                Err(error) => {
+                    // The visible value rolls back while no newer write for
+                    // the key is queued, like the failure path of persist().
+                    // The failure stays recorded and the chain goes on.
+                    let _rolled_back = prefs.write().write_failed(ticket);
+                    log_error(&format!("storage write {command} failed: {error}"));
+                }
+            }
+        });
         Self {
             data: DataLayer::new(backend.clone()),
             profile: ProfileHandle::new(backend.clone()),
             backend,
-            prefs: Signal::new(PrefStore::new(SOURCE_ID)),
+            writes: WriteQueue::new(send, settle, spawn),
+            prefs,
             lcu_connected: Signal::new(false),
             in_game: Signal::new(false),
+            owned_items: Signal::new(Vec::new()),
             phase: Signal::new(String::new()),
             locale: Signal::new(String::new()),
             boot_ready: Signal::new(false),
@@ -111,6 +155,17 @@ impl AppState {
         *self.in_game.read()
     }
 
+    /// The backend seam, for the tabs that run commands of their own (the
+    /// settings tab's game-config and backup actions).
+    pub fn backend(&self) -> Rc<AppBackend> {
+        self.backend.clone()
+    }
+
+    /// The item ids of the latest in-game snapshot (`ownedIds`).
+    pub fn owned_items(&self) -> Vec<i64> {
+        self.owned_items.read().clone()
+    }
+
     /// The raw gameflow phase (`""` before the first event).
     pub fn phase(&self) -> String {
         self.phase.read().clone()
@@ -141,7 +196,7 @@ impl AppState {
 
     /// `AppStorage.setItem`: optimistic mirror update plus the queued backend
     /// write. The write confirms or rolls back like persist() in ui/storage.js.
-    fn store_set(&self, key: &str, value: &str) {
+    pub fn store_set(&self, key: &str, value: &str) {
         let mut prefs = self.prefs;
         let Some(mutation) = prefs.write().set_item(key, value) else {
             return;
@@ -187,20 +242,7 @@ impl AppState {
         args: Value,
         ticket: companion_core::prefs::WriteTicket,
     ) {
-        let mut state = self.clone();
-        let backend = self.backend.clone();
-        spawn(async move {
-            match backend.invoke(command, args).await {
-                // `null` is the mock's success shape for storage writes.
-                Ok(_) => state.prefs.write().write_succeeded(&ticket),
-                Err(error) => {
-                    // The visible value rolls back while no newer write for
-                    // the key is queued, like the failure path of persist().
-                    let _rolled_back = state.prefs.write().write_failed(&ticket);
-                    log_error(&format!("storage write {command} failed: {error}"));
-                }
-            }
-        });
+        self.writes.push(command, args, ticket);
     }
 
     /// One async task, like storage.js boot() plus the listen wiring of
@@ -266,10 +308,15 @@ impl AppState {
             EventName::Live => {
                 // The explicit "no game" marker turns the badge off; a full
                 // snapshot means a game runs.
-                let in_game = matches!(
-                    serde_json::from_str::<LivePayload>(payload),
-                    Ok(LivePayload::InGame(_))
-                );
+                let parsed = serde_json::from_str::<LivePayload>(payload);
+                let in_game = matches!(parsed, Ok(LivePayload::InGame(_)));
+                if let Ok(LivePayload::InGame(snapshot)) = parsed {
+                    let mut owned_items = self.owned_items;
+                    // Equal inventories do not wake the readers on every tick.
+                    if *owned_items.peek() != snapshot.items {
+                        owned_items.set(snapshot.items);
+                    }
+                }
                 let mut in_game_signal = self.in_game;
                 in_game_signal.set(in_game);
             }
@@ -320,5 +367,335 @@ fn log_error(message: &str) {
     #[cfg(not(any(target_arch = "wasm32", windows)))]
     {
         let _ = message;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::task::{Context, Poll, Waker};
+
+    use super::*;
+    use crate::write_queue::LocalBoxFuture;
+    use serde_json::value::RawValue;
+
+    /// The recorded in-game snapshot with the carried items [6653, 3020, 3089].
+    fn in_game_snapshot() -> Value {
+        let scenario: Vec<(String, Value)> = serde_json::from_str(include_str!(
+            "../../companion-core/tests/fixtures/scenarios/ingame-full-build.json"
+        ))
+        .expect("the scenario parses");
+        scenario
+            .into_iter()
+            .find(|(name, payload)| name == "live" && payload["inGame"] == json!(true))
+            .map(|(_, payload)| payload)
+            .expect("the scenario has an in-game snapshot")
+    }
+
+    fn live(payload: &Value) -> AppEvent {
+        AppEvent {
+            name: EventName::Live,
+            payload: RawValue::from_string(payload.to_string()).expect("valid JSON"),
+        }
+    }
+
+    /// Signals need a runtime; a rebuilt virtual DOM provides one. Dioxus
+    /// swallows a panic inside a component, so the outcome is carried out and
+    /// re-raised here: a failing assertion must fail the test.
+    fn in_runtime(check: impl Fn() + Clone + 'static) {
+        type Outcome = std::thread::Result<()>;
+        let outcome: Rc<RefCell<Option<Outcome>>> = Rc::new(RefCell::new(None));
+        let slot = outcome.clone();
+        let mut dom = VirtualDom::new_with_props(
+            move |_| {
+                *slot.borrow_mut() = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                    &check,
+                )));
+                rsx! {}
+            },
+            (),
+        );
+        dom.rebuild_in_place();
+        let outcome = outcome.borrow_mut().take();
+        match outcome {
+            Some(Ok(())) => {}
+            Some(Err(panic)) => std::panic::resume_unwind(panic),
+            None => panic!("the check never ran"),
+        }
+    }
+
+    /// One storage invoke the fake host received; the test answers it by hand.
+    struct Call {
+        command: CommandName,
+        key: String,
+        value: Option<String>,
+        answer: RefCell<Option<Result<Value, String>>>,
+    }
+
+    /// The test twin of the host seam: it records every invoke and holds its
+    /// answer back until the test releases it, so delayed and reordered
+    /// answers are expressible without a runtime.
+    #[derive(Default)]
+    struct FakeHost {
+        calls: RefCell<Vec<Rc<Call>>>,
+        tasks: RefCell<Vec<LocalBoxFuture<()>>>,
+    }
+
+    struct Answer(Rc<Call>);
+
+    impl Future for Answer {
+        type Output = Result<Value, String>;
+
+        fn poll(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Self::Output> {
+            match self.0.answer.borrow_mut().take() {
+                Some(answer) => Poll::Ready(answer),
+                None => Poll::Pending,
+            }
+        }
+    }
+
+    impl FakeHost {
+        fn state(self: &Rc<Self>) -> AppState {
+            let host = self.clone();
+            let send: SendWrite = Rc::new(move |command, args| {
+                let call = Rc::new(Call {
+                    command,
+                    key: args["key"].as_str().expect("a storage key").to_owned(),
+                    value: args["value"].as_str().map(str::to_owned),
+                    answer: RefCell::new(None),
+                });
+                host.calls.borrow_mut().push(call.clone());
+                Box::pin(Answer(call))
+            });
+            let host = self.clone();
+            let spawn: SpawnTask = Rc::new(move |task| host.tasks.borrow_mut().push(task));
+            AppState::with_hooks(Rc::new(AppBackend::new()), send, spawn)
+        }
+
+        /// Polls the spawned tasks until a full pass moves none of them.
+        fn settle(&self) {
+            let mut cx = Context::from_waker(Waker::noop());
+            loop {
+                let mut tasks = std::mem::take(&mut *self.tasks.borrow_mut());
+                let before = tasks.len();
+                tasks.retain_mut(|task| task.as_mut().poll(&mut cx).is_pending());
+                let finished = before - tasks.len();
+                // Tasks spawned while polling queue up behind the survivors.
+                let mut spawned = std::mem::take(&mut *self.tasks.borrow_mut());
+                let started = spawned.len();
+                tasks.append(&mut spawned);
+                *self.tasks.borrow_mut() = tasks;
+                if finished == 0 && started == 0 {
+                    break;
+                }
+            }
+        }
+
+        /// The keys of the invokes seen so far, in arrival order.
+        fn sent(&self) -> Vec<String> {
+            self.calls
+                .borrow()
+                .iter()
+                .map(|call| call.key.clone())
+                .collect()
+        }
+
+        fn answer(&self, index: usize, answer: Result<Value, String>) {
+            let call = self.calls.borrow()[index].clone();
+            *call.answer.borrow_mut() = Some(answer);
+            self.settle();
+        }
+    }
+
+    #[test]
+    fn writes_leave_one_at_a_time_in_issue_order_whatever_the_answer_order() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            state.store_set(PrefKeys::UI_LANG_V1, "de");
+            state.store_set(PrefKeys::MODE_V1, "aram");
+            state.store_set(PrefKeys::LIVE_LAYOUT_V1, "[]");
+            host.settle();
+            assert_eq!(
+                host.sent(),
+                [PrefKeys::UI_LANG_V1],
+                "the second write waits for the answer to the first"
+            );
+
+            host.answer(0, Ok(Value::Null));
+            assert_eq!(host.sent(), [PrefKeys::UI_LANG_V1, PrefKeys::MODE_V1]);
+            host.answer(1, Ok(Value::Null));
+            assert_eq!(
+                host.sent(),
+                [
+                    PrefKeys::UI_LANG_V1,
+                    PrefKeys::MODE_V1,
+                    PrefKeys::LIVE_LAYOUT_V1
+                ]
+            );
+            host.answer(2, Ok(Value::Null));
+            assert!(host
+                .calls
+                .borrow()
+                .iter()
+                .all(|call| { call.command == CommandName::StorageSet && call.value.is_some() }));
+        });
+    }
+
+    #[test]
+    fn a_newer_snapshot_never_overtakes_an_older_one() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            // Two full snapshots of one key in quick succession: the older
+            // one must never be the last the host sees.
+            state.store_set(PrefKeys::BUILDS_V2, r#"{"v":1}"#);
+            state.store_set(PrefKeys::BUILDS_V2, r#"{"v":2}"#);
+            host.settle();
+            assert_eq!(host.calls.borrow().len(), 1, "only the older leaves first");
+
+            host.answer(0, Ok(Value::Null));
+            let values: Vec<_> = host
+                .calls
+                .borrow()
+                .iter()
+                .map(|call| call.value.clone())
+                .collect();
+            assert_eq!(
+                values,
+                [Some(r#"{"v":1}"#.to_owned()), Some(r#"{"v":2}"#.to_owned())]
+            );
+            host.answer(1, Ok(Value::Null));
+            assert_eq!(
+                state.prefs().peek().get(PrefKeys::BUILDS_V2),
+                Some(r#"{"v":2}"#)
+            );
+        });
+    }
+
+    #[test]
+    fn the_writes_of_different_surfaces_share_one_chain() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            // The shell and the storage bridges of two tabs each issue their
+            // writes the way their surfaces do.
+            state.set_mode(Mode::Aram);
+            state.with_store(|store| {
+                store.write_json(PrefKeys::BUILDS_V2, &json!({ "perChamp": {} }));
+                store.set_item(PrefKeys::TARGET_MODE_V1, "manual");
+            });
+            state.with_store(|store| store.remove_item(PrefKeys::MODE_V1));
+            host.settle();
+            assert_eq!(host.sent(), [PrefKeys::MODE_V1]);
+
+            for index in 0..4 {
+                host.answer(index, Ok(Value::Null));
+            }
+            assert_eq!(
+                host.sent(),
+                [
+                    PrefKeys::MODE_V1,
+                    PrefKeys::BUILDS_V2,
+                    PrefKeys::TARGET_MODE_V1,
+                    PrefKeys::MODE_V1
+                ]
+            );
+            assert_eq!(
+                host.calls.borrow()[3].command,
+                CommandName::StorageRemove,
+                "the removal keeps its place behind the three sets"
+            );
+        });
+    }
+
+    #[test]
+    fn a_failed_write_rolls_back_and_the_chain_goes_on() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            state.store_set(PrefKeys::UI_LANG_V1, "de");
+            state.store_set(PrefKeys::MODE_V1, "aram");
+            state.store_set(PrefKeys::LIVE_LAYOUT_V1, "[]");
+            host.settle();
+
+            host.answer(0, Ok(Value::Null));
+            host.answer(1, Err("disk full".to_owned()));
+            assert_eq!(
+                state.prefs().peek().get(PrefKeys::MODE_V1),
+                None,
+                "the failed write rolls the visible value back"
+            );
+            assert_eq!(
+                host.sent().last().map(String::as_str),
+                Some(PrefKeys::LIVE_LAYOUT_V1),
+                "the failure does not stall the chain"
+            );
+            host.answer(2, Ok(Value::Null));
+            assert_eq!(state.prefs().peek().get(PrefKeys::UI_LANG_V1), Some("de"));
+            assert_eq!(
+                state.prefs().peek().get(PrefKeys::LIVE_LAYOUT_V1),
+                Some("[]")
+            );
+            let mut prefs = state.prefs();
+            assert_eq!(prefs.write().take_write_errors(), [PrefKeys::MODE_V1]);
+        });
+    }
+
+    #[test]
+    fn a_write_after_an_idle_chain_starts_it_again() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            state.store_set(PrefKeys::UI_LANG_V1, "de");
+            host.settle();
+            host.answer(0, Ok(Value::Null));
+            state.store_set(PrefKeys::UI_LANG_V1, "en");
+            host.settle();
+            assert_eq!(host.sent().len(), 2);
+            host.answer(1, Ok(Value::Null));
+            // Both tickets are confirmed: a foreign change now reaches the map.
+            let remote = RemoteChange {
+                key: PrefKeys::UI_LANG_V1.to_owned(),
+                value: Some("ko".to_owned()),
+                source_id: "backend".to_owned(),
+            };
+            let mut prefs = state.prefs();
+            assert!(prefs.write().apply_remote_change(&remote).is_some());
+        });
+    }
+
+    #[test]
+    fn the_carried_items_follow_the_in_game_snapshots() {
+        in_runtime(|| {
+            let state = AppState::new();
+            assert!(state.owned_items().is_empty());
+
+            let mut snapshot = in_game_snapshot();
+            state.apply_event(live(&snapshot));
+            assert_eq!(state.owned_items(), [6653, 3020, 3089]);
+            assert!(state.in_game());
+
+            snapshot["items"] = json!([3074]);
+            state.apply_event(live(&snapshot));
+            assert_eq!(state.owned_items(), [3074]);
+        });
+    }
+
+    #[test]
+    fn the_last_inventory_stays_after_the_game_like_the_old_page() {
+        in_runtime(|| {
+            let state = AppState::new();
+            state.apply_event(live(&in_game_snapshot()));
+            state.apply_event(live(&json!({ "inGame": false })));
+            assert!(!state.in_game(), "the badge goes off");
+            assert_eq!(
+                state.owned_items(),
+                [6653, 3020, 3089],
+                "ownedIds only moves with an in-game snapshot"
+            );
+        });
     }
 }

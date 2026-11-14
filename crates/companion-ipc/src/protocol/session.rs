@@ -92,9 +92,9 @@ impl std::error::Error for SessionError {
 }
 
 /// One `Window` message decoded into plain fields, the shape
-/// [`ClientSession::windows`] yields. The host mirrors an anchor window's
-/// full state (position, visibility, interactivity), so every message is a
-/// snapshot, not a delta.
+/// [`ClientSession::windows`] yields. The host sends a window's full state
+/// (position, visibility, interactivity), so every message is a snapshot, not
+/// a delta.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowMessage {
     pub target: WindowTarget,
@@ -537,9 +537,10 @@ where
 
     /// Like [`serve`](Self::serve), and additionally forwards every item of
     /// `windows` onto the pipe as the `Window` message it already is. The
-    /// overlay process mirrors its anchor windows from these messages; folding
-    /// them into the event stream would make the child see a `move-mode` event
-    /// whose payload is a whole window command, which it drops the session for.
+    /// overlay process places and shows its windows from these messages;
+    /// folding them into the event stream would make the child see a
+    /// `move-mode` event whose payload is a whole window command, which it
+    /// drops the session for.
     pub async fn serve_with_windows<H, Fut, E, W>(
         self,
         handler: H,

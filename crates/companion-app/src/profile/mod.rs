@@ -13,7 +13,6 @@
 pub mod accounts;
 pub mod history;
 pub mod identity;
-pub mod image;
 pub mod local_time;
 pub mod lp_chart;
 pub mod ranks;
@@ -27,8 +26,6 @@ mod web_hooks;
 
 #[cfg(test)]
 mod chain_tests;
-#[cfg(test)]
-mod dom_tests;
 #[cfg(test)]
 mod ssr_tests;
 #[cfg(test)]
@@ -48,11 +45,11 @@ use dioxus::prelude::*;
 
 use crate::data::StoreAccess;
 use crate::i18n_ctx;
+use crate::image::FallbackImg;
 use crate::profile::accounts::{BackRow, CacheNotice, Favorites, Welcome};
 use crate::profile::history::state::HistoryState;
 use crate::profile::history::{HistorySection, MatchesSection};
 use crate::profile::identity::Hero;
-use crate::profile::image::FallbackImg;
 use crate::profile::ranks::RankCard;
 use crate::profile::recap::MostPlayedCard;
 use crate::profile::state::{
