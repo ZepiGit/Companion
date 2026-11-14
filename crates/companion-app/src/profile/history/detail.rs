@@ -19,6 +19,7 @@ use companion_core::profile_history::runes::{
     detail_strip, rune_board, Board, BoardLine, BoardOption, StripItem,
 };
 use dioxus::prelude::*;
+use serde_json::Value;
 
 use super::gold_curve::GoldPanel;
 use super::row::IconImg;
@@ -130,11 +131,15 @@ fn DetailBody(
     } else {
         "match-detail no-runes"
     };
-    let runes_applicable = context.runes_applicable;
-    let strips: Vec<Vec<StripItem>> = participants
-        .iter()
-        .map(|part| detail_strip(runes_applicable, part.runes.as_ref(), &assets))
-        .collect();
+    // What a strip is built from; the strip itself is built when its player is
+    // first expanded, from the catalog of that moment.
+    let strips = StripSource {
+        applicable: context.runes_applicable,
+        runes: participants
+            .iter()
+            .map(|part| part.runes.value().cloned())
+            .collect(),
+    };
     rsx! {
         div { id: "{id}", class: "{class}", hidden,
             div { class: "md-main",
@@ -253,10 +258,26 @@ fn Loadout(parts: Vec<LoadoutPart>, aria: String) -> Element {
     }
 }
 
-/// The compact rune strip of an expanded player.
+/// What the compact rune strips of a detail are made of: the participants'
+/// runes and whether the mode has runes at all.
+#[derive(Clone, Debug, PartialEq)]
+struct StripSource {
+    applicable: bool,
+    runes: Vec<Option<Value>>,
+}
+
+/// The compact rune strip of an expanded player. `mdPlayerDetailStrip` runs
+/// when the player is first expanded and reads the catalog then: the component
+/// only exists from that expansion on, and takes its snapshot when it is built.
 #[component]
-fn Strip(items: Vec<StripItem>, id: String, hidden: bool, lang: Lang) -> Element {
+fn Strip(source: StripSource, player: usize, id: String, hidden: bool, lang: Lang) -> Element {
+    let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
+    let items = detail_strip(
+        source.applicable,
+        source.runes.get(player).and_then(Option::as_ref),
+        &assets,
+    );
     rsx! {
         div { id: "{id}", class: "md-player-detail", hidden,
             for (index, item) in items.into_iter().enumerate() {
@@ -276,7 +297,7 @@ fn Strip(items: Vec<StripItem>, id: String, hidden: bool, lang: Lang) -> Element
 #[component]
 fn PlayerRow(
     player: PlayerView,
-    strip: Vec<StripItem>,
+    strips: StripSource,
     game_id: i64,
     open: bool,
     built: bool,
@@ -344,7 +365,7 @@ fn PlayerRow(
             }
             if built {
                 if let Some(id) = controls {
-                    Strip { items: strip, id, hidden: !open, lang }
+                    Strip { source: strips, player: index, id, hidden: !open, lang }
                 }
             }
         }
@@ -354,7 +375,7 @@ fn PlayerRow(
 /// `.md-side`: the teams of the match. Only one player per panel has the rune
 /// strip open, and a strip once built stays in the page, hidden.
 #[component]
-fn Teams(teams: Vec<TeamView>, strips: Vec<Vec<StripItem>>, game_id: i64, lang: Lang) -> Element {
+fn Teams(teams: Vec<TeamView>, strips: StripSource, game_id: i64, lang: Lang) -> Element {
     let mut open: Signal<Option<usize>> = use_signal(|| None);
     let mut built: Signal<BTreeSet<usize>> = use_signal(BTreeSet::new);
     let on_toggle = move |index: usize| {
@@ -383,7 +404,7 @@ fn Teams(teams: Vec<TeamView>, strips: Vec<Vec<StripItem>>, game_id: i64, lang: 
                         for player in team.players.iter().cloned() {
                             PlayerRow {
                                 key: "{player.index}",
-                                strip: strips[player.index].clone(),
+                                strips: strips.clone(),
                                 open: open() == Some(player.index),
                                 built: built.read().contains(&player.index),
                                 player,

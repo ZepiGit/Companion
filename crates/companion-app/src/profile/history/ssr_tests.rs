@@ -19,7 +19,7 @@ use dioxus::prelude::*;
 use serde_json::{json, Value};
 
 use super::detail::MatchDetailPanel;
-use super::state::{HistoryBody, HistoryState, PanelLoad, PanelSlot};
+use super::state::{HistoryBody, HistoryState, PanelLoad, PanelSlot, TimelineBegin};
 use super::{HistoryView, MatchesSection};
 use crate::profile::state::{ProfileState, ProfileView};
 use crate::profile::{AssetsMemo, ProfilePanel};
@@ -464,7 +464,9 @@ fn panel(load: PanelLoad) -> String {
         profile.view = ProfileView::Own;
         profile.show_profile(own.clone(), false, false);
         // The timelines of the same game: the skill grid and the gold curve.
-        history.begin_timeline(9_000_001);
+        let TimelineBegin::Fetch(request) = history.begin_timeline(9_000_001) else {
+            unreachable!("a new game is fetched")
+        };
         let mut timeline = golden("fixture-timeline");
         timeline
             .as_object_mut()
@@ -472,13 +474,17 @@ fn panel(load: PanelLoad) -> String {
             .remove("gameId");
         history.finish_timeline(
             9_000_001,
+            request,
             Ok(Some(
                 serde_json::from_value::<Timeline>(timeline).expect("a timeline"),
             )),
         );
-        history.begin_timeline_v5(9_000_001);
+        let TimelineBegin::Fetch(request) = history.begin_timeline_v5(9_000_001) else {
+            unreachable!("a new game is fetched")
+        };
         history.finish_timeline_v5(
             9_000_001,
+            request,
             Ok(Some(
                 serde_json::from_value::<V5Timeline>(golden("fixture-timeline-v5"))
                     .expect("a timeline"),

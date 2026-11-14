@@ -179,7 +179,10 @@ pub fn HistoryView(lang: Lang) -> Element {
                             lang,
                         }
                     },
-                    HistoryBody::Matches { rows, .. } => rsx! { MatchesSection { rows, generation, lang } },
+                    // A new list is a new selection (`matchesSection` builds the chart,
+                    // the recap and the rows anew): everything below it starts fresh
+                    // and takes a new catalog snapshot.
+                    HistoryBody::Matches { rows, .. } => rsx! { MatchesSection { key: "{generation}", rows, generation, lang } },
                 }
             }
         }

@@ -396,6 +396,111 @@ fn an_opened_detail_keeps_every_source_when_the_patch_changes() {
     );
 }
 
+// ---- the render boundaries of the history -------------------------------------
+
+/// The history page over a shown selection of one game.
+fn history_page(initial: Assets) -> (Page, Catalog) {
+    page_over(
+        initial,
+        |app| show_selection(app, 1),
+        || rsx! { super::history::HistoryView { lang: Lang::En } },
+    )
+}
+
+/// What a fill does to the state: a new list of the same game replaces the
+/// body and counts a generation.
+fn show_selection(app: &AppState, generation: u64) {
+    let mut history = app.profile.history;
+    let mut history = history.write();
+    history.body = super::history::state::HistoryBody::Matches {
+        rows: vec![game()],
+        source: companion_core::profile_history::source::HistorySource::Stored,
+    };
+    history.generation = generation;
+}
+
+/// The `src` of every image of `class` that has one.
+fn sources_of(html: &str, class: &str) -> Vec<String> {
+    html.split("<img")
+        .skip(1)
+        .filter(|tag| tag.contains(class))
+        .filter_map(|tag| {
+            let tag = tag.split('>').next().unwrap_or_default();
+            let start = tag.find("src=\"")? + 5;
+            Some(tag[start..].split('"').next()?.to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn a_rebuilt_selection_reads_the_catalog_again_in_the_chart_the_recap_and_the_rows() {
+    let (mut page, catalog) = history_page(versioned("16.1.1"));
+    let before = page.html();
+    assert!(
+        sources_of(&before, "recap-champ-icon").is_empty(),
+        "the recap was built without champions: {before}"
+    );
+    assert_eq!(count(&before, CHAMPION_V1), 0, "{before}");
+    // Late meta changes nothing on the page.
+    replace_catalog(&mut page, &catalog, with_catalog("16.1.1"));
+    let late = page.html();
+    assert!(sources_of(&late, "recap-champ-icon").is_empty(), "{late}");
+    assert_eq!(count(&late, CHAMPION_V1), 0, "{late}");
+    // A queue change or a sync replaces the selection (`matchesSection`): all of
+    // it is built again, from the catalog of that moment.
+    let app = handle_app(&catalog);
+    page.update(|| show_selection(&app, 2));
+    let html = page.html();
+    assert_eq!(
+        sources_of(&html, "recap-champ-icon"),
+        [format!("https://ddragon.leagueoflegends.com{CHAMPION_V1}")],
+        "the recap reads the catalog of the new selection: {html}"
+    );
+    assert!(
+        sources_of(&html, "match-champ")
+            .iter()
+            .all(|source| source.ends_with(CHAMPION_V1)),
+        "{html}"
+    );
+}
+
+fn handle_app(handle: &Catalog) -> AppState {
+    handle
+        .state
+        .borrow()
+        .clone()
+        .expect("the page rendered once")
+}
+
+#[test]
+fn a_rune_strip_is_built_from_the_catalog_of_its_first_expansion() {
+    // The detail is built before the catalog has runes; the strip of a player
+    // is built when that player is first expanded (`mdPlayerDetailStrip`).
+    let (mut page, catalog) = detail_page(versioned("16.1.1"));
+    assert_eq!(
+        count(&page.html(), r#"class="md-player-detail""#),
+        0,
+        "{}",
+        page.html()
+    );
+    replace_catalog(&mut page, &catalog, with_catalog("16.1.1"));
+    assert_eq!(count(&page.html(), "pd-key"), 0, "{}", page.html());
+    page.click(0);
+    let html = page.html();
+    assert_eq!(count(&html, r#"class="md-player-detail""#), 1, "{html}");
+    assert_eq!(
+        count(&html, "pd-key"),
+        1,
+        "the strip carries the keystone of the catalog at the expansion: {html}"
+    );
+    // Once built it stays as it is, even when the catalog loses its runes (a
+    // language switch that is still loading).
+    let sources = sources_of(&html, "pd-key");
+    assert_eq!(sources.len(), 1, "{html}");
+    replace_catalog(&mut page, &catalog, versioned("16.2.1"));
+    assert_eq!(sources_of(&page.html(), "pd-key"), sources);
+}
+
 // ---- the rail chip -------------------------------------------------------------
 
 fn publish_patch(page: &mut Page, handle: &Catalog, version: &str) {

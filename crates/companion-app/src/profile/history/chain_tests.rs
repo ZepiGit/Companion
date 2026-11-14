@@ -959,3 +959,107 @@ fn evicting_a_pending_game_still_delivers_to_its_panel() {
         );
     }
 }
+
+// A timeline answer belongs to the request that asked for it. When the cache
+// evicted a game while its request was on the way and the panel was built
+// again, the late answer of the first request meets the second one's panel and
+// cache entry: it must change neither.
+
+/// What the late first request answers.
+#[derive(Clone, Copy, Debug)]
+enum Late {
+    Success,
+    Nothing,
+    Failure,
+}
+
+/// One timeline request of the skill (`riot` false) or the Riot kind.
+fn ask<'a>(
+    riot: bool,
+    host: &'a FakeHost,
+    backend: &'a Script,
+    game_id: i64,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'a>> {
+    if riot {
+        Box::pin(ensure_timeline_v5(host, backend, game_id))
+    } else {
+        Box::pin(ensure_timeline(host, backend, game_id))
+    }
+}
+
+/// The first request of game 1 is parked, fifty other games evict it, the
+/// history is rebuilt and game 1 opened again: the second request completes
+/// first, then the first one answers late. Returns what the panel shows and
+/// whether the cache still holds the second answer.
+fn late_first_timeline(riot: bool, late: Late) -> (Value, Value, bool) {
+    let command = if riot {
+        "get_match_v5_timeline"
+    } else {
+        "get_match_timeline"
+    };
+    let tagged = |tag: &str| json!({ "participants": { tag: {} } });
+    let first = match late {
+        Late::Success => Answer::Parked(Ok(tagged("first"))),
+        Late::Nothing => Answer::Parked(Ok(Value::Null)),
+        Late::Failure => Answer::Parked(Err("LCU down".to_owned())),
+    };
+    let host = FakeHost::new();
+    let backend = Script::default().answer(command, vec![first, ok(tagged("second"))]);
+    let mut a = ask(riot, &host, &backend, 1);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(a.as_mut().poll(&mut cx).is_pending());
+    for game_id in 2..=51_i64 {
+        let other = Script::default().answer(command, vec![ok(json!({ "participants": {} }))]);
+        wait_immediate(ask(riot, &host, &other, game_id));
+    }
+    host.history.borrow_mut().rebuild(Vec::new());
+    // Panel B: the cache lost game 1, so it asks again.
+    wait_immediate(ask(riot, &host, &backend, 1));
+    let shown = |host: &FakeHost| {
+        let history = host.history.borrow();
+        if riot {
+            serde_json::to_value(match history.timeline_v5(1) {
+                TimelineView::Ready(Some(timeline)) => Some((*timeline).clone()),
+                _ => None,
+            })
+        } else {
+            serde_json::to_value(match history.timeline(1) {
+                TimelineView::Ready(Some(timeline)) => Some((*timeline).clone()),
+                _ => None,
+            })
+        }
+        .expect("a timeline serializes")
+    };
+    let before = shown(&host);
+    wait_immediate(a);
+    let after = shown(&host);
+    // The cache hands the second answer to the next panel: no new request.
+    let asked = backend.calls_of(command).len();
+    wait_immediate(ask(riot, &host, &backend, 1));
+    let reused = backend.calls_of(command).len() == asked;
+    (before, after, reused)
+}
+
+#[test]
+fn a_late_first_timeline_never_replaces_the_panel_of_the_second_request() {
+    for riot in [false, true] {
+        for late in [Late::Success, Late::Nothing, Late::Failure] {
+            let (before, after, reused) = late_first_timeline(riot, late);
+            assert_eq!(
+                before["participants"]
+                    .as_object()
+                    .map(|map| map.keys().next().cloned()),
+                Some(Some("second".to_owned())),
+                "the second request filled the panel (riot={riot}, {late:?})"
+            );
+            assert_eq!(
+                before, after,
+                "the panel kept its answer (riot={riot}, {late:?})"
+            );
+            assert!(
+                reused,
+                "the cache kept the second answer (riot={riot}, {late:?})"
+            );
+        }
+    }
+}

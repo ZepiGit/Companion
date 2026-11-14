@@ -73,7 +73,8 @@ pub enum Slot<T> {
 pub enum TimelineBegin {
     /// The game is cached or another panel already fetches it.
     Wait,
-    Fetch,
+    /// Nobody has asked: the request with this number is the panel's to make.
+    Fetch(u64),
 }
 
 /// What a timeline panel shows. The panel owns this result: the bounded reuse
@@ -138,14 +139,132 @@ pub struct HistoryState {
     details: InsertionCache<i64, Rc<MatchDetail>>,
     /// `timelineCache` and `timelineV5Cache`: what the session reuses, one
     /// request per game, fifty at most. A request in flight holds its place.
-    timelines: InsertionCache<i64, Slot<Rc<Timeline>>>,
-    timelines_v5: InsertionCache<i64, Slot<Rc<V5Timeline>>>,
-    /// What the skill and gold panels on the page show, by game id. Not the
-    /// cache: evicting a game from the reuse cache must not empty a panel that
-    /// is on the page, and a request whose cache entry was evicted still
-    /// delivers to its panel.
-    shown_timelines: BTreeMap<i64, TimelineView<Rc<Timeline>>>,
-    shown_timelines_v5: BTreeMap<i64, TimelineView<Rc<V5Timeline>>>,
+    timelines: TimelineBook<Timeline>,
+    timelines_v5: TimelineBook<V5Timeline>,
+    /// Numbers the timeline requests of both kinds.
+    timeline_requests: u64,
+}
+
+/// A reuse-cache entry of a timeline: the request that fetches the game and
+/// what it holds. Only that request may replace or remove it.
+#[derive(Clone, Debug, PartialEq)]
+struct Cached<T> {
+    request: u64,
+    slot: Slot<Rc<T>>,
+}
+
+/// What the panel of a game shows and the request it waits on. The panel owns
+/// this result: evicting the game from the reuse cache does not empty it, a
+/// request whose cache entry was evicted still delivers to it, and an answer of
+/// another request never does.
+#[derive(Clone, Debug, PartialEq)]
+struct Shown<T> {
+    request: u64,
+    view: TimelineView<Rc<T>>,
+}
+
+/// How a timeline request ended.
+enum Finished<T> {
+    /// The answer; `None` when the game has no timeline.
+    Answer(Option<Rc<T>>),
+    /// The request failed.
+    Failed,
+}
+
+/// The reuse cache and the panels of one kind of timeline.
+#[derive(Clone, Debug, PartialEq)]
+struct TimelineBook<T> {
+    cache: InsertionCache<i64, Cached<T>>,
+    shown: BTreeMap<i64, Shown<T>>,
+}
+
+impl<T> Default for TimelineBook<T> {
+    fn default() -> Self {
+        Self {
+            cache: InsertionCache::default(),
+            shown: BTreeMap::new(),
+        }
+    }
+}
+
+impl<T> TimelineBook<T> {
+    /// A panel mounted: it shows what the session already has, else waits.
+    /// `Fetch` when no request for the game is cached or in flight; a new game
+    /// makes room in the cache first, so a pending request holds its place.
+    fn begin(&mut self, game_id: i64, requests: &mut u64) -> TimelineBegin {
+        let (request, view) = match self.cache.get(&game_id) {
+            Some(Cached {
+                request,
+                slot: Slot::Ready(timeline),
+            }) => (*request, TimelineView::Ready(timeline.clone())),
+            Some(Cached {
+                request,
+                slot: Slot::Loading,
+            }) => (*request, TimelineView::Loading),
+            None => {
+                *requests += 1;
+                let request = *requests;
+                self.cache.insert(
+                    game_id,
+                    Cached {
+                        request,
+                        slot: Slot::Loading,
+                    },
+                );
+                self.shown.insert(
+                    game_id,
+                    Shown {
+                        request,
+                        view: TimelineView::Loading,
+                    },
+                );
+                return TimelineBegin::Fetch(request);
+            }
+        };
+        self.shown.insert(game_id, Shown { request, view });
+        TimelineBegin::Wait
+    }
+
+    /// The end of `request`: the reuse cache keeps the answer — unless it was
+    /// evicted meanwhile or a newer request owns the entry now — and the panel
+    /// that waits on this request gets it either way.
+    fn finish(&mut self, game_id: i64, request: u64, outcome: Finished<T>) {
+        let owns_entry = self
+            .cache
+            .get(&game_id)
+            .is_some_and(|cached| cached.request == request);
+        let view = match outcome {
+            Finished::Answer(timeline) => {
+                if owns_entry {
+                    self.cache.update(
+                        &game_id,
+                        Cached {
+                            request,
+                            slot: Slot::Ready(timeline.clone()),
+                        },
+                    );
+                }
+                TimelineView::Ready(timeline)
+            }
+            Finished::Failed => {
+                if owns_entry {
+                    self.cache.remove(&game_id);
+                }
+                TimelineView::Failed
+            }
+        };
+        if let Some(waiting) = self.shown.get_mut(&game_id) {
+            if waiting.request == request {
+                waiting.view = view;
+            }
+        }
+    }
+
+    fn view(&self, game_id: i64) -> TimelineView<Rc<T>> {
+        self.shown
+            .get(&game_id)
+            .map_or(TimelineView::Loading, |shown| shown.view.clone())
+    }
 }
 
 impl HistoryState {
@@ -175,8 +294,8 @@ impl HistoryState {
     /// The panels of the list are gone, and so is what they showed.
     fn close_panels(&mut self) {
         self.panels.clear();
-        self.shown_timelines.clear();
-        self.shown_timelines_v5.clear();
+        self.timelines.shown.clear();
+        self.timelines_v5.shown.clear();
     }
 
     /// The component of `host` left the page (a sub-tab or another profile
@@ -206,12 +325,12 @@ impl HistoryState {
 
     /// The games whose skill timelines the session keeps, oldest first.
     pub fn cached_timeline_ids(&self) -> Vec<i64> {
-        self.timelines.keys()
+        self.timelines.cache.keys()
     }
 
     /// The games whose Riot timelines the session keeps, oldest first.
     pub fn cached_timeline_v5_ids(&self) -> Vec<i64> {
-        self.timelines_v5.keys()
+        self.timelines_v5.cache.keys()
     }
 
     /// The newest host is on the page.
@@ -311,83 +430,34 @@ impl HistoryState {
         }
     }
 
-    /// A skill panel mounted: it shows what the session already has, else
-    /// waits. `Fetch` when no request for the game is cached or in flight; a new
-    /// game makes room in the cache first, so a pending request holds its place.
+    /// A skill panel mounted (`loadTimeline`).
     pub fn begin_timeline(&mut self, game_id: i64) -> TimelineBegin {
-        match self.timelines.get(&game_id) {
-            Some(Slot::Ready(timeline)) => {
-                self.shown_timelines
-                    .insert(game_id, TimelineView::Ready(timeline.clone()));
-                TimelineBegin::Wait
-            }
-            Some(Slot::Loading) => {
-                self.shown_timelines
-                    .entry(game_id)
-                    .or_insert(TimelineView::Loading);
-                TimelineBegin::Wait
-            }
-            None => {
-                self.shown_timelines.insert(game_id, TimelineView::Loading);
-                self.timelines.insert(game_id, Slot::Loading);
-                TimelineBegin::Fetch
-            }
-        }
+        self.timelines.begin(game_id, &mut self.timeline_requests)
     }
 
-    /// The end of a timeline request: the reuse cache keeps it unless it was
-    /// evicted meanwhile, and the panels waiting on the game get it either way.
-    /// A failed request leaves no cache entry, so a later panel asks again.
+    /// The end of a timeline request. A failed request leaves no cache entry,
+    /// so a later panel asks again.
     pub(super) fn finish_timeline(
         &mut self,
         game_id: i64,
+        request: u64,
         result: Result<Option<Timeline>, String>,
     ) {
-        let shown = match result {
-            Ok(timeline) => {
-                let timeline = timeline.map(Rc::new);
-                self.timelines
-                    .update(&game_id, Slot::Ready(timeline.clone()));
-                TimelineView::Ready(timeline)
-            }
-            Err(_) => {
-                self.timelines.remove(&game_id);
-                TimelineView::Failed
-            }
+        let outcome = match result {
+            Ok(timeline) => Finished::Answer(timeline.map(Rc::new)),
+            Err(_) => Finished::Failed,
         };
-        if let Some(waiting) = self.shown_timelines.get_mut(&game_id) {
-            *waiting = shown;
-        }
+        self.timelines.finish(game_id, request, outcome);
     }
 
     pub fn timeline(&self, game_id: i64) -> TimelineView<Rc<Timeline>> {
-        self.shown_timelines
-            .get(&game_id)
-            .cloned()
-            .unwrap_or(TimelineView::Loading)
+        self.timelines.view(game_id)
     }
 
     /// `loadTimelineV5`: like [`Self::begin_timeline`] for the Riot timeline.
     pub fn begin_timeline_v5(&mut self, game_id: i64) -> TimelineBegin {
-        match self.timelines_v5.get(&game_id) {
-            Some(Slot::Ready(timeline)) => {
-                self.shown_timelines_v5
-                    .insert(game_id, TimelineView::Ready(timeline.clone()));
-                TimelineBegin::Wait
-            }
-            Some(Slot::Loading) => {
-                self.shown_timelines_v5
-                    .entry(game_id)
-                    .or_insert(TimelineView::Loading);
-                TimelineBegin::Wait
-            }
-            None => {
-                self.shown_timelines_v5
-                    .insert(game_id, TimelineView::Loading);
-                self.timelines_v5.insert(game_id, Slot::Loading);
-                TimelineBegin::Fetch
-            }
-        }
+        self.timelines_v5
+            .begin(game_id, &mut self.timeline_requests)
     }
 
     /// A failed request is cached as "not available": the Riot budget is not
@@ -395,21 +465,16 @@ impl HistoryState {
     pub(super) fn finish_timeline_v5(
         &mut self,
         game_id: i64,
+        request: u64,
         result: Result<Option<V5Timeline>, String>,
     ) {
         let timeline = result.ok().flatten().map(Rc::new);
         self.timelines_v5
-            .update(&game_id, Slot::Ready(timeline.clone()));
-        if let Some(waiting) = self.shown_timelines_v5.get_mut(&game_id) {
-            *waiting = TimelineView::Ready(timeline);
-        }
+            .finish(game_id, request, Finished::Answer(timeline));
     }
 
     pub fn timeline_v5(&self, game_id: i64) -> TimelineView<Rc<V5Timeline>> {
-        self.shown_timelines_v5
-            .get(&game_id)
-            .cloned()
-            .unwrap_or(TimelineView::Loading)
+        self.timelines_v5.view(game_id)
     }
 }
 
@@ -497,27 +562,31 @@ fn read_timeline_v5(value: Value) -> Option<V5Timeline> {
 
 /// The skill timeline of a game, asked once for every panel of the session.
 pub async fn ensure_timeline(host: &impl ProfileHost, backend: &impl Backend, game_id: i64) {
-    if host.with_history(|history| history.begin_timeline(game_id)) == TimelineBegin::Wait {
+    let TimelineBegin::Fetch(request) =
+        host.with_history(|history| history.begin_timeline(game_id))
+    else {
         return;
-    }
+    };
     let args = serde_json::to_value(GameIdArgs { game_id }).expect("args serialize");
     let result = backend
         .invoke(CommandName::GetMatchTimeline, args)
         .await
         .map(read_timeline);
-    host.with_history(|history| history.finish_timeline(game_id, result));
+    host.with_history(|history| history.finish_timeline(game_id, request, result));
 }
 
 /// The Riot timeline of a game (the gold curve): one request per game, and a
 /// missing key or a failure leave the panel out instead of showing a fake.
 pub async fn ensure_timeline_v5(host: &impl ProfileHost, backend: &impl Backend, game_id: i64) {
-    if host.with_history(|history| history.begin_timeline_v5(game_id)) == TimelineBegin::Wait {
+    let TimelineBegin::Fetch(request) =
+        host.with_history(|history| history.begin_timeline_v5(game_id))
+    else {
         return;
-    }
+    };
     let args = serde_json::to_value(GameIdArgs { game_id }).expect("args serialize");
     let result = backend
         .invoke(CommandName::GetMatchV5Timeline, args)
         .await
         .map(read_timeline_v5);
-    host.with_history(|history| history.finish_timeline_v5(game_id, result));
+    host.with_history(|history| history.finish_timeline_v5(game_id, request, result));
 }
