@@ -96,4 +96,32 @@ URLs, Timeouts und Cache-Formate sind nicht angefasst.
 3. `ui/tests/feature-regressions.test.mjs`: der Test las `recommendations.rs`, um `matchup_envelope` zu pinnen; Pfad auf `recommendations/opgg.rs` gesetzt, sonst ist `gates.sh js` rot. Kommentare in `ui/main.js`, `tools/preview/mock-bootstrap.js` und `CLAUDE.md`/`contract.md` nennen noch `recommendations.rs`; nicht angefasst.
 4. Statt einer einzigen Funktion `external(timeout)` gibt es vier Einstiege, weil drei Clients (`data_dragon`, `fetch`, `jungle_tracker`) bisher keinen User-Agent sendeten und „gleicher UA wie vorher“ gefordert war.
 5. 7 neue Tests statt einem (4 Fabrik, 3 Cache), daher 646 statt 639 gesamt.
-6. Ein Schreibjob, der beim Beenden der App noch in der Warteschlange steht, geht verloren (vorher blockierte der letzte Put bis zum Schreiben). Betrifft nur den Cache; der nächste Start holt neu.
+6. ~~Ein Schreibjob, der beim Beenden der App noch in der Warteschlange steht, geht verloren.~~ Vom Review nicht akzeptiert und behoben, siehe „Nachbesserung (Review)“.
+
+### Nachbesserung (Review)
+
+**Befund (sol).** `recommendations/cache.rs` ließ den Schreibjob über `spawn_blocking` laufen und verwarf das Handle. `src-tauri/src/main.rs` beendet die App bei Tray-„Beenden“ und beim Schließen des Hauptfensters mit `app.exit(0)` (tauri 2.11.2, `app.rs`: direkter Prozessabbruch, keine Wartestelle für den Blocking-Pool). Ein abgeschlossener Empfehlungsabruf und danach „Beenden“ konnte den Snapshot verlieren, den der alte Code synchron schrieb. Abweichung 6 war damit nicht haltbar.
+
+**Behebung.**
+- `RecCache::flush()` (`recommendations/cache.rs`, `async`): wartet auf den laufenden Schreibjob (das `JoinHandle` liegt jetzt in `in_flight`; zusätzlich fragt es das `writing`-Flag ab, falls ein zweiter `flush` das Handle schon genommen hat) und schreibt danach alles Neuere, was noch aussteht (vom Intervall-Tor zurückgehalten oder fehlgeschlagen, `dirty`), über denselben Einzelschreiber-Pfad. Dabei umgeht `flush` das 30-s-Tor (`persist_with(true)`), weil nach dem Beenden kein späterer Zugriff mehr schreibt. Bei dauerhaft scheiternden Schreibvorgängen höchstens 3 Versuche. Das Warten ist `async` (`.await` auf das Handle, `sleep`), blockiert also keinen Worker mit Datei-I/O.
+- `MayhemTiers::flush()` (`mayhem.rs`): dieselbe Gefahr, ja. `apply_refresh` setzte die Pools im Speicher und schrieb danach per `tokio::fs`; ein Beenden dazwischen verlor die Datei, und ein abgebrochener Future ließ den Schreibvorgang ohne Beobachter. Jetzt: `unsaved` (Pools im Speicher, noch nicht in der Datei) und ein `Arc<tokio::sync::Mutex<()>>` als Schreibsperre. Der Schreibvorgang ist ein abgekoppelter `spawn_blocking`-Task, der die Sperre besitzt: er endet auch dann, wenn der aufrufende Future verworfen wird, und `flush` wartet über dieselbe Sperre auf ihn. Schlägt ein Schreibvorgang fehl, bleibt `unsaved` gesetzt (vorher wurde der Fehler verworfen); `flush` versucht es beim Beenden erneut.
+- `startup::flush_caches(&Backend)` ruft beide `flush` parallel auf und ist durch `startup::FLUSH_BOUND` begrenzt: **3 Sekunden**, danach Warnung im Log und Rückgabe `false`; „Beenden“ hängt also nie länger als 3 s an einer blockierten Platte. `InProcBackend::shutdown()` (`inproc.rs`) ruft es für die Dioxus-Desktop-Hülle (Ticket 62) auf.
+- `src-tauri/src/main.rs`: `quit_after_flush(app)` ersetzt `app.exit(0)` an **beiden** Beenden-Wegen (Tray-Eintrag „quit“ und `WindowEvent::CloseRequested` des Hauptfensters). Es startet einen Task (`tauri::async_runtime::spawn`), der `flush_caches` abwartet und dann `app.exit(0)` ruft. Beim Fensterschließen hält `api.prevent_close()` das Fenster bis zum Flush; ohne das würde Tauri nach dem Schließen des letzten sichtbaren Fensters selbst beenden. Command- und Wrapper-Signaturen unverändert. Weitere Beenden-Wege in `src-tauri` und `companion-backend` gibt es nicht (`grep` nach `app.exit`, `process::exit`, `ExitRequested`; `process::exit` kommt nur im Overlay-Prozess und in der Dioxus-Smoke-Hülle vor, die keinen Cache besitzen).
+
+**Tests, rot vor der Umsetzung** (`flush` bzw. `flush_caches` als leerer Rumpf, Exit 101 jeweils):
+- `recommendations::cache::tests::flush_waits_for_a_queued_write_so_a_reload_sees_it`: Eintrag im Speicher, Schreibjob eingereiht (die Schreibung wartet hinter einem Thread, der die Map 150 ms hält), Aufrufer ist zurück, `flush`, danach Datei da und ein neuer `RecCache` lädt den Eintrag. Rot: `flush returned before the queued write`.
+- `…::flush_also_writes_state_the_interval_gate_held_back`: zweiter Put innerhalb des Intervalls ist nur `dirty`; `flush` schreibt ihn.
+- `mayhem::tests::flush_writes_pools_whose_refresh_never_reached_the_disk`: Refresh speichert die Pools, wartet aber hinter einem belegten Schreiber und wird verworfen (Timeout, entspricht „Beenden mitten im Refresh“); `flush` schreibt die Datei. Rot: `No such file or directory` beim Lesen der Datei.
+- `startup::tests::shutdown_gets_a_queued_cache_write_onto_the_disk`: dieselbe Lage über `InProcBackend::shutdown()` (headless Backend, `init_caches`, Test-Hook `queue_write_behind_a_busy_map` nur unter `cfg(test)`). Rot: `shutdown returned before the queued write`.
+
+**Mutationsproben** (alle wiederhergestellt, `diff` gegen die Sicherung leer):
+1. `RecCache::flush` tut nichts → die zwei Cache-Tests rot (siehe oben).
+2. `flush` ruft `persist_with(false)` statt `(true)` (Intervall-Tor bleibt) → `flush_also_writes_state_the_interval_gate_held_back` rot, 10 bestanden / 1 rot.
+3. `MayhemTiers::flush` tut nichts → der Mayhem-Test rot.
+4. `flush_caches` ruft keines der beiden `flush` → der `shutdown`-Test rot.
+
+Die Wiederholung der Cache-, Mayhem- und Startup-Tests lief 40-mal ohne Ausfall.
+
+**Gates (Worktree-Wurzel).** `scripts/gates.sh rust` Exit 0 (Backend-Lib 604 bestanden / 19 ignoriert, vorher 600: +2 Cache, +1 Mayhem, +1 Startup), `win` Exit 0 (Clippy `-D warnings` für `x86_64-pc-windows-gnu` inkl. `src-tauri`), `supply` Exit 0, `js` Exit 0.
+
+**Nicht belegt.** Das echte Beenden unter Windows (Tray-Eintrag, Fenster-X) lief nicht; die Kette `quit_after_flush` → `flush_caches` ist nur über Typprüfung und die Hook-Tests abgedeckt. Die Begrenzung von 3 s ist ein Wert, kein gemessener. `lcu_client.rs`, `live_client.rs`, `hold_keys.rs`, `game_config.rs`, `local_http.rs`, `companion-win` und `native-overlay` sind unverändert. **Review durch Michel nötig** (Startpfad/Beenden-Pfad in `main.rs`, Backend-Shutdown).

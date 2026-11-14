@@ -11,7 +11,8 @@ use companion_ipc::events::EventName;
 use futures_util::lock::Mutex as AsyncMutex;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const ARAM_URL: &str = "https://blitz.gg/lol/aram-mayhem-augments";
@@ -97,6 +98,12 @@ pub struct MayhemTiers {
     path: Mutex<Option<PathBuf>>,
     last_attempt: Mutex<u64>,
     refresh: AsyncMutex<()>,
+    /// Pools stored in memory that the file does not have yet. Set by a refresh,
+    /// cleared when a write starts, set again if that write fails.
+    unsaved: Arc<AtomicBool>,
+    /// Held by the one write that is running, so writes cannot overtake each
+    /// other and `flush` can wait for the running one.
+    write: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Default for MayhemTiers {
@@ -107,6 +114,8 @@ impl Default for MayhemTiers {
             path: Mutex::new(None),
             last_attempt: Mutex::new(0),
             refresh: AsyncMutex::new(()),
+            unsaved: Arc::new(AtomicBool::new(false)),
+            write: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 }
@@ -143,16 +152,39 @@ impl MayhemTiers {
         data
     }
 
-    /// Writes the cache file through tokio's blocking pool, so a slow disk never
-    /// stalls the async worker. A failed write is dropped: the in-memory pools
-    /// stay authoritative and the next successful refresh writes the file again.
-    async fn persist(&self, data: &Value) {
-        let path = self.path.lock_recover().clone();
-        if let Some(path) = path {
-            if let Ok(serialized) = serde_json::to_string(data) {
-                let _ = tokio::fs::write(path, serialized).await;
-            }
+    /// Writes the current pools to the cache file on tokio's blocking pool, so a
+    /// slow disk never stalls the async worker. The write is a detached task that
+    /// owns the write lock: it finishes even if this future is dropped, and
+    /// `flush` waits for it through that lock. A failed write leaves the pools
+    /// unsaved for the next refresh or `flush`; the in-memory pools stay
+    /// authoritative meanwhile.
+    async fn persist(&self) {
+        let writer = Arc::clone(&self.write).lock_owned().await;
+        // This write covers everything stored so far; a later refresh sets the
+        // flag again.
+        if !self.unsaved.swap(false, Ordering::AcqRel) {
+            return;
         }
+        let Some(path) = self.path.lock_recover().clone() else {
+            return;
+        };
+        let data = self.data.lock_recover().clone();
+        let unsaved = Arc::clone(&self.unsaved);
+        let task = tokio::task::spawn_blocking(move || {
+            let _writer = writer;
+            let written =
+                serde_json::to_string(&data).is_ok_and(|s| std::fs::write(path, s).is_ok());
+            if !written {
+                unsaved.store(true, Ordering::Release);
+            }
+        });
+        let _ = task.await;
+    }
+
+    /// Finishes the running write and writes pools it did not cover. Call it
+    /// before the process exits; the caller bounds the wait.
+    pub async fn flush(&self) {
+        self.persist().await;
     }
 
     async fn refresh_if_needed(&self) -> RefreshReport {
@@ -216,13 +248,14 @@ impl MayhemTiers {
         data["updated"] = json!(updated);
         let report = RefreshReport { aram, arena };
         if any_success {
-            *self.data.lock_recover() = data.clone();
+            *self.data.lock_recover() = data;
+            self.unsaved.store(true, Ordering::Release);
         }
         // The new pools and the report that describes them become visible
         // together; the file write below is the only await.
         *self.report.lock_recover() = report.clone();
         if any_success {
-            self.persist(&data).await;
+            self.persist().await;
         }
         report
     }
@@ -580,6 +613,39 @@ mod tests {
         assert_eq!(stored["arenaUpdated"], 1);
         assert_eq!(stored["updated"], 90_001);
         let _ = std::fs::remove_file(path);
+    }
+
+    /// Quit can arrive while a refresh still waits to write its pools. The pools
+    /// are in memory then, and `flush` is what gets them into the file.
+    #[tokio::test]
+    async fn flush_writes_pools_whose_refresh_never_reached_the_disk() {
+        let path = std::env::temp_dir().join("lolcompanion-mayhem-flush.json");
+        let _ = std::fs::remove_file(&path);
+        let state = MayhemTiers::default();
+        *state.path.lock_recover() = Some(path.clone());
+        let busy_writer = Arc::clone(&state.write).lock_owned().await;
+        let refreshed = state.apply_refresh(
+            empty_cache(),
+            Some(Ok(FetchedPool {
+                entries: vec![json!({"id":3})],
+                metadata: json!({"dataVersion":"fresh"}),
+            })),
+            Some(Err(anyhow::anyhow!("Arena unavailable"))),
+            90_000,
+        );
+        // The refresh stores its pools, then waits behind the busy writer for good.
+        assert!(tokio::time::timeout(Duration::from_millis(50), refreshed)
+            .await
+            .is_err());
+        assert!(!path.exists());
+        assert_eq!(state.data.lock_recover()["aram"][0]["id"], 3);
+        drop(busy_writer);
+
+        state.flush().await;
+        let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(stored["aram"][0]["id"], 3);
+        assert!(!state.unsaved.load(Ordering::Acquire));
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

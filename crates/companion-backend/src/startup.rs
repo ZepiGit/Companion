@@ -13,6 +13,7 @@
 //! depends on this crate; the shell that owns the windows starts them after
 //! [`start`]. The pipe host and the tray are shell parts.
 
+use crate::backend::Backend;
 use crate::host::{Handle, RelicReset};
 use crate::inproc::InProcBackend;
 use crate::lock_ext::LockExt;
@@ -23,6 +24,7 @@ use companion_ipc::EventName;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 /// One background task of the `setup` hook.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,6 +246,26 @@ pub fn init_caches(handle: &Handle) {
     }
 }
 
+/// Longest [`flush_caches`] waits before the caller quits anyway. A disk write
+/// takes milliseconds; the bound only keeps Quit from hanging on a stuck disk.
+pub const FLUSH_BOUND: Duration = Duration::from_secs(3);
+
+/// Gets the recommendation cache and the Mayhem tiers onto the disk before the
+/// process exits. Their writes run on the blocking pool, which the process does
+/// not wait for, so both exit paths (tray Quit, closing the main window) await
+/// this first. Returns `false` if [`FLUSH_BOUND`] ran out.
+pub async fn flush_caches(backend: &Backend<'_>) -> bool {
+    let flushed = tokio::time::timeout(
+        FLUSH_BOUND,
+        futures_util::future::join(backend.rec_cache.flush(), backend.mayhem_tiers.flush()),
+    )
+    .await;
+    if flushed.is_err() {
+        tracing::warn!("cache flush did not finish within {FLUSH_BOUND:?}");
+    }
+    flushed.is_ok()
+}
+
 /// A confirmed game end closes the relic session. The payload is checked
 /// against the current runtime state, the lock is held only for that, and the
 /// reset happens afterwards. A late terminal event after a new gameflow started
@@ -295,6 +317,33 @@ mod tests {
         }
         let malformed = json!({ "phase": 3 });
         assert!(!confirmed_terminal_gameflow(&malformed, Some(&malformed)));
+    }
+
+    /// Both exit paths of the shells wait for `shutdown`: a cache write that is
+    /// still queued when it is called must be on the disk when it returns.
+    #[tokio::test]
+    async fn shutdown_gets_a_queued_cache_write_onto_the_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = InProcBackend::headless(
+            dir.path().join("config"),
+            dir.path().join("cache"),
+            "0.0.0-test",
+            tokio::runtime::Handle::current(),
+        );
+        init_caches(backend.handle());
+        let file = dir.path().join("cache").join("rec_cache.json");
+
+        let busy = backend
+            .handle()
+            .backend()
+            .rec_cache
+            .queue_write_behind_a_busy_map("k", json!({ "a": 1 }));
+        assert!(!file.exists(), "the write must still be queued");
+
+        backend.shutdown().await;
+        assert!(file.exists(), "shutdown returned before the queued write");
+        assert!(std::fs::read_to_string(&file).unwrap().contains("\"k\""));
+        busy.join().unwrap();
     }
 
     #[test]

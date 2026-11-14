@@ -27,6 +27,8 @@ pub struct RecCache {
     /// A write job is queued or running. At most one exists, so writes cannot
     /// overtake each other and truncate a newer file.
     writing: Arc<AtomicBool>,
+    /// The blocking-pool task of the queued write, so `flush` can wait for it.
+    in_flight: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 pub(super) const TTL_SECS: u64 = 3600;
@@ -40,6 +42,9 @@ const MAX_TTL_SECS: u64 = 24 * 3600;
 /// dozens of keys per second. Without this gate, every cache_put would rewrite the
 /// whole cache file.
 const PERSIST_MIN_INTERVAL: Duration = Duration::from_secs(30);
+
+/// Write attempts `flush` makes for state that keeps failing to reach the disk.
+const FLUSH_ATTEMPTS: usize = 3;
 
 /// Epoch seconds for TTL calculations. Shared across the crate so mayhem.rs does
 /// not keep a second copy of the time base that could drift.
@@ -75,6 +80,12 @@ impl RecCache {
     }
 
     fn persist(&self) {
+        self.persist_with(false);
+    }
+
+    /// `force` skips the interval gate. Only `flush` uses it: at exit there is no
+    /// later access that could write what the gate held back.
+    fn persist_with(&self, force: bool) {
         let Some(path) = self.path.lock_recover().clone() else {
             return;
         };
@@ -84,7 +95,7 @@ impl RecCache {
         // another cache_put. Freshness and stale contracts are unchanged.
         {
             let last = self.last_persist.lock_recover();
-            if last.is_some_and(|at| at.elapsed() < PERSIST_MIN_INTERVAL) {
+            if !force && last.is_some_and(|at| at.elapsed() < PERSIST_MIN_INTERVAL) {
                 self.dirty.store(true, Ordering::Release);
                 return;
             }
@@ -106,9 +117,37 @@ impl RecCache {
         // the blocking pool. Without a runtime there is no worker to protect.
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
-                runtime.spawn_blocking(move || job.run());
+                *self.in_flight.lock_recover() = Some(runtime.spawn_blocking(move || job.run()));
             }
             Err(_) => job.run(),
+        }
+    }
+
+    /// Waits until the queued write has reached the disk and writes anything newer
+    /// that is still pending (held back by the interval gate, or failed), through
+    /// the same single-writer path. Call it before the process exits: the process
+    /// does not wait for the blocking pool. The wait itself is async, so it does
+    /// not block a worker. It is not bounded here; the caller bounds it.
+    pub async fn flush(&self) {
+        // A write that fails stays dirty, so the retries are limited.
+        for _ in 0..FLUSH_ATTEMPTS {
+            self.wait_for_job().await;
+            if !self.dirty.load(Ordering::Acquire) {
+                return;
+            }
+            self.persist_with(true);
+        }
+        self.wait_for_job().await;
+    }
+
+    async fn wait_for_job(&self) {
+        let queued = self.in_flight.lock_recover().take();
+        if let Some(queued) = queued {
+            let _ = queued.await;
+        }
+        // Another flush may have taken the handle; the flag covers that case.
+        while self.writing.load(Ordering::Acquire) {
+            tokio::time::sleep(Duration::from_millis(2)).await;
         }
     }
 
@@ -118,6 +157,30 @@ impl RecCache {
         if self.dirty.load(Ordering::Acquire) {
             self.persist();
         }
+    }
+
+    /// Test hook for callers outside this module: stores `key` and queues the
+    /// write, which then waits behind a thread that holds the map for 150 ms.
+    /// Returns once the write is queued but not written; join the thread last.
+    #[cfg(test)]
+    pub(crate) fn queue_write_behind_a_busy_map(
+        &self,
+        key: &str,
+        value: Value,
+    ) -> std::thread::JoinHandle<()> {
+        self.map
+            .lock_recover()
+            .insert(key.into(), (now_secs(), value));
+        let map = Arc::clone(&self.map);
+        let (held, locked) = std::sync::mpsc::channel();
+        let busy = std::thread::spawn(move || {
+            let _map = map.lock_recover();
+            let _ = held.send(());
+            std::thread::sleep(Duration::from_millis(150));
+        });
+        locked.recv().unwrap();
+        self.persist();
+        busy
     }
 }
 
@@ -563,5 +626,64 @@ mod tests {
         assert!(std::fs::read_to_string(&path).unwrap().contains("\"k\""));
         assert!(!cache.dirty.load(Ordering::Acquire));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Quit does not wait for the blocking pool: a write that is queued when the
+    /// caller has long returned must still be on disk once `flush` is done.
+    #[tokio::test]
+    async fn flush_waits_for_a_queued_write_so_a_reload_sees_it() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-flush-queued.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = Arc::new(RecCache::default());
+        cache.init_persistence(path.clone());
+        cache
+            .map
+            .lock_recover()
+            .insert("k".into(), (now_secs(), json!({ "a": 1 })));
+
+        // Another thread holds the map, so the queued job cannot snapshot yet.
+        let (held, locked) = std::sync::mpsc::channel();
+        let blocker = {
+            let cache = Arc::clone(&cache);
+            std::thread::spawn(move || {
+                let _map = cache.map.lock_recover();
+                let _ = held.send(());
+                std::thread::sleep(Duration::from_millis(150));
+            })
+        };
+        locked.recv().unwrap();
+        assert!(persist_returns_promptly(&cache), "the write was not queued");
+        assert!(!path.exists(), "the queued write must still be pending");
+
+        cache.flush().await;
+        assert!(path.exists(), "flush returned before the queued write");
+        blocker.join().unwrap();
+
+        let reloaded = RecCache::default();
+        reloaded.init_persistence(path.clone());
+        assert_eq!(cache_get(&reloaded, "k"), Some(json!({ "a": 1 })));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// State the interval gate held back, or a failed write left dirty, is written
+    /// by `flush` as well: after Quit there is no later access to do it.
+    #[tokio::test]
+    async fn flush_also_writes_state_the_interval_gate_held_back() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-flush-gated.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+
+        cache_put(&cache, "first".into(), json!(1));
+        cache.flush().await;
+        cache_put(&cache, "second".into(), json!(2)); // inside the interval: only dirty
+        assert!(cache.dirty.load(Ordering::Acquire));
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("second"));
+
+        cache.flush().await;
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(written.contains("\"first\"") && written.contains("\"second\""));
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        let _ = std::fs::remove_file(&path);
     }
 }
