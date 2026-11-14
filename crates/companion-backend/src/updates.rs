@@ -8,8 +8,12 @@
 
 use serde_json::{json, Value};
 
-/// GitHub requires a descriptive User-Agent (app name and version).
-const GH_UA: &str = concat!("LoLCompanion/", env!("CARGO_PKG_VERSION"));
+/// GitHub requires a descriptive User-Agent (app name and version). The
+/// version is the shell's package version, which the caller passes in: this
+/// crate's own version is not the product's.
+fn user_agent(version: &str) -> String {
+    format!("LoLCompanion/{version}")
+}
 
 /// The repo was renamed from `ZepiGit/Companion` to `ZepiGit/Companion`. Both
 /// the releases endpoint and the asset-URL prefix derive from this one constant,
@@ -43,8 +47,7 @@ fn parse_release_version(s: &str) -> ((u64, u64, u64), u64) {
     (semver, build)
 }
 
-fn installed_release() -> String {
-    let version = env!("CARGO_PKG_VERSION");
+fn installed_release(version: &str) -> String {
     match option_env!("LOLCOMPANION_BUILD_NUMBER")
         .and_then(|value| value.parse::<u64>().ok())
         .filter(|build| *build > 0)
@@ -63,21 +66,21 @@ fn is_newer(latest: &str, current: &str) -> bool {
 /// Compares the latest GitHub release with the running version. Returns
 /// { current, latest, url } when an update is available, otherwise null. All
 /// errors are swallowed as null, so the frontend never receives an error.
-#[tauri::command]
-pub async fn check_update() -> Option<Value> {
-    match latest_release().await {
+/// `version` is the running app's package version.
+pub async fn check_update(version: &str) -> Option<Value> {
+    match latest_release(version).await {
         Ok(Value::Null) | Err(_) => None,
         Ok(val) => Some(val),
     }
 }
 
-async fn latest_release() -> anyhow::Result<Value> {
-    let current = installed_release();
+async fn latest_release(version: &str) -> anyhow::Result<Value> {
+    let current = installed_release(version);
     // Reuse the shared client for its connection pool, but override the
     // User-Agent header, which the GitHub API requires.
     let v: Value = crate::recommendations::http()
         .get(releases_url())
-        .header(reqwest::header::USER_AGENT, GH_UA)
+        .header(reqwest::header::USER_AGENT, user_agent(version))
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .send()
         .await?
@@ -136,7 +139,6 @@ fn valid_release_url(url: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "/.:-_#".contains(c))
 }
 
-#[tauri::command]
 pub fn open_release(url: String) -> Result<(), String> {
     if !valid_release_url(&url) {
         return Err("ungültige Release-URL".into());
@@ -269,5 +271,18 @@ mod tests {
               "browser_download_url": "https://github.com/ZepiGit/Companion/releases/download/v1/notes.txt" },
         ] });
         assert!(first_windows_asset(&no_installer).is_none());
+    }
+
+    #[test]
+    fn the_user_agent_and_the_installed_release_carry_the_callers_version() {
+        // The shell passes its own package version; this crate's would be wrong.
+        assert_eq!(user_agent("0.2.0"), "LoLCompanion/0.2.0");
+        let build = option_env!("LOLCOMPANION_BUILD_NUMBER")
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|build| *build > 0);
+        match build {
+            Some(build) => assert_eq!(installed_release("0.2.0"), format!("0.2.0-build.{build}")),
+            None => assert_eq!(installed_release("0.2.0"), "0.2.0"),
+        }
     }
 }

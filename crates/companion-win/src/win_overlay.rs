@@ -29,9 +29,12 @@
 
 use std::sync::OnceLock;
 
-use crate::state::AppState;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use companion_backend::events::EventBus;
+use companion_backend::host::Handle;
+use companion_backend::overlay_windows::OverlayWindows;
+use companion_backend::state::AppState;
+use companion_ipc::protocol::WindowTarget;
+use companion_ipc::EventName;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -72,13 +75,13 @@ impl From<RECT> for RectPx {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LoadingTarget {
+pub struct LoadingTarget {
     pub hwnd: isize,
     pub pid: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LoadingTargetProbe {
+pub enum LoadingTargetProbe {
     Present {
         target: LoadingTarget,
         bounds: Option<RectPx>,
@@ -139,11 +142,8 @@ fn loading_topmost_flags() -> SET_WINDOW_POS_FLAGS {
 
 /// Touches only our own HWND. No show flag, no activation, and no off-then-on
 /// topmost toggle.
-pub(crate) fn reassert_loading_topmost(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("loadscreen") else {
-        return;
-    };
-    let Some(hwnd) = hwnd_of(&w) else {
+pub fn reassert_loading_topmost(app: &Handle) {
+    let Some(hwnd) = hwnd_of(&*app.overlay_windows(), WindowTarget::Loadscreen) else {
         return;
     };
     unsafe {
@@ -193,7 +193,7 @@ unsafe extern "system" fn collect_loading_windows(
     windows::core::BOOL(1)
 }
 
-pub(crate) fn probe_loading_target(previous: Option<LoadingTarget>) -> LoadingTargetProbe {
+pub fn probe_loading_target(previous: Option<LoadingTarget>) -> LoadingTargetProbe {
     let mut windows = LoadingWindows::default();
     let enumerated = unsafe {
         EnumWindows(
@@ -267,25 +267,22 @@ pub fn overlay_above_target<T: PartialEq>(
     Some(overlay_idx < target_idx)
 }
 
-static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
+static APP_HANDLE: OnceLock<Handle> = OnceLock::new();
 
 /// Call before each new round (on entering champ select), so the fullscreen hint
 /// can fire again for the next match.
 ///
-/// Takes the caller's AppHandle instead of reading `APP_HANDLE`. That static is
+/// Takes the caller's Handle instead of reading `APP_HANDLE`. That static is
 /// only set by `install_foreground_hook`, and the watcher starts a few statements
 /// earlier in `setup`. Passing the handle means the reset cannot land on an unset
 /// static, and the function does not depend on a static that only the Win32
 /// callback needs.
-pub fn reset_fullscreen_hint(app: &AppHandle) {
-    app.state::<AppState>().fullscreen_hint.reset();
+pub fn reset_fullscreen_hint(app: &Handle) {
+    app.backend().state.fullscreen_hint.reset();
 }
 
-fn hwnd_of(win: &WebviewWindow) -> Option<HWND> {
-    match win.window_handle().ok()?.as_raw() {
-        RawWindowHandle::Win32(h) => Some(HWND(h.hwnd.get() as *mut _)),
-        _ => None,
-    }
+fn hwnd_of(windows: &dyn OverlayWindows, target: WindowTarget) -> Option<HWND> {
+    windows.hwnd(target).map(|hwnd| HWND(hwnd as *mut _))
 }
 
 /// Sets WS_EX_TOOLWINDOW, so the window stays out of the Alt-Tab switcher.
@@ -312,8 +309,10 @@ fn hwnd_of(win: &WebviewWindow) -> Option<HWND> {
 /// `reassert_hardening`).
 ///
 /// Only the GWL_EXSTYLE bit of our OWN window is changed. No other process is touched.
-pub fn harden_overlay_window(win: &WebviewWindow) {
-    let Some(hwnd) = hwnd_of(win) else { return };
+pub fn harden_overlay_window(windows: &dyn OverlayWindows, target: WindowTarget) {
+    let Some(hwnd) = hwnd_of(windows, target) else {
+        return;
+    };
     unsafe {
         let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let want = cur | (WS_EX_TOOLWINDOW.0 as isize);
@@ -330,11 +329,10 @@ pub fn harden_overlay_window(win: &WebviewWindow) {
 /// style rewriter right away. Anywhere else it is queued with `PostMessageW` and
 /// overtakes our correction. From an async task, always queue through
 /// `run_on_main_thread`.
-pub(crate) fn reassert_hardening(app: &AppHandle) {
-    for label in ["overlay", "loadscreen"] {
-        if let Some(w) = app.get_webview_window(label) {
-            harden_overlay_window(&w);
-        }
+pub fn reassert_hardening(app: &Handle) {
+    let windows = app.overlay_windows();
+    for target in [WindowTarget::Overlay, WindowTarget::Loadscreen] {
+        harden_overlay_window(&*windows, target);
     }
 }
 
@@ -388,7 +386,7 @@ fn z_order_snapshot() -> Vec<isize> {
 /// Moves the overlay and the loading screen (if visible) back to the top of the
 /// topmost band right away, using the same toggle as the existing poll fallback.
 /// Then it checks whether that is enough.
-fn on_league_foreground(app: &AppHandle, game_hwnd: HWND) {
+fn on_league_foreground(app: &Handle, game_hwnd: HWND) {
     // Window changes are batched on the UI thread, so the hardening runs right
     // AFTER tao's style rewriter (see `reassert_hardening`). Callers are the
     // foreground hook (already on the UI thread) and the live poll (async task).
@@ -396,10 +394,10 @@ fn on_league_foreground(app: &AppHandle, game_hwnd: HWND) {
     let handle = app.clone();
     let game_window_id = game_hwnd.0 as isize;
     let _ = app.run_on_main_thread(move || {
-        let Some(w) = handle.get_webview_window("overlay") else {
+        let Some(w) = handle.overlay_window() else {
             return;
         };
-        let state = handle.state::<AppState>();
+        let state = handle.backend().state;
         if !state.overlays_enabled()
             || !league_game_is_foreground()
             || state
@@ -411,14 +409,13 @@ fn on_league_foreground(app: &AppHandle, game_hwnd: HWND) {
         if state
             .game_started
             .load(std::sync::atomic::Ordering::Acquire)
-            && crate::game_watcher::in_game(state.inner())
+            && companion_backend::game_watcher::in_game(state)
             && !w.is_visible().unwrap_or(false)
         {
-            crate::overlay_window::log_decision(true, "foreground_hook");
-            let _ = w.show();
+            companion_backend::overlay_window::log_decision(true, "foreground_hook");
+            w.show();
         }
-        let _ = w.set_always_on_top(false);
-        let _ = w.set_always_on_top(true);
+        w.reassert_topmost();
         reassert_hardening(&handle);
         // Check only after the window changes. Before them, the z-order state we
         // just fixed could still trigger a false hint.
@@ -427,17 +424,17 @@ fn on_league_foreground(app: &AppHandle, game_hwnd: HWND) {
             && state
                 .game_started
                 .load(std::sync::atomic::Ordering::Acquire)
-            && crate::game_watcher::in_game(state.inner())
+            && companion_backend::game_watcher::in_game(state)
             && w.is_visible().unwrap_or(false)
         {
-            check_exclusive_fullscreen(&handle, &w, game_hwnd);
+            check_exclusive_fullscreen(&handle, &*w, game_hwnd);
         }
     });
 
-    crate::loadscreen_manager::sync_window(app);
+    companion_backend::loadscreen_manager::sync_window(app);
 }
 
-fn on_league_background(app: &AppHandle) {
+fn on_league_background(app: &Handle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if league_game_is_foreground() {
@@ -446,7 +443,7 @@ fn on_league_background(app: &AppHandle) {
         // Preview and move mode are explicit user choices and stay visible outside
         // a match. Read the runtime flags here, so an older hook task cannot
         // overtake a newer mode.
-        let state = handle.state::<AppState>();
+        let state = handle.backend().state;
         if !state.overlays_enabled()
             || (!state
                 .overlay_move_mode
@@ -455,7 +452,7 @@ fn on_league_background(app: &AppHandle) {
                     .overlay_preview
                     .load(std::sync::atomic::Ordering::Acquire))
         {
-            crate::overlay_window::log_decision(
+            companion_backend::overlay_window::log_decision(
                 false,
                 if state.overlays_enabled() {
                     "not_foreground"
@@ -463,11 +460,11 @@ fn on_league_background(app: &AppHandle) {
                     "master_off"
                 },
             );
-            if let Some(w) = handle.get_webview_window("overlay") {
-                let _ = w.hide();
+            if let Some(w) = handle.overlay_window() {
+                w.hide();
             }
         }
-        crate::loadscreen_manager::sync_window(&handle);
+        companion_backend::loadscreen_manager::sync_window(&handle);
         reassert_hardening(&handle);
     });
 }
@@ -475,8 +472,8 @@ fn on_league_background(app: &AppHandle) {
 /// Shows a possible conflict once per round. Monitor size, shell state and z-order
 /// cannot reliably tell real exclusive fullscreen apart from Fullscreen
 /// Optimizations or other overlays.
-fn check_exclusive_fullscreen(app: &AppHandle, overlay_win: &WebviewWindow, game_hwnd: HWND) {
-    if !app.state::<AppState>().overlays_enabled() {
+fn check_exclusive_fullscreen(app: &Handle, overlay_win: &dyn OverlayWindows, game_hwnd: HWND) {
+    if !app.backend().state.overlays_enabled() {
         return;
     }
     let Some(game_rect) = window_rect(game_hwnd) else {
@@ -492,22 +489,41 @@ fn check_exclusive_fullscreen(app: &AppHandle, overlay_win: &WebviewWindow, game
     let quns_d3d = unsafe { SHQueryUserNotificationState() }
         .map(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
         .unwrap_or(false);
-    let Some(overlay_hwnd) = hwnd_of(overlay_win) else {
-        return;
-    };
+    publish_fullscreen_hint(
+        app.backend().state,
+        app.backend().events,
+        quns_d3d,
+        hwnd_of(overlay_win, WindowTarget::Overlay),
+        game_hwnd,
+        z_order_snapshot,
+    );
+}
+
+/// The signals of the fullscreen check once the game covers its monitor, and the
+/// hint once per round. Only the secondary signal needs the overlay's own handle:
+/// the overlay process's windows have none on this side, so there the z-order
+/// stays unknown and the shell state alone decides.
+fn publish_fullscreen_hint(
+    state: &AppState,
+    events: &EventBus,
+    quns_d3d: bool,
+    overlay_hwnd: Option<HWND>,
+    game_hwnd: HWND,
+    z_order_snapshot: impl FnOnce() -> Vec<isize>,
+) {
     // The secondary signal (z-order of all top-level windows) is needed only if
     // the primary signal has not already decided.
     let reachable = if quns_d3d {
         None
     } else {
-        let order = z_order_snapshot();
-        overlay_above_target(&order, &(overlay_hwnd.0 as isize), &(game_hwnd.0 as isize))
+        overlay_hwnd.and_then(|overlay_hwnd| {
+            let order = z_order_snapshot();
+            overlay_above_target(&order, &(overlay_hwnd.0 as isize), &(game_hwnd.0 as isize))
+        })
     };
-    if exclusive_fullscreen_signal(quns_d3d, reachable)
-        && app.state::<AppState>().fullscreen_hint.try_emit()
-    {
-        let _ = app.emit(
-            "overlay-hint",
+    if exclusive_fullscreen_signal(quns_d3d, reachable) && state.fullscreen_hint.try_emit() {
+        let _ = events.publish_sync(
+            EventName::OverlayHint,
             serde_json::json!({ "kind": "exclusive_fullscreen" }),
         );
     }
@@ -579,7 +595,7 @@ pub fn league_monitor_rect() -> Option<RectPx> {
 /// path, the reassert and the fullscreen check would never run.
 /// Returns false if no game window is found. The caller can then fall back to its
 /// existing topmost toggle.
-pub fn reassert_and_check(app: &AppHandle) -> bool {
+pub fn reassert_and_check(app: &Handle) -> bool {
     let Some(game_hwnd) = find_league_game_window() else {
         return false;
     };
@@ -622,7 +638,7 @@ unsafe extern "system" fn win_event_proc(
 /// game window comes to the foreground, instead of waiting for the next tick. The
 /// hook is never unhooked on purpose. It lives for the whole process, and Windows
 /// removes it when the process exits.
-pub fn install_foreground_hook(app: AppHandle) {
+pub fn install_foreground_hook(app: Handle) {
     let _ = APP_HANDLE.set(app);
     unsafe {
         let _ = SetWinEventHook(
@@ -766,7 +782,7 @@ mod tests {
 
     #[test]
     fn once_latch_fires_exactly_once_until_reset() {
-        let latch = crate::state::OnceLatch::default();
+        let latch = companion_backend::state::OnceLatch::default();
         assert!(latch.try_emit(), "erster Aufruf muss feuern");
         assert!(!latch.try_emit(), "zweiter Aufruf darf nicht erneut feuern");
         assert!(!latch.try_emit(), "bleibt stumm bis reset()");
@@ -797,5 +813,90 @@ mod tests {
         // No z-order answer is possible (window missing) and QUNS negative: do not
         // assume fullscreen.
         assert!(!exclusive_fullscreen_signal(false, None));
+    }
+
+    const HINT: &str = r#"{"kind":"exclusive_fullscreen"}"#;
+
+    /// The `overlay-hint` events (name and payload text) `run` published.
+    fn published(events: &EventBus, run: impl FnOnce()) -> Vec<(EventName, String)> {
+        let mut receiver = events.subscribe();
+        run();
+        let mut seen = Vec::new();
+        while let Ok(event) = receiver.try_recv() {
+            seen.push((event.name, event.payload.to_string()));
+        }
+        seen
+    }
+
+    fn hwnd(id: isize) -> HWND {
+        HWND(id as *mut _)
+    }
+
+    /// The native renderer: the overlay process's window has no handle here.
+    /// The shell state reports D3D fullscreen, so the hint goes out anyway,
+    /// with the event name and payload of the webview path.
+    #[test]
+    fn the_shell_state_alone_publishes_the_hint_without_an_overlay_handle() {
+        let state = AppState::default();
+        let events = EventBus::default();
+        let no_z_order = || -> Vec<isize> { panic!("the shell state already decided") };
+        let seen = published(&events, || {
+            publish_fullscreen_hint(&state, &events, true, None, hwnd(30), no_z_order)
+        });
+        assert_eq!(seen, [(EventName::OverlayHint, HINT.to_owned())]);
+        // Once per round: a second check stays silent until the next match
+        // re-arms the latch.
+        let seen = published(&events, || {
+            publish_fullscreen_hint(&state, &events, true, None, hwnd(30), no_z_order)
+        });
+        assert!(seen.is_empty());
+        state.fullscreen_hint.reset();
+        let seen = published(&events, || {
+            publish_fullscreen_hint(&state, &events, true, None, hwnd(30), no_z_order)
+        });
+        assert_eq!(seen, [(EventName::OverlayHint, HINT.to_owned())]);
+    }
+
+    /// Without the overlay's handle the z-order is not read: it stays unknown,
+    /// and unknown is never a conflict.
+    #[test]
+    fn without_an_overlay_handle_the_z_order_stays_unknown() {
+        let state = AppState::default();
+        let events = EventBus::default();
+        let seen = published(&events, || {
+            publish_fullscreen_hint(&state, &events, false, None, hwnd(30), || {
+                panic!("no handle, no z-order")
+            })
+        });
+        assert!(seen.is_empty());
+        assert!(state.fullscreen_hint.try_emit(), "the latch was not spent");
+    }
+
+    /// With the handle (webview renderer) the secondary signal works as before:
+    /// read only when the shell state did not decide, a hint only when the
+    /// overlay is below the game.
+    #[test]
+    fn with_the_overlay_handle_the_z_order_decides_as_before() {
+        let state = AppState::default();
+        let events = EventBus::default();
+        let seen = published(&events, || {
+            publish_fullscreen_hint(&state, &events, false, Some(hwnd(10)), hwnd(30), || {
+                vec![10, 20, 30]
+            })
+        });
+        assert!(seen.is_empty(), "the overlay is above the game");
+        let seen = published(&events, || {
+            publish_fullscreen_hint(&state, &events, false, Some(hwnd(10)), hwnd(30), || {
+                vec![30, 20, 10]
+            })
+        });
+        assert_eq!(seen, [(EventName::OverlayHint, HINT.to_owned())]);
+        state.fullscreen_hint.reset();
+        let seen = published(&events, || {
+            publish_fullscreen_hint(&state, &events, true, Some(hwnd(10)), hwnd(30), || {
+                panic!("the shell state already decided")
+            })
+        });
+        assert_eq!(seen, [(EventName::OverlayHint, HINT.to_owned())]);
     }
 }

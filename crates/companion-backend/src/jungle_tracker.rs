@@ -1,22 +1,20 @@
 //! Opt-in, read-only Jungle Tracker runtime. Frames stay in memory on the
 //! dedicated observer thread; only public champion reference PNGs are cached.
-use crate::data_dragon::ChampMap;
+use crate::augment_vision::Rect;
+use crate::host::Handle;
+use crate::jungle_estimator::{Estimator, Input, JunglerFacts, ProbabilityFrame, Sighting};
+use crate::jungle_vision::{Detector, Template};
 use crate::lock_ext::{LockExt, RwLockExt};
-use crate::state::AppState;
 use crate::storage::Storage;
-use companion_backend::events::EventBus;
-use lol_companion::augment_vision::Rect;
-use lol_companion::jungle_estimator::{Estimator, Input, JunglerFacts, ProbabilityFrame, Sighting};
-use lol_companion::jungle_vision::{Detector, Template};
+use companion_ipc::EventName;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager, State};
 
-const EVENT: &str = "jungle-tracker";
+const EVENT: EventName = EventName::JungleTracker;
 const CONFIG_KEY: &str = "jungleTracker_v1";
 const LIVE_TTL: Duration = Duration::from_millis(1200);
 const FRAME_TTL: Duration = Duration::from_millis(3500);
@@ -25,7 +23,7 @@ const CV_TICK: Duration = Duration::from_nanos(166_666_667);
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Config {
+pub struct Config {
     pub enabled: bool,
     pub heatmap_enabled: bool,
     pub callouts_enabled: bool,
@@ -52,13 +50,13 @@ impl Config {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Geometry {
+pub struct Geometry {
     pub game_client_rect_px: Rect,
     pub minimap_rect_px: Rect,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Jungler {
+pub struct Jungler {
     pub champion: String,
     pub champion_id: i64,
     pub is_dead: bool,
@@ -71,7 +69,7 @@ pub(crate) struct Jungler {
     pub last_seen_at_game_time: Option<f64>,
 }
 #[derive(Clone, Debug, Serialize)]
-pub(crate) struct SightingAlert {
+pub struct SightingAlert {
     #[serde(rename = "type")]
     pub kind: &'static str,
     pub champion: String,
@@ -84,7 +82,7 @@ pub(crate) struct SightingAlert {
 }
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Snapshot {
+pub struct Snapshot {
     pub schema_version: u8,
     pub revision: u64,
     pub session_key: Option<String>,
@@ -161,7 +159,7 @@ struct Inner {
     live: Option<Arc<Live>>,
     snapshot: Snapshot,
 }
-pub(crate) struct JungleTracker {
+pub struct JungleTracker {
     inner: Mutex<Inner>,
     /// Serializes config writes (SQLite and runtime) without holding the
     /// tracker state during persistence.
@@ -223,14 +221,14 @@ fn read_value(storage: &Storage, key: &str) -> Result<Option<Value>, String> {
         .transpose()
 }
 
-pub(crate) fn load_config(app: &AppHandle) -> Result<(), String> {
-    let tracker = app.state::<JungleTracker>();
+pub fn load_config(app: &Handle) -> Result<(), String> {
+    let tracker = app.backend().jungle_tracker;
     let snapshot = {
         let mut inner = tracker.inner.lock_recover();
         if inner.initialized {
             return Ok(());
         }
-        let config = read_value(&app.state::<Storage>(), CONFIG_KEY)?
+        let config = read_value(app.backend().storage, CONFIG_KEY)?
             .map(serde_json::from_value::<Config>)
             .transpose()
             .map_err(|error| error.to_string())?
@@ -246,23 +244,18 @@ pub(crate) fn load_config(app: &AppHandle) -> Result<(), String> {
         inner.clear(status, None)
     };
     let enabled = snapshot.config.enabled;
-    let _ = app.emit(EVENT, snapshot);
+    let _ = app.backend().events.publish_sync(EVENT, snapshot);
     if enabled {
         spawn_observer(app.clone());
     }
     Ok(())
 }
-#[tauri::command]
-pub(crate) fn get_jungle_tracker_snapshot(tracker: State<JungleTracker>) -> Snapshot {
+pub fn get_jungle_tracker_snapshot(tracker: &JungleTracker) -> Snapshot {
     tracker.inner.lock_recover().snapshot.clone()
 }
-#[tauri::command]
-pub(crate) fn set_jungle_tracker_config(
-    app: AppHandle,
-    config: Config,
-) -> Result<Snapshot, String> {
+pub fn set_jungle_tracker_config(app: Handle, config: Config) -> Result<Snapshot, String> {
     config.validate()?;
-    let tracker = app.state::<JungleTracker>();
+    let tracker = app.backend().jungle_tracker;
     // Dedicated write lock instead of the tracker mutex: SQLite (busy_timeout 5 s)
     // must not block the observer before its capture is released.
     // Persistence and runtime ordering stay the same under this lock;
@@ -271,8 +264,9 @@ pub(crate) fn set_jungle_tracker_config(
     let text = serde_json::to_string(&config).map_err(|error| error.to_string())?;
     // set_owned publishes `app-storage-changed` on the event bus (ticket 40);
     // the forwarder in main.rs mirrors it to the webviews.
-    app.state::<Storage>()
-        .set_owned(&app.state::<EventBus>(), CONFIG_KEY, &text)?;
+    app.backend()
+        .storage
+        .set_owned(app.backend().events, CONFIG_KEY, &text)?;
     let snapshot = {
         let mut inner = tracker.inner.lock_recover();
         inner.initialized = true;
@@ -295,24 +289,24 @@ pub(crate) fn set_jungle_tracker_config(
     }
     // Saved and applied. The response carries the state anyway, so a failed
     // event must not report the command as rejected.
-    if let Err(error) = app.emit(EVENT, &snapshot) {
+    if let Err(error) = app.backend().events.publish_sync(EVENT, &snapshot) {
         tracing::warn!("Jungle Tracker Event nicht gesendet: {error}");
     }
     Ok(snapshot)
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CalibrationProposal {
+pub struct CalibrationProposal {
     layout_key: String,
     rect: Rect,
     confidence: f64,
 }
-fn calibration_current(app: &AppHandle, expected: &CalibrationContext) -> bool {
-    let control = app.state::<AppState>().overlay_snapshot();
+fn calibration_current(app: &Handle, expected: &CalibrationContext) -> bool {
+    let control = app.backend().state.overlay_snapshot();
     if !control.enabled || control.revision != expected.master_revision {
         return false;
     }
-    let tracker = app.state::<JungleTracker>();
+    let tracker = app.backend().jungle_tracker;
     let inner = tracker.inner.lock_recover();
     inner.snapshot.config.enabled
         && inner.generation == expected.generation
@@ -327,12 +321,9 @@ fn calibration_current(app: &AppHandle, expected: &CalibrationContext) -> bool {
 }
 /// Returns only a proposal. Saving it remains an explicit user confirmation
 /// through the existing minimap-calibration editor/storage path.
-#[tauri::command]
-pub(crate) async fn detect_jungle_tracker_calibration(
-    app: AppHandle,
-) -> Result<CalibrationProposal, String> {
+pub async fn detect_jungle_tracker_calibration(app: Handle) -> Result<CalibrationProposal, String> {
     let context = {
-        let tracker = app.state::<JungleTracker>();
+        let tracker = app.backend().jungle_tracker;
         let inner = tracker.inner.lock_recover();
         inner
             .calibration
@@ -354,10 +345,10 @@ pub(crate) async fn detect_jungle_tracker_calibration(
 }
 #[cfg(windows)]
 fn calibrate_once(
-    app: &AppHandle,
+    app: &Handle,
     context: &CalibrationContext,
 ) -> Result<CalibrationProposal, String> {
-    use lol_companion::augment_capture as capture;
+    use crate::augment_capture as capture;
     capture::per_monitor_dpi_thread();
     let _winrt = capture::WinRt::init()?;
     if !calibration_current(app, context) {
@@ -376,15 +367,11 @@ fn calibrate_once(
         width: context.client.width,
         height: context.client.height,
     };
-    let candidate = lol_companion::jungle_capture::compute_bounds(
-        local_client,
-        Some(context.scale),
-        context.flip,
-    )
-    .ok_or("Keine gültige Minimap-Geometrie für Kantenerkennung")?;
-    let roi =
-        lol_companion::jungle_capture::capture_roi(geometry.frame, geometry.client, local_client)
-            .ok_or("Clientbereich liegt außerhalb des Capture-Rahmens")?;
+    let candidate =
+        crate::jungle_capture::compute_bounds(local_client, Some(context.scale), context.flip)
+            .ok_or("Keine gültige Minimap-Geometrie für Kantenerkennung")?;
+    let roi = crate::jungle_capture::capture_roi(geometry.frame, geometry.client, local_client)
+        .ok_or("Clientbereich liegt außerhalb des Capture-Rahmens")?;
     let mut capture = capture::Capture::start(window, geometry.frame, true)?;
     let mut pixels = Vec::new();
     let started = Instant::now();
@@ -403,7 +390,7 @@ fn calibrate_once(
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    let proposal = lol_companion::jungle_capture::detect_calibration(
+    let proposal = crate::jungle_capture::detect_calibration(
         &pixels,
         local_client.width as usize,
         local_client.height as usize,
@@ -427,7 +414,7 @@ fn calibrate_once(
 }
 #[cfg(not(windows))]
 fn calibrate_once(
-    _app: &AppHandle,
+    _app: &Handle,
     _context: &CalibrationContext,
 ) -> Result<CalibrationProposal, String> {
     Err("Windows Graphics Capture ist auf diesem System nicht verfügbar".into())
@@ -435,8 +422,8 @@ fn calibrate_once(
 
 /// Invalidation can happen inside the serialized master-toggle transition;
 /// callers emit only after releasing their settings lock.
-pub(crate) fn stop(app: &AppHandle) -> Snapshot {
-    let tracker = app.state::<JungleTracker>();
+pub fn stop(app: &Handle) -> Snapshot {
+    let tracker = app.backend().jungle_tracker;
     let mut inner = tracker.inner.lock_recover();
     let status = if inner.snapshot.config.enabled {
         "waiting_game"
@@ -445,9 +432,9 @@ pub(crate) fn stop(app: &AppHandle) -> Snapshot {
     };
     inner.clear(status, None)
 }
-pub(crate) fn on_game_end(app: &AppHandle) {
+pub fn on_game_end(app: &Handle) {
     let snapshot = {
-        let tracker = app.state::<JungleTracker>();
+        let tracker = app.backend().jungle_tracker;
         let mut inner = tracker.inner.lock_recover();
         // `clock` is kept: transport or decode errors do not prove a session
         // change. A new session key or a moving game clock replaces it in
@@ -460,19 +447,19 @@ pub(crate) fn on_game_end(app: &AppHandle) {
         };
         inner.clear(status, None)
     };
-    let _ = app.emit(EVENT, snapshot);
+    let _ = app.backend().events.publish_sync(EVENT, snapshot);
 }
 
-pub(crate) fn poll_ticket(app: &AppHandle) -> u64 {
-    app.state::<JungleTracker>().inner.lock_recover().generation
+pub fn poll_ticket(app: &Handle) -> u64 {
+    app.backend().jungle_tracker.inner.lock_recover().generation
 }
 
-pub(crate) fn on_live(app: &AppHandle, raw: &Arc<Value>, context: &Value) {
-    let tracker = app.state::<JungleTracker>();
+pub fn on_live(app: &Handle, raw: &Arc<Value>, context: &Value) {
+    let tracker = app.backend().jungle_tracker;
     if !tracker.inner.lock_recover().snapshot.config.enabled {
         return;
     }
-    let control = app.state::<AppState>().overlay_snapshot();
+    let control = app.backend().state.overlay_snapshot();
     if !control.enabled || context["overlayRevision"].as_u64() != Some(control.revision) {
         return;
     }
@@ -481,7 +468,7 @@ pub(crate) fn on_live(app: &AppHandle, raw: &Arc<Value>, context: &Value) {
     let snapshot = {
         let mut inner = tracker.inner.lock_recover();
         if !inner.snapshot.config.enabled
-            || app.state::<AppState>().overlay_snapshot() != control
+            || app.backend().state.overlay_snapshot() != control
             || context["jungleTicket"].as_u64() != Some(inner.generation)
         {
             return;
@@ -501,7 +488,7 @@ pub(crate) fn on_live(app: &AppHandle, raw: &Arc<Value>, context: &Value) {
                 Some("Spieluhr seit 15 Sekunden unverändert".into()),
             );
             drop(inner);
-            let _ = app.emit(EVENT, snapshot);
+            let _ = app.backend().events.publish_sync(EVENT, snapshot);
             return;
         }
         match prepared {
@@ -585,11 +572,11 @@ pub(crate) fn on_live(app: &AppHandle, raw: &Arc<Value>, context: &Value) {
             }
         }
     };
-    let _ = app.emit(EVENT, snapshot);
+    let _ = app.backend().events.publish_sync(EVENT, snapshot);
 }
 
 fn prepare_live(
-    app: &AppHandle,
+    app: &Handle,
     raw: &Arc<Value>,
     context: &Value,
 ) -> Result<Live, (&'static str, String)> {
@@ -646,7 +633,7 @@ fn prepare_live(
     if junglers.len() != 1 {
         return Err(unavailable("Gegnerischer Jungler ist nicht eindeutig"));
     }
-    let map = app.state::<ChampMap>();
+    let map = app.backend().champions;
     let map = map.read_recover();
     let jungler_index = enemies[junglers[0]].0;
     let mut roster = Vec::with_capacity(enemies.len());
@@ -697,7 +684,7 @@ fn prepare_live(
         client.height,
         u8::from(flip)
     );
-    let calibrations = read_value(&app.state::<Storage>(), "minimapCalibration_v1")
+    let calibrations = read_value(app.backend().storage, "minimapCalibration_v1")
         .map_err(|error| ("needs_calibration", error))?;
     let minimap = calibrations
         .as_ref()
@@ -835,17 +822,13 @@ struct PendingAssets {
     generation: u64,
     receiver: std::sync::mpsc::Receiver<Result<AssetSet, String>>,
 }
-fn start_assets(app: &AppHandle, live: &Live) -> PendingAssets {
+fn start_assets(app: &Handle, live: &Live) -> PendingAssets {
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     let roster = live.roster.clone();
     let patch = live.patch.clone();
     let dimensions = (live.minimap.width as usize, live.minimap.height as usize);
-    let cache = app
-        .path()
-        .app_cache_dir()
-        .map(|path| path.join("jungle-icons"))
-        .map_err(|error| error.to_string());
-    tauri::async_runtime::spawn(async move {
+    let cache = app.app_cache_dir().map(|path| path.join("jungle-icons"));
+    app.runtime().spawn(async move {
         let result = match cache {
             Ok(cache) => download_assets(roster, patch, cache, dimensions).await,
             Err(error) => Err(error),
@@ -968,8 +951,8 @@ async fn download_assets(
         }
         portraits.push((identity, square, variants));
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let size = lol_companion::jungle_capture::derive_icon_size(dimensions.0 as u32);
+    tokio::task::spawn_blocking(move || {
+        let size = crate::jungle_capture::derive_icon_size(dimensions.0 as u32);
         let mut templates = Vec::with_capacity(portraits.len());
         for (identity, primary, variants) in portraits {
             let mut template = Template::from_png(identity.name, &primary, size)?;
@@ -1094,7 +1077,7 @@ async fn fetch_png(
         .ok_or_else(|| format!("Pflicht-Championreferenz fehlt oder ist ungültig: {url}"))
 }
 fn png_decodes(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"\x89PNG\r\n\x1a\n") && lol_companion::jungle_vision::png_is_valid(bytes)
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n") && crate::jungle_vision::png_is_valid(bytes)
 }
 async fn fetch_optional_png(
     http: &reqwest::Client,
@@ -1172,8 +1155,8 @@ async fn fetch_optional_bytes(
     Ok(Some(bytes))
 }
 
-pub(crate) fn spawn_observer(app: AppHandle) {
-    let tracker = app.state::<JungleTracker>();
+pub fn spawn_observer(app: Handle) {
+    let tracker = app.backend().jungle_tracker;
     if tracker.spawned.swap(true, Ordering::AcqRel) {
         return;
     }
@@ -1195,13 +1178,13 @@ struct Observations {
 }
 impl Observations {
     fn record(&mut self, sighting: Sighting, game_time: f64, rearm: u16) {
-        let location = lol_companion::jungle_map::nearest(sighting.x, sighting.y);
+        let location = crate::jungle_map::nearest(sighting.x, sighting.y);
         let gap = self
             .last
             .as_ref()
             .map(|(last, _)| (sighting.timestamp - last.timestamp).max(0.0));
         let changed_region = self.last.as_ref().is_some_and(|(last, _)| {
-            lol_companion::jungle_map::nearest(last.x, last.y).region != location.region
+            crate::jungle_map::nearest(last.x, last.y).region != location.region
         });
         let appeared = gap.is_none_or(|gap| gap >= f64::from(rearm));
         let moved = changed_region
@@ -1235,8 +1218,7 @@ impl Observations {
         let age = last.map_or(0.0, |(sighting, _)| {
             (timestamp - sighting.timestamp).max(0.0)
         });
-        let nearest =
-            last.map(|(sighting, _)| lol_companion::jungle_map::nearest(sighting.x, sighting.y));
+        let nearest = last.map(|(sighting, _)| crate::jungle_map::nearest(sighting.x, sighting.y));
         // The classifier may hold its last assignment for two seconds, but
         // that held position is never fed back as new sensor evidence.
         let visible = !facts.is_dead && last.is_some() && age <= 2.0;
@@ -1278,7 +1260,7 @@ fn facts(
     let is_dead = player["isDead"].as_bool().unwrap_or(respawn_timer > 0.0);
     let items = player["items"].as_array();
     let item_gold = items.and_then(|items| catalog_item_gold(items, item_prices));
-    let objectives = lol_companion::jungle_objectives::derive(&live.raw, live.game_time);
+    let objectives = crate::jungle_objectives::derive(&live.raw, live.game_time);
     Ok(JunglerFacts {
         enemy_side: side.to_string(),
         is_dead,
@@ -1299,23 +1281,22 @@ fn facts(
 
 #[cfg(windows)]
 struct View {
-    window: lol_companion::augment_capture::GameWindow,
-    geometry: lol_companion::augment_capture::WindowGeometry,
+    window: crate::augment_capture::GameWindow,
+    geometry: crate::augment_capture::WindowGeometry,
     roi: Rect,
-    capture: lol_companion::augment_capture::Capture,
+    capture: crate::augment_capture::Capture,
     pixels: Vec<u8>,
 }
 #[cfg(windows)]
 impl View {
     fn start(
-        window: lol_companion::augment_capture::GameWindow,
-        geometry: lol_companion::augment_capture::WindowGeometry,
+        window: crate::augment_capture::GameWindow,
+        geometry: crate::augment_capture::WindowGeometry,
         minimap: Rect,
     ) -> Result<Self, String> {
-        let roi =
-            lol_companion::jungle_capture::capture_roi(geometry.frame, geometry.client, minimap)
-                .ok_or("Kalibrierte ROI liegt außerhalb des Capture-Rahmens")?;
-        let capture = lol_companion::augment_capture::Capture::start(window, geometry.frame, true)?;
+        let roi = crate::jungle_capture::capture_roi(geometry.frame, geometry.client, minimap)
+            .ok_or("Kalibrierte ROI liegt außerhalb des Capture-Rahmens")?;
+        let capture = crate::augment_capture::Capture::start(window, geometry.frame, true)?;
         Ok(Self {
             window,
             geometry,
@@ -1327,14 +1308,14 @@ impl View {
 }
 
 fn set_status(
-    app: &AppHandle,
+    app: &Handle,
     generation: u64,
     status: &'static str,
     reason: Option<String>,
     clear: bool,
 ) {
     let snapshot = {
-        let tracker = app.state::<JungleTracker>();
+        let tracker = app.backend().jungle_tracker;
         let mut inner = tracker.inner.lock_recover();
         if inner.generation != generation || inner.live.is_none() {
             return;
@@ -1351,14 +1332,14 @@ fn set_status(
         }
         inner.next()
     };
-    let _ = app.emit(EVENT, snapshot);
+    let _ = app.backend().events.publish_sync(EVENT, snapshot);
 }
-fn current(app: &AppHandle, generation: u64) -> bool {
-    let control = app.state::<AppState>().overlay_snapshot();
+fn current(app: &Handle, generation: u64) -> bool {
+    let control = app.backend().state.overlay_snapshot();
     if !control.enabled {
         return false;
     }
-    let tracker = app.state::<JungleTracker>();
+    let tracker = app.backend().jungle_tracker;
     let inner = tracker.inner.lock_recover();
     inner.snapshot.config.enabled
         && inner.generation == generation
@@ -1370,8 +1351,8 @@ fn current(app: &AppHandle, generation: u64) -> bool {
 }
 
 #[cfg(windows)]
-fn observe_loop(app: AppHandle) {
-    use lol_companion::augment_capture as capture;
+fn observe_loop(app: Handle) {
+    use crate::augment_capture as capture;
     capture::per_monitor_dpi_thread();
     let mut winrt = None;
     let origin = Instant::now();
@@ -1391,7 +1372,7 @@ fn observe_loop(app: AppHandle) {
     loop {
         let started = Instant::now();
         let active = {
-            let tracker = app.state::<JungleTracker>();
+            let tracker = app.backend().jungle_tracker;
             let inner = tracker.inner.lock_recover();
             inner
                 .snapshot
@@ -1418,7 +1399,7 @@ fn observe_loop(app: AppHandle) {
             probability = None;
             frame_at = None;
             let stale = {
-                let tracker = app.state::<JungleTracker>();
+                let tracker = app.backend().jungle_tracker;
                 let mut inner = tracker.inner.lock_recover();
                 if inner.live.as_ref().is_some_and(|live| {
                     live.received.elapsed() > LIVE_TTL || live.clock_changed.elapsed() > CLOCK_TTL
@@ -1432,7 +1413,7 @@ fn observe_loop(app: AppHandle) {
                 }
             };
             if let Some(snapshot) = stale {
-                let _ = app.emit(EVENT, snapshot);
+                let _ = app.backend().events.publish_sync(EVENT, snapshot);
             }
             std::thread::sleep(Duration::from_millis(200));
             continue;
@@ -1613,7 +1594,7 @@ fn observe_loop(app: AppHandle) {
                     );
                 }
                 let snapshot = {
-                    let tracker = app.state::<JungleTracker>();
+                    let tracker = app.backend().jungle_tracker;
                     let mut inner = tracker.inner.lock_recover();
                     if inner.generation != live.epoch
                         || !inner.snapshot.config.enabled
@@ -1640,7 +1621,7 @@ fn observe_loop(app: AppHandle) {
                     );
                 }
                 if current(&app, live.epoch) {
-                    let _ = app.emit(EVENT, snapshot);
+                    let _ = app.backend().events.publish_sync(EVENT, snapshot);
                 }
                 last_emit = Instant::now();
             }
@@ -1724,7 +1705,7 @@ mod tests {
         let held = observations.status(&live, &facts, 15, 102.0);
         assert_eq!(
             held.location.as_deref(),
-            Some(lol_companion::jungle_map::nearest(0.68, 0.693).name)
+            Some(crate::jungle_map::nearest(0.68, 0.693).name)
         );
         let fading = observations.status(&live, &facts, 15, 102.001);
         assert!(fading.location.is_none() && !fading.is_mia);
@@ -1808,8 +1789,8 @@ mod tests {
 }
 
 #[cfg(not(windows))]
-fn observe_loop(app: AppHandle) {
-    let generation = app.state::<JungleTracker>().inner.lock_recover().generation;
+fn observe_loop(app: Handle) {
+    let generation = app.backend().jungle_tracker.inner.lock_recover().generation;
     set_status(
         &app,
         generation,

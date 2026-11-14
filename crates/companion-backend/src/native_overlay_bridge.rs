@@ -1,28 +1,17 @@
 //! A narrow, outbound-only snapshot channel to our own DX11 renderer. It has no
 //! attach or injection command and adds no game or memory access.
+use crate::augment_selection::Snapshot;
+use crate::host::Handle;
 use crate::lock_ext::LockExt;
 use crate::state::{AppState, OverlayControl};
-use lol_companion::augment_selection::Snapshot;
+use companion_ipc::pipe::{client_pid, create_with_user_acl, current_user_sid};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
-use std::os::windows::io::AsRawHandle;
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
-use windows::core::{HSTRING, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
-use windows::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
-};
-use windows::Win32::Security::{
-    GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY,
-    TOKEN_USER,
-};
-use windows::Win32::System::Pipes::GetNamedPipeClientProcessId;
-use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 const MAX_FRAME_BYTES: usize = 65536;
 const TICK: Duration = Duration::from_millis(250);
@@ -142,7 +131,7 @@ impl Default for NativeOverlayBridge {
     }
 }
 impl NativeOverlayBridge {
-    pub(crate) fn invalidate(&self) {
+    pub fn invalidate(&self) {
         *self.minimap.lock_recover() = MinimapState::default();
     }
     fn record(&self, control: OverlayControl, binding: Option<EvidenceBinding>, now: u64) -> bool {
@@ -214,11 +203,11 @@ fn game_client_matches(connected: bool, client: Option<u32>, game: Option<u32>) 
             .filter(|pid| *pid > 0)
             .is_some_and(|pid| game == Some(pid))
 }
-fn active_rect(state: &AppState) -> Option<BoundRect> {
-    if !state.in_game.load(Ordering::Acquire) || !crate::win_overlay::league_game_is_foreground() {
+fn active_rect(app: &Handle, state: &AppState) -> Option<BoundRect> {
+    if !state.in_game.load(Ordering::Acquire) || !app.league_game_is_foreground() {
         return None;
     }
-    let bounds = crate::win_overlay::league_game_client_bounds()?;
+    let bounds = app.league_game_client_bounds()?;
     Some(BoundRect {
         x: bounds.left,
         y: bounds.top,
@@ -233,7 +222,7 @@ fn active_rect(state: &AppState) -> Option<BoundRect> {
 /// Uses exactly the values from the existing `live` event. It never substitutes
 /// a match.
 pub(crate) fn record_live(
-    app: &AppHandle,
+    app: &Handle,
     requested_control: OverlayControl,
     context: &serde_json::Value,
     observed: Option<u64>,
@@ -248,9 +237,9 @@ pub(crate) fn record_live(
                 .ok()?,
         })
     })();
-    let state = app.state::<AppState>();
-    let accepted = app.state::<NativeOverlayBridge>().record_current(
-        &state,
+    let state = app.backend().state;
+    let accepted = app.backend().native_overlay.record_current(
+        state,
         requested_control,
         binding.clone(),
         unix_ms(),
@@ -261,18 +250,17 @@ pub(crate) fn record_live(
         None
     }
 }
-#[tauri::command]
 pub fn publish_native_overlay_minimap(
-    window: WebviewWindow,
-    app: AppHandle,
-    bridge: State<'_, NativeOverlayBridge>,
+    window_label: &str,
+    app: &Handle,
+    bridge: &NativeOverlayBridge,
     mut frame: MinimapFrame,
 ) -> Result<(), String> {
-    if window.label() != "overlay" {
+    if window_label != "overlay" {
         return Err("Nur das Overlayfenster darf Timer veröffentlichen.".into());
     }
-    let state = app.state::<AppState>();
-    let rect = active_rect(&state);
+    let state = app.backend().state;
+    let rect = active_rect(app, state);
     let control = state.overlay_control.lock_recover();
     let _ = bridge.frame(*control, rect.as_ref(), unix_ms());
     frame.ttl_ms = EVIDENCE_TTL_MS;
@@ -285,91 +273,18 @@ fn unix_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |t| t.as_millis().min(u128::from(u64::MAX)) as u64)
 }
-struct ProcessToken(HANDLE);
-impl Drop for ProcessToken {
-    fn drop(&mut self) {
-        let _ = unsafe { CloseHandle(self.0) };
-    }
-}
-struct LocalAllocation(HLOCAL);
-impl Drop for LocalAllocation {
-    fn drop(&mut self) {
-        let _ = unsafe { LocalFree(Some(self.0)) };
-    }
-}
-fn current_user_sid() -> Result<String, &'static str> {
-    let mut handle = HANDLE::default();
-    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut handle) }
-        .map_err(|_| "identity_unavailable")?;
-    let token = ProcessToken(handle);
-    let mut length = 0;
-    let _ = unsafe { GetTokenInformation(token.0, TokenUser, None, 0, &mut length) };
-    if length < std::mem::size_of::<TOKEN_USER>() as u32 || length > 65536 {
-        return Err("identity_unavailable");
-    }
-    let mut buffer = vec![0_usize; (length as usize).div_ceil(std::mem::size_of::<usize>())];
-    unsafe {
-        GetTokenInformation(
-            token.0,
-            TokenUser,
-            Some(buffer.as_mut_ptr().cast()),
-            length,
-            &mut length,
-        )
-    }
-    .map_err(|_| "identity_unavailable")?;
-    let user = unsafe { &*buffer.as_ptr().cast::<TOKEN_USER>() };
-    let mut text = PWSTR::null();
-    unsafe { ConvertSidToStringSidW(user.User.Sid, &mut text) }
-        .map_err(|_| "identity_unavailable")?;
-    let _allocation = LocalAllocation(HLOCAL(text.0.cast()));
-    unsafe { text.to_string() }.map_err(|_| "identity_unavailable")
-}
-fn security_sddl(sid: &str) -> Result<String, &'static str> {
-    if !sid.starts_with("S-1-")
-        || sid.len() > 184
-        || !sid[4..].bytes().all(|b| b.is_ascii_digit() || b == b'-')
-    {
-        return Err("identity_unavailable");
-    }
-    Ok(format!("D:P(A;;GRGW;;;{sid})"))
-}
+/// Outbound only, one instance, remote clients refused; the user-bound ACL
+/// comes from `companion_ipc::pipe`, which the overlay pipe shares.
 fn create_server(name: &str, sid: &str) -> io::Result<NamedPipeServer> {
-    let sddl = security_sddl(sid).map_err(io::Error::other)?;
-    let mut descriptor = PSECURITY_DESCRIPTOR::default();
-    unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            &HSTRING::from(sddl),
-            1,
-            &mut descriptor,
-            None,
-        )
-    }
-    .map_err(io::Error::other)?;
-    let _allocation = LocalAllocation(HLOCAL(descriptor.0));
-    let mut attributes = SECURITY_ATTRIBUTES {
-        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: descriptor.0,
-        bInheritHandle: false.into(),
-    };
-    unsafe {
-        ServerOptions::new()
-            .access_inbound(false)
-            .access_outbound(true)
-            .reject_remote_clients(true)
-            .first_pipe_instance(true)
-            .max_instances(1)
-            .out_buffer_size(MAX_FRAME_BYTES as u32)
-            .create_with_security_attributes_raw(
-                name,
-                (&mut attributes as *mut SECURITY_ATTRIBUTES).cast(),
-            )
-    }
-}
-fn client_pid(pipe: &NamedPipeServer) -> Option<u32> {
-    let mut pid = 0;
-    unsafe { GetNamedPipeClientProcessId(HANDLE(pipe.as_raw_handle()), &mut pid) }.ok()?;
-    (pid > 0).then_some(pid)
+    let mut options = ServerOptions::new();
+    options
+        .access_inbound(false)
+        .access_outbound(true)
+        .reject_remote_clients(true)
+        .first_pipe_instance(true)
+        .max_instances(1)
+        .out_buffer_size(MAX_FRAME_BYTES as u32);
+    create_with_user_acl(&options, name, sid)
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -441,7 +356,7 @@ fn coherent_snapshot(
 }
 
 fn idle_selection() -> Snapshot {
-    lol_companion::augment_selection::SelectionState::default().snapshot(0)
+    crate::augment_selection::SelectionState::default().snapshot(0)
 }
 
 fn selection_for_peer(
@@ -458,9 +373,9 @@ fn selection_for_peer(
     }
     (true, selection)
 }
-pub(crate) fn start(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        let bridge = app.state::<NativeOverlayBridge>();
+pub fn start(app: Handle) {
+    app.runtime().spawn(async move {
+        let bridge = app.backend().native_overlay;
         let sid = match current_user_sid() {
             Ok(sid) => sid,
             Err(_) => return,
@@ -483,25 +398,23 @@ pub(crate) fn start(app: AppHandle) {
             loop {
                 interval.tick().await;
                 let mut peer_matched = false;
-                let (control, mut selection) = coherent_snapshot(&app.state::<AppState>(), || {
-                    let (matched, selection) =
-                        selection_for_peer(peer, crate::win_overlay::league_game_pid, || {
-                            app.state::<crate::augment_overlay::AugmentOverlay>()
-                                .snapshot_typed()
-                        });
+                let (control, mut selection) = coherent_snapshot(app.backend().state, || {
+                    let (matched, selection) = selection_for_peer(
+                        peer,
+                        || app.league_game_pid(),
+                        || app.backend().augment_overlay.snapshot_typed(),
+                    );
                     peer_matched = matched;
                     selection
                 });
-                let state = app.state::<AppState>();
-                let rect = active_rect(&state);
+                let state = app.backend().state;
+                let rect = active_rect(&app, state);
                 let minimap = {
                     let current = state.overlay_control.lock_recover();
                     if *current != control {
                         continue;
                     }
-                    if peer_matched
-                        && game_client_matches(true, peer, crate::win_overlay::league_game_pid())
-                    {
+                    if peer_matched && game_client_matches(true, peer, app.league_game_pid()) {
                         bridge.frame(control, rect.as_ref(), unix_ms())
                     } else {
                         selection = idle_selection();
@@ -532,7 +445,8 @@ pub(crate) fn start(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lol_companion::augment_selection::SelectionState;
+    use crate::augment_selection::SelectionState;
+    use companion_ipc::pipe::security_sddl;
     use serde_json::json;
     fn sample(now: u64) -> (EvidenceBinding, MinimapFrame) {
         let binding = EvidenceBinding {
@@ -699,10 +613,7 @@ mod tests {
                 || panic!("unmatched peer must not read live choices"),
             );
             assert!(!matched);
-            assert_eq!(
-                selection.phase,
-                lol_companion::augment_selection::Phase::Idle
-            );
+            assert_eq!(selection.phase, crate::augment_selection::Phase::Idle);
             assert!(selection.choices.is_empty() && selection.match_session_id.is_none());
         }
     }
