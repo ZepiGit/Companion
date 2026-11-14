@@ -239,10 +239,9 @@ fn a_release_frame_saves_the_final_pointer_position() {
         ..Default::default()
     };
 
-    // Warmup: egui hit-tests against the widget rects of the PREVIOUS pass,
-    // so the panel must have been interacted with once before the press.
+    let slots = [(Panel::Items, rect)];
     let mut output = ctx.run_ui(input_of(vec![], 0.0), |ui| {
-        app.wire_drag(ui, rect, Panel::Items, view)
+        app.wire_drag(ui, &slots, view, None)
     });
     // A headless run never paints, so the texture updates are dropped.
     output.textures_delta.clear();
@@ -258,7 +257,7 @@ fn a_release_frame_saves_the_final_pointer_position() {
         }],
         1.0,
     );
-    let mut output = ctx.run_ui(pressed, |ui| app.wire_drag(ui, rect, Panel::Items, view));
+    let mut output = ctx.run_ui(pressed, |ui| app.wire_drag(ui, &slots, view, None));
     output.textures_delta.clear();
 
     // The pointer moves to (200, 100) and releases at (260, 160) in the
@@ -277,7 +276,7 @@ fn a_release_frame_saves_the_final_pointer_position() {
         2.0,
     );
     let mut output = ctx.run_ui(moved_and_released, |ui| {
-        app.wire_drag(ui, rect, Panel::Items, view)
+        app.wire_drag(ui, &slots, view, None)
     });
     output.textures_delta.clear();
 
@@ -294,5 +293,278 @@ fn a_release_frame_saves_the_final_pointer_position() {
         map["panel"],
         serde_json::json!({ "x": 230.0, "y": 130.0 }),
         "the release position (not the previous frame's) is saved"
+    );
+}
+
+/// The shell of the gesture cases: a store the frame writes the saved
+/// position into, and a shell that records what leaves for the host.
+struct DragRig {
+    ctx: egui::Context,
+    app: companion_overlay::app::OverlayApp,
+    saved: Arc<RecordingPositionShell>,
+    time: f64,
+    /// The panels of every frame, in DOM order.
+    slots: Vec<(Panel, egui::Rect)>,
+    /// The calibration frame above them, if any.
+    tool_frame: Option<egui::Rect>,
+}
+
+impl DragRig {
+    fn new() -> Self {
+        let shared = Arc::new(Mutex::new(companion_overlay::store::OverlayState::new()));
+        let saved = Arc::new(RecordingPositionShell::default());
+        let shell: Arc<dyn companion_overlay::app::Shell> = saved.clone();
+        let app = companion_overlay::app::OverlayApp::new(
+            companion_overlay::store::OverlayState::new(),
+            true,
+        )
+        .with_shared(shared)
+        .with_shell(shell);
+        Self {
+            ctx: egui::Context::default(),
+            app,
+            saved,
+            time: 0.0,
+            slots: vec![(Panel::Items, PANEL)],
+            tool_frame: None,
+        }
+    }
+
+    fn input(&mut self, events: Vec<egui::Event>) -> egui::RawInput {
+        self.time += 1.0;
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1920.0, 1080.0),
+            )),
+            events,
+            time: Some(self.time),
+            ..Default::default()
+        }
+    }
+
+    /// One frame with `events`, in which the panels are wired.
+    fn frame(&mut self, events: Vec<egui::Event>) {
+        let input = self.input(events);
+        let (app, slots, tool_frame) = (&mut self.app, &self.slots, self.tool_frame);
+        let mut output = self.ctx.run_ui(input, |ui| {
+            app.wire_drag(ui, slots, (1920.0, 1080.0), tool_frame)
+        });
+        output.textures_delta.clear();
+    }
+
+    /// One frame with `events` in which move mode is over: nobody wires the
+    /// panels.
+    fn frame_without_drag(&mut self, events: Vec<egui::Event>) {
+        let input = self.input(events);
+        let mut output = self.ctx.run_ui(input, |_| {});
+        output.textures_delta.clear();
+    }
+
+    /// The positions saved so far, in order, as `(x, y)` of the `panel` entry.
+    fn saves(&self) -> Vec<(f64, f64)> {
+        self.saved
+            .saved
+            .lock()
+            .expect("recording mutex poisoned")
+            .iter()
+            .map(|(_, value)| {
+                let map: serde_json::Value = serde_json::from_str(value).expect("saved map");
+                (
+                    map["panel"]["x"].as_f64().expect("x"),
+                    map["panel"]["y"].as_f64().expect("y"),
+                )
+            })
+            .collect()
+    }
+}
+
+const PANEL: egui::Rect = egui::Rect {
+    min: egui::pos2(50.0, 50.0),
+    max: egui::pos2(210.0, 110.0),
+};
+
+fn press(x: f32, y: f32) -> egui::Event {
+    button(x, y, true)
+}
+
+fn release(x: f32, y: f32) -> egui::Event {
+    button(x, y, false)
+}
+
+fn button(x: f32, y: f32, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos: egui::pos2(x, y),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::default(),
+    }
+}
+
+fn moved(x: f32, y: f32) -> egui::Event {
+    egui::Event::PointerMoved(egui::pos2(x, y))
+}
+
+/// The browser starts the drag at `pointerdown`; egui decides a drag once per
+/// frame at the last pointer position and drops the candidates when the
+/// release is in the same batch, so a whole gesture in one batch used to
+/// vanish. The panel belongs to whoever pressed on it.
+#[test]
+fn a_whole_gesture_in_one_batch_moves_the_panel_and_saves_it() {
+    let mut rig = DragRig::new();
+    rig.frame(vec![]);
+    // Grab at (80, 80), 30 px inside the panel; drag far past the click
+    // threshold and let go, all in one batch.
+    rig.frame(vec![
+        moved(80.0, 80.0),
+        press(80.0, 80.0),
+        moved(200.0, 100.0),
+        release(260.0, 160.0),
+    ]);
+    assert_eq!(rig.saves(), vec![(230.0, 130.0)]);
+}
+
+#[test]
+fn a_gesture_split_across_frames_drags_the_same() {
+    let mut rig = DragRig::new();
+    rig.frame(vec![moved(80.0, 80.0)]);
+    rig.frame(vec![press(80.0, 80.0)]);
+    rig.frame(vec![moved(200.0, 100.0)]);
+    assert_eq!(
+        rig.saves(),
+        vec![],
+        "nothing is saved while the button is down"
+    );
+    rig.frame(vec![release(200.0, 100.0)]);
+    assert_eq!(rig.saves(), vec![(170.0, 70.0)]);
+}
+
+#[test]
+fn a_press_and_move_in_one_batch_and_the_release_in_the_next() {
+    let mut rig = DragRig::new();
+    rig.frame(vec![press(80.0, 80.0), moved(300.0, 200.0)]);
+    rig.frame(vec![release(300.0, 200.0)]);
+    assert_eq!(rig.saves(), vec![(270.0, 170.0)]);
+}
+
+#[test]
+fn two_gestures_in_one_batch_save_one_position_each() {
+    let mut rig = DragRig::new();
+    rig.frame(vec![
+        press(80.0, 80.0),
+        moved(100.0, 90.0),
+        release(100.0, 90.0),
+        press(100.0, 90.0),
+        moved(160.0, 130.0),
+        release(160.0, 130.0),
+    ]);
+    // The second press grabs at the panel's saved place, which the layout
+    // moves next frame; within the batch it still starts at the old origin.
+    assert_eq!(rig.saves().len(), 2);
+    assert_eq!(rig.saves()[0], (70.0, 60.0));
+}
+
+#[test]
+fn the_press_decides_the_owner_not_where_the_pointer_ends() {
+    let mut rig = DragRig::new();
+    // Pressed beside the panel and dragged over it: nothing of the panel.
+    rig.frame(vec![
+        press(20.0, 20.0),
+        moved(100.0, 80.0),
+        release(100.0, 80.0),
+    ]);
+    assert_eq!(rig.saves(), vec![]);
+    // Pressed on the panel and let go far away: the panel's.
+    rig.frame(vec![
+        press(80.0, 80.0),
+        moved(900.0, 700.0),
+        release(900.0, 700.0),
+    ]);
+    assert_eq!(rig.saves(), vec![(870.0, 670.0)]);
+}
+
+#[test]
+fn a_press_belongs_to_the_panel_on_top() {
+    let mut rig = DragRig::new();
+    let above = egui::Rect::from_min_size(egui::pos2(100.0, 70.0), egui::vec2(160.0, 60.0));
+    rig.slots = vec![(Panel::Items, PANEL), (Panel::Skills, above)];
+    rig.frame(vec![
+        press(120.0, 80.0),
+        moved(130.0, 90.0),
+        release(130.0, 90.0),
+    ]);
+    let saved = rig.saved.saved.lock().expect("recording mutex poisoned");
+    assert_eq!(saved.len(), 1, "one press, one panel");
+    let map: serde_json::Value = serde_json::from_str(&saved[0].1).expect("saved map");
+    assert_eq!(map["skills"], serde_json::json!({ "x": 110.0, "y": 80.0 }));
+    assert!(map.get("panel").is_none(), "the panel below is left alone");
+}
+
+#[test]
+fn the_calibration_frame_keeps_the_presses_on_it() {
+    // The frame lies above the panels, like z-index 20 of the page.
+    let mut rig = DragRig::new();
+    rig.tool_frame = Some(egui::Rect::from_min_size(
+        egui::pos2(60.0, 60.0),
+        egui::vec2(300.0, 300.0),
+    ));
+    rig.frame(vec![
+        press(80.0, 80.0),
+        moved(200.0, 100.0),
+        release(200.0, 100.0),
+    ]);
+    assert_eq!(rig.saves(), vec![]);
+}
+
+#[test]
+fn lost_focus_ends_the_drag_where_it_stands() {
+    // `pointercancel` runs `endDrag` too.
+    let mut rig = DragRig::new();
+    rig.frame(vec![
+        press(80.0, 80.0),
+        moved(200.0, 100.0),
+        egui::Event::WindowFocused(false),
+        // What follows belongs to a new gesture, not to the cancelled drag.
+        moved(500.0, 500.0),
+        release(500.0, 500.0),
+    ]);
+    assert_eq!(rig.saves(), vec![(170.0, 70.0)]);
+}
+
+#[test]
+fn a_pointer_that_leaves_the_window_keeps_its_drag() {
+    // `setPointerCapture`: the drag goes on outside the window.
+    let mut rig = DragRig::new();
+    rig.frame(vec![press(80.0, 80.0), moved(200.0, 100.0)]);
+    rig.frame(vec![egui::Event::PointerGone]);
+    assert_eq!(rig.saves(), vec![], "leaving does not end it");
+    rig.frame(vec![moved(300.0, 150.0), release(300.0, 150.0)]);
+    assert_eq!(rig.saves(), vec![(270.0, 120.0)]);
+}
+
+#[test]
+fn a_release_that_never_comes_ends_at_the_next_press() {
+    let mut rig = DragRig::new();
+    rig.frame(vec![press(80.0, 80.0), moved(200.0, 100.0)]);
+    // The button went up outside everything we hear; the next press (on
+    // nothing) is where the old drag ends, at the place it had reached.
+    rig.frame(vec![press(900.0, 900.0)]);
+    assert_eq!(rig.saves(), vec![(170.0, 70.0)]);
+    rig.frame(vec![moved(1000.0, 1000.0), release(1000.0, 1000.0)]);
+    assert_eq!(rig.saves().len(), 1, "the new press owned nothing");
+}
+
+#[test]
+fn a_pass_without_the_panels_lets_the_press_go() {
+    // Move mode ends between the press and the release: nothing sees the
+    // rest of the gesture, and the drag is over at the next pass.
+    let mut rig = DragRig::new();
+    rig.frame(vec![press(80.0, 80.0), moved(200.0, 100.0)]);
+    rig.frame_without_drag(vec![moved(600.0, 600.0)]);
+    rig.frame(vec![moved(700.0, 700.0), release(700.0, 700.0)]);
+    assert_eq!(
+        rig.saves(),
+        vec![(170.0, 70.0)],
+        "saved where the last pass that saw the press left it"
     );
 }

@@ -4,11 +4,13 @@
 //!
 //! Panels sit absolutely positioned like the JS ones: the start position per
 //! panel comes from `layout` (anchors, saved `overlayPanelPos_v1`, stack).
-//! In move mode every movable panel shows its move chrome (dashed frame plus
-//! name, ui/overlay.html:73-87), drags through `drag`, and a "Fertig" button
-//! ends the mode. Hold panels stay hidden until their key is down: the gate
-//! resolves each panel's `overlayHold_v1` entry through
-//! `PanelGate::hold_for` and only opens while the `global-key` set has it.
+//! In move mode every movable panel keeps the content it has and gets the
+//! dashed outline on top, an empty one shows its name instead
+//! (`PanelGate::move_view`, ui/overlay.html:73-87). The panels drag through
+//! `drag`, and a "Fertig" button ends the mode. Hold panels stay hidden
+//! until their key is down: the gate resolves each panel's `overlayHold_v1`
+//! entry through `PanelGate::hold_for` and only opens while the `global-key`
+//! set has it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -28,9 +30,11 @@ use egui::Color32;
 
 use crate::catalog::ItemCatalog;
 use crate::drag::PanelDrag;
-use crate::gate::{Deadlines, GateInput, Panel, PanelGate, Stamp, WallObservation};
+use crate::gate::{Deadlines, GateInput, MoveView, Panel, PanelGate, Stamp, WallObservation};
+use crate::gesture::{self, Step};
 use crate::icons::IconCache;
 use crate::layout;
+use crate::move_mode;
 use crate::panels::augment_badges;
 use crate::panels::item_diff;
 use crate::panels::next_buy;
@@ -39,7 +43,7 @@ use crate::panels::timers;
 use crate::panels::wards;
 use crate::panels::{self, PanelCtx, PanelModel};
 use crate::store::{OverlayState, Parsed, RawPayload, Received};
-use crate::theme::Theme;
+use crate::theme::{css_color, has_bold, Theme, BOLD_FAMILY};
 
 /// Default of the opacity slider when the key is absent (ui/overlay.js:70).
 pub const DEFAULT_OPACITY_PERCENT: f64 = companion_core::overlay::next_buy::DEFAULT_OPACITY_PERCENT;
@@ -316,77 +320,118 @@ impl OverlayApp {
     }
 
     /// The pointer handlers of overlay.js (:159-193): start on press, follow
-    /// the pointer clamped to the viewport, save on release. `move_to`
-    /// returns `false`-shaped `None` while nothing is dragged, and the
-    /// repaint keeps the dragged panel under the pointer between frames.
-    /// Public so the oracle drives the exact pointer → shell wiring. The
-    /// clamp uses the size of `rect`, the box the panel occupies, like the
-    /// JS `el.offsetWidth`/`offsetHeight` (overlay.js:174-175).
+    /// the pointer clamped to the viewport, save on release. `slots` are the
+    /// panels on screen in move mode with the box each occupies, in DOM order
+    /// (a later one lies above an earlier one); the clamp uses the size of
+    /// the box like the JS `el.offsetWidth`/`offsetHeight` (overlay.js:174-175).
+    /// `tool_frame` is the minimap calibration frame, which lies above the
+    /// panels and keeps the presses on it.
+    ///
+    /// The frame's input events are read in order ([`gesture::replay`]), like
+    /// the page's listeners run: a press belongs to the panel under it at the
+    /// press, so a whole gesture in one batch drags like a split one. A
+    /// press that is never released ends where the next one starts or when
+    /// focus is lost, and a pointer that leaves the window keeps its drag.
+    /// Public so the oracle drives the exact pointer → shell wiring.
     pub fn wire_drag(
         &mut self,
         ui: &mut egui::Ui,
-        rect: egui::Rect,
-        panel: Panel,
+        slots: &[(Panel, egui::Rect)],
         view: (f64, f64),
+        tool_frame: Option<egui::Rect>,
     ) {
-        let size = (rect.width() as f64, rect.height() as f64);
-        let response = ui.interact(
-            rect,
-            egui::Id::unique(("panel_drag", panel.hold_id())),
-            egui::Sense::drag(),
-        );
-        if response.drag_started() {
-            if let Some(pointer) = response.interact_pointer_pos() {
-                self.drag.start(
-                    panel,
-                    PanelPos {
-                        x: rect.left() as f64,
-                        y: rect.top() as f64,
-                    },
-                    (pointer.x as f64, pointer.y as f64),
-                );
+        let owner_at = |at: egui::Pos2| {
+            // The finish button and the tool panel lie above the panels, the
+            // calibration frame and its targets too.
+            let covered = !panels::minimap_tool::on_layer_of(ui, at)
+                || tool_frame.is_some_and(|frame| frame.contains(at));
+            if covered {
+                return None;
+            }
+            slots
+                .iter()
+                .rev()
+                .find(|(_, rect)| rect.contains(at))
+                .map(|(panel, _)| *panel)
+        };
+        let replay = gesture::replay(ui, egui::Id::unique("panel_press"), true, owner_at);
+        let rect_of = |panel: Panel| {
+            slots
+                .iter()
+                .find(|(slot, _)| *slot == panel)
+                .map(|(_, rect)| *rect)
+        };
+        // A drag whose press this pass did not inherit (move mode was left
+        // and entered again, or another press replaced it) is over.
+        if let Some(active) = self.drag.active() {
+            if replay.held != Some(Some(active)) {
+                self.end_drag();
             }
         }
-        if response.dragged() {
-            if let Some(pointer) = response.interact_pointer_pos() {
-                if self
-                    .drag
-                    .move_to((pointer.x as f64, pointer.y as f64), size, view)
-                    .is_some()
-                {
-                    ui.ctx().request_repaint();
+        for step in replay.steps {
+            match step {
+                Step::Press { pos, owner } => {
+                    // The release of an earlier press never came.
+                    self.end_drag();
+                    if let Some((panel, rect)) = owner.and_then(|p| Some((p, rect_of(p)?))) {
+                        self.drag.start(
+                            panel,
+                            PanelPos {
+                                x: f64::from(rect.left()),
+                                y: f64::from(rect.top()),
+                            },
+                            (f64::from(pos.x), f64::from(pos.y)),
+                        );
+                    }
                 }
-            }
-        }
-        if response.drag_stopped() {
-            // The release frame clears DRAGGED, so a release at a position no
-            // move frame has seen would save the previous frame's position —
-            // or the drag start, when the move landed in the release frame.
-            // The final pointer position is still on the response; take it
-            // before ending (ui/storage.js saves `el.style.left/top`, which
-            // the browser updated on every move).
-            if let Some(pointer) = response.interact_pointer_pos() {
-                self.drag
-                    .move_to((pointer.x as f64, pointer.y as f64), size, view);
-            }
-            if let Some((panel, pos)) = self.drag.end() {
-                self.save_panel_pos(panel, pos);
+                Step::Move {
+                    pos,
+                    owner: Some(panel),
+                } => {
+                    if let Some(rect) = rect_of(panel).filter(|_| self.drag.active() == Some(panel))
+                    {
+                        let size = (f64::from(rect.width()), f64::from(rect.height()));
+                        if self
+                            .drag
+                            .move_to((f64::from(pos.x), f64::from(pos.y)), size, view)
+                            .is_some()
+                        {
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                }
+                Step::Release {
+                    pos,
+                    owner: Some(panel),
+                    at_last_pointer,
+                } => {
+                    // The browser moves to the release point before it fires
+                    // `pointerup`, and ui/storage.js saves `el.style.left/top`
+                    // as the last move left them.
+                    if let Some(rect) = rect_of(panel).filter(|_| !at_last_pointer) {
+                        let size = (f64::from(rect.width()), f64::from(rect.height()));
+                        self.drag
+                            .move_to((f64::from(pos.x), f64::from(pos.y)), size, view);
+                    }
+                    if self.drag.active() == Some(panel) {
+                        self.end_drag();
+                    }
+                }
+                // `pointercancel` ends the drag like `pointerup`.
+                Step::Cancel { owner: Some(panel) } if self.drag.active() == Some(panel) => {
+                    self.end_drag()
+                }
+                _ => {}
             }
         }
     }
 
-    /// `body.moving` chrome (ui/overlay.html:73-87): a dashed accent outline
-    /// and, on the empty placeholder panels, the `⠿ <name>` hint. The
-    /// placeholder panels of this shell are always empty until the panel
-    /// tickets land, so every movable panel shows the hint.
-    fn paint_move_chrome(
-        &mut self,
-        ui: &mut egui::Ui,
-        rect: egui::Rect,
-        panel: Panel,
-        language: &str,
-    ) {
-        paint_move_chrome(ui, rect, panel, &self.theme, language);
+    /// Ends the drag in progress, if any, and saves where it stands
+    /// (overlay.js `endDrag`, also for `pointercancel`).
+    fn end_drag(&mut self) {
+        if let Some((panel, pos)) = self.drag.end() {
+            self.save_panel_pos(panel, pos);
+        }
     }
 
     /// The move-mode finish button. The settings card of the main window
@@ -399,8 +444,14 @@ impl OverlayApp {
 
     /// The minimap layer of this frame and, in move mode, its calibration
     /// tool. The expiry render of the page runs first, on the shared store,
-    /// so the frame paints what it decided.
-    fn paint_minimap(&mut self, ui: &mut egui::Ui, now: Duration, language: &str) {
+    /// so the frame paints what it decided. Returns the box of the tool's
+    /// calibration frame while there is one: it lies above the panels.
+    fn paint_minimap(
+        &mut self,
+        ui: &mut egui::Ui,
+        now: Duration,
+        language: &str,
+    ) -> Option<egui::Rect> {
         let origin = crate::minimap::origin_of(ui.ctx());
         if let Some(shared) = &self.shared {
             if let Ok(mut state) = shared.lock() {
@@ -424,12 +475,11 @@ impl OverlayApp {
             scale: ui.ctx().pixels_per_point(),
         };
         panels::minimap_layer::paint(ui, &view, &ctx);
-        let Some(tool) = tool else {
-            return;
-        };
+        let tool = tool?;
+        let frame = tool.frame.map(panels::minimap_tool::frame_rect);
         let actions = panels::minimap_tool::paint(ui, &tool, &texts, dragging, &ctx);
         if actions.is_empty() {
-            return;
+            return frame;
         }
         // The actions change the store the pipe thread writes too, in the
         // order the user made them; this frame's copy follows.
@@ -450,6 +500,7 @@ impl OverlayApp {
             None => apply(&mut self.state),
         }
         ui.ctx().request_repaint();
+        frame
     }
 }
 
@@ -583,10 +634,10 @@ pub fn receive_event(
     apply_event(state, event, now, items, shell);
 }
 
-/// `body.moving` chrome (ui/overlay.html:73-87). Free function so the kittest
-/// oracle drives the exact code the shell runs. The hint is a label, not
-/// painter text, so AccessKit can find the panel name like the JS
-/// `textContent` assertion can.
+/// `body.moving` chrome of a panel that has nothing to show
+/// (ui/overlay.html:73-87): the dashed accent outline and the `⠿ <name>`
+/// hint. Free function so the kittest oracle drives the exact code the shell
+/// runs.
 pub fn paint_move_chrome(
     ui: &mut egui::Ui,
     rect: egui::Rect,
@@ -594,43 +645,117 @@ pub fn paint_move_chrome(
     theme: &Theme,
     language: &str,
 ) {
+    paint_move_hint(ui, rect, panel, theme, language);
+    paint_move_outline(ui, rect, theme);
+}
+
+/// The dashed accent outline `body.moving` gives every movable panel, over
+/// whatever the panel shows (ui/overlay.html:77, `outline: 2px dashed`).
+pub fn paint_move_outline(ui: &mut egui::Ui, rect: egui::Rect, theme: &Theme) {
     // color-mix(in srgb, var(--accent) 80%, transparent) — accent at 80%
-    // alpha, painted inside the border like the CSS outline.
+    // alpha, painted inside the border box.
     let accent = theme.accent;
     let outline = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 204);
-    ui.painter().rect_stroke(
+    let stroke = egui::Stroke::new(MOVE_OUTLINE, outline);
+    let inner = rect.shrink(MOVE_OUTLINE / 2.0);
+    for side in [
+        [inner.left_top(), inner.right_top()],
+        [inner.right_top(), inner.right_bottom()],
+        [inner.right_bottom(), inner.left_bottom()],
+        [inner.left_bottom(), inner.left_top()],
+    ] {
+        ui.painter()
+            .extend(egui::Shape::dashed_line(&side, stroke, 6.0, 6.0));
+    }
+}
+
+/// `outline: 2px dashed`.
+const MOVE_OUTLINE: f32 = 2.0;
+
+/// The plate of a plate panel behind its placeholder: the plate colour and
+/// the 1 px border of `#panel, #timers, .opanel` (ui/overlay.html:58-68). A
+/// panel with content paints its own.
+fn paint_placeholder_plate(ui: &mut egui::Ui, rect: egui::Rect, panel: Panel, plate: Color32) {
+    if !move_mode::plated(panel) {
+        return;
+    }
+    ui.painter().rect(
         rect,
         0.0,
-        egui::Stroke::new(2.0, outline),
+        plate,
+        egui::Stroke::new(1.0, css_color("#262626")),
         egui::StrokeKind::Inside,
     );
-    if let Some(key) = name_key(panel) {
-        // The drag-handle dots of the JS hint (`⠿`, overlay.js:257) are
-        // painted instead of typed: the shipped JetBrains Mono has no
-        // braille glyph (U+283F), and a missing glyph would render as tofu.
-        // The label carries the panel name alone, which is exactly what the
-        // JS test matches (`textContent` vs the title).
-        let dots = rect.left_top() + egui::vec2(6.0, 6.0);
-        for column in 0..2 {
-            for row in 0..3 {
-                ui.painter().circle_filled(
-                    dots + egui::vec2(column as f32 * 4.0, row as f32 * 4.0),
-                    1.0,
-                    theme.accent2,
-                );
-            }
+}
+
+/// The name of a placeholder in the hint's face: `.op-move-hint` is 11px, bold
+/// and spaced by 0.04em (ui/overlay.html:81-87).
+fn hint_job(ctx: &egui::Context, theme: &Theme, text: &str) -> egui::text::LayoutJob {
+    let family = if has_bold(ctx) {
+        egui::FontFamily::Name(BOLD_FAMILY.into())
+    } else {
+        egui::FontFamily::Monospace
+    };
+    let mut format = egui::text::TextFormat::simple(
+        egui::FontId::new(move_mode::HINT_FONT, family),
+        theme.accent2,
+    );
+    format.extra_letter_spacing = move_mode::HINT_SPACING;
+    let mut job = egui::text::LayoutJob::default();
+    job.append(text, 0.0, format);
+    job
+}
+
+/// How wide the name of `panel` is in the hint, `0` for a panel without one.
+fn hint_width(ui: &egui::Ui, theme: &Theme, panel: Panel, language: &str) -> f64 {
+    let Some(key) = name_key(panel) else {
+        return 0.0;
+    };
+    let job = hint_job(ui.ctx(), theme, &tr(key, lang_of(language)));
+    f64::from(ui.painter().layout_job(job).size().x)
+}
+
+/// The `⠿ <name>` hint of an empty panel, in the panel's box. The hint is a
+/// label, not painter text, so AccessKit can find the panel name like the JS
+/// `textContent` assertion can.
+fn paint_move_hint(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    panel: Panel,
+    theme: &Theme,
+    language: &str,
+) {
+    let Some(key) = name_key(panel) else {
+        return;
+    };
+    // The content box of the panel: inside the plate's border and padding.
+    let (inset_x, inset_y) = move_mode::inset(panel);
+    let content = rect.min + egui::vec2(inset_x as f32, inset_y as f32);
+    // The drag-handle dots of the JS hint (`⠿`, overlay.js:257) are painted
+    // instead of typed: the shipped JetBrains Mono has no braille glyph
+    // (U+283F), and a missing glyph would render as tofu. The label carries
+    // the panel name alone, which is exactly what the JS test matches
+    // (`textContent` vs the title).
+    let dots = content + egui::vec2(2.0, 2.0);
+    for column in 0..2 {
+        for row in 0..3 {
+            ui.painter().circle_filled(
+                dots + egui::vec2(column as f32 * 4.0, row as f32 * 4.0),
+                1.0,
+                theme.accent2,
+            );
         }
-        let mut hint = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(rect.translate(egui::vec2(16.0, 3.0)))
-                .id_salt(("move_hint", panel.hold_id())),
-        );
-        hint.label(
-            egui::RichText::new(tr(key, lang_of(language)))
-                .color(theme.accent2)
-                .size(theme.font_size_sm),
-        );
     }
+    let mut hint = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(egui::Rect::from_min_size(
+                content + egui::vec2(move_mode::HINT_PREFIX as f32, 0.0),
+                rect.size(),
+            ))
+            .id_salt(("move_hint", panel.hold_id())),
+    );
+    let job = hint_job(ui.ctx(), theme, &tr(key, lang_of(language)));
+    hint.add(egui::Label::new(job).extend());
 }
 
 /// The move-mode finish button. Free function so the kittest oracle clicks
@@ -712,51 +837,45 @@ impl eframe::App for OverlayApp {
             .get_json(keys::OVERLAY_PANEL_POS_V1)
             .unwrap_or_default();
         let mut stack = layout::Stack::new(view_size.0);
+        let models = Models {
+            next_buy: &next_buy_model,
+            item_diff: item_diff_view.as_ref(),
+            skills: &skills_model,
+            wards: wards_model.as_ref(),
+            timeline: &timeline,
+        };
+        // The panels on screen in move mode and the box of each, for the drag.
+        let mut slots = Vec::new();
         for panel in Panel::MOVABLE {
             // The plate is measured before it is placed, so the position and
             // the clamp use its real size (the JS reads `offsetWidth`, which
             // is at least 340 px for `#panel`) instead of the placeholder
             // size. A panel that is hidden now keeps the size of its last
             // frame; one that never painted has the default.
-            if panel == Panel::Items {
-                if let Some(size) = next_buy::plate_size(ui, &next_buy_model, &self.icons) {
-                    // Rounded up to whole pixels: the clamp must never leave
-                    // a fraction of the plate outside the screen.
-                    self.sizes
-                        .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
+            let measured = models.measure(ui, panel, &self.icons);
+            if let Some(size) = measured {
+                self.sizes.insert(panel, size);
+            }
+            // In move mode every panel is displayed, with its content or
+            // with its name, and has the box of what it shows.
+            let in_move_mode = moving.then(|| {
+                self.gate
+                    .move_view(panel, &self.gate_input(panel, now), measured.is_some())
+            });
+            let size = match (in_move_mode, measured) {
+                (Some(MoveView::Content), Some(measured)) => {
+                    move_mode::content_size(panel, measured)
                 }
-            }
-            // The axis has a fixed width and the height of the window, which
-            // is what the JS measures once the panel is shown.
-            if panel == Panel::Timers {
-                if let Some(axis) = &timeline.axis {
-                    let (width, height) = axis.size();
-                    self.sizes.insert(panel, (width.ceil(), height.ceil()));
-                }
-            }
-            if let (Panel::Wards, Some(model)) = (panel, &wards_model) {
-                let size = wards::plate_size(ui, model);
-                self.sizes
-                    .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
-            }
-            if panel == Panel::ItemDiff {
-                if let Some(view) = &item_diff_view {
-                    let size = item_diff::panel_size(ui, view);
-                    self.sizes
-                        .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
-                }
-            }
-            if panel == Panel::Skills {
-                if let Some(size) = skills::plate_size(ui, &skills_model) {
-                    self.sizes
-                        .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
-                }
-            }
-            let size = self
-                .sizes
-                .get(&panel)
-                .copied()
-                .unwrap_or(layout::DEFAULT_PANEL_SIZE);
+                (Some(MoveView::Placeholder), _) => move_mode::placeholder_size(
+                    panel,
+                    hint_width(ui, &self.theme, panel, &language),
+                ),
+                _ => self
+                    .sizes
+                    .get(&panel)
+                    .copied()
+                    .unwrap_or(layout::DEFAULT_PANEL_SIZE),
+            };
             let mut pos = layout::position(
                 panel,
                 read_panel_pos(&saved, panel.hold_id()),
@@ -773,44 +892,46 @@ impl eframe::App for OverlayApp {
                 egui::pos2(pos.x as f32, pos.y as f32),
                 egui::vec2(size.0 as f32, size.1 as f32),
             );
-            if moving {
-                self.paint_move_chrome(ui, rect, panel, &language);
-                self.wire_drag(ui, rect, panel, view_size);
-            } else if panel == Panel::Timers {
-                // Each row group already passed its own gate in the model.
-                if let Some(axis) = &timeline.axis {
-                    paint_timers_at(ui, rect, axis);
+            let ctx = PanelCtx {
+                theme: &self.theme,
+                language: &language,
+                scale: ui.ctx().pixels_per_point(),
+            };
+            match in_move_mode {
+                Some(MoveView::Content) => {
+                    // What the panel shows outside move mode, then the
+                    // outline over it.
+                    models.paint(ui, rect, panel, &model, &ctx, &self.icons);
+                    paint_move_outline(ui, rect, &self.theme);
+                    slots.push((panel, rect));
                 }
-            } else if self.gate.visible(panel, &self.gate_input(panel, now)) {
-                // The PanelCtx borrows the theme, so it lives exactly for
-                // this call: the drag wiring above borrows the shell itself.
-                let ctx = PanelCtx {
-                    theme: &self.theme,
-                    language: &language,
-                    scale: ui.ctx().pixels_per_point(),
-                };
-                if panel == Panel::Items {
-                    paint_next_buy_at(ui, rect, &next_buy_model, &ctx, &self.icons);
-                } else if panel == Panel::ItemDiff {
-                    if let Some(view) = &item_diff_view {
-                        paint_item_diff_at(ui, rect, view, &self.icons);
-                    }
-                } else if panel == Panel::Skills {
-                    paint_skills_at(ui, rect, &skills_model, &ctx);
-                } else if panel == Panel::Wards {
-                    // A hidden counter has no model and draws nothing, not
-                    // even the placeholder label of the other panels.
-                    if let Some(model) = &wards_model {
-                        paint_wards_at(ui, rect, model, &ctx, &self.icons);
-                    }
-                } else {
-                    paint_panel_at(ui, rect, panel, &model, &ctx);
+                Some(MoveView::Placeholder) => {
+                    let plate = self.theme.plate(self.opacity_percent());
+                    paint_placeholder_plate(ui, rect, panel, plate);
+                    paint_move_chrome(ui, rect, panel, &self.theme, &language);
+                    slots.push((panel, rect));
                 }
+                Some(MoveView::Hidden) => {}
+                None if panel == Panel::Timers => {
+                    // Each row group already passed its own gate in the model.
+                    models.paint(ui, rect, panel, &model, &ctx, &self.icons);
+                }
+                None if self.gate.visible(panel, &self.gate_input(panel, now)) => {
+                    models.paint(ui, rect, panel, &model, &ctx, &self.icons);
+                }
+                None => {}
             }
         }
 
         // The minimap layers (markers, inhibitors, relics) and the tool.
-        self.paint_minimap(ui, now, &language);
+        let tool_frame = self.paint_minimap(ui, now, &language);
+        if moving {
+            self.wire_drag(ui, &slots, view_size, tool_frame);
+        } else {
+            // Move mode ended with a press held: the drag ends and saves, like
+            // the `pointerup` that still reaches the page.
+            self.end_drag();
+        }
 
         // The other layer panels (live evidence, augment cards) render inside
         // other panels or layers; until those tickets land the shell paints
@@ -855,6 +976,77 @@ impl eframe::App for OverlayApp {
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         self.clear()
+    }
+}
+
+/// What the movable panels paint from in one frame. The shell measures them
+/// before it places a panel and paints them where the panel went, in move mode
+/// as well as outside it.
+struct Models<'a> {
+    next_buy: &'a NextBuyModel,
+    item_diff: Option<&'a ItemDiffView>,
+    skills: &'a SkillsModel,
+    /// `None` while the counter is hidden: outside a game or without a roster.
+    wards: Option<&'a WardsModel>,
+    timeline: &'a Timeline,
+}
+
+impl Models<'_> {
+    /// The size of the panel's content in whole pixels, `None` while it has
+    /// none. Rounded up: the clamp must never leave a fraction of the plate
+    /// outside the screen.
+    fn measure(&self, ui: &egui::Ui, panel: Panel, icons: &IconCache) -> Option<(f64, f64)> {
+        let whole = |size: egui::Vec2| (f64::from(size.x.ceil()), f64::from(size.y.ceil()));
+        match panel {
+            Panel::Items => next_buy::plate_size(ui, self.next_buy, icons).map(whole),
+            // The axis has a fixed width and the height of the window, which
+            // is what the JS measures once the panel is shown.
+            Panel::Timers => self.timeline.axis.as_ref().map(|axis| {
+                let (width, height) = axis.size();
+                (width.ceil(), height.ceil())
+            }),
+            Panel::Wards => self.wards.map(|model| whole(wards::plate_size(ui, model))),
+            Panel::ItemDiff => self
+                .item_diff
+                .map(|view| whole(item_diff::panel_size(ui, view))),
+            Panel::Skills => skills::plate_size(ui, self.skills).map(whole),
+            _ => None,
+        }
+    }
+
+    /// Paints the panel's content inside its slot, whatever the gate says:
+    /// the caller decided that it shows.
+    fn paint(
+        &self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        panel: Panel,
+        model: &PanelModel,
+        ctx: &PanelCtx<'_>,
+        icons: &IconCache,
+    ) {
+        match panel {
+            Panel::Items => paint_next_buy_at(ui, rect, self.next_buy, ctx, icons),
+            Panel::ItemDiff => {
+                if let Some(view) = self.item_diff {
+                    paint_item_diff_at(ui, rect, view, icons);
+                }
+            }
+            Panel::Skills => paint_skills_at(ui, rect, self.skills, ctx),
+            // A hidden counter has no model and draws nothing, not even the
+            // placeholder label of the other panels.
+            Panel::Wards => {
+                if let Some(wards) = self.wards {
+                    paint_wards_at(ui, rect, wards, ctx, icons);
+                }
+            }
+            Panel::Timers => {
+                if let Some(axis) = &self.timeline.axis {
+                    paint_timers_at(ui, rect, axis);
+                }
+            }
+            _ => paint_panel_at(ui, rect, panel, model, ctx),
+        }
     }
 }
 

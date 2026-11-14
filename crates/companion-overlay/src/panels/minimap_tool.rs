@@ -22,6 +22,7 @@ use egui::{
 };
 
 use crate::app::lang_of;
+use crate::gesture::{self, Step};
 use crate::minimap::ToolAction;
 use crate::panels::PanelCtx;
 use crate::theme::{css_mono, css_mono_bold, MinimapPalette};
@@ -161,13 +162,6 @@ impl Hits<'_> {
     }
 }
 
-/// The press held from an earlier frame, with the pass that last saw it.
-#[derive(Clone)]
-struct HeldPress {
-    owner: PressOwner,
-    pass: u64,
-}
-
 fn held_press_id() -> Id {
     Id::unique("minimap-held-press")
 }
@@ -179,7 +173,9 @@ fn at(pos: Pos2) -> (f64, f64) {
 /// The pointer's part of the tool this frame: its input events, in their
 /// order, turned into the actions the page's listeners would take, in that
 /// order (a batch can hold whole gestures, several clicks among them).
-/// `hits` is `None` while there is no frame.
+/// `hits` is `None` while there is no frame. The press model (owner at the
+/// press, focus loss, pointer capture, the pass chain) is
+/// [`gesture::replay`]; what is left here is what the tool does with it.
 /// - A press belongs to the [`PressOwner`] under it; the frame's starts its
 ///   drag (`PointerDown`), and moves while it is held follow it.
 /// - A release ends the frame's drag at the release point (`PointerUp`), or
@@ -187,95 +183,63 @@ fn at(pos: Pos2) -> (f64, f64) {
 ///   release is on it too, the topmost element there: the `click` the
 ///   browser fires for press and release on one button, however far apart
 ///   in distance and time.
-/// - A lost focus cancels the press like `pointercancel`: the drag ends
-///   there, and what follows belongs to a new gesture. A pointer that only
-///   left the window is still captured and keeps its press, as on the page.
-/// - A press is held only while the tool sees every frame of it: a frame
-///   without the tool (move mode ended) or without a frame lets it go. A
-///   drag the store runs without a held press of the frame (let go, or
+/// - A cancelled press ends the frame's drag like `pointerup`.
+/// - A drag the store runs without a held press of the frame (let go, or
 ///   replaced by a press whose release never came) ends first.
 fn dispatch(ui: &egui::Ui, hits: Option<&Hits<'_>>, dragging: bool) -> Vec<ToolAction> {
-    let id = held_press_id();
-    let pass = ui.ctx().cumulative_pass_nr();
-    let mut held = ui
-        .ctx()
-        .data(|data| data.get_temp::<HeldPress>(id))
-        .filter(|held| hits.is_some() && held.pass + 1 == pass)
-        .map(|held| held.owner);
+    let owner_at = |pos: Pos2| hits.map_or(PressOwner::Elsewhere, |hits| hits.owner_at(ui, pos));
+    let replay = gesture::replay(ui, held_press_id(), hits.is_some(), owner_at);
     let mut actions = Vec::new();
-    if dragging && held != Some(PressOwner::Frame) {
+    if dragging && replay.held != Some(PressOwner::Frame) {
         actions.push(ToolAction::PointerUp);
     }
-    let owner_at = |pos: Pos2| hits.map_or(PressOwner::Elsewhere, |hits| hits.owner_at(ui, pos));
-    let mut last = None;
-    // Cloned, so the hit tests below do not read the context while the input
-    // is borrowed.
-    let events = ui.input(|input| input.events.clone());
-    for event in &events {
-        match event {
-            egui::Event::PointerMoved(pos) => {
-                if held == Some(PressOwner::Frame) {
-                    let (x, y) = at(*pos);
+    for step in replay.steps {
+        match step {
+            Step::Press {
+                pos,
+                owner: PressOwner::Frame,
+            } => {
+                let (x, y) = at(pos);
+                let resize = hits.is_some_and(|hits| hits.handle.contains(pos));
+                actions.push(ToolAction::PointerDown { x, y, resize });
+            }
+            Step::Move {
+                pos,
+                owner: PressOwner::Frame,
+            } => {
+                let (x, y) = at(pos);
+                actions.push(ToolAction::PointerMove { x, y });
+            }
+            Step::Release {
+                pos,
+                owner: PressOwner::Frame,
+                at_last_pointer,
+            } => {
+                // The browser moves to the release point first.
+                if !at_last_pointer {
+                    let (x, y) = at(pos);
                     actions.push(ToolAction::PointerMove { x, y });
                 }
-                last = Some(*pos);
+                actions.push(ToolAction::PointerUp);
             }
-            egui::Event::PointerButton {
+            Step::Release {
                 pos,
-                button: egui::PointerButton::Primary,
-                pressed: true,
+                owner: PressOwner::Target(target),
                 ..
             } => {
-                let owner = owner_at(*pos);
-                if owner == PressOwner::Frame {
-                    let (x, y) = at(*pos);
-                    let resize = hits.is_some_and(|hits| hits.handle.contains(*pos));
-                    actions.push(ToolAction::PointerDown { x, y, resize });
-                }
-                held = Some(owner);
-                last = Some(*pos);
-            }
-            egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                ..
-            } => {
-                match held.take() {
-                    Some(PressOwner::Frame) => {
-                        // The browser moves to the release point first.
-                        if last != Some(*pos) {
-                            let (x, y) = at(*pos);
-                            actions.push(ToolAction::PointerMove { x, y });
-                        }
-                        actions.push(ToolAction::PointerUp);
-                    }
-                    Some(PressOwner::Target(target))
-                        if owner_at(*pos) == PressOwner::Target(target.clone()) =>
-                    {
-                        actions.push(ToolAction::Target(target));
-                    }
-                    _ => {}
-                }
-                last = Some(*pos);
-            }
-            egui::Event::WindowFocused(false) => {
-                // Focus, and the pointer capture with it, is lost.
-                let cancelled = held.take();
-                if cancelled == Some(PressOwner::Frame) {
-                    actions.push(ToolAction::PointerUp);
+                let on_target = hits.is_some_and(|hits| {
+                    hits.owner_at(ui, pos) == PressOwner::Target(target.clone())
+                });
+                if on_target {
+                    actions.push(ToolAction::Target(target));
                 }
             }
+            Step::Cancel {
+                owner: PressOwner::Frame,
+            } => actions.push(ToolAction::PointerUp),
             _ => {}
         }
     }
-    ui.ctx().data_mut(|data| {
-        if let Some(owner) = held {
-            data.insert_temp(id, HeldPress { owner, pass });
-        } else {
-            data.remove::<HeldPress>(id);
-        }
-    });
     actions
 }
 
@@ -362,7 +326,7 @@ fn frame_box(ui: &mut egui::Ui, frame: FrameView, palette: &MinimapPalette, lang
 
 /// Whether `at` lies on the frame's layer, under no layer above it (the
 /// tool panel, the finish button).
-fn on_layer_of(ui: &egui::Ui, at: Pos2) -> bool {
+pub(crate) fn on_layer_of(ui: &egui::Ui, at: Pos2) -> bool {
     ui.ctx()
         .layer_id_at(at)
         .is_none_or(|layer| layer == ui.layer_id())
