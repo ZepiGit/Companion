@@ -336,20 +336,30 @@ async fn a_slow_older_answer_never_overwrites_a_newer_one() {
 }
 
 #[tokio::test]
-async fn a_failed_load_is_tried_again_by_the_next_event_for_the_same_locale() {
+async fn a_failed_load_is_tried_again_by_an_event_for_the_same_locale_after_the_backoff() {
+    // `load` returns while `_itemFailedUntil` of the same key lasts, for an
+    // event as for a tick (ui/shared.js:344-347).
     let host = FakeHost::new();
     host.answers("de_DE", german_items());
     host.failing
         .lock()
         .expect("failing")
         .insert("de_DE".to_owned());
-    let sync = CatalogSync::new(ItemCatalog::new(), host);
+    let clock = TestClock::at(Duration::from_secs(3600));
+    let sync = CatalogSync::with_clock(ItemCatalog::new(), host, clock.clone());
 
     assert_eq!(
         sync.follow(Some("de_DE".to_owned())).await,
         Err("host busy".to_owned())
     );
     assert!(sync.catalog().get().is_none());
+    clock.advance(BACKOFF - Duration::from_secs(1));
+    assert_eq!(
+        sync.follow(Some("de_DE".to_owned())).await,
+        Ok(Followed::Unchanged),
+        "inside the backoff the event asks nobody"
+    );
+    clock.advance(Duration::from_secs(1));
     assert_eq!(
         sync.follow(Some("de_DE".to_owned())).await,
         Ok(Followed::Installed { meta_error: None })
@@ -360,7 +370,9 @@ async fn a_failed_load_is_tried_again_by_the_next_event_for_the_same_locale() {
 #[tokio::test]
 async fn a_table_set_by_hand_outdates_the_loads_in_flight() {
     let catalog = ItemCatalog::new();
-    let ticket = catalog.request(None).expect("the first request loads");
+    let ticket = catalog
+        .request(None, Duration::ZERO)
+        .expect("the first request loads");
     catalog.set(
         load_item_db(&*FakeHost::new(), None)
             .await
@@ -376,7 +388,7 @@ async fn a_table_set_by_hand_outdates_the_loads_in_flight() {
     // The locale of a hand-set table is unknown, so the same request loads
     // again, and a load that is still the newest installs.
     let ticket = catalog
-        .request(None)
+        .request(None, Duration::ZERO)
         .expect("a table set by hand forgets what was requested");
     let fresh = load_item_db(&*FakeHost::new(), None)
         .await
@@ -436,14 +448,22 @@ async fn the_order_of_the_events_decides_not_the_order_the_tasks_start() {
 #[tokio::test]
 async fn a_request_for_the_locale_already_asked_for_makes_no_ticket() {
     let catalog = ItemCatalog::new();
-    assert!(catalog.request(Some("de_DE".to_owned())).is_some());
+    assert!(catalog
+        .request(Some("de_DE".to_owned()), Duration::ZERO)
+        .is_some());
     assert!(
-        catalog.request(Some("de_DE".to_owned())).is_none(),
+        catalog
+            .request(Some("de_DE".to_owned()), Duration::ZERO)
+            .is_none(),
         "the same locale is loaded once"
     );
-    assert!(catalog.request(Some("en_US".to_owned())).is_some());
+    assert!(catalog
+        .request(Some("en_US".to_owned()), Duration::ZERO)
+        .is_some());
     assert!(
-        catalog.request(Some("de_DE".to_owned())).is_some(),
+        catalog
+            .request(Some("de_DE".to_owned()), Duration::ZERO)
+            .is_some(),
         "going back to the first locale is a new request"
     );
 }
@@ -882,7 +902,9 @@ fn a_catalog_without_a_table_is_unavailable() {
 /// between the generation check and the install.
 fn blocked_until_the_claim_ends(compete: impl FnOnce(ItemCatalog) + Send + 'static) {
     let catalog = ItemCatalog::new();
-    let old = catalog.request(Some("de_DE".to_owned())).expect("loads");
+    let old = catalog
+        .request(Some("de_DE".to_owned()), Duration::ZERO)
+        .expect("loads");
     let claim = catalog
         .claim(&old)
         .expect("the load is still the newest, so it may install");
@@ -926,7 +948,7 @@ fn between_the_check_and_the_install_no_newer_request_can_start() {
     // until the install is done.
     blocked_until_the_claim_ends(|catalog| {
         let newer = catalog
-            .request(Some("en_US".to_owned()))
+            .request(Some("en_US".to_owned()), Duration::ZERO)
             .expect("a new locale");
         assert!(catalog.finish_load(&newer, table_of("Liandry's Torment"), Duration::ZERO));
     });
