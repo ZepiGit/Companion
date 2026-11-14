@@ -24,11 +24,8 @@
     ],
     "next/profile.spec.js": "all",
     "next/history.spec.js": "all",
-    "profile-v2-contract.spec.js": [
-      "profile overview v2 classifies every touchpoint with exact counts",
-      "profile client windows include up to 100 games and report smaller samples honestly",
-      "match detail v2 renders board, skill panel, and both teams"
-    ],
+    "next/collection.spec.js": "all",
+    "profile-v2-contract.spec.js": "all",
     "profile-repair.spec.js": [
       "identity actions precede historical ranks and tabs: own, ranks=false",
       "identity actions precede historical ranks and tabs: own, ranks=true",

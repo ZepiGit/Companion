@@ -112,7 +112,7 @@ pub fn mode_label(mode: &str, t: &dyn Fn(&str) -> String) -> String {
 
 /// `queueLabel`: only known queues get a detail label; an unknown mode stays
 /// explicitly unknown.
-fn queue_label(row: &HistoryRow, context: &GameContext, t: &dyn Fn(&str) -> String) -> String {
+pub fn queue_label(row: &HistoryRow, context: &GameContext, t: &dyn Fn(&str) -> String) -> String {
     if matches!(context.mode, "ARAM" | "MAYHEM" | "ARENA" | "UNKNOWN") {
         return mode_label(context.mode, t);
     }

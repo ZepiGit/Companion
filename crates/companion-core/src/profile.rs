@@ -758,22 +758,26 @@ pub fn perf_y(value: f64, max: f64) -> f64 {
 /// The recent games of one champion in the pool detail: ranked queues only,
 /// Mayhem and Arena modes excluded, five games at most.
 pub fn pool_matches(champion_id: i64, matches: &[MatchRow]) -> Vec<MatchRow> {
-    const EXCLUDED_QUEUES: [i64; 5] = [1700, 1710, 1740, 2400, 3270];
-    const EXCLUDED_MODES: [&str; 5] = ["CHERRY", "ARENA", "KIWI", "MAYHEM", "ARAM_MAYHEM"];
     matches
         .iter()
         .filter(|m| {
             m.champion_id == Some(champion_id)
-                && !m.queue_id.is_some_and(|q| EXCLUDED_QUEUES.contains(&q))
-                && !m
-                    .game_mode
-                    .as_deref()
-                    .map(|mode| EXCLUDED_MODES.contains(&mode.trim().to_uppercase().as_str()))
-                    .unwrap_or(false)
+                && !pool_match_excluded(m.queue_id, m.game_mode.as_deref())
         })
         .take(5)
         .cloned()
         .collect()
+}
+
+/// The augment queues and modes the champion pool leaves out: the pool
+/// aggregate of the backend skips them, and so does the list of recent games
+/// in the detail panel.
+pub fn pool_match_excluded(queue_id: Option<i64>, game_mode: Option<&str>) -> bool {
+    const EXCLUDED_QUEUES: [i64; 5] = [1700, 1710, 1740, 2400, 3270];
+    const EXCLUDED_MODES: [&str; 5] = ["CHERRY", "ARENA", "KIWI", "MAYHEM", "ARAM_MAYHEM"];
+    queue_id.is_some_and(|q| EXCLUDED_QUEUES.contains(&q))
+        || game_mode
+            .is_some_and(|mode| EXCLUDED_MODES.contains(&mode.trim().to_uppercase().as_str()))
 }
 
 // ---- side teams (ui/profile-view.js:1183 mdSideTeams) -----------------------

@@ -1,0 +1,40 @@
+{
+  "totalSkins": 0,
+  "skins": [
+    {
+      "skinId": 103014,
+      "championId": 103,
+      "num": 14
+    },
+    {
+      "skinId": 103027,
+      "championId": 103,
+      "num": 27
+    },
+    {
+      "skinId": 222004,
+      "championId": 222,
+      "num": 4
+    },
+    {
+      "skinId": 86013,
+      "championId": 86,
+      "num": 13
+    }
+  ],
+  "icons": [
+    {
+      "id": 29
+    }
+  ],
+  "wards": [
+    {
+      "id": 1
+    }
+  ],
+  "emotes": [
+    {
+      "id": 2
+    }
+  ]
+}

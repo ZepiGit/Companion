@@ -40,6 +40,10 @@ pub use payloads::{
     MayhemTiersPayload, MoveModePayload, OverlayControlPayload, StatusPayload, SummonerPayload,
     TierEntry, TierListPayload,
 };
+// The collection commands (profile tab).
+pub use payloads::collection::{
+    Collection, GetCollectionArgs, GetCollectionAssetArgs, InventoryEntry, InventoryItem, SkinEntry,
+};
 // The match history commands (profile tab).
 pub use payloads::history::{
     GameIdArgs, GetMatchHistoryArgs, GoldPoint, HistoryRow, MatchDetail, MatchHistoryPayload,
@@ -50,9 +54,9 @@ pub use payloads::history::{
 pub use payloads::meta::{RuneOption, RuneSlot, RuneTree, StaticMetaPayload};
 // The profile commands (profile tab).
 pub use payloads::profile::{
-    GetProfileForArgs, GetProfileStatsArgs, GetRankHistoryArgs, GetSeasonRanksArgs, MasteryEntry,
-    ProfilePayload, ProfileStatsPayload, RankHistoryPayload, RankedPair, SearchHit,
-    SearchSummonerArgs, TeammateWindow,
+    ChampionPerformance, GetProfileForArgs, GetProfileStatsArgs, GetRankHistoryArgs,
+    GetSeasonRanksArgs, MasteryEntry, ProfilePayload, ProfileStatsPayload, RankHistoryPayload,
+    RankedPair, SearchHit, SearchSummonerArgs, TeammateWindow,
 };
 
 use std::fmt;

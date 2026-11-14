@@ -2165,6 +2165,69 @@ mod tests {
         }
     }
 
+    /// Compares a value with a fixture file of `companion-ipc`, which reads
+    /// the same file to pin its typed form against what this crate writes.
+    /// `UPDATE_IPC_FIXTURES=1` rewrites the file from the producer.
+    fn assert_ipc_fixture(name: &str, produced: &Value) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../companion-ipc/tests/fixtures/profile")
+            .join(name);
+        if std::env::var_os("UPDATE_IPC_FIXTURES").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let text = serde_json::to_string_pretty(produced).unwrap() + "\n";
+            std::fs::write(&path, text).unwrap();
+        }
+        let recorded: Value = serde_json::from_str(
+            &std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+        )
+        .unwrap();
+        assert_eq!(&recorded, produced, "{name} differs from the producer");
+    }
+
+    #[test]
+    fn champion_performance_rows_are_the_fixture_of_the_ipc_crate() {
+        let conn = open();
+        // Jungle champion 64: three games, one without a recorded result (the
+        // producer then writes an explicit null for the wins).
+        for (index, win) in [Some(true), Some(false), None].into_iter().enumerate() {
+            let mut g = game(8001 + index as i64, "me");
+            match win {
+                Some(win) => g["participants"][0]["stats"]["win"] = json!(win),
+                None => {
+                    g["participants"][0]["stats"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("win");
+                }
+            }
+            upsert_game(&conn, "me", &g).unwrap();
+        }
+        // Champion 17: one game without kills, deaths and assists and too
+        // short to carry a rate.
+        let mut short = game(8010, "me");
+        short["participants"][0]["championId"] = json!(17);
+        short["gameDuration"] = json!(30);
+        for key in ["kills", "deaths", "assists"] {
+            short["participants"][0]["stats"]
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+        }
+        upsert_game(&conn, "me", &short).unwrap();
+        let rows = champion_performance(&conn, "me", 20).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            rows[0]["wins"],
+            Value::Null,
+            "an unknown result: wins is null"
+        );
+        assert!(
+            rows[1].get("kda").is_none(),
+            "no kda without a complete triple"
+        );
+        assert_ipc_fixture("champion_performance.json", &Value::Array(rows));
+    }
+
     #[test]
     fn champion_performance_merges_queues_and_excludes_augment_modes() {
         let conn = open();

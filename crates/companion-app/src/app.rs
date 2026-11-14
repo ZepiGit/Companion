@@ -170,6 +170,10 @@ pub fn App() -> Element {
 
             Toast {}
 
+            // The splash lightbox of the collection is modal and covers the
+            // window, like the element the old UI appends to <body>.
+            crate::profile::lightbox::Lightbox {}
+
             crate::onboarding::Onboarding {}
         }
     }
