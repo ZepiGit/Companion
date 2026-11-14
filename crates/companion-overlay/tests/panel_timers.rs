@@ -1099,15 +1099,50 @@ fn move_mode(rig: &mut ShellRig, on: bool) {
 }
 
 #[test]
-fn move_mode_shows_the_panel_name_in_the_measured_frame() {
+fn move_mode_keeps_the_axis_and_puts_the_outline_over_it() {
+    // The rows and markers the renderer built stay (overlay.js stops
+    // rendering at the start of the mode, it does not clear), the name
+    // placeholder is for a panel with nothing in it.
     let mut rig = shell_rig(mid_with_evidence());
     rig.harness.run_steps(2);
     move_mode(&mut rig, true);
+    rig.harness.get_by_label("2:40 DRACHE");
+    rig.harness.get_by_label("NOW");
+    assert!(
+        rig.harness
+            .query_by_label(&tr("overlay.panel.timers", Lang::En))
+            .is_none(),
+        "a panel with content has no placeholder"
+    );
+
+    move_mode(&mut rig, false);
+    rig.harness.get_by_label("2:40 DRACHE");
+}
+
+#[test]
+fn move_mode_shows_the_name_for_an_axis_with_no_row() {
+    // Both row groups switched off: the model has no axis, and the panel is
+    // still there to be grabbed.
+    let state = play(
+        "ingame-mid",
+        with_prefs(&[("timers_v1", "0"), ("inhibitors_v1", "0")]),
+        with_evidence,
+        Duration::ZERO,
+    );
+    let mut rig = shell_rig(state);
+    rig.harness.run_steps(2);
+    assert!(rig.harness.query_by_label("NOW").is_none());
+    move_mode(&mut rig, true);
     rig.harness
         .get_by_label(&tr("overlay.panel.timers", Lang::En));
+    assert!(rig.harness.query_by_label("NOW").is_none());
+
+    move_mode(&mut rig, false);
     assert!(
-        rig.harness.query_by_label("2:40 DRACHE").is_none(),
-        "move mode shows the placeholder, not the rows"
+        rig.harness
+            .query_by_label(&tr("overlay.panel.timers", Lang::En))
+            .is_none(),
+        "the placeholder leaves with the mode"
     );
 }
 

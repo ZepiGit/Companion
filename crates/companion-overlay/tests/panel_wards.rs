@@ -1386,3 +1386,49 @@ fn the_counter_counts_across_every_gate() {
     rig.harness.run_steps(1);
     rig.harness.get_by_label("Ahri, Control wards used: 2");
 }
+
+#[test]
+fn move_mode_keeps_the_counter_and_puts_the_outline_over_it() {
+    // The rows the renderer built stay; the plate's title is the panel's own
+    // and there is no second one for a placeholder.
+    let mut rig = playing(prefs(&[]));
+    rig.harness.get_by_label("Ahri, Control wards used: 0");
+    rig.feed(EventName::MoveMode, json!({ "on": true }));
+    rig.harness.run_steps(3);
+    rig.harness.get_by_label("Ahri, Control wards used: 0");
+    rig.harness.get_by_label("Control wards used");
+
+    rig.feed(EventName::MoveMode, json!({ "on": false }));
+    rig.harness.run_steps(3);
+    rig.harness.get_by_label("Ahri, Control wards used: 0");
+}
+
+#[test]
+fn a_counter_behind_its_hold_still_shows_in_move_mode() {
+    let mut stored = prefs(&[]);
+    stored.remove("overlayHold_v1");
+    let mut rig = playing(stored);
+    assert!(rig.harness.query_by_label("Control wards used").is_none());
+
+    rig.feed(EventName::MoveMode, json!({ "on": true }));
+    rig.harness.run_steps(3);
+    rig.harness.get_by_label("Ahri, Control wards used: 0");
+
+    rig.feed(EventName::MoveMode, json!({ "on": false }));
+    rig.harness.run_steps(3);
+    assert!(rig.harness.query_by_label("Control wards used").is_none());
+}
+
+#[test]
+fn a_counter_that_is_off_shows_its_name_in_move_mode() {
+    let mut stored = prefs(&[]);
+    stored.remove("wards_v1");
+    let mut rig = playing(stored);
+    rig.feed(EventName::MoveMode, json!({ "on": true }));
+    rig.harness.run_steps(3);
+    rig.harness.get_by_label("Control wards used");
+    assert!(rig
+        .harness
+        .query_by_label("Ahri, Control wards used: 0")
+        .is_none());
+}

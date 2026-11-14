@@ -66,7 +66,8 @@ impl Panel {
         Self::Relics,
     ];
 
-    /// Panels `body.moving` forces visible (ui/overlay.html:74-75).
+    /// Panels `body.moving` forces visible (ui/overlay.html:74-80, and
+    /// `#jungler` by ui/jungle-tracker.css:18).
     pub const MOVABLE: [Panel; 7] = [
         Self::Items,
         Self::Skills,
@@ -309,6 +310,18 @@ pub struct GateInput {
     pub window_hidden: bool,
 }
 
+/// What a panel shows while move mode is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MoveView {
+    /// Nothing: the master switch is off, the window is hidden, or the panel
+    /// is not grabbable.
+    Hidden,
+    /// The panel has nothing to show; its name stands in as the thing to grab.
+    Placeholder,
+    /// The panel keeps what it shows outside move mode.
+    Content,
+}
+
 /// The decision. Stateless; the TTL lives in [`EVIDENCE_TTL`].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PanelGate;
@@ -341,6 +354,44 @@ impl PanelGate {
             return false;
         }
         self.fresh(panel.freshness(), input)
+    }
+
+    /// Whether the renderer of `panel` builds its content in this state: the
+    /// panel's own gates (master switch, its switch, evidence age) as outside
+    /// move mode, without the hold, which only hides what was built, and for
+    /// a shown window (a hidden one does not render at all, overlay.js:766).
+    pub fn renders(self, panel: Panel, input: &GateInput) -> bool {
+        let mut outside = input.clone();
+        outside.moving = false;
+        outside.window_hidden = false;
+        outside.hold_mode = HoldMode::Always;
+        self.visible(panel, &outside)
+    }
+
+    /// What `panel` shows when move mode starts. `has_model` says whether the
+    /// panel's node holds content then: what its renderer built last and did
+    /// not empty since (`move_mode::Retained`, filled by the shell from
+    /// [`renders`](Self::renders) and `move_mode::panel_render`).
+    ///
+    /// The page forces every grabbable panel on screen (ui/overlay.html:74-80,
+    /// ui/jungle-tracker.css:18) and leaves the children in it; the renderers
+    /// only stop at the mode's start (overlay.js:357 and the likes). So a
+    /// panel a hold hides keeps its content, one the switch emptied or that
+    /// never had any gets the name, and whether the window shows is the only
+    /// thing the gate still decides live.
+    pub fn move_view(self, panel: Panel, input: &GateInput, has_model: bool) -> MoveView {
+        // A panel is grabbable only while overlays are allowed and the page is
+        // shown; `visible` owns both conditions.
+        if !self.visible(panel, input) || !Panel::MOVABLE.contains(&panel) {
+            return MoveView::Hidden;
+        }
+        // overlay.js:248-250 — the real route is cleared before the
+        // placeholder is added.
+        if panel != Panel::JungleRoute && has_model {
+            MoveView::Content
+        } else {
+            MoveView::Placeholder
+        }
     }
 
     /// `#timers` opens when either row group may paint (overlay.js:201-204
