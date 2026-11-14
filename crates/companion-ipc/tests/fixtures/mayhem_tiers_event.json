@@ -1,0 +1,9 @@
+{
+  "ready": true,
+  "cached": false,
+  "status": {
+    "aram": { "ready": true, "cached": false, "stale": false, "error": null },
+    "arena": { "ready": false, "cached": false, "stale": false, "error": "blitz.gg: HTTP 503" }
+  },
+  "error": null
+}

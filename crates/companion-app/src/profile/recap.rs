@@ -3,10 +3,12 @@
 //! `companion_core::profile_overview::sidebar`; the components paint them and
 //! wire the queue tabs and the champion tiles.
 
+use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
+use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_overview::replace_tokens;
 use companion_core::profile_overview::sidebar::{
-    match_rows, most_played_rows, recap_model, MOST_PLAYED_QUEUES,
+    match_rows, most_played_rows, recap_model_of_rows, MOST_PLAYED_QUEUES,
 };
 use companion_core::shell::TabId;
 use dioxus::prelude::*;
@@ -15,14 +17,13 @@ use serde_json::Value;
 use crate::data::champion::SelectOptions;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
-use crate::profile::AssetsMemo;
+use crate::profile::use_snapshot_assets;
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
 /// The name of a champion from the loaded catalog.
-fn champion_name(assets: AssetsMemo, champion_id: i64) -> Option<String> {
+fn champion_name(assets: &Assets, champion_id: i64) -> Option<String> {
     assets
-        .read()
         .champ_by_id(champion_id)
         .map(|champ| champ.name.clone())
 }
@@ -32,7 +33,7 @@ fn champion_name(assets: AssetsMemo, champion_id: i64) -> Option<String> {
 /// while the profile re-renders.
 #[component]
 pub fn MostPlayedCard(matches: Vec<Value>, window_label: String, lang: Lang) -> Element {
-    let assets = use_context::<AssetsMemo>();
+    let assets = use_snapshot_assets();
     let mut active = use_signal(|| MOST_PLAYED_QUEUES[0].0);
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let rows = match_rows(&matches);
@@ -87,8 +88,8 @@ pub fn MostPlayedCard(matches: Vec<Value>, window_label: String, lang: Lang) -> 
                     div { class: "most-played-list", role: "list",
                         for row in list {
                             {
-                                let name = champion_name(assets, row.champion_id);
-                                let icon = assets.read().champ_icon_url(row.champion_id);
+                                let name = champion_name(&assets, row.champion_id);
+                                let icon = assets.champ_icon_url(row.champion_id);
                                 let wr_class = match row.wr_class() {
                                     "" => "most-played-wr".to_owned(),
                                     direction => format!("most-played-wr {direction}"),
@@ -120,11 +121,11 @@ pub fn MostPlayedCard(matches: Vec<Value>, window_label: String, lang: Lang) -> 
 /// average KDA and CS/min, the three most played champions and one line of
 /// summary. Observed values only; no trend claims.
 #[component]
-pub fn Recap(matches: Vec<Value>, lang: Lang) -> Element {
+pub fn Recap(matches: Vec<HistoryRow>, lang: Lang) -> Element {
     let state = use_context::<AppState>();
-    let assets = use_context::<AssetsMemo>();
+    let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
-    let recap = recap_model(&matches);
+    let recap = recap_model_of_rows(&matches);
     let sample = |n: i64| {
         replace_tokens(
             &t("profile.stats.sample"),
@@ -136,7 +137,7 @@ pub fn Recap(matches: Vec<Value>, lang: Lang) -> Element {
         .top
         .first()
         .and_then(|champ| champ.champion_id)
-        .and_then(|id| champion_name(assets, id));
+        .and_then(|id| champion_name(&assets, id));
     let summary = recap.summary(top_name.as_deref(), &t);
     let wr_line = format!(
         "{} {}",
@@ -173,8 +174,8 @@ pub fn Recap(matches: Vec<Value>, lang: Lang) -> Element {
                     for (index, champ) in recap.top.iter().enumerate() {
                         {
                             let id = champ.champion_id;
-                            let name = id.and_then(|id| champion_name(assets, id));
-                            let icon = id.and_then(|id| assets.read().champ_icon_url(id));
+                            let name = id.and_then(|id| champion_name(&assets, id));
+                            let icon = id.and_then(|id| assets.champ_icon_url(id));
                             let games = replace_tokens(&t("profile.games"), &[("n", champ.games.to_string())]);
                             let wr = champ.wr.map_or_else(|| "\u{2013}".to_owned(), |wr| format!("{wr}%"));
                             let state = state.clone();
@@ -199,7 +200,7 @@ pub fn Recap(matches: Vec<Value>, lang: Lang) -> Element {
                                     },
                                     FallbackImg {
                                         class: "recap-champ-icon".to_owned(),
-                                        title: champion_name(assets, id.unwrap_or_default()).unwrap_or_default(),
+                                        title: champion_name(&assets, id.unwrap_or_default()).unwrap_or_default(),
                                         primary: icon,
                                     }
                                     div { class: "recap-champ-info",

@@ -62,6 +62,9 @@ pub fn App() -> Element {
     // Theme switches follow the store: uiAnim_v1 and uiAutoscale_v1 apply on
     // boot and on every storage change.
     theme::use_theme(&state);
+    // `body[data-mode]` carries the selected mode for the stylesheet rules
+    // (which hosts, rank dropdown and position tabs show).
+    theme::use_body_mode(&state);
 
     // Item DB and static meta load once the storage snapshot is in and again
     // on every language switch.
@@ -160,6 +163,10 @@ pub fn App() -> Element {
                     TabPanels {}
                 }
             }
+
+            // The augment detail drawer is a sibling of the app shell, like
+            // the aside of ui/index.html: it stays above every tab.
+            crate::champs::mayhem_hub::DeepDiveDrawer {}
 
             Toast {}
 

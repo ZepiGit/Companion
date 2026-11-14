@@ -13,10 +13,13 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use companion_core::items::ItemDb;
+use companion_core::overlay::augments::Controller;
 use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
 };
 use companion_core::overlay::next_buy::press_build_hotkey;
+use companion_core::overlay::timeline::clock_ran_backwards;
+use companion_core::overlay::wards::{self, WardState, WardTick};
 use companion_core::overlay_control::OverlayControl;
 use companion_core::prefs::{keys, Mutation, PrefStore, RemoteChange};
 use companion_ipc::events::{AppEvent, EventName};
@@ -27,6 +30,15 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::window::LOADSCREEN_INITIAL_SIZE;
+
+/// A moment at which the page drew: on the monotonic clock, which orders draws,
+/// and the wall clock read at that moment, which rates the cards. The wall
+/// clock can step back, so it never orders anything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RedrawStamp {
+    pub at: Duration,
+    pub wall_ms: f64,
+}
 
 /// One received event plus the time the caller says it arrived, on the line
 /// of [`OverlayState::evidence_now`].
@@ -214,12 +226,28 @@ pub struct OverlayState {
     /// Highest `relic-timers` revision accepted so far (`relicHighwater`).
     relic_highwater: Option<u64>,
     jungle_tracker: Option<Received<Parsed<RawPayload>>>,
+    /// The latest snapshot the augment consumer accepted, with its receipt.
+    /// One it dropped (an older revision, an ended generation) leaves both
+    /// as they were, like the deadlines the script keeps.
     augment_selection: Option<Received<Parsed<RawPayload>>>,
+    /// The consumer of that stream: the offer on screen and its ratings.
+    augments: Controller,
+    /// The last event after which the page draws the augment plates again.
+    /// The page rates the cards when it draws, so a frame between two draws
+    /// keeps the decision of the last.
+    augment_redraw: Option<RedrawStamp>,
+    /// Whether the overlay window is shown (the host's `Window` messages).
+    window_visible: bool,
     move_mode: Option<Received<Parsed<MoveModePayload>>>,
     overlay_control: Option<Received<Parsed<OverlayControlPayload>>>,
     global_key: Option<Received<Parsed<GlobalKeyPayload>>>,
     loading_screen: Option<Received<Parsed<RawPayload>>>,
     app_storage_changed: Option<Received<Parsed<RawPayload>>>,
+    /// Whether the latest `live` payload carried a game clock that ran
+    /// backwards against the one before it. The page decides this when the
+    /// event arrives, so it is kept with the payload and not recomputed from
+    /// whatever two payloads a frame happens to see.
+    live_clock_backwards: bool,
     prefs: PrefStore,
     control: OverlayControl,
     /// The loadscreen page: generation/revision rule, last accepted snapshot
@@ -234,6 +262,9 @@ pub struct OverlayState {
     page_clock: PageClock,
     wall_clock: WallClock,
     down_keys: BTreeSet<String>,
+    /// The control ward counter, folded from every `live` tick when it
+    /// arrives (ui/overlay.js:749): a tick between two frames still counts.
+    wards: WardState,
 }
 
 impl Default for OverlayState {
@@ -253,11 +284,17 @@ impl OverlayState {
             relic_highwater: None,
             jungle_tracker: None,
             augment_selection: None,
+            // `create({ enabled: overlaysAllowed() })` before the master
+            // switch is known (ui/overlay.js:807).
+            augments: Controller::new(false),
+            augment_redraw: None,
+            window_visible: true,
             move_mode: None,
             overlay_control: None,
             global_key: None,
             loading_screen: None,
             app_storage_changed: None,
+            live_clock_backwards: false,
             prefs: PrefStore::new("overlay"),
             control: OverlayControl::new(),
             loadscreen: LoadscreenController::new(),
@@ -265,6 +302,7 @@ impl OverlayState {
             page_clock: PageClock::monotonic(),
             wall_clock: WallClock::system(),
             down_keys: BTreeSet::new(),
+            wards: WardState::default(),
         }
     }
 
@@ -323,7 +361,14 @@ impl OverlayState {
         let raw = serde_json::from_str::<Value>(event.payload.get()).unwrap_or(Value::Null);
         let mut writes = Vec::new();
         match event.name {
-            EventName::Live => self.live = Some(received(Parsed::<RawPayload>::parse(raw), now)),
+            EventName::Live => {
+                // ui/overlay.js:746 — judged against the payload this one
+                // replaces, before it is replaced.
+                self.live_clock_backwards =
+                    clock_ran_backwards(self.live.as_ref().map(|live| &live.value.raw), Some(&raw));
+                self.observe_wards(&raw);
+                self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
+            }
             EventName::Locale => {
                 self.locale = Some(received(Parsed::<LocalePayload>::parse(raw), now))
             }
@@ -332,10 +377,18 @@ impl OverlayState {
                 self.jungle_tracker = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::AugmentSelection => {
-                self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                // ui/overlay.js:901 — the listener hands the event to the
+                // consumer, which keeps the offer and its own deadlines; its
+                // receipt is only renewed by a snapshot the consumer takes.
+                if self.augments.accept(&raw, millis(now), 0.0) {
+                    self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                    self.redraw_augments();
+                }
             }
             EventName::MoveMode => {
                 self.move_mode = Some(received(Parsed::<MoveModePayload>::parse(raw), now));
+                // The handler re-reads the window's origin, which draws.
+                self.redraw_augments();
             }
             EventName::OverlayControl => self.apply_overlay_control(raw, now),
             EventName::GlobalKey => writes = self.apply_global_key(raw, now, items),
@@ -370,8 +423,22 @@ impl OverlayState {
         let accepted = self.control.accept(value);
         if self.control.emissions() != notifications {
             self.render_loadscreen();
+            // ui/overlay.js:910-922 — every notification of the master switch
+            // tells the augment consumer; only a known state is authoritative.
+            self.augments
+                .set_enabled(self.control.is_enabled(), self.control.get().is_some());
+            self.redraw_augments();
         }
         accepted
+    }
+
+    /// The page draws the augment plates now: the plates are rated as of this
+    /// wall-clock moment until the next draw.
+    fn redraw_augments(&mut self) {
+        self.augment_redraw = Some(RedrawStamp {
+            at: self.evidence_now(),
+            wall_ms: self.wall_now_ms(),
+        });
     }
 
     /// Replaces the pref map with the `storage_initialize` snapshot. Values are
@@ -383,6 +450,15 @@ impl OverlayState {
         V: Into<String>,
     {
         self.prefs = PrefStore::with_snapshot("overlay", snapshot);
+    }
+
+    /// `wardState = WardCounter.update(wardState, lastLive)`: observation runs
+    /// before any gate, so the switch, the hold key and move mode never keep a
+    /// tick out. A payload nobody can read is no tick and leaves the state as
+    /// it was; a new `sessionKey` starts the state empty inside `update`.
+    fn observe_wards(&mut self, raw: &Value) {
+        let tick = serde_json::from_value::<WardTick>(raw.clone()).unwrap_or_default();
+        self.wards = wards::update(std::mem::take(&mut self.wards), &tick);
     }
 
     /// ui/overlay.js:1022 `acceptRelicSnapshot`: a snapshot of the wrong shape
@@ -450,12 +526,22 @@ impl OverlayState {
             let resets_keys = change.key == companion_core::prefs::keys::OVERLAY_HOLD_V1;
             // ui/loadscreen.js:171-173 — the page re-renders for every visible
             // change of these keys, whether or not the effective value moved.
-            let renders = self
-                .prefs
-                .apply_remote_change(&change)
+            let changed = self.prefs.apply_remote_change(&change);
+            let renders = changed
+                .as_ref()
                 .is_some_and(|changed| renders_loadscreen(&changed.key));
             if renders {
                 self.render_loadscreen();
+            }
+            // ui/overlay.js:905 and the language handler (`onI18nApply`):
+            // the Mayhem switch and the UI language draw the plates again.
+            if changed.as_ref().is_some_and(|changed| {
+                matches!(
+                    changed.key.as_str(),
+                    keys::MAYHEM_TIER_V1 | keys::UI_LANG_V1
+                )
+            }) {
+                self.redraw_augments();
             }
             if resets_keys {
                 self.down_keys.clear();
@@ -466,6 +552,12 @@ impl OverlayState {
 
     pub fn live(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.live.as_ref()
+    }
+
+    /// The game clock of the latest `live` payload ran backwards within its
+    /// session, so the payload is no evidence for the inhibitor rows.
+    pub fn live_clock_backwards(&self) -> bool {
+        self.live_clock_backwards
     }
 
     pub fn locale(&self) -> Option<&Received<Parsed<LocalePayload>>> {
@@ -484,6 +576,31 @@ impl OverlayState {
         self.augment_selection.as_ref()
     }
 
+    /// The last draw of the augment plates an event caused. `None` before the
+    /// first one.
+    pub fn augment_redraw(&self) -> Option<RedrawStamp> {
+        self.augment_redraw
+    }
+
+    /// The host shows or hides the overlay window. A transition is the page's
+    /// `visibilitychange`, which re-reads the origin and draws (ui/overlay.js:909);
+    /// a message that repeats the state changes nothing.
+    pub fn set_window_visible(&mut self, visible: bool) {
+        if self.window_visible != visible {
+            self.window_visible = visible;
+            self.redraw_augments();
+        }
+    }
+
+    pub fn window_visible(&self) -> bool {
+        self.window_visible
+    }
+
+    /// The augment consumer: the offer the badges are drawn for.
+    pub fn augments(&self) -> &Controller {
+        &self.augments
+    }
+
     pub fn move_mode(&self) -> Option<&Received<Parsed<MoveModePayload>>> {
         self.move_mode.as_ref()
     }
@@ -498,6 +615,11 @@ impl OverlayState {
 
     pub fn loading_screen(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.loading_screen.as_ref()
+    }
+
+    /// The control ward counter the panel draws from.
+    pub fn wards(&self) -> &WardState {
+        &self.wards
     }
 
     pub fn app_storage_changed(&self) -> Option<&Received<Parsed<RawPayload>>> {
@@ -610,6 +732,12 @@ fn renders_loadscreen(key: &str) -> bool {
 
 fn received<T>(value: T, received_at: Duration) -> Received<T> {
     Received { value, received_at }
+}
+
+/// A point on the monotonic clock in the milliseconds the augment consumer
+/// counts in.
+pub fn millis(at: Duration) -> f64 {
+    at.as_secs_f64() * 1000.0
 }
 
 /// `Number.MAX_SAFE_INTEGER`, the bound of `Number.isSafeInteger`.

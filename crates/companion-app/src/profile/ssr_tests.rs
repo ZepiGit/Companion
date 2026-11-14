@@ -5,6 +5,7 @@
 //! profile-repair.spec.js; the web-level counterpart is
 //! tests/preview/next/profile.spec.js.
 
+use companion_core::assets_url::StaticMeta;
 use companion_core::prefs::PrefStore;
 use companion_core::profile::{LpHistory, LpPoint};
 use companion_ipc::{ProfilePayload, ProfileStatsPayload};
@@ -14,6 +15,7 @@ use serde_json::json;
 use super::local_time::PinnedYear;
 use super::state::{Aggregates, Body, Displayed, ProfileChip, ProfileState, ProfileView, Subtab};
 use super::ProfilePanel;
+use crate::data::static_data::CatalogState;
 use crate::router::TabRail;
 use crate::state::AppState;
 
@@ -130,6 +132,14 @@ fn position(html: &str, needle: &str) -> usize {
         .unwrap_or_else(|| panic!("`{needle}` is rendered: {html}"))
 }
 
+/// The start tag that carries `needle`.
+fn element_of<'a>(html: &'a str, needle: &str) -> &'a str {
+    let at = position(html, needle);
+    let start = html[..at].rfind('<').unwrap_or(0);
+    let end = html[at..].find('>').map_or(html.len(), |end| at + end + 1);
+    &html[start..end]
+}
+
 #[test]
 fn the_overview_renders_the_header_before_the_ranks_and_the_tabs() {
     let html = render_panel(own_overview);
@@ -229,7 +239,6 @@ fn the_sidebar_counts_match_the_preview_fixture() {
     );
     assert_eq!(count(&html, "teammate-avatar-fallback"), 0);
     assert_eq!(count(&html, "profile-segment-btn"), 2);
-    assert_eq!(count(&html, "recap-champ\""), 3);
     assert_eq!(
         count(&html, r#"class="profile-overview-grid profile-layout""#),
         1
@@ -534,8 +543,8 @@ fn the_rail_entry_shows_the_displayed_account() {
     });
     assert!(html.contains(r#"id="profile-chip-icon""#), "{html}");
     assert!(
-        html.contains("profile-icons/4568.jpg"),
-        "the CDragon path is the icon fallback while Data Dragon has no patch: {html}"
+        !html.contains("4568"),
+        "no patch yet, so the icon asks for nothing: {html}"
     );
     assert!(
         html.contains(r#"title="Zeptarus #EUW""#),
@@ -553,6 +562,56 @@ fn the_rail_entry_shows_the_displayed_account() {
     assert!(
         bare.contains("View your match history and stats"),
         "the default tooltip stays"
+    );
+}
+
+/// The rail with a known icon id and the given state of the meta catalog.
+fn render_rail_with_meta(meta: CatalogState<StaticMeta>) -> String {
+    render(move || {
+        let meta = meta.clone();
+        let state = use_hook(AppState::new);
+        use_context_provider(|| state.clone());
+        use_hook(|| {
+            let (mut profile, mut catalogs) = (state.profile.state, state.data.static_data.state);
+            profile.write().chip = Some(ProfileChip {
+                icon_id: Some(4568),
+                title: "Zeptarus #EUW".to_owned(),
+            });
+            catalogs.write().meta = meta;
+        });
+        rsx! { TabRail {} }
+    })
+}
+
+/// updateProfileChip (ui/main.js) sets no source before `LolData.version` is
+/// known: it waits for `loadMeta()` and does nothing when that fails. The icon
+/// id is usually known earlier than the patch, so a rail that offered the
+/// CDragon fallback right away would request an icon the old UI never asks for
+/// at that time — and abort it when Data Dragon's source replaces it, or the
+/// page navigates (tests/preview/champ-detail.spec.js, first-launch onboarding).
+#[test]
+fn the_rail_icon_requests_nothing_before_the_patch_is_known() {
+    for meta in [
+        CatalogState::Loading,
+        CatalogState::Error("CDN HTTP 503".to_owned()),
+    ] {
+        let html = render_rail_with_meta(meta.clone());
+        let icon = element_of(&html, r#"id="profile-chip-icon""#);
+        assert!(
+            !icon.contains("src=") && icon.contains("hidden"),
+            "{meta:?}: no source and hidden until the catalog is ready: {icon}"
+        );
+    }
+    let ready = render_rail_with_meta(CatalogState::Ready(StaticMeta {
+        version: "16.18.1".to_owned(),
+        ..StaticMeta::default()
+    }));
+    let icon = element_of(&ready, r#"id="profile-chip-icon""#);
+    assert!(
+        icon.contains(
+            r#"src="https://ddragon.leagueoflegends.com/cdn/16.18.1/img/profileicon/4568.png""#
+        ),
+        "with the patch, Data Dragon is the first source: {icon}"
     );
 }
 

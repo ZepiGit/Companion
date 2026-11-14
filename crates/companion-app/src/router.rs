@@ -6,6 +6,9 @@
 
 use dioxus::prelude::*;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
 use companion_core::shell::{roving_next, RovingKey, TabId, MAIN_TABS};
@@ -178,19 +181,45 @@ fn TabIcon(tab: TabId) -> Element {
 
 /// The summoner icon of the rail profile entry (`#profile-chip-icon`): the
 /// displayed account's profile icon, the generic avatar while none is known.
+///
+/// `updateProfileChip` builds the source once per call (ui/profile-view.js:
+/// 275-288, 308-310): with the patch unknown it waits for the catalog and
+/// sets the icon once, and a patch that changes later does not touch it. The
+/// version the icon was built with is kept for the icon id it belongs to; a new
+/// account or icon id builds again.
 #[component]
-fn ProfileChipAvatar() -> Element {
+pub(crate) fn ProfileChipAvatar() -> Element {
     let state = use_context::<AppState>();
-    let (primary, fallback) = match state.profile.chip().and_then(|chip| chip.icon_id) {
-        Some(id) => {
+    let built = use_hook(|| Rc::new(RefCell::new(None::<(i64, String)>)));
+    let icon_id = state.profile.chip().and_then(|chip| chip.icon_id);
+    let version = icon_id.and_then(|id| {
+        let known = built
+            .borrow()
+            .as_ref()
+            .filter(|(icon, _)| *icon == id)
+            .map(|(_, version)| version.clone());
+        known.or_else(|| {
             // Only the patch matters for the icon URL: build the lookup from it
             // instead of cloning the catalogs into every rail render.
-            let version = match &state.data.static_data.state.read().meta {
+            let live = match &state.data.static_data.state.read().meta {
                 CatalogState::Ready(meta) => Some(meta.version.clone()),
                 _ => None,
             };
+            if let Some(version) = &live {
+                *built.borrow_mut() = Some((id, version.clone()));
+            }
+            live
+        })
+    });
+    // updateProfileChip (ui/main.js) sets no source until the patch is known —
+    // not even the CDragon fallback, which needs no patch. The icon id is known
+    // earlier than the catalog, and a source offered in that gap is requested
+    // and then replaced by Data Dragon's (an aborted request). A failed catalog
+    // load leaves the icon empty, as the old `.catch(() => {})` does.
+    let (primary, fallback) = match (icon_id, version) {
+        (Some(id), Some(version)) => {
             let assets = Assets {
-                version,
+                version: Some(version),
                 ..Assets::default()
             };
             (
@@ -198,7 +227,7 @@ fn ProfileChipAvatar() -> Element {
                 assets.profile_icon_fallback_url(id),
             )
         }
-        None => (None, None),
+        _ => (None, None),
     };
     rsx! {
         span { class: "rail-avatar-wrap", "aria-hidden": true,
@@ -259,6 +288,11 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
             // does not exist as an element id there either — reproduced
             // byte-equal, since the specs key on the current attributes.
             aria_labelledby: "tab-{name}-btn",
+            // The Champs tab hosts its surface; the other hulls stay empty
+            // until their surfaces land.
+            if tab == TabId::Recs {
+                crate::champs::ChampsTab {}
+            }
             if tab == TabId::Builds {
                 BuildsTab {}
             }

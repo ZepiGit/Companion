@@ -70,6 +70,8 @@ fn a_fresh_store_has_received_nothing() {
 #[test]
 fn apply_records_each_overlay_event_with_its_receipt_time() {
     let mut state = OverlayState::new();
+    // The augment consumer keeps nothing while the master switch is unknown.
+    state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
 
     let relic = relic_snapshot(3).to_string();
     let cases: [(EventName, &str, u64); 10] = [
@@ -77,7 +79,11 @@ fn apply_records_each_overlay_event_with_its_receipt_time() {
         (EventName::Locale, r#"{"locale":"de_DE"}"#, 1_100),
         (EventName::RelicTimers, &relic, 1_200),
         (EventName::JungleTracker, r#"{"revision":7}"#, 1_300),
-        (EventName::AugmentSelection, r#"{"offerId":4}"#, 1_400),
+        (
+            EventName::AugmentSelection,
+            r#"{"schemaVersion":1,"generation":1,"revision":1}"#,
+            1_400,
+        ),
         (EventName::MoveMode, r#"{"on":true}"#, 1_500),
         (
             EventName::OverlayControl,
@@ -145,6 +151,91 @@ fn apply_records_each_overlay_event_with_its_receipt_time() {
     assert_eq!(state.global_key().unwrap().value.down, Some(true));
     assert_eq!(state.overlay_control().unwrap().value.enabled, Some(true));
     assert_eq!(state.overlay_control().unwrap().value.revision, Some(2));
+}
+
+fn offer(revision: u64) -> AppEvent {
+    event(
+        EventName::AugmentSelection,
+        &json!({ "schemaVersion": 1, "generation": 1, "revision": revision }).to_string(),
+    )
+}
+
+#[test]
+fn an_augment_snapshot_the_consumer_drops_renews_no_receipt() {
+    // ui/overlay.js:901 — the listener hands the event to the consumer, whose
+    // deadlines a dropped snapshot leaves alone; the receipt follows it.
+    let mut state = OverlayState::new();
+    state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
+    state.apply(&offer(5), at(100));
+    state.apply(&offer(5), at(900));
+    state.apply(&offer(4), at(950));
+    assert_eq!(
+        state.augment_selection().map(Received::received_at),
+        Some(at(100)),
+        "an equal and an older revision are dropped"
+    );
+    assert_eq!(
+        state.augment_selection().unwrap().value.raw["revision"],
+        json!(5)
+    );
+    state.apply(&offer(6), at(1_000));
+    assert_eq!(
+        state.augment_selection().map(Received::received_at),
+        Some(at(1_000))
+    );
+}
+
+#[test]
+fn an_augment_snapshot_before_the_master_switch_is_known_is_not_kept() {
+    // augment-selection.js:225 — the consumer is created disabled; a stream
+    // that arrives first records its revision and buffers no cards.
+    let mut state = OverlayState::new();
+    state.apply(&offer(1), at(10));
+    assert!(state.augment_selection().is_none());
+    state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
+    state.apply(&offer(1), at(20));
+    assert!(
+        state.augment_selection().is_none(),
+        "the revision was recorded, so the same one is not new"
+    );
+    state.apply(&offer(2), at(30));
+    assert_eq!(
+        state.augment_selection().map(Received::received_at),
+        Some(at(30))
+    );
+}
+
+#[test]
+fn the_master_switch_tells_the_augment_consumer_in_event_order() {
+    let mut state = OverlayState::new();
+    state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
+    state.apply(&offer(1), at(10));
+    assert!(
+        state.augments().get(10.0).is_some(),
+        "the consumer holds it"
+    );
+    // Off through an event: the offer is gone and the generation is closed.
+    state.apply(
+        &event(
+            EventName::OverlayControl,
+            r#"{"enabled":false,"revision":2}"#,
+        ),
+        at(20),
+    );
+    assert!(state.augments().get(20.0).is_none());
+    state.apply(
+        &event(
+            EventName::OverlayControl,
+            r#"{"enabled":true,"revision":3}"#,
+        ),
+        at(30),
+    );
+    state.apply(&offer(2), at(40));
+    assert_eq!(
+        state.augment_selection().map(Received::received_at),
+        Some(at(10)),
+        "the closed generation takes no more snapshots"
+    );
 }
 
 #[test]

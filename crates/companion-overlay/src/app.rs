@@ -20,7 +20,9 @@ use companion_core::overlay::item_diff::view::ItemDiffView;
 use companion_core::overlay::next_buy::NextBuyModel;
 use companion_core::overlay::panels::{read_panel_pos, PanelPos};
 use companion_core::overlay::skills::SkillsModel;
-use companion_core::prefs::{keys, Mutation, OverlayHold};
+use companion_core::overlay::timeline::{self, Timeline, TimelineInput};
+use companion_core::overlay::wards::WardsModel;
+use companion_core::prefs::{keys, HoldMode, Mutation, OverlayHold};
 use companion_ipc::events::AppEvent;
 use egui::Color32;
 
@@ -29,15 +31,33 @@ use crate::drag::PanelDrag;
 use crate::gate::{Deadlines, GateInput, Panel, PanelGate, Stamp, WallObservation};
 use crate::icons::IconCache;
 use crate::layout;
+use crate::panels::augment_badges;
 use crate::panels::item_diff;
 use crate::panels::next_buy;
 use crate::panels::skills;
+use crate::panels::timers;
+use crate::panels::wards;
 use crate::panels::{self, PanelCtx, PanelModel};
 use crate::store::{OverlayState, Parsed, RawPayload, Received};
 use crate::theme::Theme;
 
 /// Default of the opacity slider when the key is absent (ui/overlay.js:70).
 pub const DEFAULT_OPACITY_PERCENT: f64 = companion_core::overlay::next_buy::DEFAULT_OPACITY_PERCENT;
+
+/// The frame interval while nothing is due earlier.
+const IDLE_REPAINT: Duration = Duration::from_millis(250);
+
+/// Added to the whole milliseconds left of the evidence: the boundary itself
+/// is still fresh, so the frame has to land after it (`+ 1` of
+/// ui/overlay.js:976).
+const EXPIRY_MARGIN: Duration = Duration::from_millis(1);
+
+/// `duration` rounded down to whole milliseconds, the `Math.floor` of
+/// ui/overlay.js:976. Down plus the margin still lands after the boundary
+/// (199.5 ms left asks for 200 ms); rounding up first would ask for 201 ms.
+fn whole_ms(duration: Duration) -> Duration {
+    Duration::from_millis(duration.as_millis() as u64)
+}
 
 /// What the shell needs from its host process: the two things
 /// `ui/overlay.js` invokes that the overlay process must send itself. The
@@ -117,13 +137,15 @@ pub struct OverlayApp {
     /// positions and clamps with the measured `offsetWidth`/`offsetHeight`;
     /// a panel that was never painted falls back to the default size.
     sizes: HashMap<Panel, (f64, f64)>,
+    /// The window as the frames saw it, for the draws it causes.
+    augment_window: augment_badges::WindowWatch,
 }
 
 impl OverlayApp {
     pub fn new(state: OverlayState, opaque: bool) -> Self {
         Self {
             state,
-            theme: Theme::terminal(),
+            theme: Theme::overlay(),
             opaque,
             gate: PanelGate::new(),
             shared: None,
@@ -133,6 +155,7 @@ impl OverlayApp {
             catalog: ItemCatalog::new(),
             icons: IconCache::detached(),
             sizes: HashMap::new(),
+            augment_window: augment_badges::WindowWatch::default(),
         }
     }
 
@@ -243,12 +266,53 @@ impl OverlayApp {
                 None
             },
             now,
-            hold_mode: config.mode,
+            // The plates have no hold row: `renderAugmentBadges` never reads
+            // `overlayHold_v1`, so a missing entry must not default them to Tab.
+            hold_mode: if panel == Panel::Augments {
+                HoldMode::Always
+            } else {
+                config.mode
+            },
             hold_key: config.key,
             down_keys: self.state.down_keys().clone(),
             moving: self.state.moving(),
-            window_hidden: false,
+            window_hidden: !self.state.window_visible(),
         }
+    }
+
+    /// The timeline of one frame. The two row groups open by their own gate:
+    /// the timer rows by `timers_v1` and the timers hold, the inhibitor rows
+    /// by `inhibitors_v1`, the inhibitors hold and the age of the evidence.
+    /// Move mode opens neither; the shell draws the placeholder frame then.
+    pub fn timeline(&self, now: Duration, view_height: f64) -> Timeline {
+        let open = |panel: Panel| {
+            let mut input = self.gate_input(panel, now);
+            input.moving = false;
+            self.gate.visible(panel, &input)
+        };
+        let language = self.state.language();
+        timeline::build(&TimelineInput {
+            live: self.state.live().map(|live| &live.value.raw),
+            timers_open: open(Panel::Timers),
+            inhibitors_open: open(Panel::Inhibitors),
+            clock_backwards: self.state.live_clock_backwards(),
+            lang: lang_of(&language),
+            view_height,
+        })
+    }
+
+    /// When the next frame is due although no event arrives. The pipe reader
+    /// pushes state from another thread and requests its own repaint for it;
+    /// the idle tick only keeps the window current until then. A panel whose
+    /// evidence runs out earlier brings the frame forward to a millisecond
+    /// after that moment, so its rows are gone in the frame that follows. The
+    /// gate owns the freshness rule; this only asks it for every panel.
+    pub fn repaint_after(&self, now: Duration) -> Duration {
+        Panel::ALL
+            .into_iter()
+            .filter_map(|panel| self.gate.next_expiry(panel, &self.gate_input(panel, now)))
+            .map(|left| whole_ms(left) + EXPIRY_MARGIN)
+            .fold(IDLE_REPAINT, Duration::min)
     }
 
     /// What the payload says about when it was observed, against the wall
@@ -517,14 +581,16 @@ impl eframe::App for OverlayApp {
             self.state.prefs(),
         );
         // The champion table loads apart from the item table: the portraits and
-        // the skill panel need it with or without items.
+        // the skill panel need it with or without items, and the patches the
+        // images are named after are the catalog's own.
         let champions = self.catalog.champions();
         let item_table = self.catalog.get();
+        let versions = self.catalog.asset_versions();
         let item_diff_view = ItemDiffView::build(
             self.state.live().map(|live| &live.value.raw),
             item_table.as_deref(),
             champions.as_deref(),
-            &self.catalog.asset_versions(),
+            &versions,
             self.state.prefs(),
         );
         let skills_model = SkillsModel::build(
@@ -532,12 +598,25 @@ impl eframe::App for OverlayApp {
             champions.as_deref(),
             self.state.prefs(),
         );
+        // `None` while the counter is hidden: outside a game or without a roster.
+        let wards_model = WardsModel::build(
+            self.state.wards(),
+            self.state.live().map(|live| &live.value.raw),
+            lang_of(&language),
+            item_table.as_deref(),
+            champions.as_deref(),
+            &versions,
+        );
 
         // The viewport in CSS px is the window's logical size; the host
         // mirrors the physical window rect, and egui scales it for us.
         let view = ui.max_rect();
         let view_size = (view.width() as f64, view.height() as f64);
         let moving = self.state.moving();
+        // The window is looked at every frame, whether or not plates are due.
+        self.augment_window
+            .observe(&self.state, ui.ctx(), view_size);
+        let timeline = self.timeline(now, view_size.1);
 
         // Movable panels: one positioned slot each, the shared `stackY` of
         // one `applyPanelPositions` pass (overlay.js:128-152).
@@ -560,6 +639,19 @@ impl eframe::App for OverlayApp {
                     self.sizes
                         .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
                 }
+            }
+            // The axis has a fixed width and the height of the window, which
+            // is what the JS measures once the panel is shown.
+            if panel == Panel::Timers {
+                if let Some(axis) = &timeline.axis {
+                    let (width, height) = axis.size();
+                    self.sizes.insert(panel, (width.ceil(), height.ceil()));
+                }
+            }
+            if let (Panel::Wards, Some(model)) = (panel, &wards_model) {
+                let size = wards::plate_size(ui, model);
+                self.sizes
+                    .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
             }
             if panel == Panel::ItemDiff {
                 if let Some(view) = &item_diff_view {
@@ -598,6 +690,11 @@ impl eframe::App for OverlayApp {
             if moving {
                 self.paint_move_chrome(ui, rect, panel, &language);
                 self.wire_drag(ui, rect, panel, view_size);
+            } else if panel == Panel::Timers {
+                // Each row group already passed its own gate in the model.
+                if let Some(axis) = &timeline.axis {
+                    paint_timers_at(ui, rect, axis);
+                }
             } else if self.gate.visible(panel, &self.gate_input(panel, now)) {
                 // The PanelCtx borrows the theme, so it lives exactly for
                 // this call: the drag wiring above borrows the shell itself.
@@ -614,6 +711,12 @@ impl eframe::App for OverlayApp {
                     }
                 } else if panel == Panel::Skills {
                     paint_skills_at(ui, rect, &skills_model, &ctx);
+                } else if panel == Panel::Wards {
+                    // A hidden counter has no model and draws nothing, not
+                    // even the placeholder label of the other panels.
+                    if let Some(model) = &wards_model {
+                        paint_wards_at(ui, rect, model, &ctx, &self.icons);
+                    }
                 } else {
                     paint_panel_at(ui, rect, panel, &model, &ctx);
                 }
@@ -630,10 +733,21 @@ impl eframe::App for OverlayApp {
         };
         for panel in Panel::ALL {
             if !Panel::MOVABLE.contains(&panel)
+                && panel != Panel::Augments
                 && self.gate.visible(panel, &self.gate_input(panel, now))
             {
                 panels::paint(ui, panel, &model, &ctx);
             }
+        }
+        // The augment plates sit over the game's cards, at the coordinates the
+        // controller's snapshot gives them.
+        if self
+            .gate
+            .visible(Panel::Augments, &self.gate_input(Panel::Augments, now))
+        {
+            let plates =
+                augment_badges::plates(&self.state, ui.ctx(), view_size, now, &self.augment_window);
+            augment_badges::paint(ui, &plates, &ctx);
         }
 
         if moving {
@@ -645,9 +759,7 @@ impl eframe::App for OverlayApp {
             self.report_loadscreen_view(width, height);
         }
 
-        // The pipe reader pushes state from another thread; a slow tick keeps
-        // the window current until that push requests its own repaint.
-        ui.ctx().request_repaint_after(Duration::from_millis(250));
+        ui.ctx().request_repaint_after(self.repaint_after(now));
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
@@ -707,6 +819,34 @@ fn paint_skills_at(ui: &mut egui::Ui, rect: egui::Rect, model: &SkillsModel, ctx
             .id_salt(("panel_at", Panel::Skills.hold_id())),
     );
     skills::paint(&mut panel_ui, model, ctx);
+}
+
+/// Paints the timeline axis inside its positioned slot, the same child Ui on
+/// the fixed rect as every other panel.
+fn paint_timers_at(ui: &mut egui::Ui, rect: egui::Rect, axis: &timeline::Axis) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::Timers.hold_id())),
+    );
+    timers::paint(&mut panel_ui, axis);
+}
+
+/// Paints the control ward counter inside its positioned slot, the same child
+/// Ui on the fixed rect as every other panel.
+fn paint_wards_at(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    model: &WardsModel,
+    ctx: &PanelCtx<'_>,
+    icons: &IconCache,
+) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::Wards.hold_id())),
+    );
+    wards::paint(&mut panel_ui, model, ctx, icons);
 }
 
 /// Plate colour at the default opacity, for the snapshot test. Kept here so

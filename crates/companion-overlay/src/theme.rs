@@ -1,10 +1,10 @@
 //! Colours and measures the overlay paints with.
 //!
-//! The values are the tokens from `ui/tokens.css`, overridden by the terminal
-//! block in `ui/themes.css` where that block replaces them, plus the overlay
-//! plate from the inline style in `ui/overlay.html`. `tests/theme.rs` reads
-//! the CSS files and checks every adopted colour against them, so a drifted
-//! hex fails there instead of in a screenshot.
+//! The values are the ones the overlay window computes: the tokens of
+//! `ui/tokens.css` with the page's own `:root` overrides, plus the overlay plate
+//! from the inline style in `ui/overlay.html`. `tests/theme.rs` compares every
+//! adopted colour with `tests/golden/overlay_theme.json`, recorded from the
+//! page in Chromium, so a drifted hex fails there instead of in a screenshot.
 
 use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, Style, TextStyle, Visuals};
 
@@ -38,14 +38,21 @@ pub fn css_color(hex: &str) -> Color32 {
     }
 }
 
-/// The terminal palette the overlay paints on.
+/// The palette the overlay window paints with.
 ///
-/// Field names follow the CSS custom properties. The terminal theme replaces
-/// the base tokens (ui/themes.css:6-13); the overlay plate then replaces the
-/// accent steps again for contrast (ui/overlay.html:16-20).
+/// Field names follow the CSS custom properties, and the values are what
+/// Chromium computes for `ui/overlay.html`. That page carries no `data-theme`,
+/// so the terminal block of ui/themes.css does not apply there: the tokens are
+/// the base values of ui/tokens.css, with `--accent2`, `--ok` and `--danger`
+/// lightened by the page's own `:root` block (ui/overlay.html:16-20). The
+/// main window shows the terminal block instead; that is not this palette.
+/// `tests/theme.rs` compares every field with `tests/golden/overlay_theme.json`
+/// (`npm run oracle`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub bg: Color32,
+    /// `--bg2`, the surface of the opaque panels (the control ward counter).
+    pub bg2: Color32,
     pub card: Color32,
     pub text: Color32,
     pub muted: Color32,
@@ -67,33 +74,56 @@ pub struct Theme {
     pub font_size_sm: f32,
     /// Plate font size, in px (ui/overlay.html:66).
     pub plate_font_px: f32,
+    /// `--line-strong`, the border of the augment plates.
+    pub line_strong: Color32,
+    /// `--tier-s` to `--tier-d`, best first: the accent edge of an augment
+    /// plate in Arena.
+    pub tier: [Color32; 5],
+    /// `--tier-mS` to `--tier-mD`, best first: the same edge in Mayhem.
+    pub tier_mayhem: [Color32; 5],
 }
 
 impl Theme {
-    /// The terminal theme, which is the only theme the overlay ships.
-    pub fn terminal() -> Self {
+    /// The palette of the overlay window, which is the only one the overlay
+    /// process draws with.
+    pub fn overlay() -> Self {
         Self {
-            // ui/themes.css, `:root[data-theme="terminal"]`.
-            bg: css_color("#000000"),
-            card: css_color("#0A0A0A"),
-            text: css_color("#FFFFFF"),
-            // Tokens the terminal block does not override keep the base value
-            // from ui/tokens.css.
+            // ui/tokens.css, as the overlay page computes them.
+            bg: css_color("#08080c"),
+            bg2: css_color("#0f0f16"),
+            card: css_color("#16161f"),
+            text: css_color("#ededf2"),
             muted: css_color("#a0a0b0"),
             off: css_color("#868695"),
-            accent: css_color("#FF4444"),
-            // ui/overlay.html:17 — the overlay window lightens accent2 for AA.
+            accent: css_color("#6e7bff"),
+            // ui/overlay.html:16-20 — the overlay window lightens these three
+            // for AA contrast on the plate.
             accent2: css_color("#cfc0ff"),
             ok: css_color("#52e39c"),
             warn: css_color("#f5c451"),
             danger: css_color("#ffb3b3"),
             gold: css_color("#c8aa6e"),
-            line: css_color("#222222"),
+            line: css_color("#25252f"),
             plate_rgb: [2, 3, 5],
             plate_text: css_color("#e6e6e6"),
             radius_sm: 6.0,
             font_size_sm: 12.0,
             plate_font_px: 12.0,
+            line_strong: css_color("#34343f"),
+            tier: [
+                css_color("#9a6cff"),
+                css_color("#6e7bff"),
+                css_color("#3fcf8e"),
+                css_color("#a0a0b0"),
+                css_color("#6c6c7c"),
+            ],
+            tier_mayhem: [
+                css_color("#ffce47"),
+                css_color("#2bc96e"),
+                css_color("#3b9bf0"),
+                css_color("#ff9a3c"),
+                css_color("#ef5b52"),
+            ],
         }
     }
 
@@ -178,8 +208,8 @@ pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
 }
 
 /// The font files the overlay process can use. Every one is optional and
-/// none depends on another: a machine may lack the JetBrains Mono files and
-/// still have Consolas, or the other way round.
+/// none depends on another: a context may install the JetBrains Mono faces
+/// without Consolas, or the other way round.
 #[derive(Default)]
 pub struct FontFiles {
     /// `JetBrainsMono-Regular.ttf`, the face of the plate panels.
@@ -190,20 +220,36 @@ pub struct FontFiles {
     pub system_mono: Option<Vec<u8>>,
 }
 
-/// Reads the JetBrains Mono files from `dir` and takes `system_mono` (what
-/// [`read_system_mono`] found) along. A file that is missing, unreadable or
-/// empty is absent; the one has no bearing on the other.
-pub fn read_font_files(dir: &std::path::Path, system_mono: Option<Vec<u8>>) -> FontFiles {
-    let read = |name: &str| {
-        std::fs::read(dir.join(name))
-            .ok()
-            .filter(|bytes| !bytes.is_empty())
-    };
+/// The JetBrains Mono faces the old UI ships (`@font-face` in ui/variants.css
+/// and ui/loadscreen.html declare exactly these two weights), compiled into
+/// the binary. A runtime read from the source tree finds nothing on a machine
+/// that only has the executable, so the bytes travel inside it.
+const JETBRAINS_MONO_REGULAR: &[u8] =
+    include_bytes!("../../../ui/assets/fonts/JetBrainsMono-Regular.ttf");
+const JETBRAINS_MONO_BOLD: &[u8] =
+    include_bytes!("../../../ui/assets/fonts/JetBrainsMono-Bold.ttf");
+
+/// The SIL Open Font License text of JetBrains Mono. The old UI ships it next
+/// to the font files inside the bundled `ui` folder; the overlay embeds it in
+/// the same binary as the fonts and prints it for `--licenses`, so the notice
+/// the OFL asks for travels with every copy of the font.
+pub const FONT_LICENSE: &str = include_str!("../../../ui/assets/fonts/JetBrainsMono-OFL.txt");
+
+/// The font files of the overlay process: the embedded JetBrains Mono faces
+/// and `system_mono` (what [`read_system_mono`] found). Takes no path, so no
+/// face can depend on the source tree.
+pub fn bundled_font_files(system_mono: Option<Vec<u8>>) -> FontFiles {
     FontFiles {
-        regular: read("JetBrainsMono-Regular.ttf"),
-        bold: read("JetBrainsMono-Bold.ttf"),
+        regular: Some(JETBRAINS_MONO_REGULAR.to_vec()),
+        bold: Some(JETBRAINS_MONO_BOLD.to_vec()),
         system_mono: system_mono.filter(|bytes| !bytes.is_empty()),
     }
+}
+
+/// Installs every font the overlay process draws with: the embedded JetBrains
+/// Mono faces and, on Windows, Consolas from the system folder.
+pub fn install_overlay_fonts(ctx: &egui::Context) {
+    install_fonts_with(ctx, bundled_font_files(read_system_mono()));
 }
 
 /// Name of the family the CSS `--font-mono` stack resolves to

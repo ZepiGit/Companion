@@ -156,20 +156,29 @@ pub enum Bound {
 }
 
 impl Bound {
-    fn admits(self, age: Duration) -> bool {
+    /// What an age on the monotonic clock leaves of the TTL; `None` once the
+    /// age is past the boundary. The one place that knows where the boundary
+    /// lies, so the freshness check and the expiry cannot disagree: a rest of
+    /// zero is the boundary itself, fresh when inclusive and gone when not.
+    fn left(self, age: Duration) -> Option<Duration> {
+        let left = EVIDENCE_TTL.checked_sub(age)?;
         match self {
-            Self::Inclusive => age <= EVIDENCE_TTL,
-            Self::Exclusive => age < EVIDENCE_TTL,
+            Self::Inclusive => Some(left),
+            Self::Exclusive => (!left.is_zero()).then_some(left),
         }
     }
 
-    /// An age that is NaN, negative (a future time) or past the TTL fails.
-    fn admits_ms(self, age_ms: f64) -> bool {
-        let ttl_ms = EVIDENCE_TTL.as_millis() as f64;
-        match self {
-            Self::Inclusive => (0.0..=ttl_ms).contains(&age_ms),
-            Self::Exclusive => age_ms >= 0.0 && age_ms < ttl_ms,
-        }
+    /// [`left`](Self::left) for an age in Unix milliseconds. An age that is
+    /// NaN, negative (a future time) or past the TTL leaves nothing, like the
+    /// JS comparison chain.
+    fn left_ms(self, age_ms: f64) -> Option<Duration> {
+        let left_ms = EVIDENCE_TTL.as_millis() as f64 - age_ms;
+        let within = age_ms >= 0.0
+            && match self {
+                Self::Inclusive => left_ms >= 0.0,
+                Self::Exclusive => left_ms > 0.0,
+            };
+        within.then(|| Duration::from_secs_f64(left_ms / 1000.0))
     }
 }
 
@@ -366,63 +375,88 @@ impl PanelGate {
         input.hold_mode == HoldMode::Always || input.down_keys.contains(&input.hold_key)
     }
 
+    /// How long until the panel leaves the screen because its evidence ages
+    /// out, for a panel that is on screen now by that evidence. `None` when
+    /// nothing is pending: the panel is hidden already, carries no TTL, or
+    /// stays visible past it (move mode forces the movable panels).
+    ///
+    /// The shell draws again at this time plus a millisecond, the way
+    /// `scheduleEvidenceExpiry` (overlay.js:966-976) re-renders at
+    /// `floor(remaining) + 1`; without it a frame only comes with the next
+    /// event or the idle tick.
+    pub fn next_expiry(self, panel: Panel, input: &GateInput) -> Option<Duration> {
+        if input.moving && Panel::MOVABLE.contains(&panel) {
+            return None;
+        }
+        if !self.visible(panel, input) {
+            return None;
+        }
+        self.remaining(panel.freshness(), input)
+    }
+
+    /// Whether the evidence in `input` is fresh under `rule`. A panel without
+    /// an age check is always fresh; for the others the answer is whether
+    /// anything is [left](Self::remaining).
     fn fresh(self, rule: Freshness, input: &GateInput) -> bool {
+        rule == Freshness::None || self.remaining(rule, input).is_some()
+    }
+
+    /// How long the evidence in `input` stays fresh under `rule`, measured from
+    /// `input.now`. `None` when it is not fresh now, and for a panel that has
+    /// no age check, which has no expiry to plan for.
+    fn remaining(self, rule: Freshness, input: &GateInput) -> Option<Duration> {
         match rule {
-            Freshness::None => true,
-            Freshness::Remaining => self.within_lifetimes(input),
+            Freshness::None => None,
+            Freshness::Remaining => Self::lifetimes_left(input),
             Freshness::Both(bound) => {
-                self.stream_fresh(input.received_at, input.observed, bound, input.now)
+                Self::stream_left(input.received_at, input.observed, bound, input.now)
             }
             Freshness::LiveAndOwn => {
-                self.stream_fresh(
+                let live = Self::stream_left(
                     input.live.map(|live| live.received_at),
                     input.live.and_then(|live| live.observed),
                     Bound::Inclusive,
                     input.now,
-                ) && self.stream_fresh(
+                )?;
+                let own = Self::stream_left(
                     input.received_at,
                     input.observed,
                     Bound::Inclusive,
                     input.now,
-                )
+                )?;
+                Some(live.min(own))
             }
         }
     }
 
     /// Both halves of `evidenceRemainingMs` (ui/overlay.js:952-956) for one
-    /// stream's stamps.
-    fn stream_fresh(
-        self,
+    /// stream's stamps: what the nearer of the two leaves.
+    fn stream_left(
         received_at: Option<Duration>,
         observed: Option<WallObservation>,
         bound: Bound,
         now: Duration,
-    ) -> bool {
+    ) -> Option<Duration> {
         // Monotonic half. Nothing received, or a receipt in the future
         // (`monotonic >= 0` fails), is no evidence.
         let received = received_at
             .and_then(|received_at| now.checked_sub(received_at))
-            .is_some_and(|age| bound.admits(age));
+            .and_then(|age| bound.left(age))?;
         // Unix half. No observation is no evidence, like a payload whose
-        // `observedAtUnixMs` is not a finite number; a NaN age is in no range,
-        // like the JS comparison chain.
-        let observed = observed.is_some_and(|wall| bound.admits_ms(wall.age_ms()));
-        received && observed
+        // `observedAtUnixMs` is not a finite number.
+        let observed = observed.and_then(|wall| bound.left_ms(wall.age_ms()))?;
+        Some(received.min(observed))
     }
 
     /// augment-selection.js:209 — `now() < deadline && now() < visibilityDeadline`,
-    /// both measured from the receipt on the monotonic clock.
-    fn within_lifetimes(self, input: &GateInput) -> bool {
-        let (Some(received_at), Some(deadlines)) = (input.received_at, input.deadlines) else {
-            return false;
-        };
+    /// both measured from the receipt on the monotonic clock. The comparisons
+    /// are strict, so the smaller lifetime minus the age leaves nothing at zero.
+    fn lifetimes_left(input: &GateInput) -> Option<Duration> {
+        let (received_at, deadlines) = (input.received_at?, input.deadlines?);
         // A receipt in the future is not evidence.
-        let Some(age) = input.now.checked_sub(received_at) else {
-            return false;
-        };
-        age < deadlines.evidence
-            && deadlines
-                .visibility
-                .is_some_and(|visibility| age < visibility)
+        let age = input.now.checked_sub(received_at)?;
+        // Without a visibility lifetime the JS never shows the cards.
+        let lifetime = deadlines.evidence.min(deadlines.visibility?);
+        lifetime.checked_sub(age).filter(|left| !left.is_zero())
     }
 }

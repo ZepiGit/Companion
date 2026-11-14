@@ -33,11 +33,21 @@ pub use commands::{
 };
 pub use events::{AppEvent, EventName};
 pub use payloads::{
-    ActiveLiveSnapshot, AppStorageChangedPayload, GameflowPayload, GlobalKeyPayload, LivePayload,
-    LoadingChampKda, LoadingLifecycle, LoadingPlayer, LoadingPresentation, LoadingReason,
-    LoadingRecentResult, LoadingScreenSnapshot, LocalePayload, MoveModePayload,
-    OverlayControlPayload, StatusPayload, SummonerPayload,
+    ActiveLiveSnapshot, AppStorageChangedPayload, Field, GameflowPayload, GlobalKeyPayload,
+    LivePayload, LoadingChampKda, LoadingLifecycle, LoadingPlayer, LoadingPresentation,
+    LoadingReason, LoadingRecentResult, LoadingScreenSnapshot, LocalePayload, MayhemAugment,
+    MayhemChampionAugmentsPayload, MayhemPoolStatus, MayhemPoolStatuses, MayhemTiersEventPayload,
+    MayhemTiersPayload, MoveModePayload, OverlayControlPayload, StatusPayload, SummonerPayload,
+    TierEntry, TierListPayload,
 };
+// The match history commands (profile tab).
+pub use payloads::history::{
+    GameIdArgs, GetMatchHistoryArgs, GoldPoint, HistoryRow, MatchDetail, MatchHistoryPayload,
+    Participant, ParticipantTimeline, RiotBackfillArgs, SkillPoint, SyncAnswer, Timeline, V5Event,
+    V5Participant, V5Timeline,
+};
+// The static catalogs (`get_static_meta`).
+pub use payloads::meta::{RuneOption, RuneSlot, RuneTree, StaticMetaPayload};
 // The profile commands (profile tab).
 pub use payloads::profile::{
     GetProfileForArgs, GetProfileStatsArgs, GetRankHistoryArgs, GetSeasonRanksArgs, MasteryEntry,

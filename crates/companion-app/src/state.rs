@@ -241,6 +241,12 @@ impl AppState {
         self.store_set(PrefKeys::MODE_V1, mode.as_str());
     }
 
+    /// `AppStorage.setItem` for the tab surfaces: the same optimistic write
+    /// the mode switch uses.
+    pub fn set_pref(&self, key: &str, value: &str) {
+        self.store_set(key, value);
+    }
+
     /// `AppStorage.setItem`: optimistic mirror update plus the queued backend
     /// write. The write confirms or rolls back like persist() in ui/storage.js.
     pub fn store_set(&self, key: &str, value: &str) {
@@ -342,9 +348,12 @@ impl AppState {
                         let connected = companion_core::shell::badge_is_on(&payload.state);
                         let mut lcu_connected = self.lcu_connected;
                         lcu_connected.set(connected);
+                        // Without a client the profile based quick pick tiles
+                        // fall back to favorites and the last pick.
                         // Connection and identity are independent: the local
                         // profiles survive the logout, the pending requests do not.
                         if !connected {
+                            self.data.champs.reset_profile();
                             crate::profile::handle_disconnect(self);
                         }
                     }
@@ -378,6 +387,7 @@ impl AppState {
                     crate::profile::handle_summoner(self, &payload);
                 }
             }
+            EventName::MatchHistory => crate::profile::history::handle_match_history(self),
             EventName::Locale => {
                 if let Ok(payload) = serde_json::from_str::<LocalePayload>(payload) {
                     // `LolData.setLocale` stores the raw client locale before
@@ -386,6 +396,12 @@ impl AppState {
                     let mut locale = self.locale;
                     locale.set(payload.locale);
                 }
+            }
+            EventName::MayhemTiers => {
+                // The command stays authoritative; the event only asks the
+                // hub to load again.
+                let mut events = self.data.champs.mayhem_events;
+                events += 1;
             }
             EventName::AppStorageChanged => {
                 if let Ok(payload) = serde_json::from_str::<AppStorageChangedPayload>(payload) {
@@ -420,6 +436,21 @@ fn log_error(message: &str) {
         let escaped = message.replace('\\', "\\\\").replace('"', "\\\"");
         let script = format!(r#"console.error("{escaped}");"#);
         let _ = dioxus::document::eval(&script);
+    }
+    #[cfg(not(any(target_arch = "wasm32", windows)))]
+    {
+        let _ = message;
+    }
+}
+
+/// Console line for failures the old UI only logs (`log(...)` is a
+/// `console.log`): a failed list load shows its state card, and an expected
+/// outage must not count as a runtime error.
+pub(crate) fn log_info(message: &str) {
+    #[cfg(any(target_arch = "wasm32", windows))]
+    {
+        let line = serde_json::to_string(message).expect("a message serializes");
+        let _ = dioxus::document::eval(&format!("console.log({line});"));
     }
     #[cfg(not(any(target_arch = "wasm32", windows)))]
     {

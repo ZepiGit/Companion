@@ -795,8 +795,11 @@ pub struct SideGroup {
     pub members: Vec<usize>,
     pub mine: bool,
     pub label: SideTeamLabel,
-    /// Only computed where the JS renders a result chip (known team and arena,
-    /// mine, or a my-team-less game).
+    /// Whether the JS renders a result chip for the team (a known team and
+    /// arena, mine, or a game without a team of mine). A chip with an
+    /// unknown result still exists, so `win` and `placement` alone cannot say.
+    pub chip: bool,
+    /// Only computed where the JS renders a result chip.
     pub win: Option<bool>,
     pub placement: Option<i64>,
 }
@@ -836,7 +839,8 @@ pub fn side_teams(parts: &[Value], me: &Value, arena: bool) -> Vec<SideGroup> {
             let mine = id.is_some() && my_team == id;
             // Only known teams with arena, mine or no my-team context render a
             // result chip.
-            let (win, placement) = if id.is_some() && (arena || mine || my_team.is_none()) {
+            let chip = id.is_some() && (arena || mine || my_team.is_none());
+            let (win, placement) = if chip {
                 let wins: Vec<Option<bool>> = members
                     .iter()
                     .map(|&i| parts[i].get("win").and_then(Value::as_bool))
@@ -876,6 +880,7 @@ pub fn side_teams(parts: &[Value], me: &Value, arena: bool) -> Vec<SideGroup> {
                 members: members.clone(),
                 mine,
                 label,
+                chip,
                 win,
                 placement,
             }

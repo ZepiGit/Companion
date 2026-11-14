@@ -1,0 +1,44 @@
+{
+  "gameId": 7301233500,
+  "participants": [
+    {
+      "participantId": 1,
+      "teamId": 100,
+      "subteamId": 2,
+      "placement": 3,
+      "championId": 103,
+      "puuid": "own-puuid",
+      "profileIconId": 4568,
+      "name": "Zeptarus #EUW",
+      "win": false,
+      "kills": 14,
+      "deaths": 9,
+      "assists": 2,
+      "gold": 9800,
+      "damageDealt": 21000,
+      "cs": 0,
+      "items": [],
+      "spells": []
+    },
+    {
+      "participantId": 2,
+      "teamId": 100,
+      "subteamId": 2,
+      "placement": 3,
+      "championId": 15,
+      "profileIconId": 29,
+      "name": "Partner",
+      "win": false,
+      "kills": 3,
+      "deaths": 9,
+      "assists": 8,
+      "gold": 8700,
+      "damageDealt": 9000,
+      "items": [],
+      "spells": []
+    }
+  ],
+  "queueId": 1700,
+  "gameMode": "CHERRY",
+  "durationSec": 1100
+}
