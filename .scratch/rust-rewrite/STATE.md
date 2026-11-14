@@ -31,6 +31,7 @@ nativ auf Linux testbar wird, bevor Ticket 21 es ändert. Ticket 07 wartet dann 
 | 72 Runen-Bäume über die Host-Naht | `parse_meta` flacht `runesReforged.json` ab, der App-Katalog kennt keine Bäume; volles Runen-Board der Match-Details (Review-Befund 6 aus Ticket 58) und der Champion-Seite (Ticket 52) brauchen sie | 58 (52 wartet auf 72) |
 | 73 Dioxus-Remount über Keys | Ein einzelner Knoten mit `key` wird in Dioxus 0.7 bei gleicher Vorlage wiederverwendet; ein gewollter Neuaufbau (frische Bildversuche, Schnappschüsse) findet so nicht statt (Fund aus Ticket 59, `ProfileContent` aus 57) — Prüfung aller Stellen | 59 |
 | 74 Last-empfindliche next-Specs | `settings-previews.spec.js:315` knapp am 30-s-Limit, `history.spec.js:461` und `profile.spec.js:418` unter Last rot (mehrfach seit Ticket 49) | — |
+| 75 Overlay: koreanische Glyphen | `install_overlay_fonts` hat keine Hangul-Schrift; alle Panels zeichnen Koreanisch als Ersatzkästchen (Review-Befund aus Ticket 35, Shell-Thema) | 35 |
 | 69 Move-Mode zeigt Panelinhalt | Shell zeichnet im Move-Mode Rahmen statt Inhalt für alle Panels (Review-Befund aus Ticket 29, Shell-Thema) | 29, 30, 31, 32 |
 
 Ticket 58 trägt seit dem Review von Ticket 57 zusätzlich Schritt 5 (Recap-Quellenregel, Performance-Diagramm, Fremdprofil-Liste). Ticket 63 legt die Produktversion auf eine Quelle fest (`crates/companion-app/Cargo.toml`, 0.2.0 seit Ticket 48).

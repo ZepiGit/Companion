@@ -22,7 +22,8 @@ Jedes Overlay-Szenario der alten Live Suite hat einen nativen Test; `companion-o
 1. `tests/scenarios.rs`: für jedes Szenario unter `crates/companion-core/tests/fixtures/scenarios/`, dessen Name mit `overlay-`, `ingame-` oder `loading-` beginnt, das gesamte Overlay bei 1920×1080 und 2560×1440 rendern: kein Panic, erwartete Panels sichtbar, Snapshot.
 2. Integrationsfälle aus `overlay-w2-integration` und `overlay-w3-integration`: Boot-Reihenfolge, Zusammenspiel der Panels, Master-Schalter aus — je ein nativer Test.
 3. `docs/OVERLAY_TESTS.md`: Tabelle mit einer Zeile je altem Testfall (Datei, Titel) und dem neuen Test (Datei, Name). Fälle, die nur Webview-Eigenheiten prüfen (DOM-Reihenfolge, CSS-Klassen), tragen den Vermerk „entfällt mit dem Webview" und eine Begründung in einem Satz.
-4. README: Abschnitt „Natives Overlay (Beta)" mit Aktivierung über `COMPANION_OVERLAY=native` oder den Key `overlayRenderer_v1` und dem Hinweis, dass die Live-Abnahme im Spiel aussteht.
+4. Hydration beim Start (Fund aus dem Review von Ticket 35): für jeden Ereignisstrom, den ein Panel liest, prüfen, ob das Webview-Overlay beim Start einen Schnappschuss lädt (`get_*_snapshot` nach dem Abonnieren, z. B. `ui/jungle-tracker.js:495–500`) und ob der native Prozess das ebenso tut oder der Host ihn im Replay liefert (`crates/companion-backend/src/host.rs`, `ReplayRuntimeSnapshot`); fehlende Hydration nachziehen, je Strom ein Test „Start nach der letzten Veröffentlichung".
+5. README: Abschnitt „Natives Overlay (Beta)" mit Aktivierung über `COMPANION_OVERLAY=native` oder den Key `overlayRenderer_v1` und dem Hinweis, dass die Live-Abnahme im Spiel aussteht.
 
 ## Orakel
 `cargo test -p companion-overlay` mit allen Szenarien grün; die Tabelle hat keine leere Zelle. Mutationsprobe: nimm ein Panel aus der Shell, sieh den Szenario-Test rot.
