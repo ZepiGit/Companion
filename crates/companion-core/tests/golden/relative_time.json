@@ -1,0 +1,1625 @@
+{
+  "module": "relative_time",
+  "cases": [
+    {
+      "id": "en-sub-second-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699999999500
+      ],
+      "result": "now"
+    },
+    {
+      "id": "en-0s",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1700000000000
+      ],
+      "result": "now"
+    },
+    {
+      "id": "en-1s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699999999000
+      ],
+      "result": "1 second ago"
+    },
+    {
+      "id": "en-2s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699999998000
+      ],
+      "result": "2 seconds ago"
+    },
+    {
+      "id": "en-5s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699999995000
+      ],
+      "result": "5 seconds ago"
+    },
+    {
+      "id": "en-59s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699999941000
+      ],
+      "result": "59 seconds ago"
+    },
+    {
+      "id": "en-1min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699999940000
+      ],
+      "result": "1 minute ago"
+    },
+    {
+      "id": "en-2min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699999880000
+      ],
+      "result": "2 minutes ago"
+    },
+    {
+      "id": "en-5min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699999700000
+      ],
+      "result": "5 minutes ago"
+    },
+    {
+      "id": "en-21min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699998740000
+      ],
+      "result": "21 minutes ago"
+    },
+    {
+      "id": "en-59min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699996460000
+      ],
+      "result": "59 minutes ago"
+    },
+    {
+      "id": "en-1h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699996400000
+      ],
+      "result": "1 hour ago"
+    },
+    {
+      "id": "en-2h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699992800000
+      ],
+      "result": "2 hours ago"
+    },
+    {
+      "id": "en-5h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699982000000
+      ],
+      "result": "5 hours ago"
+    },
+    {
+      "id": "en-23h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699917200000
+      ],
+      "result": "23 hours ago"
+    },
+    {
+      "id": "en-1d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699913600000
+      ],
+      "result": "yesterday"
+    },
+    {
+      "id": "en-2d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699827200000
+      ],
+      "result": "2 days ago"
+    },
+    {
+      "id": "en-3d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699740800000
+      ],
+      "result": "3 days ago"
+    },
+    {
+      "id": "en-7d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1699395200000
+      ],
+      "result": "7 days ago"
+    },
+    {
+      "id": "en-21d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1698185600000
+      ],
+      "result": "21 days ago"
+    },
+    {
+      "id": "en-100d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1691360000000
+      ],
+      "result": "100 days ago"
+    },
+    {
+      "id": "en-999d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1613686400000
+      ],
+      "result": "999 days ago"
+    },
+    {
+      "id": "en-1000d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1613600000000
+      ],
+      "result": "1,000 days ago"
+    },
+    {
+      "id": "en-1234d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1593382400000
+      ],
+      "result": "1,234 days ago"
+    },
+    {
+      "id": "en-9999d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        836086400000
+      ],
+      "result": "9,999 days ago"
+    },
+    {
+      "id": "en-10000d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        836000000000
+      ],
+      "result": "10,000 days ago"
+    },
+    {
+      "id": "en-123456d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        -8966598400000
+      ],
+      "result": "123,456 days ago"
+    },
+    {
+      "id": "en-sub-second-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1700000000500
+      ],
+      "result": "in 1 second"
+    },
+    {
+      "id": "en-1s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1700000001000
+      ],
+      "result": "in 1 second"
+    },
+    {
+      "id": "en-2s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1700000002000
+      ],
+      "result": "in 2 seconds"
+    },
+    {
+      "id": "en-30s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1700000030000
+      ],
+      "result": "in 30 seconds"
+    },
+    {
+      "id": "en-120s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1700000120000
+      ],
+      "result": "in 120 seconds"
+    },
+    {
+      "id": "en-3600s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1700003600000
+      ],
+      "result": "in 3,600 seconds"
+    },
+    {
+      "id": "en-86400s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1700086400000
+      ],
+      "result": "in 86,400 seconds"
+    },
+    {
+      "id": "en-1000000s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1701000000000
+      ],
+      "result": "in 1,000,000 seconds"
+    },
+    {
+      "id": "en-2000000s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "en",
+        1702000000000
+      ],
+      "result": "in 2,000,000 seconds"
+    },
+    {
+      "id": "de-sub-second-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699999999500
+      ],
+      "result": "jetzt"
+    },
+    {
+      "id": "de-0s",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1700000000000
+      ],
+      "result": "jetzt"
+    },
+    {
+      "id": "de-1s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699999999000
+      ],
+      "result": "vor 1 Sekunde"
+    },
+    {
+      "id": "de-2s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699999998000
+      ],
+      "result": "vor 2 Sekunden"
+    },
+    {
+      "id": "de-5s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699999995000
+      ],
+      "result": "vor 5 Sekunden"
+    },
+    {
+      "id": "de-59s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699999941000
+      ],
+      "result": "vor 59 Sekunden"
+    },
+    {
+      "id": "de-1min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699999940000
+      ],
+      "result": "vor 1 Minute"
+    },
+    {
+      "id": "de-2min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699999880000
+      ],
+      "result": "vor 2 Minuten"
+    },
+    {
+      "id": "de-5min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699999700000
+      ],
+      "result": "vor 5 Minuten"
+    },
+    {
+      "id": "de-21min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699998740000
+      ],
+      "result": "vor 21 Minuten"
+    },
+    {
+      "id": "de-59min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699996460000
+      ],
+      "result": "vor 59 Minuten"
+    },
+    {
+      "id": "de-1h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699996400000
+      ],
+      "result": "vor 1 Stunde"
+    },
+    {
+      "id": "de-2h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699992800000
+      ],
+      "result": "vor 2 Stunden"
+    },
+    {
+      "id": "de-5h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699982000000
+      ],
+      "result": "vor 5 Stunden"
+    },
+    {
+      "id": "de-23h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699917200000
+      ],
+      "result": "vor 23 Stunden"
+    },
+    {
+      "id": "de-1d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699913600000
+      ],
+      "result": "gestern"
+    },
+    {
+      "id": "de-2d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699827200000
+      ],
+      "result": "vorgestern"
+    },
+    {
+      "id": "de-3d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699740800000
+      ],
+      "result": "vor 3 Tagen"
+    },
+    {
+      "id": "de-7d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1699395200000
+      ],
+      "result": "vor 7 Tagen"
+    },
+    {
+      "id": "de-21d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1698185600000
+      ],
+      "result": "vor 21 Tagen"
+    },
+    {
+      "id": "de-100d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1691360000000
+      ],
+      "result": "vor 100 Tagen"
+    },
+    {
+      "id": "de-999d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1613686400000
+      ],
+      "result": "vor 999 Tagen"
+    },
+    {
+      "id": "de-1000d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1613600000000
+      ],
+      "result": "vor 1.000 Tagen"
+    },
+    {
+      "id": "de-1234d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1593382400000
+      ],
+      "result": "vor 1.234 Tagen"
+    },
+    {
+      "id": "de-9999d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        836086400000
+      ],
+      "result": "vor 9.999 Tagen"
+    },
+    {
+      "id": "de-10000d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        836000000000
+      ],
+      "result": "vor 10.000 Tagen"
+    },
+    {
+      "id": "de-123456d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        -8966598400000
+      ],
+      "result": "vor 123.456 Tagen"
+    },
+    {
+      "id": "de-sub-second-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1700000000500
+      ],
+      "result": "in 1 Sekunde"
+    },
+    {
+      "id": "de-1s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1700000001000
+      ],
+      "result": "in 1 Sekunde"
+    },
+    {
+      "id": "de-2s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1700000002000
+      ],
+      "result": "in 2 Sekunden"
+    },
+    {
+      "id": "de-30s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1700000030000
+      ],
+      "result": "in 30 Sekunden"
+    },
+    {
+      "id": "de-120s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1700000120000
+      ],
+      "result": "in 120 Sekunden"
+    },
+    {
+      "id": "de-3600s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1700003600000
+      ],
+      "result": "in 3.600 Sekunden"
+    },
+    {
+      "id": "de-86400s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1700086400000
+      ],
+      "result": "in 86.400 Sekunden"
+    },
+    {
+      "id": "de-1000000s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1701000000000
+      ],
+      "result": "in 1.000.000 Sekunden"
+    },
+    {
+      "id": "de-2000000s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "de",
+        1702000000000
+      ],
+      "result": "in 2.000.000 Sekunden"
+    },
+    {
+      "id": "es-sub-second-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699999999500
+      ],
+      "result": "ahora"
+    },
+    {
+      "id": "es-0s",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1700000000000
+      ],
+      "result": "ahora"
+    },
+    {
+      "id": "es-1s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699999999000
+      ],
+      "result": "hace 1 segundo"
+    },
+    {
+      "id": "es-2s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699999998000
+      ],
+      "result": "hace 2 segundos"
+    },
+    {
+      "id": "es-5s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699999995000
+      ],
+      "result": "hace 5 segundos"
+    },
+    {
+      "id": "es-59s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699999941000
+      ],
+      "result": "hace 59 segundos"
+    },
+    {
+      "id": "es-1min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699999940000
+      ],
+      "result": "hace 1 minuto"
+    },
+    {
+      "id": "es-2min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699999880000
+      ],
+      "result": "hace 2 minutos"
+    },
+    {
+      "id": "es-5min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699999700000
+      ],
+      "result": "hace 5 minutos"
+    },
+    {
+      "id": "es-21min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699998740000
+      ],
+      "result": "hace 21 minutos"
+    },
+    {
+      "id": "es-59min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699996460000
+      ],
+      "result": "hace 59 minutos"
+    },
+    {
+      "id": "es-1h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699996400000
+      ],
+      "result": "hace 1 hora"
+    },
+    {
+      "id": "es-2h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699992800000
+      ],
+      "result": "hace 2 horas"
+    },
+    {
+      "id": "es-5h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699982000000
+      ],
+      "result": "hace 5 horas"
+    },
+    {
+      "id": "es-23h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699917200000
+      ],
+      "result": "hace 23 horas"
+    },
+    {
+      "id": "es-1d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699913600000
+      ],
+      "result": "ayer"
+    },
+    {
+      "id": "es-2d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699827200000
+      ],
+      "result": "anteayer"
+    },
+    {
+      "id": "es-3d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699740800000
+      ],
+      "result": "hace 3 días"
+    },
+    {
+      "id": "es-7d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1699395200000
+      ],
+      "result": "hace 7 días"
+    },
+    {
+      "id": "es-21d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1698185600000
+      ],
+      "result": "hace 21 días"
+    },
+    {
+      "id": "es-100d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1691360000000
+      ],
+      "result": "hace 100 días"
+    },
+    {
+      "id": "es-999d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1613686400000
+      ],
+      "result": "hace 999 días"
+    },
+    {
+      "id": "es-1000d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1613600000000
+      ],
+      "result": "hace 1000 días"
+    },
+    {
+      "id": "es-1234d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1593382400000
+      ],
+      "result": "hace 1234 días"
+    },
+    {
+      "id": "es-9999d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        836086400000
+      ],
+      "result": "hace 9999 días"
+    },
+    {
+      "id": "es-10000d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        836000000000
+      ],
+      "result": "hace 10.000 días"
+    },
+    {
+      "id": "es-123456d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        -8966598400000
+      ],
+      "result": "hace 123.456 días"
+    },
+    {
+      "id": "es-sub-second-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1700000000500
+      ],
+      "result": "dentro de 1 segundo"
+    },
+    {
+      "id": "es-1s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1700000001000
+      ],
+      "result": "dentro de 1 segundo"
+    },
+    {
+      "id": "es-2s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1700000002000
+      ],
+      "result": "dentro de 2 segundos"
+    },
+    {
+      "id": "es-30s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1700000030000
+      ],
+      "result": "dentro de 30 segundos"
+    },
+    {
+      "id": "es-120s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1700000120000
+      ],
+      "result": "dentro de 120 segundos"
+    },
+    {
+      "id": "es-3600s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1700003600000
+      ],
+      "result": "dentro de 3600 segundos"
+    },
+    {
+      "id": "es-86400s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1700086400000
+      ],
+      "result": "dentro de 86.400 segundos"
+    },
+    {
+      "id": "es-1000000s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1701000000000
+      ],
+      "result": "dentro de 1.000.000 segundos"
+    },
+    {
+      "id": "es-2000000s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "es",
+        1702000000000
+      ],
+      "result": "dentro de 2.000.000 segundos"
+    },
+    {
+      "id": "ko-sub-second-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699999999500
+      ],
+      "result": "지금"
+    },
+    {
+      "id": "ko-0s",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1700000000000
+      ],
+      "result": "지금"
+    },
+    {
+      "id": "ko-1s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699999999000
+      ],
+      "result": "1초 전"
+    },
+    {
+      "id": "ko-2s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699999998000
+      ],
+      "result": "2초 전"
+    },
+    {
+      "id": "ko-5s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699999995000
+      ],
+      "result": "5초 전"
+    },
+    {
+      "id": "ko-59s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699999941000
+      ],
+      "result": "59초 전"
+    },
+    {
+      "id": "ko-1min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699999940000
+      ],
+      "result": "1분 전"
+    },
+    {
+      "id": "ko-2min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699999880000
+      ],
+      "result": "2분 전"
+    },
+    {
+      "id": "ko-5min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699999700000
+      ],
+      "result": "5분 전"
+    },
+    {
+      "id": "ko-21min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699998740000
+      ],
+      "result": "21분 전"
+    },
+    {
+      "id": "ko-59min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699996460000
+      ],
+      "result": "59분 전"
+    },
+    {
+      "id": "ko-1h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699996400000
+      ],
+      "result": "1시간 전"
+    },
+    {
+      "id": "ko-2h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699992800000
+      ],
+      "result": "2시간 전"
+    },
+    {
+      "id": "ko-5h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699982000000
+      ],
+      "result": "5시간 전"
+    },
+    {
+      "id": "ko-23h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699917200000
+      ],
+      "result": "23시간 전"
+    },
+    {
+      "id": "ko-1d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699913600000
+      ],
+      "result": "어제"
+    },
+    {
+      "id": "ko-2d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699827200000
+      ],
+      "result": "그저께"
+    },
+    {
+      "id": "ko-3d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699740800000
+      ],
+      "result": "3일 전"
+    },
+    {
+      "id": "ko-7d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1699395200000
+      ],
+      "result": "7일 전"
+    },
+    {
+      "id": "ko-21d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1698185600000
+      ],
+      "result": "21일 전"
+    },
+    {
+      "id": "ko-100d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1691360000000
+      ],
+      "result": "100일 전"
+    },
+    {
+      "id": "ko-999d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1613686400000
+      ],
+      "result": "999일 전"
+    },
+    {
+      "id": "ko-1000d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1613600000000
+      ],
+      "result": "1,000일 전"
+    },
+    {
+      "id": "ko-1234d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1593382400000
+      ],
+      "result": "1,234일 전"
+    },
+    {
+      "id": "ko-9999d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        836086400000
+      ],
+      "result": "9,999일 전"
+    },
+    {
+      "id": "ko-10000d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        836000000000
+      ],
+      "result": "10,000일 전"
+    },
+    {
+      "id": "ko-123456d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        -8966598400000
+      ],
+      "result": "123,456일 전"
+    },
+    {
+      "id": "ko-sub-second-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1700000000500
+      ],
+      "result": "1초 후"
+    },
+    {
+      "id": "ko-1s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1700000001000
+      ],
+      "result": "1초 후"
+    },
+    {
+      "id": "ko-2s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1700000002000
+      ],
+      "result": "2초 후"
+    },
+    {
+      "id": "ko-30s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1700000030000
+      ],
+      "result": "30초 후"
+    },
+    {
+      "id": "ko-120s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1700000120000
+      ],
+      "result": "120초 후"
+    },
+    {
+      "id": "ko-3600s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1700003600000
+      ],
+      "result": "3,600초 후"
+    },
+    {
+      "id": "ko-86400s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1700086400000
+      ],
+      "result": "86,400초 후"
+    },
+    {
+      "id": "ko-1000000s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1701000000000
+      ],
+      "result": "1,000,000초 후"
+    },
+    {
+      "id": "ko-2000000s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "ko",
+        1702000000000
+      ],
+      "result": "2,000,000초 후"
+    },
+    {
+      "id": "fr-sub-second-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699999999500
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "fr-0s",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1700000000000
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "fr-1s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699999999000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-2s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699999998000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-5s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699999995000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-59s-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699999941000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-1min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699999940000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-2min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699999880000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-5min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699999700000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-21min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699998740000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-59min-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699996460000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-1h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699996400000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-2h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699992800000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-5h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699982000000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-23h-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699917200000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-1d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699913600000
+      ],
+      "result": "Baguette"
+    },
+    {
+      "id": "fr-2d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699827200000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-3d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699740800000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-7d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1699395200000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-21d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1698185600000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-100d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1691360000000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-999d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1613686400000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-1000d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1613600000000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-1234d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1593382400000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-9999d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        836086400000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-10000d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        836000000000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-123456d-ago",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        -8966598400000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-sub-second-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1700000000500
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-1s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1700000001000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-2s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1700000002000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-30s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1700000030000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-120s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1700000120000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-3600s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1700003600000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-86400s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1700086400000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-1000000s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1701000000000
+      ],
+      "result": "Baguette Baguette Baguette"
+    },
+    {
+      "id": "fr-2000000s-ahead",
+      "fn": "Date.__relativeTimeOracle",
+      "args": [
+        "fr",
+        1702000000000
+      ],
+      "result": "Baguette Baguette Baguette"
+    }
+  ]
+}

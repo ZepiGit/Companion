@@ -467,3 +467,129 @@ pub struct LoadingChampKda {
     pub d: f64,
     pub a: f64,
 }
+
+/// `fetch_probuilds` — the latest pro matches of a champion, at most 15. The
+/// backend always carries every key of a match, with `null` where the provider
+/// had no value, and the type re-serializes that shape. The preview mock
+/// leaves the keys it has no data for out; those read as absent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProBuildsResponse {
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub matches: Vec<ProMatch>,
+}
+
+/// A list the backend copies straight from the provider: the list itself and
+/// every slot may be `null`. The positions carry meaning (slot 0 of the
+/// primary runes is the keystone, and the old UI stores the lists as sent), so
+/// the wire form stays as received and the render lists are derived from it.
+/// A key the preview mock leaves out reads as `null`.
+pub type Slots = Option<Vec<Option<i64>>>;
+
+/// The slot of the keystone in `ProRunes::primary`.
+pub const KEYSTONE_SLOT: usize = 0;
+
+/// The ids that exist in a slot list, in order; `null` slots and a `null`
+/// list contribute nothing.
+fn present(slots: &Slots) -> impl Iterator<Item = i64> + '_ {
+    slots.iter().flatten().flatten().copied()
+}
+
+/// One pro match. The lists the backend builds itself (`skillOrder`,
+/// `finalBuild`, `itemPath`) tolerate a `null` and read as empty; the lists it
+/// copies from the provider (`spells`, the runes) keep their `null`s.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProMatch {
+    #[serde(default)]
+    pub match_id: Option<Value>,
+    pub win: Option<bool>,
+    pub name: Option<String>,
+    pub team: Option<String>,
+    pub league: Option<String>,
+    pub kills: Option<i64>,
+    pub deaths: Option<i64>,
+    pub assists: Option<i64>,
+    #[serde(default)]
+    pub cs: Option<i64>,
+    #[serde(default)]
+    pub gold: Option<i64>,
+    #[serde(default)]
+    pub duration_sec: Option<i64>,
+    /// Epoch milliseconds of the match.
+    pub timestamp: Option<f64>,
+    pub opponent_champion_id: Option<i64>,
+    #[serde(default)]
+    pub spells: Slots,
+    #[serde(default)]
+    pub runes: ProRunes,
+    /// One skill key per champion level.
+    #[serde(default, deserialize_with = "list_or_empty")]
+    pub skill_order: Vec<String>,
+    /// The seven item slots at the end of the game, empty slots left out.
+    #[serde(default, deserialize_with = "list_or_empty")]
+    pub final_build: Vec<i64>,
+    /// Purchases in chronological order.
+    #[serde(default, deserialize_with = "list_or_empty")]
+    pub item_path: Vec<i64>,
+}
+
+impl ProMatch {
+    /// The summoner spell ids that exist, in order.
+    pub fn spell_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        present(&self.spells)
+    }
+}
+
+/// The rune page of a pro match, as the backend sends it: the primary page
+/// always has four slots, the secondary page two, and an empty slot is `null`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProRunes {
+    #[serde(default)]
+    pub primary: Slots,
+    #[serde(default)]
+    pub secondary: Slots,
+    #[serde(default)]
+    pub shards: Slots,
+    #[serde(default)]
+    pub primary_style: Option<i64>,
+    #[serde(default)]
+    pub sub_style: Option<i64>,
+}
+
+impl ProRunes {
+    /// The primary runes that exist with their slot, so the keystone stays
+    /// recognizable when an earlier slot is empty ([`KEYSTONE_SLOT`]).
+    pub fn primary_slots(&self) -> impl Iterator<Item = (usize, i64)> + '_ {
+        self.primary
+            .iter()
+            .flatten()
+            .enumerate()
+            .filter_map(|(slot, id)| id.map(|id| (slot, id)))
+    }
+
+    /// The secondary rune ids that exist, in order.
+    pub fn secondary_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        present(&self.secondary)
+    }
+
+    /// Every slot of the stat shard list in order, empty ones included: the
+    /// old UI labels each slot of the list, so an empty one reads as an
+    /// unknown shard instead of vanishing.
+    pub fn shard_slots(&self) -> impl Iterator<Item = Option<i64>> + '_ {
+        self.shards.iter().flatten().copied()
+    }
+}
+
+/// A list the backend builds as an array of present values: a `null` list is
+/// tolerated and reads as empty, a `null` entry is dropped.
+fn list_or_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let entries: Option<Vec<Option<T>>> = Option::deserialize(deserializer)?;
+    Ok(entries.into_iter().flatten().flatten().collect())
+}
