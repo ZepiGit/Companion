@@ -20,6 +20,14 @@ pub fn provide_diagnostic_log() {
 }
 
 impl DiagLog {
+    /// Adds a line with a time label that is already known: the web build's
+    /// `window.log` reads the clock itself and cannot wait for the document.
+    pub fn push_with_time(&self, line: &str, time: &str) {
+        let mut text = self.text;
+        let next = push_log_line(&text.peek(), time, line);
+        text.set(next);
+    }
+
     /// The log text, newest line first.
     pub fn text(&self) -> String {
         self.text.read().clone()

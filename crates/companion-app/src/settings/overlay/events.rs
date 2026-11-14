@@ -1,0 +1,105 @@
+//! The backend events the overlay cards follow: the master switch, the move
+//! mode, the heal-relic and jungle tracker snapshots, the fullscreen hint and
+//! the live snapshots. They reach the model in the order the pump delivers
+//! them; the model's own revision rules decide which of them count.
+
+use companion_core::minimap::{layout_key, Live};
+use companion_core::overlay_cards::jungle::{ClientRect, LiveContext};
+use companion_core::overlay_cards::model::OverlayModel;
+use companion_ipc::EventName;
+use dioxus::prelude::*;
+use serde_json::Value;
+
+use crate::profile::now_ms;
+use crate::state::AppState;
+
+use super::runtime::{with_ctx, OverlayHandle};
+
+/// The calibration facts of a live snapshot: `MinimapGeometry.layoutKey`,
+/// the client rectangle of the HUD and the identity of the session.
+fn live_context(live: &Value) -> LiveContext {
+    let layout = serde_json::from_value::<Live>(live.clone())
+        .ok()
+        .and_then(|live| layout_key(&live));
+    let rect = live.pointer("/hud/gameClientRectPx");
+    let number = |name: &str| rect.and_then(|rect| rect.get(name)).and_then(Value::as_f64);
+    LiveContext {
+        layout_key: layout,
+        client_rect: (|| {
+            ClientRect::new(
+                number("x")?,
+                number("y")?,
+                number("width")?,
+                number("height")?,
+            )
+        })(),
+        live_session_key: live.get("sessionKey").cloned().unwrap_or(Value::Null),
+        game_id: live.get("gameId").cloned().unwrap_or(Value::Null),
+    }
+}
+
+/// A `live` event: the game facts the calibration reads, the tick that ages
+/// the relic status, and the end of the fullscreen hint of the last match when
+/// a new game starts.
+pub fn live(state: &AppState, payload: &str, was_in_game: bool, in_game: bool) {
+    let overlay: &OverlayHandle = &state.overlay;
+    let value: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
+    overlay.set_facts(|facts| {
+        facts.live = in_game.then(|| live_context(&value));
+        facts.ticks += 1;
+        if in_game && !was_in_game {
+            facts.fullscreen_hint = false;
+        }
+    });
+    if overlay.peek(OverlayModel::is_bound) {
+        overlay.notify();
+    }
+}
+
+/// The overlay events other than `live`.
+pub fn apply(state: &AppState, name: EventName, payload: &str) {
+    let overlay = &state.overlay;
+    let Ok(value) = serde_json::from_str::<Value>(payload) else {
+        return;
+    };
+    match name {
+        EventName::OverlayControl => {
+            overlay.modify(|model| {
+                model.control.accept(&value);
+            });
+        }
+        EventName::MoveMode => overlay.modify(|model| model.control.move_mode(&value)),
+        EventName::RelicTimers => {
+            let prefs = state.prefs();
+            overlay.modify_if_changed(
+                |model| model.relic.signature(),
+                |model| {
+                    model.relic_snapshot(&value, &prefs.peek());
+                },
+            );
+        }
+        EventName::JungleTracker => {
+            let now = now_ms() as f64;
+            let before = overlay.peek(|model| model.jungle.signature());
+            let accepted = with_ctx(state, |model, store, ctx| {
+                let accepted = model.jungle.accept(&value, now);
+                if accepted {
+                    model.jungle_emitted(store, ctx);
+                }
+                accepted
+            });
+            // A snapshot at 4 Hz that changes nothing the settings paint does
+            // not repaint them.
+            if accepted && overlay.peek(|model| model.jungle.signature()) != before {
+                overlay.notify();
+            }
+        }
+        EventName::OverlayHint
+            if value.get("kind").and_then(Value::as_str) == Some("exclusive_fullscreen") =>
+        {
+            overlay.set_facts(|facts| facts.fullscreen_hint = true);
+            overlay.notify();
+        }
+        _ => {}
+    }
+}
