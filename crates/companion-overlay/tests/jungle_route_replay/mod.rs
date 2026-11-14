@@ -225,7 +225,8 @@ impl Run {
     pub fn view(&mut self) -> (Option<RouteView>, bool) {
         let now = self.state.evidence_now();
         let view = jungle_route::view(&self.state, now, Some(self.origin));
-        let restarted = self.ring.observe(view.as_ref(), now);
+        let animates = jungle_route::ring_animates(&self.state, false);
+        let restarted = self.ring.observe(view.as_ref(), animates, now);
         (view, restarted)
     }
 

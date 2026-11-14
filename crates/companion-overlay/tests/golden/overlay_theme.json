@@ -323,6 +323,11 @@
       },
       "samples": []
     },
+    "reEnabled": {
+      "animationName": "jungle-route-ring",
+      "running": true,
+      "beginsAtFirstKeyframe": true
+    },
     "reducedMotion": {
       "animationName": "none",
       "duration": "1e-05s",

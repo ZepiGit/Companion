@@ -292,19 +292,60 @@ fn the_animation_restarts_only_with_a_new_ring() {
     run.clock.advance(400);
     let later = run.state.evidence_now();
     // The same route again keeps the animation where it is.
-    assert!(!run.ring.observe(view.as_ref(), later));
+    assert!(!run.ring.observe(view.as_ref(), true, later));
     assert_eq!(
         (run.ring.phase(later) * 1000.0).round() as u64,
         400,
         "{started:?} to {later:?}"
     );
     // The path gone and back is a new ring; so is another route.
-    assert!(!run.ring.observe(None, later));
-    assert!(run.ring.observe(view.as_ref(), later));
+    assert!(!run.ring.observe(None, true, later));
+    assert!(run.ring.observe(view.as_ref(), true, later));
     assert_eq!(run.ring.phase(later), 0.0);
     // One period later the animation is at its start again.
     let after = later + RING_PERIOD;
     assert!(run.ring.phase(after) < 1e-9);
+}
+
+#[test]
+fn the_ring_starts_again_when_the_animation_is_switched_back_on() {
+    // ui/theme.js removes `html.no-anim`, so `animation: none` goes away and the
+    // animation begins at its first keyframe, however long the ring stood there.
+    let browser = ring_golden("reEnabled");
+    assert_eq!(browser["running"], true);
+    assert_eq!(
+        browser["beginsAtFirstKeyframe"], true,
+        "Chromium begins the animation again instead of resuming it"
+    );
+    let golden = case("blue-route-appears-with-the-answer");
+    let mut run = Run::new(&golden.setup);
+    run.apply(&json!({ "op": "storage", "key": "uiAnim_v1", "value": "0" }));
+    run.play(&golden, 2);
+    let (view, _) = run.view();
+    let view = view.expect("the route shows while the ring stands still");
+    let scale0 = view.path().expect("a path").ring.scale0;
+    run.clock.advance(750);
+    run.view();
+    let off = run.state.evidence_now();
+    assert_eq!(run.ring.pose(off, scale0, false), RingPose::STILL);
+    run.apply(&json!({ "op": "storage", "key": "uiAnim_v1", "value": "1" }));
+    let (_, restarted) = run.view();
+    assert!(!restarted, "the element stays, only its animation begins");
+    let on = run.state.evidence_now();
+    let pose = run.ring.pose(on, scale0, true);
+    assert_eq!(pose, ring_pose(0.0, scale0));
+    assert_eq!(pose.opacity, 1.0);
+    run.clock.advance(250);
+    run.view();
+    let later = run.state.evidence_now();
+    assert!((run.ring.phase(later) - 0.25).abs() < 1e-9);
+    // The same for the system's reduced-motion preference.
+    let started = run.ring.phase(later);
+    run.ring.observe(Some(&view), false, later);
+    run.clock.advance(500);
+    let after = run.state.evidence_now();
+    run.ring.observe(Some(&view), true, after);
+    assert_eq!(run.ring.phase(after), 0.0, "was at {started}");
 }
 
 /// A window of `size` in which the shell has played `count` ops of a case.

@@ -65,23 +65,34 @@ pub fn ring_animates(state: &OverlayState, reduced_motion: bool) -> bool {
 /// When the animation of the ring began. The page builds the ring's element
 /// when the route's content changes (or the path shows again after it was
 /// gone) and keeps it while the content stays the same, so a one-second
-/// live tick does not restart the animation.
+/// live tick does not restart the animation. Switching the animation back on
+/// (`html.no-anim` removed, reduced motion off) drops `animation: none` from
+/// the element that stays, and a new animation begins at its first keyframe.
 #[derive(Clone, Debug, Default)]
 pub struct RingClock {
     built: Option<RouteView>,
     started: Duration,
+    /// Whether the animation was on at the frame before.
+    animating: bool,
 }
 
 impl RingClock {
-    /// Looks at the route of this frame; returns whether the ring is a new
-    /// element since the frame before.
-    pub fn observe(&mut self, view: Option<&RouteView>, now: Duration) -> bool {
+    /// Looks at the route of this frame and at whether the animation is on;
+    /// returns whether the ring is a new element since the frame before.
+    pub fn observe(&mut self, view: Option<&RouteView>, animates: bool, now: Duration) -> bool {
+        let switched_on = animates && !self.animating;
+        self.animating = animates;
         match view.filter(|view| view.points.is_some()) {
             None => {
                 self.built = None;
                 false
             }
-            Some(view) if self.built.as_ref() == Some(view) => false,
+            Some(view) if self.built.as_ref() == Some(view) => {
+                if switched_on {
+                    self.started = now;
+                }
+                false
+            }
             Some(view) => {
                 self.built = Some(view.clone());
                 self.started = now;

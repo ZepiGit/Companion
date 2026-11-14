@@ -842,6 +842,27 @@ async function measureRing(browser) {
     await animated.page.evaluate(() => AppStorage.setItem("uiAnim_v1", "0"));
     await animated.page.waitForSelector("html.no-anim", { state: "attached", timeout: 15000 });
     found.noAnim = await animated.page.evaluate(readRing, moments);
+    // Switched back on after the ring stood still for longer than a pulse's
+    // half: removing `animation: none` starts a new animation on the same
+    // element, at its first keyframe and not where a running one would be.
+    await animated.page.waitForTimeout(750);
+    await animated.page.evaluate(() => AppStorage.setItem("uiAnim_v1", "1"));
+    await animated.page.waitForFunction(
+      () => !document.documentElement.classList.contains("no-anim"),
+      undefined,
+      { timeout: 15000 },
+    );
+    found.reEnabled = await animated.page.evaluate(() => {
+      const ring = document.querySelector("#jungle-route-minimap .jungle-route__ring");
+      const animation = ring.getAnimations()[0] ?? null;
+      const style = getComputedStyle(ring);
+      return {
+        animationName: style.animationName,
+        running: animation !== null,
+        // A resumed animation would be 750 ms or more into its period.
+        beginsAtFirstKeyframe: animation !== null && animation.currentTime < 500,
+      };
+    });
   } finally {
     await animated.context.close();
   }

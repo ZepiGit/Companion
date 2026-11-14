@@ -418,6 +418,7 @@ impl OverlayApp {
         now: Duration,
         language: &str,
         route: Option<&RouteView>,
+        animates: bool,
     ) {
         let origin = crate::minimap::origin_of(ui.ctx());
         if let Some(shared) = &self.shared {
@@ -445,8 +446,6 @@ impl OverlayApp {
         // The route's path sits over the observed layers and under the tool
         // (z-index 16, ui/jungle-route.css).
         if let Some(path) = route.and_then(RouteView::path) {
-            let animates =
-                jungle_route::ring_animates(&self.state, crate::window::reduced_motion());
             let pose = self.route_ring.pose(now, path.ring.scale0, animates);
             route_panel::paint_path(ui, &path, pose, &self.theme);
             if animates {
@@ -740,7 +739,8 @@ impl eframe::App for OverlayApp {
         // The route of this frame: its list takes a slot among the panels,
         // its path goes over the minimap.
         let route = jungle_route::view(&self.state, now, crate::minimap::origin_of(ui.ctx()));
-        self.route_ring.observe(route.as_ref(), now);
+        let animates = jungle_route::ring_animates(&self.state, crate::window::reduced_motion());
+        self.route_ring.observe(route.as_ref(), animates, now);
 
         // Movable panels: one positioned slot each, the shared `stackY` of
         // one `applyPanelPositions` pass (overlay.js:128-152).
@@ -859,7 +859,7 @@ impl eframe::App for OverlayApp {
         }
 
         // The minimap layers (markers, inhibitors, relics) and the tool.
-        self.paint_minimap(ui, now, &language, route.as_ref());
+        self.paint_minimap(ui, now, &language, route.as_ref(), animates);
 
         // The other layer panels (live evidence, augment cards) render inside
         // other panels or layers; until those tickets land the shell paints
