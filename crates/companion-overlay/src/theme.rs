@@ -1,10 +1,10 @@
 //! Colours and measures the overlay paints with.
 //!
-//! The values are the tokens from `ui/tokens.css`, overridden by the terminal
-//! block in `ui/themes.css` where that block replaces them, plus the overlay
-//! plate from the inline style in `ui/overlay.html`. `tests/theme.rs` reads
-//! the CSS files and checks every adopted colour against them, so a drifted
-//! hex fails there instead of in a screenshot.
+//! The values are the ones the overlay window computes: the tokens of
+//! `ui/tokens.css` with the page's own `:root` overrides, plus the overlay plate
+//! from the inline style in `ui/overlay.html`. `tests/theme.rs` compares every
+//! adopted colour with `tests/golden/overlay_theme.json`, recorded from the
+//! page in Chromium, so a drifted hex fails there instead of in a screenshot.
 
 use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, Style, TextStyle, Visuals};
 
@@ -38,11 +38,16 @@ pub fn css_color(hex: &str) -> Color32 {
     }
 }
 
-/// The terminal palette the overlay paints on.
+/// The palette the overlay window paints with.
 ///
-/// Field names follow the CSS custom properties. The terminal theme replaces
-/// the base tokens (ui/themes.css:6-13); the overlay plate then replaces the
-/// accent steps again for contrast (ui/overlay.html:16-20).
+/// Field names follow the CSS custom properties, and the values are what
+/// Chromium computes for `ui/overlay.html`. That page carries no `data-theme`,
+/// so the terminal block of ui/themes.css does not apply there: the tokens are
+/// the base values of ui/tokens.css, with `--accent2`, `--ok` and `--danger`
+/// lightened by the page's own `:root` block (ui/overlay.html:16-20). The
+/// main window shows the terminal block instead; that is not this palette.
+/// `tests/theme.rs` compares every field with `tests/golden/overlay_theme.json`
+/// (`npm run oracle`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub bg: Color32,
@@ -72,26 +77,26 @@ pub struct Theme {
 }
 
 impl Theme {
-    /// The terminal theme, which is the only theme the overlay ships.
-    pub fn terminal() -> Self {
+    /// The palette of the overlay window, which is the only one the overlay
+    /// process draws with.
+    pub fn overlay() -> Self {
         Self {
-            // ui/themes.css, `:root[data-theme="terminal"]`.
-            bg: css_color("#000000"),
-            bg2: css_color("#000000"),
-            card: css_color("#0A0A0A"),
-            text: css_color("#FFFFFF"),
-            muted: css_color("#8c8c8c"),
-            // Tokens the terminal block does not override keep the base value
-            // from ui/tokens.css.
+            // ui/tokens.css, as the overlay page computes them.
+            bg: css_color("#08080c"),
+            bg2: css_color("#0f0f16"),
+            card: css_color("#16161f"),
+            text: css_color("#ededf2"),
+            muted: css_color("#a0a0b0"),
             off: css_color("#868695"),
-            accent: css_color("#FF4444"),
-            // ui/overlay.html:17 — the overlay window lightens accent2 for AA.
+            accent: css_color("#6e7bff"),
+            // ui/overlay.html:16-20 — the overlay window lightens these three
+            // for AA contrast on the plate.
             accent2: css_color("#cfc0ff"),
             ok: css_color("#52e39c"),
             warn: css_color("#f5c451"),
             danger: css_color("#ffb3b3"),
             gold: css_color("#c8aa6e"),
-            line: css_color("#222222"),
+            line: css_color("#25252f"),
             plate_rgb: [2, 3, 5],
             plate_text: css_color("#e6e6e6"),
             radius_sm: 6.0,

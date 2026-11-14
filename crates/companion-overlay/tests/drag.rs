@@ -117,7 +117,7 @@ use std::sync::{Arc, Mutex};
 /// `⠿ <name>` text).
 #[test]
 fn move_mode_shows_the_panel_name_in_its_placeholder() {
-    let theme = Theme::terminal();
+    let theme = Theme::overlay();
     // The hint glyph (braille) rides on the app's JetBrains Mono install;
     // kittest's default fonts have no braille, so the test loads the same
     // files the shell does.
