@@ -10,10 +10,11 @@
 //! overlay tools make the same call to display pressed keys. Read-only,
 //! Vanguard-safe.
 
+use crate::host::Handle;
 use crate::lock_ext::LockExt;
 use crate::state::AppState;
+use companion_ipc::EventName;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 
 /// Poll interval while a match runs with keys monitored. Fast enough that
@@ -91,13 +92,12 @@ fn key_is_down(vk: u16) -> bool {
     (unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000) != 0
 }
 
-/// Tauri command that replaces the monitored keys. Unknown names are dropped and
+/// Command that replaces the monitored keys. Unknown names are dropped and
 /// duplicate virtual keys are merged. The list serves both the overlay hold and
 /// the companion item-target hotkeys. An empty list stops polling. Reconfiguring
 /// resets the previous state to all keys up, so a key that is already held
 /// produces a clean down edge.
-#[tauri::command]
-pub fn set_monitored_keys(state: State<'_, AppState>, keys: Vec<String>) {
+pub fn set_monitored_keys(state: &AppState, keys: Vec<String>) {
     let mut mapped: Vec<(String, u16)> = Vec::new();
     for name in keys {
         if let Some(vk) = key_name_to_vk(&name) {
@@ -139,19 +139,19 @@ fn poll_once(state: &AppState) -> Vec<(String, bool)> {
 /// sleeps do not block the Tauri async runtime. Emits `global-key` with
 /// `{ "key": <name>, "down": <bool> }` to all windows, on edges only. The thread
 /// runs for the life of the process.
-pub fn spawn_poll(app: AppHandle) {
+pub fn spawn_poll(app: Handle) {
     std::thread::spawn(move || loop {
-        // Fetch the state on every pass. The AppHandle lives for the whole
+        // Fetch the state on every pass. The Handle lives for the whole
         // process, but the state handle is not held across the sleep, so no
         // lock is held either.
-        let state = app.state::<AppState>();
-        for (key, down) in poll_once(&state) {
-            let _ = app.emit(
-                "global-key",
+        let state = app.backend().state;
+        for (key, down) in poll_once(state) {
+            let _ = app.backend().events.publish_sync(
+                EventName::GlobalKey,
                 serde_json::json!({ "key": key, "down": down }),
             );
         }
-        let ms = poll_interval_ms(crate::game_watcher::in_game(&state), has_keys(&state));
+        let ms = poll_interval_ms(crate::game_watcher::in_game(state), has_keys(state));
         std::thread::sleep(Duration::from_millis(ms));
     });
 }

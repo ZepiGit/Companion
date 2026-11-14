@@ -430,10 +430,10 @@ impl Stream for FixedWindows {
     }
 }
 
-/// The product wiring of `src-tauri/src/overlay_host.rs` `serve_session`:
-/// the anchor mirror flows through an `mpsc` channel as the third parameter
-/// of `serve_with_windows` — as the `Window` message it already is, never as
-/// a wrapped event — while the tapped backend events stay the second stream.
+/// The wiring of the overlay host's `serve_session`: window changes flow
+/// through a channel as the third parameter of `serve_with_windows` — as the
+/// `Window` message they already are, never as a wrapped event — while the
+/// tapped backend events stay the second stream.
 /// Regression for the ticket-24 review follow-up that stayed behind: the host
 /// used to pack the mirror into a `move-mode` event, which the client routed
 /// as a plain event and dropped the session on.
@@ -467,7 +467,7 @@ async fn the_host_mirror_channel_reaches_the_client_window_stream() {
         .await
         .expect("the client handshake succeeds");
 
-    // The mirror goes out over the real channel, like `mirror_loop` does.
+    // The window change goes out over a real channel.
     mirror_tx
         .send(Message::Window {
             target: WindowTarget::Overlay,
@@ -507,9 +507,8 @@ async fn the_host_mirror_channel_reaches_the_client_window_stream() {
     assert_eq!(answer, json!({}));
 }
 
-/// The same two-line wrapper the product's `MirrorStream` uses: tokio's
-/// `Receiver` is only a `Stream` behind the `stream` feature, which neither
-/// this crate nor the product ships.
+/// A two-line wrapper: tokio's `Receiver` is only a `Stream` behind the
+/// `stream` feature, which neither this crate nor the product ships.
 struct MirrorChannel {
     inner: mpsc::Receiver<Message>,
 }

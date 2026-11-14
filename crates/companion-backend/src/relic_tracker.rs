@@ -1,21 +1,21 @@
 //! Separate opt-in observer for visible Map 12 relics. It uses only the public
 //! API and does not start itself.
+use crate::augment_vision::Rect;
+use crate::host::{Handle, RelicReset};
 use crate::lock_ext::LockExt;
-use crate::state::{AppState, OverlayControl};
+use crate::relic_vision::{self, Observation, RelicGeometry, RELIC_IDS};
+use crate::state::OverlayControl;
 use crate::storage::Storage;
-use companion_backend::events::EventBus;
-use lol_companion::augment_vision::Rect;
-use lol_companion::relic_vision::{self, Observation, RelicGeometry, RELIC_IDS};
+use companion_ipc::EventName;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager};
 
-pub(crate) const EVENT: &str = "relic-timers";
-pub(crate) type Publish = fn(&AppHandle, &RelicTimersSnapshot);
+pub const EVENT: EventName = EventName::RelicTimers;
+pub type Publish = fn(&Handle, &RelicTimersSnapshot);
 const CONFIG_KEY: &str = "relicTracker_v1";
 const CALIBRATION_KEY: &str = "minimapCalibration_v1";
 const LIVE_TTL_MS: u64 = 1200;
@@ -27,14 +27,14 @@ const MAX_SAFE_INTEGER: u64 = (1u64 << 53) - 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum RelicState {
+pub enum RelicState {
     Present,
     Absent,
     Unknown,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum RelicStatus {
+pub enum RelicStatus {
     Off,
     Waiting,
     NeedsCalibration,
@@ -43,7 +43,7 @@ pub(crate) enum RelicStatus {
 }
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RelicTimer {
+pub struct RelicTimer {
     pub id: &'static str,
     pub state: RelicState,
     pub pickup_game_time: Option<f64>,
@@ -68,7 +68,7 @@ impl RelicTimer {
 }
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RelicTimersSnapshot {
+pub struct RelicTimersSnapshot {
     pub schema_version: u8,
     pub session_key: Option<String>,
     pub revision: u64,
@@ -366,7 +366,7 @@ impl Inner {
     }
 }
 
-pub(crate) struct RelicTracker {
+pub struct RelicTracker {
     inner: Mutex<Inner>,
     // Persist before updating the runtime. The tracker lock is not held across SQLite or the storage event.
     config_write: Mutex<()>,
@@ -400,8 +400,8 @@ fn parse_config(value: Option<Value>) -> Result<Config, String> {
         .map_err(|error| error.to_string())
         .map(Option::unwrap_or_default)
 }
-pub(crate) fn load_config(app: &AppHandle) -> Result<RelicTimersSnapshot, String> {
-    let tracker = app.state::<RelicTracker>();
+pub fn load_config(app: &Handle) -> Result<RelicTimersSnapshot, String> {
+    let tracker = app.backend().relic_tracker;
     let _write = tracker.config_write.lock_recover();
     {
         let inner = tracker.inner.lock_recover();
@@ -409,36 +409,37 @@ pub(crate) fn load_config(app: &AppHandle) -> Result<RelicTimersSnapshot, String
             return Ok(inner.snapshot.clone());
         }
     }
-    let config = parse_config(read_value(&app.state::<Storage>(), CONFIG_KEY)?)?;
+    let config = parse_config(read_value(app.backend().storage, CONFIG_KEY)?)?;
     let snapshot = tracker.inner.lock_recover().apply_config(Ok(config));
     snapshot
 }
-pub(crate) fn get_snapshot(tracker: &RelicTracker) -> RelicTimersSnapshot {
+pub fn get_snapshot(tracker: &RelicTracker) -> RelicTimersSnapshot {
     tracker.inner.lock_recover().snapshot.clone()
 }
-pub(crate) fn set_enabled(app: &AppHandle, enabled: bool) -> Result<RelicTimersSnapshot, String> {
-    let tracker = app.state::<RelicTracker>();
+pub fn set_enabled(app: &Handle, enabled: bool) -> Result<RelicTimersSnapshot, String> {
+    let tracker = app.backend().relic_tracker;
     let _write = tracker.config_write.lock_recover();
     let config = Config { enabled };
     let text = serde_json::to_string(&config).map_err(|error| error.to_string())?;
     // set_owned publishes `app-storage-changed` on the event bus (ticket 40);
     // the forwarder in main.rs mirrors it to the webviews.
-    app.state::<Storage>()
-        .set_owned(&app.state::<EventBus>(), CONFIG_KEY, &text)?;
+    app.backend()
+        .storage
+        .set_owned(app.backend().events, CONFIG_KEY, &text)?;
     let snapshot = tracker.inner.lock_recover().apply_config(Ok(config));
     snapshot
 }
-pub(crate) fn generation(tracker: &RelicTracker) -> u64 {
+pub fn generation(tracker: &RelicTracker) -> u64 {
     tracker.inner.lock_recover().generation
 }
-pub(crate) fn on_game_end(tracker: &RelicTracker) -> RelicTimersSnapshot {
+pub fn on_game_end(tracker: &RelicTracker) -> RelicTimersSnapshot {
     let mut inner = tracker.inner.lock_recover();
     inner.clock = None;
     inner.reset_binding(RelicStatus::Waiting, None);
     inner.advance();
     inner.snapshot.clone()
 }
-pub(crate) fn invalidate(tracker: &RelicTracker, reason: &str) -> RelicTimersSnapshot {
+pub fn invalidate(tracker: &RelicTracker, reason: &str) -> RelicTimersSnapshot {
     let mut inner = tracker.inner.lock_recover();
     inner.clock = None;
     inner.reset_binding(RelicStatus::Unavailable, Some(reason));
@@ -513,22 +514,22 @@ fn admission(raw: &Value, context: &Value, master: OverlayControl) -> Option<Adm
     })
 }
 pub(crate) fn on_live(
-    app: &AppHandle,
+    app: &Handle,
     raw: &Arc<Value>,
     context: &Value,
     request_generation: u64,
 ) -> Option<RelicTimersSnapshot> {
     let received = Instant::now();
-    let tracker = app.state::<RelicTracker>();
+    let tracker = app.backend().relic_tracker;
     if !tracker.inner.lock_recover().accepts(request_generation) {
         return None;
     }
-    let master = app.state::<AppState>().overlay_snapshot();
+    let master = app.backend().state.overlay_snapshot();
     let prepared = admission(raw, context, master);
     // Do not prepare geometry or capture even when the evidence is invalid.
     let result = match prepared {
         None => Err((RelicStatus::Unavailable, "unsupported_context")),
-        Some(prepared) => match read_value(&app.state::<Storage>(), CALIBRATION_KEY) {
+        Some(prepared) => match read_value(app.backend().storage, CALIBRATION_KEY) {
             Err(_) => Err((RelicStatus::Unavailable, "calibration_read_failed")),
             Ok(calibrations) => relic_vision::resolve_geometry(context, calibrations.as_ref())
                 .filter(|geometry| geometry.anchors.iter().any(Option::is_some))
@@ -537,7 +538,7 @@ pub(crate) fn on_live(
                 .ok_or((RelicStatus::NeedsCalibration, "missing_geometry")),
         },
     };
-    let current_master = app.state::<AppState>().overlay_snapshot();
+    let current_master = app.backend().state.overlay_snapshot();
     let mut inner = tracker.inner.lock_recover();
     let now = Instant::now();
     if !inner.accepts(request_generation) {
@@ -590,14 +591,14 @@ fn binding_matches(inner: &Inner, live: &Live, master: OverlayControl, now: Inst
             .as_ref()
             .is_some_and(|current| stale_reason(current, now).is_none())
 }
-fn current(app: &AppHandle, ticket: u64, live: &Live) -> bool {
-    let master = app.state::<AppState>().overlay_snapshot();
-    let tracker = app.state::<RelicTracker>();
+fn current(app: &Handle, ticket: u64, live: &Live) -> bool {
+    let master = app.backend().state.overlay_snapshot();
+    let tracker = app.backend().relic_tracker;
     let inner = tracker.inner.lock_recover();
     inner.accepts(ticket) && binding_matches(&inner, live, master, Instant::now())
 }
-fn publish_checked(app: &AppHandle, publish: Publish, ticket: u64, snapshot: &RelicTimersSnapshot) {
-    let tracker = app.state::<RelicTracker>();
+fn publish_checked(app: &Handle, publish: Publish, ticket: u64, snapshot: &RelicTimersSnapshot) {
+    let tracker = app.backend().relic_tracker;
     // Only a short read lock. The sink and any AppStorage work run afterwards.
     let valid = {
         let inner = tracker.inner.lock_recover();
@@ -607,9 +608,9 @@ fn publish_checked(app: &AppHandle, publish: Publish, ticket: u64, snapshot: &Re
         publish(app, snapshot);
     }
 }
-fn fail_worker(app: &AppHandle, publish: Publish, ticket: u64, reason: &str) {
+fn fail_worker(app: &Handle, publish: Publish, ticket: u64, reason: &str) {
     let update = {
-        let tracker = app.state::<RelicTracker>();
+        let tracker = app.backend().relic_tracker;
         let mut inner = tracker.inner.lock_recover();
         inner
             .fail(ticket, RelicStatus::Unavailable, reason)
@@ -646,8 +647,8 @@ fn capture_compatible(
 }
 #[cfg(windows)]
 fn capture_binding(
-    window: lol_companion::augment_capture::GameWindow,
-    geometry: lol_companion::augment_capture::WindowGeometry,
+    window: crate::augment_capture::GameWindow,
+    geometry: crate::augment_capture::WindowGeometry,
 ) -> CaptureBinding {
     CaptureBinding {
         hwnd: window.hwnd.0 as usize,
@@ -660,34 +661,33 @@ fn capture_binding(
 
 #[cfg(windows)]
 struct View {
-    window: lol_companion::augment_capture::GameWindow,
-    geometry: lol_companion::augment_capture::WindowGeometry,
+    window: crate::augment_capture::GameWindow,
+    geometry: crate::augment_capture::WindowGeometry,
     roi: Rect,
-    capture: lol_companion::augment_capture::Capture,
+    capture: crate::augment_capture::Capture,
     detector: relic_vision::Detector,
     pixels: Vec<u8>,
     last_frame: Instant,
     // Field order matters: the capture is dropped before RoUninitialize runs.
-    _winrt: lol_companion::augment_capture::WinRt,
+    _winrt: crate::augment_capture::WinRt,
 }
 #[cfg(windows)]
 impl View {
     fn start(
-        window: lol_companion::augment_capture::GameWindow,
-        geometry: lol_companion::augment_capture::WindowGeometry,
+        window: crate::augment_capture::GameWindow,
+        geometry: crate::augment_capture::WindowGeometry,
         live: &Live,
     ) -> Result<Self, &'static str> {
         if geometry.client != live.client {
             return Err("capture_error");
         }
         let minimap = relic_vision::capture_bounds(&live.geometry).ok_or("capture_error")?;
-        let roi =
-            lol_companion::jungle_capture::capture_roi(geometry.frame, geometry.client, minimap)
-                .ok_or("capture_error")?;
+        let roi = crate::jungle_capture::capture_roi(geometry.frame, geometry.client, minimap)
+            .ok_or("capture_error")?;
         let detector =
             relic_vision::Detector::new(&live.geometry, minimap).ok_or("capture_error")?;
-        let winrt = lol_companion::augment_capture::WinRt::init().map_err(|_| "capture_error")?;
-        let capture = lol_companion::augment_capture::Capture::start(window, geometry.frame, true)
+        let winrt = crate::augment_capture::WinRt::init().map_err(|_| "capture_error")?;
+        let capture = crate::augment_capture::Capture::start(window, geometry.frame, true)
             .map_err(|_| "capture_error")?;
         Ok(Self {
             window,
@@ -702,15 +702,15 @@ impl View {
     }
 }
 #[cfg(windows)]
-fn observe_loop(app: AppHandle, publish: Publish) {
-    use lol_companion::augment_capture as capture;
+fn observe_loop(app: Handle, publish: Publish) {
+    use crate::augment_capture as capture;
     capture::per_monitor_dpi_thread();
     let mut view: Option<View> = None;
     let mut view_generation = None;
     loop {
         let started = Instant::now();
         let active = {
-            let tracker = app.state::<RelicTracker>();
+            let tracker = app.backend().relic_tracker;
             let inner = tracker.inner.lock_recover();
             if inner.config.enabled {
                 inner.live.clone().map(|live| (inner.generation, live))
@@ -784,10 +784,10 @@ fn observe_loop(app: AppHandle, publish: Publish) {
                 {
                     return Err("capture_error");
                 }
-                let master = app.state::<AppState>().overlay_snapshot();
+                let master = app.backend().state.overlay_snapshot();
                 let observed_at = unix_ms();
                 let snapshot = {
-                    let tracker = app.state::<RelicTracker>();
+                    let tracker = app.backend().relic_tracker;
                     let mut inner = tracker.inner.lock_recover();
                     inner
                         .frame(
@@ -815,7 +815,7 @@ fn observe_loop(app: AppHandle, publish: Publish) {
                     {
                         return Err("capture_error");
                     }
-                    let control = app.state::<AppState>().overlay_snapshot();
+                    let control = app.backend().state.overlay_snapshot();
                     if control == master && current(&app, ticket, &live) {
                         publish_checked(&app, publish, committed_generation, &snapshot);
                     }
@@ -835,9 +835,9 @@ fn observe_loop(app: AppHandle, publish: Publish) {
                 view_generation = None;
                 // Stale data found after the commit and publish check also clears the state.
                 // The old worker copy alone must not delete a renewed binding.
-                let control = app.state::<AppState>().overlay_snapshot();
+                let control = app.backend().state.overlay_snapshot();
                 let update = {
-                    let tracker = app.state::<RelicTracker>();
+                    let tracker = app.backend().relic_tracker;
                     let mut inner = tracker.inner.lock_recover();
                     if inner.accepts(ticket) && binding_owned(&inner, &live, control) {
                         let now = Instant::now();
@@ -877,10 +877,10 @@ fn observe_loop(app: AppHandle, publish: Publish) {
     }
 }
 #[cfg(not(windows))]
-fn observe_loop(app: AppHandle, publish: Publish) {
+fn observe_loop(app: Handle, publish: Publish) {
     loop {
         let active = {
-            let tracker = app.state::<RelicTracker>();
+            let tracker = app.backend().relic_tracker;
             let inner = tracker.inner.lock_recover();
             (inner.config.enabled && inner.live.is_some()).then_some(inner.generation)
         };
@@ -890,8 +890,8 @@ fn observe_loop(app: AppHandle, publish: Publish) {
         std::thread::sleep(Duration::from_millis(POLL_INTERVAL_MS));
     }
 }
-pub(crate) fn spawn_observer(app: AppHandle, publish: Publish) {
-    let tracker = app.state::<RelicTracker>();
+pub(crate) fn spawn_observer(app: Handle, publish: Publish) {
+    let tracker = app.backend().relic_tracker;
     if tracker.spawned.swap(true, Ordering::AcqRel) {
         return;
     }
@@ -902,8 +902,64 @@ pub(crate) fn spawn_observer(app: AppHandle, publish: Publish) {
         .is_err()
     {
         tracker.spawned.store(false, Ordering::Release);
-        let ticket = generation(&tracker);
+        let ticket = generation(tracker);
         fail_worker(&app, publish, ticket, "capture_error");
+    }
+}
+
+/// Single sink for relic snapshots (commands, live hook, worker). Callers pass a
+/// cloned snapshot. No lock is held here.
+pub fn publish_relic_snapshot(app: &Handle, snapshot: &RelicTimersSnapshot) {
+    let _ = app.backend().events.publish_sync(EVENT, snapshot);
+}
+
+/// A reset with no bound session has nothing to clear, so it is skipped. Idle
+/// polls (no game, clock at 0 on the loading screen) return the same invalid
+/// evidence every second. Without this check, each poll would bump the revision
+/// and generation and emit an identical `relic-timers` event. A tracker already at
+/// `waiting|off` without a session (for example after a confirmed game end) must
+/// not be turned into `unavailable` by later transport errors.
+fn relic_reset_settled(snapshot: &RelicTimersSnapshot, reset: RelicReset) -> bool {
+    snapshot.session_key.is_none()
+        && (matches!(snapshot.status, RelicStatus::Off | RelicStatus::Waiting)
+            || matches!(reset, RelicReset::Invalidate(reason)
+                if snapshot.status == RelicStatus::Unavailable
+                    && snapshot.reason.as_deref() == Some(reason)))
+}
+
+/// Runs a lifecycle reset. The snapshot is published only after the tracker lock
+/// is released (`on_game_end` and `invalidate` return a clone).
+pub fn reset_relic_tracker(app: &Handle, reset: RelicReset) {
+    let tracker = app.backend().relic_tracker;
+    if relic_reset_settled(&get_snapshot(tracker), reset) {
+        return;
+    }
+    let snapshot = match reset {
+        RelicReset::GameEnd => on_game_end(tracker),
+        RelicReset::Invalidate(reason) => invalidate(tracker, reason),
+    };
+    publish_relic_snapshot(app, &snapshot);
+}
+
+/// The worker starts only when relic_tracker has accepted this reply as a binding (master,
+/// raw Map12 = mapId, ARAM or KIWI, queue, terrain, session, positive clock, geometry).
+/// There is no second, different gate here.
+fn relic_worker_bound(snapshot: &RelicTimersSnapshot, context: &Value) -> bool {
+    snapshot.session_key.as_deref().is_some_and(|session| {
+        !session.trim().is_empty() && context["sessionKey"].as_str() == Some(session)
+    })
+}
+
+pub(crate) fn observe_relics(app: &Handle, raw: &Arc<Value>, context: &Value, ticket: u64) {
+    if let Some(snapshot) = on_live(app, raw, context, ticket) {
+        publish_relic_snapshot(app, &snapshot);
+    }
+    let tracker = app.backend().relic_tracker;
+    if app.backend().state.overlay_snapshot().enabled
+        && relic_worker_bound(&get_snapshot(tracker), context)
+    {
+        // relic_tracker owns the singleton guard and the repeated context and resource checks.
+        spawn_observer(app.clone(), publish_relic_snapshot);
     }
 }
 
@@ -1636,7 +1692,7 @@ mod tests {
         ];
         let local = relic_vision::capture_bounds(&g).unwrap();
         assert_eq!(
-            lol_companion::jungle_capture::capture_roi(frame, client, local),
+            crate::jungle_capture::capture_roi(frame, client, local),
             Some(Rect {
                 x: 108,
                 y: 108,
@@ -1656,7 +1712,7 @@ mod tests {
             width: 250,
             ..client
         };
-        assert!(lol_companion::jungle_capture::capture_roi(frame, bad, local).is_none());
+        assert!(crate::jungle_capture::capture_roi(frame, bad, local).is_none());
         let mut i = bound(Instant::now());
         let live = i.live.clone().unwrap();
         i.live = Some(Arc::new(Live {
@@ -1855,5 +1911,78 @@ mod tests {
             })
             .unwrap();
         assert!(read_value(&storage, CONFIG_KEY).is_err());
+    }
+
+    #[test]
+    fn w2_relic_worker_requires_tracker_binding_of_this_session() {
+        let mut snapshot = RelicTimersSnapshot::default();
+        let context = json!({"sessionKey":"live:3"});
+        assert!(!relic_worker_bound(&snapshot, &context));
+        snapshot.session_key = Some("live:2".into());
+        assert!(!relic_worker_bound(&snapshot, &context));
+        snapshot.session_key = Some("live:3".into());
+        assert!(relic_worker_bound(&snapshot, &context));
+        assert!(!relic_worker_bound(&snapshot, &json!({"sessionKey":null})));
+        snapshot.session_key = Some(" ".into());
+        assert!(!relic_worker_bound(&snapshot, &json!({"sessionKey":" "})));
+    }
+
+    #[test]
+    fn w2_relic_reset_classification_skips_only_settled_states() {
+        let mut snapshot = RelicTimersSnapshot::default();
+        // Default off: neither a game end nor an invalidation changes anything.
+        assert!(relic_reset_settled(&snapshot, RelicReset::GameEnd));
+        assert!(relic_reset_settled(
+            &snapshot,
+            RelicReset::Invalidate("live_unavailable")
+        ));
+        snapshot.status = RelicStatus::Waiting;
+        assert!(relic_reset_settled(&snapshot, RelicReset::GameEnd));
+        assert!(relic_reset_settled(
+            &snapshot,
+            RelicReset::Invalidate("live_unavailable")
+        ));
+        snapshot.status = RelicStatus::NeedsCalibration;
+        snapshot.reason = Some("missing_geometry".into());
+        assert!(!relic_reset_settled(&snapshot, RelicReset::GameEnd));
+        assert!(!relic_reset_settled(
+            &snapshot,
+            RelicReset::Invalidate("live_unavailable")
+        ));
+        snapshot.status = RelicStatus::Unavailable;
+        snapshot.reason = Some("live_unavailable".into());
+        assert!(relic_reset_settled(
+            &snapshot,
+            RelicReset::Invalidate("live_unavailable")
+        ));
+        assert!(!relic_reset_settled(
+            &snapshot,
+            RelicReset::Invalidate("invalid_live_clock")
+        ));
+        assert!(!relic_reset_settled(&snapshot, RelicReset::GameEnd));
+        // A bound session is always reset.
+        for status in [
+            RelicStatus::Tracking,
+            RelicStatus::Waiting,
+            RelicStatus::Off,
+        ] {
+            snapshot.status = status;
+            snapshot.session_key = Some("live:1".into());
+            assert!(!relic_reset_settled(&snapshot, RelicReset::GameEnd));
+            assert!(!relic_reset_settled(
+                &snapshot,
+                RelicReset::Invalidate("live_unavailable")
+            ));
+        }
+        // The real reset paths produce exactly the states classified as settled.
+        let tracker = RelicTracker::default();
+        assert!(relic_reset_settled(
+            &on_game_end(&tracker),
+            RelicReset::GameEnd
+        ));
+        assert!(relic_reset_settled(
+            &invalidate(&tracker, "invalid_live_clock"),
+            RelicReset::Invalidate("invalid_live_clock")
+        ));
     }
 }

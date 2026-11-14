@@ -9,25 +9,22 @@
 //! Observation runs only during a live Arena or Mayhem match with augments
 //! enabled, and only while the game window is in front. Every observation goes
 //! through `SelectionState` (generation, revision, freshness).
-use crate::data_dragon::ChampMap;
-use crate::lock_ext::{LockExt, RwLockExt};
-use crate::state::AppState;
-use lol_companion::augment_capture::{
-    self as capture, Capture, GameWindow, Ocr, WinRt, WindowGeometry,
-};
-use lol_companion::augment_selection::{
+use crate::augment_capture::{self as capture, Capture, GameWindow, Ocr, WinRt, WindowGeometry};
+use crate::augment_selection::{
     self as selection, ActionKind, Choice, Evidence, Geometry, Mode, Observation, Rating,
     RatingStatus, SelectionState, Session,
 };
-use lol_companion::augment_vision::{self as vision, CatalogName, Rect};
+use crate::augment_vision::{self as vision, CatalogName, Rect};
+use crate::host::Handle;
+use crate::lock_ext::{LockExt, RwLockExt};
+use companion_ipc::EventName;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager, State};
 
-const EVENT: &str = "augment-selection";
+const EVENT: EventName = EventName::AugmentSelection;
 /// 4 Hz keeps the state machine's 1.2 s evidence window safely fresh.
 const TICK: Duration = Duration::from_millis(250);
 const IDLE: Duration = Duration::from_millis(500);
@@ -415,7 +412,7 @@ impl AugmentOverlay {
         true
     }
 
-    pub(crate) fn stop(&self) -> Option<Value> {
+    pub fn stop(&self) -> Option<Value> {
         let mut starting = self.starting.lock_recover();
         *starting = None;
         let active = self.active.lock_recover().take()?;
@@ -439,7 +436,7 @@ impl AugmentOverlay {
         serde_json::to_value(self.snapshot_typed()).unwrap_or(Value::Null)
     }
 
-    pub(crate) fn snapshot_typed(&self) -> selection::Snapshot {
+    pub fn snapshot_typed(&self) -> selection::Snapshot {
         let now = self.now_ms();
         self.selection.lock_recover().snapshot(now)
     }
@@ -532,14 +529,8 @@ fn augment_mode(game_mode: &str, queue_id: Option<i64>) -> Option<Mode> {
 }
 
 /// Live client tick (1 Hz). Starts the session once per match and champion.
-pub(crate) fn on_live(
-    app: &AppHandle,
-    game_mode: &str,
-    champion: &str,
-    raw_champion: &str,
-    context: &Value,
-) {
-    let overlay = app.state::<AugmentOverlay>();
+pub fn on_live(app: &Handle, game_mode: &str, champion: &str, raw_champion: &str, context: &Value) {
+    let overlay = app.backend().augment_overlay;
     let queue_id = context["queueId"].as_i64();
     let map_id = context["mapId"].as_i64();
     let Some(mode) = augment_mode(game_mode, queue_id) else {
@@ -547,7 +538,7 @@ pub(crate) fn on_live(
         on_game_end(app);
         return;
     };
-    if !app.state::<AppState>().overlays_enabled() {
+    if !app.backend().state.overlays_enabled() {
         overlay.log_admission(game_mode, queue_id, map_id, "master_off");
         return;
     }
@@ -594,9 +585,9 @@ pub(crate) fn on_live(
     };
     let app = app.clone();
     let raw = raw_champion.to_string();
-    tauri::async_runtime::spawn(async move {
+    app.runtime().spawn(async move {
         let result = begin(&app, &attempt, mode, &raw).await;
-        let overlay = app.state::<AugmentOverlay>();
+        let overlay = app.backend().augment_overlay;
         let current = overlay.finish_start(&attempt, result.is_err());
         if current {
             let mut previous = overlay.startup_error.lock_recover();
@@ -613,14 +604,14 @@ pub(crate) fn on_live(
 }
 
 /// Match over, or no augment mode anymore: close the session and remove the badges.
-pub(crate) fn on_game_end(app: &AppHandle) {
-    let overlay = app.state::<AugmentOverlay>();
+pub fn on_game_end(app: &Handle) {
+    let overlay = app.backend().augment_overlay;
     if let Some(snapshot) = overlay.stop() {
-        let _ = app.emit(EVENT, snapshot);
+        let _ = app.backend().events.publish_sync(EVENT, snapshot);
     }
 }
 
-fn champion(app: &AppHandle, name: &str, raw: &str) -> Option<(i64, String)> {
+fn champion(app: &Handle, name: &str, raw: &str) -> Option<(i64, String)> {
     // rawChampionName is "game_character_displayname_<Data Dragon ID>" and does
     // not depend on the language. The display name is only the fallback.
     let internal = raw
@@ -629,7 +620,7 @@ fn champion(app: &AppHandle, name: &str, raw: &str) -> Option<(i64, String)> {
         .map(vision::tier_key)
         .unwrap_or_default();
     let wanted = vision::tier_key(name);
-    let map = app.state::<ChampMap>();
+    let map = app.backend().champions;
     let map = map.read_recover();
     map.iter()
         .find(|(_, champ)| !internal.is_empty() && vision::tier_key(&champ.slug) == internal)
@@ -652,15 +643,11 @@ fn session_variant(live: Option<&str>, flow: &Value) -> Result<Option<String>, &
     Ok(live.or(observed).map(str::to_string))
 }
 
-async fn begin(
-    app: &AppHandle,
-    attempt: &StartAttempt,
-    mode: Mode,
-    raw: &str,
-) -> Result<(), String> {
+async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> Result<(), String> {
     let key = &attempt.key;
     let lcu = app
-        .state::<AppState>()
+        .backend()
+        .state
         .current_lcu
         .lock_recover()
         .clone()
@@ -676,7 +663,8 @@ async fn begin(
     let (champion_id, champion_name) =
         champion(app, &key.champion, raw).ok_or("Champion nicht zugeordnet")?;
     let locale = app
-        .state::<AppState>()
+        .backend()
+        .state
         .runtime
         .lock_recover()
         .locale
@@ -703,7 +691,7 @@ async fn begin(
         localized.iter().map(|entry| (entry.id, entry.name.clone())),
     );
 
-    let overlay = app.state::<AugmentOverlay>();
+    let overlay = app.backend().augment_overlay;
     let game_id = flow["gameData"]["gameId"]
         .as_i64()
         .filter(|id| *id > 0)
@@ -718,18 +706,15 @@ async fn begin(
     let generation = {
         // Commit and session end share this short lock. Never hold it across an await.
         let starting = overlay.starting.lock_recover();
-        if !overlay.start_is_current(
-            &starting,
-            attempt,
-            app.state::<AppState>().overlays_enabled(),
-        ) {
+        if !overlay.start_is_current(&starting, attempt, app.backend().state.overlays_enabled()) {
             return Ok(());
         }
         // The extra version response and catalog work are bound only to the
         // client that is still connected. A reconnect must not carry an old
         // port or token response into the new client.
         if !app
-            .state::<AppState>()
+            .backend()
+            .state
             .current_lcu
             .lock_recover()
             .as_ref()
@@ -773,7 +758,7 @@ async fn begin(
             patch = %active.catalog_patch, catalog_entries = active.names.len(),
             ocr_language = ?active.ocr_language, "Augment-Sitzung gestartet");
     }
-    let _ = app.emit(EVENT, overlay.snapshot());
+    let _ = app.backend().events.publish_sync(EVENT, overlay.snapshot());
 
     if let Some(active) = overlay
         .active()
@@ -784,23 +769,23 @@ async fn begin(
     Ok(())
 }
 
-fn observation_allowed(app: &AppHandle, overlay: &AugmentOverlay, active: &Active) -> bool {
-    app.state::<AppState>().overlays_enabled()
+fn observation_allowed(app: &Handle, overlay: &AugmentOverlay, active: &Active) -> bool {
+    app.backend().state.overlays_enabled()
         && overlay.enabled.load(Ordering::Acquire)
         && !active.cancelled.load(Ordering::Acquire)
 }
 
-fn schedule_tier_refresh(app: &AppHandle, active: &Active) {
-    let overlay = app.state::<AugmentOverlay>();
+fn schedule_tier_refresh(app: &Handle, active: &Active) {
+    let overlay = app.backend().augment_overlay;
     if !active.tier_supported
-        || !observation_allowed(app, &overlay, active)
+        || !observation_allowed(app, overlay, active)
         || !active.refresh.lock_recover().claim(Instant::now())
     {
         return;
     }
     let app = app.clone();
     let requested = active.clone();
-    tauri::async_runtime::spawn(async move {
+    app.runtime().spawn(async move {
         let tiers = load_tiers(
             &app,
             requested.champion_id,
@@ -810,22 +795,19 @@ fn schedule_tier_refresh(app: &AppHandle, active: &Active) {
         )
         .await;
         requested.refresh.lock_recover().complete(Instant::now());
-        let overlay = app.state::<AugmentOverlay>();
-        let snapshot = overlay.commit_tiers(
-            &requested,
-            tiers,
-            app.state::<AppState>().overlays_enabled(),
-        );
+        let overlay = app.backend().augment_overlay;
+        let snapshot =
+            overlay.commit_tiers(&requested, tiers, app.backend().state.overlays_enabled());
         if let Some(snapshot) = snapshot {
-            let _ = app.emit(EVENT, snapshot);
+            let _ = app.backend().events.publish_sync(EVENT, snapshot);
         }
     });
 }
 
-async fn load_sources(app: &AppHandle, champion_id: i64, mode: &str) -> (Value, Value) {
+async fn load_sources(app: &Handle, champion_id: i64, mode: &str) -> (Value, Value) {
     let (champion, general) = futures_util::future::join(
-        crate::augment_provider::champion_tiers(app, champion_id, mode, None),
-        crate::augment_provider::general_tiers(app, mode),
+        crate::augment_provider::champion_tiers(&app.backend(), champion_id, mode, None),
+        crate::augment_provider::general_tiers(&app.backend(), mode),
     )
     .await;
     (
@@ -908,7 +890,7 @@ fn index_for_patch(
 }
 
 async fn load_tiers(
-    app: &AppHandle,
+    app: &Handle,
     champion_id: i64,
     mode: Mode,
     patch: &str,
@@ -967,22 +949,16 @@ async fn load_tiers(
     index_for_patch(&champion, &general, champion_id, mode, patch)
 }
 
-#[tauri::command]
-pub fn get_augment_selection_snapshot(overlay: State<'_, AugmentOverlay>) -> Value {
+pub fn get_augment_selection_snapshot(overlay: &AugmentOverlay) -> Value {
     overlay.snapshot()
 }
 
 /// Mirrors the frontend "Augments" switch. Nothing is captured without it.
-#[tauri::command]
-pub fn set_augment_overlay_enabled(
-    app: AppHandle,
-    overlay: State<'_, AugmentOverlay>,
-    enabled: bool,
-) {
+pub fn set_augment_overlay_enabled(app: &Handle, overlay: &AugmentOverlay, enabled: bool) {
     overlay.enabled.store(enabled, Ordering::Release);
     if !enabled {
         if let Some(snapshot) = overlay.stop() {
-            let _ = app.emit(EVENT, snapshot);
+            let _ = app.backend().events.publish_sync(EVENT, snapshot);
         }
     }
 }
@@ -1175,7 +1151,7 @@ impl Tracker {
     }
 }
 
-pub(crate) fn spawn_observer(app: AppHandle) {
+pub fn spawn_observer(app: Handle) {
     let spawned = std::thread::Builder::new()
         .name("augment-overlay".into())
         .spawn(move || observe_loop(app));
@@ -1184,7 +1160,7 @@ pub(crate) fn spawn_observer(app: AppHandle) {
     }
 }
 
-fn observe_loop(app: AppHandle) {
+fn observe_loop(app: Handle) {
     capture::per_monitor_dpi_thread();
     let _winrt = match WinRt::init() {
         Ok(guard) => guard,
@@ -1198,15 +1174,15 @@ fn observe_loop(app: AppHandle) {
     let mut last_error: Option<String> = None;
     loop {
         let started = Instant::now();
-        let overlay = app.state::<AugmentOverlay>();
+        let overlay = app.backend().augment_overlay;
         let active = overlay.active();
-        let Some(active) = active.filter(|active| observation_allowed(&app, &overlay, active))
+        let Some(active) = active.filter(|active| observation_allowed(&app, overlay, active))
         else {
             vision = None;
             if let Some(active) = overlay.active() {
                 hide(
                     &app,
-                    &overlay,
+                    overlay,
                     &active,
                     &mut tracker,
                     HideReason::ObservationStopped,
@@ -1216,7 +1192,7 @@ fn observe_loop(app: AppHandle) {
             continue;
         };
         tracker.enter_generation(active.generation, &mut vision);
-        match tick(&app, &overlay, &active, &mut vision, &mut tracker) {
+        match tick(&app, overlay, &active, &mut vision, &mut tracker) {
             Ok(()) => {
                 if vision.as_ref().is_some_and(|view| view.received_frame) {
                     last_error = None;
@@ -1224,13 +1200,13 @@ fn observe_loop(app: AppHandle) {
             }
             Err(error) => {
                 vision = None;
-                if !observation_allowed(&app, &overlay, &active) {
+                if !observation_allowed(&app, overlay, &active) {
                     tracker = Tracker::default();
                     continue;
                 }
                 hide(
                     &app,
-                    &overlay,
+                    overlay,
                     &active,
                     &mut tracker,
                     HideReason::CaptureUnavailable,
@@ -1250,7 +1226,7 @@ fn observe_loop(app: AppHandle) {
 }
 
 fn hide(
-    app: &AppHandle,
+    app: &Handle,
     overlay: &AugmentOverlay,
     active: &Active,
     tracker: &mut Tracker,
@@ -1269,13 +1245,13 @@ fn hide(
         reason: reason.label().into(),
     };
     if let Some(snapshot) = overlay.observe(
-        app.state::<AppState>().overlays_enabled(),
+        app.backend().state.overlays_enabled(),
         active,
         sequence,
         false,
         evidence,
     ) {
-        let _ = app.emit(EVENT, snapshot);
+        let _ = app.backend().events.publish_sync(EVENT, snapshot);
     }
 }
 
@@ -1286,7 +1262,7 @@ fn slots_complete(rects: &[Rect]) -> bool {
 }
 
 fn tick(
-    app: &AppHandle,
+    app: &Handle,
     overlay: &AugmentOverlay,
     active: &Active,
     vision_slot: &mut Option<Vision>,
@@ -1423,7 +1399,7 @@ fn tick(
         return Err("Beobachtung beendet".into());
     }
     if let Some(snapshot) = overlay.observe(
-        app.state::<AppState>().overlays_enabled(),
+        app.backend().state.overlays_enabled(),
         active,
         sequence,
         true,
@@ -1433,7 +1409,7 @@ fn tick(
             tracing::info!(generation = active.generation, "Augment-Badges sichtbar");
         }
         tracker.visible = true;
-        let _ = app.emit(EVENT, snapshot);
+        let _ = app.backend().events.publish_sync(EVENT, snapshot);
     }
     Ok(())
 }
@@ -2567,10 +2543,8 @@ mod tests {
 
     #[test]
     fn real_jinx_champion_json_takes_precedence_over_general_for_same_augment_id() {
-        let fixtures: Value = serde_json::from_str(include_str!(
-            "../../crates/companion-backend/src/fixtures/blitz-json-regressions.json"
-        ))
-        .unwrap();
+        let fixtures: Value =
+            serde_json::from_str(include_str!("fixtures/blitz-json-regressions.json")).unwrap();
         let now = crate::augment_provider::generated_at(
             fixtures["jinxMayhem"]["meta"]["generated_at"]
                 .as_str()
@@ -2620,10 +2594,8 @@ mod tests {
     fn arena_control_fraction_survives_catalog_join_rating_and_snapshot() {
         // Shortened control sample from docs/research/overlays/2026-10-16/
         // spec-augments.md §4.1. The catalog is test-local only.
-        let fixtures: Value = serde_json::from_str(include_str!(
-            "../../crates/companion-backend/src/fixtures/blitz-json-regressions.json"
-        ))
-        .unwrap();
+        let fixtures: Value =
+            serde_json::from_str(include_str!("fixtures/blitz-json-regressions.json")).unwrap();
         let body = &fixtures["aatroxArenaPickRate"];
         let now =
             crate::augment_provider::generated_at(body["meta"]["generated_at"].as_str().unwrap())
@@ -2799,10 +2771,8 @@ mod tests {
 
     #[test]
     fn provider_unknown_and_duplicate_rows_block_fallback_but_missing_ids_do_not() {
-        let fixtures: Value = serde_json::from_str(include_str!(
-            "../../crates/companion-backend/src/fixtures/blitz-json-regressions.json"
-        ))
-        .unwrap();
+        let fixtures: Value =
+            serde_json::from_str(include_str!("fixtures/blitz-json-regressions.json")).unwrap();
         let body = &fixtures["aatroxArenaPickRate"];
         let now =
             crate::augment_provider::generated_at(body["meta"]["generated_at"].as_str().unwrap())
