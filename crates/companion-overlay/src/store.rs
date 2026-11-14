@@ -13,6 +13,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use companion_core::items::ItemDb;
+use companion_core::overlay::augments::Controller;
 use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
 };
@@ -216,7 +217,12 @@ pub struct OverlayState {
     /// Highest `relic-timers` revision accepted so far (`relicHighwater`).
     relic_highwater: Option<u64>,
     jungle_tracker: Option<Received<Parsed<RawPayload>>>,
+    /// The latest snapshot the augment consumer accepted, with its receipt.
+    /// One it dropped (an older revision, an ended generation) leaves both
+    /// as they were, like the deadlines the script keeps.
     augment_selection: Option<Received<Parsed<RawPayload>>>,
+    /// The consumer of that stream: the offer on screen and its ratings.
+    augments: Controller,
     move_mode: Option<Received<Parsed<MoveModePayload>>>,
     overlay_control: Option<Received<Parsed<OverlayControlPayload>>>,
     global_key: Option<Received<Parsed<GlobalKeyPayload>>>,
@@ -263,6 +269,9 @@ impl OverlayState {
             relic_highwater: None,
             jungle_tracker: None,
             augment_selection: None,
+            // `create({ enabled: overlaysAllowed() })` before the master
+            // switch is known (ui/overlay.js:807).
+            augments: Controller::new(false),
             move_mode: None,
             overlay_control: None,
             global_key: None,
@@ -351,7 +360,12 @@ impl OverlayState {
                 self.jungle_tracker = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::AugmentSelection => {
-                self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                // ui/overlay.js:901 — the listener hands the event to the
+                // consumer, which keeps the offer and its own deadlines; its
+                // receipt is only renewed by a snapshot the consumer takes.
+                if self.augments.accept(&raw, millis(now), 0.0) {
+                    self.augment_selection = Some(received(Parsed::<RawPayload>::parse(raw), now));
+                }
             }
             EventName::MoveMode => {
                 self.move_mode = Some(received(Parsed::<MoveModePayload>::parse(raw), now));
@@ -389,6 +403,10 @@ impl OverlayState {
         let accepted = self.control.accept(value);
         if self.control.emissions() != notifications {
             self.render_loadscreen();
+            // ui/overlay.js:910-922 — every notification of the master switch
+            // tells the augment consumer; only a known state is authoritative.
+            self.augments
+                .set_enabled(self.control.is_enabled(), self.control.get().is_some());
         }
         accepted
     }
@@ -516,6 +534,11 @@ impl OverlayState {
 
     pub fn augment_selection(&self) -> Option<&Received<Parsed<RawPayload>>> {
         self.augment_selection.as_ref()
+    }
+
+    /// The augment consumer: the offer the badges are drawn for.
+    pub fn augments(&self) -> &Controller {
+        &self.augments
     }
 
     pub fn move_mode(&self) -> Option<&Received<Parsed<MoveModePayload>>> {
@@ -649,6 +672,12 @@ fn renders_loadscreen(key: &str) -> bool {
 
 fn received<T>(value: T, received_at: Duration) -> Received<T> {
     Received { value, received_at }
+}
+
+/// A point on the monotonic clock in the milliseconds the augment consumer
+/// counts in.
+pub fn millis(at: Duration) -> f64 {
+    at.as_secs_f64() * 1000.0
 }
 
 /// `Number.MAX_SAFE_INTEGER`, the bound of `Number.isSafeInteger`.

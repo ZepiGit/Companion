@@ -5,7 +5,8 @@
 // shared loadUi() sandbox cannot see it. This module loads the real script into
 // its own sandbox { window: {} } and calls the public functions directly; they
 // are exported, so no bridge into the closure scope is needed. scripts stays
-// empty. The controller and the DOM renderer stay with ticket 37.
+// empty. The controller and the badge renderer have their own modules,
+// overlay_augment_selection and overlay_augment_badges.
 //
 // args[0] names the function. badgeLayout takes (snapshot, choice, origin,
 // viewport); cardAnchor takes (snapshot, choice, origin). The numbers come from
@@ -105,5 +106,13 @@ cases.push(anchor("anchor-no-choice", scene(1920, 1080).snapshot, null, { x: 0, 
 const shifted = scene(1920, 1080);
 shifted.origin = { x: 100, y: 50, scale: 1 };
 cases.push(anchor("anchor-shifted-origin", shifted.snapshot, shifted.choice, shifted.origin));
+
+// ui/tests/augment-selection.test.mjs "capture coordinates convert to client
+// then monitor CSS pixels independently of game DPI": a second monitor at
+// x = -2560 and a 1.5 overlay scale, then the zero scale that gives no anchor.
+const secondMonitor = scene(1920, 1080);
+secondMonitor.snapshot.geometry.gameClientRectPx = { x: -2560, y: 120, width: 2560, height: 1440 };
+cases.push(anchor("anchor-second-monitor-dpi-1.5", secondMonitor.snapshot, secondMonitor.choice, { x: -2560, y: 0, scale: 1.5 }));
+cases.push(anchor("anchor-zero-scale", secondMonitor.snapshot, secondMonitor.choice, { x: 0, y: 0, scale: 0 }));
 
 export default { module: "overlay_augments", scripts: [], cases };
