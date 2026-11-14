@@ -14,6 +14,8 @@ pub mod gate;
 /// How the primary button's presses are read from a frame's input events.
 pub mod gesture;
 pub mod icons;
+/// The shell side of the static jungle route: its gates and the ring's clock.
+pub mod jungle_route;
 pub mod layout;
 /// The shell side of the minimap layer and its calibration tool.
 pub mod minimap;

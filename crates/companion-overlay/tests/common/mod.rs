@@ -40,6 +40,12 @@ pub fn overlay_element(key: &str) -> Color32 {
     colour(&golden()["overlay"], "elements", key)
 }
 
+/// What Chromium does with the jungle route's ring: the `animated`, `noAnim`
+/// (`uiAnim_v1 = "0"`) and `reducedMotion` runs of the real element.
+pub fn ring_golden(run: &str) -> &'static Value {
+    &golden()["jungleRouteRing"][run]
+}
+
 /// An ink variable of the loadscreen's style scope, as `--ink`.
 pub fn loadscreen_ink(name: &str) -> Color32 {
     colour(&golden()["loadscreen"], "tokens", name)

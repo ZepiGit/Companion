@@ -27,7 +27,10 @@ export const settle = async () => { for (let i = 0; i < 30; i++) await Promise.r
 // The monotonic clock starts at a few seconds and the wall clock at the pinned
 // oracle time, so a snapshot built from `Date.now()` of the pinned clock is
 // fresh on arrival. Timers set by the page run on the monotonic clock.
-export function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, width = 1920, height = 1080, master = true } = {}) {
+// `onInvoke(command, args)` sees every Tauri invoke first; a value other than
+// `undefined` (a promise included) is the answer, `undefined` leaves it to the
+// default (the master switch snapshot, `null` for the rest).
+export function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, width = 1920, height = 1080, master = true, onInvoke } = {}) {
   const dom = new JSDOM(HTML, { runScripts: "outside-only", pretendToBeVisual: true, url: "http://localhost/overlay.html" });
   const w = dom.window;
   const run = (code) => runInContext(code, dom.getInternalVMContext());
@@ -38,17 +41,19 @@ export function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, width = 1
   w.Date.now = () => clock.wall;
   w.setTimeout = (fn, ms = 0) => { const id = ++timerId; timers.set(id, { at: clock.mono + Math.max(0, ms), fn }); return id; };
   w.clearTimeout = (id) => { timers.delete(id); };
-  const advance = (ms) => {
+  // `wall: false` moves only the monotonic clock: the arrival of evidence ages
+  // while its source time does not.
+  const advance = (ms, { wall = true } = {}) => {
     const end = clock.mono + ms;
     for (;;) {
       const due = [...timers.entries()].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
       if (!due) break;
-      clock.wall += due[1].at - clock.mono;
+      if (wall) clock.wall += due[1].at - clock.mono;
       clock.mono = due[1].at;
       timers.delete(due[0]);
       due[1].fn();
     }
-    clock.wall += end - clock.mono;
+    if (wall) clock.wall += end - clock.mono;
     clock.mono = end;
   };
   const view = { dpr, width, height, origin: { ...origin } };
@@ -85,7 +90,9 @@ export function boot({ storage = {}, origin = { x: 0, y: 0 }, dpr = 1, width = 1
       },
     },
     core: {
-      async invoke(command) {
+      async invoke(command, args) {
+        const answered = onInvoke?.(command, args);
+        if (answered !== undefined) return answered;
         if (command === "get_overlay_control") return { enabled: master, revision: 0 };
         return null;
       },

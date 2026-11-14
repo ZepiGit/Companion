@@ -20,12 +20,15 @@ use companion_overlay::store::OverlayState;
 use eframe::egui;
 
 #[cfg(windows)]
+use companion_core::overlay::jungle_route::{RouteRequest, Side};
+#[cfg(windows)]
 use companion_core::overlay::next_buy::in_game;
 #[cfg(windows)]
 use companion_core::prefs::{Mutation, WriteCommand};
 #[cfg(windows)]
 use companion_ipc::commands::{
-    CommandName, SetOverlayMoveModeArgs, StorageRemoveArgs, StorageSetArgs,
+    CommandName, GetJungleRouteArgs, JungleRouteSide, SetOverlayMoveModeArgs, StorageRemoveArgs,
+    StorageSetArgs,
 };
 #[cfg(windows)]
 use companion_ipc::events::EventName;
@@ -263,6 +266,8 @@ struct PipeShell {
     runtime: tokio::runtime::Handle,
     /// Minimap frames, published one after the other in render order.
     minimap: tokio::sync::mpsc::UnboundedSender<serde_json::Value>,
+    /// The store a route answer is committed to.
+    shared: Arc<std::sync::Mutex<OverlayState>>,
 }
 
 #[cfg(windows)]
@@ -314,6 +319,32 @@ impl Shell for PipeShell {
         // The task that drains this channel ends only with the session.
         let _ = self.minimap.send(frame);
     }
+
+    fn fetch_jungle_route(&self, request: RouteRequest) {
+        let session = self.session.clone();
+        let shared = Arc::clone(&self.shared);
+        // `invoke("get_jungle_route", …)` of ui/overlay.js:38: the event loop
+        // never waits for the answer. The store matches it to its request by
+        // id, so two answers arriving in any order leave the newest route.
+        self.runtime.spawn(async move {
+            let args = serde_json::to_value(GetJungleRouteArgs {
+                champion_key: request.champion_key,
+                side: match request.side {
+                    Side::Blue => JungleRouteSide::Blue,
+                    Side::Red => JungleRouteSide::Red,
+                },
+            })
+            .expect("get_jungle_route args serialize");
+            let answer = session
+                .invoke(CommandName::GetJungleRoute.as_str(), args)
+                .await
+                .map_err(|error| error.to_string());
+            shared
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .commit_jungle_route(request.id, answer);
+        });
+    }
 }
 
 /// The shell commands reach the session only after the pipe connect, but the
@@ -347,6 +378,12 @@ impl Shell for LateShell {
     fn publish_minimap(&self, frame: serde_json::Value) {
         if let Some(shell) = self.inner.get() {
             shell.publish_minimap(frame);
+        }
+    }
+
+    fn fetch_jungle_route(&self, request: RouteRequest) {
+        if let Some(shell) = self.inner.get() {
+            shell.fetch_jungle_route(request);
         }
     }
 }
@@ -459,6 +496,7 @@ fn spawn_pipe_app() -> OverlayApp {
                 session: backend.session().clone(),
                 runtime: handle,
                 minimap: minimap_tx,
+                shared: Arc::clone(&shared),
             }));
             // The events below are applied with this shell: a build hotkey
             // saves its target when its key event arrives, into the same
