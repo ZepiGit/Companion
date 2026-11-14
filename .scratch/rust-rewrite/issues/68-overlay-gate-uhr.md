@@ -1,5 +1,5 @@
 # 68 — Overlay: Evidenzalter auf einer monotonen Uhr
-Status: ready
+Status: resolved
 Blocked by: 28
 Phase: P3
 Type: bug
