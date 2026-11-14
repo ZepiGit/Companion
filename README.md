@@ -458,7 +458,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `storage_initialize` / `storage_set` / `storage_remove` | SQLite-Zustand laden, migrieren und fensterübergreifend speichern |
 | `export_settings` / `import_settings` | Settings-Backup als JSON exportieren/einspielen (Merge oder Ersetzen) |
 | `get_item_db(locale?)` | Item-Datenbank aus Data Dragon plus CommunityDragon, locale-Fallback wie das Frontend; Platten-Cache unter `cache/static/` |
-| `get_static_meta(locale?)` | Champion-, Runen- und Beschwörerzauber-Katalog desselben Patches |
+| `get_static_meta(locale?)` | Champion-, Runen- und Beschwörerzauber-Katalog desselben Patches; additives Feld `runeTrees`: die `runesReforged.json` der Locale unverändert (Baum → Slots → Runen in Dateireihenfolge, daneben der flache Index `runes`). Ein Backend ohne das Feld lässt den Schlüssel weg, ein Leser liest auch `null` als „keine Bäume“ (kompaktes Runen-Board); die alte JS-UI lädt die Datei selbst und ignoriert das Feld |
 | `get_image(url)` | Bildbytes als Base64; nur https und die CSP-Bildhosts plus `cdn.communitydragon.org`, Cache unter `cache/img/` |
 
 Vollständige Registrierung (Source of Truth): `invoke_handler!` in

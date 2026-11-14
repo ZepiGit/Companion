@@ -795,3 +795,79 @@ async fn a_retry_after_further_out_than_the_backoff_is_honored() {
         "the check resumes after the Retry-After"
     );
 }
+
+/// A runesReforged.json as Data Dragon serves it (patch 16.18.1, en_US),
+/// byte for byte.
+fn real_runes_reforged() -> Value {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/runes_reforged_16.18.1_en_US.json");
+    serde_json::from_str(&std::fs::read_to_string(path).expect("rune sample readable"))
+        .expect("rune sample is JSON")
+}
+
+/// The meta of the current patch, parsed from the real rune document and the
+/// small champion and spell documents of this file.
+async fn meta_of_the_real_runes(dir_name: &str) -> StaticMeta {
+    let mut files: HashMap<String, Result<Vec<u8>, u16>> = HashMap::from([(
+        "https://ddragon.leagueoflegends.com/api/versions.json".to_owned(),
+        Ok(versions_body()),
+    )]);
+    for (url, body) in meta_files(VERSION, "Current", Ok(())) {
+        files.insert(url, body);
+    }
+    files.insert(
+        format!(
+            "https://ddragon.leagueoflegends.com/cdn/{VERSION}/data/{LOCALE}/runesReforged.json"
+        ),
+        Ok(serde_json::to_vec(&real_runes_reforged()).unwrap()),
+    );
+    let fetch = FakeFetch::new(files);
+    let dir = std::env::temp_dir().join(format!("{dir_name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let meta = static_data::static_meta(&fetch, &dir, LOCALE, Instant::now)
+        .await
+        .expect("meta of the real runes");
+    let _ = std::fs::remove_dir_all(&dir);
+    meta
+}
+
+#[tokio::test]
+async fn parse_meta_keeps_the_trees_of_a_real_response_unchanged() {
+    let _serial = serial().await;
+    fresh();
+    let meta = meta_of_the_real_runes("companion-static-trees").await;
+    let written = serde_json::to_value(&meta).expect("meta serializes");
+    assert_eq!(
+        written["runeTrees"],
+        real_runes_reforged(),
+        "trees, slots, runes, their order and every field stay as the CDN sent them"
+    );
+    // The flat index next to them is still derived from the same document.
+    assert_eq!(written["runes"]["8000"]["name"], "Precision");
+    assert_eq!(written["runes"]["8005"]["tree"], 8000);
+    assert_eq!(written["runes"]["8128"]["name"], "Dark Harvest");
+}
+
+/// The roundtrip fixture of companion-ipc is what the parser writes for the
+/// real sample, not a hand-written copy: this case compares them, and
+/// rewrites the file when `COMPANION_WRITE_FIXTURES` is set.
+#[tokio::test]
+async fn the_ipc_fixture_is_what_the_parser_writes() {
+    let _serial = serial().await;
+    fresh();
+    let meta = meta_of_the_real_runes("companion-static-fixture").await;
+    let written = serde_json::to_value(&meta).expect("meta serializes");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../companion-ipc/tests/fixtures/static_meta_backend.json");
+    if std::env::var_os("COMPANION_WRITE_FIXTURES").is_some() {
+        let text = serde_json::to_string_pretty(&written).expect("fixture text");
+        std::fs::write(&path, text + "\n").expect("fixture written");
+    }
+    let recorded: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("ipc fixture readable"))
+            .expect("ipc fixture is JSON");
+    assert_eq!(
+        written, recorded,
+        "the fixture drifted from the parser; rerun with COMPANION_WRITE_FIXTURES=1"
+    );
+}

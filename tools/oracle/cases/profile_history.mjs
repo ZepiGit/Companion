@@ -208,6 +208,27 @@ const plain = (value) => (value === undefined ? null : JSON.parse(JSON.stringify
 
 // The icon catalog the cases run against.
 
+// DELIBERATELY SYNTHETIC: two reduced trees with the ids of the cases below, in
+// the order of the real document, several options without a name or icon in
+// the flat index above. They stand for the edge cases of the catalog (unknown
+// options, a tree missing from the index); the real five-tree document with its
+// complete flat index is the `runeBoardReal` family further down.
+const SYNTHETIC_RUNE_TREES = [
+
+  { id: 8000, name: "Precision", icon: "perk-images/Styles/7201_Precision.png", slots: [
+    { runes: [{ id: 8005 }, { id: 8021 }, { id: 8010 }] },
+    { runes: [{ id: 9101 }, { id: 9111 }, { id: 8009 }] },
+    { runes: [{ id: 9104 }, { id: 9105 }, { id: 9103 }] },
+    { runes: [{ id: 8014 }, { id: 8017 }] },
+  ] },
+  { id: 8100, name: "Domination", icon: "perk-images/Styles/7200_Domination.png", slots: [
+    { runes: [{ id: 8112 }, { id: 8128 }] },
+    { runes: [{ id: 8126 }, { id: 8139 }] },
+    { runes: [{ id: 8137 }, { id: 8141 }] },
+    { runes: [{ id: 8135 }, { id: 8105 }] },
+  ] },
+];
+
 const V = "16.18.1";
 const CATALOG = {
   version: V,
@@ -240,29 +261,16 @@ const CATALOG = {
     3153: { name: "Blade of the Ruined King", image: "3153.png" },
     6653: { name: "", image: "6653.png" },
   },
+  runeTrees: SYNTHETIC_RUNE_TREES,
 };
-
-const RUNE_TREES = [
-  { id: 8000, name: "Precision", icon: "perk-images/Styles/7201_Precision.png", slots: [
-    { runes: [{ id: 8005 }, { id: 8021 }, { id: 8010 }] },
-    { runes: [{ id: 8009 }, { id: 9111 }] },
-    { runes: [{ id: 9104 }, { id: 9105 }] },
-    { runes: [{ id: 8014 }, { id: 8017 }] },
-  ] },
-  { id: 8100, name: "Domination", icon: "perk-images/Styles/7200_Domination.png", slots: [
-    { runes: [{ id: 8112 }, { id: 8128 }] },
-    { runes: [{ id: 8126 }, { id: 8139 }] },
-    { runes: [{ id: 8137 }, { id: 8141 }] },
-    { runes: [{ id: 8135 }, { id: 8105 }] },
-  ] },
-];
 
 function install(catalog) {
   const spec = catalog ?? CATALOG;
   vm.runInContext(
     `LolData.version = ${JSON.stringify(spec.version)}; LolData.metaVersion = ${JSON.stringify(spec.version)}; LolData.itemVersion = ${JSON.stringify(spec.version)};`
       + ` LolData.champs = ${JSON.stringify(spec.champs)}; LolData.runes = ${JSON.stringify(spec.runes)};`
-      + ` LolData.spells = ${JSON.stringify(spec.spells)}; LolData.items = ${JSON.stringify(spec.items)}; LolData.runeTrees = null;`,
+      + ` LolData.spells = ${JSON.stringify(spec.spells)}; LolData.items = ${JSON.stringify(spec.items)};`
+      + ` LolData.runeTrees = ${JSON.stringify(spec.runeTrees ?? null)};`,
     sandbox,
   );
 }
@@ -336,6 +344,74 @@ function projectPerf(block) {
   };
 }
 
+// The board node of `mdRuneBoardV2` as the fields the Rust model carries.
+function projectBoard(board) {
+  if (!board) return null;
+  const option = (node) => {
+    // The tree selector row holds bare images.
+    if (node.tag === "img") return { cls: node.className, src: node.src ?? null, title: node.title, on: hasClass(node, "on"), mark: false };
+    const img = node.children.find((child) => child.tag === "img");
+    const dot = node.children.find((child) => child.tag === "span" && child.className.startsWith("shard-dot"));
+    return {
+      cls: img ? img.className : dot.className,
+      src: img ? img.src : null,
+      title: img ? img.title : dot.textContent,
+      on: hasClass(node, "is-selected"),
+      mark: node.children.some((child) => child.className === "rune-selected-mark"),
+    };
+  };
+  return {
+    aria: board.attrs["aria-label"],
+    role: board.attrs.role,
+    cols: board.children.filter((col) => col.className === "md-rune-col").map((col) => col.children.map((line) => (
+      line.className === "md-rune-shards"
+        ? { shards: line.children.map((row) => row.children.map(option)) }
+        : { line: line.className, options: line.children.map(option) }
+    ))),
+  };
+}
+
+// The real runesReforged.json (checked in for the backend test) loaded through
+// the real `LolData.loadMeta`: the three documents are served from memory, and
+// what `loadMeta` installs (the flat rune index with the legacy runes, and the
+// tree document) is what the board cases run against. The state `loadMeta`
+// touches is put back, every case installs its own catalog anyway.
+const REAL_RUNES_FILE = join(UI_DIR, "..", "crates", "companion-backend", "tests", "fixtures", "runes_reforged_16.18.1_en_US.json");
+let realCatalogLoad = null;
+function realCatalog() {
+  realCatalogLoad ||= (async () => {
+    const version = "16.18.1";
+    const documents = {
+      championFull: { version, data: { Ahri: { key: "103", id: "Ahri", name: "Ahri", spells: [] } } },
+      runesReforged: JSON.parse(readFileSync(REAL_RUNES_FILE, "utf8")),
+      summoner: { version, data: { Flash: { key: "4", name: "Flash", image: { full: "SummonerFlash.png" } } } },
+    };
+    sandbox.__realDocuments = documents;
+    const kept = vm.runInContext(
+      `(() => {
+        const names = ["fetchJson", "loadVersion", "requestedLocale", "version", "metaVersion", "metaLocaleFile", "champs", "runes", "runeTrees", "spells"];
+        const kept = Object.fromEntries(names.map((name) => [name, LolData[name]]));
+        LolData.version = ${JSON.stringify(version)};
+        LolData.loadVersion = () => Promise.resolve(${JSON.stringify(version)});
+        LolData.requestedLocale = () => "en_US";
+        LolData.fetchJson = (url) => Promise.resolve(globalThis.__realDocuments[url.split("/").pop().replace(".json", "")]);
+        LolData.metaVersion = null;
+        LolData.metaLocaleFile = null;
+        LolData.champs = null; LolData.runes = null; LolData.runeTrees = null; LolData.spells = null;
+        globalThis.__keptMeta = kept;
+        return LolData.loadMeta();
+      })()`,
+      sandbox,
+    );
+    await kept;
+    const lolData = vm.runInContext("LolData", sandbox);
+    const real = plain({ version, runes: lolData.runes, runeTrees: lolData.runeTrees });
+    vm.runInContext("Object.assign(LolData, globalThis.__keptMeta); delete globalThis.__keptMeta;", sandbox);
+    return real;
+  })();
+  return realCatalogLoad;
+}
+
 // The bridge the golden cases call: args[0] names the recorded operation.
 
 FixedDate.__profileHistoryOracle = (op, ...args) => {
@@ -371,37 +447,26 @@ FixedDate.__profileHistoryOracle = (op, ...args) => {
       return projectRunesPreview(call("matchRunesPreview", args[0]));
     }
     case "runeBoard":
-    case "runeBoardTrees": {
-      install();
-      // The old UI keeps the runesReforged document it fetches from Data
-      // Dragon (shared.js loadMeta); with it the board draws every option of
-      // every slot. The `Trees` op records that branch.
-      vm.runInContext(`LolData.runeTrees = ${op === "runeBoardTrees" ? JSON.stringify(RUNE_TREES) : "null"};`, sandbox);
-      const board = call("mdRuneBoardV2", args[0]);
-      if (!board) return null;
-      const option = (node) => {
-        // The tree selector row holds bare images.
-        if (node.tag === "img") return { cls: node.className, src: node.src ?? null, title: node.title, on: hasClass(node, "on"), mark: false };
-        const img = node.children.find((child) => child.tag === "img");
-        const dot = node.children.find((child) => child.tag === "span" && child.className.startsWith("shard-dot"));
-        return {
-          cls: img ? img.className : dot.className,
-          src: img ? img.src : null,
-          title: img ? img.title : dot.textContent,
-          on: hasClass(node, "is-selected"),
-          mark: node.children.some((child) => child.className === "rune-selected-mark"),
-        };
-      };
-      return {
-        aria: board.attrs["aria-label"],
-        role: board.attrs.role,
-        cols: board.children.filter((col) => col.className === "md-rune-col").map((col) => col.children.map((line) => (
-          line.className === "md-rune-shards"
-            ? { shards: line.children.map((row) => row.children.map(option)) }
-            : { line: line.className, options: line.children.map(option) }
-        ))),
-      };
+    case "runeBoardTrees":
+    case "runeBoardWith": {
+      // With the runesReforged document the board draws every option of every
+      // slot; without it (or with anything that is no list) it falls back to
+      // the chosen runes. `runeBoard` is the fallback, `runeBoardTrees` the
+      // synthetic trees of the catalog, `runeBoardWith` the trees its second
+      // argument names.
+      const runeTrees = op === "runeBoardWith" ? args[1] : op === "runeBoardTrees" ? CATALOG.runeTrees : null;
+      install({ ...CATALOG, runeTrees });
+      return projectBoard(call("mdRuneBoardV2", args[0]));
     }
+    case "realFlatIndex":
+      return realCatalog().then((real) => real.runes);
+    case "runeBoardReal":
+      // The real runesReforged.json and the flat index the running loadMeta
+      // derived from it.
+      return realCatalog().then((real) => {
+        install({ ...CATALOG, version: real.version, runes: real.runes, runeTrees: real.runeTrees });
+        return projectBoard(call("mdRuneBoardV2", args[0]));
+      });
     case "detailStrip": {
       install();
       const [participant, mode] = args;
@@ -806,6 +871,32 @@ const runeCases = [
   c("board-tree-full", "runeBoardTrees", FULL_RUNES),
   c("board-tree-keystone-only", "runeBoardTrees", { keystone: 8005 }),
   c("board-tree-unknown-tree", "runeBoardTrees", { keystone: 7777, primary: [7777], secondary: [7776] }),
+  c("board-tree-legacy", "runeBoardTrees", { primaryStyle: 8000, subStyle: 8100, perks: [8005, 8009, 9104, 8014, 8126, 8137, 5008] }),
+  c("board-tree-no-shards", "runeBoardTrees", { keystone: 8005, primary: [8005, 8009], secondary: [8126] }),
+  c("board-tree-styles-from-the-catalog", "runeBoardTrees", { keystone: 8112, primary: [8112, 8126], secondary: [8009, 9104], shards: [5008, 5010, 5011] }),
+  c("board-tree-secondary-style-unknown", "runeBoardTrees", { keystone: 8005, primary: [8005, 8009], secondary: [7776], primaryStyle: 8000, secondaryStyle: 9999 }),
+  c("board-tree-primary-style-unknown", "runeBoardTrees", { keystone: 7777, primary: [7777, 7776], secondary: [8126], primaryStyle: 9999, secondaryStyle: 8100 }),
+  c("board-tree-secondary-only", "runeBoardTrees", { secondary: [8126, 8137], secondaryStyle: 8100, shards: [5008, 5010, 5011] }),
+  c("board-tree-shards-only-is-null", "runeBoardTrees", { shards: [5008, 5010, 5011] }),
+  c("board-tree-null", "runeBoardTrees", null),
+  c("board-tree-empty-list", "runeBoardWith", FULL_RUNES, []),
+  c("board-tree-not-a-list", "runeBoardWith", FULL_RUNES, { id: 8000 }),
+  c("board-tree-sparse", "runeBoardWith", FULL_RUNES, [
+    { id: 8000, name: "Precision" },
+    { id: 8100, name: "Domination", slots: [{}, { runes: [{ id: 8126 }, {}] }, { runes: null }, { runes: [{ id: 8137 }] }] },
+  ]),
+  c("board-tree-null-ids", "runeBoardWith", { keystone: 7777 }, [{ id: null, name: "Ghost", slots: [{ runes: [{ id: null }, { id: 7777 }] }] }]),
+  c("board-tree-id-of-the-wrong-type", "runeBoardWith", { keystone: 8005, primaryStyle: 8000 }, [{ id: "8000", name: "Precision", slots: [{ runes: [{ id: "8005" }] }] }]),
+  // The real five-tree document and its complete flat index.
+  c("board-real-full", "runeBoardReal", FULL_RUNES),
+  c("board-real-domination-over-sorcery", "runeBoardReal", { keystone: 8128, primary: [8128, 8139, 8141, 8105], secondary: [8214, 8226, 8210], primaryStyle: 8100, secondaryStyle: 8200, shards: [5008, 5001, 5013] }),
+  c("board-real-inspiration-over-resolve", "runeBoardReal", { keystone: 8351, primary: [8351, 8306, 8313, 8347], secondary: [8446, 8429], primaryStyle: 8300, secondaryStyle: 8400, shards: [5005, 5010, 5011] }),
+  c("board-real-styles-from-the-index", "runeBoardReal", { keystone: 8437, primary: [8437, 8446, 8429, 8451], secondary: [9101, 9104], shards: [5007, 5001, 5013] }),
+  c("board-real-legacy-keystone-of-a-tree", "runeBoardReal", { keystone: 8120, primary: [8120, 8126, 8137, 8135], secondary: [8009, 8014], primaryStyle: 8100, secondaryStyle: 8000, shards: [5008, 5010, 5011] }),
+  c("board-real-legacy-perks", "runeBoardReal", { primaryStyle: 8000, subStyle: 8200, perks: [8010, 8009, 9104, 8014, 8226, 8233, 5008] }),
+  c("board-real-secondary-only", "runeBoardReal", { secondary: [8126, 8137], secondaryStyle: 8100, shards: [5008, 5010, 5011] }),
+  c("board-real-removed-rune-in-a-slot", "runeBoardReal", { keystone: 8005, primary: [8005, 9999, 9104, 8014], secondary: [8126, 8137], primaryStyle: 8000, secondaryStyle: 8100 }),
+  c("real-flat-index", "realFlatIndex"),
   c("board-null", "runeBoard", null),
   c("board-keystone-only", "runeBoard", { keystone: 8005 }),
   c("board-no-shards", "runeBoard", { keystone: 8005, primary: [8005, 8009], secondary: [8126] }),

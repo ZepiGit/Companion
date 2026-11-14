@@ -46,7 +46,7 @@ mod num {
 
 /// An integral JSON number; a fraction, a string or any other type reads as
 /// a missing key.
-mod int {
+pub(crate) mod int {
     use serde::{Deserializer, Serializer};
     use serde_json::Value;
 
@@ -72,7 +72,7 @@ mod int {
 }
 
 /// A JSON string; anything else reads as a missing key.
-mod text {
+pub(crate) mod text {
     use serde::{Deserializer, Serializer};
 
     use super::Field;
@@ -180,7 +180,7 @@ mod slots {
 
 /// An array of objects, each read leniently; a non-array reads as a missing
 /// key, an entry that is no object reads as an empty record.
-mod records {
+pub(crate) mod records {
     use serde::de::DeserializeOwned;
     use serde::{Deserializer, Serialize, Serializer};
 
