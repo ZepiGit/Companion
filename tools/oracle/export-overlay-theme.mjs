@@ -24,9 +24,9 @@
 // translucent.
 //
 // Not reproduced by a renderer: the colour tokens (read through
-// `color: var(--x)` on a detached probe, which asks the stylesheet cascade
-// only) and the item catalogue images (every image request is answered with a
-// one-pixel PNG; no colour depends on them).
+// `color: var(--x)` on a probe element appended to the body for the reading,
+// which asks the stylesheet cascade only) and the item catalogue images (every
+// image request is answered with a one-pixel PNG; no colour depends on them).
 
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -420,7 +420,8 @@ function readColours({ measure, tokens }) {
     if (!element) throw new Error(`${key}: nothing matches ${selector}`);
     found.elements[key] = toHex(getComputedStyle(element)[property]);
   }
-  // A detached probe asks the cascade for the token only.
+  // A probe element, appended only for the reading, asks the cascade for the
+  // token alone.
   for (const name of tokens) {
     const probe = document.createElement("div");
     probe.style.color = `var(--${name})`;
@@ -472,21 +473,27 @@ async function runScene(browser, file, scene, into, tokenList) {
   const problems = [];
   page.on("pageerror", (error) => problems.push(error.message));
   await serve(page);
-  await page.goto(`${ORIGIN}/${file}?preview=${scene.scenario}`);
+  // ORACLE_REPLAY_GAP_MS stretches the pause between the runtime's two
+  // replays; the result must not change with it (a check on the oracle itself).
+  const gap = process.env.ORACLE_REPLAY_GAP_MS;
+  await page.goto(
+    `${ORIGIN}/${file}?preview=${scene.scenario}${gap ? `&replayGap=${Number(gap)}` : ""}`,
+  );
   // Colours never animate; the entry animations of the tracks and the width
   // transitions of the bars only delay the settled state.
   await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; animation: none !important; }" });
   try {
     // The scripts load after the storage snapshot, and the preview runtime
-    // replays the scenario twice, 250 ms apart, once the window listens. A
-    // driver that emits before the second replay would be overwritten by it.
-    // The overlay places `#panel` as the last step of its start-up, so that
-    // is the sign the listeners exist; the wait after it outlasts the replay.
+    // replays the scenario twice once the window listens; a driver that emits
+    // before the second replay has returned would be overwritten by it. The
+    // overlay places `#panel` as the last step of its start-up, so by then the
+    // listeners exist and the replay is scheduled or done; the runtime says
+    // when it is done, however late its timers run.
     if (file === "overlay.html") {
       await page.waitForFunction(() => document.getElementById("panel")?.style.left, undefined, {
         timeout: 15000,
       });
-      await page.waitForTimeout(700);
+      await page.evaluate(() => previewRuntime.replaySettled());
     }
     // The drivers share this helper; they run in the page and see it as a global.
     await page.evaluate(`globalThis.liveOf = ${liveOf.toString()}`);
