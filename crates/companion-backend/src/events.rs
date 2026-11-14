@@ -130,6 +130,14 @@ impl EventBus {
         sink(event)
     }
 
+    /// Puts an event that already went through the sink on the channel. It is
+    /// for a sink that feeds [`EventBus::subscribe`]: with a sink installed,
+    /// [`EventBus::publish_sync`] no longer reaches the channel on its own. The
+    /// sink runs in publish order, so the channel keeps that order too.
+    pub fn broadcast(&self, event: DeliveredEvent) {
+        let _ = self.tx.send(event);
+    }
+
     /// A new receiver that sees every event published from now on.
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<AppEvent>> {
         self.tx.subscribe()

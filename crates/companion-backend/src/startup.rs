@@ -1,5 +1,6 @@
 //! Starts the backend's background tasks without Tauri, in the order the
-//! shell's `setup` hook starts them.
+//! shell's `setup` hook starts them, and holds the startup steps both shells
+//! share.
 //!
 //! The order is data ([`plan`]) and [`start`] runs exactly that plan, so what
 //! is started and in which order can be checked without launching a watcher.
@@ -15,20 +16,24 @@
 use crate::host::{Handle, RelicReset};
 use crate::inproc::InProcBackend;
 use crate::lock_ext::LockExt;
+use crate::relic_tracker::RelicTimersSnapshot;
 use crate::settings;
 use crate::{jungle_tracker, mayhem, relic_tracker};
 use companion_ipc::EventName;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 /// One background task of the `setup` hook.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Task {
+    /// The bus sink that ends the relic session on a confirmed game end and
+    /// feeds the event stream. First, because it must be in place before
+    /// anything can publish.
+    LifecycleSink,
     /// SQLite init, then the tracker configs that live in it.
     StorageInit,
-    /// Ends the relic session on a confirmed game end.
-    GameflowListener,
     /// `settings.json` into the runtime state.
     Settings,
     /// Provider and Mayhem caches from the cache directory.
@@ -48,8 +53,8 @@ pub enum Task {
 /// The tasks to launch, in launch order, for this platform.
 pub fn plan() -> Vec<Task> {
     let mut plan = vec![
+        Task::LifecycleSink,
         Task::StorageInit,
-        Task::GameflowListener,
         Task::Settings,
         Task::Caches,
         Task::MayhemPreload,
@@ -67,7 +72,8 @@ pub fn plan() -> Vec<Task> {
 
 /// Launches every task of [`plan`]. Returns once they are started; nothing
 /// waits for the storage init (commands that need it wait themselves). Fails
-/// only when `settings.json` cannot be rewritten, as the `setup` hook did.
+/// when the sink is already set (a second `start`) or `settings.json` cannot be
+/// rewritten, as the `setup` hook did.
 pub fn start(backend: &InProcBackend) -> Result<(), String> {
     for task in plan() {
         launch(backend, task)?;
@@ -78,6 +84,7 @@ pub fn start(backend: &InProcBackend) -> Result<(), String> {
 fn launch(backend: &InProcBackend, task: Task) -> Result<(), String> {
     let handle = backend.handle();
     match task {
+        Task::LifecycleSink => install_lifecycle_sink(handle)?,
         Task::StorageInit => {
             // On the blocking pool: antivirus scanners can block the first
             // file access of the database for seconds.
@@ -88,29 +95,8 @@ fn launch(backend: &InProcBackend, task: Task) -> Result<(), String> {
                 let _ = init_storage_in(&task_handle, &config_dir);
             });
         }
-        Task::GameflowListener => {
-            // `spawn_forwarder` spawns from the calling context, and its
-            // subscription exists before the task does, so no `gameflow` event
-            // published right after this call is missed.
-            let _runtime = handle.runtime().enter();
-            let listener = handle.clone();
-            crate::events::spawn_forwarder(handle.backend().events, move |event| {
-                if event.name == EventName::Gameflow {
-                    on_gameflow(&listener, event.payload.get());
-                }
-            });
-        }
         Task::Settings => load_settings(handle, backend.config_dir())?,
-        Task::Caches => {
-            if let Ok(dir) = handle.app_cache_dir() {
-                let _ = std::fs::create_dir_all(&dir);
-                let backend = handle.backend();
-                backend
-                    .rec_cache
-                    .init_persistence(dir.join("rec_cache.json"));
-                backend.mayhem_tiers.init(dir.join("mayhem_tiers.json"));
-            }
-        }
+        Task::Caches => init_caches(handle),
         Task::MayhemPreload => {
             let task_handle = handle.clone();
             handle
@@ -143,9 +129,39 @@ fn launch(backend: &InProcBackend, task: Task) -> Result<(), String> {
     Ok(())
 }
 
+/// Installs the sink of the direct publish path (`EventBus::publish_sync`).
+/// It runs inside the publishing call, on the publishing thread, like the
+/// shell's sink does:
+///
+/// - Every event is put on the channel behind `subscribe()` first, so the
+///   stream sees the events in publish order, and what an event causes (the
+///   `relic-timers` snapshot of a reset) comes after it.
+/// - A confirmed terminal `gameflow` phase ends the relic session right there.
+///   The LCU client replaces the runtime phase before it publishes and a
+///   disconnect clears it, so a listener that ran later (a forwarder task)
+///   would compare against a newer phase and miss the end of the game.
+///
+/// A publish from inside this sink is delivered inline (the bus's reentrancy
+/// rule), so the reset's own snapshot does not wait for itself. The sink runs
+/// with the bus's serialization gate held: it takes the runtime and relic
+/// locks, so no publisher may hold either while it publishes.
+pub fn install_lifecycle_sink(handle: &Handle) -> Result<(), String> {
+    let weak = handle.downgrade();
+    handle.backend().events.set_sink(move |event| {
+        let Some(handle) = weak.upgrade() else {
+            return Ok(());
+        };
+        handle.backend().events.broadcast(Arc::clone(&event));
+        if event.name == EventName::Gameflow {
+            on_gameflow(&handle, event.payload.get());
+        }
+        Ok(())
+    })
+}
+
 /// Opens `state.sqlite3` in the config directory and loads the tracker configs
-/// stored in it. This is the first task of [`start`], callable on its own for
-/// a caller that needs the storage without the watchers.
+/// stored in it. A task of [`start`], callable on its own for a caller that
+/// needs the storage without the watchers.
 pub fn init_storage(backend: &InProcBackend) -> Result<(), String> {
     init_storage_in(backend.handle(), backend.config_dir())
 }
@@ -162,20 +178,39 @@ fn init_storage_in(handle: &Handle, config_dir: &Path) -> Result<(), String> {
         );
         return Err(error);
     }
-    // Each load is independent, so a jungle failure does not skip the relic
-    // load. Only a relic snapshot that was actually loaded is published; the
-    // worker starts on a valid live path, never here.
-    if let Err(error) = jungle_tracker::load_config(handle) {
-        tracing::warn!("Jungle Tracker Einstellungen: {error}");
-    }
-    match relic_tracker::load_config(handle) {
-        Ok(relic) => relic_tracker::publish_relic_snapshot(handle, &relic),
-        Err(error) => tracing::warn!("Relikt-Tracker Einstellungen: {error}"),
-    }
+    load_trackers(handle);
     Ok(())
 }
 
-fn load_settings(handle: &Handle, config_dir: &Path) -> Result<(), String> {
+/// Loads the jungle and relic configs after the SQLite initialization and
+/// publishes the relic snapshot that was actually loaded. The worker starts on a
+/// valid live path, never here.
+pub fn load_trackers(handle: &Handle) {
+    if let Some(relic) = load_tracker_configs(
+        || jungle_tracker::load_config(handle),
+        || relic_tracker::load_config(handle),
+    ) {
+        relic_tracker::publish_relic_snapshot(handle, &relic);
+    }
+}
+
+/// Loads the jungle and relic configs after SQLite initialization. Each load is
+/// independent, so a jungle failure does not skip the relic load. Returns only a
+/// relic snapshot that was actually loaded, for publishing.
+pub fn load_tracker_configs(
+    jungle: impl FnOnce() -> Result<(), String>,
+    relic: impl FnOnce() -> Result<RelicTimersSnapshot, String>,
+) -> Option<RelicTimersSnapshot> {
+    if let Err(error) = jungle() {
+        tracing::warn!("Jungle Tracker Einstellungen: {error}");
+    }
+    relic()
+        .map_err(|error| tracing::warn!("Relikt-Tracker Einstellungen: {error}"))
+        .ok()
+}
+
+/// Loads `settings.json` into the runtime state.
+pub fn load_settings(handle: &Handle, config_dir: &Path) -> Result<(), String> {
     let backend = handle.backend();
     let mut loaded = settings::load(config_dir);
     if loaded.loadscreen_live_only && !loaded.loadscreen_live {
@@ -199,10 +234,23 @@ fn load_settings(handle: &Handle, config_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Loads the recommendation cache and the Mayhem augment tiers from disk.
+pub fn init_caches(handle: &Handle) {
+    if let Ok(dir) = handle.app_cache_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        let backend = handle.backend();
+        backend
+            .rec_cache
+            .init_persistence(dir.join("rec_cache.json"));
+        backend.mayhem_tiers.init(dir.join("mayhem_tiers.json"));
+    }
+}
+
 /// A confirmed game end closes the relic session. The payload is checked
 /// against the current runtime state, the lock is held only for that, and the
-/// reset happens afterwards.
-fn on_gameflow(handle: &Handle, payload: &str) {
+/// reset happens afterwards. A late terminal event after a new gameflow started
+/// must not clear the new session.
+pub fn on_gameflow(handle: &Handle, payload: &str) {
     let Ok(payload) = serde_json::from_str::<Value>(payload) else {
         return;
     };
@@ -217,9 +265,9 @@ fn on_gameflow(handle: &Handle, payload: &str) {
 
 /// Only a terminal gameflow event that still matches the current
 /// `AppState.runtime.gameflow` ends the relic session. The LCU source stores the
-/// state before it publishes. A delayed or replayed old terminal event, arriving
-/// after a new gameflow became active, must not clear the new session.
-fn confirmed_terminal_gameflow(payload: &Value, current: Option<&Value>) -> bool {
+/// state before it emits. A delayed or replayed old terminal event, arriving after
+/// a new gameflow became active, must not clear the new session.
+pub fn confirmed_terminal_gameflow(payload: &Value, current: Option<&Value>) -> bool {
     let phase = payload["phase"].as_str();
     matches!(
         phase,
@@ -232,7 +280,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_terminal_gameflow_ends_the_session_only_while_it_is_current() {
+    fn w2_terminal_gameflow_requires_current_phase() {
         for phase in ["PreEndOfGame", "EndOfGame", "TerminatedInError"] {
             let payload = json!({ "phase": phase });
             assert!(confirmed_terminal_gameflow(&payload, Some(&payload)));
@@ -249,5 +297,36 @@ mod tests {
         }
         let malformed = json!({ "phase": 3 });
         assert!(!confirmed_terminal_gameflow(&malformed, Some(&malformed)));
+    }
+
+    #[test]
+    fn w2_tracker_configs_load_independently() {
+        let relic_loaded = std::cell::Cell::new(false);
+        let loaded = load_tracker_configs(
+            || Err("jungle kaputt".into()),
+            || {
+                relic_loaded.set(true);
+                Ok(RelicTimersSnapshot::default())
+            },
+        );
+        assert!(
+            relic_loaded.get(),
+            "Junglefehler überspringt Relicload nicht"
+        );
+        assert!(loaded.is_some());
+
+        let jungle_loaded = std::cell::Cell::new(false);
+        let loaded = load_tracker_configs(
+            || {
+                jungle_loaded.set(true);
+                Ok(())
+            },
+            || Err("sqlite kaputt".into()),
+        );
+        assert!(jungle_loaded.get());
+        assert!(
+            loaded.is_none(),
+            "kein erfundener Relic-Snapshot bei Ladefehler"
+        );
     }
 }

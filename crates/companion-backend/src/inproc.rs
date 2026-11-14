@@ -1,12 +1,12 @@
 //! The in-process backend: [`companion_ipc::backend::Backend`] implemented
 //! directly on the backend modules, without Tauri and without a pipe.
 //!
-//! `invoke` is one exhaustive `match` over [`CommandName`]. Each arm binds the
-//! JSON arguments to its own struct, whose fields are camelCase on the wire:
-//! Tauri renames Rust parameters (`champion_id`) to camelCase (`championId`) by
-//! default, and `#[serde(rename_all = "camelCase")]` reproduces exactly that.
-//! The match has no wildcard, so a command added to `companion-ipc` does not
-//! compile here until it is wired.
+//! `invoke` has two steps. [`command_args::bind`] turns the JSON arguments into
+//! a [`Call`] the way Tauri binds a command's parameters (same keys, same error
+//! texts, no effect); `run` then executes it. `run` matches the `Call`, which
+//! carries the very structs the binding filled, so what a command accepts and
+//! what it runs on cannot drift apart. Neither match has a wildcard: a command
+//! added to `companion-ipc` does not compile until it is wired.
 //!
 //! A shell with its own windows builds its own [`Host`] around
 //! [`StandaloneParts`]; [`InProcBackend::headless`] is the host without any
@@ -14,43 +14,37 @@
 
 use crate::augment_provider::{self, AugmentTierCache};
 use crate::backend::{Backend as BackendView, BackendParts};
+use crate::command_args::{self, BoundCall, Call};
 use crate::data_dragon::ChampMap;
 use crate::draft_intel;
 use crate::fetch::ReqwestFetch;
-use crate::game_config;
 use crate::game_watcher;
 use crate::host::{Handle, Host, LoadingTarget, LoadingTargetProbe, LoadscreenWindow, RectPx};
 use crate::image_cache;
-use crate::jungle_route::{self, JungleRouteCache, JungleRouteSide};
+use crate::jungle_route::{self, JungleRouteCache};
 use crate::jungle_tracker::{self, JungleTracker};
-use crate::loadscreen_manager;
-use crate::lock_ext::LockExt;
 use crate::match_history;
 use crate::mayhem::{self, MayhemTiers};
-use crate::overlay_window;
 use crate::overlay_windows::{NativeWindows, OverlayWindows};
 use crate::pick_advisor;
 use crate::recommendations::{self, RecCache};
-use crate::relic_tracker::{self, RelicTimersSnapshot, RelicTracker};
+use crate::relic_tracker::{self, RelicTracker};
 use crate::riot_api;
-use crate::settings::{self, OverlayPos};
-use crate::state::{AppState, OverlayControl};
+use crate::shell_commands;
+use crate::state::AppState;
 use crate::static_data;
 use crate::storage::{parse_settings_export, redacted_snapshot, EXPORT_VERSION};
 use crate::updates;
 use companion_ipc::backend::Backend;
 use companion_ipc::protocol::WindowTarget;
-use companion_ipc::{
-    AppEvent, CommandName, EventName, StorageInitializeArgs, StorageRemoveArgs, StorageSetArgs,
-};
+use companion_ipc::{AppEvent, CommandName, EventName};
 use futures_util::Stream;
-use serde::de::{self, DeserializeOwned, Deserializer, Visitor};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 use tokio::sync::broadcast::{self, error::RecvError};
@@ -284,16 +278,8 @@ impl InProcBackend {
 
 impl Backend for InProcBackend {
     async fn invoke(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
-        let args = match args {
-            Value::Object(_) => args,
-            Value::Null => json!({}),
-            _ => {
-                return Err(format!(
-                    "invalid args for command `{cmd}`: arguments must be a JSON object"
-                ))
-            }
-        };
-        self.dispatch(cmd, args).await
+        let BoundCall(call) = command_args::bind(cmd, &args)?;
+        self.run(call).await
     }
 
     fn subscribe(&self) -> impl Stream<Item = AppEvent> {
@@ -301,221 +287,6 @@ impl Backend for InProcBackend {
     }
 }
 
-// The wire shape of every command's arguments. Optional parameters are
-// `Option`, which accepts a missing key as well as `null`, as Tauri does.
-
-#[derive(Deserialize)]
-struct NoArgs {}
-
-#[derive(Deserialize)]
-struct EnabledArgs {
-    enabled: bool,
-}
-
-#[derive(Deserialize)]
-struct EnableArgs {
-    enable: bool,
-}
-
-#[derive(Deserialize)]
-struct ShowArgs {
-    show: bool,
-}
-
-#[derive(Deserialize)]
-struct KeysArgs {
-    keys: Vec<String>,
-}
-
-#[cfg(windows)]
-type MinimapFrame = crate::native_overlay_bridge::MinimapFrame;
-/// The native overlay bridge exists on Windows only; the frame is not
-/// interpreted elsewhere.
-#[cfg(not(windows))]
-type MinimapFrame = Value;
-
-#[derive(Deserialize)]
-struct FrameArgs {
-    frame: MinimapFrame,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ImportRunesArgs {
-    name: String,
-    primary_style: i64,
-    sub_style: i64,
-    perks: Vec<i64>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ImportSpellsArgs {
-    spell1: i64,
-    spell2: i64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FetchChampionAugmentTiersArgs {
-    champion_id: i64,
-    mode: String,
-    mode_variant: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct JungleConfigArgs {
-    config: jungle_tracker::Config,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct JungleRouteArgs {
-    champion_key: String,
-    side: JungleRouteSide,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct GameIdArgs {
-    game_id: i64,
-}
-
-#[derive(Deserialize)]
-struct QueryArgs {
-    query: String,
-}
-
-#[derive(Deserialize)]
-struct PuuidArgs {
-    puuid: String,
-}
-
-#[derive(Deserialize)]
-struct OptionalPuuidArgs {
-    puuid: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct CollectionArgs {
-    puuid: Option<String>,
-    catalog: Option<bool>,
-}
-
-#[derive(Deserialize)]
-struct UrlArgs {
-    url: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MatchHistoryArgs {
-    limit: u32,
-    offset: u32,
-    queue_id: Option<u32>,
-}
-
-#[derive(Deserialize)]
-struct ProfileStatsArgs {
-    puuid: Option<String>,
-    limit: u32,
-}
-
-#[derive(Deserialize)]
-struct RankHistoryArgs {
-    puuid: String,
-    queue: String,
-    limit: u32,
-}
-
-#[derive(Deserialize)]
-struct RiotBackfillArgs {
-    region: String,
-    count: Option<u32>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FetchRecommendationsArgs {
-    slug: String,
-    champion_id: i64,
-    position: String,
-    tier: Option<String>,
-    region: Option<String>,
-    mode_variant: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct FetchSynergiesArgs {
-    slug: String,
-    position: String,
-    tier: Option<String>,
-    region: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FetchChampionTrendsArgs {
-    slug: String,
-    position: String,
-    tier: Option<String>,
-    region: Option<String>,
-    champion_id: Option<i64>,
-}
-
-#[derive(Deserialize)]
-struct FetchTierListArgs {
-    queue: String,
-    role: Option<String>,
-    tier: Option<String>,
-    region: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SlugChampionArgs {
-    slug: String,
-    champion_id: i64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DraftIntelArgs {
-    my_champion_id: i64,
-    ally_ids: Vec<i64>,
-    enemy_ids: Vec<i64>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PickSuggestionsArgs {
-    enemy_ids: Vec<i64>,
-    position: Option<String>,
-    tier: Option<String>,
-    region: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ImportSettingsArgs {
-    json_str: String,
-    mode: String,
-}
-
-#[derive(Deserialize)]
-struct LocaleArgs {
-    locale: Option<String>,
-}
-
-/// Binds the JSON arguments of `cmd` to its argument struct. The message has
-/// the shape Tauri gives for a refused argument (`invalid args ...`), so the UI
-/// reads an argument error the same way in both backends.
-fn bind<T: DeserializeOwned>(cmd: CommandName, args: Value) -> Result<T, String> {
-    serde_json::from_value(args)
-        .map_err(|error| format!("invalid args for command `{cmd}`: {error}"))
-}
-
-/// The unit result of a command, which Tauri serializes as `null`.
 fn unit() -> Result<Value, String> {
     Ok(Value::Null)
 }
@@ -525,100 +296,87 @@ fn json_of(value: impl Serialize) -> Result<Value, String> {
 }
 
 impl InProcBackend {
-    async fn dispatch(&self, cmd: CommandName, args: Value) -> Result<Value, String> {
-        use CommandName as C;
+    async fn run(&self, call: Call) -> Result<Value, String> {
         let handle = &self.handle;
         let backend = handle.backend();
-        match cmd {
+        let dir = || Ok(self.config_dir.clone());
+        let emit = |name: EventName, payload: &RawValue| {
+            // Nobody waits for these, as with the shell's `app.emit`.
+            let _ = backend.events.publish_sync(name, payload);
+        };
+        match call {
             // Overlay and window
-            C::GetOverlayControl => json_of(backend.state.overlay_snapshot()),
-            C::SetOverlayControl => {
-                let EnabledArgs { enabled } = bind(cmd, args)?;
-                json_of(self.set_overlay_control(enabled)?)
-            }
-            C::SetOverlayMoveMode => {
-                let EnableArgs { enable } = bind(cmd, args)?;
-                self.set_overlay_move_mode(enable);
+            Call::GetOverlayControl => json_of(backend.state.overlay_snapshot()),
+            Call::SetOverlayControl(a) => json_of(shell_commands::set_overlay_control(
+                handle, &emit, dir, a.enabled,
+            )?),
+            Call::SetOverlayMoveMode(a) => {
+                shell_commands::set_overlay_move_mode(handle, &emit, a.enable);
                 unit()
             }
-            C::PreviewOverlay => {
-                let ShowArgs { show } = bind(cmd, args)?;
-                self.preview_overlay(show);
+            Call::PreviewOverlay(a) => {
+                shell_commands::preview_overlay(handle, a.show);
                 unit()
             }
-            C::SetMonitoredKeys => {
-                let KeysArgs { keys } = bind(cmd, args)?;
-                set_monitored_keys(backend.state, keys);
+            Call::SetMonitoredKeys(a) => {
+                set_monitored_keys(backend.state, a.keys);
                 unit()
             }
-            C::PublishNativeOverlayMinimap => {
-                let FrameArgs { frame } = bind(cmd, args)?;
-                self.publish_native_overlay_minimap(frame)?;
+            Call::PublishNativeOverlayMinimap(a) => {
+                self.publish_native_overlay_minimap(a.frame)?;
                 unit()
             }
-            C::SetLoadscreenEnabled => {
-                let EnableArgs { enable } = bind(cmd, args)?;
-                self.set_loadscreen_enabled(enable)?;
+            Call::SetLoadscreenEnabled(a) => {
+                shell_commands::set_loadscreen_enabled(handle, dir, a.enable)?;
                 unit()
             }
-            C::GetLoadscreenEnabled => json_of(backend.state.loadscreen_on.load(Ordering::Relaxed)),
-            C::SetLoadscreenLiveEnabled => {
-                let EnableArgs { enable } = bind(cmd, args)?;
-                self.set_loadscreen_live_enabled(enable)?;
+            Call::GetLoadscreenEnabled => {
+                json_of(shell_commands::loadscreen_enabled(backend.state))
+            }
+            Call::SetLoadscreenLiveEnabled(a) => {
+                shell_commands::set_loadscreen_live_enabled(handle, dir, a.enable)?;
                 unit()
             }
-            C::GetLoadscreenLiveEnabled => {
-                json_of(backend.state.loadscreen_live.load(Ordering::Acquire))
+            Call::GetLoadscreenLiveEnabled => {
+                json_of(shell_commands::loadscreen_live_enabled(backend.state))
             }
-            C::GetLoadscreenLiveOnlyEnabled => json_of(
-                backend.state.loadscreen_live.load(Ordering::Acquire)
-                    && backend.state.loadscreen_live_only.load(Ordering::Acquire),
-            ),
-            C::SetLoadscreenLiveOnlyEnabled => {
-                let EnableArgs { enable } = bind(cmd, args)?;
-                self.set_loadscreen_live_only_enabled(enable)?;
+            Call::GetLoadscreenLiveOnlyEnabled => {
+                json_of(shell_commands::loadscreen_live_only_enabled(backend.state))
+            }
+            Call::SetLoadscreenLiveOnlyEnabled(a) => {
+                shell_commands::set_loadscreen_live_only_enabled(handle, dir, a.enable)?;
                 unit()
             }
-            C::ReplayRuntimeSnapshot => {
+            Call::ReplayRuntimeSnapshot => {
                 crate::host::replay_runtime_snapshot(handle)?;
                 unit()
             }
             // Game configuration (opt-in)
-            C::CheckGameConfig => json_of(game_config::find_lol_config_path().is_ok()),
-            C::GetGameWindowMode => {
-                let path = game_config::find_lol_config_path().map_err(|e| e.to_string())?;
-                let config = game_config::parse_game_config(&path).map_err(|e| e.to_string())?;
-                json_of(config.window_mode)
+            Call::CheckGameConfig => json_of(shell_commands::check_game_config()?),
+            Call::GetGameWindowMode => json_of(shell_commands::get_game_window_mode()?),
+            Call::SetBorderlessWindowed => {
+                json_of(shell_commands::set_borderless_windowed().await?)
             }
-            C::SetBorderlessWindowed => json_of(
-                game_config::set_borderless_windowed()
-                    .await
-                    .map_err(|e| e.to_string())?,
-            ),
-            C::RestoreGameConfig => {
-                game_config::restore_original_config().map_err(|e| e.to_string())?;
+            Call::RestoreGameConfig => {
+                shell_commands::restore_game_config()?;
                 unit()
             }
-            C::ImportRunes => {
-                let a: ImportRunesArgs = bind(cmd, args)?;
+            Call::ImportRunes(a) => {
                 game_watcher::import_runes(&backend, a.name, a.primary_style, a.sub_style, a.perks)
                     .await?;
                 unit()
             }
-            C::ImportSpells => {
-                let a: ImportSpellsArgs = bind(cmd, args)?;
+            Call::ImportSpells(a) => {
                 game_watcher::import_spells(&backend, a.spell1, a.spell2).await?;
                 unit()
             }
             // Tracker
-            C::GetAugmentSelectionSnapshot => Ok(self.augment_selection_snapshot()),
-            C::SetAugmentOverlayEnabled => {
-                let EnabledArgs { enabled } = bind(cmd, args)?;
-                self.set_augment_overlay_enabled(enabled);
+            Call::GetAugmentSelectionSnapshot => Ok(self.augment_selection_snapshot()),
+            Call::SetAugmentOverlayEnabled(a) => {
+                self.set_augment_overlay_enabled(a.enabled);
                 unit()
             }
-            C::FetchChampionAugmentTiers => {
-                let a: FetchChampionAugmentTiersArgs = bind(cmd, args)?;
+            Call::FetchChampionAugmentTiers(a) => {
                 augment_provider::fetch_champion_augment_tiers(
                     &backend,
                     a.champion_id,
@@ -627,96 +385,69 @@ impl InProcBackend {
                 )
                 .await
             }
-            C::GetJungleTrackerSnapshot => json_of(jungle_tracker::get_jungle_tracker_snapshot(
+            Call::GetJungleTrackerSnapshot => json_of(jungle_tracker::get_jungle_tracker_snapshot(
                 backend.jungle_tracker,
             )),
-            C::SetJungleTrackerConfig => {
-                let JungleConfigArgs { config } = bind(cmd, args)?;
-                json_of(jungle_tracker::set_jungle_tracker_config(
-                    handle.clone(),
-                    config,
-                )?)
-            }
-            C::DetectJungleTrackerCalibration => {
+            Call::SetJungleTrackerConfig(a) => json_of(jungle_tracker::set_jungle_tracker_config(
+                handle.clone(),
+                a.config,
+            )?),
+            Call::DetectJungleTrackerCalibration => {
                 json_of(jungle_tracker::detect_jungle_tracker_calibration(handle.clone()).await?)
             }
-            C::GetJungleRoute => {
-                let JungleRouteArgs { champion_key, side } = bind(cmd, args)?;
-                json_of(jungle_route::get_jungle_route(&backend, champion_key, side).await)
+            Call::GetJungleRoute(a) => {
+                json_of(jungle_route::get_jungle_route(&backend, a.champion_key, a.side).await)
             }
-            C::GetRelicTimersSnapshot => {
+            Call::GetRelicTimersSnapshot => {
                 json_of(relic_tracker::get_snapshot(backend.relic_tracker))
             }
-            C::SetRelicTrackerEnabled => {
-                let EnabledArgs { enabled } = bind(cmd, args)?;
-                let snapshot = relic_tracker::set_enabled(handle, enabled)?;
-                relic_tracker::publish_relic_snapshot(handle, &snapshot);
-                json_of(snapshot)
-            }
+            Call::SetRelicTrackerEnabled(a) => json_of(shell_commands::set_relic_tracker_enabled(
+                handle, a.enabled,
+            )?),
             // Profile and history
-            C::GetProfile => json_of(game_watcher::get_profile(&backend).await),
-            C::GetMatchDetail => {
-                let GameIdArgs { game_id } = bind(cmd, args)?;
-                json_of(game_watcher::get_match_detail(&backend, game_id).await)
+            Call::GetProfile => json_of(game_watcher::get_profile(&backend).await),
+            Call::GetMatchDetail(a) => {
+                json_of(game_watcher::get_match_detail(&backend, a.game_id).await)
             }
-            C::GetMatchTimeline => {
-                let GameIdArgs { game_id } = bind(cmd, args)?;
-                json_of(game_watcher::get_match_timeline(&backend, game_id).await)
+            Call::GetMatchTimeline(a) => {
+                json_of(game_watcher::get_match_timeline(&backend, a.game_id).await)
             }
-            C::SearchSummoner => {
-                let QueryArgs { query } = bind(cmd, args)?;
-                json_of(game_watcher::search_summoner(&backend, query).await)
+            Call::SearchSummoner(a) => {
+                json_of(game_watcher::search_summoner(&backend, a.query).await)
             }
-            C::GetProfileFor => {
-                let PuuidArgs { puuid } = bind(cmd, args)?;
-                json_of(game_watcher::get_profile_for(&backend, puuid).await)
+            Call::GetProfileFor(a) => {
+                json_of(game_watcher::get_profile_for(&backend, a.puuid).await)
             }
-            C::GetSeasonRanks => {
-                let OptionalPuuidArgs { puuid } = bind(cmd, args)?;
-                Ok(game_watcher::get_season_ranks(&backend, puuid).await)
+            Call::GetSeasonRanks(a) => Ok(game_watcher::get_season_ranks(&backend, a.puuid).await),
+            Call::GetCollection(a) => {
+                Ok(game_watcher::get_collection(&backend, a.puuid, a.catalog).await)
             }
-            C::GetCollection => {
-                let CollectionArgs { puuid, catalog } = bind(cmd, args)?;
-                Ok(game_watcher::get_collection(&backend, puuid, catalog).await)
+            Call::GetCollectionAsset(a) => {
+                json_of(game_watcher::get_collection_asset(&backend, a.url).await?)
             }
-            C::GetCollectionAsset => {
-                let UrlArgs { url } = bind(cmd, args)?;
-                json_of(game_watcher::get_collection_asset(&backend, url).await?)
-            }
-            C::SyncMatchHistory => {
+            Call::SyncMatchHistory => {
                 match_history::sync_match_history(
                     &backend,
                     &game_watcher::WatcherLcu(backend.state),
                 )
                 .await
             }
-            C::GetMatchHistory => {
-                let a: MatchHistoryArgs = bind(cmd, args)?;
+            Call::GetMatchHistory(a) => {
                 match_history::get_match_history(&backend, a.limit, a.offset, a.queue_id).await
             }
-            C::GetMatchDetails => {
-                let GameIdArgs { game_id } = bind(cmd, args)?;
-                match_history::get_match_details(&backend, game_id).await
+            Call::GetMatchDetails(a) => match_history::get_match_details(&backend, a.game_id).await,
+            Call::GetProfileStats(a) => {
+                match_history::get_profile_stats(&backend, a.puuid, a.limit).await
             }
-            C::GetProfileStats => {
-                let ProfileStatsArgs { puuid, limit } = bind(cmd, args)?;
-                match_history::get_profile_stats(&backend, puuid, limit).await
-            }
-            C::GetRankHistory => {
-                let a: RankHistoryArgs = bind(cmd, args)?;
+            Call::GetRankHistory(a) => {
                 match_history::get_rank_history(&backend, a.puuid, a.queue, a.limit).await
             }
-            C::RiotBackfill => {
-                let RiotBackfillArgs { region, count } = bind(cmd, args)?;
-                riot_api::riot_backfill(&backend, region, count).await
-            }
-            C::GetMatchV5Timeline => {
-                let GameIdArgs { game_id } = bind(cmd, args)?;
-                json_of(riot_api::get_match_v5_timeline(&backend, game_id).await?)
+            Call::RiotBackfill(a) => riot_api::riot_backfill(&backend, a.region, a.count).await,
+            Call::GetMatchV5Timeline(a) => {
+                json_of(riot_api::get_match_v5_timeline(&backend, a.game_id).await?)
             }
             // Recommendations and draft
-            C::FetchRecommendations => {
-                let a: FetchRecommendationsArgs = bind(cmd, args)?;
+            Call::FetchRecommendations(a) => {
                 recommendations::fetch_recommendations(
                     &backend,
                     a.slug,
@@ -728,13 +459,11 @@ impl InProcBackend {
                 )
                 .await
             }
-            C::FetchSynergies => {
-                let a: FetchSynergiesArgs = bind(cmd, args)?;
+            Call::FetchSynergies(a) => {
                 recommendations::fetch_synergies(&backend, a.slug, a.position, a.tier, a.region)
                     .await
             }
-            C::FetchChampionTrends => {
-                let a: FetchChampionTrendsArgs = bind(cmd, args)?;
+            Call::FetchChampionTrends(a) => {
                 recommendations::fetch_champion_trends(
                     &backend,
                     a.slug,
@@ -745,33 +474,21 @@ impl InProcBackend {
                 )
                 .await
             }
-            C::FetchTierList => {
-                let a: FetchTierListArgs = bind(cmd, args)?;
+            Call::FetchTierList(a) => {
                 recommendations::fetch_tier_list(&backend, a.queue, a.role, a.tier, a.region).await
             }
-            C::FetchProbuilds => {
-                let SlugChampionArgs { slug, champion_id } = bind(cmd, args)?;
-                recommendations::fetch_probuilds(&backend, slug, champion_id).await
+            Call::FetchProbuilds(a) => {
+                recommendations::fetch_probuilds(&backend, a.slug, a.champion_id).await
             }
-            C::FetchMayhemAugments => {
-                let SlugChampionArgs { slug, champion_id } = bind(cmd, args)?;
-                recommendations::fetch_mayhem_augments(&backend, slug, champion_id).await
+            Call::FetchMayhemAugments(a) => {
+                recommendations::fetch_mayhem_augments(&backend, a.slug, a.champion_id).await
             }
-            C::GetMayhemTiers => mayhem::get_mayhem_tiers(&backend).await,
-            C::GetDraftIntel => {
-                let a: DraftIntelArgs = bind(cmd, args)?;
-                json_of(
-                    draft_intel::get_draft_intel(
-                        &backend,
-                        a.my_champion_id,
-                        a.ally_ids,
-                        a.enemy_ids,
-                    )
+            Call::GetMayhemTiers => mayhem::get_mayhem_tiers(&backend).await,
+            Call::GetDraftIntel(a) => json_of(
+                draft_intel::get_draft_intel(&backend, a.my_champion_id, a.ally_ids, a.enemy_ids)
                     .await,
-                )
-            }
-            C::GetPickSuggestions => {
-                let a: PickSuggestionsArgs = bind(cmd, args)?;
+            ),
+            Call::GetPickSuggestions(a) => {
                 pick_advisor::get_pick_suggestions(
                     &backend,
                     a.enemy_ids,
@@ -782,31 +499,28 @@ impl InProcBackend {
                 .await
             }
             // App, updates, storage
-            C::CheckUpdate => json_of(updates::check_update(&self.app_version).await),
-            C::OpenRelease => {
-                let UrlArgs { url } = bind(cmd, args)?;
-                updates::open_release(url)?;
+            Call::CheckUpdate => json_of(updates::check_update(&self.app_version).await),
+            Call::OpenRelease(a) => {
+                updates::open_release(a.url)?;
                 unit()
             }
-            C::StorageInitialize => {
-                let a: StorageInitializeArgs = bind(cmd, args)?;
-                json_of(self.storage_initialize(a).await?)
-            }
-            C::StorageSet => {
-                let a: StorageSetArgs = bind(cmd, args)?;
+            Call::StorageInitialize(a) => json_of(
+                self.storage_initialize(a.legacy_entries, a.legacy_read_succeeded)
+                    .await?,
+            ),
+            Call::StorageSet(a) => {
                 backend
                     .storage
                     .set_and_publish(backend.events, &a.key, &a.value, &a.source_id)?;
                 unit()
             }
-            C::StorageRemove => {
-                let a: StorageRemoveArgs = bind(cmd, args)?;
+            Call::StorageRemove(a) => {
                 backend
                     .storage
                     .remove_and_publish(backend.events, &a.key, &a.source_id)?;
                 unit()
             }
-            C::ExportSettings => {
+            Call::ExportSettings => {
                 let keys = backend.storage.with_connection(redacted_snapshot)?;
                 let payload = json!({
                     "version": EXPORT_VERSION,
@@ -818,21 +532,19 @@ impl InProcBackend {
                 });
                 json_of(serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?)
             }
-            C::ImportSettings => {
-                let ImportSettingsArgs { json_str, mode } = bind(cmd, args)?;
-                let entries = parse_settings_export(&json_str)?;
-                let replace = match mode.as_str() {
+            Call::ImportSettings(a) => {
+                let entries = parse_settings_export(&a.json_str)?;
+                let replace = match a.mode.as_str() {
                     "replace" => true,
                     "merge" => false,
                     other => return Err(format!("Import: unbekannter Modus '{other}'")),
                 };
                 let imported = backend.storage.import_entries(&entries, replace)?;
-                Ok(json!({ "imported": imported, "mode": mode }))
+                Ok(json!({ "imported": imported, "mode": a.mode }))
             }
             // Static catalogs
-            C::GetItemDb => {
-                let LocaleArgs { locale } = bind(cmd, args)?;
-                let locale = self.locale_of(locale);
+            Call::GetItemDb(a) => {
+                let locale = self.locale_of(a.locale);
                 let db = static_data::item_db(
                     http(),
                     &self.data_dir()?,
@@ -843,9 +555,8 @@ impl InProcBackend {
                 .map_err(|error| error.to_string())?;
                 json_of(db.items())
             }
-            C::GetStaticMeta => {
-                let LocaleArgs { locale } = bind(cmd, args)?;
-                let locale = self.locale_of(locale);
+            Call::GetStaticMeta(a) => {
+                let locale = self.locale_of(a.locale);
                 let meta = static_data::static_meta(
                     http(),
                     &self.data_dir()?,
@@ -856,193 +567,13 @@ impl InProcBackend {
                 .map_err(|error| error.to_string())?;
                 json_of(meta)
             }
-            C::GetImage => {
-                let UrlArgs { url } = bind(cmd, args)?;
-                let bytes = image_cache::get(http(), &self.data_dir()?, &url)
+            Call::GetImage(a) => {
+                let bytes = image_cache::get(http(), &self.data_dir()?, &a.url)
                     .await
                     .map_err(|error| error.to_string())?;
                 json_of(image_cache::encode_base64(&bytes))
             }
         }
-    }
-
-    /// Drag mode: shows the overlay and makes it interactive, restores
-    /// click-through when it ends. The panels keep their own positions; this
-    /// only toggles visibility, click-through and the move-mode event.
-    fn set_overlay_move_mode(&self, enable: bool) {
-        let handle = &self.handle;
-        let state = handle.backend().state;
-        let enable = state.set_overlay_move(enable);
-        if enable {
-            overlay_window::show_overlay(handle);
-            overlay_window::set_overlay_interactive(handle);
-            self.publish(EventName::MoveMode, json!({ "on": true }));
-        } else {
-            overlay_window::set_overlay_interactive(handle);
-            self.publish(EventName::MoveMode, json!({ "on": false }));
-            if !state.overlay_preview.load(Ordering::Acquire)
-                && !(game_watcher::in_game(state) && handle.league_game_is_foreground())
-            {
-                overlay_window::hide_overlay(handle);
-            }
-        }
-    }
-
-    fn preview_overlay(&self, show: bool) {
-        let handle = &self.handle;
-        let state = handle.backend().state;
-        let show = state.set_overlay_preview(show);
-        if show {
-            overlay_window::show_overlay(handle);
-        } else if !state.overlay_move_mode.load(Ordering::Acquire)
-            && !(game_watcher::in_game(state) && handle.league_game_is_foreground())
-        {
-            overlay_window::hide_overlay(handle);
-        }
-    }
-
-    /// Save first, then update the single runtime source. A write error leaves
-    /// the window, revision and switch unchanged.
-    fn set_overlay_control(&self, enabled: bool) -> Result<OverlayControl, String> {
-        let handle = &self.handle;
-        let backend = handle.backend();
-        let mut guard = backend.settings.0.lock_recover();
-        let (snapshot, relic) = persist_overlay_control(
-            backend.state,
-            backend.relic_tracker,
-            &mut guard,
-            enabled,
-            |desired| settings::save(&self.config_dir, desired),
-        )?;
-        // Invalidate while the change is still serialized. A quick off/on must
-        // not end the previous session only after the new one has started.
-        let selection = if enabled {
-            None
-        } else {
-            self.stop_augment_overlay()
-        };
-        let jungle = (!enabled).then(|| jungle_tracker::stop(handle));
-        if !enabled {
-            handle.native_overlay_invalidate();
-        }
-        drop(guard);
-        if let Some(jungle) = jungle {
-            self.publish(EventName::JungleTracker, jungle);
-        }
-        if let Some(relic) = relic {
-            relic_tracker::publish_relic_snapshot(handle, &relic);
-        }
-        self.publish(EventName::OverlayControl, snapshot);
-        if let Some(selection) = selection {
-            self.publish(EventName::AugmentSelection, selection);
-        }
-        if !enabled {
-            self.publish(EventName::MoveMode, json!({ "on": false }));
-            overlay_window::set_overlay_interactive(handle);
-            overlay_window::hide_overlay(handle);
-        } else if backend.state.in_game.load(Ordering::Acquire) {
-            overlay_window::show_overlay(handle);
-        }
-        self.sync_loading_settings();
-        Ok(snapshot)
-    }
-
-    /// Turns the loading-screen overlay on or off (persisted). The runtime
-    /// value lives in `AppState`; `settings.json` is only its persisted form, so
-    /// both are written here and nowhere else.
-    fn set_loadscreen_enabled(&self, enable: bool) -> Result<(), String> {
-        let backend = self.handle.backend();
-        let mut guard = backend.settings.0.lock_recover();
-        let mut desired = *guard;
-        desired.loadscreen = enable;
-        settings::save(&self.config_dir, desired)?;
-        *guard = desired;
-        backend.state.loadscreen_on.store(enable, Ordering::Release);
-        drop(guard);
-        self.sync_loading_settings();
-        Ok(())
-    }
-
-    fn set_loadscreen_live_enabled(&self, enable: bool) -> Result<(), String> {
-        let backend = self.handle.backend();
-        let mut guard = backend.settings.0.lock_recover();
-        let mut desired = *guard;
-        desired.loadscreen_live = enable;
-        if !enable {
-            desired.loadscreen_live_only = false;
-        }
-        settings::save(&self.config_dir, desired)?;
-        *guard = desired;
-        backend
-            .state
-            .loadscreen_live_only
-            .store(desired.loadscreen_live_only, Ordering::Release);
-        backend
-            .state
-            .loadscreen_live
-            .store(enable, Ordering::Release);
-        drop(guard);
-        self.sync_loading_settings();
-        Ok(())
-    }
-
-    fn set_loadscreen_live_only_enabled(&self, enable: bool) -> Result<(), String> {
-        let backend = self.handle.backend();
-        let mut guard = backend.settings.0.lock_recover();
-        if enable && !backend.state.loadscreen_live.load(Ordering::Acquire) {
-            return Err(
-                "Die Ladebildschirm-Ansicht im Live-Tab muss zuerst aktiviert werden.".into(),
-            );
-        }
-        let mut desired = *guard;
-        desired.loadscreen_live_only = enable;
-        settings::save(&self.config_dir, desired)?;
-        *guard = desired;
-        // Stored under the same lock as the persistence: parallel settings
-        // commands must not write back an older runtime value afterwards.
-        backend
-            .state
-            .loadscreen_live_only
-            .store(enable, Ordering::Release);
-        drop(guard);
-        self.sync_loading_settings();
-        Ok(())
-    }
-
-    fn sync_loading_settings(&self) {
-        let handle = &self.handle;
-        let state = handle.backend().state;
-        if !loadscreen_manager::enabled(state) {
-            loadscreen_manager::finish_loading(handle);
-        } else {
-            let phase = state.gameflow_phase.lock_recover().clone();
-            let lcu = state.current_lcu.lock_recover().clone();
-            if matches!(phase.as_str(), "GameStart" | "InProgress") {
-                if let Some(lcu) = lcu {
-                    loadscreen_manager::start_loading(handle, &lcu);
-                }
-            }
-        }
-        loadscreen_manager::sync_window(handle);
-        loadscreen_manager::replay_loading_screen(handle);
-    }
-
-    /// Runtime events of the commands go out the way the shell's direct
-    /// `app.emit` did; nobody waits for them, so a delivery error is dropped.
-    fn publish(&self, name: EventName, payload: impl Serialize) {
-        let _ = self.handle.backend().events.publish_sync(name, payload);
-    }
-
-    #[cfg(windows)]
-    fn stop_augment_overlay(&self) -> Option<Value> {
-        self.handle.backend().augment_overlay.stop()
-    }
-
-    /// The augment badges capture the game window; there is no session to stop
-    /// elsewhere.
-    #[cfg(not(windows))]
-    fn stop_augment_overlay(&self) -> Option<Value> {
-        None
     }
 
     #[cfg(windows)]
@@ -1075,7 +606,10 @@ impl InProcBackend {
     /// The frame comes from the overlay process's session; the bridge insists
     /// on the overlay window as its sender, which this session stands in for.
     #[cfg(windows)]
-    fn publish_native_overlay_minimap(&self, frame: MinimapFrame) -> Result<(), String> {
+    fn publish_native_overlay_minimap(
+        &self,
+        frame: crate::command_args::MinimapFrame,
+    ) -> Result<(), String> {
         crate::native_overlay_bridge::publish_native_overlay_minimap(
             "overlay",
             &self.handle,
@@ -1085,7 +619,10 @@ impl InProcBackend {
     }
 
     #[cfg(not(windows))]
-    fn publish_native_overlay_minimap(&self, _frame: MinimapFrame) -> Result<(), String> {
+    fn publish_native_overlay_minimap(
+        &self,
+        _frame: crate::command_args::MinimapFrame,
+    ) -> Result<(), String> {
         Err("The native overlay bridge is available on Windows only.".to_owned())
     }
 
@@ -1094,7 +631,8 @@ impl InProcBackend {
     /// seconds, so it waits up to 60 seconds (1200 * 50 ms).
     async fn storage_initialize(
         &self,
-        args: StorageInitializeArgs,
+        legacy_entries: std::collections::BTreeMap<String, String>,
+        legacy_read_succeeded: bool,
     ) -> Result<std::collections::BTreeMap<String, String>, String> {
         let storage = self.handle.backend().storage;
         for i in 0..1200 {
@@ -1111,7 +649,7 @@ impl InProcBackend {
                 );
             }
         }
-        storage.import_legacy(&args.legacy_entries, args.legacy_read_succeeded)
+        storage.import_legacy(&legacy_entries, legacy_read_succeeded)
     }
 
     fn data_dir(&self) -> Result<PathBuf, String> {
@@ -1166,128 +704,6 @@ fn set_monitored_keys(state: &AppState, keys: Vec<String>) {
 /// polls, so there is nothing to configure.
 #[cfg(not(windows))]
 fn set_monitored_keys(_state: &AppState, _keys: Vec<String>) {}
-
-/// Persists the master switch first. The relic tracker is invalidated only
-/// after the save succeeds, and still inside the serialized change. A save
-/// error leaves the runtime and the tracker unchanged. The master switch never
-/// rewrites the relic opt-in. The returned snapshot is published after the
-/// settings lock is released.
-fn persist_overlay_control(
-    state: &AppState,
-    relic: &RelicTracker,
-    persisted: &mut OverlayPos,
-    enabled: bool,
-    save: impl FnOnce(OverlayPos) -> Result<(), String>,
-) -> Result<(OverlayControl, Option<RelicTimersSnapshot>), String> {
-    let mut desired = *persisted;
-    desired.overlays_enabled = enabled;
-    save(desired)?;
-    *persisted = desired;
-    let control = state.set_overlay_control(enabled);
-    let relic = (!enabled).then(|| relic_tracker::invalidate(relic, "master_disabled"));
-    Ok((control, relic))
-}
-
-/// Field names of the struct a command binds its arguments to, in the spelling
-/// the wire uses (camelCase). The preview mock's argument names are checked
-/// against this.
-pub fn argument_names(cmd: CommandName) -> &'static [&'static str] {
-    use CommandName as C;
-    match cmd {
-        C::GetOverlayControl
-        | C::GetLoadscreenEnabled
-        | C::GetLoadscreenLiveEnabled
-        | C::GetLoadscreenLiveOnlyEnabled
-        | C::ReplayRuntimeSnapshot
-        | C::CheckGameConfig
-        | C::GetGameWindowMode
-        | C::SetBorderlessWindowed
-        | C::RestoreGameConfig
-        | C::GetAugmentSelectionSnapshot
-        | C::GetJungleTrackerSnapshot
-        | C::DetectJungleTrackerCalibration
-        | C::GetRelicTimersSnapshot
-        | C::GetProfile
-        | C::SyncMatchHistory
-        | C::GetMayhemTiers
-        | C::CheckUpdate
-        | C::ExportSettings => fields_of::<NoArgs>(),
-        C::SetOverlayControl | C::SetAugmentOverlayEnabled | C::SetRelicTrackerEnabled => {
-            fields_of::<EnabledArgs>()
-        }
-        C::SetOverlayMoveMode
-        | C::SetLoadscreenEnabled
-        | C::SetLoadscreenLiveEnabled
-        | C::SetLoadscreenLiveOnlyEnabled => fields_of::<EnableArgs>(),
-        C::PreviewOverlay => fields_of::<ShowArgs>(),
-        C::SetMonitoredKeys => fields_of::<KeysArgs>(),
-        C::PublishNativeOverlayMinimap => fields_of::<FrameArgs>(),
-        C::ImportRunes => fields_of::<ImportRunesArgs>(),
-        C::ImportSpells => fields_of::<ImportSpellsArgs>(),
-        C::FetchChampionAugmentTiers => fields_of::<FetchChampionAugmentTiersArgs>(),
-        C::SetJungleTrackerConfig => fields_of::<JungleConfigArgs>(),
-        C::GetJungleRoute => fields_of::<JungleRouteArgs>(),
-        C::GetMatchDetail | C::GetMatchTimeline | C::GetMatchDetails | C::GetMatchV5Timeline => {
-            fields_of::<GameIdArgs>()
-        }
-        C::SearchSummoner => fields_of::<QueryArgs>(),
-        C::GetProfileFor => fields_of::<PuuidArgs>(),
-        C::GetSeasonRanks => fields_of::<OptionalPuuidArgs>(),
-        C::GetCollection => fields_of::<CollectionArgs>(),
-        C::GetCollectionAsset | C::OpenRelease | C::GetImage => fields_of::<UrlArgs>(),
-        C::GetMatchHistory => fields_of::<MatchHistoryArgs>(),
-        C::GetProfileStats => fields_of::<ProfileStatsArgs>(),
-        C::GetRankHistory => fields_of::<RankHistoryArgs>(),
-        C::RiotBackfill => fields_of::<RiotBackfillArgs>(),
-        C::FetchRecommendations => fields_of::<FetchRecommendationsArgs>(),
-        C::FetchSynergies => fields_of::<FetchSynergiesArgs>(),
-        C::FetchChampionTrends => fields_of::<FetchChampionTrendsArgs>(),
-        C::FetchTierList => fields_of::<FetchTierListArgs>(),
-        C::FetchProbuilds | C::FetchMayhemAugments => fields_of::<SlugChampionArgs>(),
-        C::GetDraftIntel => fields_of::<DraftIntelArgs>(),
-        C::GetPickSuggestions => fields_of::<PickSuggestionsArgs>(),
-        C::StorageInitialize => fields_of::<StorageInitializeArgs>(),
-        C::StorageSet => fields_of::<StorageSetArgs>(),
-        C::StorageRemove => fields_of::<StorageRemoveArgs>(),
-        C::ImportSettings => fields_of::<ImportSettingsArgs>(),
-        C::GetItemDb | C::GetStaticMeta => fields_of::<LocaleArgs>(),
-    }
-}
-
-/// Reads the field list out of a derived `Deserialize`: the derive hands it to
-/// `deserialize_struct`, which is all this deserializer looks at. The names are
-/// therefore exactly the ones binding accepts, renames included.
-fn fields_of<T: DeserializeOwned>() -> &'static [&'static str] {
-    let mut fields: &'static [&'static str] = &[];
-    let _ = T::deserialize(CaptureFields(&mut fields));
-    fields
-}
-
-struct CaptureFields<'a>(&'a mut &'static [&'static str]);
-
-impl<'de> Deserializer<'de> for CaptureFields<'_> {
-    type Error = de::value::Error;
-
-    fn deserialize_struct<V: Visitor<'de>>(
-        self,
-        _name: &'static str,
-        fields: &'static [&'static str],
-        _visitor: V,
-    ) -> Result<V::Value, Self::Error> {
-        *self.0 = fields;
-        Err(de::Error::custom("fields captured"))
-    }
-
-    fn deserialize_any<V: Visitor<'de>>(self, _visitor: V) -> Result<V::Value, Self::Error> {
-        Err(de::Error::custom("not a struct"))
-    }
-
-    serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes
-        byte_buf option unit unit_struct newtype_struct seq tuple tuple_struct map enum
-        identifier ignored_any
-    }
-}
 
 /// The event bus as a stream. `broadcast::Receiver::recv` is an `async fn`, so
 /// the stream keeps the pending receive as a boxed future that hands the
