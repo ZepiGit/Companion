@@ -1,0 +1,499 @@
+//! The shell's storage write queue, the Rust twin of the `writeQueue` chain in
+//! `ui/storage.js`.
+//!
+//! Every local mutation, whichever tab or bridge raised it, leaves as one
+//! `storage_set`/`storage_remove` invoke. storage.js chains them all on one
+//! promise (`writeQueue.then(...)`, not one chain per key): the next write
+//! leaves only after the answer to the previous one settled its ticket, and a
+//! failed write does not break the chain. `companion_core::prefs` relies on
+//! exactly that ("completion order per key is issue order"); without it an
+//! older full `builds_v2` snapshot could be the one the database keeps while
+//! the surface shows the newer one.
+//!
+//! The queue holds no component state and is drained by a task on the app's
+//! root scope, so a handler that removes its own row in the same update still
+//! gets its write out. The host call, the settlement and the executor are
+//! injected, which lets the order run natively against a fake host.
+
+use std::any::Any;
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::future::Future;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::pin::Pin;
+use std::rc::Rc;
+use std::task::Poll;
+
+use companion_core::prefs::WriteTicket;
+use companion_ipc::CommandName;
+use serde_json::Value;
+
+pub type LocalBoxFuture<T> = Pin<Box<dyn Future<Output = T>>>;
+
+/// The host call one write makes.
+pub type SendWrite = Rc<dyn Fn(CommandName, Value) -> LocalBoxFuture<Result<Value, String>>>;
+
+/// Settles one write once the host answered: confirms the ticket or rolls the
+/// visible value back.
+pub type SettleWrite = Rc<dyn Fn(&WriteTicket, CommandName, Result<Value, String>)>;
+
+/// The executor the drain task runs on. It must outlive any component.
+pub type SpawnTask = Rc<dyn Fn(LocalBoxFuture<()>)>;
+
+/// One write waiting for its turn.
+struct QueuedWrite {
+    command: CommandName,
+    args: Value,
+    ticket: WriteTicket,
+}
+
+struct Inner {
+    waiting: VecDeque<QueuedWrite>,
+    /// True while a drain task is alive. [`DrainGuard`] clears it however the
+    /// task ends, in the same synchronous step in which it finds the queue
+    /// empty, so a push never misses a drain.
+    draining: bool,
+    send: SendWrite,
+    settle: SettleWrite,
+    spawn: SpawnTask,
+}
+
+/// The shared FIFO of storage writes. Clones share one queue.
+#[derive(Clone)]
+pub struct WriteQueue {
+    inner: Rc<RefCell<Inner>>,
+}
+
+impl WriteQueue {
+    pub fn new(send: SendWrite, settle: SettleWrite, spawn: SpawnTask) -> Self {
+        Self {
+            inner: Rc::new(RefCell::new(Inner {
+                waiting: VecDeque::new(),
+                draining: false,
+                send,
+                settle,
+                spawn,
+            })),
+        }
+    }
+
+    /// Queues one write; issue order is send order. Starts the drain task
+    /// when none is running.
+    pub fn push(&self, command: CommandName, args: Value, ticket: WriteTicket) {
+        let guard = {
+            let mut inner = self.inner.borrow_mut();
+            inner.waiting.push_back(QueuedWrite {
+                command,
+                args,
+                ticket,
+            });
+            if std::mem::replace(&mut inner.draining, true) {
+                return;
+            }
+            // Made in the same step that raised the flag, and moved into the
+            // future below: whoever drops that future, polled or not, releases
+            // the flag.
+            DrainGuard {
+                inner: self.inner.clone(),
+                taken: None,
+            }
+        };
+        let spawn = self.inner.borrow().spawn.clone();
+        spawn(Box::pin(drain(guard)));
+    }
+}
+
+/// What a write that was sent but never answered settles with.
+const ABANDONED: &str = "the write was abandoned before the host answered";
+
+/// Ties the flag of the queue to the life of the drain future, which owns the
+/// guard from the moment it exists. However the future ends (the queue ran
+/// empty, the executor dropped it while a write was on the way, the executor
+/// dropped it before the first poll) the queue accepts the next drain and no
+/// taken write stays open: a flag that stayed set would keep every later push
+/// waiting for a drain that is gone.
+///
+/// A dropped drain cannot continue by itself. The guard starts no successor
+/// on purpose: Dioxus drops the tasks of a torn-down virtual dom while it
+/// holds the task list borrowed, so a spawn from a destructor would panic
+/// there. The writes still waiting stay queued, and the next push starts the
+/// drain that sends them, in order. A panic or an error inside one write is a
+/// different case and never gets this far: [`drain`] catches it per write and
+/// goes on, as storage.js does with `writeQueue = run.catch(() => {})`.
+struct DrainGuard {
+    inner: Rc<RefCell<Inner>>,
+    /// The write taken from the queue whose settlement has not begun.
+    taken: Option<(WriteTicket, CommandName)>,
+}
+
+impl DrainGuard {
+    /// The next write with the callbacks it needs, or `None` when the queue
+    /// ran empty. No borrow outlives this call.
+    fn next_write(&self) -> Option<(QueuedWrite, SendWrite, SettleWrite)> {
+        let mut queue = self.inner.borrow_mut();
+        let write = queue.waiting.pop_front()?;
+        Some((write, queue.send.clone(), queue.settle.clone()))
+    }
+}
+
+impl Drop for DrainGuard {
+    fn drop(&mut self) {
+        if let Some((ticket, command)) = self.taken.take() {
+            let settle = self.inner.borrow().settle.clone();
+            // This runs while unwinding as well, where a second panic would
+            // abort the process.
+            let _ = catch_unwind(AssertUnwindSafe(|| {
+                settle(&ticket, command, Err(ABANDONED.to_owned()));
+            }));
+        }
+        // Last, so that a push made by the settlement above only queues: it
+        // must not start a drain from inside a destructor.
+        self.inner.borrow_mut().draining = false;
+    }
+}
+
+fn describe_panic(payload: Box<dyn Any + Send>) -> String {
+    let message = payload
+        .downcast_ref::<&str>()
+        .map(|message| (*message).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "no message".to_owned());
+    format!("the host call panicked: {message}")
+}
+
+/// One host call whose panic, from the call itself or from any poll of its
+/// future, becomes a failed answer instead of ending the drain.
+async fn send_isolated(
+    send: &SendWrite,
+    command: CommandName,
+    args: Value,
+) -> Result<Value, String> {
+    let mut call = match catch_unwind(AssertUnwindSafe(|| send(command, args))) {
+        Ok(call) => call,
+        Err(panic) => return Err(describe_panic(panic)),
+    };
+    std::future::poll_fn(move |cx| {
+        match catch_unwind(AssertUnwindSafe(|| call.as_mut().poll(cx))) {
+            Ok(poll) => poll,
+            // The future is dropped without another poll once it answered.
+            Err(panic) => Poll::Ready(Err(describe_panic(panic))),
+        }
+    })
+    .await
+}
+
+/// Sends the queued writes one by one until the queue is empty. No borrow of
+/// the queue lives across an await or a callback, so settling a write may
+/// push the next one. Each write runs isolated: a failed answer, a panic in
+/// the host call or a panic in the settlement ends that write only, and the
+/// writes behind it follow in order without another push.
+async fn drain(mut guard: DrainGuard) {
+    // The queue is empty when this returns, and the guard clears the flag in
+    // that same synchronous step.
+    while let Some((write, send, settle)) = guard.next_write() {
+        guard.taken = Some((write.ticket, write.command));
+        let outcome = send_isolated(&send, write.command, write.args).await;
+        // Taken out before the settlement runs: a panic in it must not make
+        // the guard settle the same write a second time.
+        if let Some((ticket, command)) = guard.taken.take() {
+            // The panic hook has reported it already; the next write must
+            // not wait for it.
+            let _ = catch_unwind(AssertUnwindSafe(|| settle(&ticket, command, outcome)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::task::{Context, Waker};
+
+    use companion_core::prefs::PrefStore;
+    use serde_json::json;
+
+    use super::*;
+
+    /// What the fake host does with a write it receives.
+    #[derive(Clone, Copy)]
+    enum Host {
+        /// Never answers.
+        Hang,
+        Answer,
+        /// Answers with an error.
+        Reject,
+        /// The send call itself panics.
+        PanicOnCall,
+        /// The call returns a future that panics when polled.
+        PanicOnPoll,
+    }
+
+    /// The settlements the queue reported, in order.
+    type Settled = Vec<(WriteTicket, Result<Value, String>)>;
+
+    /// A queue over a fake host and an executor the test steps by hand.
+    struct Rig {
+        queue: WriteQueue,
+        /// One entry per write the host receives; `Answer` once it runs dry.
+        script: Rc<RefCell<VecDeque<Host>>>,
+        settle_panics: Rc<RefCell<VecDeque<bool>>>,
+        sent: Rc<RefCell<Vec<String>>>,
+        settled: Rc<RefCell<Settled>>,
+        tasks: Rc<RefCell<Vec<LocalBoxFuture<()>>>>,
+        store: RefCell<PrefStore>,
+    }
+
+    impl Rig {
+        fn new() -> Self {
+            let script: Rc<RefCell<VecDeque<Host>>> = Rc::default();
+            let settle_panics: Rc<RefCell<VecDeque<bool>>> = Rc::default();
+            let sent = Rc::new(RefCell::new(Vec::new()));
+            let settled = Rc::new(RefCell::new(Vec::new()));
+            let tasks = Rc::new(RefCell::new(Vec::new()));
+            let send: SendWrite = {
+                let (script, sent) = (script.clone(), sent.clone());
+                Rc::new(move |_, args| {
+                    sent.borrow_mut()
+                        .push(args["key"].as_str().expect("a key").to_owned());
+                    let host = script.borrow_mut().pop_front().unwrap_or(Host::Answer);
+                    match host {
+                        Host::Hang => Box::pin(std::future::pending()),
+                        Host::Answer => Box::pin(async { Ok(Value::Null) }),
+                        Host::Reject => Box::pin(async { Err("rejected".to_owned()) }),
+                        Host::PanicOnCall => panic!("the host call failed hard"),
+                        Host::PanicOnPoll => {
+                            Box::pin(async { panic!("the host future failed hard") })
+                        }
+                    }
+                })
+            };
+            let settle: SettleWrite = {
+                let (settled, settle_panics) = (settled.clone(), settle_panics.clone());
+                Rc::new(move |ticket, _, outcome| {
+                    settled.borrow_mut().push((ticket.clone(), outcome));
+                    if settle_panics.borrow_mut().pop_front().unwrap_or(false) {
+                        panic!("the settlement failed hard");
+                    }
+                })
+            };
+            let spawn: SpawnTask = {
+                let tasks = tasks.clone();
+                Rc::new(move |task| tasks.borrow_mut().push(task))
+            };
+            Self {
+                queue: WriteQueue::new(send, settle, spawn),
+                script,
+                settle_panics,
+                sent,
+                settled,
+                tasks,
+                store: RefCell::new(PrefStore::new("main")),
+            }
+        }
+
+        /// The host's answers to the next writes, in order.
+        fn host(&self, script: impl IntoIterator<Item = Host>) {
+            self.script.borrow_mut().extend(script);
+        }
+
+        /// Which of the next settlements panic, in order.
+        fn settlements_panic(&self, panics: impl IntoIterator<Item = bool>) {
+            self.settle_panics.borrow_mut().extend(panics);
+        }
+
+        /// Queues a write of `key` and returns its ticket.
+        fn push(&self, key: &str) -> WriteTicket {
+            let mutation = self
+                .store
+                .borrow_mut()
+                .set_item(key, "v")
+                .expect("the value changes");
+            self.queue.push(
+                CommandName::StorageSet,
+                json!({ "key": key, "value": "v" }),
+                mutation.ticket.clone(),
+            );
+            mutation.ticket
+        }
+
+        /// Takes the tasks the queue spawned so far.
+        fn spawned(&self) -> Vec<LocalBoxFuture<()>> {
+            std::mem::take(&mut *self.tasks.borrow_mut())
+        }
+
+        /// The one drain the queue started; polling it must finish without
+        /// unwinding.
+        fn run_the_drain(&self) {
+            let mut tasks = self.spawned();
+            assert_eq!(tasks.len(), 1, "exactly one drain was started");
+            assert!(poll_once(&mut tasks[0]).is_ready());
+        }
+
+        fn sent(&self) -> Vec<String> {
+            self.sent.borrow().clone()
+        }
+
+        fn settled_tickets(&self) -> Vec<WriteTicket> {
+            self.settled
+                .borrow()
+                .iter()
+                .map(|(ticket, _)| ticket.clone())
+                .collect()
+        }
+
+        fn outcomes(&self) -> Vec<bool> {
+            self.settled
+                .borrow()
+                .iter()
+                .map(|(_, outcome)| outcome.is_ok())
+                .collect()
+        }
+    }
+
+    fn poll_once(task: &mut LocalBoxFuture<()>) -> Poll<()> {
+        task.as_mut().poll(&mut Context::from_waker(Waker::noop()))
+    }
+
+    // A write that fails in any way hands over to the next one by itself.
+
+    #[test]
+    fn a_rejected_write_lets_the_waiting_ones_follow_without_another_push() {
+        let rig = Rig::new();
+        rig.host([Host::Reject]);
+        let tickets = [rig.push("a"), rig.push("b"), rig.push("c")];
+        rig.run_the_drain();
+        assert_eq!(rig.sent(), ["a", "b", "c"]);
+        assert_eq!(rig.settled_tickets(), tickets);
+        assert_eq!(rig.outcomes(), [false, true, true]);
+    }
+
+    #[test]
+    fn a_panic_in_the_host_call_lets_the_waiting_ones_follow_without_another_push() {
+        let rig = Rig::new();
+        rig.host([Host::PanicOnCall]);
+        let tickets = [rig.push("a"), rig.push("b"), rig.push("c")];
+        rig.run_the_drain();
+        assert_eq!(rig.sent(), ["a", "b", "c"]);
+        assert_eq!(rig.settled_tickets(), tickets);
+        assert_eq!(rig.outcomes(), [false, true, true]);
+        let settled = rig.settled.borrow();
+        let reason = settled[0].1.as_ref().expect_err("the panic is a failure");
+        assert!(reason.contains("the host call failed hard"), "{reason}");
+    }
+
+    #[test]
+    fn a_panic_while_the_host_future_runs_lets_the_waiting_ones_follow_without_another_push() {
+        let rig = Rig::new();
+        rig.host([Host::Answer, Host::PanicOnPoll]);
+        let tickets = [rig.push("a"), rig.push("b"), rig.push("c")];
+        rig.run_the_drain();
+        assert_eq!(rig.sent(), ["a", "b", "c"]);
+        assert_eq!(rig.settled_tickets(), tickets);
+        assert_eq!(rig.outcomes(), [true, false, true]);
+    }
+
+    #[test]
+    fn a_panic_in_the_settlement_settles_that_write_once_and_the_waiting_ones_follow() {
+        let rig = Rig::new();
+        rig.settlements_panic([true]);
+        let tickets = [rig.push("a"), rig.push("b")];
+        rig.run_the_drain();
+        assert_eq!(rig.sent(), ["a", "b"]);
+        assert_eq!(
+            rig.settled_tickets(),
+            tickets,
+            "the settlement that panicked is not run a second time"
+        );
+    }
+
+    // A drain that the executor drops cannot continue; the queue stays usable.
+
+    #[test]
+    fn a_drain_dropped_before_its_first_poll_frees_the_queue_for_the_next_push() {
+        let rig = Rig::new();
+        let first = rig.push("a");
+        drop(rig.spawned());
+        assert!(rig.settled.borrow().is_empty(), "nothing was taken yet");
+
+        let second = rig.push("b");
+        rig.run_the_drain();
+        assert_eq!(rig.sent(), ["a", "b"], "the earlier write is not lost");
+        assert_eq!(rig.settled_tickets(), [first, second]);
+    }
+
+    #[test]
+    fn a_drain_dropped_while_a_write_is_on_the_way_settles_it_and_keeps_the_order() {
+        let rig = Rig::new();
+        rig.host([Host::Hang]);
+        let first = rig.push("a");
+        let second = rig.push("b");
+        let mut drain = rig.spawned().pop().expect("the first push starts a drain");
+        assert!(poll_once(&mut drain).is_pending());
+        assert_eq!(rig.sent(), ["a"]);
+
+        drop(drain);
+        assert!(
+            rig.spawned().is_empty(),
+            "a destructor must not start a task"
+        );
+        let settled = rig.settled.borrow().clone();
+        assert_eq!(
+            settled.len(),
+            1,
+            "the taken write is settled, not left open"
+        );
+        assert_eq!(settled[0].0, first);
+        assert!(settled[0].1.is_err(), "an abandoned write counts as failed");
+
+        let third = rig.push("c");
+        rig.run_the_drain();
+        assert_eq!(
+            rig.sent(),
+            ["a", "b", "c"],
+            "FIFO survives the dropped drain"
+        );
+        assert_eq!(rig.settled_tickets(), [first, second, third]);
+    }
+
+    #[test]
+    fn a_push_made_by_the_settlement_of_an_abandoned_write_only_queues() {
+        let rig = Rig::new();
+        rig.host([Host::Hang]);
+        rig.push("a");
+        let mut drain = rig.spawned().pop().expect("the first push starts a drain");
+        assert!(poll_once(&mut drain).is_pending());
+
+        let (queue, store) = (rig.queue.clone(), RefCell::new(PrefStore::new("main")));
+        let settle: SettleWrite = Rc::new(move |_, _, _| {
+            let ticket = store
+                .borrow_mut()
+                .set_item("late", "v")
+                .expect("the value changes")
+                .ticket;
+            queue.push(CommandName::StorageSet, json!({ "key": "late" }), ticket);
+        });
+        rig.queue.inner.borrow_mut().settle = settle;
+        drop(drain);
+        assert!(
+            rig.spawned().is_empty(),
+            "no task starts inside a destructor"
+        );
+
+        rig.push("next");
+        rig.run_the_drain();
+        assert_eq!(rig.sent(), ["a", "late", "next"]);
+    }
+
+    #[test]
+    fn writes_pushed_while_a_drain_runs_join_it_and_a_finished_drain_restarts() {
+        let rig = Rig::new();
+        let first = rig.push("a");
+        let second = rig.push("b");
+        let mut tasks = rig.spawned();
+        assert_eq!(tasks.len(), 1, "one drain serves both pushes");
+        assert!(poll_once(&mut tasks[0]).is_ready());
+        assert_eq!(rig.sent(), ["a", "b"]);
+        assert_eq!(rig.settled_tickets(), [first, second]);
+
+        rig.push("c");
+        assert_eq!(rig.spawned().len(), 1, "an idle queue starts a new drain");
+    }
+}
