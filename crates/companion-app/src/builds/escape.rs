@@ -11,6 +11,9 @@
 //!   the desktop exe alike and reports back through the eval channel, so no
 //!   renderer has its own code.
 //!
+//! Each key has one of the two paths: the listener leaves a key whose target
+//! sits inside the shell root to the root's handler, so one Escape closes one
+//! row, like the one `querySelector` + `_collapse()` of the old listener.
 //! Like the old listener, the script reads the DOM live, acts only while a row
 //! is open, treats form fields like any other target and neither prevents the
 //! default nor stops the event, so every other Escape handler still runs.
@@ -48,6 +51,9 @@ const install = {
 window.__companionProRowEscape = install;
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
+  // A key typed inside the shell is the shell root's: it bubbled through the
+  // root's handler already, and one key closes one row.
+  if (event.target instanceof Element && event.target.closest(".companion-root")) return;
   if (!document.querySelector(".pb-row.open")) return;
   dioxus.send("escape");
 }, { signal: controller.signal });
@@ -80,46 +86,51 @@ pub fn is_escape_message(message: &str) -> bool {
     message == ESCAPE_MESSAGE
 }
 
+/// The open-row signals of the pro lists, in the document order of their
+/// lists (the Champs tab before the Builds tab). Escape closes the first open
+/// row of that order, like `document.querySelector(".pb-row.open")`, whether
+/// its tab shows or not.
+pub type ProRows = [Signal<Option<usize>>; 2];
+
 /// Closes the open pro row on an Escape typed inside the shell. The shell calls
 /// this from the keydown handler of its root; it acts only while a row is open
 /// and never stops the event.
-pub fn close_open_row_on_escape(pro_open: Signal<Option<usize>>, key: &Key) {
+pub fn close_open_row_on_escape(rows: ProRows, key: &Key) {
     if *key == Key::Escape {
-        close_open_row(pro_open);
+        close_open_row(rows);
     }
 }
 
-fn close_open_row(pro_open: Signal<Option<usize>>) {
-    if pro_open.peek().is_some() {
-        let mut open = pro_open;
+fn close_open_row(rows: ProRows) {
+    if let Some(mut open) = rows.into_iter().find(|open| open.peek().is_some()) {
         open.set(None);
     }
 }
 
 /// Acts on one message of the document listener.
-fn handle_message(pro_open: Signal<Option<usize>>, message: &str) {
+fn handle_message(rows: ProRows, message: &str) {
     if is_escape_message(message) {
-        close_open_row(pro_open);
+        close_open_row(rows);
     }
 }
 
 /// Installs the document listener and closes the open row on each press it
 /// reports. Runs as long as its task lives; the loop ends when the eval
 /// channel closes (a renderer without a document ends it at once).
-pub async fn run_pro_row_escape_bridge(pro_open: Signal<Option<usize>>, id: u64) {
+pub async fn run_pro_row_escape_bridge(rows: ProRows, id: u64) {
     let mut eval = dioxus::document::eval(&install_script(id));
     while let Ok(message) = eval.recv::<String>().await {
-        handle_message(pro_open, &message);
+        handle_message(rows, &message);
     }
 }
 
 /// The Escape bridge for the lifetime of the calling component: installed on
 /// mount, released when the component is dropped, so neither a remount nor a
 /// later change of the router leaves a listener behind in the document.
-pub fn use_pro_row_escape_bridge(pro_open: Signal<Option<usize>>) {
+pub fn use_pro_row_escape_bridge(rows: ProRows) {
     let id = use_hook(|| NEXT_BRIDGE_ID.fetch_add(1, Ordering::Relaxed));
     use_hook(move || {
-        spawn(async move { run_pro_row_escape_bridge(pro_open, id).await });
+        spawn(async move { run_pro_row_escape_bridge(rows, id).await });
     });
     // The handle is taken while the component is alive: the drop callback runs
     // after its scope is gone.
@@ -161,28 +172,43 @@ mod tests {
     #[test]
     fn escape_closes_an_open_row_and_other_keys_do_not() {
         in_runtime(|| {
-            let open = Signal::new(Some(2));
-            close_open_row_on_escape(open, &Key::Enter);
-            close_open_row_on_escape(open, &Key::Character("e".to_owned()));
+            let (champs, open) = (Signal::new(None), Signal::new(Some(2)));
+            close_open_row_on_escape([champs, open], &Key::Enter);
+            close_open_row_on_escape([champs, open], &Key::Character("e".to_owned()));
             assert_eq!(*open.peek(), Some(2), "only Escape closes the row");
-            close_open_row_on_escape(open, &Key::Escape);
+            close_open_row_on_escape([champs, open], &Key::Escape);
             assert_eq!(*open.peek(), None);
+        });
+    }
+
+    #[test]
+    fn escape_closes_the_first_open_row_in_document_order() {
+        in_runtime(|| {
+            let (champs, builds) = (Signal::new(Some(1)), Signal::new(Some(3)));
+            close_open_row_on_escape([champs, builds], &Key::Escape);
+            assert_eq!(
+                (*champs.peek(), *builds.peek()),
+                (None, Some(3)),
+                "the Champs list comes first in the document"
+            );
+            close_open_row_on_escape([champs, builds], &Key::Escape);
+            assert_eq!((*champs.peek(), *builds.peek()), (None, None));
         });
     }
 
     #[test]
     fn the_message_of_the_document_listener_closes_the_open_row() {
         in_runtime(|| {
-            let open = Signal::new(Some(4));
-            handle_message(open, "Escape");
-            handle_message(open, "");
-            handle_message(open, "{\"key\":\"Escape\"}");
+            let (open, other) = (Signal::new(Some(4)), Signal::new(None));
+            handle_message([open, other], "Escape");
+            handle_message([open, other], "");
+            handle_message([open, other], "{\"key\":\"Escape\"}");
             assert_eq!(*open.peek(), Some(4), "a foreign message asks for nothing");
-            handle_message(open, ESCAPE_MESSAGE);
+            handle_message([open, other], ESCAPE_MESSAGE);
             assert_eq!(*open.peek(), None);
             // Without an open row the message changes nothing.
-            handle_message(open, ESCAPE_MESSAGE);
-            assert_eq!(*open.peek(), None);
+            handle_message([open, other], ESCAPE_MESSAGE);
+            assert_eq!((*open.peek(), *other.peek()), (None, None));
         });
     }
 
@@ -215,6 +241,21 @@ mod tests {
                 "the old listener has no {foreign}: fields and later handlers keep their Escape"
             );
         }
+    }
+
+    #[test]
+    fn the_listener_leaves_keys_inside_the_shell_to_the_root_handler() {
+        let skip = BRIDGE_SCRIPT
+            .find(r#"event.target.closest(".companion-root")) return;"#)
+            .expect("the listener skips keys from inside the shell root");
+        let send = BRIDGE_SCRIPT
+            .find("dioxus.send")
+            .expect("the listener reports");
+        assert!(skip < send, "the skip comes before the report");
+        assert!(
+            crate::app::SHELL_ROOT_CLASS == "companion-root",
+            "the script names the class the shell root carries"
+        );
     }
 
     #[test]

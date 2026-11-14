@@ -27,6 +27,7 @@
 use companion_core::profile::{LpPoint, Teammate};
 use companion_core::profile_overview::ranks::RankedEntry;
 use companion_core::profile_overview::AccountIdentity;
+pub use companion_core::profile_pool::ChampionPerformance;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
@@ -154,14 +155,15 @@ pub struct TeammateWindow {
     pub games: Option<i64>,
 }
 
-/// `get_profile_stats`: aggregates over the local match history. Only the
-/// teammate part is typed here; the champion pool and the queue records
-/// travel as raw rows until the champion pool view types them.
+/// `get_profile_stats`: aggregates over the local match history. The champion
+/// pool and the teammates are typed; the queue records travel as raw rows.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileStatsPayload {
+    /// One row per champion of the pool; `wins` is an explicit `null` where a
+    /// result is unknown.
     #[serde(default)]
-    pub champion_performance: Vec<Value>,
+    pub champion_performance: Vec<ChampionPerformance>,
     #[serde(default)]
     pub recently_played_with: Vec<Teammate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

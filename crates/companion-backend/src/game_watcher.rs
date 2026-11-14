@@ -2008,6 +2008,113 @@ mod tests {
         assert_eq!(out[1]["rarity"], json!("rare"));
     }
 
+    /// Compares a value with a fixture file of `companion-ipc`, which reads
+    /// the same file to pin its typed form against what this crate writes.
+    /// `UPDATE_IPC_FIXTURES=1` rewrites the file from the producer.
+    fn assert_ipc_fixture(name: &str, produced: &Value) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../companion-ipc/tests/fixtures/profile")
+            .join(name);
+        if std::env::var_os("UPDATE_IPC_FIXTURES").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let text = serde_json::to_string_pretty(produced).unwrap() + "\n";
+            std::fs::write(&path, text).unwrap();
+        }
+        let recorded: Value = serde_json::from_str(
+            &std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+        )
+        .unwrap();
+        assert_eq!(&recorded, produced, "{name} differs from the producer");
+    }
+
+    /// The answer of `get_collection` as its sections assemble it (the same
+    /// inserts, in the same order, as the command).
+    fn assembled_collection(
+        skins: Option<(Vec<Value>, usize)>,
+        catalog: Vec<Value>,
+        icons: Option<Vec<Value>>,
+        wards: Option<Vec<Value>>,
+        emotes: Option<Vec<Value>>,
+    ) -> Value {
+        let mut out = serde_json::Map::new();
+        if let Some((list, total)) = skins {
+            out.insert("totalSkins".into(), json!(total));
+            out.insert("skins".into(), Value::Array(list));
+        }
+        if !catalog.is_empty() {
+            out.insert("catalog".into(), Value::Array(catalog));
+        }
+        for (key, list) in [("icons", icons), ("wards", wards), ("emotes", emotes)] {
+            if let Some(list) = list.filter(|list| !list.is_empty()) {
+                out.insert(key.into(), Value::Array(list));
+            }
+        }
+        Value::Object(out)
+    }
+
+    #[test]
+    fn collection_answers_are_the_fixtures_of_the_ipc_crate() {
+        let meta = json!({
+            "103014": { "name": "Star Guardian Ahri", "rarity": "kEpic",
+                        "chromas": [ { "id": 103015 }, { "id": 103016 } ] },
+            "103027": { "name": "Spirit Blossom Ahri", "rarity": "kLegendary" },
+            "103016": { "name": "Prestige K/DA Ahri", "rarity": "kMythic" },
+            "222004": { "name": "Star Guardian Jinx", "rarity": "kEpic" },
+            "86013": { "name": "God-King Garen", "rarity": "kUltimate" },
+            "51011": { "name": "Pulsefire Caitlyn", "rarity": "kNoRarity" },
+            "103000": { "name": "Ahri", "rarity": "kNoRarity", "isBase": true }
+        });
+        let inv = json!([103014, 103027, 222004, 86013, 103000]);
+        let owned = parse_collection_skins(&inv, &meta);
+        let total = meta.as_object().unwrap().len();
+        let ward_meta = json!([
+            { "id": 1, "name": "Bat-o-lantern Ward", "description": "Harrowing 2012",
+              "wardImagePath": "/lol-game-data/assets/content/img/wardHero_1.png" },
+            { "id": 6, "name": "Deathbloom Ward", "description": "Harrowing 2012" }
+        ]);
+        let emote_meta = json!([
+            { "id": 2, "name": "Nice Try",
+              "inventoryIcon": "/lol-game-data/assets/ASSETS/Loadouts/SummonerEmotes/NiceTry.png" }
+        ]);
+        let icon_meta = json!([
+            { "id": 29, "iconPath": "/lol-game-data/assets/v1/profile-icons/29.jpg" }
+        ]);
+        let full = assembled_collection(
+            Some((owned.clone(), total)),
+            catalog_from_meta(&meta),
+            Some(enrich_inventory_ids(
+                &[29, 5062],
+                Some(&icon_meta),
+                "iconPath",
+                None,
+            )),
+            Some(enrich_inventory_ids(
+                &[1, 6, 99],
+                Some(&ward_meta),
+                "wardImagePath",
+                Some("description"),
+            )),
+            Some(enrich_inventory_ids(
+                &[2, 3],
+                Some(&emote_meta),
+                "inventoryIcon",
+                None,
+            )),
+        );
+        assert_ipc_fixture("collection.json", &full);
+        // Without the CDragon metadata: nameless skins, bare ids, no catalog.
+        let offline = assembled_collection(
+            Some((parse_collection_skins(&inv, &json!({})), 0)),
+            Vec::new(),
+            Some(enrich_inventory_ids(&[29], None, "iconPath", None)),
+            Some(enrich_inventory_ids(&[1], None, "wardImagePath", None)),
+            Some(enrich_inventory_ids(&[2], None, "inventoryIcon", None)),
+        );
+        assert_ipc_fixture("collection_offline.json", &offline);
+        // No client: the command answers an empty object.
+        assert_ipc_fixture("collection_empty.json", &json!({}));
+    }
+
     #[test]
     fn cdragon_asset_url_maps_and_lowercases() {
         assert_eq!(

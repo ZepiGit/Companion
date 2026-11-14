@@ -19,12 +19,19 @@ pub fn StateCard(
     body_key: Option<String>,
     action_label_key: Option<String>,
     on_action: Option<Callback>,
+    /// A class the surface adds to the card itself (`profile-state`).
+    extra_class: Option<String>,
     lang: Lang,
 ) -> Element {
     let role: &str = if kind == "error" { "alert" } else { "status" };
     let title_text = i18n_ctx::tr(lang, &title_key);
     rsx! {
-        div { class: "state-card state-card--{kind}", role,
+        div {
+            class: match &extra_class {
+                Some(extra) => format!("state-card state-card--{kind} {extra}"),
+                None => format!("state-card state-card--{kind}"),
+            },
+            role,
             span { class: "state-card-label", "data-i18n": "{title_key}", {title_text.as_ref()} }
             if let Some(body_key) = body_key.clone() {
                 p { class: "state-card-body", "data-i18n": "{body_key}", {i18n_ctx::tr(lang, &body_key).as_ref()} }

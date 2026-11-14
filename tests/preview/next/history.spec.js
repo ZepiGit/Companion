@@ -459,6 +459,8 @@ for (const viewport of viewports) for (const scale of [0, 1]) {
 
 for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
   test(`the history contains wheel and keyboard scrolling at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    // 100 rendered rows and real wheel input: 6-8 s idle, 3x that next to a Rust build.
+    test.slow(true, "100 rows, real wheel input");
     await page.setViewportSize(viewport);
     await profile(page);
     await page.evaluate(() => {

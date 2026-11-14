@@ -602,6 +602,8 @@ fn render_list_in(
                     now_ms: 1_700_000_000_000u64,
                     lang,
                     assets: Shared(Rc::new(assets)),
+                    detail_assets: move |_| Shared(Rc::new(Assets::from_catalogs(None, Some(meta())))),
+                    generation: 0,
                     expanded,
                     open,
                     on_toggle: move |_: usize| {},
@@ -625,6 +627,11 @@ fn render_list_over(assets: Assets, matches: Vec<ProMatch>) -> String {
                     now_ms: 1_700_000_000_000u64,
                     lang: Lang::En,
                     assets: Shared(Rc::new(assets.clone())),
+                    detail_assets: {
+                        let assets = assets.clone();
+                        move |_| Shared(Rc::new(assets.clone()))
+                    },
+                    generation: 0,
                     expanded: false,
                     open: Some(0),
                     on_toggle: move |_: usize| {},

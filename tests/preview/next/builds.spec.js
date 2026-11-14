@@ -519,6 +519,30 @@ test("the shell root handler closes the open pro row without the document listen
   await expect(head).toHaveAttribute("aria-expanded", "false");
 });
 
+// probuilds.js builds a row's detail on its first opening and only hides it
+// when the row collapses: the images in it are not loaded again.
+test("a pro detail is built on its first opening and only hidden when it collapses", async ({ page }) => {
+  await withChampion(page);
+  const row = page.locator("#builds-probuilds .pb-row").first();
+  await expect(row).toBeVisible();
+  await expect(row.locator(".pb-detail .rune-icon")).toHaveCount(0);
+  const requests = { count: 0 };
+  await page.route(/Electrocute\.png/, (route) => {
+    requests.count += 1;
+    return route.fulfill({ status: 200, contentType: "image/png", body: "not an image" });
+  });
+  await row.locator(".pb-head").click();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveClass(/img-missing/);
+  expect(requests.count).toBe(2);
+  await row.locator(".pb-head").click();
+  await expect(row.locator(".pb-detail")).toBeHidden();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveCount(1);
+  await row.locator(".pb-head").click();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveClass(/img-missing/);
+  await page.waitForTimeout(1000);
+  expect(requests.count).toBe(2);
+});
+
 test("Escape without an open pro row leaves the page alone", async ({ page }) => {
   await withChampion(page);
   await page.locator("#item-search").fill("Archangel");
@@ -608,6 +632,211 @@ test("outside Rift the pro card hides and a returning Rift shows it again withou
     window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").length,
   );
   expect(calls).toBe(1);
+});
+
+// renderManager() rebuilds the memoized pro list (loadBuildsProbuilds →
+// renderBuildsProResult → renderProBuilds): six rows, none open, the toggle
+// collapsed, no detail until a row opens again. It runs on a mode switch, on
+// the build mutations that redraw the manager and on a language change; item
+// edits only redraw the build list.
+async function expandAndOpen(page) {
+  const list = page.locator("#builds-probuilds");
+  await expect(list.locator(".pb-row")).toHaveCount(15);
+  await page.locator("#builds-probuilds-toggle").click();
+  await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "true");
+  await list.locator(".pb-row").nth(7).locator(".pb-head").click();
+  await expect(list.locator(".pb-row").nth(7)).toHaveClass(/open/);
+  await expect(list.locator(".pb-row").nth(7).locator(".pb-detail .pbd-block")).not.toHaveCount(0);
+}
+
+async function expectRebuiltList(page) {
+  const list = page.locator("#builds-probuilds");
+  await expect(list.locator(".pb-row:visible")).toHaveCount(6);
+  await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "false");
+  await expect(list).not.toHaveClass(/is-expanded/);
+  await expect(list.locator(".pb-row.open")).toHaveCount(0);
+  await expect(list.locator(".pb-detail .pbd-block")).toHaveCount(0);
+}
+
+// The list as expandAndOpen left it: nothing redrew it.
+async function expectUntouchedList(page) {
+  await page.waitForTimeout(300);
+  await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#builds-probuilds .pb-row").nth(7)).toHaveClass(/open/);
+  await expect(page.locator("#builds-probuilds .pb-row.open .pb-detail .pbd-block")).not.toHaveCount(0);
+}
+
+// Holds or fails the catalog commands the test names; installed before the
+// mock bridge exists. `Date.now` can be moved forward (the lock after a failed
+// names load counts on it).
+async function controlCatalogs(page) {
+  await page.addInitScript(() => {
+    const control = { hold: new Set(), fail: new Set(), pending: [], calls: {} };
+    window.__catalogs = control;
+    window.__skewMs = 0;
+    const realNow = Date.now.bind(Date);
+    Date.now = () => realNow() + window.__skewMs;
+    let installed;
+    Object.defineProperty(window, "__TAURI__", {
+      configurable: true,
+      get: () => installed,
+      set(value) {
+        const invoke = value.core.invoke;
+        value.core.invoke = (command, args) => {
+          control.calls[command] = (control.calls[command] || 0) + 1;
+          if (control.fail.has(command)) return Promise.reject(`${command} unavailable`);
+          if (!control.hold.has(command)) return invoke(command, args);
+          return new Promise((resolve, reject) => control.pending.push({ command, release: () => Promise.resolve(invoke(command, args)).then(resolve, reject) }));
+        };
+        installed = value;
+      },
+    });
+  });
+}
+
+const catalogCalls = (page, command) => page.evaluate((name) => window.__catalogs.calls[name] || 0, command);
+
+async function releaseCatalog(page, command) {
+  await expect.poll(() => page.evaluate((name) => window.__catalogs.pending.filter((entry) => entry.command === name).length, command)).toBeGreaterThan(0);
+  await page.evaluate((name) => {
+    window.__catalogs.hold.delete(name);
+    for (const entry of window.__catalogs.pending.filter((entry) => entry.command === name)) entry.release();
+    window.__catalogs.pending = window.__catalogs.pending.filter((entry) => entry.command !== name);
+  }, command);
+}
+
+const proFetches = (page) =>
+  page.evaluate(() => window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").length);
+
+test("after a trip to ARAM the memoized pro list comes back collapsed with no row open", async ({ page }) => {
+  // Every load of the keystone icon fails, and nothing caches the failure.
+  const requests = { count: 0 };
+  await page.route(/Electrocute\.png/, (route) => {
+    requests.count += 1;
+    return route.fulfill({ status: 200, contentType: "image/png", headers: { "cache-control": "no-store" }, body: "not an image" });
+  });
+  await withChampion(page);
+  await expandAndOpen(page);
+  await expect(page.locator("#builds-probuilds .pb-row.open .rune-icon.keystone")).toHaveClass(/img-missing/);
+  expect(requests.count).toBe(2);
+  await page.locator("#mode-alt-toggle").click();
+  await expect(page.locator("#builds-probuilds-card")).toBeHidden();
+  await page.locator('.mode-btn[data-mode="rift"]').click();
+  await expect(page.locator("#builds-probuilds-card")).toBeVisible();
+  await expectRebuiltList(page);
+  expect(await proFetches(page)).toBe(1);
+  // The first opening builds a new detail with new image attempts.
+  const row = page.locator("#builds-probuilds .pb-row").first();
+  await row.locator(".pb-head").click();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveClass(/img-missing/);
+  expect(requests.count).toBe(4);
+});
+
+test("a manager redraw rebuilds the memoized pro list, an item edit does not", async ({ page }) => {
+  await withChampion(page);
+  // An item edit only redraws the build list.
+  await expandAndOpen(page);
+  await addBySearch(page, "Archangel");
+  await expect(page.locator("#build-list li")).not.toHaveCount(0);
+  await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(1);
+  await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "true");
+
+  // A new build redraws the manager.
+  page.once("dialog", (dialog) => dialog.accept("Second"));
+  await page.locator("#build-new").click();
+  await expect(page.locator("#build-chips .chip")).toHaveCount(2);
+  await expectRebuiltList(page);
+
+  // So does choosing a build chip.
+  await expandAndOpen(page);
+  await page.locator("#build-chips .chip").first().click();
+  await expectRebuiltList(page);
+
+  // And a language change.
+  await expandAndOpen(page);
+  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await expect(page.locator('[data-i18n="builds.orderTitle"]')).toHaveText("Build-Reihenfolge");
+  await expectRebuiltList(page);
+  expect(await proFetches(page)).toBe(1);
+});
+
+// setLocale loads the items and the names apart; the item callback redraws
+// the manager (ui/main.js:301–305), installing the names does not.
+test("a catalog reload redraws the pro list when its items are in, not when the names leave or arrive", async ({ page }) => {
+  await controlCatalogs(page);
+  await withChampion(page);
+  await expandAndOpen(page);
+  await page.evaluate(() => {
+    window.__catalogs.hold.add("get_item_db");
+    window.__catalogs.hold.add("get_static_meta");
+    window.previewRuntime.emit("locale", { locale: "de_DE" });
+  });
+  // The items are out, the names are gone: no redraw yet.
+  await expect.poll(() => page.evaluate(() => window.__catalogs.pending.length)).toBeGreaterThan(0);
+  await expectUntouchedList(page);
+  // The items arrive: the manager redraws.
+  await releaseCatalog(page, "get_item_db");
+  await expectRebuiltList(page);
+  // The names arrive later: no redraw.
+  await expandAndOpen(page);
+  await releaseCatalog(page, "get_static_meta");
+  await expect.poll(() => page.evaluate(() => window.__companionData?.locale)).toBe("de_DE");
+  await expectUntouchedList(page);
+  expect(await proFetches(page)).toBe(1);
+});
+
+test("a names load on its own neither redraws the pro list nor fetches it again", async ({ page }) => {
+  await controlCatalogs(page);
+  await withChampion(page);
+  // The names of a new client locale fail; the items of that load still arrive (a redraw).
+  await page.evaluate(() => {
+    window.__catalogs.fail.add("get_static_meta");
+    window.previewRuntime.emit("locale", { locale: "de_DE" });
+  });
+  await expect.poll(() => catalogCalls(page, "get_static_meta")).toBe(2);
+  await expandAndOpen(page);
+  const itemLoads = await catalogCalls(page, "get_item_db");
+
+  // After the lock, the tier list (on its activation or its retry) loads the
+  // names alone.
+  await page.evaluate(() => {
+    window.__catalogs.fail.delete("get_static_meta");
+    window.__skewMs += 61_000;
+  });
+  await page.locator('.tab[data-tab="recs"]').click();
+  const card = page.locator("#tier-list-container .state-card--error");
+  await expect
+    .poll(async () => (await catalogCalls(page, "get_static_meta")) === 3 || (await card.isVisible()))
+    .toBe(true);
+  if ((await catalogCalls(page, "get_static_meta")) < 3) await card.getByRole("button").click();
+  await expect.poll(() => catalogCalls(page, "get_static_meta")).toBe(3);
+  await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();
+  expect(await catalogCalls(page, "get_item_db")).toBe(itemLoads);
+
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expectUntouchedList(page);
+  expect(await proFetches(page)).toBe(1);
+});
+
+// The old handlers trim the prompt and return on a blank name before
+// renderManager() (main.js:5028–5029, 5042–5043); a valid name redraws even
+// when it changes nothing.
+test("a blank build name redraws nothing, the same name again redraws the manager", async ({ page }) => {
+  await withChampion(page);
+  await expandAndOpen(page);
+  page.once("dialog", (dialog) => dialog.accept("   "));
+  await page.locator("#build-new").click();
+  await expect(page.locator("#build-chips .chip")).toHaveCount(1);
+  await expectUntouchedList(page);
+  page.once("dialog", (dialog) => dialog.accept(""));
+  await page.locator("#build-rename").click();
+  await expectUntouchedList(page);
+  const current = (await page.locator("#build-chips .chip.active .chip-name").textContent()).trim();
+  page.once("dialog", (dialog) => dialog.accept(current));
+  await page.locator("#build-rename").click();
+  await expectRebuiltList(page);
+  await expect(page.locator("#build-chips .chip.active .chip-name")).toHaveText(current);
 });
 
 test("a failing pro request shows an error card and never the provider name", async ({ page }) => {

@@ -8,6 +8,9 @@
 //! champion, a memo against re-fetching on every render, and a sequence
 //! number so a stale answer, success or failure, never renders.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use companion_core::assets_url::Assets;
 use companion_core::builds_model::{
     grouped_number, pro_import_ids, provider_diagnostic_text, BuildAction, ProView, Shown,
@@ -27,8 +30,9 @@ use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::state_card::StateCard;
 
-/// Rows shown before the toggle expands the list.
-const INITIAL_ROWS: usize = 6;
+/// Rows shown before the toggle expands the list (the window of
+/// `renderProBuilds`, shared with the champion page).
+const INITIAL_ROWS: usize = companion_core::rec_model::PRO_INITIAL_ROWS;
 
 /// The stat shard labels of the old UI (`LolData.SHARDS`).
 const SHARD_LABELS: [(i64, &str); 9] = [
@@ -85,54 +89,128 @@ pub fn pro_summary(m: &ProMatch) -> Value {
     })
 }
 
-/// Loads the pro matches when the champion or the mode changes. Leaving Rift
-/// hides the card; a champion without a catalog entry waits for the catalog.
+/// A new list of rows (`renderProBuilds`): every row closed, the toggle
+/// collapsed, the rows mounted anew, so no detail exists until a row opens.
+pub fn rebuild_pro_list(ctx: &BuildsCtx) {
+    let mut expanded = ctx.pro_expanded;
+    let mut open = ctx.pro_open;
+    let mut generation = ctx.pro_gen;
+    expanded.set(false);
+    open.set(None);
+    generation += 1;
+}
+
+/// `loadBuildsProbuilds`, run where the old UI runs it: on every manager
+/// redraw (`renderManager()`: a champion pick, a build-level action, a language
+/// change, a completed item load) and on a mode change. A champion the memo
+/// holds renders from it, which is a list rebuild without a fetch; leaving
+/// Rift hides the card and empties the list. A champion the memo does not hold
+/// asks for its pro matches; the request waits for the champion's slug when
+/// the names are not loaded yet. The arrival of the names (a meta load) is no
+/// redraw: it only lets a waiting request go out.
 pub fn use_pro_loader(ctx: &BuildsCtx) {
     let ctx = ctx.clone();
-    use_effect(move || {
-        let champion = ctx.scope.read().as_ref().map(|pick| pick.id);
-        let rift = *ctx.rift.read();
-        let slug = champion.and_then(|id| {
-            let loaded = ctx.state.data.static_data.state.read();
-            match &loaded.meta {
-                CatalogState::Ready(meta) => {
-                    meta.champions.get(&id).map(|champ| champ.slug.clone())
-                }
-                _ => None,
-            }
-        });
-        let mut pro = ctx.pro;
-        let seq = pro.write().sync(champion, rift);
-        let (Some(seq), Some(champion), Some(slug)) = (seq, champion, slug) else {
-            return;
-        };
+    // The slug of the shown champion, as the trigger of a waiting request.
+    let slug = {
         let ctx = ctx.clone();
-        spawn(async move {
-            let result = ctx
-                .state
-                .backend()
-                .invoke(
-                    CommandName::FetchProbuilds,
-                    json!({ "slug": slug, "championId": champion }),
-                )
-                .await
-                .and_then(|value| {
-                    serde_json::from_value::<ProBuildsResponse>(value)
-                        .map_err(|error| error.to_string())
-                });
-            let shown = Shown {
-                champion: ctx.scope.peek().as_ref().map(|pick| pick.id),
-                rift: *ctx.rift.peek(),
-            };
+        use_memo(move || {
+            let champion = ctx.scope.read().as_ref().map(|pick| pick.id)?;
+            slug_of(&ctx, champion)
+        })
+    };
+    // The language as a value: the store carries every other key as well.
+    let lang = {
+        let state = ctx.state.clone();
+        use_memo(move || state.lang())
+    };
+    // The completed item loads.
+    let items_loaded = {
+        let catalogs = ctx.state.data.static_data.state;
+        use_memo(move || catalogs.read().items_loaded)
+    };
+    // The request of the last redraw that has not gone out yet.
+    let waiting = use_signal(|| None::<(u64, i64)>);
+
+    // A manager redraw.
+    {
+        let ctx = ctx.clone();
+        use_effect(move || {
+            let champion = ctx.scope.read().as_ref().map(|pick| pick.id);
+            let rift = *ctx.rift.read();
+            let _ = *ctx.state.data.builds_redraws.read();
+            let _ = *lang.read();
+            let _ = *items_loaded.read();
             let mut pro = ctx.pro;
-            if pro.write().arrive(seq, champion, shown, result) {
-                // A new answer starts collapsed, like a fresh render.
-                let mut expanded = ctx.pro_expanded;
-                let mut open = ctx.pro_open;
-                expanded.set(false);
-                open.set(None);
-            }
+            let seq = pro.write().sync(champion, rift);
+            // Whatever this run draws — the memoized answer, the loading card
+            // or the hidden card — the rows of before are gone.
+            rebuild_pro_list(&ctx);
+            let mut pending = waiting;
+            pending.set(seq.zip(champion));
+            start_waiting(&ctx, waiting);
         });
+    }
+    // The names arrived: a waiting request may go out, nothing is redrawn.
+    use_effect(move || {
+        let _ = slug.read();
+        start_waiting(&ctx, waiting);
+    });
+}
+
+/// The Data Dragon slug of `champion` in the loaded names.
+fn slug_of(ctx: &BuildsCtx, champion: i64) -> Option<String> {
+    let loaded = ctx.state.data.static_data.state.read();
+    match &loaded.meta {
+        CatalogState::Ready(meta) => meta
+            .champions
+            .get(&champion)
+            .map(|champ| champ.slug.clone()),
+        _ => None,
+    }
+}
+
+/// Sends the waiting request once the names know its champion.
+fn start_waiting(ctx: &BuildsCtx, mut waiting: Signal<Option<(u64, i64)>>) {
+    let Some((seq, champion)) = *waiting.peek() else {
+        return;
+    };
+    let slug = {
+        let loaded = ctx.state.data.static_data.state.peek();
+        match &loaded.meta {
+            CatalogState::Ready(meta) => meta
+                .champions
+                .get(&champion)
+                .map(|champ| champ.slug.clone()),
+            _ => None,
+        }
+    };
+    let Some(slug) = slug else {
+        return;
+    };
+    waiting.set(None);
+    let ctx = ctx.clone();
+    spawn(async move {
+        let result = ctx
+            .state
+            .backend()
+            .invoke(
+                CommandName::FetchProbuilds,
+                json!({ "slug": slug, "championId": champion }),
+            )
+            .await
+            .and_then(|value| {
+                serde_json::from_value::<ProBuildsResponse>(value)
+                    .map_err(|error| error.to_string())
+            });
+        let shown = Shown {
+            champion: ctx.scope.peek().as_ref().map(|pick| pick.id),
+            rift: *ctx.rift.peek(),
+        };
+        let mut pro = ctx.pro;
+        if pro.write().arrive(seq, champion, shown, result) {
+            // A new answer is a new list.
+            rebuild_pro_list(&ctx);
+        }
     });
 }
 
@@ -164,6 +242,8 @@ pub fn ProBuildsCard() -> Element {
     let toggle_ctx = ctx.clone();
     let open_ctx = ctx.clone();
     let favorite_ctx = ctx.clone();
+    let detail_ctx = ctx.clone();
+    let generation = *ctx.pro_gen.read();
     let matches_for_favorite = loaded
         .as_ref()
         .map(|response| response.matches.clone())
@@ -216,6 +296,8 @@ pub fn ProBuildsCard() -> Element {
                             now_ms: now,
                             lang,
                             assets,
+                            detail_assets: move |_| detail_ctx.assets.peek().clone(),
+                            generation,
                             expanded,
                             open,
                             on_toggle: move |index: usize| {
@@ -331,13 +413,19 @@ fn save_as_favorite(ctx: &BuildsCtx, m: &ProMatch) {
     );
 }
 
-/// The rows of the loaded matches.
+/// The rows of the loaded matches. The row headers use `assets`, the catalog
+/// the list is built with; a row's detail is built on its first opening with
+/// the catalog `detail_assets` hands out then (`buildProDetail` reads
+/// `LolData` at that moment). A new `generation` is a new list: new rows, and
+/// no detail until a row opens again.
 #[component]
 pub fn ProList(
     matches: Vec<ProMatch>,
     now_ms: u64,
     lang: Lang,
     assets: Shared<Assets>,
+    detail_assets: Callback<(), Shared<Assets>>,
+    generation: u64,
     expanded: bool,
     open: Option<usize>,
     on_toggle: Callback<usize>,
@@ -346,12 +434,13 @@ pub fn ProList(
     rsx! {
         for (index, m) in matches.iter().enumerate() {
             ProRow {
-                key: "{index}",
+                key: "{generation}-{index}",
                 m: m.clone(),
                 index,
                 now_ms,
                 lang,
                 assets: assets.clone(),
+                detail_assets,
                 hidden: index >= INITIAL_ROWS && !expanded,
                 open: open == Some(index),
                 on_toggle,
@@ -375,11 +464,19 @@ fn ProRow(
     now_ms: u64,
     lang: Lang,
     assets: Shared<Assets>,
+    detail_assets: Callback<(), Shared<Assets>>,
     hidden: bool,
     open: bool,
     on_toggle: Callback<usize>,
     on_favorite: Callback<usize>,
 ) -> Element {
+    // The detail is built once, on the first opening, and then only hidden
+    // and shown: its elements and their image attempts stay with the row.
+    let built = use_hook(|| Rc::new(RefCell::new(None::<Shared<Assets>>)));
+    if open && built.borrow().is_none() {
+        *built.borrow_mut() = Some(detail_assets.call(()));
+    }
+    let detail = built.borrow().clone();
     let shared = assets.clone();
     let assets = &shared.0;
     let win = m.win == Some(true);
@@ -453,8 +550,8 @@ fn ProRow(
                 class: "pb-detail",
                 hidden: !open,
                 onclick: move |_| on_toggle.call(index),
-                if open {
-                    ProDetail { m: m.clone(), lang, assets: shared.clone() }
+                if let Some(assets) = detail {
+                    ProDetail { m: m.clone(), lang, assets }
                 }
             }
         }

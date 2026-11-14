@@ -32,7 +32,7 @@ pub fn Topbar() -> Element {
                 img { id: "banner-icon", class: "banner-icon", hidden: true, alt: "" }
                 div { class: "banner-info",
                     span { class: "banner-title-row",
-                        strong { id: "champ", {i18n_ctx::tr(lang, "banner.noPick").as_ref()} }
+                        strong { id: "champ", "{banner_champion_text(&state, lang)}" }
                         span { id: "champ-vs", class: "champ-vs", hidden: true }
                         span { class: "topbar-matchup", id: "banner-matchup", hidden: true }
                     }
@@ -132,6 +132,55 @@ fn ModeButton(mode: Mode, label_key: &'static str, lang: Lang) -> Element {
             {i18n_ctx::tr(lang, label_key).as_ref()}
         }
     }
+}
+
+/// `resolveBannerChampion()?.name || I18N.t("banner.noPick")`: the champ
+/// select pick, the last selection, the stored last pick or the champion of
+/// the profile's most recent match. The live game's champion arrives with the
+/// live tab.
+fn banner_champion_text(state: &AppState, lang: Lang) -> String {
+    use companion_core::shell::{banner_champion, banner_text, BannerSources};
+    let selection = &state.data.champion;
+    let match_context = *selection.match_context.read();
+    let draft_name = selection.draft_name.read().clone();
+    let banner = selection.banner.read().clone();
+    let last = {
+        let prefs = state.prefs();
+        let prefs = prefs.read();
+        crate::data::champion::last_champ(&mut crate::data::Peek(&prefs))
+    };
+    let recent = state
+        .profile
+        .state
+        .read()
+        .displayed
+        .as_ref()
+        .and_then(|shown| {
+            shown
+                .data
+                .matches
+                .as_ref()?
+                .first()?
+                .get("championId")?
+                .as_i64()
+        });
+    let sources = BannerSources {
+        live: None,
+        match_context,
+        draft_name: draft_name.as_deref(),
+        banner: banner.as_ref().map(|pick| (pick.id, pick.name.as_str())),
+        last: last.as_ref().map(|pick| (pick.id, pick.name.as_str())),
+        recent,
+    };
+    let assets = state.data.static_data.state.read().assets();
+    let resolved = banner_champion(&sources, |id| {
+        assets
+            .champs
+            .as_ref()?
+            .get(&id)
+            .map(|champ| champ.name.clone())
+    });
+    banner_text(resolved.as_ref(), lang)
 }
 
 fn mode_is_alt(mode: Mode) -> bool {

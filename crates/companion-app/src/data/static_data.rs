@@ -83,6 +83,10 @@ pub struct StaticDataState {
     /// rules (availability, shop search, imports) build their table from the
     /// full rows.
     pub item_rows: Option<Value>,
+    /// Counts the item loads that completed with a table: the item-load
+    /// callback of the old UI (`LolData.load`, `setLocale`) redraws the builds
+    /// manager; a meta load does not.
+    pub items_loaded: u64,
     /// The meta loads: the request of a language, what each load did, the lock
     /// after a failure.
     chain: MetaChain,
@@ -147,6 +151,9 @@ impl StaticDataState {
     ) -> bool {
         if !self.seq.is_current(seq) {
             return false;
+        }
+        if result.is_ok() {
+            self.items_loaded += 1;
         }
         self.items = result.map_or_else(CatalogState::Error, CatalogState::Ready);
         true

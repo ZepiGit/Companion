@@ -24,7 +24,7 @@ mod quick_pick;
 mod view;
 
 pub use catalog::item_db_from_catalog;
-pub use champions::{champion_by_name, filter_champions, ChampMatch};
+pub use champions::{champion_by_name, filter_champions, locale_compare, ChampMatch};
 pub use import::{
     export_item_set, export_text, parse_import, pro_import_ids, ImportOutcome, ImportSource,
 };
@@ -117,9 +117,46 @@ pub enum BuildAction {
         patch: Option<String>,
         asset_version: Option<String>,
     },
+    /// "Save as build" of the champion page: the recommendation becomes the
+    /// build `name` (replacing one of that name) and the active one. `src` is
+    /// the provider as sent (`None` leaves the key out like an `undefined`
+    /// does), `patch` the source patch stamp.
+    Adopt {
+        champion: i64,
+        name: String,
+        ids: Vec<i64>,
+        src: Option<Value>,
+        patch: Option<String>,
+    },
 }
 
 impl BuildAction {
+    /// Whether the old UI redraws the whole manager after this action
+    /// (`renderManager()`): the build-level actions do; the item edits only
+    /// redraw the build list (`renderBuild()`) and a tag only its row
+    /// (`renderTags()`). A manager redraw also rebuilds the memoized pro list.
+    /// A blank name of a new or renamed build ends the old handler before the
+    /// redraw (`(prompt(…) || "").trim(); if (!name) return;`).
+    pub fn redraws_manager(&self) -> bool {
+        match self {
+            Self::New { name, .. } | Self::Rename { name, .. } => !name.trim().is_empty(),
+            Self::Delete { .. }
+            | Self::Select { .. }
+            | Self::SetLive { .. }
+            | Self::ToggleFavorite { .. }
+            | Self::ImportItems { .. }
+            | Self::ImportPro { .. }
+            | Self::SaveProFavorite { .. }
+            | Self::Adopt { .. } => true,
+            Self::AddItem { .. }
+            | Self::Remove { .. }
+            | Self::ToggleItem { .. }
+            | Self::Move { .. }
+            | Self::Step { .. }
+            | Self::ToggleTag { .. } => false,
+        }
+    }
+
     fn champion(&self) -> i64 {
         match self {
             Self::New { champion, .. }
@@ -136,7 +173,8 @@ impl BuildAction {
             | Self::ToggleTag { champion, .. }
             | Self::ImportItems { champion, .. }
             | Self::ImportPro { champion, .. }
-            | Self::SaveProFavorite { champion, .. } => *champion,
+            | Self::SaveProFavorite { champion, .. }
+            | Self::Adopt { champion, .. } => *champion,
         }
     }
 }
@@ -243,7 +281,59 @@ fn run(container: &mut Map<String, Value>, action: BuildAction) -> bool {
             asset_version,
             ..
         } => save_pro_favorite(container, name.as_deref(), ids, pro, patch, asset_version),
+        BuildAction::Adopt {
+            name,
+            ids,
+            src,
+            patch,
+            ..
+        } => adopt(container, name, ids, src, patch),
     }
+}
+
+/// `adoptBuild`'s write: `{ name, items, off: [], src, patch }` replaces the
+/// build of that name or is appended, and becomes the active build.
+fn adopt(
+    container: &mut Map<String, Value>,
+    name: String,
+    ids: Vec<i64>,
+    src: Option<Value>,
+    patch: Option<String>,
+) -> bool {
+    if ids.is_empty() {
+        return false;
+    }
+    let mut build = Map::new();
+    build.insert("name".to_owned(), json!(name));
+    build.insert("items".to_owned(), json!(ids));
+    build.insert("off".to_owned(), json!([]));
+    if let Some(src) = src {
+        build.insert("src".to_owned(), src);
+    }
+    build.insert(
+        "patch".to_owned(),
+        patch
+            .filter(|patch| !patch.is_empty())
+            .map_or(Value::Null, Value::String),
+    );
+    let Some(builds) = builds_mut(container) else {
+        return false;
+    };
+    let existing = builds
+        .iter()
+        .position(|entry| entry.get("name").and_then(Value::as_str) == Some(name.as_str()));
+    let index = match existing {
+        Some(index) => {
+            builds[index] = Value::Object(build);
+            index
+        }
+        None => {
+            builds.push(Value::Object(build));
+            builds.len() - 1
+        }
+    };
+    container.insert("active".to_owned(), json!(index));
+    true
 }
 
 fn new_build(container: &mut Map<String, Value>, name: &str) -> bool {
@@ -578,6 +668,78 @@ pub fn js_ordered(map: Map<String, Value>) -> Map<String, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The old handlers: `renderManager()` after the build-level actions,
+    /// `renderBuild()` after an item edit, `renderTags()` after a tag.
+    #[test]
+    fn only_the_build_level_actions_redraw_the_manager() {
+        let redraws = [
+            BuildAction::New {
+                champion: 1,
+                name: "B".to_owned(),
+            },
+            BuildAction::Rename {
+                champion: 1,
+                name: "B".to_owned(),
+            },
+            BuildAction::Delete { champion: 1 },
+            BuildAction::Select {
+                champion: 1,
+                index: 0,
+            },
+            BuildAction::SetLive { champion: 1 },
+            BuildAction::ToggleFavorite {
+                champion: 1,
+                index: 0,
+            },
+            BuildAction::ImportItems {
+                champion: 1,
+                ids: vec![1],
+            },
+        ];
+        for action in redraws {
+            assert!(action.redraws_manager(), "{action:?}");
+        }
+        let edits = [
+            BuildAction::AddItem { champion: 1, id: 1 },
+            BuildAction::Remove {
+                champion: 1,
+                position: 0,
+            },
+            BuildAction::ToggleItem {
+                champion: 1,
+                position: 0,
+            },
+        ];
+        for action in edits {
+            assert!(!action.redraws_manager(), "{action:?}");
+        }
+    }
+
+    /// The old handlers trim the prompt and return on a blank name before
+    /// `renderManager()`; a valid name redraws even when nothing changes.
+    #[test]
+    fn a_blank_name_redraws_nothing() {
+        for name in ["", "   ", "\t"] {
+            for action in [
+                BuildAction::New {
+                    champion: 1,
+                    name: name.to_owned(),
+                },
+                BuildAction::Rename {
+                    champion: 1,
+                    name: name.to_owned(),
+                },
+            ] {
+                assert!(!action.redraws_manager(), "{action:?}");
+            }
+        }
+        assert!(BuildAction::Rename {
+            champion: 1,
+            name: " Same ".to_owned()
+        }
+        .redraws_manager());
+    }
 
     fn data(text: &str) -> BuildData {
         serde_json::from_str(text).expect("a builds document")

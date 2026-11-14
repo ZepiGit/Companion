@@ -158,6 +158,59 @@ pub fn banner_line(phase: &str, mode: Mode) -> BannerLine {
     }
 }
 
+/// What `resolveBannerChampion` reads: the champion of the running game (its
+/// id as `LolData.champId` resolves the name, and the name), the champ select
+/// (`None` without one, `Some(None)` before the own pick), the name the draft
+/// snapshot carries, the champ select pick of the banner (`bannerChamp`), the
+/// stored last pick (`getLastChamp()`) and the champion of the profile's most
+/// recent match.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct BannerSources<'a> {
+    pub live: Option<(Option<i64>, &'a str)>,
+    pub match_context: Option<Option<i64>>,
+    pub draft_name: Option<&'a str>,
+    pub banner: Option<(i64, &'a str)>,
+    pub last: Option<(i64, &'a str)>,
+    pub recent: Option<i64>,
+}
+
+/// `resolveBannerChampion`: the live game first, then the champ select (which
+/// shows no champion before the own pick, whatever else is known), the
+/// banner pick, the last pick and the profile's most recent champion.
+/// `champ_name` is the catalog name (`LolData.champs[id]?.name`).
+pub fn banner_champion(
+    sources: &BannerSources<'_>,
+    champ_name: impl Fn(i64) -> Option<String>,
+) -> Option<(i64, String)> {
+    let named = |id: i64| champ_name(id).filter(|name| !name.is_empty());
+    if let Some((Some(id), raw)) = sources.live.filter(|(_, raw)| !raw.is_empty()) {
+        return Some((id, named(id).unwrap_or_else(|| raw.to_owned())));
+    }
+    if let Some(champion) = sources.match_context {
+        let id = champion.filter(|id| *id != 0)?;
+        let name = named(id)
+            .or_else(|| sources.draft_name.map(str::to_owned))
+            .unwrap_or_default();
+        return Some((id, name));
+    }
+    if let Some((id, name)) = sources.banner {
+        return Some((id, name.to_owned()));
+    }
+    if let Some((id, name)) = sources.last.filter(|(id, _)| *id != 0) {
+        return Some((id, name.to_owned()));
+    }
+    let recent = sources.recent?;
+    Some((recent, named(recent).unwrap_or_default()))
+}
+
+/// The text of `#champ`: the champion's name, or the no-pick label.
+pub fn banner_text(champion: Option<&(i64, String)>, lang: crate::i18n::Lang) -> String {
+    match champion {
+        Some((_, name)) if !name.is_empty() => name.clone(),
+        _ => crate::i18n::t("banner.noPick", lang).into_owned(),
+    }
+}
+
 /// The autoscale zoom of ui/index.html fit(): `z = 0.4·w/1080 + 0.6·h/720`,
 /// `zoom = max(1, round(100 · min(2, w/1080, z)) / 100)`. The `w/1080` term
 /// inside the min is the D-48 cap: the effective width never drops below the

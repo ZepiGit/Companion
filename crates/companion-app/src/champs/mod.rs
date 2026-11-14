@@ -5,6 +5,7 @@
 //! the load chains below carry one sequence number each, so only the newest
 //! answer renders — a stale `Ok` and a stale `Err` are both dropped.
 
+pub mod detail;
 pub mod escape;
 pub mod mayhem_hub;
 pub mod name_order;
@@ -147,12 +148,14 @@ pub struct ChampsState {
     pub drawer: Signal<DrawerState>,
     /// The customize switch of the left controls (`champs-edit-mode`).
     pub editing: Signal<bool>,
+    /// The right column: the champion page and its load chain.
+    pub detail: detail::DetailHandle,
 }
 
 impl ChampsState {
     pub fn new(backend: Rc<AppBackend>) -> Self {
         Self {
-            backend,
+            backend: backend.clone(),
             rec_pos: Signal::new("AUTO".to_owned()),
             rec_input: Signal::new(String::new()),
             tier: Signal::new(TierListState::new()),
@@ -167,7 +170,16 @@ impl ChampsState {
             name_ranks: Signal::new(NameRanks::default()),
             drawer: Signal::new(DrawerState::closed()),
             editing: Signal::new(false),
+            detail: detail::DetailHandle::new(backend),
         }
+    }
+
+    /// `setRecPos(pos)`: the lane scope moves and the shown champion loads
+    /// for it.
+    pub fn set_rec_pos(&self, state: &AppState, pos: &str) {
+        let mut rec_pos = self.rec_pos;
+        rec_pos.set(pos.to_owned());
+        self.detail.reload(state);
     }
 
     /// `loadTierList`: the selection comes from the queue and role rows and
@@ -673,6 +685,8 @@ pub fn ChampsTab() -> Element {
                 rec_pos.set(next.to_owned());
             }
             champs.close_drawer();
+            // `onAppModeChange`: the champion page follows the mode.
+            champs.detail.mode_changed(&state);
         });
     }
 
@@ -787,9 +801,8 @@ pub fn ChampsTab() -> Element {
                     mayhem_hub::MayhemHubHost {}
                 }
             }
-            // The right column (champion head, detail tabs, build panel) is
-            // its own surface; the hull keeps the two-column grid intact.
-            div { class: "champs-right" }
+            // The right column: champion head, detail tabs, champion page.
+            detail::DetailColumn {}
         }
     }
 }
