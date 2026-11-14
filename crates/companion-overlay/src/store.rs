@@ -19,7 +19,8 @@ use companion_core::overlay::jungle_route::{
     RouteRequest, Snapshot as RouteSnapshot,
 };
 use companion_core::overlay::jungler_page::{
-    Clocks as JunglerClocks, Env as JunglerEnv, Page as JunglerPage, Speech, CLOCK_RESOLUTION_MS,
+    Clocks as JunglerClocks, Env as JunglerEnv, HydrationId, IconLookup, Page as JunglerPage,
+    Speech, CLOCK_RESOLUTION_MS,
 };
 use companion_core::overlay::loadscreen::{
     Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
@@ -303,6 +304,9 @@ pub struct OverlayState {
     system_reduced_motion: bool,
     /// The engine behind the voice callouts.
     speech: Speech,
+    /// The catalogue's champion icons, as the page asks for them when it
+    /// builds the card.
+    icon_lookup: IconLookup,
 }
 
 impl Default for OverlayState {
@@ -351,6 +355,7 @@ impl OverlayState {
             window_origin: None,
             system_reduced_motion: false,
             speech: Speech::Ready,
+            icon_lookup: IconLookup::default(),
         }
     }
 
@@ -530,6 +535,7 @@ impl OverlayState {
             origin: self.window_origin,
             animates: self.animates(),
             speech: self.speech.clone(),
+            icon: self.icon_lookup.clone(),
         }
     }
 
@@ -591,6 +597,32 @@ impl OverlayState {
         let frame = self.jungler.next_frame_ms(now_ms);
         let due = [timer, frame].into_iter().flatten().reduce(f64::min)?;
         Some(Duration::from_secs_f64((due - now_ms).max(0.0) / 1000.0) + WAKE_MARGIN)
+    }
+
+    /// How the catalogue names the icon of a champion. The page asks when it
+    /// builds the card, and the card keeps the answer until its next render
+    /// (a catalogue that completes later does not render this panel).
+    pub fn set_icon_lookup(&mut self, lookup: IconLookup) {
+        self.icon_lookup = lookup;
+    }
+
+    /// The tracker starts listening and wants its snapshot from the host.
+    pub fn connect_jungler(&mut self) {
+        self.jungler.connect();
+    }
+
+    /// The snapshot requests the tracker wants sent, oldest first.
+    #[must_use = "a request that is not sent leaves the tracker without a snapshot"]
+    pub fn take_jungler_requests(&mut self) -> Vec<HydrationId> {
+        self.jungler.take_request().into_iter().collect()
+    }
+
+    /// The host's answer to a snapshot request; an error text is a failed call.
+    pub fn commit_jungler_snapshot(&mut self, id: HydrationId, answer: Result<Value, String>) {
+        let env = self.jungler_env();
+        let clocks = self.jungler_clocks(self.evidence_now());
+        self.jungler
+            .hydrated(id, answer.as_ref().map_err(|_| ()), &env, clocks);
     }
 
     /// Records the canvas commands of the layer from now on, for tests.

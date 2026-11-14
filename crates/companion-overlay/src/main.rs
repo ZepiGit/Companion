@@ -22,13 +22,15 @@ use eframe::egui;
 #[cfg(windows)]
 use companion_core::overlay::jungle_route::{RouteRequest, Side};
 #[cfg(windows)]
+use companion_core::overlay::jungler_page::HydrationId;
+#[cfg(windows)]
 use companion_core::overlay::next_buy::in_game;
 #[cfg(windows)]
 use companion_core::prefs::{Mutation, WriteCommand};
 #[cfg(windows)]
 use companion_ipc::commands::{
-    CommandName, GetJungleRouteArgs, JungleRouteSide, SetOverlayMoveModeArgs, StorageRemoveArgs,
-    StorageSetArgs,
+    CommandName, GetJungleRouteArgs, GetJungleTrackerSnapshotArgs, JungleRouteSide,
+    SetOverlayMoveModeArgs, StorageRemoveArgs, StorageSetArgs,
 };
 #[cfg(windows)]
 use companion_ipc::events::EventName;
@@ -345,6 +347,26 @@ impl Shell for PipeShell {
                 .commit_jungle_route(request.id, answer);
         });
     }
+
+    fn fetch_jungler_snapshot(&self, id: HydrationId) {
+        let session = self.session.clone();
+        let shared = Arc::clone(&self.shared);
+        // `invoke("get_jungle_tracker_snapshot")` of ui/jungle-tracker.js:991:
+        // the event loop never waits for the answer, and a failed call is the
+        // tracker's to ask again after its retry time.
+        self.runtime.spawn(async move {
+            let args = serde_json::to_value(GetJungleTrackerSnapshotArgs {})
+                .expect("get_jungle_tracker_snapshot args serialize");
+            let answer = session
+                .invoke(CommandName::GetJungleTrackerSnapshot.as_str(), args)
+                .await
+                .map_err(|error| error.to_string());
+            shared
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .commit_jungler_snapshot(id, answer);
+        });
+    }
 }
 
 /// The shell commands reach the session only after the pipe connect, but the
@@ -386,6 +408,12 @@ impl Shell for LateShell {
             shell.fetch_jungle_route(request);
         }
     }
+
+    fn fetch_jungler_snapshot(&self, id: HydrationId) {
+        if let Some(shell) = self.inner.get() {
+            shell.fetch_jungler_snapshot(id);
+        }
+    }
 }
 
 /// Applies a pending `Window` command once its window exists; the ticker
@@ -418,6 +446,12 @@ fn spawn_pipe_app() -> OverlayApp {
     // The item table and the icons come from the host once the pipe is up.
     let catalog = companion_overlay::catalog::ItemCatalog::new();
     let catalog_for_pipe = catalog.clone();
+    // Events can reach the store before the first frame: the page asks for a
+    // champion's icon when it builds the card.
+    state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .set_icon_lookup(catalog.champion_icon_lookup());
     let (icons, icon_requests) = companion_overlay::icons::IconCache::new();
     let icons_for_pipe = icons.clone();
     std::thread::spawn(move || {
@@ -520,6 +554,20 @@ fn spawn_pipe_app() -> OverlayApp {
                 (Some(events), Some(windows)) => (events, windows),
                 _ => return,
             };
+            // The tracker listens now and asks the host for the snapshot it
+            // holds: the host replays no `jungle-tracker` event, so without
+            // this a game that is already running shows nothing until the next
+            // publication (`connect` of ui/jungle-tracker.js:491-501).
+            let requests = {
+                let mut state = shared
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                state.connect_jungler();
+                state.take_jungler_requests()
+            };
+            for id in requests {
+                shell.fetch_jungler_snapshot(id);
+            }
             // The latest `Window` message per window, retried until that
             // window exists.
             let mut pending_window: Option<WindowMessage> = None;

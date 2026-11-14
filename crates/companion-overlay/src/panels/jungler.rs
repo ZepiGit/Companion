@@ -232,7 +232,7 @@ impl Layout<'_> {
                 size,
             )
         });
-        let icon = self.icon && head.champion_id.is_some();
+        let icon = self.icon && head.icon.is_some();
         let icon_width = if icon {
             ICON_SIZE + 2.0 * BORDER + HEAD_GAP
         } else {
@@ -450,7 +450,7 @@ impl BodyPlan {
     }
 }
 
-fn plan(ui: &egui::Ui, content: &Content, icon: &CardIcon, theme: &Theme) -> Plan {
+fn plan(ui: &egui::Ui, content: &Content, icon: &CardIcon, theme: &Theme, min_width: f32) -> Plan {
     let layout = Layout {
         ui,
         theme,
@@ -476,7 +476,7 @@ fn plan(ui: &egui::Ui, content: &Content, icon: &CardIcon, theme: &Theme) -> Pla
         .size()
         .x
         .max(layout.body(&content.body, f32::INFINITY).wanted());
-    let width = wanted.clamp(MIN_WIDTH, MAX_WIDTH);
+    let width = wanted.clamp(min_width, MAX_WIDTH);
     let title = title_at(width);
     let body = layout.body(&content.body, width);
     let height =
@@ -493,7 +493,20 @@ fn plan(ui: &egui::Ui, content: &Content, icon: &CardIcon, theme: &Theme) -> Pla
 /// panel, so the position and the clamp use the real size, the
 /// `offsetWidth`/`offsetHeight` the JS positions with.
 pub fn plate_size(ui: &egui::Ui, content: &Content, icon: &CardIcon, theme: &Theme) -> Vec2 {
-    plan(ui, content, icon, theme).size
+    plate_size_with(ui, content, icon, theme, MIN_WIDTH)
+}
+
+/// [`plate_size`] with another `min-width` of the content box: move mode gives
+/// the plate 90 px instead of 190 (`body.moving #jungler`,
+/// ui/jungle-tracker.css:18-23).
+pub fn plate_size_with(
+    ui: &egui::Ui,
+    content: &Content,
+    icon: &CardIcon,
+    theme: &Theme,
+    min_width: f32,
+) -> Vec2 {
+    plan(ui, content, icon, theme, min_width).size
 }
 
 /// The size of a text with its accessible name.
@@ -707,7 +720,7 @@ fn place(plan: &Plan) -> Boxes {
 
 /// Where the elements of the card sit when it shows `content`.
 pub fn boxes(ui: &egui::Ui, content: &Content, icon: &CardIcon, theme: &Theme) -> Boxes {
-    place(&plan(ui, content, icon, theme))
+    place(&plan(ui, content, icon, theme, MIN_WIDTH))
 }
 
 /// Paints the card at the top left of `ui`'s cursor: the plate at the slider
@@ -721,9 +734,23 @@ pub fn paint(
     opacity_percent: f64,
     pulse: Pulse,
 ) {
+    paint_with(ui, content, icon, ctx, opacity_percent, pulse, MIN_WIDTH);
+}
+
+/// [`paint`] with another `min-width` of the content box (see
+/// [`plate_size_with`]).
+pub fn paint_with(
+    ui: &mut egui::Ui,
+    content: &Content,
+    icon: &CardIcon,
+    ctx: &PanelCtx<'_>,
+    opacity_percent: f64,
+    pulse: Pulse,
+    min_width: f32,
+) {
     let theme = ctx.theme;
     let palette = theme.jungler;
-    let plan = plan(ui, content, icon, theme);
+    let plan = plan(ui, content, icon, theme, min_width);
     let boxes = place(&plan);
     let (plate, _) = ui.allocate_exact_size(plan.size, Sense::hover());
     let at = |rect: Rect| rect.translate(plate.min.to_vec2());

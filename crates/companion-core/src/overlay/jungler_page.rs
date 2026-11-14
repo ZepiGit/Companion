@@ -30,6 +30,31 @@ pub struct Clocks {
     pub mono_ms: f64,
 }
 
+/// A request for the tracker's snapshot that the host has not answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HydrationId(pub u64);
+
+/// How the catalogue names the icon of a champion (`LolData.champIconUrl`):
+/// the URL once it knows the champion, none before.
+#[derive(Clone, Default)]
+pub struct IconLookup(Option<std::sync::Arc<dyn Fn(i64) -> Option<String> + Send + Sync>>);
+
+impl IconLookup {
+    pub fn new(lookup: impl Fn(i64) -> Option<String> + Send + Sync + 'static) -> Self {
+        Self(Some(std::sync::Arc::new(lookup)))
+    }
+
+    fn url(&self, champion_id: i64) -> Option<String> {
+        self.0.as_ref()?(champion_id)
+    }
+}
+
+impl std::fmt::Debug for IconLookup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("IconLookup")
+    }
+}
+
 /// What the page reads when it renders.
 #[derive(Clone, Debug)]
 pub struct Env {
@@ -48,6 +73,8 @@ pub struct Env {
     pub animates: bool,
     /// The speech engine behind the voice callouts.
     pub speech: Speech,
+    /// The catalogue's champion icons, as they are when the card is built.
+    pub icon: IconLookup,
 }
 
 /// The state of the voice callouts' engine (`speech.getState()`).
@@ -84,8 +111,10 @@ impl Level {
 /// The head of the card: the champion and what is known of its state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Head {
-    /// The champion's id when it has one; the icon is looked up from it.
-    pub champion_id: Option<i64>,
+    /// The icon's URL when the catalogue knew the champion as the card was
+    /// built (`iconUrl(championId)`). The page builds no `img` otherwise and
+    /// asks again only at its next render.
+    pub icon: Option<String>,
     pub name: String,
     pub chip: Option<String>,
 }
@@ -246,6 +275,12 @@ const LIVE_STATUSES: [&str; 4] = [
     "loading_icons",
     "tracking",
 ];
+/// `STRIP.expireMs` and `HEAT.frameTtlMs`: a snapshot that did not arrive as an
+/// event gets no receipt for a sighting or a frame that is already older.
+const STRIP_LIFETIME_MS: f64 = 180_000.0;
+const FRAME_LIFETIME_MS: f64 = 3_500.0;
+/// `retryMs` of the controller: it asks for its snapshot again after this long.
+const RETRY_MS: f64 = 5_000.0;
 /// How many sighting receipts the controller remembers.
 const RECEIPT_CAP: usize = 64;
 /// The shell reads its monotonic clock in nanoseconds: a moment within one of
@@ -384,7 +419,18 @@ struct GameClock {
 struct ProbabilityReceipt {
     session: Option<String>,
     frame: Value,
-    at_ms: f64,
+    /// When the frame was received; none for one that was already too old on
+    /// a snapshot that did not arrive as an event.
+    at_ms: Option<f64>,
+}
+
+/// Where a snapshot came from (`source` of `accept`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Source {
+    /// The `jungle-tracker` event.
+    Event,
+    /// The host's answer to `get_jungle_tracker_snapshot`.
+    Snapshot,
 }
 
 /// `createController`, without the commands and the hydration: the overlay
@@ -393,15 +439,16 @@ struct ProbabilityReceipt {
 struct Tracker {
     current: Option<Held>,
     clock: Option<GameClock>,
-    /// First local receipt of each sighting, per session and sensor stamp.
-    receipts: Vec<(String, f64)>,
+    /// First local receipt of each sighting, per session and sensor stamp; none
+    /// for one that was too old when a snapshot that is no event brought it.
+    receipts: Vec<(String, Option<f64>)>,
     probability: Option<ProbabilityReceipt>,
 }
 
 impl Tracker {
     /// `accept(raw, "event")`: revisions are strictly monotonic, older or
     /// equal states are dropped.
-    fn accept(&mut self, raw: &Value, clocks: Clocks) -> bool {
+    fn accept(&mut self, raw: &Value, source: Source, clocks: Clocks) -> bool {
         let Some(value) = pure::validate_snapshot(raw) else {
             return false;
         };
@@ -420,8 +467,8 @@ impl Tracker {
             observed_ms: clocks.mono_ms - (clocks.wall_ms - observed),
         };
         self.track_clock(&held, observed, clocks);
-        self.note_sighting(&held, clocks);
-        self.note_probability(&held, clocks);
+        self.note_sighting(&held, source, clocks);
+        self.note_probability(&held, source, clocks);
         self.current = Some(held);
         true
     }
@@ -451,7 +498,7 @@ impl Tracker {
     }
 
     /// `noteReceipt`: a sighting is received once per session and stamp.
-    fn note_sighting(&mut self, held: &Held, clocks: Clocks) {
+    fn note_sighting(&mut self, held: &Held, source: Source, clocks: Clocks) {
         let (Some(sighting), Some(session)) = (held.present("sighting"), held.session()) else {
             return;
         };
@@ -462,7 +509,11 @@ impl Tracker {
         if self.receipts.iter().any(|(known, _)| *known == key) {
             return;
         }
-        self.receipts.push((key, clocks.mono_ms));
+        let stamp = sighting["timestamp"].as_f64().unwrap_or(0.0);
+        let too_old =
+            source != Source::Event && clocks.wall_ms - stamp * 1000.0 > STRIP_LIFETIME_MS;
+        self.receipts
+            .push((key, (!too_old).then_some(clocks.mono_ms)));
         if self.receipts.len() > RECEIPT_CAP {
             self.receipts.remove(0);
         }
@@ -471,7 +522,7 @@ impl Tracker {
     /// `noteProbabilityReceipt`: a frame is new when its session or its
     /// content differs from the last one seen; an unchanged repeat does not
     /// renew its lifetime.
-    fn note_probability(&mut self, held: &Held, clocks: Clocks) {
+    fn note_probability(&mut self, held: &Held, source: Source, clocks: Clocks) {
         let Some(frame) = held.present("probability") else {
             return;
         };
@@ -483,10 +534,13 @@ impl Tracker {
         {
             return;
         }
+        let stamp = frame["timestamp"].as_f64().unwrap_or(0.0);
+        let too_old =
+            source != Source::Event && clocks.wall_ms - stamp * 1000.0 > FRAME_LIFETIME_MS;
         self.probability = Some(ProbabilityReceipt {
             session,
             frame: frame.clone(),
-            at_ms: clocks.mono_ms,
+            at_ms: (!too_old).then_some(clocks.mono_ms),
         });
     }
 
@@ -495,7 +549,7 @@ impl Tracker {
     fn probability_received_at(&self) -> Option<f64> {
         let held = self.current.as_ref()?;
         held.present("probability")?;
-        Some(self.probability.as_ref()?.at_ms)
+        self.probability.as_ref()?.at_ms
     }
 
     /// `sightingReceivedAt`.
@@ -510,7 +564,7 @@ impl Tracker {
         self.receipts
             .iter()
             .find(|(known, _)| *known == key)
-            .map(|(_, at)| *at)
+            .and_then(|(_, at)| *at)
     }
 
     /// `isGameLive`: a game runs while its clock moves; it counts as over
@@ -719,7 +773,10 @@ fn build_body(model: &Model, held: &Held, env: &Env) -> Body {
     };
     let described = describe(&status, lang);
     let head = model.jungler.as_ref().map(|jungler| Head {
-        champion_id: jungler["championId"].as_i64().filter(|id| *id != 0),
+        icon: jungler["championId"]
+            .as_i64()
+            .filter(|id| *id != 0)
+            .and_then(|id| env.icon.url(id)),
         name: jungler["champion"].as_str().unwrap_or("").to_owned(),
         chip: described.chip.clone(),
     });
@@ -985,6 +1042,8 @@ enum TimerKind {
     Watch,
     /// The layer's wait for the next deadline of its decision.
     Heat,
+    /// The controller's wait before it asks for its snapshot again.
+    Retry,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -992,6 +1051,7 @@ struct Timers {
     interval: Option<Timer>,
     watch: Option<Timer>,
     heat: Option<Timer>,
+    retry: Option<Timer>,
     seq: u64,
 }
 
@@ -1009,6 +1069,7 @@ impl Timers {
             TimerKind::Interval => &mut self.interval,
             TimerKind::Watch => &mut self.watch,
             TimerKind::Heat => &mut self.heat,
+            TimerKind::Retry => &mut self.retry,
         }
     }
 
@@ -1019,6 +1080,7 @@ impl Timers {
             (TimerKind::Interval, self.interval),
             (TimerKind::Watch, self.watch),
             (TimerKind::Heat, self.heat),
+            (TimerKind::Retry, self.retry),
         ]
         .into_iter()
         .filter_map(|(kind, timer)| Some((kind, timer?)))
@@ -1031,7 +1093,7 @@ impl Timers {
     }
 
     fn next(&self) -> Option<f64> {
-        [self.interval, self.watch, self.heat]
+        [self.interval, self.watch, self.heat, self.retry]
             .into_iter()
             .flatten()
             .map(|timer| timer.due_ms)
@@ -1039,10 +1101,22 @@ impl Timers {
     }
 }
 
+/// The controller's dealings with the host: one request at a time.
+#[derive(Clone, Debug, Default)]
+struct Hydration {
+    /// A request is out, or wanted (`connecting`).
+    connecting: bool,
+    /// A request is wanted and not yet taken.
+    wanted: bool,
+    next: u64,
+    in_flight: Option<u64>,
+}
+
 /// The enemy jungler of the overlay page.
 #[derive(Clone, Debug)]
 pub struct Page {
     tracker: Tracker,
+    hydration: Hydration,
     node: PanelNode,
     heat: HeatNode,
     fade: Fade,
@@ -1059,6 +1133,7 @@ impl Page {
     pub fn new() -> Self {
         Self {
             tracker: Tracker::default(),
+            hydration: Hydration::default(),
             node: PanelNode {
                 hidden: true,
                 content: None,
@@ -1083,11 +1158,66 @@ impl Page {
     /// (`controller.onChange(renderJungle)`). Returns whether the snapshot
     /// was taken.
     pub fn accept(&mut self, raw: &Value, env: &Env, clocks: Clocks) -> bool {
-        if !self.tracker.accept(raw, clocks) {
+        self.accept_from(raw, Source::Event, env, clocks)
+    }
+
+    fn accept_from(&mut self, raw: &Value, source: Source, env: &Env, clocks: Clocks) -> bool {
+        if !self.tracker.accept(raw, source, clocks) {
             return false;
         }
         self.render(env, clocks);
         true
+    }
+
+    /// `connect()` of the controller: the page wants its snapshot from the
+    /// host. It takes no second request while one is out.
+    pub fn connect(&mut self) {
+        if self.hydration.connecting {
+            return;
+        }
+        self.hydration.connecting = true;
+        self.hydration.wanted = true;
+    }
+
+    /// The request the page wants sent, once.
+    pub fn take_request(&mut self) -> Option<HydrationId> {
+        if !self.hydration.wanted {
+            return None;
+        }
+        self.hydration.wanted = false;
+        self.hydration.next += 1;
+        self.hydration.in_flight = Some(self.hydration.next);
+        Some(HydrationId(self.hydration.next))
+    }
+
+    /// The host's answer to a request: `accept(await load(), "snapshot")`. A
+    /// snapshot that is older than the one the page holds changes nothing. An
+    /// answer that leaves the page without any snapshot, a failed call or an
+    /// invalid one, is a failure: the page renders and asks again after
+    /// [`RETRY_MS`]. An answer to a request that is not the one out is
+    /// ignored.
+    pub fn hydrated(
+        &mut self,
+        id: HydrationId,
+        answer: Result<&Value, ()>,
+        env: &Env,
+        clocks: Clocks,
+    ) {
+        if self.hydration.in_flight != Some(id.0) {
+            return;
+        }
+        self.hydration.in_flight = None;
+        self.hydration.connecting = false;
+        if let Ok(raw) = answer {
+            self.accept_from(raw, Source::Snapshot, env, clocks);
+        }
+        if self.tracker.current.is_none() {
+            self.render(env, clocks);
+            if self.timers.retry.is_none() {
+                let timer = self.timers.arm(clocks.mono_ms + RETRY_MS);
+                self.timers.retry = Some(timer);
+            }
+        }
     }
 
     /// `renderJungle()`: the card, then the layer.
@@ -1270,6 +1400,10 @@ impl Page {
                 TimerKind::Heat => {
                     *self.timers.slot(kind) = None;
                     self.render_heat(env, at);
+                }
+                TimerKind::Retry => {
+                    *self.timers.slot(kind) = None;
+                    self.connect();
                 }
             }
         }

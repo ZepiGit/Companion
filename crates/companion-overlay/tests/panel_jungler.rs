@@ -31,6 +31,11 @@ fn the_card_reproduces_the_js_golden() {
                 &format!("{place} panel"),
             );
             assert_eq!(rebuilt, expected["rebuilt"], "{place} rebuilt");
+            assert_eq!(
+                run.host.count(),
+                expected["hydrationCalls"].as_u64().unwrap() as usize,
+                "{place} snapshot requests"
+            );
             checked += 1;
         }
     }
@@ -214,9 +219,12 @@ fn the_page_keeps_pulsing_without_animations_where_the_card_stands_still() {
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use companion_core::overlay::item_diff::view::AssetVersions;
 use companion_core::overlay::jungler_page::{
     Body, Card, Content, Detail, Head, Level, Strip, Tracking,
 };
+use companion_core::overlay::skills::ChampionTable;
+use companion_overlay::catalog::ItemCatalog;
 use companion_overlay::jungler::{PulseClock, PULSE_FRAME};
 use companion_overlay::panels::jungler::{self as card_panel, Boxes, CardIcon, Pulse};
 use companion_overlay::panels::PanelCtx;
@@ -740,7 +748,7 @@ fn tracking(
             card: Card {
                 level,
                 head: Some(Head {
-                    champion_id: Some(120),
+                    icon: Some("champ:120".to_owned()),
                     name: "Hecarim".to_owned(),
                     chip: chip.map(str::to_owned),
                 }),
@@ -1080,4 +1088,232 @@ fn the_glow_is_the_boxs_shadow_blurred_by_half_the_blur_and_only_outside() {
     let out = alpha(21.0 - 14.0 - 1.0, 21.0 + 20.0);
     assert!((out - strength * 0.0228).abs() < 0.01, "{out}");
     assert!(alpha(0.0, 0.0) < 0.005);
+}
+
+// -- The icon, the hydration and the width in move mode ----------------------
+
+/// The catalogue learns Hecarim, the champion of the golden cases.
+fn hecarim_is_known(catalog: &ItemCatalog) {
+    let table = ChampionTable::from_meta(&json!({ "champions": { "120": { "slug": "Hecarim" } } }))
+        .expect("a champion table");
+    catalog.set_champions(table);
+    catalog.note_asset_versions(AssetVersions {
+        item_version: None,
+        version: Some("16.18.1".to_owned()),
+        meta_version: None,
+    });
+}
+
+/// The catalogue forgets him again (another table replaces it).
+fn hecarim_is_forgotten(catalog: &ItemCatalog) {
+    catalog.set_champions(ChampionTable::from_meta(&json!({ "champions": {} })).expect("a table"));
+}
+
+const HECARIM_ICON: &str =
+    "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/champion/Hecarim.png";
+/// The icon box (28 px and its border) and the gap in front of the name.
+const ICON_SHIFT: f32 = 38.0;
+
+fn name_left(rig: &mut Rig) -> f32 {
+    rig.painted("Hecarim");
+    rig.rect_of("Hecarim").left()
+}
+
+#[test]
+fn a_catalogue_that_arrives_between_two_renders_gives_the_built_card_no_icon() {
+    let golden = case("status-spotted");
+    let catalog = ItemCatalog::new();
+    let mut rig = Rig::with_catalog(&golden.setup, egui::vec2(1920.0, 1080.0), catalog.clone());
+    // The page builds the card before the catalogue knows the champion.
+    rig.play_case(&golden, 1);
+    let plain = name_left(&mut rig);
+    hecarim_is_known(&catalog);
+    rig.harness.run_steps(3);
+    assert_eq!(
+        name_left(&mut rig),
+        plain,
+        "the catalogue's completion renders nothing"
+    );
+    // Entering move mode freezes the card as the page built it.
+    let moving = case("move-mode-keeps-the-card-as-it-was-and-ends-with-a-render");
+    rig.play(&moving.ops[1]);
+    assert_eq!(name_left(&mut rig), plain, "the frozen card has no icon");
+    // The next render of the card asks again: now it has one.
+    rig.play(&json!({ "op": "move", "on": false }));
+    assert_eq!(name_left(&mut rig), plain + ICON_SHIFT);
+}
+
+#[test]
+fn a_card_built_with_its_icon_keeps_it_whatever_the_catalogue_does_next() {
+    let golden = case("status-spotted");
+    let catalog = ItemCatalog::new();
+    hecarim_is_known(&catalog);
+    let mut rig = Rig::with_catalog(&golden.setup, egui::vec2(1920.0, 1080.0), catalog.clone());
+    rig.play_case(&golden, 1);
+    let with_icon = name_left(&mut rig);
+    hecarim_is_forgotten(&catalog);
+    rig.harness.run_steps(3);
+    assert_eq!(name_left(&mut rig), with_icon, "nothing renders the card");
+    rig.play(&json!({ "op": "move", "on": true }));
+    assert_eq!(
+        name_left(&mut rig),
+        with_icon,
+        "the frozen card keeps its icon"
+    );
+    // The next render builds a card the catalogue no longer has an icon for.
+    rig.play(&json!({ "op": "move", "on": false }));
+    assert_eq!(name_left(&mut rig), with_icon - ICON_SHIFT);
+}
+
+#[test]
+fn an_image_that_fails_to_load_hides_the_box_the_page_built() {
+    let golden = case("status-spotted");
+    let catalog = ItemCatalog::new();
+    hecarim_is_known(&catalog);
+    let mut rig = Rig::with_catalog(&golden.setup, egui::vec2(1920.0, 1080.0), catalog);
+    rig.play_case(&golden, 1);
+    let boxed = name_left(&mut rig);
+    // Still on its way: the box stays and nothing is asked again.
+    rig.harness.run_steps(3);
+    assert_eq!(name_left(&mut rig), boxed);
+    // The image fails (`icon.hidden = true` of the page's error handler).
+    rig.icons.deliver(HECARIM_ICON, Err("refused".to_owned()));
+    rig.harness.run_steps(3);
+    assert_eq!(name_left(&mut rig), boxed - ICON_SHIFT);
+}
+
+fn short_state(note: &str) -> Value {
+    json!({
+        "op": "snapshot", "stamp": true,
+        "payload": {
+            "schemaVersion": 1, "revision": 1, "sessionKey": "g1", "gameTime": 600, "status": "loading_icons",
+            "reason": note,
+            "config": { "enabled": true, "heatmapEnabled": true, "calloutsEnabled": true, "lostAfterSeconds": 15 },
+            "observedAtUnixMs": 0, "geometry": null, "jungler": null, "probability": null, "sighting": null,
+        },
+    })
+}
+
+#[test]
+fn a_filled_card_is_as_narrow_as_its_content_in_move_mode_and_190_wide_otherwise() {
+    let golden = jungler_golden("moveBoxes");
+    // The page: 190 px of content box (210 with the plate) outside the mode,
+    // the content's own width (but at least 90 px) in it.
+    let compact = &golden["compact"];
+    let (normal, moving) = (
+        compact["normal"]["plate"]["width"].as_f64().unwrap(),
+        compact["moving"]["plate"]["width"].as_f64().unwrap(),
+    );
+    assert_eq!(normal, 210.0);
+    assert!(moving < normal - 20.0 && moving >= 110.0, "{moving}");
+    let wide = &golden["wide"];
+    assert_eq!(
+        wide["normal"]["plate"]["width"],
+        wide["moving"]["plate"]["width"]
+    );
+    // The same content in the shell.
+    let setup =
+        json!({ "storage": { "overlayHold_v1": r#"{"jungler":{"mode":"always","key":"Tab"}}"# } });
+    let mut rig = Rig::new(&setup, egui::vec2(1920.0, 1080.0));
+    rig.play(&short_state("Wait"));
+    assert!(rig.painted(TITLE));
+    rig.play(&json!({ "op": "move", "on": true }));
+    rig.harness.run_steps(3);
+    let boxes = rig.harness.state().panel_boxes().to_vec();
+    let (_, card) = boxes
+        .iter()
+        .find(|(panel, _)| *panel == companion_overlay::gate::Panel::Jungler)
+        .expect("the card is on screen in move mode");
+    let ours = f64::from(card.width());
+    // Its width is the content's: the note of the state, 90 px at least, and
+    // the plate's 20 px around it; not the 190 of the normal plate.
+    let content = Content {
+        title: TITLE.to_owned(),
+        body: Body::State {
+            note: "Loading champion icons".to_owned(),
+            detail: "Wait".to_owned(),
+        },
+    };
+    let narrow = card_panel_size(&content, 0.0).x;
+    assert!(
+        (ours - f64::from(narrow.max(110.0))).abs() < 1.5,
+        "{ours} vs {narrow}"
+    );
+    assert!(ours < 210.0 - 20.0, "{ours}");
+    assert!((card_panel_size(&content, 190.0).x - 210.0).abs() < 0.01);
+    // A card wider than 190 is the same in both.
+    assert_eq!(
+        card_panel_size(
+            &tracking(Level::Info, Some("Spotted"), "Dragon Pit", true, true, true),
+            190.0
+        )
+        .x,
+        card_panel_size(
+            &tracking(Level::Info, Some("Spotted"), "Dragon Pit", true, true, true),
+            90.0
+        )
+        .x
+    );
+}
+
+/// The plate of `content` with a `min-width` of the content box.
+fn card_panel_size(content: &Content, min_width: f32) -> egui::Vec2 {
+    let found = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let sink = std::rc::Rc::clone(&found);
+    let content = content.clone();
+    let theme = Theme::overlay();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(600.0, 400.0))
+        .with_context_setup(install_test_fonts)
+        .build_ui(move |ui| {
+            theme.apply(ui.ctx());
+            *sink.borrow_mut() = Some(card_panel::plate_size_with(
+                ui,
+                &content,
+                &CardIcon::None,
+                &theme,
+                min_width,
+            ));
+        });
+    harness.run();
+    let size = found.borrow().expect("the harness ran the card");
+    size
+}
+
+#[test]
+fn a_game_that_is_already_running_shows_its_card_without_a_later_publication() {
+    // The process asks the host for the tracker's snapshot once it listens;
+    // the host replays no `jungle-tracker` event, so the answer is all there is.
+    let golden = case("status-mia-danger");
+    let mut rig = Rig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    assert_eq!(rig.host.count(), 1, "the first frame sent the request");
+    assert!(!rig.painted(TITLE), "nothing is known yet");
+    let id = rig.host.request(0);
+    let mut payload = golden.ops[0]["payload"].clone();
+    payload["observedAtUnixMs"] = json!(rig.clock.wall());
+    payload["probability"]["timestamp"] = json!(rig.clock.wall() / 1000.0);
+    rig.shared
+        .lock()
+        .unwrap()
+        .commit_jungler_snapshot(id, Ok(payload));
+    assert!(
+        rig.painted("MIA 1:02"),
+        "the hydrated snapshot is on the screen"
+    );
+    assert_eq!(rig.host.count(), 1, "it is not asked for again");
+}
+
+#[test]
+fn a_failed_request_is_sent_again_by_the_frame_after_5_seconds() {
+    let golden = case("status-mia-danger");
+    let mut rig = Rig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    let id = rig.host.request(0);
+    rig.shared
+        .lock()
+        .unwrap()
+        .commit_jungler_snapshot(id, Err("offline".to_owned()));
+    rig.advance(4900.0);
+    assert_eq!(rig.host.count(), 1);
+    rig.advance(300.0);
+    assert_eq!(rig.host.count(), 2, "the retry went out");
 }

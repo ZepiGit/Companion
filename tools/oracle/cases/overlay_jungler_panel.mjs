@@ -22,10 +22,17 @@
 //   advance   { ms }              both clocks move; due timers, intervals and
 //                                 display refreshes run in order
 //   window    { origin, dpr }     the window moved or rescaled
+//   hydrate   { call, payload, stamp, frameAge, sightingAge }
+//                                 the `call`th `get_jungle_tracker_snapshot` is
+//                                 answered; the ages (ms, 0 when missing) set the
+//                                 Unix stamps of its frame and its sighting,
+//                                 relative to now
+//   hydrateFail { call }          that call fails
 //
 // One snapshot per op: the card as the DOM carries it (`hidden` and its
 // children), whether the page rebuilt the card during the op (a rebuilt card
-// restarts the CSS animations of its elements), the layer with its canvas, and
+// restarts the CSS animations of its elements), how many snapshots the tracker
+// has asked the host for so far, the layer with its canvas, and
 // the canvas commands run during the op, each draw with the display time it
 // ran at.
 //
@@ -97,12 +104,16 @@ function drawsOf(log) {
 }
 
 async function run(setup, ops) {
+  const hydration = [];
   const app = boot({
     storage: setup.storage ?? {}, origin: setup.origin, dpr: setup.dpr, width: setup.width, height: setup.height,
     tracker: { speech: setup.speech, reducedMotion: setup.reducedMotion, icons: setup.icons },
-    // The tracker's hydration never answers: the overlay process asks for
-    // none, every snapshot comes as an event.
-    onInvoke: (command) => (command === "get_jungle_tracker_snapshot" ? new Promise(() => {}) : undefined),
+    // The tracker asks for its snapshot once it listens, and again every 5 s
+    // while it has none; each call waits for a `hydrate` or `hydrateFail` op.
+    onInvoke: (command) => {
+      if (command !== "get_jungle_tracker_snapshot") return undefined;
+      return new Promise((resolve, reject) => hydration.push({ resolve, reject }));
+    },
   });
   await settle();
   const doc = app.w.document;
@@ -122,7 +133,15 @@ async function run(setup, ops) {
     if (op.op === "snapshot") {
       const observed = app.clock.wall - (op.stamp === true ? 0 : op.stamp);
       app.emit("jungle-tracker", { ...json(op.payload), observedAtUnixMs: observed });
-    } else if (op.op === "live") {
+    } else if (op.op === "hydrate") {
+      // The host's answer to `get_jungle_tracker_snapshot`. The ages say how old
+      // the frame and the sighting it carries already are (their Unix stamps).
+      const payload = { ...json(op.payload), observedAtUnixMs: app.clock.wall - (op.stamp === true ? 0 : op.stamp) };
+      if (payload.probability) payload.probability.timestamp = (app.clock.wall - (op.frameAge ?? 0)) / 1000;
+      if (payload.sighting) payload.sighting.timestamp = (app.clock.wall - (op.sightingAge ?? 0)) / 1000;
+      hydration[op.call].resolve(payload);
+    } else if (op.op === "hydrateFail") hydration[op.call].reject(new Error("offline"));
+    else if (op.op === "live") {
       app.emit("live", { ...json(fixtures.jungleRouteLive({ gameTime: op.gameTime, observedAtUnixMs: 0 })), observedAtUnixMs: app.clock.wall });
     } else if (op.op === "storage") app.setValue(op.key, op.value);
     else if (op.op === "control") app.emit("overlay-control", { enabled: op.enabled, revision: op.revision });
@@ -141,6 +160,7 @@ async function run(setup, ops) {
     states.push({
       panel: { hidden: node.hidden, tree: cardChildren(node).length ? cardChildren(node).map(treeOf) : null },
       rebuilt: rebuilds > 0,
+      hydrationCalls: hydration.length,
       heat: {
         hidden: layer.hidden,
         rect: layer.style.left === "" ? null : {
@@ -174,6 +194,8 @@ const key = (name, down) => op("key", { key: name, down });
 const hidden = (value) => op("hidden", { value });
 const advance = (ms) => op("advance", { ms });
 const windowOp = (change) => op("window", change);
+const hydrate = (call, payload, ages = {}, stamp = true) => op("hydrate", { call, payload, stamp, ...ages });
+const hydrateFail = (call) => op("hydrateFail", { call });
 
 const ALWAYS = { mode: "always", key: "Tab" };
 const SHOWN = { overlayHold_v1: JSON.stringify({ jungler: ALWAYS }) };
@@ -669,6 +691,96 @@ for (const status of ["disabled", "waiting_game", "unavailable"]) {
         ],
       }),
     })),
+  ]);
+}
+
+
+// ---------------------------------------------------------------------------
+// Hydration: the tracker asks the host for its snapshot once it listens (the
+// first call exists before any op), takes the answer as a snapshot that did not
+// arrive as an event, and asks again every 5 s while it has none.
+
+{
+  const next = feed();
+  addCase("startup-with-an-existing-snapshot-and-no-later-event", { storage: SHOWN, icons: true }, [
+    advance(10),
+    hydrate(0, next({ jungler: jungler({ lastKnownLocation: "Red Krugs", miaDuration: 62, isMia: true, lastSeenAtGameTime: 538 }), sighting: sighting() }), { frameAge: 1000, sightingAge: 2000 }),
+    advance(1000), advance(2500), advance(1000),
+  ]);
+}
+{
+  const next = feed();
+  addCase("a-hydrated-frame-older-than-its-lifetime-is-not-a-new-frame", { storage: SHOWN }, [
+    hydrate(0, next(), { frameAge: 10000 }),
+    live(), advance(1000),
+  ]);
+}
+{
+  const next = feed();
+  addCase("a-hydrated-frame-inside-its-lifetime-lives-from-its-arrival", { storage: SHOWN }, [
+    hydrate(0, next(), { frameAge: 3000 }),
+    advance(3000), advance(499),
+  ]);
+}
+{
+  const next = feed();
+  addCase("a-hydrated-sighting-has-a-strip-only-while-it-is-younger-than-the-strip-lifetime", { storage: SHOWN }, [
+    hydrate(0, next({ sighting: sighting() }), { sightingAge: 100000 }),
+    advance(1000),
+    snapshot(next({ sessionKey: "g2", sighting: sighting({ timestamp: SENSOR + 5 }) })),
+  ]);
+}
+{
+  const next = feed();
+  addCase("a-hydrated-sighting-older-than-the-strip-lifetime-has-no-strip", { storage: SHOWN }, [
+    hydrate(0, next({ sighting: sighting() }), { sightingAge: 200000 }),
+    advance(1000), advance(1000),
+  ]);
+}
+{
+  const next = feed();
+  addCase("a-hydrated-copy-of-a-frame-an-event-brought-is-a-repeat", { storage: SHOWN }, [
+    snapshot(next({ jungler: jungler({ location: "Dragon Pit" }) })), advance(2000),
+    hydrate(0, { ...next(), revision: 99 }, { frameAge: 100 }),
+    advance(1499), advance(10),
+  ]);
+}
+{
+  const next = feed();
+  addCase("an-older-hydrated-snapshot-than-the-events-is-dropped", { storage: SHOWN }, [
+    snapshot({ ...next({ jungler: jungler({ location: "Dragon Pit" }) }), revision: 5 }),
+    hydrate(0, { ...next({ jungler: jungler() }), revision: 3 }),
+    advance(100),
+  ]);
+}
+{
+  const next = feed();
+  addCase("a-failed-hydration-is-asked-again-after-5-seconds-until-there-is-a-snapshot", { storage: SHOWN }, [
+    hydrateFail(0), advance(4999), advance(1), hydrateFail(1), advance(4999), advance(1),
+    hydrate(2, next()), advance(10000),
+  ]);
+}
+{
+  addCase("an-invalid-hydration-answer-is-a-failure", { storage: SHOWN }, [
+    hydrate(0, { schemaVersion: 2, revision: 1 }), advance(5000), hydrate(1, { nothing: true }), advance(5000),
+  ]);
+}
+{
+  const next = feed();
+  addCase("an-event-before-a-failed-hydration-arms-no-retry", { storage: SHOWN }, [
+    snapshot(next()), hydrateFail(0), advance(5000), advance(5000),
+  ]);
+}
+{
+  const next = feed();
+  addCase("a-retry-that-an-event-overtook-still-asks-once", { storage: SHOWN }, [
+    hydrateFail(0), advance(2000), snapshot(next()), advance(3000), advance(5000),
+  ]);
+}
+{
+  const next = feed();
+  addCase("hydration-in-move-mode-renders-after-the-mode", { storage: SHOWN }, [
+    move(true), hydrate(0, next({ jungler: jungler({ location: "Dragon Pit" }) }), { frameAge: 500 }), move(false),
   ]);
 }
 

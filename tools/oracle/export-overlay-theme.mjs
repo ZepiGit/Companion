@@ -1400,6 +1400,27 @@ async function measureJungler(browser) {
       await state.context.close();
     }
   }
+  // The card in move mode: `body.moving #jungler` has `min-width: 90px` where
+  // the plate otherwise has 190. A card whose content is narrower than 190
+  // shrinks, one that is wider does not.
+  found.moveBoxes = {};
+  for (const [name, variant, reason] of [["compact", "loading_icons", "Wait"], ["wide", "tracking", undefined]]) {
+    const state = await openJungler(browser, `jungle=${variant}&jungleFrozen`);
+    try {
+      await state.page.evaluate(
+        ([shown, text]) => jungleOf(901, shown, text ? (snapshot) => { snapshot.reason = text; } : undefined),
+        [variant, reason],
+      );
+      await state.page.waitForSelector("#jungler .op-title", { state: "attached", timeout: 15000 });
+      const normal = await state.page.evaluate(readBoxes);
+      await state.page.evaluate(() => previewRuntime.emit("move-mode", { on: true }));
+      await state.page.waitForSelector("body.moving", { state: "attached", timeout: 15000 });
+      const moving = await state.page.evaluate(readBoxes);
+      found.moveBoxes[name] = { normal, moving };
+    } finally {
+      await state.context.close();
+    }
+  }
   return found;
 }
 

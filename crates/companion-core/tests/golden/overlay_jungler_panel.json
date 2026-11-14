@@ -133,6 +133,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -329,6 +330,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -525,6 +527,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -721,6 +724,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -917,6 +921,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -1113,6 +1118,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -1309,6 +1315,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -1505,6 +1512,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -1701,6 +1709,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -1897,6 +1906,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -2093,6 +2103,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -2284,6 +2295,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -2475,6 +2487,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -2638,6 +2651,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -2829,6 +2843,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -3014,6 +3029,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -3148,6 +3164,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -3235,6 +3252,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -3322,6 +3340,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -3409,6 +3428,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -3496,6 +3516,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -3601,6 +3622,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -3706,6 +3728,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -3811,6 +3834,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -4017,6 +4041,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -4085,6 +4110,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -4456,6 +4482,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -4562,6 +4589,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -4626,6 +4654,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -4690,6 +4719,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5034,6 +5064,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5135,6 +5166,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5194,6 +5226,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5253,6 +5286,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5428,6 +5462,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5529,6 +5564,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5588,6 +5624,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5647,6 +5684,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5706,6 +5744,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5765,6 +5804,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -5819,6 +5859,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -5892,6 +5933,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -5946,6 +5988,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -6171,6 +6214,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -6225,6 +6269,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -6716,6 +6761,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -6817,6 +6863,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -6876,6 +6923,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -6935,6 +6983,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -6994,6 +7043,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -7072,6 +7122,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -7173,6 +7224,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -7232,6 +7284,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -7291,6 +7344,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -8085,6 +8139,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -8144,6 +8199,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -8276,6 +8332,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -9865,6 +9922,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -9978,6 +10036,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -10049,6 +10108,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -10120,6 +10180,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -10186,6 +10247,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10271,6 +10333,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10337,6 +10400,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10403,6 +10467,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10429,6 +10494,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10514,6 +10580,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10599,6 +10666,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10665,6 +10733,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10750,6 +10819,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10816,6 +10886,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10901,6 +10972,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -10967,6 +11039,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11052,6 +11125,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11118,6 +11192,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11203,6 +11278,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11269,6 +11345,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11354,6 +11431,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11420,6 +11498,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11505,6 +11584,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11571,6 +11651,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11656,6 +11737,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11722,6 +11804,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11807,6 +11890,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11873,6 +11957,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -11958,6 +12043,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12024,6 +12110,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12109,6 +12196,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12175,6 +12263,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12260,6 +12349,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12326,6 +12416,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12411,6 +12502,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12477,6 +12569,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12562,6 +12655,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12628,6 +12722,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12713,6 +12808,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12779,6 +12875,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12864,6 +12961,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -12930,6 +13028,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -13015,6 +13114,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -13081,6 +13181,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -13147,6 +13248,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -13201,6 +13303,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -13255,6 +13358,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -13423,6 +13527,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -13536,6 +13641,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -13700,6 +13806,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -13995,6 +14102,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -14108,6 +14216,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -14179,6 +14288,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -14245,6 +14355,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -14330,6 +14441,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -14598,6 +14710,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -14706,6 +14819,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -14796,6 +14910,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -14909,6 +15024,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -15028,6 +15144,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -15254,6 +15371,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -15355,6 +15473,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -15433,6 +15552,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -15459,6 +15579,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -15504,6 +15625,7 @@
             "tree": null
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -15558,6 +15680,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -15631,6 +15754,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -15922,6 +16046,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -16023,6 +16148,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -16096,6 +16222,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -16169,6 +16296,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -16223,6 +16351,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -16268,6 +16397,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -16533,6 +16663,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -16554,6 +16685,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -16575,6 +16707,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -16725,6 +16858,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -16826,6 +16960,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -16904,6 +17039,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -16963,6 +17099,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -17114,6 +17251,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -17215,6 +17353,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -17293,6 +17432,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -17545,6 +17685,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -17646,6 +17787,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -17688,6 +17830,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -17835,6 +17978,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -17936,6 +18080,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -17962,6 +18107,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -17988,6 +18134,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -18047,6 +18194,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -18167,6 +18315,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -18268,6 +18417,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -18294,6 +18444,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -18412,6 +18563,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -18513,6 +18665,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -18539,6 +18692,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -18692,6 +18846,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -18760,6 +18915,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -18838,6 +18994,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -19044,6 +19201,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -19150,6 +19308,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -19214,6 +19373,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -19278,6 +19438,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -19342,6 +19503,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -19497,6 +19659,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -19598,6 +19761,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -19657,6 +19821,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -19716,6 +19881,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -19974,6 +20140,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -20092,6 +20259,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -20187,6 +20355,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -20282,6 +20451,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -20358,6 +20528,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -20453,6 +20624,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -20517,6 +20689,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -20677,6 +20850,7 @@
             "tree": null
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -20698,6 +20872,7 @@
             "tree": null
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -20752,6 +20927,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -21019,6 +21195,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -21120,6 +21297,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -21165,6 +21343,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -21243,6 +21422,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -21349,6 +21529,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -21886,6 +22067,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -21998,6 +22180,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22068,6 +22251,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22133,6 +22317,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22198,6 +22383,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22268,6 +22454,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22338,6 +22525,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22403,6 +22591,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22468,6 +22657,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22533,6 +22723,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22692,6 +22883,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22793,6 +22985,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22852,6 +23045,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22911,6 +23105,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -22970,6 +23165,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -23140,6 +23336,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -23241,6 +23438,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -23300,6 +23498,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -23467,6 +23666,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -23568,6 +23768,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -23627,6 +23828,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -23728,6 +23930,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -23924,6 +24127,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -23978,6 +24182,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -24725,6 +24930,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -24774,6 +24980,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -24795,6 +25002,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -24832,6 +25040,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -24881,6 +25090,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -24930,6 +25140,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -24979,6 +25190,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -25028,6 +25240,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": null,
@@ -25082,6 +25295,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -25183,6 +25397,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -25412,6 +25627,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -25480,6 +25696,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -25558,6 +25775,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -25659,6 +25877,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -25718,6 +25937,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -25796,6 +26016,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -25956,6 +26177,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -26057,6 +26279,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -26083,6 +26306,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -26482,6 +26706,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -26536,6 +26761,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -26590,6 +26816,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -26644,6 +26871,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -26703,6 +26931,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -26980,6 +27209,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -27081,6 +27311,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -27140,6 +27371,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -27199,6 +27431,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -27258,6 +27491,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -27284,6 +27518,7 @@
             "tree": null
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -27347,6 +27582,7 @@
             "tree": null
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -27373,6 +27609,7 @@
             "tree": null
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -27600,6 +27837,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -27701,6 +27939,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -27760,6 +27999,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -27819,6 +28059,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -27878,6 +28119,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -27956,6 +28198,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -28212,6 +28455,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -28313,6 +28557,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -28372,6 +28617,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -28431,6 +28677,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -28490,6 +28737,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -28613,6 +28861,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -28672,6 +28921,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -28795,6 +29045,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -28918,6 +29169,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -29104,6 +29356,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -29353,6 +29606,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -29643,6 +29897,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -29983,6 +30238,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30084,6 +30340,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30143,6 +30400,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30202,6 +30460,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30325,6 +30584,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30384,6 +30644,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30507,6 +30768,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30566,6 +30828,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30689,6 +30952,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30748,6 +31012,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30871,6 +31136,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -30930,6 +31196,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31053,6 +31320,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31112,6 +31380,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31235,6 +31504,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31294,6 +31564,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31417,6 +31688,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31476,6 +31748,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31599,6 +31872,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31658,6 +31932,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31781,6 +32056,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31840,6 +32116,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -31963,6 +32240,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32022,6 +32300,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32145,6 +32424,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32246,6 +32526,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32305,6 +32586,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32364,6 +32646,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32423,6 +32706,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32482,6 +32766,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32541,6 +32826,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32600,6 +32886,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32659,6 +32946,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -32964,6 +33252,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -33065,6 +33354,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -33124,6 +33414,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -33183,6 +33474,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -33621,6 +33913,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -33680,6 +33973,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -34055,6 +34349,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -34392,6 +34687,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -34493,6 +34789,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -34552,6 +34849,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -34611,6 +34909,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -34860,6 +35159,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -34919,6 +35219,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -35135,6 +35436,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -35869,6 +36171,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -35970,6 +36273,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -36029,6 +36333,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -36130,6 +36435,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -36189,6 +36495,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -36532,6 +36839,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -36633,6 +36941,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -36692,6 +37001,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -36751,6 +37061,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -37000,6 +37311,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -37059,6 +37371,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -38019,6 +38332,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -38120,6 +38434,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -38179,6 +38494,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -38280,6 +38596,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -38635,6 +38952,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -38736,6 +39054,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -38795,6 +39114,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -38854,6 +39174,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -39098,6 +39419,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -39171,6 +39493,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -39230,6 +39553,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -39331,6 +39655,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -39494,6 +39819,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -39595,6 +39921,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -39654,6 +39981,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -39732,6 +40060,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -39791,6 +40120,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -39892,6 +40222,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -40124,6 +40455,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -40225,6 +40557,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -40284,6 +40617,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -40343,6 +40677,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -40592,6 +40927,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -40693,6 +41029,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -40912,6 +41249,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -41013,6 +41351,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -41072,6 +41411,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -41173,6 +41513,7 @@
             ]
           },
           "rebuilt": false,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -41434,6 +41775,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -41530,6 +41872,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -41603,6 +41946,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -41676,6 +42020,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -41749,6 +42094,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": true,
             "rect": {
@@ -41932,6 +42278,7 @@
             ]
           },
           "rebuilt": true,
+          "hydrationCalls": 1,
           "heat": {
             "hidden": false,
             "rect": {
@@ -42011,6 +42358,4338 @@
                     71
                   ],
                   "alpha": 0.25875
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "startup-with-an-existing-snapshot-and-no-later-event",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "startup-with-an-existing-snapshot-and-no-later-event",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          },
+          "icons": true
+        },
+        [
+          {
+            "op": "advance",
+            "ms": 10
+          },
+          {
+            "op": "hydrate",
+            "call": 0,
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 1,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": "Red Krugs",
+                "miaDuration": 62,
+                "isMia": true,
+                "lastSeenAtGameTime": 538
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": {
+                "type": "jungler_sighting",
+                "champion": "Hecarim",
+                "location": "Dragon Pit",
+                "region": "river",
+                "unseen_s": 20,
+                "game_time": 600,
+                "timestamp": 1700000000,
+                "reason": "appeared"
+              }
+            },
+            "stamp": true,
+            "frameAge": 1000,
+            "sightingAge": 2000
+          },
+          {
+            "op": "advance",
+            "ms": 1000
+          },
+          {
+            "op": "advance",
+            "ms": 2500
+          },
+          {
+            "op": "advance",
+            "ms": 1000
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--danger",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "img",
+                        "class": "ov-jungler__icon",
+                        "src": "champ:120"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__chip",
+                        "text": "MIA 1:02"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "Last seen: Red Krugs"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "gank-sighting gank-sighting--fresh",
+                "text": "Enemy jungler — Dragon Pit ",
+                "children": [
+                  {
+                    "tag": "span",
+                    "class": "gank-sighting__ago",
+                    "text": "0s ago"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 1010,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": [
+                {
+                  "x": 190,
+                  "y": 190,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    134,
+                    75
+                  ],
+                  "alpha": 0.6136363636363635
+                },
+                {
+                  "x": 95,
+                  "y": 285,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    172,
+                    76
+                  ],
+                  "alpha": 0.15340909090909088
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--danger",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "img",
+                        "class": "ov-jungler__icon",
+                        "src": "champ:120"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__chip",
+                        "text": "MIA 1:02"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "Last seen: Red Krugs"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "gank-sighting gank-sighting--fresh",
+                "text": "Enemy jungler — Dragon Pit ",
+                "children": [
+                  {
+                    "tag": "span",
+                    "class": "gank-sighting__ago",
+                    "text": "1s ago"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--danger",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "img",
+                        "class": "ov-jungler__icon",
+                        "src": "champ:120"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__chip",
+                        "text": "MIA 1:02"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "Last seen: Red Krugs"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "gank-sighting gank-sighting--fresh",
+                "text": "Enemy jungler — Dragon Pit ",
+                "children": [
+                  {
+                    "tag": "span",
+                    "class": "gank-sighting__ago",
+                    "text": "3s ago"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--danger",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "img",
+                        "class": "ov-jungler__icon",
+                        "src": "champ:120"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__chip",
+                        "text": "MIA 1:02"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "Last seen: Red Krugs"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "gank-sighting gank-sighting--fresh",
+                "text": "Enemy jungler — Dragon Pit ",
+                "children": [
+                  {
+                    "tag": "span",
+                    "class": "gank-sighting__ago",
+                    "text": "4s ago"
+                  }
+                ]
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 4515,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a-hydrated-frame-older-than-its-lifetime-is-not-a-new-frame",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "a-hydrated-frame-older-than-its-lifetime-is-not-a-new-frame",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "hydrate",
+            "call": 0,
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 1,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": null
+            },
+            "stamp": true,
+            "frameAge": 10000
+          },
+          {
+            "op": "live",
+            "gameTime": 600
+          },
+          {
+            "op": "advance",
+            "ms": 1000
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        }
+      ]
+    },
+    {
+      "id": "a-hydrated-frame-inside-its-lifetime-lives-from-its-arrival",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "a-hydrated-frame-inside-its-lifetime-lives-from-its-arrival",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "hydrate",
+            "call": 0,
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 1,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": null
+            },
+            "stamp": true,
+            "frameAge": 3000
+          },
+          {
+            "op": "advance",
+            "ms": 3000
+          },
+          {
+            "op": "advance",
+            "ms": 499
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 1000,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": [
+                {
+                  "x": 190,
+                  "y": 190,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    134,
+                    75
+                  ],
+                  "alpha": 0.6136363636363635
+                },
+                {
+                  "x": 95,
+                  "y": 285,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    172,
+                    76
+                  ],
+                  "alpha": 0.15340909090909088
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        }
+      ]
+    },
+    {
+      "id": "a-hydrated-sighting-has-a-strip-only-while-it-is-younger-than-the-strip-lifetime",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "a-hydrated-sighting-has-a-strip-only-while-it-is-younger-than-the-strip-lifetime",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "hydrate",
+            "call": 0,
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 1,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": {
+                "type": "jungler_sighting",
+                "champion": "Hecarim",
+                "location": "Dragon Pit",
+                "region": "river",
+                "unseen_s": 20,
+                "game_time": 600,
+                "timestamp": 1700000000,
+                "reason": "appeared"
+              }
+            },
+            "stamp": true,
+            "sightingAge": 100000
+          },
+          {
+            "op": "advance",
+            "ms": 1000
+          },
+          {
+            "op": "snapshot",
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 2,
+              "sessionKey": "g2",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": {
+                "type": "jungler_sighting",
+                "champion": "Hecarim",
+                "location": "Dragon Pit",
+                "region": "river",
+                "unseen_s": 20,
+                "game_time": 600,
+                "timestamp": 1700000005,
+                "reason": "appeared"
+              }
+            },
+            "stamp": true
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "gank-sighting gank-sighting--fresh",
+                "text": "Enemy jungler — Dragon Pit ",
+                "children": [
+                  {
+                    "tag": "span",
+                    "class": "gank-sighting__ago",
+                    "text": "0s ago"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 1000,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": [
+                {
+                  "x": 190,
+                  "y": 190,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    134,
+                    75
+                  ],
+                  "alpha": 0.6136363636363635
+                },
+                {
+                  "x": 95,
+                  "y": 285,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    172,
+                    76
+                  ],
+                  "alpha": 0.15340909090909088
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "gank-sighting gank-sighting--fresh",
+                "text": "Enemy jungler — Dragon Pit ",
+                "children": [
+                  {
+                    "tag": "span",
+                    "class": "gank-sighting__ago",
+                    "text": "1s ago"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "gank-sighting gank-sighting--fresh",
+                "text": "Enemy jungler — Dragon Pit ",
+                "children": [
+                  {
+                    "tag": "span",
+                    "class": "gank-sighting__ago",
+                    "text": "0s ago"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        }
+      ]
+    },
+    {
+      "id": "a-hydrated-sighting-older-than-the-strip-lifetime-has-no-strip",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "a-hydrated-sighting-older-than-the-strip-lifetime-has-no-strip",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "hydrate",
+            "call": 0,
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 1,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": {
+                "type": "jungler_sighting",
+                "champion": "Hecarim",
+                "location": "Dragon Pit",
+                "region": "river",
+                "unseen_s": 20,
+                "game_time": 600,
+                "timestamp": 1700000000,
+                "reason": "appeared"
+              }
+            },
+            "stamp": true,
+            "sightingAge": 200000
+          },
+          {
+            "op": "advance",
+            "ms": 1000
+          },
+          {
+            "op": "advance",
+            "ms": 1000
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 1000,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": [
+                {
+                  "x": 190,
+                  "y": 190,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    134,
+                    75
+                  ],
+                  "alpha": 0.6136363636363635
+                },
+                {
+                  "x": 95,
+                  "y": 285,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    172,
+                    76
+                  ],
+                  "alpha": 0.15340909090909088
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        }
+      ]
+    },
+    {
+      "id": "a-hydrated-copy-of-a-frame-an-event-brought-is-a-repeat",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "a-hydrated-copy-of-a-frame-an-event-brought-is-a-repeat",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "snapshot",
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 1,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": "Dragon Pit",
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": null
+            },
+            "stamp": true
+          },
+          {
+            "op": "advance",
+            "ms": 2000
+          },
+          {
+            "op": "hydrate",
+            "call": 0,
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 99,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": null
+            },
+            "stamp": true,
+            "frameAge": 100
+          },
+          {
+            "op": "advance",
+            "ms": 1499
+          },
+          {
+            "op": "advance",
+            "ms": 10
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--info",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__chip",
+                        "text": "Spotted"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "Dragon Pit"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 1000,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": [
+                {
+                  "x": 190,
+                  "y": 190,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    134,
+                    75
+                  ],
+                  "alpha": 0.6136363636363635
+                },
+                {
+                  "x": 95,
+                  "y": 285,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    172,
+                    76
+                  ],
+                  "alpha": 0.15340909090909088
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--info",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__chip",
+                        "text": "Spotted"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "Dragon Pit"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        }
+      ]
+    },
+    {
+      "id": "an-older-hydrated-snapshot-than-the-events-is-dropped",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "an-older-hydrated-snapshot-than-the-events-is-dropped",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "snapshot",
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 5,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": "Dragon Pit",
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": null
+            },
+            "stamp": true
+          },
+          {
+            "op": "hydrate",
+            "call": 0,
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 3,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": null
+            },
+            "stamp": true
+          },
+          {
+            "op": "advance",
+            "ms": 100
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--info",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__chip",
+                        "text": "Spotted"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "Dragon Pit"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 1000,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": [
+                {
+                  "x": 190,
+                  "y": 190,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    134,
+                    75
+                  ],
+                  "alpha": 0.6136363636363635
+                },
+                {
+                  "x": 95,
+                  "y": 285,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    172,
+                    76
+                  ],
+                  "alpha": 0.15340909090909088
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--info",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__chip",
+                        "text": "Spotted"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "Dragon Pit"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--info",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__chip",
+                        "text": "Spotted"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "Dragon Pit"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        }
+      ]
+    },
+    {
+      "id": "a-failed-hydration-is-asked-again-after-5-seconds-until-there-is-a-snapshot",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "a-failed-hydration-is-asked-again-after-5-seconds-until-there-is-a-snapshot",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "hydrateFail",
+            "call": 0
+          },
+          {
+            "op": "advance",
+            "ms": 4999
+          },
+          {
+            "op": "advance",
+            "ms": 1
+          },
+          {
+            "op": "hydrateFail",
+            "call": 1
+          },
+          {
+            "op": "advance",
+            "ms": 4999
+          },
+          {
+            "op": "advance",
+            "ms": 1
+          },
+          {
+            "op": "hydrate",
+            "call": 2,
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 1,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": null
+            },
+            "stamp": true
+          },
+          {
+            "op": "advance",
+            "ms": 10000
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": false,
+          "hydrationCalls": 2,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": true,
+          "hydrationCalls": 2,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": false,
+          "hydrationCalls": 2,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": false,
+          "hydrationCalls": 3,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 3,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 11000,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": [
+                {
+                  "x": 190,
+                  "y": 190,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    134,
+                    75
+                  ],
+                  "alpha": 0.6136363636363635
+                },
+                {
+                  "x": 95,
+                  "y": 285,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    172,
+                    76
+                  ],
+                  "alpha": 0.15340909090909088
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 3,
+          "heat": {
+            "hidden": true,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 14505,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "an-invalid-hydration-answer-is-a-failure",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "an-invalid-hydration-answer-is-a-failure",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "hydrate",
+            "call": 0,
+            "payload": {
+              "schemaVersion": 2,
+              "revision": 1
+            },
+            "stamp": true
+          },
+          {
+            "op": "advance",
+            "ms": 5000
+          },
+          {
+            "op": "hydrate",
+            "call": 1,
+            "payload": {
+              "nothing": true
+            },
+            "stamp": true
+          },
+          {
+            "op": "advance",
+            "ms": 5000
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": false,
+          "hydrationCalls": 2,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": true,
+          "hydrationCalls": 2,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": false,
+          "hydrationCalls": 3,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        }
+      ]
+    },
+    {
+      "id": "an-event-before-a-failed-hydration-arms-no-retry",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "an-event-before-a-failed-hydration-arms-no-retry",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "snapshot",
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 1,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": null
+            },
+            "stamp": true
+          },
+          {
+            "op": "hydrateFail",
+            "call": 0
+          },
+          {
+            "op": "advance",
+            "ms": 5000
+          },
+          {
+            "op": "advance",
+            "ms": 5000
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 1000,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": [
+                {
+                  "x": 190,
+                  "y": 190,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    134,
+                    75
+                  ],
+                  "alpha": 0.6136363636363635
+                },
+                {
+                  "x": 95,
+                  "y": 285,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    172,
+                    76
+                  ],
+                  "alpha": 0.15340909090909088
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 4505,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": []
+            }
+          ]
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        }
+      ]
+    },
+    {
+      "id": "a-retry-that-an-event-overtook-still-asks-once",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "a-retry-that-an-event-overtook-still-asks-once",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "hydrateFail",
+            "call": 0
+          },
+          {
+            "op": "advance",
+            "ms": 2000
+          },
+          {
+            "op": "snapshot",
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 1,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": null,
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": null
+            },
+            "stamp": true
+          },
+          {
+            "op": "advance",
+            "ms": 3000
+          },
+          {
+            "op": "advance",
+            "ms": 5000
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 3000,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": [
+                {
+                  "x": 190,
+                  "y": 190,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    134,
+                    75
+                  ],
+                  "alpha": 0.6136363636363635
+                },
+                {
+                  "x": 95,
+                  "y": 285,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    172,
+                    76
+                  ],
+                  "alpha": 0.15340909090909088
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 2,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--muted",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "No sightings yet"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": false,
+          "hydrationCalls": 2,
+          "heat": {
+            "hidden": true,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 6505,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hydration-in-move-mode-renders-after-the-mode",
+      "fn": "Date.__junglerPanelOracle",
+      "args": [
+        "hydration-in-move-mode-renders-after-the-mode",
+        {
+          "storage": {
+            "overlayHold_v1": "{\"jungler\":{\"mode\":\"always\",\"key\":\"Tab\"}}"
+          }
+        },
+        [
+          {
+            "op": "move",
+            "on": true
+          },
+          {
+            "op": "hydrate",
+            "call": 0,
+            "payload": {
+              "schemaVersion": 1,
+              "revision": 1,
+              "sessionKey": "g1",
+              "gameTime": 600,
+              "status": "tracking",
+              "reason": null,
+              "config": {
+                "enabled": true,
+                "heatmapEnabled": true,
+                "calloutsEnabled": true,
+                "lostAfterSeconds": 15
+              },
+              "observedAtUnixMs": 0,
+              "geometry": {
+                "gameClientRectPx": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "minimapRectPx": {
+                  "x": 1520,
+                  "y": 680,
+                  "width": 380,
+                  "height": 380
+                }
+              },
+              "jungler": {
+                "champion": "Hecarim",
+                "championId": 120,
+                "isDead": false,
+                "respawnSeconds": null,
+                "location": "Dragon Pit",
+                "region": null,
+                "lastKnownLocation": null,
+                "miaDuration": 0,
+                "isMia": false,
+                "lastSeenAtGameTime": null
+              },
+              "probability": {
+                "type": "jungler_probability",
+                "champion": "Hecarim",
+                "cells": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "p": 0.4
+                  },
+                  {
+                    "x": 0.25,
+                    "y": 0.75,
+                    "p": 0.1
+                  }
+                ],
+                "unseen_s": 5,
+                "spread": 0.1,
+                "is_dead": false,
+                "respawn_in_s": null,
+                "game_time": 600,
+                "timestamp": 1700000000
+              },
+              "sighting": null
+            },
+            "stamp": true,
+            "frameAge": 500
+          },
+          {
+            "op": "move",
+            "on": false
+          }
+        ]
+      ],
+      "result": [
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": true,
+            "tree": null
+          },
+          "rebuilt": false,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": true,
+            "rect": null,
+            "canvasHidden": false,
+            "backing": [
+              300,
+              150
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": true,
+            "tag": ""
+          },
+          "draws": []
+        },
+        {
+          "panel": {
+            "hidden": false,
+            "tree": [
+              {
+                "tag": "div",
+                "class": "op-title",
+                "text": "Enemy jungler"
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler ov-jungler--info",
+                "children": [
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__head",
+                    "children": [
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__name",
+                        "text": "Hecarim"
+                      },
+                      {
+                        "tag": "span",
+                        "class": "ov-jungler__chip",
+                        "text": "Spotted"
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "div",
+                    "class": "ov-jungler__detail",
+                    "text": "Dragon Pit"
+                  }
+                ]
+              },
+              {
+                "tag": "div",
+                "class": "ov-jungler__note",
+                "text": "Heatmap is an estimate, not observed."
+              }
+            ]
+          },
+          "rebuilt": true,
+          "hydrationCalls": 1,
+          "heat": {
+            "hidden": false,
+            "rect": {
+              "left": 1520,
+              "top": 680,
+              "width": 380,
+              "height": 380
+            },
+            "canvasHidden": false,
+            "backing": [
+              380,
+              380
+            ],
+            "respawnHidden": true,
+            "chip": "",
+            "tagHidden": false,
+            "tag": "Estimate"
+          },
+          "draws": [
+            {
+              "at": 1000,
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "clear": [
+                0,
+                0,
+                380,
+                380
+              ],
+              "blobs": [
+                {
+                  "x": 190,
+                  "y": 190,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    134,
+                    75
+                  ],
+                  "alpha": 0.6136363636363635
+                },
+                {
+                  "x": 95,
+                  "y": 285,
+                  "radius": 26.6,
+                  "color": [
+                    255,
+                    172,
+                    76
+                  ],
+                  "alpha": 0.15340909090909088
                 }
               ]
             }

@@ -5,8 +5,8 @@
 
 use companion_core::i18n::Lang;
 use companion_core::overlay::jungler_page::{
-    glow_opacity, strip_glow, Body, Clocks, Env, Level, Page, Speech, CLOCK_RESOLUTION_MS, FADE_MS,
-    STRIP_PULSE_MS,
+    glow_opacity, strip_glow, Body, Clocks, Env, IconLookup, Level, Page, Speech,
+    CLOCK_RESOLUTION_MS, FADE_MS, STRIP_PULSE_MS,
 };
 use companion_core::overlay::minimap_layer::Origin;
 use serde_json::{json, Value};
@@ -24,6 +24,7 @@ fn env() -> Env {
         }),
         animates: true,
         speech: Speech::Ready,
+        icon: IconLookup::default(),
     }
 }
 

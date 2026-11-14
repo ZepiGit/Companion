@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use companion_core::overlay::jungler_page::{
-    Body, Canvas, Content, Detail, Draw, Level, PanelNode, Speech,
+    Body, Canvas, Content, Detail, Draw, HydrationId, IconLookup, Level, PanelNode, Speech,
 };
 use companion_core::overlay::minimap_layer::Origin;
 use companion_ipc::events::{AppEvent, EventName};
@@ -67,13 +67,35 @@ impl Clock {
     }
 }
 
-/// The host side: the jungler asks it for nothing.
-pub struct Host;
+/// The host side: records the snapshot requests of the tracker.
+#[derive(Default)]
+pub struct Host {
+    pub requests: std::sync::Mutex<Vec<HydrationId>>,
+}
 
 impl Shell for Host {
     fn save_panel_pos(&self, _mutation: companion_core::prefs::Mutation) {}
 
     fn finish_move_mode(&self) {}
+
+    fn fetch_jungler_snapshot(&self, id: HydrationId) {
+        self.requests.lock().expect("requests").push(id);
+    }
+}
+
+impl Host {
+    pub fn request(&self, call: u64) -> HydrationId {
+        *self
+            .requests
+            .lock()
+            .expect("requests")
+            .get(call as usize)
+            .unwrap_or_else(|| panic!("no snapshot request {call}"))
+    }
+
+    pub fn count(&self) -> usize {
+        self.requests.lock().expect("requests").len()
+    }
 }
 
 pub struct Case {
@@ -164,9 +186,9 @@ pub fn state_of(setup: &Value, clock: &Clock) -> OverlayState {
 
 /// One op of the oracle, except the ones that move time or the window, on
 /// `state` through the entries the shell has.
-pub fn apply_event_op(state: &mut OverlayState, clock: &Clock, op: &Value) {
+pub fn apply_event_op(state: &mut OverlayState, clock: &Clock, host: &Host, op: &Value) {
     let mut receive = |name: EventName, payload: Value| {
-        receive_event(state, &event(name, payload), None, &Host);
+        receive_event(state, &event(name, payload), None, host);
     };
     match op["op"].as_str().expect("op") {
         "snapshot" => {
@@ -207,6 +229,7 @@ pub struct Run {
     pub clock: Clock,
     pub origin: Origin,
     pub icons: bool,
+    pub host: Host,
     /// How often the card's children were replaced when the last snapshot
     /// was taken.
     rebuilds: u64,
@@ -217,8 +240,19 @@ impl Run {
         let clock = Clock::new();
         let mut state = state_of(setup, &clock);
         let origin = origin_of(setup);
+        // The catalogue knows every champion once the case says so.
+        if setup["icons"].as_bool().unwrap_or(false) {
+            state.set_icon_lookup(IconLookup::new(|id| Some(format!("champ:{id}"))));
+        }
         state.set_window_origin(Some(origin));
         state.jungler_record(true);
+        // The tracker listens and asks the host for its snapshot, as the page
+        // does when it loads.
+        state.connect_jungler();
+        let host = Host::default();
+        for id in state.take_jungler_requests() {
+            host.fetch_jungler_snapshot(id);
+        }
         // The page rendered while it started; the case counts from here.
         state.jungler_take_draws();
         let rebuilds = state.jungler().node().rebuilds;
@@ -227,7 +261,15 @@ impl Run {
             clock,
             origin,
             icons: setup["icons"].as_bool().unwrap_or(false),
+            host,
             rebuilds,
+        }
+    }
+
+    /// The requests the tracker made on its own (a retry), sent to the host.
+    fn send_requests(&mut self) {
+        for id in self.state.take_jungler_requests() {
+            self.host.fetch_jungler_snapshot(id);
         }
     }
 
@@ -240,6 +282,7 @@ impl Run {
     pub fn frame(&mut self) {
         let now = self.now();
         self.state.run_jungler(now);
+        self.send_requests();
     }
 
     /// Both clocks move by `ms`; every timer of the page and, while a fade
@@ -287,7 +330,30 @@ impl Run {
                 }
                 self.state.set_window_origin(Some(self.origin));
             }
-            _ => apply_event_op(&mut self.state, &self.clock, op),
+            "hydrate" => {
+                let id = self.host.request(op["call"].as_u64().expect("call"));
+                let wall = self.clock.wall();
+                let mut payload = op["payload"].clone();
+                payload["observedAtUnixMs"] = json!(wall - op["stamp"].as_f64().unwrap_or(0.0));
+                for (key, age) in [("probability", "frameAge"), ("sighting", "sightingAge")] {
+                    if payload[key].is_object() {
+                        let age = op[age].as_f64().unwrap_or(0.0);
+                        payload[key]["timestamp"] = json!((wall - age) / 1000.0);
+                    }
+                }
+                self.state.commit_jungler_snapshot(id, Ok(payload));
+                self.send_requests();
+            }
+            "hydrateFail" => {
+                let id = self.host.request(op["call"].as_u64().expect("call"));
+                self.state
+                    .commit_jungler_snapshot(id, Err("offline".to_owned()));
+                self.send_requests();
+            }
+            _ => {
+                apply_event_op(&mut self.state, &self.clock, &self.host, op);
+                self.send_requests();
+            }
         }
     }
 
@@ -308,7 +374,7 @@ impl Run {
 
     /// The card in the shape the oracle records.
     pub fn panel_json(&self) -> Value {
-        panel_json(self.state.jungler().node(), self.icons)
+        panel_json(self.state.jungler().node())
     }
 
     /// The layer and its canvas element.
@@ -337,10 +403,10 @@ impl Run {
 }
 
 /// The card as the DOM carries it.
-pub fn panel_json(node: &PanelNode, icons: bool) -> Value {
+pub fn panel_json(node: &PanelNode) -> Value {
     json!({
         "hidden": node.hidden,
-        "tree": node.content.as_ref().map(|content| content_tree(content, icons)),
+        "tree": node.content.as_ref().map(content_tree),
     })
 }
 
@@ -369,9 +435,8 @@ fn level_class(level: Level) -> &'static str {
     }
 }
 
-/// The children of `#jungler` in the shape of the oracle's `treeOf`; `icons`
-/// says whether the catalogue knows the champion (`champIconUrl`).
-pub fn content_tree(content: &Content, icons: bool) -> Value {
+/// The children of `#jungler` in the shape of the oracle's `treeOf`.
+pub fn content_tree(content: &Content) -> Value {
     let mut children = vec![element(
         "div",
         Some("op-title"),
@@ -393,9 +458,9 @@ pub fn content_tree(content: &Content, icons: bool) -> Value {
             let mut inner = Vec::new();
             if let Some(head) = &card.head {
                 let mut parts = Vec::new();
-                if let Some(id) = head.champion_id.filter(|_| icons) {
+                if let Some(url) = &head.icon {
                     parts.push(json!({
-                        "tag": "img", "class": "ov-jungler__icon", "src": format!("champ:{id}"),
+                        "tag": "img", "class": "ov-jungler__icon", "src": url,
                     }));
                 }
                 parts.push(element(
@@ -580,18 +645,50 @@ pub struct Rig {
     pub harness: egui_kittest::Harness<'static, companion_overlay::app::OverlayApp>,
     pub shared: Arc<std::sync::Mutex<OverlayState>>,
     pub clock: Clock,
+    /// The host the shell talks to: it records the tracker's requests.
+    pub host: Arc<Host>,
+    /// The images the shell shows; the test plays the host that delivers them.
+    pub icons: companion_overlay::icons::IconCache,
 }
 
 impl Rig {
     /// `size` in points of the window.
     pub fn new(setup: &Value, size: egui::Vec2) -> Self {
+        Self::build(setup, size, None)
+    }
+
+    /// A window whose catalogue is `catalog`, which the test fills when it
+    /// likes.
+    pub fn with_catalog(
+        setup: &Value,
+        size: egui::Vec2,
+        catalog: companion_overlay::catalog::ItemCatalog,
+    ) -> Self {
+        Self::build(setup, size, Some(catalog))
+    }
+
+    fn build(
+        setup: &Value,
+        size: egui::Vec2,
+        catalog: Option<companion_overlay::catalog::ItemCatalog>,
+    ) -> Self {
         let clock = Clock::new();
-        let state = state_of(setup, &clock);
+        let mut state = state_of(setup, &clock);
+        // The tracker listens at once, like the process does when its streams
+        // are taken; its request leaves with the first frame.
+        state.connect_jungler();
         let origin = origin_of(setup);
         let shared = Arc::new(std::sync::Mutex::new(state.clone()));
-        let app = companion_overlay::app::OverlayApp::new(state, false)
+        let host = Arc::new(Host::default());
+        let icons = companion_overlay::icons::IconCache::detached();
+        let mut app = companion_overlay::app::OverlayApp::new(state, false)
+            .with_icons(icons.clone())
             .with_shared(Arc::clone(&shared))
+            .with_shell(Arc::clone(&host) as Arc<dyn Shell>)
             .with_reduced_motion(setup["reducedMotion"].as_bool().unwrap_or(false));
+        if let Some(catalog) = catalog {
+            app = app.with_catalog(catalog);
+        }
         let mut harness = egui_kittest::Harness::builder()
             .with_size(size)
             .with_pixels_per_point(origin.scale as f32)
@@ -613,6 +710,8 @@ impl Rig {
             harness,
             shared,
             clock,
+            host,
+            icons,
         };
         rig.harness.run_steps(2);
         rig
@@ -627,7 +726,7 @@ impl Rig {
         }
         {
             let mut state = self.shared.lock().expect("state");
-            apply_event_op(&mut state, &self.clock, op);
+            apply_event_op(&mut state, &self.clock, &self.host, op);
         }
         self.harness.run_steps(2);
     }
