@@ -284,26 +284,37 @@ args!(ImportSettingsArgs {
     json_str: String = "jsonStr",
     mode: String = "mode"
 });
-// The catalog commands: the locale, and whether the caller asks for the load
-// status next to the catalog (`companion_ipc::payloads::catalog`).
+// The catalog commands: the locale, whether the caller asks for the load
+// status next to the catalog, and whether a failure of the newest patch may
+// fall back to its predecessor (`companion_ipc::payloads::catalog`).
 args!(CatalogArgs {
     locale: Option<String> = "locale",
     with_status: Option<bool> = "withStatus",
+    allow_fallback: Option<bool> = "allowFallback",
 });
 
+/// The arguments of a catalog command, bound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogCall {
+    pub locale: Option<String>,
+    pub with_status: Option<bool>,
+    pub allow_fallback: Option<bool>,
+}
+
 /// The arguments of a catalog command (`get_item_db`, `get_static_meta`)
-/// bound as the Tauri wrapper binds them: `(locale, withStatus)`, or the error
-/// of the first parameter that fails. The overlay pipe dispatch binds through
-/// here, so its callers read the same answer as a webview's.
-pub fn catalog_args(
-    cmd: CommandName,
-    args: &Value,
-) -> Result<(Option<String>, Option<bool>), String> {
+/// bound as the Tauri wrapper binds them, or the error of the first parameter
+/// that fails. The overlay pipe dispatch binds through here, so its callers
+/// read the same answer as a webview's.
+pub fn catalog_args(cmd: CommandName, args: &Value) -> Result<CatalogCall, String> {
     let bound = CatalogArgs::bind(&Binder {
         command: cmd.as_str(),
         args: args.as_object(),
     })?;
-    Ok((bound.locale, bound.with_status))
+    Ok(CatalogCall {
+        locale: bound.locale,
+        with_status: bound.with_status,
+        allow_fallback: bound.allow_fallback,
+    })
 }
 
 /// Declares [`Call`], one variant per command with the arguments it was bound

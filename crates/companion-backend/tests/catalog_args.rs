@@ -3,7 +3,7 @@
 //! wrapper through their typed parameters. All three must read the same values
 //! and refuse the same wrong ones with the same text.
 
-use companion_backend::command_args::catalog_args;
+use companion_backend::command_args::{catalog_args, CatalogCall};
 use companion_backend::inproc::InProcBackend;
 use companion_ipc::backend::Backend;
 use companion_ipc::CommandName;
@@ -12,23 +12,68 @@ use std::path::PathBuf;
 
 const CATALOG_COMMANDS: [CommandName; 2] = [CommandName::GetItemDb, CommandName::GetStaticMeta];
 
+fn call(
+    locale: Option<&str>,
+    with_status: Option<bool>,
+    allow_fallback: Option<bool>,
+) -> CatalogCall {
+    CatalogCall {
+        locale: locale.map(str::to_owned),
+        with_status,
+        allow_fallback,
+    }
+}
+
 #[test]
 fn the_status_flag_binds_omitted_null_false_and_true() {
     for cmd in CATALOG_COMMANDS {
         for (args, expected) in [
-            (json!({}), (None, None)),
-            (json!({ "withStatus": null }), (None, None)),
-            (json!({ "withStatus": false }), (None, Some(false))),
-            (json!({ "withStatus": true }), (None, Some(true))),
+            (json!({}), call(None, None, None)),
+            (json!({ "withStatus": null }), call(None, None, None)),
+            (
+                json!({ "withStatus": false }),
+                call(None, Some(false), None),
+            ),
+            (json!({ "withStatus": true }), call(None, Some(true), None)),
             (
                 json!({ "locale": "de_DE", "withStatus": true }),
-                (Some("de_DE".to_owned()), Some(true)),
+                call(Some("de_DE"), Some(true), None),
             ),
-            (json!({ "locale": null }), (None, None)),
-            (json!(null), (None, None)),
+            (json!({ "locale": null }), call(None, None, None)),
+            (json!(null), call(None, None, None)),
+            (
+                json!({ "withStatus": true, "allowFallback": false }),
+                call(None, Some(true), Some(false)),
+            ),
+            (json!({ "allowFallback": null }), call(None, None, None)),
+            (
+                json!({ "allowFallback": true }),
+                call(None, None, Some(true)),
+            ),
         ] {
             assert_eq!(catalog_args(cmd, &args), Ok(expected), "{cmd:?} {args}");
         }
+    }
+}
+
+#[test]
+fn the_fallback_flag_is_checked_after_the_status_flag() {
+    for cmd in CATALOG_COMMANDS {
+        let name = cmd.as_str();
+        assert_eq!(
+            catalog_args(cmd, &json!({ "withStatus": true, "allowFallback": "no" })),
+            Err(format!(
+                "invalid args `allowFallback` for command `{name}`: \
+                 invalid type: string \"no\", expected a boolean"
+            )),
+        );
+        assert_eq!(
+            catalog_args(cmd, &json!({ "withStatus": 1, "allowFallback": "no" })),
+            Err(format!(
+                "invalid args `withStatus` for command `{name}`: \
+                 invalid type: integer `1`, expected a boolean"
+            )),
+        );
     }
 }
 
@@ -90,6 +135,7 @@ async fn the_in_process_backend_refuses_the_same_arguments_with_the_same_text() 
             json!({ "withStatus": [] }),
             json!({ "locale": 5, "withStatus": "yes" }),
             json!({ "locale": [], "withStatus": true }),
+            json!({ "allowFallback": 0 }),
         ] {
             let expected = catalog_args(cmd, &args).unwrap_err();
             assert_eq!(

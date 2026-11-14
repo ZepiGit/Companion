@@ -527,7 +527,7 @@ async fn a_new_locale_replaces_the_table() {
     assert_eq!(target_name(sync.catalog()), "Liandrys Qual");
     assert!(host.calls().contains(&(
         "get_item_db".to_owned(),
-        json!({ "locale": "de_DE", "withStatus": true })
+        json!({ "locale": "de_DE", "withStatus": true, "allowFallback": false })
     )));
 }
 
@@ -1696,5 +1696,33 @@ async fn a_new_patch_keeps_the_rows_it_removed_out_of_the_shop() {
     assert_eq!(
         db.item(current).map(|item| item.asset_version.as_str()),
         Some(NEW)
+    );
+}
+
+#[tokio::test]
+async fn a_warm_load_asks_the_host_not_to_fall_back() {
+    // Only a cold start may take the predecessor (ui/shared.js:354-355,
+    // 500-501): once both tables are in use, the next language is asked with
+    // `allowFallback: false`.
+    let host = FakeHost::new();
+    host.answers("en_US", envelope(newest_patch_items(), NEW, NEW, true));
+    host.answers("de_DE", envelope(newest_patch_items(), NEW, NEW, true));
+    *host.meta.lock().expect("meta") = Some(Ok(meta_answer(NEW, NEW)));
+    let sync = CatalogSync::new(ItemCatalog::new(), host.clone());
+    sync.follow(Some("en_US".to_owned()))
+        .await
+        .expect("English loads");
+    sync.follow(Some("de_DE".to_owned()))
+        .await
+        .expect("German loads");
+    let args: Vec<Value> = host.calls().into_iter().map(|(_, args)| args).collect();
+    assert_eq!(
+        args,
+        [
+            json!({ "locale": "en_US", "withStatus": true }),
+            json!({ "locale": "en_US", "withStatus": true }),
+            json!({ "locale": "de_DE", "withStatus": true, "allowFallback": false }),
+            json!({ "locale": "de_DE", "withStatus": true, "allowFallback": false }),
+        ]
     );
 }

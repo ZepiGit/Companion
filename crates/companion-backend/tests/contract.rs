@@ -197,7 +197,9 @@ fn valid_args(cmd: CommandName) -> Value {
         C::StorageSet => json!({ "key": "timers_v1", "value": "1", "sourceId": "main" }),
         C::StorageRemove => json!({ "key": "timers_v1", "sourceId": "main" }),
         C::ImportSettings => json!({ "jsonStr": "{}", "mode": "merge" }),
-        C::GetItemDb | C::GetStaticMeta => json!({ "locale": "de_DE", "withStatus": true }),
+        C::GetItemDb | C::GetStaticMeta => {
+            json!({ "locale": "de_DE", "withStatus": true, "allowFallback": false })
+        }
     }
 }
 

@@ -560,12 +560,14 @@ fn locale_of(app: &AppHandle, requested: Option<String>) -> String {
 /// shape `LolData.items` has after `normalizeItemData`. With `withStatus` the
 /// table travels in an envelope with the load status, and a failure's text is
 /// a JSON object (`companion_ipc::payloads::catalog`); without it the answer
-/// is unchanged.
+/// is unchanged. `allowFallback: false` (a caller that holds a table) keeps a
+/// failure of the newest patch from falling back to its predecessor.
 #[tauri::command]
 pub async fn get_item_db(
     app: AppHandle,
     locale: Option<String>,
     with_status: Option<bool>,
+    allow_fallback: Option<bool>,
 ) -> Result<Value, String> {
     let dir = data_dir(&app)?;
     let locale = locale_of(&app, locale);
@@ -575,6 +577,7 @@ pub async fn get_item_db(
         &locale,
         std::time::Instant::now,
         with_status == Some(true),
+        allow_fallback != Some(false),
     )
     .await
 }
@@ -586,6 +589,7 @@ pub async fn get_static_meta(
     app: AppHandle,
     locale: Option<String>,
     with_status: Option<bool>,
+    allow_fallback: Option<bool>,
 ) -> Result<Value, String> {
     let dir = data_dir(&app)?;
     let locale = locale_of(&app, locale);
@@ -595,6 +599,7 @@ pub async fn get_static_meta(
         &locale,
         std::time::Instant::now,
         with_status == Some(true),
+        allow_fallback != Some(false),
     )
     .await
 }

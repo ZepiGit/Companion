@@ -161,6 +161,24 @@ pub async fn item_db_load<F: Fetch, C>(
 where
     C: Fn() -> Instant + Send + Sync,
 {
+    item_db_load_with(fetch, cache_dir, locale, clock, true).await
+}
+
+/// [`item_db_load`] that tries the predecessor only with `allow_fallback`.
+/// The JS tries it on a cold start alone (`!this.itemVersion`,
+/// ui/shared.js:354-355): a caller that holds a table asks without, and a
+/// failure of the newest patch is then its answer at once, with no
+/// predecessor work in front of it.
+pub async fn item_db_load_with<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+    clock: C,
+    allow_fallback: bool,
+) -> Result<ItemDbLoad, LoadFailure>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
     let locale = map_locale(locale);
     let manifest = versions_cache().manifest(fetch, &clock).await;
     let manifest = match manifest {
@@ -191,7 +209,7 @@ where
         Err(current) => current,
     };
     let retry_after_ms = retry_after_ms_of(&current);
-    let Some(previous) = previous else {
+    let Some(previous) = previous.filter(|_| allow_fallback) else {
         return Err(manifest.failure(current, retry_after_ms, &clock));
     };
     match load_items(fetch, cache_dir, previous, version, locale, &clock).await {
@@ -220,6 +238,22 @@ pub async fn static_meta_load<F: Fetch, C>(
 where
     C: Fn() -> Instant + Send + Sync,
 {
+    static_meta_load_with(fetch, cache_dir, locale, clock, true).await
+}
+
+/// [`static_meta_load`] that tries the predecessor only with
+/// `allow_fallback` (`!this.metaVersion`, ui/shared.js:500-501), like
+/// [`item_db_load_with`].
+pub async fn static_meta_load_with<F: Fetch, C>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+    clock: C,
+    allow_fallback: bool,
+) -> Result<StaticMetaLoad, LoadFailure>
+where
+    C: Fn() -> Instant + Send + Sync,
+{
     let locale = map_locale(locale);
     let manifest = versions_cache().manifest(fetch, &clock).await;
     let manifest = match manifest {
@@ -242,7 +276,7 @@ where
         Err(current) => current,
     };
     let retry_after_ms = retry_after_ms_of(&current);
-    let Some(previous) = previous else {
+    let Some(previous) = previous.filter(|_| allow_fallback) else {
         return Err(manifest.failure(current, retry_after_ms, &clock));
     };
     match load_meta(fetch, cache_dir, previous, locale).await {
@@ -259,18 +293,21 @@ where
 /// The answer of the `get_item_db` command. Without `with_status` it is what
 /// it always was, the item table keyed by id or the plain error text; with it,
 /// the envelope of [`item_db_reply`] or the JSON error of [`failure_text`].
+/// `allow_fallback` (the `allowFallback` argument, `true` when absent) lets a
+/// failure of the newest patch fall back to its predecessor.
 pub async fn item_db_answer<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
     locale: &str,
     clock: C,
     with_status: bool,
+    allow_fallback: bool,
 ) -> Result<Value, String>
 where
     C: Fn() -> Instant + Send + Sync,
 {
     match (
-        item_db_load(fetch, cache_dir, locale, clock).await,
+        item_db_load_with(fetch, cache_dir, locale, clock, allow_fallback).await,
         with_status,
     ) {
         (Ok(load), true) => Ok(item_db_reply(&load)),
@@ -290,12 +327,13 @@ pub async fn static_meta_answer<F: Fetch, C>(
     locale: &str,
     clock: C,
     with_status: bool,
+    allow_fallback: bool,
 ) -> Result<Value, String>
 where
     C: Fn() -> Instant + Send + Sync,
 {
     match (
-        static_meta_load(fetch, cache_dir, locale, clock).await,
+        static_meta_load_with(fetch, cache_dir, locale, clock, allow_fallback).await,
         with_status,
     ) {
         (Ok(load), true) => Ok(static_meta_reply(&load)),

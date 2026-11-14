@@ -34,13 +34,30 @@ use super::Field;
 /// The argument that asks a catalog command for its load status.
 pub const WITH_STATUS: &str = "withStatus";
 
+/// The argument that keeps a failure of the newest patch from falling back to
+/// its predecessor; absent (the old behaviour) the host falls back.
+pub const ALLOW_FALLBACK: &str = "allowFallback";
+
 /// The arguments of `get_item_db` and `get_static_meta` that ask for the load
-/// status, for `locale` or the host's own when `None`.
+/// status, for `locale` or the host's own when `None`, on a cold start.
 pub fn status_args(locale: Option<&str>) -> Value {
     match locale {
         Some(locale) => json!({ "locale": locale, WITH_STATUS: true }),
         None => json!({ WITH_STATUS: true }),
     }
+}
+
+/// [`status_args`] of a caller that `holds` a catalog already: only a cold
+/// start may take the manifest's predecessor (`!this.itemVersion`,
+/// `!this.metaVersion`, ui/shared.js:354-355, 500-501), so a warm request asks
+/// with `allowFallback: false` and the newest patch's failure is its answer
+/// at once.
+pub fn load_args(locale: Option<&str>, holds: bool) -> Value {
+    let mut args = status_args(locale);
+    if holds {
+        args[ALLOW_FALLBACK] = Value::Bool(false);
+    }
+    args
 }
 
 /// The manifest a load asked (`LolData.version`, `versionStatus`,

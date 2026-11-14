@@ -1418,7 +1418,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     }
     let fetch = FakeFetch::new(files);
     let t0 = Instant::now();
-    let table = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, false)
+    let table = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, false, true)
         .await
         .expect("the table");
     let db = static_data::item_db(&fetch, &dir, LOCALE, move || t0)
@@ -1426,7 +1426,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
         .expect("loads");
     assert_eq!(table, serde_json::to_value(db.items()).unwrap());
     assert!(table.get("items").is_none() && table.get("manifestVersion").is_none());
-    let meta = static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, false)
+    let meta = static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, false, true)
         .await
         .expect("the meta");
     let parsed = static_data::static_meta(&fetch, &dir, LOCALE, move || t0)
@@ -1436,11 +1436,11 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     assert!(meta.get("manifestVersion").is_none());
 
     // With it, the same table travels in the envelope.
-    let envelope = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, true)
+    let envelope = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, true, true)
         .await
         .expect("the envelope");
     assert_eq!(envelope["items"], table);
-    let meta_status = static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, true)
+    let meta_status = static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, true, true)
         .await
         .expect("the meta with status");
     for (key, value) in meta.as_object().unwrap() {
@@ -1461,6 +1461,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
         "de_DE",
         Instant::now,
         false,
+        true,
     )
     .await
     .expect_err("no German table");
@@ -1470,6 +1471,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
         &temp_dir("answers-down"),
         "de_DE",
         Instant::now,
+        true,
         true,
     )
     .await
@@ -1483,6 +1485,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
         "de_DE",
         Instant::now,
         false,
+        true,
     )
     .await
     .expect_err("no meta");

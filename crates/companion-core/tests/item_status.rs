@@ -136,7 +136,7 @@ fn nothing_loaded_is_unavailable_and_the_first_request_loads() {
     assert!(books.loads.is_running());
     assert_eq!(
         books.request(EN, T0),
-        ItemAsk::Join,
+        ItemAsk::Join(1),
         "the same language joins"
     );
 }
@@ -546,7 +546,7 @@ fn a_request_after_the_manifest_window_does_not_join_a_load_asked_before() {
     let old = books.begin(EN, T0 + 10);
     let new = books.begin(EN, T0 + 1_000);
     assert_ne!(old, new);
-    assert_eq!(books.request(EN, T0 + 1_001), ItemAsk::Join);
+    assert_eq!(books.request(EN, T0 + 1_001), ItemAsk::Join(new));
     assert!(!books.answer(old, &report(OLD, OLD, true), T0 + 1_002));
     assert!(books.answer(new, &report(NEW, NEW, true), T0 + 1_003));
     assert_eq!(books.loads.table_version(), Some(NEW));
@@ -691,4 +691,47 @@ fn the_builds_table_of_merged_rows_sells_and_finds_only_the_installed_patch() {
         db.item(1004).map(|item| item.asset_version.as_str()),
         Some(NEW)
     );
+}
+
+#[test]
+fn an_item_request_after_another_answer_named_the_new_patch_does_not_join_the_old_load() {
+    // `load` joins `_itemLoads.get(version + ":" + locale)` only after
+    // `loadVersion()` named the patch (ui/shared.js:335-350): once the meta
+    // answer told V2, a request of the language whose V1 load still runs
+    // starts the V2 load instead of joining one that can only be dropped.
+    let mut books = Books::default();
+    books.install(EN, &report(OLD, OLD, false), T0);
+    let at = T0 + REVALIDATE_BACKOFF_MS;
+    let old = books.begin(EN, at);
+    let old_call = books.manifest.call();
+    let meta_call = books.manifest.call();
+    assert!(books.manifest.hear(meta_call, &news(NEW), at + 1));
+    books.loads.heard(&books.manifest);
+    let new = match books.request(EN, at + 2) {
+        ItemAsk::Begin(generation) => generation,
+        other => panic!("the V2 request must load V2, got {other:?}"),
+    };
+    let new_call = books.manifest.call();
+    // The old answer arrives first and is dropped; the new one installs.
+    books.manifest.hear(old_call, &news(OLD), at + 3);
+    assert_eq!(
+        books
+            .loads
+            .installed(old, &report(OLD, OLD, true), &books.manifest, at + 3),
+        Installed::Overtaken
+    );
+    books.manifest.hear(new_call, &news(NEW), at + 4);
+    assert_eq!(
+        books
+            .loads
+            .installed(new, &report(NEW, NEW, true), &books.manifest, at + 4),
+        Installed::Table
+    );
+    assert_eq!(books.loads.table_version(), Some(NEW));
+
+    // A request of the patch the running load was asked for joins it.
+    let mut books = Books::default();
+    books.install(EN, &report(OLD, OLD, false), T0);
+    let running = books.begin(EN, at);
+    assert_eq!(books.request(EN, at + 1), ItemAsk::Join(running));
 }

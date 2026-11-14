@@ -550,7 +550,8 @@ enum Pending {
 /// is loaded for `en_US` when a case begins, `meta.locale` requests a language
 /// (and starts a load unless that language is loaded, running or locked),
 /// `meta.respond` completes the nth load, `clock.advance` moves the clock the
-/// lock reads, `version.set` moves the manifest to another patch.
+/// lock reads, `version.set` moves the manifest to another patch, and
+/// `version.hold`/`version.release` hold the window's `loadVersion` back.
 ///
 /// The host plays the oracle's `loadVersion`: a load is of the patch the
 /// manifest named when it began, and its answer says so. The model learns a
@@ -574,6 +575,11 @@ struct Chain {
     /// window counts. The harness's own boot load has the number 1 in `meta`,
     /// so load `n` of the oracle is number `n + 2`.
     meta_loads: u64,
+    /// `version.hold` is on: the window's `loadVersion` waits, so its fetches
+    /// start at the release. The host resolves the manifest inside the call,
+    /// so the model begins its loads at once and counts them at the release.
+    held: bool,
+    held_loads: u64,
     now: u64,
     champs: Vec<ChampRef>,
     mode: String,
@@ -617,6 +623,8 @@ impl Chain {
             load_patches: BTreeMap::new(),
             locale: "en_US".to_owned(),
             meta_loads: 0,
+            held: false,
+            held_loads: 0,
             now: 0,
             champs: roster(spec),
             mode: spec["mode"].as_str().unwrap_or("rift").to_owned(),
@@ -678,7 +686,11 @@ impl Chain {
         let due = self.manifest.is_due(self.now);
         let open = self.meta.request_due(key, due, self.now);
         if let Some(chain) = open.began {
-            self.meta_loads += 1;
+            if self.held {
+                self.held_loads += 1;
+            } else {
+                self.meta_loads += 1;
+            }
             let order = self.manifest.call();
             self.load_patches
                 .insert(chain, (self.patch.clone(), order, false));
@@ -764,6 +776,11 @@ impl Chain {
             "meta.respond" => self.respond_meta(step),
             "clock.advance" => self.now += step["ms"].as_u64().unwrap(),
             "version.set" => self.set_patch(step),
+            "version.hold" => self.held = true,
+            "version.release" => {
+                self.held = false;
+                self.meta_loads += std::mem::take(&mut self.held_loads);
+            }
             "hub.refresh" => {
                 let seq = self.hub.begin_pool();
                 self.invokes

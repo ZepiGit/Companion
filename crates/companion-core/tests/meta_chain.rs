@@ -666,33 +666,116 @@ fn a_failure_that_names_no_patch_is_of_the_patch_asked_for_or_the_one_learned_me
 }
 
 #[test]
-fn a_request_after_the_manifest_window_begins_its_own_load_and_the_old_one_counts_no_more() {
+fn a_request_after_the_manifest_window_begins_its_own_load() {
     // `loadMeta` resolves `loadVersion()` before it builds the key
     // (ui/shared.js:484-486, 492): the request after the window does not join
-    // the load asked before it, and that load's answer, success or failure,
-    // resolves without effect (ui/shared.js:587, 608, 614).
+    // the load asked before it.
+    let mut chain = MetaChain::default();
+    let old = begin(&mut chain, key(V1, A), T0);
+    let open = chain.request_due(key(V1, A), true, T0 + 1);
+    let new = open.began.expect("the request asks the host itself");
+    assert_ne!(new, old);
+    assert_eq!(open.start, MetaStart::Chain(new));
+}
+
+#[test]
+fn until_the_manifest_is_resolved_the_old_load_keeps_its_own_outcome() {
+    // `_metaDesiredKey` changes only once `loadVersion()` resolved
+    // (ui/shared.js:484-487): an old load that answers before the due
+    // request's answer named the patch counts as before. A success installs,
+    // a failure fails the attempt that joined it and locks its key
+    // (ui/shared.js:608, 614), and the new patch installs after.
+    let mut chain = MetaChain::default();
+    let old = begin(&mut chain, key(V1, A), T0);
+    let new = chain
+        .request_due(key(V1, A), true, T0 + 1)
+        .began
+        .expect("a load of its own");
+    assert!(
+        !chain.is_desired(key(V2, A)),
+        "the patch is not resolved yet"
+    );
+    assert_eq!(
+        answer(&mut chain, old, Ok(()), V1, V1, T0 + 2),
+        Applied::Install
+    );
+    assert!(chain.counted(old));
+    assert_eq!(chain.installed(), Some(&key(V1, A)));
+    assert_eq!(
+        answer(&mut chain, new, Ok(()), V2, V2, T0 + 3),
+        Applied::Install
+    );
+    assert_eq!(chain.installed(), Some(&key(V2, A)));
+    assert!(chain.is_desired(key(V2, A)));
+
+    let mut chain = MetaChain::default();
+    let old = begin(&mut chain, key(V1, A), T0);
+    let new = chain
+        .request_due(key(V1, A), true, T0 + 1)
+        .began
+        .expect("a load of its own");
+    assert_eq!(
+        answer(&mut chain, old, down(), V1, V1, T0 + 2),
+        Applied::Keep
+    );
+    assert_eq!(chain.outcome(old), Some(down()), "its attempt fails");
+    assert!(chain.counted(old), "its failure counts");
+    assert_eq!(
+        answer(&mut chain, new, Ok(()), V2, V2, T0 + 3),
+        Applied::Install
+    );
+    assert_eq!(chain.installed(), Some(&key(V2, A)));
+    assert_eq!(chain.ask(key(V2, A), T0 + 4), MetaAsk::Loaded);
+}
+
+#[test]
+fn once_the_manifest_is_resolved_the_old_load_counts_no_more() {
+    // After the due request's answer named V2, the old V1 load answers: its
+    // key is no longer the desired one (ui/shared.js:587, 608, 614).
     for result in [Ok(()), down()] {
         let mut chain = MetaChain::default();
         let old = begin(&mut chain, key(V1, A), T0);
-        let open = chain.request_due(key(V1, A), true, T0 + 1);
-        let new = open.began.expect("the request asks the host itself");
-        assert_ne!(new, old);
-        assert_eq!(open.start, MetaStart::Chain(new));
+        let new = chain
+            .request_due(key(V1, A), true, T0 + 1)
+            .began
+            .expect("a load of its own");
         assert_eq!(
-            answer(&mut chain, old, result.clone(), V1, V1, T0 + 2),
+            answer(&mut chain, new, Ok(()), V2, V2, T0 + 2),
+            Applied::Install
+        );
+        assert_eq!(
+            answer(&mut chain, old, result.clone(), V1, V2, T0 + 3),
             Applied::Keep,
             "{result:?}"
         );
         assert_eq!(chain.outcome(old), Some(Ok(())), "{result:?}");
         assert!(!chain.counted(old));
-        assert_eq!(chain.installed(), None, "{result:?}");
-        assert_eq!(
-            answer(&mut chain, new, Ok(()), V2, V2, T0 + 3),
-            Applied::Install
-        );
-        assert!(chain.counted(new));
         assert_eq!(chain.installed(), Some(&key(V2, A)));
+        assert_eq!(chain.ask(key(V2, A), T0 + 4), MetaAsk::Loaded);
     }
+}
+
+#[test]
+fn a_language_switch_while_the_manifest_is_due_drops_the_old_language_at_once() {
+    // `this.requestedLocale() !== loc` (ui/shared.js:587): the language of
+    // the newest request counts at once, only its patch waits for the answer.
+    let mut chain = MetaChain::default();
+    let old = begin(&mut chain, key(V1, A), T0);
+    let other = chain
+        .request_due(key(V1, B), true, T0 + 1)
+        .began
+        .expect("a load of the other language");
+    assert_eq!(
+        answer(&mut chain, old, Ok(()), V1, V1, T0 + 2),
+        Applied::Keep
+    );
+    assert_eq!(chain.outcome(old), Some(Ok(())));
+    assert_eq!(chain.installed(), None);
+    assert_eq!(
+        answer(&mut chain, other, Ok(()), V2, V2, T0 + 3),
+        Applied::Install
+    );
+    assert_eq!(chain.installed(), Some(&key(V2, B)));
 }
 
 #[test]

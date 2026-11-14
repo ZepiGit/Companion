@@ -737,5 +737,5 @@ test("a quick pick a minute after a partial item table loads the table again", a
   await expect.poll(() => calls("get_item_db")).toBe(2);
   expect(await calls("get_static_meta")).toBe(1);
   expect((await page.evaluate(() => window.previewRuntime.invokeCalls.filter((call) => call.command === "get_item_db")))[1].args)
-    .toEqual({ locale: expect.any(String), withStatus: true });
+    .toEqual({ locale: expect.any(String), withStatus: true, allowFallback: false });
 });

@@ -214,8 +214,16 @@ impl Consumer {
         };
         let order = self.manifest.call();
         let loader_clock = clock.clone();
-        let result =
-            static_data::item_db_load(network, dir, locale, move || loader_clock.instant()).await;
+        // Only a cold start may take the predecessor (`allowFallback`).
+        let cold = self.table.is_none();
+        let result = static_data::item_db_load_with(
+            network,
+            dir,
+            locale,
+            move || loader_clock.instant(),
+            cold,
+        )
+        .await;
         let now = clock.now_ms();
         self.settled = true;
         match result {

@@ -287,8 +287,9 @@ pub enum ItemAsk {
     Fresh,
     /// That language failed and its block is on (ui/shared.js:344-347).
     Blocked,
-    /// A load of that language runs (`_itemLoads`).
-    Join,
+    /// The load with this generation, of that language and patch, runs
+    /// (`_itemLoads`): the request joins it.
+    Join(u64),
     /// A new load starts, with this generation.
     Begin(u64),
 }
@@ -309,11 +310,14 @@ struct Failed<L> {
     until_ms: u64,
 }
 
-/// The load on its way: its language, and whether it was asked while the
-/// manifest was due, so its reply resolves the patch anew.
+/// The load on its way and its key (`version + ":" + locale`): its language,
+/// the patch known when it was asked, and whether the manifest was due then,
+/// so its reply resolves the patch anew and the patch it was asked with is a
+/// guess.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Running<L> {
     locale: L,
+    version: Option<String>,
     due: bool,
 }
 
@@ -377,6 +381,11 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         }
     }
 
+    /// Whether a table is in use (`LolData.itemVersion` is set).
+    pub fn has_table(&self) -> bool {
+        self.table.is_some()
+    }
+
     /// The patch of the table in use, as its load reported it.
     pub fn table_version(&self) -> Option<&str> {
         self.table.as_ref()?.version.as_deref()
@@ -408,17 +417,20 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
     /// that language, by the block after its failure, by the load of it on its
     /// way, or by a new load. While the manifest is due the host is asked
     /// whatever is known: it may name a new patch, the way `load` resolves
-    /// `loadVersion()` before it builds its key (ui/shared.js:333-336), so
-    /// such a request joins only a load asked while the manifest was due as
-    /// well, and a load asked before is overtaken by a new one.
+    /// `loadVersion()` before it builds its key (ui/shared.js:333-336). A
+    /// running load is joined only under the key the request is made with
+    /// (`_itemLoads.get(version + ":" + locale)`): the same language and
+    /// patch, and, while the manifest is due, only a load asked while it was
+    /// due as well; any other running load is overtaken by a new one, so a
+    /// request after another answer named a new patch loads that patch.
     pub fn request(&mut self, locale: L, manifest: &Manifest, now_ms: u64) -> ItemAsk {
         self.desired = Some(locale.clone());
         let due = manifest.is_due(now_ms);
-        if self
-            .running
-            .as_ref()
-            .is_some_and(|running| running.locale != locale || (due && !running.due))
-        {
+        if self.running.as_ref().is_some_and(|running| {
+            running.locale != locale
+                || running.version.as_deref() != manifest.version()
+                || (due && !running.due)
+        }) {
             self.outdate();
         }
         let known = !due;
@@ -441,9 +453,10 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
             return ItemAsk::Blocked;
         }
         if self.running.is_some() {
-            return ItemAsk::Join;
+            return ItemAsk::Join(self.generation);
         }
-        ItemAsk::Begin(self.begin(locale, due))
+        let version = manifest.version().map(str::to_owned);
+        ItemAsk::Begin(self.begin(locale, version, due))
     }
 
     /// The live tick of ui/overlay.js:753-761 at `now_ms`: when the table
@@ -629,9 +642,13 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         })
     }
 
-    fn begin(&mut self, locale: L, due: bool) -> u64 {
+    fn begin(&mut self, locale: L, version: Option<String>, due: bool) -> u64 {
         self.generation += 1;
-        self.running = Some(Running { locale, due });
+        self.running = Some(Running {
+            locale,
+            version,
+            due,
+        });
         self.generation
     }
 

@@ -256,13 +256,24 @@ async fn dispatch_overlay(
         // The catalog commands bind like their Tauri wrappers: a wrong type is
         // the same argument error, never a silently omitted parameter.
         "get_item_db" => {
-            let (locale, with_status) = catalog_args(CommandName::GetItemDb, &Value::Object(args))?;
-            Ok(commands::get_item_db(app.clone(), locale, with_status).await?)
+            let call = catalog_args(CommandName::GetItemDb, &Value::Object(args))?;
+            Ok(commands::get_item_db(
+                app.clone(),
+                call.locale,
+                call.with_status,
+                call.allow_fallback,
+            )
+            .await?)
         }
         "get_static_meta" => {
-            let (locale, with_status) =
-                catalog_args(CommandName::GetStaticMeta, &Value::Object(args))?;
-            Ok(commands::get_static_meta(app.clone(), locale, with_status).await?)
+            let call = catalog_args(CommandName::GetStaticMeta, &Value::Object(args))?;
+            Ok(commands::get_static_meta(
+                app.clone(),
+                call.locale,
+                call.with_status,
+                call.allow_fallback,
+            )
+            .await?)
         }
         "get_image" => {
             let url = arg(&args, "url")?;

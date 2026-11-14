@@ -26,10 +26,13 @@
 //! catalog nor refused by the lock, it goes to the host (`due`). `loadMeta`
 //! resolves `loadVersion()` before it builds its key (ui/shared.js:484-486), so
 //! such a request does not join a load asked before the manifest was due
-//! either: it begins its own, whose answer names the patch, and until that
-//! answer the patch of the newest request is open, so no load asked before
-//! counts. Requests made while the manifest is due join each other's load, as
-//! they share one `loadVersion()`.
+//! either: it begins its own, whose answer names the patch. Until that answer
+//! the desired key stays the one before (`_metaDesiredKey` is set only after
+//! `loadVersion()` resolved, ui/shared.js:484-487): a load asked before keeps
+//! the outcome it has in the JS, its success installs and its failure fails
+//! the attempt that joined it. Only the language of the newest request counts
+//! at once (`requestedLocale()`). Requests made while the manifest is due join
+//! each other's load, as they share one `loadVersion()`.
 //!
 //! A load may answer with the catalog of the manifest's predecessor
 //! ([`MetaResult::Fallback`]). On a cold start (no catalog held) that catalog
@@ -186,14 +189,15 @@ struct Failure {
 pub struct MetaChain {
     /// The number of the newest load (`0` before the first one).
     latest: u64,
-    /// The key of the newest request (`_metaDesiredKey`).
+    /// The key of the newest request whose patch is known (`_metaDesiredKey`):
+    /// a request made while the manifest is due sets it only when its load
+    /// answers.
     desired: Option<MetaKey>,
+    /// The language of the newest request (`requestedLocale()`).
+    requested: Option<String>,
     /// The load the newest request began or joined: its answer names the
     /// patch of the desired key.
     desired_load: Option<u64>,
-    /// The newest request was made while the manifest was due and its load
-    /// has not answered: the patch of the desired key is not known yet.
-    desired_open: bool,
     /// The load a request for the same key joins: the newest one begun, until
     /// it completes (`_metaLoading`).
     running: Option<(MetaKey, u64)>,
@@ -222,8 +226,10 @@ impl MetaChain {
     /// due is joined. The catalog held stays until a load installs another.
     pub fn request_due(&mut self, key: impl Into<MetaKey>, due: bool, now_ms: u64) -> MetaOpen {
         let key = key.into();
-        self.desired = Some(key.clone());
-        self.desired_open = due;
+        self.requested = Some(key.locale.clone());
+        if !due {
+            self.desired = Some(key.clone());
+        }
         match self.ask_due(&key, due, now_ms) {
             MetaAsk::Join(chain) => {
                 self.desired_load = Some(chain);
@@ -299,7 +305,8 @@ impl MetaChain {
         self.latest == 0
     }
 
-    /// Whether `key` is the key of the newest request.
+    /// Whether `key` is the key of the newest request (whose patch is
+    /// known).
     pub fn is_desired(&self, key: impl Into<MetaKey>) -> bool {
         self.desired.as_ref() == Some(&key.into())
     }
@@ -344,8 +351,8 @@ impl MetaChain {
     /// request began or joined it; an answer that names no patch (a transport
     /// error) is of the patch the load was asked for, or, asked before any
     /// patch was known, of the one learned meanwhile. The load counts only if
-    /// its key is still the desired one, its patch the newest known, and the
-    /// patch of the newest request is not still open: then its result is what
+    /// its key is still the desired one, its language the one of the newest
+    /// request and its patch the newest known: then its result is what
     /// the surface that joined it gets, a failure starts the lock of its key,
     /// a fallback installs or fails as the module documentation says, and a
     /// success clears the lock. A load that fails the guards resolves as
@@ -388,17 +395,15 @@ impl MetaChain {
             load.key.version = version;
         }
         let key = load.key.clone();
-        let asked_due = load.due;
         if self.desired_load == Some(chain) {
-            if let Some(desired) = self.desired.as_mut() {
-                desired.version = key.version.clone();
-            }
-            self.desired_open = false;
+            // The answer names the patch of the newest request.
+            self.desired = Some(key.clone());
         }
         let newest_patch =
             versions.is_none_or(|(_, version_now)| version_now == key.version.as_deref());
-        let open = self.desired_open && !asked_due;
-        let counts = self.desired.as_ref() == Some(&key) && newest_patch && !open;
+        let counts = self.desired.as_ref() == Some(&key)
+            && self.requested.as_deref() == Some(key.locale.as_str())
+            && newest_patch;
         if self
             .running
             .as_ref()

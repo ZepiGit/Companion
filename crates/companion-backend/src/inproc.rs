@@ -556,6 +556,7 @@ impl InProcBackend {
                     &locale,
                     std::time::Instant::now,
                     a.with_status == Some(true),
+                    a.allow_fallback != Some(false),
                 )
                 .await
             }
@@ -567,6 +568,7 @@ impl InProcBackend {
                     &locale,
                     std::time::Instant::now,
                     a.with_status == Some(true),
+                    a.allow_fallback != Some(false),
                 )
                 .await
             }

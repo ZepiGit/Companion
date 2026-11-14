@@ -85,7 +85,7 @@ use companion_core::overlay::item_diff::view::AssetVersions;
 use companion_core::overlay::next_buy::{item_db_from_replies, CatalogStatus};
 use companion_core::overlay::skills::ChampionTable;
 use companion_ipc::payloads::catalog::{
-    status_args, ItemDbPayload, ManifestStatus, MetaStatus, StaticLoadFailure,
+    load_args, status_args, ItemDbPayload, ManifestStatus, MetaStatus, StaticLoadFailure,
 };
 use serde_json::Value;
 
@@ -427,7 +427,7 @@ impl ItemCatalog {
             .request(locale.clone(), &inner.manifest, ms(now))
         {
             ItemAsk::Begin(generation) => Some(generation),
-            ItemAsk::Fresh | ItemAsk::Blocked | ItemAsk::Join => None,
+            ItemAsk::Fresh | ItemAsk::Blocked | ItemAsk::Join(_) => None,
         };
         let meta = inner
             .meta
@@ -739,9 +739,11 @@ impl CatalogSync {
     /// else whether the table installed, or why it failed.
     async fn load_items(&self, ticket: &LoadTicket) -> Option<Result<bool, String>> {
         ticket.items?;
+        // Only a cold start may take the predecessor's table.
+        let holds = self.catalog.lock().items.has_table();
         let reply = self
             .host
-            .invoke("get_item_db", status_args(ticket.locale()))
+            .invoke("get_item_db", load_args(ticket.locale(), holds))
             .await;
         let now = self.clock.now();
         let fallback_error = reply
@@ -788,9 +790,10 @@ impl CatalogSync {
     /// it, else whether the table installed, or why `get_static_meta` failed.
     async fn load_champions(&self, ticket: &LoadTicket) -> Option<Result<bool, String>> {
         ticket.meta?;
+        let holds = self.catalog.lock().meta.chain.installed().is_some();
         let reply = self
             .host
-            .invoke("get_static_meta", status_args(ticket.locale()))
+            .invoke("get_static_meta", load_args(ticket.locale(), holds))
             .await;
         let now = self.clock.now();
         let news = match &reply {

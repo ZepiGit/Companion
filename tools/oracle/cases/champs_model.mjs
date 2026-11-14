@@ -28,7 +28,9 @@
 //                `meta.respond` answers the three fetches of the nth load,
 //                `clock.advance` moves `Date.now()` (the lock after a failure),
 //                `version.set` makes `loadVersion` name another patch (the
-//                key of every later load is `${version}:${locale}`)
+//                key of every later load is `${version}:${locale}`),
+//                `version.hold` keeps every `loadVersion` waiting until
+//                `version.release` resolves it
 //   source       AugmentSelection.sourceMatches / tierLabel
 // The Rust port recomputes every result from pure functions and compares.
 //
@@ -144,8 +146,20 @@ function makeWindow({ storage = {}, champs = null, mode = "rift", lang = "en", c
     var clockNow = 1700000000000;
     Date.now = () => clockNow;
     var manifestPatch = "16.18.1";
+    // While the manifest is held, every loadVersion waits for its release.
+    var manifestHeld = false;
+    var manifestWaiters = [];
     LolData.version = manifestPatch;
-    LolData.loadVersion = () => { LolData.version = manifestPatch; return Promise.resolve(manifestPatch); };
+    LolData.loadVersion = () => {
+      if (manifestHeld) return new Promise((resolve) => manifestWaiters.push(resolve));
+      LolData.version = manifestPatch;
+      return Promise.resolve(manifestPatch);
+    };
+    function releaseManifest() {
+      manifestHeld = false;
+      LolData.version = manifestPatch;
+      manifestWaiters.splice(0).forEach((resolve) => resolve(manifestPatch));
+    }
     LolData.fetchJson = (url) => new Promise((resolve, reject) => metaFetches.push({ url, resolve, reject }));
     LolData.metaVersion = "16.18.1";
     LolData.metaLocaleFile = LolData.requestedLocale();
@@ -323,6 +337,10 @@ async function runChain(spec) {
       // The manifest names a new patch: every `loadMeta` from now on keys its
       // loads with it, the loads already running keep theirs.
       case "version.set": win.run(`manifestPatch = ${JSON.stringify(step.value)}`); break;
+      // `loadVersion` waits (the versions.json request is on its way) until
+      // the release resolves every waiting call with the manifest's patch.
+      case "version.hold": win.run("manifestHeld = true"); break;
+      case "version.release": win.run("releaseManifest()"); break;
       case "hub.refresh": win.run("refreshMayhemData()"); break;
       case "hub.pick":
         win.run(`mayhemChampSel = ${JSON.stringify(step.champ)}; loadMayhemChamp();`);
@@ -619,6 +637,8 @@ const LOCALE = (value) => ({ op: "meta.locale", value });
 const META_OK = (load) => ({ op: "meta.respond", load });
 const META_ERR = (load) => ({ op: "meta.respond", load, err: "CDN down" });
 const PATCH = (value) => ({ op: "version.set", value });
+const HOLD = { op: "version.hold" };
+const RELEASE = { op: "version.release" };
 
 const chainCases = [
   ["tier-load-then-answer", { ...CHAIN_BASE, steps: [{ op: "tier.load" }, { op: "settle", call: 0, ok: TIER_LIST([103, 157]) }] }],
@@ -719,7 +739,13 @@ const chainCases = [
   // the old load's answer, success or failure, resolves without effect.
   ["tier-attempt-after-the-manifest-moved-does-not-join-the-old-patch-load", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), PATCH("16.19.1"), { op: "tier.load" }, { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(0), META_OK(1)] }],
   ["tier-old-patch-failure-of-the-same-language-does-not-fail-the-new-attempt", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), PATCH("16.19.1"), { op: "tier.load" }, { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_ERR(0), META_OK(1)] }],
-  ["tier-language-again-after-the-manifest-moved-loads-the-new-patch", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(0), META_ERR(1), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
+  ["tier-language-again-after-the-manifest-moved-loads-the-new-patch", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(1), META_ERR(0), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
+  // While `loadVersion()` of the new attempt is on its way, `_metaDesiredKey`
+  // is still the old key (ui/shared.js:484-487): the old load keeps its own
+  // outcome. Its success installs the old patch's names (and meets the new
+  // key's lock later), its failure fails the attempt that joined it.
+  ["tier-old-patch-success-before-the-manifest-resolves-still-installs", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), HOLD, LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(0), RELEASE, META_ERR(1), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
+  ["tier-old-patch-failure-before-the-manifest-resolves-fails-its-attempt", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), HOLD, LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_ERR(0), RELEASE, META_OK(1), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
   ["overview-follows-the-mode-queue", { ...CHAIN_BASE, mode: "aram", steps: [{ op: "tier.overview" }, { op: "settle", call: 0, ok: { queue: "ARAM", champions: [tierEntry(103, "S")] } }] }],
   ["overview-in-mayhem-keeps-the-queue-and-loads-nothing", { ...CHAIN_BASE, mode: "mayhem", steps: [{ op: "tier.overview" }] }],
   ["hub-refresh-ready", { ...CHAIN_BASE, steps: [{ op: "hub.refresh" }, { op: "settle", call: 0, ok: { aram: [aug(1, "A", "S")], arena: [] } }] }],
