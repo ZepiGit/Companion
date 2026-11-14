@@ -38,10 +38,13 @@ mod collection_tests;
 #[cfg(test)]
 mod late_assets_tests;
 #[cfg(test)]
+mod lifecycle_tests;
+#[cfg(test)]
 mod ssr_tests;
 #[cfg(test)]
 mod test_support;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use companion_core::assets_url::Assets;
@@ -69,9 +72,9 @@ use crate::profile::pool::PoolSubtab;
 use crate::profile::ranks::RankCard;
 use crate::profile::recap::MostPlayedCard;
 use crate::profile::state::{
-    load_details, load_own, on_lcu_disconnected, on_summoner, open_foreign, submit_search,
-    Aggregates, Body, Displayed, ProfileHost, ProfileState, ProfileView, SearchOutcome, Shown,
-    Subtab,
+    load_details, load_own, on_language_change, on_lcu_disconnected, on_summoner, open_foreign,
+    submit_search, Aggregates, Body, Displayed, ProfileHost, ProfileState, ProfileView,
+    SearchOutcome, Shown, Subtab,
 };
 use crate::profile::teammates::TeammatesCard;
 use crate::state::{AppBackend, AppState};
@@ -302,6 +305,23 @@ pub fn ProfilePanel() -> Element {
     #[cfg(target_arch = "wasm32")]
     web_hooks::use_web_hooks(&state);
 
+    // A language change replaces the whole profile (`onI18nApply` calls
+    // `renderProfile`): a new render, the overview sub-tab, the detail chains
+    // started again. The language is the validated one (`I18N.getLang()`), so a
+    // code the window does not know changes nothing. The first run only records
+    // the language the window starts with.
+    let shown_language = use_hook(|| Rc::new(Cell::new(None::<Lang>)));
+    use_effect({
+        let (state, shown_language) = (state.clone(), shown_language.clone());
+        move || {
+            let lang = state.lang();
+            let previous = shown_language.replace(Some(lang));
+            if previous.is_some_and(|previous| previous != lang) {
+                on_language_change(&host_of(&state));
+            }
+        }
+    });
+
     let profile = state.profile.state.read().clone();
     rsx! {
         section { class: "card profile-panel",
@@ -321,13 +341,20 @@ pub fn ProfilePanel() -> Element {
                     Body::Welcome => rsx! { Welcome { lang } },
                     Body::Note(key) => rsx! { div { class: "profile-note", {i18n_ctx::tr(lang, key).as_ref()} } },
                     Body::Profile => match profile.displayed.clone() {
+                        // A new render of the profile starts a fresh component
+                        // (`renderProfile` clears the body). A key only separates
+                        // the nodes of a list, so the render number is a one-item
+                        // list.
                         Some(displayed) => rsx! {
-                            ProfileContent {
-                                key: "{profile.render_seq.current()}",
-                                displayed,
-                                subtab: profile.subtab,
-                                aggregates: profile.aggregates.clone(),
-                                lang,
+                            for render in [profile.render_seq.current()] {
+                                ProfileContent {
+                                    key: "{render}",
+                                    displayed: displayed.clone(),
+                                    subtab: profile.subtab,
+                                    aggregates: profile.aggregates.clone(),
+                                    subview_epoch: profile.subview_epoch,
+                                    lang,
+                                }
                             }
                         },
                         None => rsx! {},
@@ -346,6 +373,7 @@ fn ProfileContent(
     displayed: Displayed,
     subtab: Subtab,
     aggregates: Aggregates,
+    subview_epoch: u64,
     lang: Lang,
 ) -> Element {
     rsx! {
@@ -363,10 +391,23 @@ fn ProfileContent(
             Favorites { lang }
             div { class: "profile-subview",
                 match subtab {
-                    Subtab::Overview => rsx! { Overview { displayed: displayed.clone(), aggregates, lang } },
-                    Subtab::Pool => rsx! { PoolSubtab { displayed: displayed.clone(), aggregates, lang } },
+                    // Each render of the sub-view builds the active one anew
+                    // (`renderSubview()`): the epoch is a one-item list, because
+                    // a key only separates the nodes of a list.
+                    Subtab::Overview => rsx! {
+                        for epoch in [subview_epoch] {
+                            Overview { key: "{epoch}", displayed: displayed.clone(), aggregates: aggregates.clone(), lang }
+                        }
+                    },
+                    Subtab::Pool => rsx! {
+                        for epoch in [subview_epoch] {
+                            PoolSubtab { key: "{epoch}", displayed: displayed.clone(), aggregates: aggregates.clone(), lang }
+                        }
+                    },
                     Subtab::Collection => rsx! {
-                        CollectionTab { puuid: displayed.data.puuid.clone(), lang }
+                        for epoch in [subview_epoch] {
+                            CollectionTab { key: "{epoch}", puuid: displayed.data.puuid.clone(), lang }
+                        }
                     },
                 }
             }
@@ -431,7 +472,7 @@ fn SubTabs(active: Subtab, lang: Lang) -> Element {
 
 fn set_subtab(app: &AppState, tab: Subtab) {
     let mut signal = app.profile.state;
-    signal.write().subtab = tab;
+    signal.write().select_subtab(tab);
 }
 
 /// The own overview: ranks with their LP history, most played and teammates

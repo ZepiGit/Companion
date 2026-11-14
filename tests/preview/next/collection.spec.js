@@ -537,22 +537,21 @@ test("the page follows the language of the interface, in the pool and in the col
   await expect(page.locator(".champ-pool-row").first()).toHaveAttribute("title", "Champion-Details anzeigen");
 });
 
-test("an open pool panel and the panel opened again follow a language switch", async ({ page }) => {
+test("a language switch closes the pool with the whole profile, and the pool opened again is German", async ({ page }) => {
   await openPool(page);
   await page.locator("#champ-pool-row-222").click();
   await expect(page.locator("#champ-pool-detail-222 .cp-stat-label").first()).toHaveText("Averages");
-  const german = async () => {
-    await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
-    await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
-  };
-  await german();
-  await expect(page.locator("#champ-pool-row-222")).toHaveAttribute("aria-expanded", "true");
+  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  // `renderProfile` returns to the overview; the pool is built anew when it is opened again.
+  await expect(page.locator("#profile-subtab-btn-overview")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".champ-pool")).toHaveCount(0);
+  await page.locator("#profile-subtab-btn-pool").click();
+  await expect(page.locator("#champ-pool-row-222")).toHaveAttribute("aria-expanded", "false");
+  await page.locator("#champ-pool-row-222").click();
   await expect(page.locator("#champ-pool-detail-222 .cp-stat-label").first()).toHaveText("Durchschnitte");
   await expect(page.locator("#champ-pool-detail-222 .cp-builds-btn")).toHaveText("Builds & Empfehlungen öffnen");
   await expect(page.locator("#champ-pool-detail-222 .cp-match-result").first()).toHaveText("Sieg");
-  await page.locator("#champ-pool-row-222").click();
-  await page.locator("#champ-pool-row-222").click();
-  await expect(page.locator("#champ-pool-detail-222 .cp-stat-label").first()).toHaveText("Durchschnitte");
 });
 
 test("a splash that gave up loads again when a control builds the content anew", async ({ page }) => {
@@ -572,4 +571,37 @@ test("a splash that gave up loads again when a control builds the content anew",
   await page.locator(".col-seg.right button").nth(1).click();
   await expect(page.locator(".col-card img").first()).not.toHaveClass(/img-missing/);
   await expect.poll(() => page.locator(".col-card img").first().evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
+});
+
+test("the aggregates arriving late build the open sub-view anew, with its controls back to the defaults", async ({ page }) => {
+  await overrideCommands(page, { get_profile_stats: VERY_SLOW });
+  await page.goto("/?preview=dashboard");
+  await page.locator('.tab[data-tab="profile"]').click();
+  await expect(page.locator(".profile-overview-grid")).toBeVisible();
+  await page.locator("#profile-subtab-btn-collection").click();
+  await expect(page.locator(".col-page .col-card").first()).toBeVisible();
+  await page.locator(".col-seg.right button").nth(1).click();
+  await category(page, 2).click();
+  await expect(page.locator(".col-seg.right")).toHaveCount(0);
+  // The aggregates complete (the stats call is slow): `renderSubview()` builds the page anew.
+  await expect(page.locator("#profile-subtab-btn-collection")).toHaveAttribute("aria-selected", "true");
+  await expect(category(page, 0)).toHaveAttribute("aria-pressed", "true", { timeout: 8000 });
+  await expect(page.locator(".col-seg.right button").first()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".col-card").first()).toBeVisible();
+});
+
+test("a language change replaces the whole profile and returns to the overview", async ({ page }) => {
+  await openCollection(page);
+  await page.locator(".col-switch").click();
+  await expect(page.locator(".col-card")).toHaveCount(11);
+  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await expect(page.locator("#profile-subtab-btn-overview")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".col-page")).toHaveCount(0);
+  await expect(page.locator(".profile-overview-grid")).toBeVisible();
+  await page.locator("#profile-subtab-btn-collection").click();
+  await expect(page.locator(".col-page .col-card").first()).toBeVisible();
+  await expect(page.locator(".col-switch")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".col-switch")).toContainText("Alle Skins anzeigen");
+  await expect(page.locator(".col-card")).toHaveCount(6);
 });
