@@ -204,6 +204,116 @@ fn the_timers_panel_opens_when_either_row_group_is_allowed() {
 }
 
 #[test]
+fn only_the_inhibitor_group_of_the_timeline_ages_out() {
+    // overlay.js:459-479 — the dragon, baron and death rows come from the last
+    // payload with no age check; `liveEvidenceAllowed` (overlay.js:995) is
+    // asked for the inhibitor rows alone.
+    let mut stale = base();
+    stale.received_at = Some(stale_at());
+    assert!(decide(Panel::Timers, stale.clone()));
+    assert!(!decide(Panel::Inhibitors, stale));
+
+    let mut nothing = base();
+    nothing.received_at = None;
+    assert!(decide(Panel::Timers, nothing.clone()));
+    assert!(!decide(Panel::Inhibitors, nothing));
+}
+
+/// Panels whose visibility depends on the age of their evidence.
+const AGING: [Panel; 8] = [
+    Panel::Items,
+    Panel::ItemDiff,
+    Panel::Inhibitors,
+    Panel::JungleRoute,
+    Panel::Augments,
+    Panel::Minimap,
+    Panel::Live,
+    Panel::Relics,
+];
+
+fn expiry(panel: Panel, input: &GateInput) -> Option<Duration> {
+    PanelGate::new().next_expiry(panel, input)
+}
+
+#[test]
+fn a_visible_evidence_panel_expires_when_the_ttl_is_used_up() {
+    // overlay.js:944-948 — `EVIDENCE_TTL_MS - monotonic` is what the page
+    // plans its repaint with (overlay.js:966-976).
+    for panel in AGING {
+        assert_eq!(
+            expiry(panel, &base()),
+            Some(TTL - Duration::from_millis(100)),
+            "{panel:?} has 1100 ms of its evidence left"
+        );
+    }
+}
+
+#[test]
+fn the_expiry_is_zero_on_the_boundary_where_the_panel_is_still_visible() {
+    // An age of exactly 1200 ms is still fresh, so the panel is on screen and
+    // the very next instant takes it away.
+    let mut input = base();
+    input.received_at = Some(NOW - TTL);
+    for panel in AGING {
+        assert!(decide(panel, input.clone()));
+        assert_eq!(expiry(panel, &input), Some(Duration::ZERO), "{panel:?}");
+    }
+}
+
+#[test]
+fn no_expiry_is_pending_once_the_evidence_is_stale_missing_or_from_the_future() {
+    for received_at in [Some(stale_at()), None, Some(NOW + Duration::from_millis(1))] {
+        let mut input = base();
+        input.received_at = received_at;
+        for panel in AGING {
+            assert_eq!(
+                expiry(panel, &input),
+                None,
+                "{panel:?} is already hidden at {received_at:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn panels_without_an_evidence_ttl_never_expire() {
+    for panel in [Panel::Timers, Panel::Skills, Panel::Wards, Panel::Jungler] {
+        assert_eq!(expiry(panel, &base()), None, "{panel:?}");
+    }
+}
+
+#[test]
+fn a_panel_the_other_gates_hide_has_nothing_to_expire() {
+    let closed: [fn(&mut GateInput); 4] = [
+        |input| input.master_enabled = false,
+        |input| input.switch_on = false,
+        |input| input.hold_mode = HoldMode::Hold,
+        |input| input.window_hidden = true,
+    ];
+    for close in closed {
+        let mut input = base();
+        close(&mut input);
+        for panel in AGING {
+            assert_eq!(expiry(panel, &input), None, "{panel:?}");
+        }
+    }
+}
+
+#[test]
+fn move_mode_takes_the_evidence_out_of_the_movable_panels_only() {
+    // `body.moving` shows the movable panels whatever their evidence says, so
+    // their age is no reason to draw again; the inhibitor rows are not movable.
+    let mut input = base();
+    input.moving = true;
+    assert_eq!(expiry(Panel::Items, &input), None);
+    assert_eq!(expiry(Panel::ItemDiff, &input), None);
+    assert_eq!(
+        expiry(Panel::Inhibitors, &input),
+        Some(Duration::from_millis(1_100))
+    );
+}
+
+#[test]
 fn switch_keys_match_the_storage_contract() {
     assert_eq!(Panel::Items.switch_key(), "itemProgress_v1");
     assert_eq!(Panel::Skills.switch_key(), "skills_v1");

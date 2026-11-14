@@ -113,13 +113,15 @@ impl Panel {
     /// Whether this panel consults the 1200 ms evidence TTL.
     ///
     /// Skills, wards and the jungler panel render off their own snapshot,
-    /// which carries no `evidenceRemainingMs` check in overlay.js.
+    /// which carries no `evidenceRemainingMs` check in overlay.js. The
+    /// dragon, baron and death rows of the timeline are the same: they render
+    /// off the last payload until one says the game is over, and only the
+    /// inhibitor rows (`liveEvidenceAllowed`, overlay.js:995) age out.
     fn needs_evidence(self) -> bool {
         matches!(
             self,
             Self::Items
                 | Self::ItemDiff
-                | Self::Timers
                 | Self::Inhibitors
                 | Self::JungleRoute
                 | Self::Augments
@@ -216,17 +218,39 @@ impl PanelGate {
         input.hold_mode == HoldMode::Always || input.down_keys.contains(&input.hold_key)
     }
 
+    /// How long until the panel leaves the screen because its evidence ages
+    /// out, for a panel that is on screen now by that evidence. `None` when
+    /// nothing is pending: the panel is hidden already, carries no TTL, or
+    /// stays visible past it (move mode forces the movable panels).
+    ///
+    /// The shell draws again at this time plus a millisecond, the way
+    /// `scheduleEvidenceExpiry` (overlay.js:966-976) re-renders at
+    /// `floor(remaining) + 1`; without it a frame only comes with the next
+    /// event or the idle tick.
+    pub fn next_expiry(self, panel: Panel, input: &GateInput) -> Option<Duration> {
+        if !panel.needs_evidence() || !self.visible(panel, input) {
+            return None;
+        }
+        if input.moving && Panel::MOVABLE.contains(&panel) {
+            return None;
+        }
+        self.remaining(input)
+    }
+
+    /// What is left of [`EVIDENCE_TTL`] for the evidence in `input`; `None`
+    /// when it is not fresh. The one place that knows the freshness boundary,
+    /// so `fresh` and the expiry cannot disagree.
+    fn remaining(self, input: &GateInput) -> Option<Duration> {
+        let received_at = input.received_at?;
+        // A receipt in the future is not evidence (monotonic >= 0 fails).
+        let age = input.now.checked_sub(received_at)?;
+        EVIDENCE_TTL.checked_sub(age)
+    }
+
     /// ui/overlay.js:943-948, monotonic half. The Unix half needs a wall clock
     /// the payload carries; the shell passes the tighter of the two ages as
     /// `received_at` when it has both.
     fn fresh(self, input: &GateInput) -> bool {
-        let Some(received_at) = input.received_at else {
-            return false;
-        };
-        let Some(age) = input.now.checked_sub(received_at) else {
-            // A receipt in the future is not evidence (monotonic >= 0 fails).
-            return false;
-        };
-        age <= EVIDENCE_TTL
+        self.remaining(input).is_some()
     }
 }
