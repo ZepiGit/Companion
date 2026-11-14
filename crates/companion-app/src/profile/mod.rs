@@ -1,0 +1,465 @@
+//! The profile tab: identity header, the current and past season ranks with
+//! the LP history, the recap, the recurring teammates and the account
+//! switcher with its search — the overview of ui/profile-view.js. The match
+//! history, the champion pool and the collection fill their slots later: the
+//! overview leaves `#profile-history` and the two sub-view hulls open for them.
+//!
+//! The decisions are `companion_core::profile_overview`; the load chains with
+//! their sequence guards are [`state`]; the components in the sibling
+//! modules paint the result. Everything that reads the clock or the
+//! storage goes through [`LiveHost`], so the chains run headless in the tests.
+
+pub mod accounts;
+pub mod identity;
+pub mod local_time;
+pub mod lp_chart;
+pub mod ranks;
+pub mod recap;
+pub mod search;
+pub mod state;
+mod store;
+pub mod teammates;
+#[cfg(target_arch = "wasm32")]
+mod web_hooks;
+
+#[cfg(test)]
+mod chain_tests;
+#[cfg(test)]
+mod ssr_tests;
+
+use std::rc::Rc;
+
+use companion_core::assets_url::Assets;
+use companion_core::i18n::Lang;
+use companion_core::profile::fmt_compact;
+use companion_core::profile_overview::sidebar::{teammate_window_label, window_label};
+use companion_core::shell::TabId;
+use companion_ipc::SummonerPayload;
+use dioxus::dioxus_core::spawn_forever;
+use dioxus::prelude::*;
+
+use crate::data::StoreAccess;
+use crate::i18n_ctx;
+use crate::image::FallbackImg;
+use crate::profile::accounts::{BackRow, CacheNotice, Favorites, Welcome};
+use crate::profile::identity::Hero;
+use crate::profile::ranks::RankCard;
+use crate::profile::recap::{MostPlayedCard, Recap};
+use crate::profile::state::{
+    load_details, load_own, on_lcu_disconnected, on_summoner, open_foreign, submit_search,
+    Aggregates, Body, Displayed, ProfileHost, ProfileState, ProfileView, SearchOutcome, Shown,
+    Subtab,
+};
+use crate::profile::teammates::TeammatesCard;
+use crate::state::{AppBackend, AppState};
+use crate::state_card::StateCard;
+
+/// The asset catalog the components read: the champion names and icons and
+/// the Data Dragon patch of the profile icons. One memo per tab, so the
+/// catalog is not cloned per component.
+pub type AssetsMemo = Memo<Assets>;
+
+/// The profile tab's handle on the app state: the tab state, the activation
+/// counter and the backend the chains talk to.
+#[derive(Clone)]
+pub struct ProfileHandle {
+    pub state: Signal<ProfileState>,
+    /// Bumped by every switch to the profile tab; the panel reloads the own
+    /// profile on it (unless a foreign one is open).
+    pub activation: Signal<u64>,
+    backend: Rc<AppBackend>,
+}
+
+impl ProfileHandle {
+    pub fn new(backend: Rc<AppBackend>) -> Self {
+        Self {
+            state: Signal::new(ProfileState::default()),
+            activation: Signal::new(0),
+            backend,
+        }
+    }
+
+    /// `switchTab("profile")`: the tab was opened.
+    pub fn note_activation(&self) {
+        let mut activation = self.activation;
+        let next = *activation.peek() + 1;
+        activation.set(next);
+    }
+
+    /// The summoner icon and name of the rail profile entry.
+    pub fn chip(&self) -> Option<state::ProfileChip> {
+        self.state.read().chip.clone()
+    }
+}
+
+/// `Date.now()`.
+pub fn now_ms() -> i64 {
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+/// The `Intl` and `fmtCompact` code of an app language.
+pub fn lang_code(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "en",
+        Lang::De => "de",
+        Lang::Fr => "fr",
+        Lang::Ko => "ko",
+        Lang::Es => "es",
+    }
+}
+
+/// The shell's implementation of the chains' host: the tab state lives in a
+/// signal, the storage is the window's mirror.
+#[derive(Clone)]
+pub struct LiveHost {
+    app: AppState,
+}
+
+pub fn host_of(app: &AppState) -> LiveHost {
+    LiveHost { app: app.clone() }
+}
+
+impl ProfileHost for LiveHost {
+    fn with_state<R>(&self, apply: impl FnOnce(&mut ProfileState) -> R) -> R {
+        let mut signal = self.app.profile.state;
+        let mut guard = signal.write();
+        apply(&mut guard)
+    }
+
+    fn with_store<R>(&self, apply: impl FnOnce(&mut StoreAccess<'_>) -> R) -> R {
+        self.app.with_store(apply)
+    }
+
+    fn now_ms(&self) -> i64 {
+        now_ms()
+    }
+
+    fn start_details(&self, shown: Shown) {
+        let host = self.clone();
+        // The chains outlive the components that start them: a profile
+        // render replaces the body, which drops the scope of the click
+        // handler and would cancel its tasks mid-flight.
+        spawn_forever(async move {
+            load_details(&host, host.app.profile.backend.as_ref(), shown).await;
+        });
+    }
+
+    fn show_profile_tab(&self) {
+        self.app.switch_tab(TabId::Profile);
+    }
+}
+
+/// Starts the own-profile load (`loadOwnProfile`) as a task.
+pub fn spawn_load_own(app: &AppState) {
+    let host = host_of(app);
+    spawn_forever(async move {
+        load_own(&host, host.app.profile.backend.as_ref()).await;
+    });
+}
+
+/// Starts opening a foreign profile (`openForeignProfile`) as a task.
+pub fn spawn_open_foreign(app: &AppState, puuid: String) {
+    let host = host_of(app);
+    spawn_forever(async move {
+        open_foreign(&host, host.app.profile.backend.as_ref(), &puuid).await;
+    });
+}
+
+/// One submitted search as a task of its own (an opened profile replaces the
+/// search row, which must not cancel the chain that opens it); `done` gets
+/// the outcome and runs only while the caller may still show it.
+pub fn spawn_search(app: &AppState, query: String, done: impl FnOnce(SearchOutcome) + 'static) {
+    let host = host_of(app);
+    spawn_forever(async move {
+        let outcome = submit_search(&host, host.app.profile.backend.as_ref(), &query).await;
+        done(outcome);
+    });
+}
+
+/// The `summoner` event.
+pub fn handle_summoner(app: &AppState, payload: &SummonerPayload) {
+    if on_summoner(&host_of(app), payload) {
+        spawn_load_own(app);
+    }
+}
+
+/// `status` of the client went away.
+pub fn handle_disconnect(app: &AppState) {
+    on_lcu_disconnected(&host_of(app));
+}
+
+/// `#tab-profile`'s content: `section.profile-panel` around `#profile-body`.
+#[component]
+pub fn ProfilePanel() -> Element {
+    let state = use_context::<AppState>();
+    let lang = state.lang();
+    let assets: AssetsMemo = use_memo({
+        let state = state.clone();
+        move || state.data.static_data.state.read().assets()
+    });
+    use_context_provider(|| assets);
+    local_time::provide_local_zone();
+
+    // Every switch to the tab reloads the own profile; a foreign profile
+    // (from a search) stays until the back row or the rail entry is used.
+    use_effect({
+        let state = state.clone();
+        move || {
+            if *state.profile.activation.read() == 0 {
+                return;
+            }
+            // peek: the effect subscribes to the activation counter only.
+            if state.profile.state.peek().view == ProfileView::Foreign {
+                return;
+            }
+            spawn_load_own(&state);
+        }
+    });
+
+    #[cfg(target_arch = "wasm32")]
+    web_hooks::use_web_hooks(&state);
+
+    let profile = state.profile.state.read().clone();
+    rsx! {
+        section { class: "card profile-panel",
+            div { id: "profile-body",
+                match profile.body.clone() {
+                    Body::Empty => rsx! {},
+                    Body::Skeleton => rsx! {
+                        div { class: "profile-state",
+                            StateCard {
+                                kind: "loading".to_owned(),
+                                title_key: "profile.state.loading".to_owned(),
+                                body_key: Some("profile.state.loadingBody".to_owned()),
+                                lang,
+                            }
+                        }
+                    },
+                    Body::Welcome => rsx! { Welcome { lang } },
+                    Body::Note(key) => rsx! { div { class: "profile-note", {i18n_ctx::tr(lang, key).as_ref()} } },
+                    Body::Profile => match profile.displayed.clone() {
+                        Some(displayed) => rsx! {
+                            ProfileContent {
+                                key: "{profile.render_seq.current()}",
+                                displayed,
+                                subtab: profile.subtab,
+                                aggregates: profile.aggregates.clone(),
+                                lang,
+                            }
+                        },
+                        None => rsx! {},
+                    },
+                }
+            }
+        }
+    }
+}
+
+/// One rendered profile: the notice and back row, the hero, then the foreign
+/// column or the own sub-tabs. A new render starts a fresh component (the
+/// key), like `renderProfile` rebuilds its DOM.
+#[component]
+fn ProfileContent(
+    displayed: Displayed,
+    subtab: Subtab,
+    aggregates: Aggregates,
+    lang: Lang,
+) -> Element {
+    rsx! {
+        if displayed.cached {
+            CacheNotice { cached_at: displayed.data.cached_at, lang }
+        }
+        if displayed.foreign {
+            BackRow { lang }
+        }
+        Hero { data: displayed.data.clone(), lang }
+        if displayed.foreign {
+            ForeignColumn { displayed: displayed.clone(), lang }
+        } else {
+            SubTabs { active: subtab, lang }
+            Favorites { lang }
+            div { class: "profile-subview",
+                match subtab {
+                    Subtab::Overview => rsx! { Overview { displayed: displayed.clone(), aggregates, lang } },
+                    // The champion pool and the collection render into these hulls.
+                    Subtab::Pool => rsx! { div { id: "profile-pool-slot" } },
+                    Subtab::Collection => rsx! { div { id: "profile-collection-slot" } },
+                }
+            }
+        }
+    }
+}
+
+/// `.profile-subtabs`: overview, champion pool and collection as a tablist
+/// with roving focus.
+#[component]
+fn SubTabs(active: Subtab, lang: Lang) -> Element {
+    let state = use_context::<AppState>();
+    let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
+    let count = Subtab::ALL.len();
+    rsx! {
+        div {
+            class: "profile-subtabs",
+            role: "tablist",
+            aria_label: t("profile.tabs.label"),
+            for (index, tab) in Subtab::ALL.into_iter().enumerate() {
+                button {
+                    key: "{tab.id()}",
+                    id: "profile-subtab-btn-{tab.id()}",
+                    class: if tab == active { "profile-subtab active" } else { "profile-subtab" },
+                    "type": "button",
+                    "data-i18n": "{tab.key()}",
+                    role: "tab",
+                    aria_selected: if tab == active { "true" } else { "false" },
+                    tabindex: if tab == active { "0" } else { "-1" },
+                    onclick: {
+                        let state = state.clone();
+                        move |_| set_subtab(&state, tab)
+                    },
+                    onkeydown: {
+                        let state = state.clone();
+                        move |event| {
+                            let next = match event.key() {
+                                dioxus::html::Key::ArrowRight => (index + 1) % count,
+                                dioxus::html::Key::ArrowLeft => (index + count - 1) % count,
+                                dioxus::html::Key::Home => 0,
+                                dioxus::html::Key::End => count - 1,
+                                _ => return,
+                            };
+                            event.prevent_default();
+                            let target = Subtab::ALL[next];
+                            set_subtab(&state, target);
+                            spawn(async move {
+                                let _ = dioxus::document::eval(&format!(
+                                    "document.getElementById('profile-subtab-btn-{}')?.focus();",
+                                    target.id()
+                                ))
+                                .await;
+                            });
+                        }
+                    },
+                    {t(tab.key())}
+                }
+            }
+        }
+    }
+}
+
+fn set_subtab(app: &AppState, tab: Subtab) {
+    let mut signal = app.profile.state;
+    signal.write().subtab = tab;
+}
+
+/// The own overview: ranks with their LP history, most played and teammates
+/// in the sidebar; the history column on the right.
+#[component]
+fn Overview(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> Element {
+    let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
+    let data = displayed.data;
+    let ranked = data.ranked.clone().unwrap_or_default();
+    let (solo_history, flex_history) = match &aggregates {
+        Aggregates::Loaded { history, .. } => {
+            (Some(history.solo.clone()), Some(history.flex.clone()))
+        }
+        Aggregates::Loading => (None, None),
+    };
+    let window = window_label(displayed.cached, data.match_values().len(), &t);
+    let live_matches: Vec<serde_json::Value> =
+        data.match_values().iter().take(100).cloned().collect();
+    rsx! {
+        div { class: "profile-overview-grid profile-layout",
+            div { class: "profile-sidebar",
+                div { class: "profile-ranks",
+                    RankCard { label_key: "profile.solo", entry: ranked.solo.clone(), history: solo_history, lang }
+                    RankCard { label_key: "profile.flex", entry: ranked.flex.clone(), history: flex_history, lang }
+                }
+                MostPlayedCard { matches: live_matches.clone(), window_label: window, lang }
+                match aggregates {
+                    Aggregates::Loading => rsx! {
+                        StateCard {
+                            kind: "loading".to_owned(),
+                            title_key: "profile.side.playedWith".to_owned(),
+                            body_key: Some("profile.side.statsLoading".to_owned()),
+                            lang,
+                        }
+                    },
+                    Aggregates::Loaded { stats, .. } => {
+                        let rows = stats.as_ref().map(|stats| stats.recently_played_with.clone()).unwrap_or_default();
+                        let games = stats.as_ref().and_then(|stats| stats.teammate_window).and_then(|window| window.games);
+                        rsx! { TeammatesCard { rows, window_label: teammate_window_label(games, &t), lang } }
+                    }
+                }
+            }
+            div { class: "profile-main",
+                // The match history (filter bar, performance chart, list) mounts
+                // into this host; the recap summarizes the client window until it
+                // does.
+                div { id: "profile-history", class: "profile-history",
+                    div { class: "history-body",
+                        if live_matches.is_empty() {
+                            StateCard {
+                                kind: "nodata".to_owned(),
+                                title_key: "state.nodata".to_owned(),
+                                body_key: Some("history.empty".to_owned()),
+                                lang,
+                            }
+                        } else {
+                            Recap { matches: live_matches, lang }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The one-column foreign profile: favorites, the two ranks, the mastery
+/// row and the recap of the client's match window. Sidebar aggregates are
+/// left out on purpose — the local SQLite only holds the own history.
+#[component]
+fn ForeignColumn(displayed: Displayed, lang: Lang) -> Element {
+    let assets = use_context::<AssetsMemo>();
+    let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
+    let data = displayed.data;
+    let ranked = data.ranked.clone().unwrap_or_default();
+    let mastery: Vec<_> = data
+        .mastery
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .take(5)
+        .collect();
+    let matches: Vec<serde_json::Value> = data.match_values().iter().take(100).cloned().collect();
+    rsx! {
+        Favorites { lang }
+        div { class: "profile-ranks",
+            RankCard { label_key: "profile.solo", entry: ranked.solo.clone(), lang }
+            RankCard { label_key: "profile.flex", entry: ranked.flex.clone(), lang }
+        }
+        if !mastery.is_empty() {
+            div { class: "profile-section",
+                h3 { class: "profile-section-title", {t("profile.mastery")} }
+                div { class: "profile-mastery",
+                    for entry in mastery {
+                        {
+                            let champion = assets.read().champ_by_id(entry.champion_id).map(|champ| champ.name.clone());
+                            let icon = assets.read().champ_icon_url(entry.champion_id);
+                            rsx! {
+                                div { key: "{entry.champion_id}", class: "mastery-cell",
+                                    FallbackImg { class: "mastery-icon".to_owned(), title: champion.unwrap_or_default(), primary: icon }
+                                    span { class: "mastery-level", {format!("M{}", entry.level.unwrap_or(0))} }
+                                    span { class: "mastery-points", {fmt_compact(entry.points.unwrap_or(0) as f64, lang_code(lang))} }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !matches.is_empty() {
+            Recap { matches, lang }
+        }
+    }
+}

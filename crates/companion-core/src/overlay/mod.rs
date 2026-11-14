@@ -16,6 +16,7 @@
 
 pub mod inhibitors;
 pub mod item_diff;
+pub mod loadscreen;
 pub mod relics;
 pub mod timers;
 pub mod wards;
@@ -116,4 +117,6 @@ pub(crate) fn unit_point(value: &Value) -> Option<Point> {
 pub mod augments;
 pub mod jungle_route;
 pub mod jungler;
+pub mod next_buy;
 pub mod panels;
+pub mod skills;

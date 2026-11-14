@@ -19,9 +19,12 @@ yanked = "deny"
 # - RUSTSEC-2024-0429: glib 0.18 VariantStrIter unsoundness; the patched line
 #   starts at 0.20, a major bump of the Linux-only webkit2gtk stack that the
 #   Windows target never compiles.
-# - RUSTSEC-2026-0459: bundled C SQLite CVE via libsqlite3-sys 0.30; the fix
-#   needs the rusqlite 0.32 -> 0.39 bump (own ticket, MSVC gates), not a
-#   lockfile update. Local-data desktop app, no remote SQLite surface.
+# - RUSTSEC-2026-0192 (ttf-parser) and RUSTSEC-2026-0370/0371/0372 (zvariant,
+#   zbus_names, zvariant_derive): unmaintained, transitive in eframe 0.37 via
+#   winit's Wayland decorations (sctk-adwaita) and accesskit_unix (AT-SPI over
+#   zbus). Linux/BSD targets only, never Windows:
+#   `cargo tree --target x86_64-pc-windows-msvc -i <crate>` finds none of them.
+#   Re-check on egui bumps.
 ignore = [
     "RUSTSEC-2024-0370",
     "RUSTSEC-2024-0429",
@@ -30,7 +33,10 @@ ignore = [
     "RUSTSEC-2025-0081",
     "RUSTSEC-2025-0098",
     "RUSTSEC-2025-0100",
-    "RUSTSEC-2026-0459",
+    "RUSTSEC-2026-0192",
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
 ]
 # The [patch.crates-io] plist pin (Cargo.toml) carries the upstream quick-xml
 # fix; the locked git source matches no open advisory (verified 2026-11-11:
@@ -51,6 +57,11 @@ allow = [
     "CC0-1.0",
     "BSL-1.0",
 ]
+# egui's bundled default fonts ship under their font licenses; both allow
+# embedding the fonts in a distributed binary.
+[[licenses.exceptions]]
+crate = "epaint_default_fonts"
+allow = ["OFL-1.1", "Ubuntu-font-1.0"]
 
 [bans]
 # Start as a warning: the Tauri stack currently carries some duplicate

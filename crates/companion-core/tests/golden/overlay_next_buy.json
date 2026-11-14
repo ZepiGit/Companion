@@ -1,0 +1,5640 @@
+{
+  "module": "overlay_next_buy",
+  "cases": [
+    {
+      "id": "early",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 30,
+            "gold": "−2,100 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "gold-short",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 2800,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 93,
+            "gold": "−200 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mid",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 1800,
+              "items": [
+                6653
+              ],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Sorcerer's Shoes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Boots"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "late",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 2400,
+              "items": [
+                6653,
+                3020
+              ],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Rabadon's Deathcap"
+            },
+            "percent": 69,
+            "gold": "−1,100 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "full-build",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 1200,
+              "items": [
+                6653,
+                3020,
+                3089
+              ],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "rows": []
+      }
+    },
+    {
+      "id": "not-in-game",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": false
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "rows": []
+      }
+    },
+    {
+      "id": "full-gold",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 9999,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "gold-exact-target-price",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 3000,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "gold-zero",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3,000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "owned-component",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [
+                2508
+              ],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 43,
+            "gold": "−1,200 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "✓"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 69,
+            "gold": "−400 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "owned-both-components",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 100,
+              "items": [
+                2508,
+                3147
+              ],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 13,
+            "gold": "−700 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "✓"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 100,
+            "gold": "✓"
+          }
+        ]
+      }
+    },
+    {
+      "id": "two-rods-first-affordable",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 1500,
+              "items": [
+                6653,
+                3020
+              ],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Rabadon's Deathcap"
+            },
+            "percent": 43,
+            "gold": "−2,000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 25,
+            "gold": "−900 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "two-rods-both-affordable",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 2400,
+              "items": [
+                6653,
+                3020
+              ],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Rabadon's Deathcap"
+            },
+            "percent": 69,
+            "gold": "−1,100 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "in-place-second-tick",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            },
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 1300,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 43,
+            "gold": "−1,700 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 31,
+            "gold": "−900 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "in-place-component-bought",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            },
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [
+                2508
+              ],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 43,
+            "gold": "−1,200 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "✓"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 69,
+            "gold": "−400 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "in-place-build-finished",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            },
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 1200,
+              "items": [
+                6653,
+                3020,
+                3089
+              ],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": true,
+        "rows": []
+      }
+    },
+    {
+      "id": "fractional-gold-half-coin",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 899.5,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 30,
+            "gold": "−2,101 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "−1 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 69,
+            "gold": "−401 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fractional-gold-bar-rounds-up",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 1309.6,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 44,
+            "gold": "−1,691 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 32,
+            "gold": "−891 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fractional-gold-bar-rounds-down",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 1309.2,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 44,
+            "gold": "−1,691 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 31,
+            "gold": "−891 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fractional-gold-after-two-components",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 2200.7,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 73,
+            "gold": "−800 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fractional-gold-half-percent",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 390,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Rabadon's Deathcap"
+            },
+            "percent": 11,
+            "gold": "−3,110 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 33,
+            "gold": "−810 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 33,
+            "gold": "−810 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fractional-gold-target-only",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 2999.9,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 100,
+            "gold": "−1 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fractional-gold-note",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900.7,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — no build imported"
+          }
+        ]
+      }
+    },
+    {
+      "id": "note-no-build",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900.7,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — no build imported"
+          }
+        ]
+      }
+    },
+    {
+      "id": "note-unknown-mode",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "UNKNOWN",
+              "queueId": 99999,
+              "mapId": null,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — game mode not verified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "note-unverified-build",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[999999],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[999999],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — saved build: item data not verified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "skipped-step",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "skips_v1": "[6653]"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Sorcerer's Shoes"
+            },
+            "percent": 82,
+            "gold": "−200 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Boots"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "skipped-step-not-owned-twice",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "skips_v1": "[6653,6653]"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Sorcerer's Shoes"
+            },
+            "percent": 82,
+            "gold": "−200 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Boots"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "deselected-positions",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "null",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"x\",\"items\":[6653,3020,3089],\"off\":[0,1]}],\"active\":0},\"perChamp\":{}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Rabadon's Deathcap"
+            },
+            "percent": 26,
+            "gold": "−2,600 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 75,
+            "gold": "−300 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 75,
+            "gold": "−300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "champion-build-wins",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"d\",\"items\":[6653],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"c\",\"items\":[3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Rabadon's Deathcap"
+            },
+            "percent": 26,
+            "gold": "−2,600 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 75,
+            "gold": "−300 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 75,
+            "gold": "−300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "other-champion-uses-default-build",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":222,\"name\":\"Jinx\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"d\",\"items\":[6653],\"off\":[]}],\"active\":0},\"perChamp\":{\"222\":{\"builds\":[{\"name\":\"c\",\"items\":[3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 30,
+            "gold": "−2,100 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "champion-active-build-without-favourite",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"d\",\"items\":[6653],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"a\",\"items\":[3020],\"off\":[]},{\"name\":\"b\",\"items\":[3089],\"off\":[]}],\"active\":1}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Rabadon's Deathcap"
+            },
+            "percent": 26,
+            "gold": "−2,600 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 75,
+            "gold": "−300 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 75,
+            "gold": "−300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "manual-target",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "targetMode_v1": "manual",
+            "flexTarget_v1": "3089"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 2800,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Rabadon's Deathcap"
+            },
+            "percent": 80,
+            "gold": "−700 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "manual-target-owned-falls-back",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "targetMode_v1": "manual",
+            "flexTarget_v1": "3089"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 2800,
+              "items": [
+                3089
+              ],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 93,
+            "gold": "−200 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "manual-target-unpriced-falls-back",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "targetMode_v1": "manual",
+            "flexTarget_v1": "999999"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 2800,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 93,
+            "gold": "−200 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "build-mode-ignores-flex-target",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "flexTarget_v1": "3089"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 2800,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 93,
+            "gold": "−200 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          }
+        ]
+      }
+    },
+    {
+      "id": "icon-mode",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "overlayItemMode_v1": "icon"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": true,
+            "ready": false,
+            "first": {
+              "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/6653.png",
+              "name": "Liandry's Torment"
+            },
+            "percent": 30,
+            "gold": "−2,100 g"
+          },
+          {
+            "comp": true,
+            "iconMode": true,
+            "ready": true,
+            "first": {
+              "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2508.png",
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": true,
+            "ready": false,
+            "first": {
+              "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/3147.png",
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "icon-mode-without-image-field",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "overlayItemMode_v1": "icon"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "6653.image",
+              "delete": true
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": true,
+            "ready": false,
+            "first": {
+              "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/6653.png",
+              "name": "Liandry's Torment"
+            },
+            "percent": 30,
+            "gold": "−2,100 g"
+          },
+          {
+            "comp": true,
+            "iconMode": true,
+            "ready": true,
+            "first": {
+              "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/2508.png",
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": true,
+            "ready": false,
+            "first": {
+              "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/3147.png",
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "name-mode-explicit",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "overlayItemMode_v1": "name"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 30,
+            "gold": "−2,100 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": true,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 100,
+            "gold": "buy now!"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "champion-bound-target-matches",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "3089.requiredChampion",
+              "set": "Ahri"
+            }
+          ],
+          "champs": {
+            "103": "Ahri"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Rabadon's Deathcap"
+            },
+            "percent": 26,
+            "gold": "−2,600 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 75,
+            "gold": "−300 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 75,
+            "gold": "−300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "champion-bound-target-other-champion",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "3089.requiredChampion",
+              "set": "Ahri"
+            }
+          ],
+          "champs": {
+            "103": "Jinx"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — saved build: item data not verified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "champion-bound-target-no-champion-table",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "3089.requiredChampion",
+              "set": "Ahri"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — saved build: item data not verified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "champion-bound-slug-is-normalised",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "3089.requiredChampion",
+              "set": "kaisa"
+            }
+          ],
+          "champs": {
+            "103": "Kai'Sa"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Rabadon's Deathcap"
+            },
+            "percent": 26,
+            "gold": "−2,600 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 75,
+            "gold": "−300 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Needlessly Large Rod"
+            },
+            "percent": 75,
+            "gold": "−300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "champion-bound-component-has-no-row",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "2508.requiredChampion",
+              "set": "Jinx"
+            }
+          ],
+          "champs": {
+            "103": "Ahri"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 30,
+            "gold": "−2,100 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 69,
+            "gold": "−400 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-en-note",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "uiLang_v1": "en"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900.7,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — no build imported"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-de-note",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "uiLang_v1": "de"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900.7,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — kein Build importiert"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-es-note",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "uiLang_v1": "es"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900.7,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — sin build importada"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-ko-note",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "uiLang_v1": "ko"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900.7,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — 빌드 없음"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-fr-note",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "uiLang_v1": "fr"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 900.7,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "note": "900 G — Baguette Baguette Baguette"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-en-rows",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "en"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3,000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-de-rows",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "de"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3.000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1.300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-es-rows",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "es"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-ko-rows",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "ko"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3,000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-fr-rows",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "fr"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3 000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1 300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-en-big-numbers",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "en"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "6653.gold",
+              "set": 12345678
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−12,345,678 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-de-big-numbers",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "de"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "6653.gold",
+              "set": 12345678
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−12.345.678 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1.300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-es-big-numbers",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "es"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "6653.gold",
+              "set": 12345678
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−12.345.678 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-ko-big-numbers",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "ko"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "6653.gold",
+              "set": 12345678
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−12,345,678 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-fr-big-numbers",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "fr"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ],
+          "itemEdits": [
+            {
+              "path": "6653.gold",
+              "set": 12345678
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−12 345 678 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1 300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-missing-is-english",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3,000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-invalid-is-english",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "xx"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3,000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-regional-code-is-english",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "de_DE"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3,000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-uppercase-is-english",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": "DE"
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3,000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "language-empty-is-english",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "render",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "uiLang_v1": ""
+          },
+          "lives": [
+            {
+              "inGame": true,
+              "mode": "RIFT",
+              "gameMode": "CLASSIC",
+              "queueId": 420,
+              "mapId": 11,
+              "championId": 103,
+              "champion": "Ahri",
+              "gold": 0,
+              "items": [],
+              "gameTime": 360
+            }
+          ]
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "rows": [
+          {
+            "comp": false,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Liandry's Torment"
+            },
+            "percent": 0,
+            "gold": "−3,000 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Fated Ashes"
+            },
+            "percent": 0,
+            "gold": "−900 g"
+          },
+          {
+            "comp": true,
+            "iconMode": false,
+            "ready": false,
+            "first": {
+              "name": "Haunting Guise"
+            },
+            "percent": 0,
+            "gold": "−1,300 g"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lang-0",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {}
+        }
+      ],
+      "result": "en"
+    },
+    {
+      "id": "lang-1",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          }
+        }
+      ],
+      "result": "en"
+    },
+    {
+      "id": "lang-2",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          }
+        }
+      ],
+      "result": "de"
+    },
+    {
+      "id": "lang-3",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          }
+        }
+      ],
+      "result": "es"
+    },
+    {
+      "id": "lang-4",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          }
+        }
+      ],
+      "result": "ko"
+    },
+    {
+      "id": "lang-5",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          }
+        }
+      ],
+      "result": "fr"
+    },
+    {
+      "id": "lang-6",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {
+            "uiLang_v1": "xx"
+          }
+        }
+      ],
+      "result": "en"
+    },
+    {
+      "id": "lang-7",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {
+            "uiLang_v1": "de_DE"
+          }
+        }
+      ],
+      "result": "en"
+    },
+    {
+      "id": "lang-8",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {
+            "uiLang_v1": "DE"
+          }
+        }
+      ],
+      "result": "en"
+    },
+    {
+      "id": "lang-9",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {
+            "uiLang_v1": ""
+          }
+        }
+      ],
+      "result": "en"
+    },
+    {
+      "id": "lang-10",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "lang",
+        {
+          "store": {
+            "uiLang_v1": " de"
+          }
+        }
+      ],
+      "result": "en"
+    },
+    {
+      "id": "locale-int-en-0",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 0
+        }
+      ],
+      "result": "0"
+    },
+    {
+      "id": "locale-int-de-0",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 0
+        }
+      ],
+      "result": "0"
+    },
+    {
+      "id": "locale-int-es-0",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 0
+        }
+      ],
+      "result": "0"
+    },
+    {
+      "id": "locale-int-ko-0",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 0
+        }
+      ],
+      "result": "0"
+    },
+    {
+      "id": "locale-int-fr-0",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 0
+        }
+      ],
+      "result": "0"
+    },
+    {
+      "id": "locale-int-en-7",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 7
+        }
+      ],
+      "result": "7"
+    },
+    {
+      "id": "locale-int-de-7",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 7
+        }
+      ],
+      "result": "7"
+    },
+    {
+      "id": "locale-int-es-7",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 7
+        }
+      ],
+      "result": "7"
+    },
+    {
+      "id": "locale-int-ko-7",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 7
+        }
+      ],
+      "result": "7"
+    },
+    {
+      "id": "locale-int-fr-7",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 7
+        }
+      ],
+      "result": "7"
+    },
+    {
+      "id": "locale-int-en-999",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 999
+        }
+      ],
+      "result": "999"
+    },
+    {
+      "id": "locale-int-de-999",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 999
+        }
+      ],
+      "result": "999"
+    },
+    {
+      "id": "locale-int-es-999",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 999
+        }
+      ],
+      "result": "999"
+    },
+    {
+      "id": "locale-int-ko-999",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 999
+        }
+      ],
+      "result": "999"
+    },
+    {
+      "id": "locale-int-fr-999",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 999
+        }
+      ],
+      "result": "999"
+    },
+    {
+      "id": "locale-int-en-1000",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 1000
+        }
+      ],
+      "result": "1,000"
+    },
+    {
+      "id": "locale-int-de-1000",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 1000
+        }
+      ],
+      "result": "1.000"
+    },
+    {
+      "id": "locale-int-es-1000",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 1000
+        }
+      ],
+      "result": "1000"
+    },
+    {
+      "id": "locale-int-ko-1000",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 1000
+        }
+      ],
+      "result": "1,000"
+    },
+    {
+      "id": "locale-int-fr-1000",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 1000
+        }
+      ],
+      "result": "1 000"
+    },
+    {
+      "id": "locale-int-en-1234",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 1234
+        }
+      ],
+      "result": "1,234"
+    },
+    {
+      "id": "locale-int-de-1234",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 1234
+        }
+      ],
+      "result": "1.234"
+    },
+    {
+      "id": "locale-int-es-1234",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 1234
+        }
+      ],
+      "result": "1234"
+    },
+    {
+      "id": "locale-int-ko-1234",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 1234
+        }
+      ],
+      "result": "1,234"
+    },
+    {
+      "id": "locale-int-fr-1234",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 1234
+        }
+      ],
+      "result": "1 234"
+    },
+    {
+      "id": "locale-int-en-9999",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 9999
+        }
+      ],
+      "result": "9,999"
+    },
+    {
+      "id": "locale-int-de-9999",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 9999
+        }
+      ],
+      "result": "9.999"
+    },
+    {
+      "id": "locale-int-es-9999",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 9999
+        }
+      ],
+      "result": "9999"
+    },
+    {
+      "id": "locale-int-ko-9999",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 9999
+        }
+      ],
+      "result": "9,999"
+    },
+    {
+      "id": "locale-int-fr-9999",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 9999
+        }
+      ],
+      "result": "9 999"
+    },
+    {
+      "id": "locale-int-en-10000",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 10000
+        }
+      ],
+      "result": "10,000"
+    },
+    {
+      "id": "locale-int-de-10000",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 10000
+        }
+      ],
+      "result": "10.000"
+    },
+    {
+      "id": "locale-int-es-10000",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 10000
+        }
+      ],
+      "result": "10.000"
+    },
+    {
+      "id": "locale-int-ko-10000",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 10000
+        }
+      ],
+      "result": "10,000"
+    },
+    {
+      "id": "locale-int-fr-10000",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 10000
+        }
+      ],
+      "result": "10 000"
+    },
+    {
+      "id": "locale-int-en-12345",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 12345
+        }
+      ],
+      "result": "12,345"
+    },
+    {
+      "id": "locale-int-de-12345",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 12345
+        }
+      ],
+      "result": "12.345"
+    },
+    {
+      "id": "locale-int-es-12345",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 12345
+        }
+      ],
+      "result": "12.345"
+    },
+    {
+      "id": "locale-int-ko-12345",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 12345
+        }
+      ],
+      "result": "12,345"
+    },
+    {
+      "id": "locale-int-fr-12345",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 12345
+        }
+      ],
+      "result": "12 345"
+    },
+    {
+      "id": "locale-int-en-123456",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 123456
+        }
+      ],
+      "result": "123,456"
+    },
+    {
+      "id": "locale-int-de-123456",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 123456
+        }
+      ],
+      "result": "123.456"
+    },
+    {
+      "id": "locale-int-es-123456",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 123456
+        }
+      ],
+      "result": "123.456"
+    },
+    {
+      "id": "locale-int-ko-123456",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 123456
+        }
+      ],
+      "result": "123,456"
+    },
+    {
+      "id": "locale-int-fr-123456",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 123456
+        }
+      ],
+      "result": "123 456"
+    },
+    {
+      "id": "locale-int-en-1234567",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 1234567
+        }
+      ],
+      "result": "1,234,567"
+    },
+    {
+      "id": "locale-int-de-1234567",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 1234567
+        }
+      ],
+      "result": "1.234.567"
+    },
+    {
+      "id": "locale-int-es-1234567",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 1234567
+        }
+      ],
+      "result": "1.234.567"
+    },
+    {
+      "id": "locale-int-ko-1234567",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 1234567
+        }
+      ],
+      "result": "1,234,567"
+    },
+    {
+      "id": "locale-int-fr-1234567",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 1234567
+        }
+      ],
+      "result": "1 234 567"
+    },
+    {
+      "id": "locale-int-en-12345678",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "en"
+          },
+          "value": 12345678
+        }
+      ],
+      "result": "12,345,678"
+    },
+    {
+      "id": "locale-int-de-12345678",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "de"
+          },
+          "value": 12345678
+        }
+      ],
+      "result": "12.345.678"
+    },
+    {
+      "id": "locale-int-es-12345678",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "es"
+          },
+          "value": 12345678
+        }
+      ],
+      "result": "12.345.678"
+    },
+    {
+      "id": "locale-int-ko-12345678",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "ko"
+          },
+          "value": 12345678
+        }
+      ],
+      "result": "12,345,678"
+    },
+    {
+      "id": "locale-int-fr-12345678",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "localeInt",
+        {
+          "store": {
+            "uiLang_v1": "fr"
+          },
+          "value": 12345678
+        }
+      ],
+      "result": "12 345 678"
+    },
+    {
+      "id": "hotkeys-both",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "buildHotkeys",
+        {
+          "store": {
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          }
+        }
+      ],
+      "result": {
+        "previous": "F7",
+        "next": "F8"
+      }
+    },
+    {
+      "id": "hotkeys-missing",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "buildHotkeys",
+        {
+          "store": {}
+        }
+      ],
+      "result": {
+        "previous": "",
+        "next": ""
+      }
+    },
+    {
+      "id": "hotkeys-equal-keys",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "buildHotkeys",
+        {
+          "store": {
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F7\"}"
+          }
+        }
+      ],
+      "result": {
+        "previous": "F7",
+        "next": ""
+      }
+    },
+    {
+      "id": "hotkeys-both-empty",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "buildHotkeys",
+        {
+          "store": {
+            "buildHotkeys_v1": "{\"previous\":\"\",\"next\":\"\"}"
+          }
+        }
+      ],
+      "result": {
+        "previous": "",
+        "next": ""
+      }
+    },
+    {
+      "id": "hotkeys-only-next",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "buildHotkeys",
+        {
+          "store": {
+            "buildHotkeys_v1": "{\"next\":\"F8\"}"
+          }
+        }
+      ],
+      "result": {
+        "previous": "",
+        "next": "F8"
+      }
+    },
+    {
+      "id": "hotkeys-only-previous",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "buildHotkeys",
+        {
+          "store": {
+            "buildHotkeys_v1": "{\"previous\":\"F7\"}"
+          }
+        }
+      ],
+      "result": {
+        "previous": "F7",
+        "next": ""
+      }
+    },
+    {
+      "id": "hotkeys-non-string-fields",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "buildHotkeys",
+        {
+          "store": {
+            "buildHotkeys_v1": "{\"previous\":7,\"next\":[\"F8\"]}"
+          }
+        }
+      ],
+      "result": {
+        "previous": "",
+        "next": ""
+      }
+    },
+    {
+      "id": "hotkeys-non-object",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "buildHotkeys",
+        {
+          "store": {
+            "buildHotkeys_v1": "\"F8\""
+          }
+        }
+      ],
+      "result": {
+        "previous": "",
+        "next": ""
+      }
+    },
+    {
+      "id": "hotkeys-corrupt-json",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "buildHotkeys",
+        {
+          "store": {
+            "buildHotkeys_v1": "{nope"
+          }
+        }
+      ],
+      "result": {
+        "previous": "",
+        "next": ""
+      }
+    },
+    {
+      "id": "hotkeys-null",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "buildHotkeys",
+        {
+          "store": {
+            "buildHotkeys_v1": "null"
+          }
+        }
+      ],
+      "result": {
+        "previous": "",
+        "next": ""
+      }
+    },
+    {
+      "id": "press-next",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [
+          [
+            "flexTarget_v1",
+            "3020"
+          ],
+          [
+            "targetMode_v1",
+            "manual"
+          ]
+        ],
+        "logged": [
+          "Companion item target: Sorcerer's Shoes"
+        ],
+        "toasts": [],
+        "flexTarget": "3020",
+        "targetMode": "manual"
+      }
+    },
+    {
+      "id": "press-previous-wraps",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F7",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [
+          [
+            "flexTarget_v1",
+            "3089"
+          ],
+          [
+            "targetMode_v1",
+            "manual"
+          ]
+        ],
+        "logged": [
+          "Companion item target: Rabadon's Deathcap"
+        ],
+        "toasts": [],
+        "flexTarget": "3089",
+        "targetMode": "manual"
+      }
+    },
+    {
+      "id": "press-next-in-manual-mode",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "targetMode_v1": "manual",
+            "flexTarget_v1": "3020",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [
+          [
+            "flexTarget_v1",
+            "3089"
+          ]
+        ],
+        "logged": [
+          "Companion item target: Rabadon's Deathcap"
+        ],
+        "toasts": [],
+        "flexTarget": "3089",
+        "targetMode": "manual"
+      }
+    },
+    {
+      "id": "press-previous-in-manual-mode",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "targetMode_v1": "manual",
+            "flexTarget_v1": "3020",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F7",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [
+          [
+            "flexTarget_v1",
+            "6653"
+          ]
+        ],
+        "logged": [
+          "Companion item target: Liandry's Torment"
+        ],
+        "toasts": [],
+        "flexTarget": "6653",
+        "targetMode": "manual"
+      }
+    },
+    {
+      "id": "press-next-wraps-in-manual-mode",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "targetMode_v1": "manual",
+            "flexTarget_v1": "3089",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [
+          [
+            "flexTarget_v1",
+            "6653"
+          ]
+        ],
+        "logged": [
+          "Companion item target: Liandry's Torment"
+        ],
+        "toasts": [],
+        "flexTarget": "6653",
+        "targetMode": "manual"
+      }
+    },
+    {
+      "id": "press-in-manual-mode-without-target",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "targetMode_v1": "manual",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [
+          [
+            "flexTarget_v1",
+            "6653"
+          ]
+        ],
+        "logged": [
+          "Companion item target: Liandry's Torment"
+        ],
+        "toasts": [],
+        "flexTarget": "6653",
+        "targetMode": "manual"
+      }
+    },
+    {
+      "id": "press-in-manual-mode-with-unknown-target",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "targetMode_v1": "manual",
+            "flexTarget_v1": "999999",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [
+          [
+            "flexTarget_v1",
+            "6653"
+          ]
+        ],
+        "logged": [
+          "Companion item target: Liandry's Torment"
+        ],
+        "toasts": [],
+        "flexTarget": "6653",
+        "targetMode": "manual"
+      }
+    },
+    {
+      "id": "press-unbound-key",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F9",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [],
+        "logged": [],
+        "toasts": [],
+        "flexTarget": null,
+        "targetMode": null
+      }
+    },
+    {
+      "id": "press-release-edge",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": false
+        }
+      ],
+      "result": {
+        "writes": [],
+        "logged": [],
+        "toasts": [],
+        "flexTarget": null,
+        "targetMode": null
+      }
+    },
+    {
+      "id": "press-equal-keys-goes-backwards",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F7\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F7",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [
+          [
+            "flexTarget_v1",
+            "3089"
+          ],
+          [
+            "targetMode_v1",
+            "manual"
+          ]
+        ],
+        "logged": [
+          "Companion item target: Rabadon's Deathcap"
+        ],
+        "toasts": [],
+        "flexTarget": "3089",
+        "targetMode": "manual"
+      }
+    },
+    {
+      "id": "press-without-bindings",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [],
+        "logged": [],
+        "toasts": [],
+        "flexTarget": null,
+        "targetMode": null
+      }
+    },
+    {
+      "id": "press-empty-key-with-unbound-keys",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "buildHotkeys_v1": "{\"previous\":\"\",\"next\":\"\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [],
+        "logged": [],
+        "toasts": [],
+        "flexTarget": null,
+        "targetMode": null
+      }
+    },
+    {
+      "id": "press-empty-key-without-bindings",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [],
+        "logged": [],
+        "toasts": [],
+        "flexTarget": null,
+        "targetMode": null
+      }
+    },
+    {
+      "id": "press-outside-a-game",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": false
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [],
+        "logged": [],
+        "toasts": [],
+        "flexTarget": null,
+        "targetMode": null
+      }
+    },
+    {
+      "id": "press-with-a-bought-out-build",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [
+              6653,
+              3020,
+              3089
+            ],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [],
+        "logged": [
+          "No open item target is available in the active build."
+        ],
+        "toasts": [],
+        "flexTarget": null,
+        "targetMode": null
+      }
+    },
+    {
+      "id": "press-after-first-item",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [
+              6653
+            ],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [
+          [
+            "flexTarget_v1",
+            "3089"
+          ],
+          [
+            "targetMode_v1",
+            "manual"
+          ]
+        ],
+        "logged": [
+          "Companion item target: Rabadon's Deathcap"
+        ],
+        "toasts": [],
+        "flexTarget": "3089",
+        "targetMode": "manual"
+      }
+    },
+    {
+      "id": "press-skips-the-skipped-step",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "skips_v1": "[3020]",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "CLASSIC",
+            "queueId": 420,
+            "mapId": 11,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [
+          [
+            "flexTarget_v1",
+            "3089"
+          ],
+          [
+            "targetMode_v1",
+            "manual"
+          ]
+        ],
+        "logged": [
+          "Companion item target: Rabadon's Deathcap"
+        ],
+        "toasts": [],
+        "flexTarget": "3089",
+        "targetMode": "manual"
+      }
+    },
+    {
+      "id": "press-with-unknown-mode",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "hotkey",
+        {
+          "store": {
+            "currentChamp": "{\"id\":103,\"name\":\"Ahri\"}",
+            "builds_v2": "{\"default\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[]}],\"active\":0},\"perChamp\":{\"103\":{\"builds\":[{\"name\":\"Preview Build\",\"items\":[6653,3020,3089],\"off\":[],\"fav\":true}],\"active\":0}}}",
+            "buildHotkeys_v1": "{\"previous\":\"F7\",\"next\":\"F8\"}"
+          },
+          "live": {
+            "inGame": true,
+            "mode": "RIFT",
+            "gameMode": "UNKNOWN",
+            "queueId": 99999,
+            "mapId": null,
+            "championId": 103,
+            "champion": "Ahri",
+            "gold": 900,
+            "items": [],
+            "gameTime": 360
+          },
+          "key": "F8",
+          "down": true
+        }
+      ],
+      "result": {
+        "writes": [],
+        "logged": [
+          "No open item target is available in the active build."
+        ],
+        "toasts": [],
+        "flexTarget": null,
+        "targetMode": null
+      }
+    },
+    {
+      "id": "item-status-complete",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemStatus",
+        {
+          "plugin": "full",
+          "catalog": "full"
+        }
+      ],
+      "result": {
+        "state": "available",
+        "evidenceComplete": true,
+        "needsEvidence": false,
+        "nextCheckAfterMs": 21600000
+      }
+    },
+    {
+      "id": "item-status-catalog-missing",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemStatus",
+        {
+          "plugin": "full",
+          "catalog": "missing"
+        }
+      ],
+      "result": {
+        "state": "partial",
+        "evidenceComplete": false,
+        "needsEvidence": true,
+        "nextCheckAfterMs": 60000
+      }
+    },
+    {
+      "id": "item-status-plugin-missing",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemStatus",
+        {
+          "plugin": "missing",
+          "catalog": "full"
+        }
+      ],
+      "result": {
+        "state": "partial",
+        "evidenceComplete": false,
+        "needsEvidence": true,
+        "nextCheckAfterMs": 60000
+      }
+    },
+    {
+      "id": "item-status-both-missing",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemStatus",
+        {
+          "plugin": "missing",
+          "catalog": "missing"
+        }
+      ],
+      "result": {
+        "state": "partial",
+        "evidenceComplete": false,
+        "needsEvidence": true,
+        "nextCheckAfterMs": 60000
+      }
+    },
+    {
+      "id": "item-status-plugin-empty",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemStatus",
+        {
+          "plugin": "empty",
+          "catalog": "full"
+        }
+      ],
+      "result": {
+        "state": "partial",
+        "evidenceComplete": false,
+        "needsEvidence": true,
+        "nextCheckAfterMs": 60000
+      }
+    },
+    {
+      "id": "item-status-catalog-empty",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemStatus",
+        {
+          "plugin": "full",
+          "catalog": "empty"
+        }
+      ],
+      "result": {
+        "state": "partial",
+        "evidenceComplete": false,
+        "needsEvidence": true,
+        "nextCheckAfterMs": 60000
+      }
+    },
+    {
+      "id": "item-status-catalog-without-item-data",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemStatus",
+        {
+          "plugin": "full",
+          "catalog": "thin"
+        }
+      ],
+      "result": {
+        "state": "partial",
+        "evidenceComplete": false,
+        "needsEvidence": true,
+        "nextCheckAfterMs": 60000
+      }
+    },
+    {
+      "id": "item-status-plugin-single-row",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemStatus",
+        {
+          "plugin": "thin",
+          "catalog": "full"
+        }
+      ],
+      "result": {
+        "state": "available",
+        "evidenceComplete": true,
+        "needsEvidence": false,
+        "nextCheckAfterMs": 21600000
+      }
+    }
+  ]
+}

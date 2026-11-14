@@ -4,10 +4,10 @@
 //! The switch is off by default, and while it is off this module does nothing —
 //! no process, no pipe, no task. With it on, the host launches the overlay
 //! process beside its own executable, accepts exactly that process on the
-//! user-bound pipe, forwards the overlay's events and mirrors the anchor
-//! windows. The Tauri windows `overlay` and `loadscreen` stay the anchor: the
-//! existing window logic keeps driving them, and the host only reports their
-//! state to the child.
+//! user-bound pipe, and forwards the overlay's events. The window logic then
+//! drives the overlay process's windows instead of the webview windows
+//! `overlay` and `loadscreen` (`companion_backend::overlay_windows`); every
+//! change reaches the child as a `Window` message on the session.
 //!
 //! The Win32 job object and the pipe live behind `cfg(windows)`. The switch,
 //! the restart backoff and the command dispatch are plain logic, so the tests
@@ -32,7 +32,8 @@ pub const RENDERER_ENV: &str = "COMPANION_OVERLAY";
 const NATIVE: &str = "native";
 
 /// Events the overlay process is allowed to see (`contract.md` section 3).
-/// `loading-screen` rides along because the loadscreen window is mirrored too.
+/// `loading-screen` rides along because the overlay process paints the
+/// loading screen too.
 const OVERLAY_EVENTS: [EventName; 10] = [
     EventName::Live,
     EventName::Locale,
@@ -49,9 +50,6 @@ const OVERLAY_EVENTS: [EventName; 10] = [
 /// Error returned for a command outside the overlay's fifteen. The command list
 /// itself lives in `main`, next to the command functions.
 pub(crate) const COMMAND_REFUSED: &str = "command not available to the overlay";
-
-/// How long the host waits between mirror passes while a child is connected.
-const MIRROR_INTERVAL: Duration = Duration::from_millis(100);
 
 /// Restart pauses after a child dies: 1 s, 2 s, 5 s, and 5 s from then on.
 const BACKOFF_STEPS: [Duration; 3] = [
@@ -95,57 +93,6 @@ fn start_allowed(started_at: &[Duration], now: Duration) -> bool {
 /// Whether an event may cross to the overlay process.
 pub(crate) fn event_allowed(name: EventName) -> bool {
     OVERLAY_EVENTS.contains(&name)
-}
-
-/// One anchor window as the overlay process should show it. `None` when the
-/// window does not exist or its geometry cannot be read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct AnchorState {
-    visible: bool,
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-    interactive: bool,
-}
-
-/// Reads one anchor window. The outer geometry is what the child positions
-/// itself with; a window that reports no size counts as absent.
-fn read_anchor(window: &tauri::WebviewWindow, interactive: bool) -> Option<AnchorState> {
-    let position = window.outer_position().ok()?;
-    let size = window.outer_size().ok()?;
-    Some(AnchorState {
-        visible: window.is_visible().unwrap_or(false),
-        x: position.x,
-        y: position.y,
-        width: size.width,
-        height: size.height,
-        interactive,
-    })
-}
-
-/// The mirror message for one anchor, or `None` when nothing changed.
-pub(crate) fn mirror_message(
-    target: companion_ipc::protocol::WindowTarget,
-    current: Option<AnchorState>,
-    previous: &mut Option<AnchorState>,
-) -> Option<companion_ipc::protocol::Message> {
-    if current == *previous {
-        return None;
-    }
-    *previous = current;
-    let state = current?;
-    Some(companion_ipc::protocol::Message::Window {
-        target,
-        visible: state.visible,
-        rect: companion_ipc::protocol::WindowRect {
-            x: state.x,
-            y: state.y,
-            width: state.width,
-            height: state.height,
-        },
-        interactive: state.interactive,
-    })
 }
 
 /// Pulls one argument out of the request object. A missing field or a wrong
@@ -219,12 +166,21 @@ pub(crate) fn start_from_storage(app: &AppHandle) {
 }
 
 fn spawn_supervisor(app: &AppHandle) {
+    activate_native_windows(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(error) = supervise(app).await {
             tracing::warn!(error = %error, "overlay host stopped");
         }
     });
+}
+
+/// From now on the window logic drives the overlay process's windows instead of
+/// the webview windows `overlay` and `loadscreen`. The overlay process's windows
+/// take over the webview windows' current state on the UI thread, then those are
+/// hidden (`Handle::activate_native_windows`).
+fn activate_native_windows(app: &AppHandle) {
+    let _ = crate::host::handle(app).activate_native_windows();
 }
 
 /// The stored renderer value, or `None` when the key was never written.
@@ -313,12 +269,13 @@ async fn run_child(_app: &AppHandle, executable: &std::path::Path) -> std::io::R
 }
 
 /// Serves one accepted pipe: overlay events in, the fifteen commands answered,
-/// anchor windows mirrored every 100 ms.
+/// and every change of the overlay process's windows sent as it happens,
+/// starting with their current state.
 ///
-/// The mirror flows through `serve_with_windows` as the `Window` message it
-/// already is (the child routes it to its window stream); folding it into the
-/// event stream would make the child see a `move-mode` event whose payload is
-/// a whole window command, which it drops the session for.
+/// The window changes flow through `serve_with_windows` as the `Window`
+/// messages they are (the child routes them to its window stream); folding
+/// them into the event stream would make the child see a `move-mode` event
+/// whose payload is a whole window command, which it drops the session for.
 #[cfg(windows)]
 async fn serve_session(app: AppHandle, pipe: companion_ipc::pipe::PipeClient) {
     use companion_ipc::protocol::session::ServerSession;
@@ -332,67 +289,14 @@ async fn serve_session(app: AppHandle, pipe: companion_ipc::pipe::PipeClient) {
     };
     let tap = app.state::<crate::event_tap::EventTap>();
     let receiver = tap.subscribe();
-    let (mirror_tx, mirror_rx) = tokio::sync::mpsc::channel(8);
+    let windows = crate::commands::backend(&app).native_windows.messages();
     let app_for_handler = app.clone();
     let handler = move |cmd: String, args: Value| {
         let app = app_for_handler.clone();
         async move { crate::dispatch_overlay(&app, &cmd, args).await }
     };
-    let app_for_mirror = app.clone();
-    let mirror = tokio::spawn(async move { mirror_loop(app_for_mirror, mirror_tx).await });
     let events = tapped_events(receiver);
-    let _ = session
-        .serve_with_windows(handler, events, MirrorStream { inner: mirror_rx })
-        .await;
-    mirror.abort();
-}
-
-/// Reads both anchor windows every [`MIRROR_INTERVAL`] and forwards a message
-/// only when one of them changed. Stops when the session drops the receiver.
-#[cfg(windows)]
-async fn mirror_loop(
-    app: AppHandle,
-    sender: tokio::sync::mpsc::Sender<companion_ipc::protocol::Message>,
-) {
-    let mut overlay_anchor = None;
-    let mut loadscreen_anchor = None;
-    loop {
-        tokio::time::sleep(MIRROR_INTERVAL).await;
-        for (label, previous) in [
-            ("overlay", &mut overlay_anchor),
-            ("loadscreen", &mut loadscreen_anchor),
-        ] {
-            let Some(message) = mirror_of(&app, label, previous) else {
-                continue;
-            };
-            if sender.send(message).await.is_err() {
-                return;
-            }
-        }
-    }
-}
-
-/// One anchor's change since the previous pass, if there is one. The overlay
-/// anchor is interactive while move mode is on; the loadscreen anchor never is.
-#[cfg(windows)]
-fn mirror_of(
-    app: &AppHandle,
-    label: &str,
-    previous: &mut Option<AnchorState>,
-) -> Option<companion_ipc::protocol::Message> {
-    let target = match label {
-        "overlay" => companion_ipc::protocol::WindowTarget::Overlay,
-        _ => companion_ipc::protocol::WindowTarget::Loadscreen,
-    };
-    let interactive = label == "overlay"
-        && app
-            .state::<crate::state::AppState>()
-            .overlay_move_mode
-            .load(std::sync::atomic::Ordering::Acquire);
-    let current = app
-        .get_webview_window(label)
-        .and_then(|window| read_anchor(&window, interactive));
-    mirror_message(target, current, previous)
+    let _ = session.serve_with_windows(handler, events, windows).await;
 }
 
 /// The session's event stream: tapped backend events the overlay listens for.
@@ -437,27 +341,6 @@ impl futures_util::Stream for TappedEvents {
                 std::task::Poll::Pending => return std::task::Poll::Pending,
             }
         }
-    }
-}
-
-/// The mirror channel as the `Stream<Item = Message>` `serve_with_windows`
-/// wants. `tokio::mpsc::Receiver` is only a `Stream` behind the `stream`
-/// feature, which this crate does not ship — the same two-line wrapper the
-/// session itself uses for its event source.
-#[cfg(windows)]
-struct MirrorStream {
-    inner: tokio::sync::mpsc::Receiver<companion_ipc::protocol::Message>,
-}
-
-#[cfg(windows)]
-impl futures_util::Stream for MirrorStream {
-    type Item = companion_ipc::protocol::Message;
-
-    fn poll_next(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Option<Self::Item>> {
-        self.get_mut().inner.poll_recv(cx)
     }
 }
 
@@ -611,26 +494,5 @@ mod tests {
         assert!(!event_allowed(EventName::Status));
         assert!(!event_allowed(EventName::Gameflow));
         assert!(!event_allowed(EventName::Summoner));
-    }
-
-    #[test]
-    fn an_unchanged_anchor_sends_nothing_and_a_change_sends_the_window() {
-        let target = companion_ipc::protocol::WindowTarget::Overlay;
-        let mut previous = None;
-        let first = AnchorState {
-            visible: true,
-            x: 0,
-            y: 0,
-            width: 1920,
-            height: 1080,
-            interactive: false,
-        };
-        assert!(mirror_message(target, Some(first), &mut previous).is_some());
-        assert!(mirror_message(target, Some(first), &mut previous).is_none());
-        let moved = AnchorState { x: 100, ..first };
-        assert!(mirror_message(target, Some(moved), &mut previous).is_some());
-        // The window disappearing is a change too, and it sends nothing further.
-        assert!(mirror_message(target, None, &mut previous).is_none());
-        assert!(previous.is_none());
     }
 }

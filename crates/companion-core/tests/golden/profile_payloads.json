@@ -1,0 +1,762 @@
+{
+  "module": "profile_payloads",
+  "cases": [
+    {
+      "id": "own-profile",
+      "fn": "Date.__profileFixture",
+      "args": [
+        "ownProfile"
+      ],
+      "result": {
+        "puuid": "preview-own-puuid",
+        "gameName": "Zeptarus",
+        "tagLine": "EUW",
+        "level": 215,
+        "profileIconId": 4568,
+        "ranked": {
+          "solo": {
+            "tier": "PLATINUM",
+            "division": "IV",
+            "lp": 73,
+            "wins": 254,
+            "losses": 252
+          },
+          "flex": {
+            "tier": "EMERALD",
+            "division": "IV",
+            "lp": 0,
+            "wins": 64,
+            "losses": 68
+          }
+        },
+        "mastery": [
+          {
+            "championId": 222,
+            "level": 7,
+            "points": 121000
+          },
+          {
+            "championId": 15,
+            "level": 6,
+            "points": 88400
+          },
+          {
+            "championId": 51,
+            "level": 5,
+            "points": 61200
+          },
+          {
+            "championId": 40,
+            "level": 5,
+            "points": 44800
+          },
+          {
+            "championId": 55,
+            "level": 4,
+            "points": 30100
+          }
+        ],
+        "matches": [
+          {
+            "gameId": 9000000,
+            "championId": 40,
+            "queueId": 450,
+            "gameMode": "ARAM",
+            "win": false,
+            "kills": 8,
+            "deaths": 3,
+            "assists": 7,
+            "level": 15,
+            "cs": 24,
+            "gold": 13400,
+            "damageDealt": 31200,
+            "durationSec": 1860,
+            "createdAt": 1700000000000,
+            "items": [
+              3153,
+              3111,
+              3340
+            ],
+            "spells": [
+              4,
+              7
+            ],
+            "position": null,
+            "runes": {
+              "keystone": 8005,
+              "primary": [
+                8005,
+                8009,
+                9104,
+                8014
+              ],
+              "secondary": [
+                8126,
+                8137
+              ],
+              "primaryStyle": 8000,
+              "secondaryStyle": 8100,
+              "shards": [
+                5008,
+                5010,
+                5011
+              ]
+            }
+          },
+          {
+            "gameId": 9000001,
+            "championId": 222,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "win": true,
+            "kills": 9,
+            "deaths": 4,
+            "assists": 8,
+            "level": 15,
+            "cs": 204,
+            "gold": 13100,
+            "damageDealt": 23700,
+            "durationSec": 1860,
+            "createdAt": 1699992800000,
+            "items": [
+              3153,
+              3111,
+              3340
+            ],
+            "spells": [
+              4,
+              7
+            ],
+            "position": "BOTTOM",
+            "runes": {
+              "keystone": 8112,
+              "primary": [
+                8112,
+                8126,
+                8137,
+                8135
+              ],
+              "secondary": [
+                8009,
+                8014
+              ],
+              "primaryStyle": 8100,
+              "secondaryStyle": 8000,
+              "shards": [
+                5005,
+                5001,
+                5013
+              ]
+            }
+          },
+          {
+            "gameId": 9000002,
+            "championId": 222,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "win": true,
+            "kills": 10,
+            "deaths": 5,
+            "assists": 9,
+            "level": 15,
+            "cs": 198,
+            "gold": 12800,
+            "damageDealt": 22900,
+            "durationSec": 1860,
+            "createdAt": 1699985600000,
+            "items": [
+              3153,
+              3111,
+              3340
+            ],
+            "spells": [
+              4,
+              7
+            ],
+            "position": "BOTTOM",
+            "runes": {
+              "keystone": 8005,
+              "primary": [
+                8005,
+                8009,
+                9104,
+                8014
+              ],
+              "secondary": [
+                8126,
+                8137
+              ],
+              "primaryStyle": 8000,
+              "secondaryStyle": 8100,
+              "shards": [
+                5008,
+                5010,
+                5011
+              ]
+            }
+          },
+          {
+            "gameId": 9000003,
+            "championId": 15,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "win": false,
+            "kills": 11,
+            "deaths": 3,
+            "assists": 10,
+            "level": 15,
+            "cs": 192,
+            "gold": 12500,
+            "damageDealt": 22100,
+            "durationSec": 1860,
+            "createdAt": 1699978400000,
+            "items": [
+              3153,
+              3111,
+              3340
+            ],
+            "spells": [
+              4,
+              7
+            ],
+            "position": "BOTTOM",
+            "runes": {
+              "keystone": 8112,
+              "primary": [
+                8112,
+                8126,
+                8137,
+                8135
+              ],
+              "secondary": [
+                8009,
+                8014
+              ],
+              "primaryStyle": 8100,
+              "secondaryStyle": 8000,
+              "shards": [
+                5005,
+                5001,
+                5013
+              ]
+            }
+          },
+          {
+            "gameId": 9000004,
+            "championId": 51,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "win": true,
+            "kills": 8,
+            "deaths": 4,
+            "assists": 11,
+            "level": 15,
+            "cs": 186,
+            "gold": 12200,
+            "damageDealt": 21300,
+            "durationSec": 1860,
+            "createdAt": 1699971200000,
+            "items": [
+              3153,
+              3111,
+              3340
+            ],
+            "spells": [
+              4,
+              7
+            ],
+            "position": "BOTTOM",
+            "runes": {
+              "keystone": 8005,
+              "primary": [
+                8005,
+                8009,
+                9104,
+                8014
+              ],
+              "secondary": [
+                8126,
+                8137
+              ],
+              "primaryStyle": 8000,
+              "secondaryStyle": 8100,
+              "shards": [
+                5008,
+                5010,
+                5011
+              ]
+            }
+          },
+          {
+            "gameId": 9000005,
+            "championId": 222,
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "win": true,
+            "kills": 9,
+            "deaths": 5,
+            "assists": 7,
+            "level": 15,
+            "cs": 180,
+            "gold": 11900,
+            "damageDealt": 20500,
+            "durationSec": 1860,
+            "createdAt": 1699964000000,
+            "items": [
+              3153,
+              3111,
+              3340
+            ],
+            "spells": [
+              4,
+              7
+            ],
+            "position": "BOTTOM",
+            "runes": {
+              "keystone": 8112,
+              "primary": [
+                8112,
+                8126,
+                8137,
+                8135
+              ],
+              "secondary": [
+                8009,
+                8014
+              ],
+              "primaryStyle": 8100,
+              "secondaryStyle": 8000,
+              "shards": [
+                5005,
+                5001,
+                5013
+              ]
+            }
+          },
+          {
+            "gameId": 9000006,
+            "championId": 15,
+            "queueId": 440,
+            "gameMode": "CLASSIC",
+            "win": true,
+            "kills": 10,
+            "deaths": 3,
+            "assists": 8,
+            "level": 15,
+            "cs": 174,
+            "gold": 11600,
+            "damageDealt": 19700,
+            "durationSec": 1860,
+            "createdAt": 1699956800000,
+            "items": [
+              3153,
+              3111,
+              3340
+            ],
+            "spells": [
+              4,
+              7
+            ],
+            "position": "BOTTOM",
+            "runes": {
+              "keystone": 8005,
+              "primary": [
+                8005,
+                8009,
+                9104,
+                8014
+              ],
+              "secondary": [
+                8126,
+                8137
+              ],
+              "primaryStyle": 8000,
+              "secondaryStyle": 8100,
+              "shards": [
+                5008,
+                5010,
+                5011
+              ]
+            }
+          },
+          {
+            "gameId": 9000007,
+            "championId": 15,
+            "queueId": 440,
+            "gameMode": "CLASSIC",
+            "win": false,
+            "kills": 11,
+            "deaths": 4,
+            "assists": 9,
+            "level": 15,
+            "cs": 168,
+            "gold": 11300,
+            "damageDealt": 18900,
+            "durationSec": 1860,
+            "createdAt": 1699949600000,
+            "items": [
+              3153,
+              3111,
+              3340
+            ],
+            "spells": [
+              4,
+              7
+            ],
+            "position": "BOTTOM",
+            "runes": {
+              "keystone": 8112,
+              "primary": [
+                8112,
+                8126,
+                8137,
+                8135
+              ],
+              "secondary": [
+                8009,
+                8014
+              ],
+              "primaryStyle": 8100,
+              "secondaryStyle": 8000,
+              "shards": [
+                5005,
+                5001,
+                5013
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "profile-stats",
+      "fn": "Date.__profileFixture",
+      "args": [
+        "profileStats"
+      ],
+      "result": {
+        "championPerformance": [
+          {
+            "championId": 15,
+            "games": 3,
+            "wins": 1,
+            "resultGames": 3,
+            "kdaGames": 3,
+            "csGames": 3,
+            "damageGames": 3,
+            "goldGames": 3,
+            "kills": 10.67,
+            "deaths": 3.33,
+            "assists": 9,
+            "kda": 5.9,
+            "csPerMin": 5.74,
+            "damagePerMin": 652.69,
+            "goldPerMin": 380.65
+          },
+          {
+            "championId": 222,
+            "games": 3,
+            "wins": 3,
+            "resultGames": 3,
+            "kdaGames": 3,
+            "csGames": 3,
+            "damageGames": 3,
+            "goldGames": 3,
+            "kills": 9.33,
+            "deaths": 4.67,
+            "assists": 8,
+            "kda": 3.71,
+            "csPerMin": 6.26,
+            "damagePerMin": 721.51,
+            "goldPerMin": 406.45
+          },
+          {
+            "championId": 40,
+            "games": 1,
+            "wins": 0,
+            "resultGames": 1,
+            "kdaGames": 1,
+            "csGames": 1,
+            "damageGames": 1,
+            "goldGames": 1,
+            "kills": 8,
+            "deaths": 3,
+            "assists": 7,
+            "kda": 5,
+            "csPerMin": 0.77,
+            "damagePerMin": 1006.45,
+            "goldPerMin": 432.26
+          },
+          {
+            "championId": 51,
+            "games": 1,
+            "wins": 1,
+            "resultGames": 1,
+            "kdaGames": 1,
+            "csGames": 1,
+            "damageGames": 1,
+            "goldGames": 1,
+            "kills": 8,
+            "deaths": 4,
+            "assists": 11,
+            "kda": 4.75,
+            "csPerMin": 6,
+            "damagePerMin": 687.1,
+            "goldPerMin": 393.55
+          }
+        ],
+        "teammateWindow": {
+          "limit": 100,
+          "games": 8
+        },
+        "recentlyPlayedWith": [
+          {
+            "name": "Nebula",
+            "tagLine": "EUW",
+            "profileIconId": 29,
+            "puuid": "preview-nebula",
+            "games": 8,
+            "wins": 5,
+            "resultGames": 8,
+            "lastPlayedAt": 1700000000000
+          },
+          {
+            "name": "MewTwo",
+            "tagLine": "EUW",
+            "profileIconId": 10,
+            "puuid": "preview-mewtwo",
+            "games": 6,
+            "wins": 3,
+            "resultGames": 6,
+            "lastPlayedAt": 1700000000000
+          },
+          {
+            "name": "KassadinMain",
+            "tagLine": "EUNE",
+            "profileIconId": 7,
+            "puuid": "preview-kassadinmain",
+            "games": 4,
+            "wins": 2,
+            "resultGames": 4,
+            "lastPlayedAt": 1700000000000
+          }
+        ],
+        "queueRecords": [
+          {
+            "queueId": 420,
+            "gameMode": "CLASSIC",
+            "games": 5,
+            "wins": 4,
+            "resultGames": 5
+          },
+          {
+            "queueId": 440,
+            "gameMode": "CLASSIC",
+            "games": 2,
+            "wins": 1,
+            "resultGames": 2
+          },
+          {
+            "queueId": 450,
+            "gameMode": "ARAM",
+            "games": 1,
+            "wins": 0,
+            "resultGames": 1
+          }
+        ],
+        "recentByQueue": {
+          "420": [
+            {
+              "championId": 222,
+              "win": true
+            },
+            {
+              "championId": 222,
+              "win": true
+            },
+            {
+              "championId": 15,
+              "win": false
+            },
+            {
+              "championId": 51,
+              "win": true
+            },
+            {
+              "championId": 222,
+              "win": true
+            }
+          ],
+          "440": [
+            {
+              "championId": 15,
+              "win": true
+            },
+            {
+              "championId": 15,
+              "win": false
+            }
+          ],
+          "450": [
+            {
+              "championId": 40,
+              "win": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rank-history-solo",
+      "fn": "Date.__profileFixture",
+      "args": [
+        "rankHistorySolo"
+      ],
+      "result": [
+        {
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 42,
+          "wins": 101,
+          "losses": 80,
+          "capturedAt": 1750000000
+        },
+        {
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 55,
+          "wins": 102,
+          "losses": 80,
+          "capturedAt": 1750086400
+        },
+        {
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 48,
+          "wins": 102,
+          "losses": 81,
+          "capturedAt": 1750172800
+        },
+        {
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 63,
+          "wins": 103,
+          "losses": 81,
+          "capturedAt": 1750259200
+        },
+        {
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 58,
+          "wins": 103,
+          "losses": 82,
+          "capturedAt": 1750345600
+        },
+        {
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 71,
+          "wins": 104,
+          "losses": 82,
+          "capturedAt": 1750432000
+        },
+        {
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 66,
+          "wins": 104,
+          "losses": 83,
+          "capturedAt": 1750518400
+        },
+        {
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 79,
+          "wins": 105,
+          "losses": 83,
+          "capturedAt": 1750604800
+        },
+        {
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 74,
+          "wins": 105,
+          "losses": 84,
+          "capturedAt": 1750691200
+        },
+        {
+          "tier": "PLATINUM",
+          "division": "IV",
+          "lp": 83,
+          "wins": 106,
+          "losses": 84,
+          "capturedAt": 1750777600
+        }
+      ]
+    },
+    {
+      "id": "season-ranks",
+      "fn": "Date.__profileFixture",
+      "args": [
+        "seasonRanks"
+      ],
+      "result": [
+        {
+          "queue": "solo",
+          "season": "2026",
+          "tier": "PLATINUM",
+          "division": "IV",
+          "wins": 142,
+          "losses": 110,
+          "current": true
+        },
+        {
+          "queue": "flex",
+          "season": "2026",
+          "tier": "EMERALD",
+          "division": "IV",
+          "wins": 64,
+          "losses": 68,
+          "current": true
+        },
+        {
+          "queue": "solo",
+          "season": "2025",
+          "tier": "GOLD",
+          "division": "I",
+          "current": false
+        },
+        {
+          "queue": "flex",
+          "season": "2025",
+          "tier": "SILVER",
+          "division": "II",
+          "current": false
+        },
+        {
+          "queue": "solo",
+          "season": "2024",
+          "tier": "GOLD",
+          "division": "III",
+          "current": false
+        }
+      ]
+    },
+    {
+      "id": "saved-profile-seed",
+      "fn": "Date.__profileFixture",
+      "args": [
+        "seed:saved-profile"
+      ],
+      "result": {
+        "profile_own_account_v1": "{\"puuid\":\"preview-own-puuid\",\"gameName\":\"Zeptarus\",\"tagLine\":\"EUW\",\"profileIconId\":4568,\"level\":215}",
+        "profile_favorites_v1": "[{\"puuid\":\"preview-nebula\",\"gameName\":\"Nebula\",\"tagLine\":\"EUW\",\"profileIconId\":29},{\"puuid\":\"preview-ally-thresh\",\"gameName\":\"Thresh\",\"tagLine\":\"EUW\",\"profileIconId\":28}]",
+        "profile_cache_v1_preview-own-puuid": "{\"puuid\":\"preview-own-puuid\",\"gameName\":\"Zeptarus\",\"tagLine\":\"EUW\",\"level\":215,\"profileIconId\":4568,\"ranked\":{\"solo\":{\"tier\":\"PLATINUM\",\"division\":\"IV\",\"lp\":73,\"wins\":254,\"losses\":252},\"flex\":{\"tier\":\"EMERALD\",\"division\":\"IV\",\"lp\":0,\"wins\":64,\"losses\":68}},\"mastery\":[{\"championId\":222,\"level\":7,\"points\":121000},{\"championId\":15,\"level\":6,\"points\":88400},{\"championId\":51,\"level\":5,\"points\":61200},{\"championId\":40,\"level\":5,\"points\":44800},{\"championId\":55,\"level\":4,\"points\":30100}],\"matches\":[{\"gameId\":9000000,\"championId\":40,\"queueId\":450,\"gameMode\":\"ARAM\",\"win\":false,\"kills\":8,\"deaths\":3,\"assists\":7,\"level\":15,\"cs\":24,\"gold\":13400,\"damageDealt\":31200,\"durationSec\":1860,\"createdAt\":1700000000000,\"items\":[3153,3111,3340],\"spells\":[4,7],\"position\":null,\"runes\":{\"keystone\":8005,\"primary\":[8005,8009,9104,8014],\"secondary\":[8126,8137],\"primaryStyle\":8000,\"secondaryStyle\":8100,\"shards\":[5008,5010,5011]}},{\"gameId\":9000001,\"championId\":222,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":true,\"kills\":9,\"deaths\":4,\"assists\":8,\"level\":15,\"cs\":204,\"gold\":13100,\"damageDealt\":23700,\"durationSec\":1860,\"createdAt\":1699992800000,\"items\":[3153,3111,3340],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8112,\"primary\":[8112,8126,8137,8135],\"secondary\":[8009,8014],\"primaryStyle\":8100,\"secondaryStyle\":8000,\"shards\":[5005,5001,5013]}},{\"gameId\":9000002,\"championId\":222,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":true,\"kills\":10,\"deaths\":5,\"assists\":9,\"level\":15,\"cs\":198,\"gold\":12800,\"damageDealt\":22900,\"durationSec\":1860,\"createdAt\":1699985600000,\"items\":[3153,3111,3340],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8005,\"primary\":[8005,8009,9104,8014],\"secondary\":[8126,8137],\"primaryStyle\":8000,\"secondaryStyle\":8100,\"shards\":[5008,5010,5011]}},{\"gameId\":9000003,\"championId\":15,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":false,\"kills\":11,\"deaths\":3,\"assists\":10,\"level\":15,\"cs\":192,\"gold\":12500,\"damageDealt\":22100,\"durationSec\":1860,\"createdAt\":1699978400000,\"items\":[3153,3111,3340],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8112,\"primary\":[8112,8126,8137,8135],\"secondary\":[8009,8014],\"primaryStyle\":8100,\"secondaryStyle\":8000,\"shards\":[5005,5001,5013]}},{\"gameId\":9000004,\"championId\":51,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":true,\"kills\":8,\"deaths\":4,\"assists\":11,\"level\":15,\"cs\":186,\"gold\":12200,\"damageDealt\":21300,\"durationSec\":1860,\"createdAt\":1699971200000,\"items\":[3153,3111,3340],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8005,\"primary\":[8005,8009,9104,8014],\"secondary\":[8126,8137],\"primaryStyle\":8000,\"secondaryStyle\":8100,\"shards\":[5008,5010,5011]}},{\"gameId\":9000005,\"championId\":222,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":true,\"kills\":9,\"deaths\":5,\"assists\":7,\"level\":15,\"cs\":180,\"gold\":11900,\"damageDealt\":20500,\"durationSec\":1860,\"createdAt\":1699964000000,\"items\":[3153,3111,3340],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8112,\"primary\":[8112,8126,8137,8135],\"secondary\":[8009,8014],\"primaryStyle\":8100,\"secondaryStyle\":8000,\"shards\":[5005,5001,5013]}},{\"gameId\":9000006,\"championId\":15,\"queueId\":440,\"gameMode\":\"CLASSIC\",\"win\":true,\"kills\":10,\"deaths\":3,\"assists\":8,\"level\":15,\"cs\":174,\"gold\":11600,\"damageDealt\":19700,\"durationSec\":1860,\"createdAt\":1699956800000,\"items\":[3153,3111,3340],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8005,\"primary\":[8005,8009,9104,8014],\"secondary\":[8126,8137],\"primaryStyle\":8000,\"secondaryStyle\":8100,\"shards\":[5008,5010,5011]}},{\"gameId\":9000007,\"championId\":15,\"queueId\":440,\"gameMode\":\"CLASSIC\",\"win\":false,\"kills\":11,\"deaths\":4,\"assists\":9,\"level\":15,\"cs\":168,\"gold\":11300,\"damageDealt\":18900,\"durationSec\":1860,\"createdAt\":1699949600000,\"items\":[3153,3111,3340],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8112,\"primary\":[8112,8126,8137,8135],\"secondary\":[8009,8014],\"primaryStyle\":8100,\"secondaryStyle\":8000,\"shards\":[5005,5001,5013]}}],\"cachedAt\":1750050000000}",
+        "profile_cache_v1_preview-nebula": "{\"puuid\":\"preview-nebula\",\"gameName\":\"Nebula\",\"tagLine\":\"EUW\",\"level\":156,\"profileIconId\":29,\"ranked\":{\"solo\":{\"tier\":\"DIAMOND\",\"division\":\"IV\",\"lp\":25,\"wins\":142,\"losses\":128},\"flex\":{\"tier\":\"EMERALD\",\"division\":\"III\",\"lp\":47,\"wins\":61,\"losses\":55}},\"mastery\":[{\"championId\":222,\"level\":7,\"points\":250000},{\"championId\":51,\"level\":6,\"points\":200000},{\"championId\":15,\"level\":5,\"points\":150000}],\"matches\":[{\"gameId\":8500000,\"championId\":222,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":true,\"kills\":5,\"deaths\":3,\"assists\":6,\"level\":15,\"cs\":180,\"gold\":12400,\"damageDealt\":22000,\"durationSec\":1800,\"createdAt\":1750000000000,\"items\":[1055,3006,3031],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8005,\"primary\":[8005,8009,9104,8014],\"secondary\":[8126,8137],\"primaryStyle\":8000,\"secondaryStyle\":8100,\"shards\":[5008,5010,5011]}},{\"gameId\":8500001,\"championId\":51,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":false,\"kills\":6,\"deaths\":4,\"assists\":8,\"level\":15,\"cs\":170,\"gold\":11900,\"damageDealt\":21100,\"durationSec\":1800,\"createdAt\":1749992800000,\"items\":[1055,3006,3031],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8112,\"primary\":[8112,8126,8137,8135],\"secondary\":[8009,8014],\"primaryStyle\":8100,\"secondaryStyle\":8000,\"shards\":[5005,5001,5013]}},{\"gameId\":8500002,\"championId\":15,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":true,\"kills\":7,\"deaths\":3,\"assists\":10,\"level\":15,\"cs\":160,\"gold\":11400,\"damageDealt\":20200,\"durationSec\":1800,\"createdAt\":1749985600000,\"items\":[1055,3006,3031],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8005,\"primary\":[8005,8009,9104,8014],\"secondary\":[8126,8137],\"primaryStyle\":8000,\"secondaryStyle\":8100,\"shards\":[5008,5010,5011]}}],\"cachedAt\":1750050000000}",
+        "profile_cache_v1_preview-ally-thresh": "{\"puuid\":\"preview-ally-thresh\",\"gameName\":\"Thresh\",\"tagLine\":\"EUW\",\"level\":132,\"profileIconId\":28,\"ranked\":{\"solo\":{\"tier\":\"GOLD\",\"division\":\"II\",\"lp\":41,\"wins\":66,\"losses\":54},\"flex\":{\"tier\":\"SILVER\",\"division\":\"I\",\"lp\":18,\"wins\":21,\"losses\":19}},\"mastery\":[{\"championId\":412,\"level\":7,\"points\":250000},{\"championId\":89,\"level\":6,\"points\":200000},{\"championId\":40,\"level\":5,\"points\":150000}],\"matches\":[{\"gameId\":8500000,\"championId\":412,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":true,\"kills\":5,\"deaths\":3,\"assists\":6,\"level\":15,\"cs\":180,\"gold\":12400,\"damageDealt\":22000,\"durationSec\":1800,\"createdAt\":1750000000000,\"items\":[1055,3006,3031],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8005,\"primary\":[8005,8009,9104,8014],\"secondary\":[8126,8137],\"primaryStyle\":8000,\"secondaryStyle\":8100,\"shards\":[5008,5010,5011]}},{\"gameId\":8500001,\"championId\":89,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":false,\"kills\":6,\"deaths\":4,\"assists\":8,\"level\":15,\"cs\":170,\"gold\":11900,\"damageDealt\":21100,\"durationSec\":1800,\"createdAt\":1749992800000,\"items\":[1055,3006,3031],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8112,\"primary\":[8112,8126,8137,8135],\"secondary\":[8009,8014],\"primaryStyle\":8100,\"secondaryStyle\":8000,\"shards\":[5005,5001,5013]}},{\"gameId\":8500002,\"championId\":40,\"queueId\":420,\"gameMode\":\"CLASSIC\",\"win\":true,\"kills\":7,\"deaths\":3,\"assists\":10,\"level\":15,\"cs\":160,\"gold\":11400,\"damageDealt\":20200,\"durationSec\":1800,\"createdAt\":1749985600000,\"items\":[1055,3006,3031],\"spells\":[4,7],\"position\":\"BOTTOM\",\"runes\":{\"keystone\":8005,\"primary\":[8005,8009,9104,8014],\"secondary\":[8126,8137],\"primaryStyle\":8000,\"secondaryStyle\":8100,\"shards\":[5008,5010,5011]}}],\"cachedAt\":1750050000000}",
+        "profile_recent_accounts_v1": "[{\"puuid\":\"preview-nebula\",\"gameName\":\"Nebula\",\"tagLine\":\"EUW\",\"profileIconId\":29,\"lastSeenAt\":1750048200000,\"cachedAt\":1750050000000},{\"puuid\":\"preview-ally-thresh\",\"gameName\":\"Thresh\",\"tagLine\":\"EUW\",\"profileIconId\":28,\"lastSeenAt\":1750044300000,\"cachedAt\":1750050000000}]"
+      }
+    }
+  ]
+}

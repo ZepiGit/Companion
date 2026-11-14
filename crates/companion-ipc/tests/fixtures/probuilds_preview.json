@@ -1,0 +1,20 @@
+{
+  "matches": [
+    {
+      "name": "Faker",
+      "team": "T1",
+      "league": "LCK",
+      "win": true,
+      "kills": 2,
+      "deaths": 1,
+      "assists": 4,
+      "opponentChampionId": 222,
+      "finalBuild": [6653, 3020, 3089, 3135, 4645, 3157, 3041],
+      "runes": { "primary": [8112, 8126, 8137, 8135], "secondary": [8009, 8014], "shards": [5005, 5008, 5011] },
+      "spells": [4, 14],
+      "itemPath": [1052, 3020, 6653, 3089],
+      "skillOrder": ["Q", "W", "E", "Q", "Q", "R", "Q", "E", "Q", "E", "R", "E", "E", "W", "W", "R", "W", "W"],
+      "timestamp": 1699740800000
+    }
+  ]
+}

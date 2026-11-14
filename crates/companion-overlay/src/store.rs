@@ -1,15 +1,24 @@
 //! Overlay state built from the events contract.md section 3 lists.
 //!
 //! `apply` is pure: the caller hands in the event and the receipt time, and
-//! the store records both. It owns no clock. Storage values live in the
-//! `PrefStore` from `companion_core::prefs`; the master switch follows the
-//! revision rule of `companion_core::overlay_control`.
+//! the store records both; the receipt time is read off
+//! [`OverlayState::evidence_now`]. The one thing it times itself is the
+//! loadscreen page's render, see [`PageClock`]. Storage values live in the `PrefStore`
+//! from `companion_core::prefs`; the master switch follows the revision rule of
+//! `companion_core::overlay_control`.
 
 use std::collections::BTreeSet;
-use std::time::Duration;
+use std::fmt;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
+use companion_core::items::ItemDb;
+use companion_core::overlay::loadscreen::{
+    Calibration, Controller as LoadscreenController, Env as LoadscreenEnv, FieldSwitches,
+};
+use companion_core::overlay::next_buy::press_build_hotkey;
 use companion_core::overlay_control::OverlayControl;
-use companion_core::prefs::{PrefStore, RemoteChange};
+use companion_core::prefs::{keys, Mutation, PrefStore, RemoteChange};
 use companion_ipc::events::{AppEvent, EventName};
 use companion_ipc::payloads::{
     GlobalKeyPayload, LocalePayload, MoveModePayload, OverlayControlPayload,
@@ -17,7 +26,10 @@ use companion_ipc::payloads::{
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-/// One received event plus the time the caller says it arrived.
+use crate::window::LOADSCREEN_INITIAL_SIZE;
+
+/// One received event plus the time the caller says it arrived, on the line
+/// of [`OverlayState::evidence_now`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Received<T> {
     pub value: T,
@@ -128,6 +140,70 @@ impl Parsed<RawPayload> {
     }
 }
 
+/// The monotonic clock of the overlay process: seconds on one line that both
+/// the thread applying events (the loadscreen page renders there, receipts are
+/// stamped there) and the frame painting the window read. Neither the Unix
+/// epoch nor egui's `input.time` (seconds since its own start) is that line,
+/// and the fly-in has to be measured from the render to the paint just as the
+/// age of evidence from its receipt to the frame.
+#[derive(Clone)]
+pub struct PageClock(Arc<dyn Fn() -> f64 + Send + Sync>);
+
+impl PageClock {
+    /// Seconds since the first read in this process.
+    pub fn monotonic() -> Self {
+        static START: OnceLock<Instant> = OnceLock::new();
+        Self::from_fn(|| START.get_or_init(Instant::now).elapsed().as_secs_f64())
+    }
+
+    /// Any source of seconds; tests use it to move time by hand.
+    pub fn from_fn(now: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
+        Self(Arc::new(now))
+    }
+
+    pub fn now(&self) -> f64 {
+        (self.0)()
+    }
+}
+
+impl fmt::Debug for PageClock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PageClock")
+    }
+}
+
+/// `Date.now()` in milliseconds: the wall clock the Unix half of the evidence
+/// check reads (ui/overlay.js:954). A payload's `observedAtUnixMs` is on this
+/// line; the monotonic age never is, so the two are kept apart.
+#[derive(Clone)]
+pub struct WallClock(Arc<dyn Fn() -> f64 + Send + Sync>);
+
+impl WallClock {
+    /// Milliseconds since the Unix epoch, from the system clock.
+    pub fn system() -> Self {
+        Self::from_fn(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0.0, |since| since.as_millis() as f64)
+        })
+    }
+
+    /// Any source of milliseconds; tests use it to move time by hand.
+    pub fn from_fn(now: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
+        Self(Arc::new(now))
+    }
+
+    pub fn now_ms(&self) -> f64 {
+        (self.0)()
+    }
+}
+
+impl fmt::Debug for WallClock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("WallClock")
+    }
+}
+
 /// The overlay's view of the world. One field per event the overlay window
 /// consumes, each carrying the receipt time of the last accepted event.
 #[derive(Clone, Debug)]
@@ -135,6 +211,8 @@ pub struct OverlayState {
     live: Option<Received<Parsed<RawPayload>>>,
     locale: Option<Received<Parsed<LocalePayload>>>,
     relic_timers: Option<Received<Parsed<RawPayload>>>,
+    /// Highest `relic-timers` revision accepted so far (`relicHighwater`).
+    relic_highwater: Option<u64>,
     jungle_tracker: Option<Received<Parsed<RawPayload>>>,
     augment_selection: Option<Received<Parsed<RawPayload>>>,
     move_mode: Option<Received<Parsed<MoveModePayload>>>,
@@ -144,6 +222,17 @@ pub struct OverlayState {
     app_storage_changed: Option<Received<Parsed<RawPayload>>>,
     prefs: PrefStore,
     control: OverlayControl,
+    /// The loadscreen page: generation/revision rule, last accepted snapshot
+    /// and the renders its events cause; `loading_screen` above only records
+    /// the raw receipt.
+    loadscreen: LoadscreenController,
+    /// The window's size as a frame last saw it; none until the first frame.
+    loadscreen_view: Option<(f64, f64)>,
+    /// The one monotonic line of the process. The loadscreen page renders on
+    /// it, event receipts are stamped on it ([`evidence_now`](Self::evidence_now))
+    /// and the frame judges evidence age on it.
+    page_clock: PageClock,
+    wall_clock: WallClock,
     down_keys: BTreeSet<String>,
 }
 
@@ -161,6 +250,7 @@ impl OverlayState {
             live: None,
             locale: None,
             relic_timers: None,
+            relic_highwater: None,
             jungle_tracker: None,
             augment_selection: None,
             move_mode: None,
@@ -170,22 +260,74 @@ impl OverlayState {
             app_storage_changed: None,
             prefs: PrefStore::new("overlay"),
             control: OverlayControl::new(),
+            loadscreen: LoadscreenController::new(),
+            loadscreen_view: None,
+            page_clock: PageClock::monotonic(),
+            wall_clock: WallClock::system(),
             down_keys: BTreeSet::new(),
         }
     }
 
+    /// Replaces the monotonic clock: the one the loadscreen page renders on
+    /// and evidence age is judged on.
+    pub fn with_page_clock(mut self, clock: PageClock) -> Self {
+        self.page_clock = clock;
+        self
+    }
+
+    /// Replaces the wall clock the Unix half of the evidence check reads.
+    pub fn with_wall_clock(mut self, clock: WallClock) -> Self {
+        self.wall_clock = clock;
+        self
+    }
+
+    /// Now on the line that receipts are stamped on and evidence age is
+    /// compared on. A pipe thread and the frame read the same clock, which
+    /// neither the Unix epoch nor egui's `input.time` (seconds since its own
+    /// start) is for both.
+    pub fn evidence_now(&self) -> Duration {
+        Duration::try_from_secs_f64(self.page_clock.now()).unwrap_or_default()
+    }
+
+    /// Now on the wall clock, in Unix milliseconds.
+    pub fn wall_now_ms(&self) -> f64 {
+        self.wall_clock.now_ms()
+    }
+
     /// Records `event` as received at `now`. Events the overlay does not
-    /// consume are ignored. Pure: same inputs, same store.
+    /// consume are ignored. Same inputs, same store, up to the page clock.
+    ///
+    /// No item table is known here, so a build hotkey does nothing, as in the
+    /// JS before `LolData.items` exists. The pipe loop uses
+    /// [`apply_with`](Self::apply_with).
     pub fn apply(&mut self, event: &AppEvent, now: Duration) {
+        // Without a table no press writes anything, so nothing is dropped here.
+        let _ = self.apply_with(event, now, None);
+    }
+
+    /// [`apply`](Self::apply) with the item table of this moment, for the
+    /// events in the order they arrive. A `global-key` press runs the build
+    /// hotkey of ui/main.js:5886 right here, against the live payload, the
+    /// stored bindings and the target exactly as the events before it left
+    /// them: the JS handler runs at the event, not at the next frame. The
+    /// target and mode it sets are in the prefs when this returns, so the next
+    /// event sees them; the returned mutations are what the caller hands to
+    /// its write chain, in order, under the lock that guards this store.
+    #[must_use = "the returned writes still have to leave through the write chain"]
+    pub fn apply_with(
+        &mut self,
+        event: &AppEvent,
+        now: Duration,
+        items: Option<&ItemDb>,
+    ) -> Vec<Mutation> {
         let raw = serde_json::from_str::<Value>(event.payload.get()).unwrap_or(Value::Null);
+        let mut writes = Vec::new();
         match event.name {
             EventName::Live => self.live = Some(received(Parsed::<RawPayload>::parse(raw), now)),
             EventName::Locale => {
                 self.locale = Some(received(Parsed::<LocalePayload>::parse(raw), now))
             }
-            EventName::RelicTimers => {
-                self.relic_timers = Some(received(Parsed::<RawPayload>::parse(raw), now));
-            }
+            EventName::RelicTimers => self.apply_relic_timers(raw, now),
             EventName::JungleTracker => {
                 self.jungle_tracker = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
@@ -196,20 +338,40 @@ impl OverlayState {
                 self.move_mode = Some(received(Parsed::<MoveModePayload>::parse(raw), now));
             }
             EventName::OverlayControl => self.apply_overlay_control(raw, now),
-            EventName::GlobalKey => self.apply_global_key(raw, now),
+            EventName::GlobalKey => writes = self.apply_global_key(raw, now, items),
             EventName::LoadingScreen => {
+                // The revision rule decides what the window paints; a dropped
+                // snapshot still counts as received. An accepted one is
+                // rendered now, as `receive` does in the page, and not when
+                // the window next paints.
+                if self.loadscreen.receive(&raw) {
+                    self.render_loadscreen();
+                }
                 self.loading_screen = Some(received(Parsed::<RawPayload>::parse(raw), now));
             }
             EventName::AppStorageChanged => self.apply_storage(raw, now),
             // status, gameflow, summoner and the rest go to the main window.
             _ => {}
         }
+        writes
     }
 
     /// Applies the `get_overlay_control` reply through the revision rule, so a
     /// stale snapshot cannot override an event that arrived first.
     pub fn apply_control_snapshot(&mut self, value: &Value) {
-        let _ = self.control.accept(value);
+        let _ = self.accept_control(value);
+    }
+
+    /// `overlayControl.accept` plus the page's `onChange(render)`: every
+    /// notification renders the page, even one that leaves the switch as it
+    /// was.
+    fn accept_control(&mut self, value: &Value) -> bool {
+        let notifications = self.control.emissions();
+        let accepted = self.control.accept(value);
+        if self.control.emissions() != notifications {
+            self.render_loadscreen();
+        }
+        accepted
     }
 
     /// Replaces the pref map with the `storage_initialize` snapshot. Values are
@@ -223,28 +385,61 @@ impl OverlayState {
         self.prefs = PrefStore::with_snapshot("overlay", snapshot);
     }
 
+    /// ui/overlay.js:1022 `acceptRelicSnapshot`: a snapshot of the wrong shape
+    /// or with a revision at or below the highwater is dropped, and a dropped
+    /// one neither replaces the state nor renews the arrival stamp. The
+    /// highwater is never lowered, as the JS keeps it for the life of the page
+    /// and this store lives as long as the process.
+    fn apply_relic_timers(&mut self, raw: Value, now: Duration) {
+        let Some(revision) = accepted_relic_revision(&raw) else {
+            return;
+        };
+        if self.relic_highwater.is_some_and(|seen| revision <= seen) {
+            return;
+        }
+        self.relic_highwater = Some(revision);
+        self.relic_timers = Some(received(Parsed::<RawPayload>::parse(raw), now));
+    }
+
     fn apply_overlay_control(&mut self, raw: Value, now: Duration) {
         // The revision rule lives in companion_core. A stale reply is dropped
         // there and must not refresh the receipt time either.
-        if self.control.accept(&raw) {
+        if self.accept_control(&raw) {
             self.overlay_control = Some(received(Parsed::<OverlayControlPayload>::parse(raw), now));
         }
     }
 
-    fn apply_global_key(&mut self, raw: Value, now: Duration) {
+    fn apply_global_key(
+        &mut self,
+        raw: Value,
+        now: Duration,
+        items: Option<&ItemDb>,
+    ) -> Vec<Mutation> {
         let parsed = Parsed::<GlobalKeyPayload>::parse(raw);
+        let mut writes = Vec::new();
         // ui/overlay.js:214 — an edge without a key is ignored.
         if let (Some(key), Some(down)) = (parsed.key.clone(), parsed.down) {
             if key.is_empty() {
-                return;
+                return writes;
             }
             if down {
+                // The handler of ui/main.js:5886 reads `wasInGame`, the owned
+                // items, the table and the stored target and bindings as they
+                // are at this event, and saves before the next event is
+                // handled; the live payload is the latest one received.
+                writes = press_build_hotkey(
+                    &mut self.prefs,
+                    items,
+                    self.live.as_ref().map(|live| &live.value.raw),
+                    &key,
+                );
                 self.down_keys.insert(key);
             } else {
                 self.down_keys.remove(&key);
             }
         }
         self.global_key = Some(received(parsed, now));
+        writes
     }
 
     fn apply_storage(&mut self, raw: Value, now: Duration) {
@@ -253,7 +448,15 @@ impl OverlayState {
             // ui/overlay.js:223-227 — a hold-config change resets the poll,
             // and the backend reports the baseline "no keys held".
             let resets_keys = change.key == companion_core::prefs::keys::OVERLAY_HOLD_V1;
-            self.prefs.apply_remote_change(&change);
+            // ui/loadscreen.js:171-173 — the page re-renders for every visible
+            // change of these keys, whether or not the effective value moved.
+            let renders = self
+                .prefs
+                .apply_remote_change(&change)
+                .is_some_and(|changed| renders_loadscreen(&changed.key));
+            if renders {
+                self.render_loadscreen();
+            }
             if resets_keys {
                 self.down_keys.clear();
             }
@@ -301,6 +504,61 @@ impl OverlayState {
         self.app_storage_changed.as_ref()
     }
 
+    /// The loadscreen state the window renders from.
+    pub fn loadscreen(&self) -> &LoadscreenController {
+        &self.loadscreen
+    }
+
+    /// Seconds on the clock the loadscreen page renders on.
+    pub fn page_now(&self) -> f64 {
+        self.page_clock.now()
+    }
+
+    /// Everything the loadscreen page reads at render time besides the
+    /// snapshot: the `lsField_*` switches, `loadingCalibration_v1` and the
+    /// master switch, for a window of `width` x `height` CSS px.
+    pub fn loadscreen_env(&self, width: f64, height: f64) -> LoadscreenEnv {
+        LoadscreenEnv {
+            width,
+            height,
+            calibration: Calibration::from_pref(self.prefs.get(keys::LOADING_CALIBRATION_V1)),
+            fields: FieldSwitches::from_lookup(|key| self.prefs.get(key)),
+            enabled: self.overlays_allowed(),
+        }
+    }
+
+    /// The window's size as the last frame reported it.
+    pub fn loadscreen_view(&self) -> Option<(f64, f64)> {
+        self.loadscreen_view
+    }
+
+    /// A frame reports the window's size. The first report only tells the page
+    /// how big its window has been all along; a later, different size is the
+    /// page's `resize` event and renders. The frame reports before it paints,
+    /// so the frame already shows the page after the render.
+    pub fn set_loadscreen_view(&mut self, width: f64, height: f64) {
+        let resized = self
+            .loadscreen_view
+            .is_some_and(|view| view != (width, height));
+        self.loadscreen_view = Some((width, height));
+        if resized {
+            self.render_loadscreen();
+        }
+    }
+
+    /// The page's `render()` for the event that just happened, at the size the
+    /// window is known to have: the viewport's initial size before a frame has
+    /// reported one.
+    fn render_loadscreen(&mut self) {
+        let (width, height) = self.loadscreen_view.unwrap_or((
+            f64::from(LOADSCREEN_INITIAL_SIZE.0),
+            f64::from(LOADSCREEN_INITIAL_SIZE.1),
+        ));
+        let env = self.loadscreen_env(width, height);
+        let now = self.page_clock.now();
+        self.loadscreen.render_event(&env, now);
+    }
+
     pub fn prefs(&self) -> &PrefStore {
         &self.prefs
     }
@@ -335,22 +593,89 @@ impl OverlayState {
                 .unwrap_or(false)
     }
 
-    /// Language the panels should render in. The storage key wins over the
-    /// last `locale` event, matching the main window's `uiLang_v1` override.
-    /// Owned because the two sources borrow different parts of the store.
+    /// Language the panels should render in: `I18N.getLang()` of
+    /// ui/i18n.js:22, the stored `uiLang_v1` while it is one of the language
+    /// codes and English otherwise. The `locale` event is the game client's
+    /// language; it only decides which item catalog is loaded and never
+    /// becomes the UI language.
     pub fn language(&self) -> String {
-        self.prefs
-            .get(companion_core::prefs::keys::UI_LANG_V1)
-            .map(str::to_owned)
-            .or_else(|| {
-                self.locale
-                    .as_ref()
-                    .and_then(|locale| locale.value.locale.clone())
-            })
-            .unwrap_or_else(|| "en".to_owned())
+        companion_core::i18n::ui_lang(&self.prefs).code().to_owned()
     }
+}
+
+/// The keys the page's storage listener answers with a render.
+fn renders_loadscreen(key: &str) -> bool {
+    key.starts_with("lsField_") || key == keys::UI_LANG_V1 || key == keys::LOADING_CALIBRATION_V1
 }
 
 fn received<T>(value: T, received_at: Duration) -> Received<T> {
     Received { value, received_at }
+}
+
+/// `Number.MAX_SAFE_INTEGER`, the bound of `Number.isSafeInteger`.
+const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+const RELIC_KEYS: [&str; 7] = [
+    "schemaVersion",
+    "sessionKey",
+    "revision",
+    "status",
+    "reason",
+    "relics",
+    "observedAtUnixMs",
+];
+const RELIC_ROW_KEYS: [&str; 5] = [
+    "id",
+    "state",
+    "pickupGameTime",
+    "nextSpawnGameTime",
+    "assumption",
+];
+const RELIC_STATUSES: [&str; 5] = [
+    "off",
+    "waiting",
+    "needs_calibration",
+    "tracking",
+    "unavailable",
+];
+const RELIC_STATES: [&str; 3] = ["present", "absent", "unknown"];
+
+/// `validRelicSnapshot` (ui/overlay.js:1008): the revision of a snapshot that
+/// has exactly the shape the overlay accepts, nothing for any other.
+fn accepted_relic_revision(snapshot: &Value) -> Option<u64> {
+    let object = snapshot.as_object()?;
+    let has_exactly = |object: &serde_json::Map<String, Value>, keys: &[&str]| {
+        object.len() == keys.len() && keys.iter().all(|key| object.contains_key(*key))
+    };
+    if !has_exactly(object, &RELIC_KEYS) {
+        return None;
+    }
+    let revision = object["revision"].as_f64().filter(|revision| {
+        revision.fract() == 0.0 && (0.0..=MAX_SAFE_INTEGER).contains(revision)
+    })?;
+    let nullable_number = |value: &Value| value.is_null() || value.as_f64().is_some();
+    let nullable_string = |value: &Value| value.is_null() || value.is_string();
+    let status_known = object["status"]
+        .as_str()
+        .is_some_and(|status| RELIC_STATUSES.contains(&status));
+    let rows = object["relics"].as_array().filter(|rows| rows.len() == 4)?;
+    let rows_valid = rows.iter().enumerate().all(|(index, row)| {
+        row.as_object().is_some_and(|row| {
+            has_exactly(row, &RELIC_ROW_KEYS)
+                && row["id"].as_str() == Some(format!("heal:{}", index + 1).as_str())
+                && row["state"]
+                    .as_str()
+                    .is_some_and(|state| RELIC_STATES.contains(&state))
+                && nullable_number(&row["pickupGameTime"])
+                && nullable_number(&row["nextSpawnGameTime"])
+                && (row["assumption"].is_null()
+                    || row["assumption"].as_str() == Some("wiki-beam-2.5s"))
+        })
+    });
+    let valid = object["schemaVersion"].as_f64() == Some(1.0)
+        && status_known
+        && nullable_string(&object["sessionKey"])
+        && nullable_string(&object["reason"])
+        && nullable_number(&object["observedAtUnixMs"])
+        && rows_valid;
+    valid.then_some(revision as u64)
 }

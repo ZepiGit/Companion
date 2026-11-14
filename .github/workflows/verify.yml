@@ -137,7 +137,4 @@ jobs:
       - name: Check dependencies (advisories, licenses, bans, sources)
         run: cargo deny check
       - name: Audit advisories (RustSec)
-        # RUSTSEC-2026-0459 (bundled C SQLite via libsqlite3-sys 0.30) is
-        # ignored until the rusqlite 0.32 -> 0.39 bump lands; keep in sync with
-        # deny.toml [advisories].
-        run: cargo audit --ignore RUSTSEC-2026-0459
+        run: cargo audit

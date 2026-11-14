@@ -167,25 +167,155 @@ impl Theme {
 /// The files live in `ui/assets/fonts`; the caller passes the bytes so this
 /// module does no I/O of its own.
 pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
+    install_fonts_with(
+        ctx,
+        FontFiles {
+            regular: Some(regular),
+            bold: Some(bold),
+            system_mono: None,
+        },
+    );
+}
+
+/// The font files the overlay process can use. Every one is optional and
+/// none depends on another: a machine may lack the JetBrains Mono files and
+/// still have Consolas, or the other way round.
+#[derive(Default)]
+pub struct FontFiles {
+    /// `JetBrainsMono-Regular.ttf`, the face of the plate panels.
+    pub regular: Option<Vec<u8>>,
+    /// `JetBrainsMono-Bold.ttf`, the face of `font-weight: 600`.
+    pub bold: Option<Vec<u8>>,
+    /// The Consolas file of Windows (see [`read_system_mono`]).
+    pub system_mono: Option<Vec<u8>>,
+}
+
+/// Reads the JetBrains Mono files from `dir` and takes `system_mono` (what
+/// [`read_system_mono`] found) along. A file that is missing, unreadable or
+/// empty is absent; the one has no bearing on the other.
+pub fn read_font_files(dir: &std::path::Path, system_mono: Option<Vec<u8>>) -> FontFiles {
+    let read = |name: &str| {
+        std::fs::read(dir.join(name))
+            .ok()
+            .filter(|bytes| !bytes.is_empty())
+    };
+    FontFiles {
+        regular: read("JetBrainsMono-Regular.ttf"),
+        bold: read("JetBrainsMono-Bold.ttf"),
+        system_mono: system_mono.filter(|bytes| !bytes.is_empty()),
+    }
+}
+
+/// Name of the family the CSS `--font-mono` stack resolves to
+/// (`"Fira Code", "Geist Mono", Consolas, monospace`, ui/tokens.css:100).
+/// Neither Fira Code nor Geist Mono is bundled with the UI (the only
+/// `@font-face` is JetBrains Mono in ui/variants.css, which the overlay page
+/// does not load), so the webview draws Consolas on Windows and its own
+/// generic monospace elsewhere.
+pub const CSS_MONO_FAMILY: &str = "CssMono";
+
+/// The family a panel that follows `--font-mono` draws with: [`CSS_MONO_FAMILY`]
+/// once the fonts are installed, else the plain monospace family (a context
+/// that never ran [`install_fonts`], like a bare test harness).
+pub fn css_mono(ctx: &egui::Context) -> FontFamily {
+    let family = FontFamily::Name(CSS_MONO_FAMILY.into());
+    if ctx.fonts(|fonts| fonts.families().contains(&family)) {
+        family
+    } else {
+        FontFamily::Monospace
+    }
+}
+
+/// Where Windows keeps Consolas, the third name of the `--font-mono` stack
+/// and the face the webview ends up with there. `windir` is the Windows
+/// directory (`SystemRoot`); it falls back to `C:\Windows`.
+pub fn system_mono_path(windir: Option<&std::ffi::OsStr>) -> std::path::PathBuf {
+    std::path::PathBuf::from(windir.unwrap_or_else(|| std::ffi::OsStr::new("C:\\Windows")))
+        .join("Fonts")
+        .join("consola.ttf")
+}
+
+/// The Consolas file on Windows, `None` elsewhere or when it cannot be read.
+/// `egui_system_font_provider` is no substitute: it answers for a missing
+/// character only and cannot be asked for a family by name.
+#[cfg(windows)]
+pub fn read_system_mono() -> Option<Vec<u8>> {
+    let windir = std::env::var_os("SystemRoot").or_else(|| std::env::var_os("WINDIR"));
+    std::fs::read(system_mono_path(windir.as_deref())).ok()
+}
+
+/// The Consolas file on Windows, `None` elsewhere or when it cannot be read.
+#[cfg(not(windows))]
+pub fn read_system_mono() -> Option<Vec<u8>> {
+    None
+}
+
+/// [`install_fonts`] for whatever files there are, with the system face behind
+/// `--font-mono` (see [`read_system_mono`]) among them. [`CSS_MONO_FAMILY`]
+/// exists in every case: without the system face it is egui's own monospace,
+/// the stand-in for the generic `monospace` of the stack.
+pub fn install_fonts_with(ctx: &egui::Context, files: FontFiles) {
+    let FontFiles {
+        regular,
+        bold,
+        system_mono,
+    } = files;
     let mut definitions = egui::FontDefinitions::default();
-    definitions.font_data.insert(
-        "JetBrainsMono".to_owned(),
-        std::sync::Arc::new(egui::FontData::from_owned(regular)),
-    );
-    definitions.font_data.insert(
-        "JetBrainsMono-Bold".to_owned(),
-        std::sync::Arc::new(egui::FontData::from_owned(bold)),
-    );
+    let mut css_mono = definitions
+        .families
+        .get(&FontFamily::Monospace)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(bytes) = system_mono {
+        definitions.font_data.insert(
+            SYSTEM_MONO.to_owned(),
+            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        // First, so its glyphs win; what it lacks falls through to egui's.
+        css_mono.insert(0, SYSTEM_MONO.to_owned());
+    }
     definitions
         .families
-        .entry(FontFamily::Monospace)
-        .or_default()
-        .insert(0, "JetBrainsMono".to_owned());
-    definitions
-        .families
-        .entry(FontFamily::Proportional)
-        .or_default()
-        .insert(0, "JetBrainsMono".to_owned());
+        .insert(FontFamily::Name(CSS_MONO_FAMILY.into()), css_mono);
+    if let Some(regular) = regular.filter(|bytes| !bytes.is_empty()) {
+        definitions.font_data.insert(
+            "JetBrainsMono".to_owned(),
+            std::sync::Arc::new(egui::FontData::from_owned(regular)),
+        );
+        for family in [FontFamily::Monospace, FontFamily::Proportional] {
+            definitions
+                .families
+                .entry(family)
+                .or_default()
+                .insert(0, "JetBrainsMono".to_owned());
+        }
+    }
+    if let Some(bold) = bold.filter(|bytes| !bytes.is_empty()) {
+        definitions.font_data.insert(
+            "JetBrainsMono-Bold".to_owned(),
+            std::sync::Arc::new(egui::FontData::from_owned(bold)),
+        );
+        definitions.families.insert(
+            FontFamily::Name(BOLD_FAMILY.into()),
+            vec!["JetBrainsMono-Bold".to_owned()],
+        );
+    }
     ctx.set_fonts(definitions);
-    let _ = bold;
+}
+
+/// Font name of the system face inside [`CSS_MONO_FAMILY`].
+const SYSTEM_MONO: &str = "SystemMono";
+
+/// Name of the family that carries the bold face (`font-weight: 600`). A
+/// context without the bundled fonts (tests, a missing file) has no such
+/// family; `FontId`s for it must be checked with `has_bold`.
+pub const BOLD_FAMILY: &str = "JetBrainsMono-Bold";
+
+/// Whether the bold family was installed on `ctx`.
+pub fn has_bold(ctx: &egui::Context) -> bool {
+    ctx.fonts(|fonts| {
+        fonts
+            .families()
+            .contains(&FontFamily::Name(BOLD_FAMILY.into()))
+    })
 }

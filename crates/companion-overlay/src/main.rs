@@ -7,10 +7,11 @@
 //! window. `--selftest` (Windows only) probes the window styles.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 #[cfg(windows)]
 use std::sync::{Arc, OnceLock};
+#[cfg(windows)]
+use std::time::Duration;
 
 use companion_overlay::app::OverlayApp;
 use companion_overlay::preview::{self, Scenario};
@@ -18,17 +19,25 @@ use companion_overlay::store::OverlayState;
 use eframe::egui;
 
 #[cfg(windows)]
+use companion_core::overlay::next_buy::in_game;
+#[cfg(windows)]
 use companion_core::prefs::{Mutation, WriteCommand};
 #[cfg(windows)]
 use companion_ipc::commands::{
     CommandName, SetOverlayMoveModeArgs, StorageRemoveArgs, StorageSetArgs,
 };
 #[cfg(windows)]
+use companion_ipc::events::EventName;
+#[cfg(windows)]
 use companion_ipc::protocol::message::WindowTarget;
 #[cfg(windows)]
 use companion_ipc::protocol::session::{ClientSession, WindowMessage};
 #[cfg(windows)]
-use companion_overlay::app::Shell;
+use companion_overlay::app::{receive_event, Shell};
+#[cfg(windows)]
+use companion_overlay::catalog::{CatalogSync, Followed, LoadTicket};
+#[cfg(windows)]
+use companion_overlay::window::LOADSCREEN_TITLE;
 
 mod selftest;
 
@@ -185,7 +194,8 @@ fn preview_app(args: &Args, scenario: &str) -> OverlayApp {
         std::process::exit(2);
     });
     let mut state = OverlayState::new();
-    loaded.play_into(&mut state, Duration::from_millis(0));
+    let now = state.evidence_now();
+    loaded.play_into(&mut state, now);
     OverlayApp::new(state, true)
 }
 
@@ -301,6 +311,12 @@ impl Shell for LateShell {
         }
     }
 
+    fn save_pref(&self, mutation: Mutation) {
+        if let Some(shell) = self.inner.get() {
+            shell.save_pref(mutation);
+        }
+    }
+
     fn finish_move_mode(&self) {
         if let Some(shell) = self.inner.get() {
             shell.finish_move_mode();
@@ -308,23 +324,23 @@ impl Shell for LateShell {
     }
 }
 
-/// Applies the pending overlay `Window` command once its window exists; the
-/// ticker retries until then, because the connect runs before eframe creates
-/// the window.
+/// Applies a pending `Window` command once its window exists; the ticker
+/// retries until then, because the connect runs before eframe creates the
+/// windows (the loadscreen viewport only appears with the first frame).
 #[cfg(windows)]
-fn apply_pending_window(pending: &mut Option<WindowMessage>) {
+fn apply_pending_window(pending: &mut Option<WindowMessage>, title: &str) {
     let Some(command) = pending else {
         return;
     };
-    if let Some(hwnd) = companion_overlay::window::hwnd_by_title(OVERLAY_TITLE) {
+    if let Some(hwnd) = companion_overlay::window::hwnd_by_title(title) {
         companion_overlay::window::apply(hwnd, command);
         *pending = None;
     }
 }
 
 /// Connects in the background and pushes every accepted event into the shared
-/// state, and every mirrored `Window` message onto the overlay window. The
-/// app reads that state each frame.
+/// state, and every mirrored `Window` message onto the window of its target
+/// (overlay or loadscreen). The app reads that state each frame.
 #[cfg(windows)]
 fn spawn_pipe_app() -> OverlayApp {
     let state = std::sync::Arc::new(std::sync::Mutex::new(OverlayState::new()));
@@ -335,6 +351,11 @@ fn spawn_pipe_app() -> OverlayApp {
         inner: OnceLock::new(),
     });
     let shell_for_pipe = Arc::clone(&late_shell);
+    // The item table and the icons come from the host once the pipe is up.
+    let catalog = companion_overlay::catalog::ItemCatalog::new();
+    let catalog_for_pipe = catalog.clone();
+    let (icons, icon_requests) = companion_overlay::icons::IconCache::new();
+    let icons_for_pipe = icons.clone();
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -368,6 +389,13 @@ fn spawn_pipe_app() -> OverlayApp {
             let write_host = Arc::new(SessionWriteHost {
                 session: backend.session().clone(),
             });
+            // Icons and the item table ride the same session. The table loads
+            // on its own task: the first fetch can take seconds, and the event
+            // loop below must not wait for it. It loads once with the host's
+            // stored locale and again for every `locale` event that changes it.
+            tokio::spawn(icons_for_pipe.serve(icon_requests, Arc::clone(&write_host) as _));
+            let catalog_sync = CatalogSync::new(catalog_for_pipe, Arc::clone(&write_host) as _);
+            spawn_catalog_load(&catalog_sync, catalog_sync.request(None));
             let shared_for_writer = Arc::clone(&shared);
             tokio::spawn(companion_overlay::writes::WriteChain::run(
                 write_receiver,
@@ -389,6 +417,10 @@ fn spawn_pipe_app() -> OverlayApp {
                 session: backend.session().clone(),
                 runtime: handle,
             }));
+            // The events below are applied with this shell: a build hotkey
+            // saves its target when its key event arrives, into the same
+            // write chain the frame's own writes use.
+            let shell: &dyn Shell = &*shell_for_pipe;
             // The await stays outside the lock: the host's reply can take the
             // invoke timeout, and a held guard would stall the frame thread.
             match backend.startup_snapshots().await {
@@ -407,32 +439,68 @@ fn spawn_pipe_app() -> OverlayApp {
                 (Some(events), Some(windows)) => (events, windows),
                 _ => return,
             };
-            // The latest overlay `Window` message, retried until its window
-            // exists. The loadscreen viewport follows in ticket 38, so its
-            // mirror has nothing to land on yet.
+            // The latest `Window` message per window, retried until that
+            // window exists.
             let mut pending_window: Option<WindowMessage> = None;
+            let mut pending_loadscreen: Option<WindowMessage> = None;
             let mut retry = tokio::time::interval(WINDOW_RETRY);
             loop {
                 tokio::select! {
                     item = events.next() => match item {
                         Some(Ok(event)) => {
-                            let mut state = shared
-                                .lock()
-                                .unwrap_or_else(|poisoned| poisoned.into_inner());
-                            state.apply(&event, Duration::from_millis(now_millis()));
+                            // Everything an event decides is decided here, in
+                            // the order the events arrive and under the
+                            // store's lock: the hotkeys against the table of
+                            // this moment (main.js:5889), their writes into
+                            // the chain, and the load tickets.
+                            let ticket = {
+                                let mut state = shared
+                                    .lock()
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                receive_event(
+                                    &mut state,
+                                    &event,
+                                    catalog_sync.catalog().get().as_deref(),
+                                    shell,
+                                );
+                                match event.name {
+                                    // ui/overlay.js:74 — the client's language
+                                    // decides which item table is loaded.
+                                    EventName::Locale => state
+                                        .locale()
+                                        .and_then(|locale| locale.value.locale.clone())
+                                        .and_then(|locale| catalog_sync.request(Some(locale))),
+                                    // ui/overlay.js:753-761 — a tick of a game
+                                    // asks again for a table that is missing.
+                                    EventName::Live => catalog_sync.on_live(
+                                        state.live().is_some_and(|live| in_game(&live.value.raw)),
+                                    ),
+                                    _ => None,
+                                }
+                            };
+                            spawn_catalog_load(&catalog_sync, ticket);
                         }
                         _ => break,
                     },
                     item = windows.next() => match item {
-                        Some(Ok(window)) => {
-                            if window.target == WindowTarget::Overlay {
+                        Some(Ok(window)) => match window.target {
+                            WindowTarget::Overlay => {
                                 pending_window = Some(window);
-                                apply_pending_window(&mut pending_window);
+                                apply_pending_window(&mut pending_window, OVERLAY_TITLE);
                             }
-                        }
+                            // Always click-through, whatever the host mirrors.
+                            WindowTarget::Loadscreen => {
+                                pending_loadscreen =
+                                    Some(companion_overlay::window::loadscreen_message(&window));
+                                apply_pending_window(&mut pending_loadscreen, LOADSCREEN_TITLE);
+                            }
+                        },
                         _ => break,
                     },
-                    _ = retry.tick() => apply_pending_window(&mut pending_window),
+                    _ = retry.tick() => {
+                        apply_pending_window(&mut pending_window, OVERLAY_TITLE);
+                        apply_pending_window(&mut pending_loadscreen, LOADSCREEN_TITLE);
+                    }
                 }
             }
         });
@@ -442,14 +510,31 @@ fn spawn_pipe_app() -> OverlayApp {
     OverlayApp::new(OverlayState::new(), false)
         .with_shared(state)
         .with_shell(late_shell)
+        .with_loadscreen_window()
+        .with_catalog(catalog)
+        .with_icons(icons)
 }
 
+/// Fetches the table `ticket` asks for on a task of its own. The ticket was
+/// taken where the event arrived, in the order of the events; tasks can start in
+/// any order on the multi-thread runtime, and the ticket is what keeps the
+/// newest request. No ticket (the locale already asked for, no retry due) does
+/// nothing.
 #[cfg(windows)]
-fn now_millis() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as u64)
-        .unwrap_or(0)
+fn spawn_catalog_load(sync: &CatalogSync, ticket: Option<LoadTicket>) {
+    let Some(ticket) = ticket else {
+        return;
+    };
+    let sync = sync.clone();
+    tokio::spawn(async move {
+        match sync.load(&ticket).await {
+            Ok(Followed::Installed {
+                meta_error: Some(error),
+            }) => eprintln!("get_static_meta failed: {error}"),
+            Ok(_) => {}
+            Err(error) => eprintln!("get_item_db failed: {error}"),
+        }
+    });
 }
 
 /// Preview window: normal, opaque, not click-through. The live overlay keeps
@@ -482,9 +567,13 @@ fn overlay_builder(title: &str) -> egui::ViewportBuilder {
 
 fn install_fonts(ctx: &egui::Context) {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).unwrap_or_default();
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).unwrap_or_default();
-    if !regular.is_empty() {
-        companion_overlay::theme::install_fonts(ctx, regular, bold);
-    }
+    // Installed whatever was found: the item value panel follows `--font-mono`
+    // (Consolas on Windows) and needs none of the JetBrains Mono files.
+    companion_overlay::theme::install_fonts_with(
+        ctx,
+        companion_overlay::theme::read_font_files(
+            &dir,
+            companion_overlay::theme::read_system_mono(),
+        ),
+    );
 }

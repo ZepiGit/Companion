@@ -28,7 +28,7 @@ pub const WRAPPER_CSS: &str =
     "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; }";
 
 /// The stylesheets of the real UI, embedded as one `<style>` element in the
-/// order of ui/index.html's head (tokens, style, themes, variants, terminal)
+/// order of ui/index.html's head (tokens, style, themes, variants, settings, profile, terminal)
 /// followed by the wrapper chain rules. ui/ itself stays untouched; the
 /// terminal block must stay behind style.css to keep the old cascade.
 const SHELL_CSS: &str = concat!(
@@ -36,6 +36,8 @@ const SHELL_CSS: &str = concat!(
     include_str!("../../../ui/style.css"),
     include_str!("../../../ui/themes.css"),
     include_str!("../../../ui/variants.css"),
+    include_str!("../../../ui/settings.css"),
+    include_str!("../../../ui/profile.css"),
     include_str!("../../../ui/terminal.css"),
 );
 
@@ -43,6 +45,8 @@ const SHELL_CSS: &str = concat!(
 pub fn App() -> Element {
     let state = use_hook(AppState::new);
     use_context_provider(|| state.clone());
+    crate::settings::log::provide_diagnostic_log();
+    crate::onboarding::provide_gate();
 
     // Boot + event pump: one task, like storage.js boot() plus the listen
     // wiring of main.js. Tasks do not run in SSR, so the oracle renders the
@@ -71,6 +75,13 @@ pub fn App() -> Element {
     // which routes its own input layer.
     #[cfg(target_arch = "wasm32")]
     use_hook(|| install_document_shortcuts(state.clone()));
+
+    // Escape closes the open pro row from anywhere, like the document
+    // listener of ui/probuilds.js: the root handler below takes the keys typed
+    // inside the shell, the bridge the ones that land on <body> while nothing
+    // holds the focus. Both run on every renderer.
+    let pro_row_open = crate::builds::provide_pro_row_open();
+    crate::builds::escape::use_pro_row_escape_bridge(pro_row_open);
 
     // Mount gate of the preview server (vite.next.config.mjs): the injected
     // stylesheet keeps the page's load event open until the mounted app
@@ -126,6 +137,9 @@ pub fn App() -> Element {
         div {
             class: "companion-root",
             "data-theme": "terminal",
+            onkeydown: move |event| {
+                crate::builds::escape::close_open_row_on_escape(pro_row_open, &event.key());
+            },
 
             style { dangerous_inner_html: "{SHELL_CSS}{WRAPPER_CSS}" }
 
@@ -152,6 +166,8 @@ pub fn App() -> Element {
             crate::champs::mayhem_hub::DeepDiveDrawer {}
 
             Toast {}
+
+            crate::onboarding::Onboarding {}
         }
     }
 }

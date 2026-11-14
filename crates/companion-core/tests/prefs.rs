@@ -220,8 +220,10 @@ fn every_contract_key_exists_exactly_once() {
         "profile_cache_v1_<puuid>",
         "petSettings_v1",
         "petBond_v1",
+        "minimizeTray_v1",
+        "autoStart_v1",
     ];
-    assert_eq!(contract.len(), 52, "contract.md lists 52 keys");
+    assert_eq!(contract.len(), 54, "contract.md lists 54 keys");
     let mut catalog: Vec<&str> = keys::KEYS.to_vec();
     catalog.sort_unstable();
     let mut expected: Vec<&str> = contract.to_vec();
@@ -232,6 +234,43 @@ fn every_contract_key_exists_exactly_once() {
     assert_eq!(keys::ls_field("summary"), "lsField_summary");
     assert_eq!(keys::rec_elem("builds"), "recElem_builds_v1");
     assert_eq!(keys::profile_cache("puuid-1"), "profile_cache_v1_puuid-1");
+}
+
+#[test]
+fn desktop_shell_switches_are_off_until_written() {
+    // The two switches ship without an effect (the desktop shell reads them
+    // later); an absent key must read as off, and the spelling is the contract.
+    assert_eq!(keys::MINIMIZE_TRAY_V1, "minimizeTray_v1");
+    assert_eq!(keys::AUTO_START_V1, "autoStart_v1");
+
+    let mut store = PrefStore::new("test-window");
+    for key in [keys::MINIMIZE_TRAY_V1, keys::AUTO_START_V1] {
+        assert_eq!(store.get_bool(key), None, "absent reads as the default");
+        assert!(
+            !store.get_bool(key).unwrap_or(false),
+            "{key} defaults to off"
+        );
+        let mutation = store.set_bool(key, true).expect("the switch writes");
+        assert_eq!(
+            mutation.write,
+            WriteCommand::Set {
+                key: key.to_owned(),
+                value: "1".to_owned()
+            }
+        );
+        assert_eq!(store.get_bool(key), Some(true));
+    }
+}
+
+#[test]
+fn entries_list_the_visible_map_in_key_order() {
+    let mut store = PrefStore::with_snapshot("test-window", [("b", "2"), ("a", "1")]);
+    store.set_item("c", "3");
+    store.remove_item("b");
+    assert_eq!(
+        store.entries().collect::<Vec<_>>(),
+        vec![("a", "1"), ("c", "3")]
+    );
 }
 
 #[test]
@@ -252,12 +291,13 @@ fn typed_reads_round_trip_the_documented_shapes() {
     assert_eq!(store.get_number(keys::OVERLAY_OPACITY_V1), Some(55.0));
     assert_eq!(store.get_number(keys::MINIMAP_DURATION_V1), None);
 
+    // The shape ui/shared.js `loadingCalibration()` reads and
+    // ui/loading-view.js writes: the switch plus scale/x/y in percent.
     let calibration = LoadingCalibration {
         enabled: true,
-        top: 10.0,
-        bottom: 20.0,
-        left: 5.0,
-        right: 15.0,
+        scale: 80.0,
+        x: -12.5,
+        y: 3.25,
     };
     store.set_json(keys::LOADING_CALIBRATION_V1, &calibration);
     assert_eq!(
@@ -266,7 +306,19 @@ fn typed_reads_round_trip_the_documented_shapes() {
     );
     assert_eq!(
         store.get(keys::LOADING_CALIBRATION_V1),
-        Some(r#"{"enabled":true,"top":10.0,"bottom":20.0,"left":5.0,"right":15.0}"#)
+        Some(r#"{"enabled":true,"scale":80.0,"x":-12.5,"y":3.25}"#)
+    );
+    // A value written with fields missing reads with the reader's defaults
+    // (scale 100 %, no offset), not with zeros.
+    store.set_item(keys::LOADING_CALIBRATION_V1, r#"{"enabled":true}"#);
+    assert_eq!(
+        store.get_json::<LoadingCalibration>(keys::LOADING_CALIBRATION_V1),
+        Some(LoadingCalibration {
+            enabled: true,
+            scale: 100.0,
+            x: 0.0,
+            y: 0.0,
+        })
     );
 
     // A corrupt value reads as None and the store does not mutate on read

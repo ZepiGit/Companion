@@ -657,8 +657,14 @@ impl Storage {
 }
 
 fn run_migrations(connection: &mut Connection) -> Result<(), String> {
+    // rusqlite no longer maps INTEGER to usize by default. Converting by hand
+    // with the same error variant keeps the old message for a negative
+    // user_version ("Integer -1 out of range at index 0").
     let current: usize = connection
-        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .query_row("PRAGMA user_version", [], |row| {
+            let value: i64 = row.get(0)?;
+            usize::try_from(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, value))
+        })
         .map_err(|e| e.to_string())?;
     if current > MIGRATIONS.len() {
         return Err(format!(
@@ -831,6 +837,18 @@ mod tests {
         storage
             .with_connection(|_| Ok(()))
             .expect("nach Poison wieder funktionsfähig");
+    }
+
+    #[test]
+    fn a_negative_schema_version_keeps_the_range_error() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch("PRAGMA user_version = -1;")
+            .unwrap();
+        assert_eq!(
+            run_migrations(&mut connection),
+            Err("Integer -1 out of range at index 0".to_string())
+        );
     }
 
     #[test]

@@ -1,12 +1,13 @@
 //! The static catalogs: `get_item_db` and `get_static_meta` at boot and on
 //! every language switch (`ui/main.js` `listen("locale")` →
-//! `LolData.setLocale`). Both chains share one load number — only the
-//! newest load's responses render — and each chain shows the three states
-//! loading, error and ready (`itemStatus`/`metaStatus` of ui/shared.js). The
-//! meta chain follows `LolData.loadMeta` (`companion_core::meta_chain`): a
-//! surface that asks for the names joins the running load, fails at once
-//! while the lock after a failure is on, and starts a new load itself when it
-//! is over.
+//! `LolData.setLocale`). Only the newest load's item response renders, and each
+//! chain shows the three states loading, error and ready
+//! (`itemStatus`/`metaStatus` of ui/shared.js). The meta chain follows
+//! `LolData.loadMeta` (`companion_core::meta_chain`) per language: a request
+//! for a language joins its running load, fails at once while the lock after
+//! a failure of that language is on, and starts a new load itself otherwise.
+//! A language switch and a surface that asks for the names are both such
+//! requests.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -14,8 +15,9 @@ use std::rc::Rc;
 
 use companion_core::assets_url::{parse_item_db, Assets, ItemEntry, StaticMeta};
 use companion_core::champs_model::MetaStart;
-use companion_core::meta_chain::{MetaAsk, MetaChain, MetaOpen};
+use companion_core::meta_chain::{Applied, MetaAsk, MetaChain, MetaOpen};
 use companion_core::prefs::keys as PrefKeys;
+use companion_core::sequence::LoadSequence;
 use companion_ipc::backend::Backend;
 use companion_ipc::CommandName;
 use dioxus::prelude::*;
@@ -71,11 +73,29 @@ pub enum CatalogState<T> {
 /// backend of the tests drives it without a runtime.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StaticDataState {
+    /// The load number of the item chain: only the newest load's response
+    /// renders.
+    seq: LoadSequence,
     pub items: CatalogState<BTreeMap<i64, ItemEntry>>,
     pub meta: CatalogState<StaticMeta>,
-    /// The load numbers of both chains, and what the meta load did: the ask of
-    /// a surface, the outcome of every load, the lock after a failure.
+    /// The `get_item_db` response behind `items`, as received. The narrow
+    /// `ItemEntry` rows serve the URL builders; tabs that apply the item
+    /// rules (availability, shop search, imports) build their table from the
+    /// full rows.
+    pub item_rows: Option<Value>,
+    /// The meta loads: the request of a language, what each load did, the lock
+    /// after a failure.
     chain: MetaChain,
+}
+
+/// What a full load of both catalogs began.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Start {
+    /// The number the item response carries.
+    pub items: u64,
+    /// The meta half: a load of its own, a load already running for the
+    /// language, the catalog already held, or a failure inside its lock.
+    pub meta: MetaOpen,
 }
 
 /// The state cell the load chain mutates: the signal in production, a
@@ -101,12 +121,21 @@ impl StateCell for RefCell<StaticDataState> {
 }
 
 impl StaticDataState {
-    /// Starts both chains: bumps the sequence and flips both states to
-    /// Loading. The returned number is what the in-flight responses carry.
-    pub fn start(&mut self) -> u64 {
+    /// Starts a full load for `locale` at `now_ms`: the item chain always
+    /// begins; the meta half is a request like `loadMeta()` makes (joined,
+    /// refused inside the lock after a failure of that language, or a load of
+    /// its own). A load of its own discards the held catalog, a refusal shows
+    /// its failure.
+    pub fn start(&mut self, locale: &str, now_ms: u64) -> Start {
         self.items = CatalogState::Loading;
-        self.meta = CatalogState::Loading;
-        self.chain.begin()
+        let items = self.seq.begin();
+        let meta = self.chain.request(locale, now_ms);
+        match &meta.start {
+            MetaStart::Loaded => {}
+            MetaStart::Chain(_) => self.meta = CatalogState::Loading,
+            MetaStart::Failed(error) => self.meta = CatalogState::Error(error.clone()),
+        }
+        Start { items, meta }
     }
 
     /// Applies a finished item-DB response. `false` = the response lost the
@@ -116,56 +145,82 @@ impl StaticDataState {
         seq: u64,
         result: Result<BTreeMap<i64, ItemEntry>, String>,
     ) -> bool {
-        if !self.chain.is_current(seq) {
+        if !self.seq.is_current(seq) {
             return false;
         }
         self.items = result.map_or_else(CatalogState::Error, CatalogState::Ready);
         true
     }
 
-    /// Applies a finished meta response at `now_ms`, same contract as
-    /// [`Self::apply_items`] for the content. The completion itself is told
-    /// either way: a load that a newer one overtook is done now, and a failure
-    /// of the newest load starts the lock.
+    /// Applies a finished meta response at `now_ms`. The completion is told to
+    /// the chain whatever happens to the content: a load of another language
+    /// than the requested one resolves without effect, a load of the requested
+    /// language delivers its own result and moves the lock. `true` when the
+    /// catalog state changed: a load of the requested language installs its
+    /// content (an older load never replaces a newer one's), and the newest
+    /// one that failed shows its failure unless a catalog of that language is
+    /// held.
     pub fn apply_meta(
         &mut self,
-        seq: u64,
+        chain: u64,
         result: Result<StaticMeta, String>,
         now_ms: u64,
     ) -> bool {
         let outcome = result.as_ref().map(|_| ()).map_err(Clone::clone);
-        if !self.chain.complete(seq, outcome, now_ms) {
-            return false;
+        match (self.chain.complete(chain, outcome, now_ms), result) {
+            (Applied::Install, Ok(meta)) => self.meta = CatalogState::Ready(meta),
+            (Applied::Fail, Err(error)) => self.meta = CatalogState::Error(error),
+            _ => return false,
         }
-        self.meta = result.map_or_else(CatalogState::Error, CatalogState::Ready);
         true
     }
 
-    /// What a surface that asks for the names at `now_ms` gets
-    /// (`LolData.loadMeta()`), without starting anything: a loaded catalog is
-    /// met, a running load is joined, a failed one fails the surface at once
-    /// while the lock is on and restarts once it is over. A surface that asks
+    /// What a request for the names in `locale` at `now_ms` gets
+    /// (`LolData.loadMeta()`), without changing anything. A surface that asks
     /// before the first load started joins that first load.
-    pub fn meta_ask(&self, now_ms: u64) -> MetaAsk {
-        self.chain.ask(now_ms)
+    pub fn meta_ask(&self, locale: &str, now_ms: u64) -> MetaAsk {
+        if self.chain.is_pristine() {
+            return MetaAsk::Join(1);
+        }
+        self.chain.ask(locale, now_ms)
     }
 
-    /// The ask of a surface: like [`Self::meta_ask`], but a lock that is over
-    /// starts the new meta load right here, so the surface joins it. The
-    /// caller starts the request of a load that `began`. The item chain is not
+    /// The meta half of a surface that asks for `locale` when the request
+    /// changes nothing: the language is the requested one already and a
+    /// loaded catalog, a running load or a lock serves it.
+    pub fn peek_meta(&self, locale: &str, now_ms: u64) -> Option<MetaStart> {
+        if self.chain.is_pristine() {
+            return Some(MetaStart::Chain(1));
+        }
+        if !self.chain.is_desired(locale) {
+            return None;
+        }
+        self.chain.ask(locale, now_ms).start()
+    }
+
+    /// The ask of a surface: the request of `locale` at `now_ms`, which makes
+    /// it the requested language and begins a load when nothing serves it. The
+    /// caller starts the fetch of a load that `began`. The item chain is not
     /// reloaded (the old `loadMeta` fetches the meta alone).
-    pub fn open_meta(&mut self, now_ms: u64) -> MetaOpen {
-        let open = self.chain.open(now_ms);
+    pub fn open_meta(&mut self, locale: &str, now_ms: u64) -> MetaOpen {
+        if self.chain.is_pristine() {
+            return MetaOpen {
+                start: MetaStart::Chain(1),
+                began: None,
+            };
+        }
+        let open = self.chain.request(locale, now_ms);
         if open.began.is_some() {
             self.meta = CatalogState::Loading;
         }
         open
     }
 
-    /// What the meta load `chain` did, for the surface that joined it: its own
-    /// result once it completed, success once an overtaken load completed
-    /// (the old `loadMeta` of an overtaken load resolves, after its answers),
-    /// nothing while it still runs.
+    /// What the meta load `chain` did, for the surface that joined it: its
+    /// own result when it completed as the requested language's load, success
+    /// when it completed as another language's (the old `loadMeta` of an
+    /// overtaken load resolves, after its answers), nothing while it still
+    /// runs.
     pub fn meta_outcome(&self, chain: u64) -> Option<Result<(), String>> {
         self.chain.outcome(chain)
     }
@@ -201,38 +256,52 @@ pub fn desired_locale(event: Option<&str>, stored: Option<&str>) -> String {
 
 /// The command response of one catalog load: the invoke error and the parse
 /// error share the chain's error state.
-fn parse_item_db_result(result: Result<Value, String>) -> Result<BTreeMap<i64, ItemEntry>, String> {
-    result.and_then(|value| parse_item_db(&value))
+fn parse_item_db_result(
+    result: &Result<Value, String>,
+) -> Result<BTreeMap<i64, ItemEntry>, String> {
+    match result {
+        Ok(value) => parse_item_db(value),
+        Err(error) => Err(error.clone()),
+    }
 }
 
 fn parse_static_meta_result(result: Result<Value, String>) -> Result<StaticMeta, String> {
     result.and_then(|value| StaticMeta::from_value(&value))
 }
 
-/// One load of both catalogs for `locale`: start, invoke, apply — each apply
-/// only while the sequence stays current (`ui/main.js` `const seq = ++recSeq`
-/// and the `_metaDesiredKey` guards of ui/shared.js).
+/// One load of both catalogs for `locale`: start, invoke, apply — each item
+/// apply only while the sequence stays current (`ui/main.js` `const seq =
+/// ++recSeq`), the meta by the key guards of `loadMeta` (`_metaDesiredKey`).
 pub async fn reload(
     cell: &impl StateCell,
     backend: &impl Backend,
     clock: &impl Clock,
     locale: &str,
 ) {
-    let seq = cell.with_state(StaticDataState::start);
+    let now_ms = clock.now_ms();
+    let start = cell.with_state(|state| state.start(locale, now_ms));
     let item_db = backend
         .invoke(CommandName::GetItemDb, json!({ "locale": locale }))
         .await;
-    let parsed = parse_item_db_result(item_db);
-    cell.with_state(|state| state.apply_items(seq, parsed));
-    run_meta_chain(cell, backend, clock, locale, seq).await;
+    let parsed = parse_item_db_result(&item_db);
+    cell.with_state(|state| {
+        // The rows follow the parsed table: a failed load clears them with
+        // it, a stale answer changes neither.
+        if state.apply_items(start.items, parsed) {
+            state.item_rows = item_db.ok();
+        }
+    });
+    if let Some(chain) = start.meta.began {
+        run_meta_chain(cell, backend, clock, locale, chain).await;
+    }
 }
 
-/// The invoke and the apply of the meta load `seq`, which the state started
+/// The invoke and the apply of the meta load `seq`, which the state began
 /// already ([`StaticDataState::start`], or [`StaticDataState::open_meta`] of a
-/// surface whose lock was over). The start is a step of its own because a
-/// surface that asks must see the load as running right away, before the
-/// invoke is polled. The completion is told at the time the answer is in,
-/// whether the load is still the newest or not.
+/// surface). The begin is a step of its own because a surface that asks must
+/// see the load as running right away, before the invoke is polled. The
+/// completion is told at the time the answer is in, whatever became of the
+/// load meanwhile.
 pub async fn run_meta_chain(
     cell: &impl StateCell,
     backend: &impl Backend,
@@ -285,20 +354,23 @@ impl StaticData {
     }
 
     /// A surface asks for the names (`LolData.loadMeta()` at the start of a
-    /// load that needs them). The load a surface joins is decided here, now:
-    /// a lock that is over starts the new meta load right away, for the locale
-    /// of the last load, and the surface joins it. Inside the lock the surface
-    /// fails at once and no request goes out.
+    /// load that needs them), in the language of the last load. The load a
+    /// surface joins is decided here, now: the running load of that language,
+    /// a failure at once inside its lock, or a load begun right away. A
+    /// refusal and a join send no request.
     pub fn open_meta(&self) -> MetaStart {
         let now_ms = SystemClock.now_ms();
+        let locale = self.loading_locale.peek().clone().unwrap_or_default();
         // peek: the asking surface must not subscribe to the state it asks,
-        // and only a restart writes.
-        if let Some(start) = self.state.peek().meta_ask(now_ms).start() {
+        // and only a request that changes something writes.
+        let served = self.state.peek().peek_meta(&locale, now_ms);
+        if let Some(start) = served {
             return start;
         }
-        let open = self.state.with_state(|state| state.open_meta(now_ms));
+        let open = self
+            .state
+            .with_state(|state| state.open_meta(&locale, now_ms));
         if let Some(seq) = open.began {
-            let locale = self.loading_locale.peek().clone().unwrap_or_default();
             let this = self.clone();
             spawn(async move {
                 run_meta_chain(
@@ -557,6 +629,8 @@ mod tests {
         };
         assert_eq!(items.len(), 1);
         assert_eq!(items[&3074].name, "Ravenous Hydra");
+        // The full rows stay available for the tabs that apply item rules.
+        assert_eq!(state.item_rows, Some(backend_items()));
         let CatalogState::Ready(meta) = &state.meta else {
             panic!("the meta chain is ready: {:?}", state.meta);
         };
@@ -592,6 +666,7 @@ mod tests {
             matches!(&state.meta, CatalogState::Ready(meta) if meta.version == "16.18.1"),
             "the meta chain is independent of the item failure"
         );
+        assert_eq!(state.item_rows, None, "a failed load keeps no rows");
         // A malformed response is an error state too, not a partial load.
         let backend = FakeBackend::new(Ok(serde_json::json!([])), Ok(backend_meta()));
         let state = RefCell::new(StaticDataState::default());
@@ -650,6 +725,14 @@ mod tests {
             panic!("the item chain is ready: {:?}", state.items);
         };
         assert_eq!(items[&3074].name, "EN-Hydra", "the stale de_DE table lost");
+        assert_eq!(
+            state
+                .item_rows
+                .as_ref()
+                .map(|rows| rows["3074"]["name"].clone()),
+            Some(serde_json::json!("EN-Hydra")),
+            "the rows belong to the winning table"
+        );
         let CatalogState::Ready(meta) = &state.meta else {
             panic!("the meta chain is ready: {:?}", state.meta);
         };
@@ -730,11 +813,19 @@ mod tests {
         );
     }
 
+    /// Starts a full load and returns the number both halves carry.
+    fn start_load(state: &mut StaticDataState, locale: &str) -> u64 {
+        let start = state.start(locale, 0);
+        let chain = start.meta.began.expect("the load began a meta load");
+        assert_eq!(start.items, chain, "both chains count the same loads here");
+        chain
+    }
+
     #[test]
     fn a_stale_error_leaves_a_still_loading_chain_loading() {
         let mut state = StaticDataState::default();
-        let older = state.start();
-        let newer = state.start();
+        let older = start_load(&mut state, "de_DE");
+        let newer = start_load(&mut state, "es_ES");
         assert!(!state.apply_items(older, Err("item timeout".to_owned())));
         assert!(!state.apply_meta(older, Err("meta timeout".to_owned()), 0));
         assert_eq!(state.items, CatalogState::Loading);
@@ -748,8 +839,8 @@ mod tests {
     #[test]
     fn stale_applies_are_rejected_and_current_ones_accepted() {
         let mut state = StaticDataState::default();
-        let first = state.start();
-        let second = state.start();
+        let first = start_load(&mut state, "de_DE");
+        let second = start_load(&mut state, "es_ES");
         assert!(
             !state.apply_items(first, Ok(BTreeMap::new())),
             "a response of the older chain is discarded"
@@ -838,7 +929,7 @@ mod tests {
 
         // Inside the lock the ask fails at once and starts nothing.
         for now in [5_000, 5_000 + FAILURE_LOCK_MS - 1] {
-            let open = state.borrow_mut().open_meta(now);
+            let open = state.borrow_mut().open_meta("de_DE", now);
             assert_eq!(
                 open.start,
                 MetaStart::Failed("CDN down".to_owned()),
@@ -855,12 +946,14 @@ mod tests {
 
         // Once the lock is over the ask starts the load itself, before any
         // request is polled, and the surface is bound to it.
-        let open = state.borrow_mut().open_meta(5_000 + FAILURE_LOCK_MS);
+        let open = state
+            .borrow_mut()
+            .open_meta("de_DE", 5_000 + FAILURE_LOCK_MS);
         let seq = open.began.expect("the ask began a new load");
         assert_eq!(open.start, MetaStart::Chain(seq));
         assert_eq!(state.borrow().meta, CatalogState::Loading);
         assert_eq!(
-            state.borrow().meta_ask(5_000 + FAILURE_LOCK_MS),
+            state.borrow().meta_ask("de_DE", 5_000 + FAILURE_LOCK_MS),
             MetaAsk::Join(seq),
             "the next surface joins that load"
         );
@@ -897,19 +990,21 @@ mod tests {
         let clock = TestClock::default();
         let state = RefCell::new(StaticDataState::default());
         // The invoke is held while the clock runs: the failure arrives at 12_000.
-        let seq = state.borrow_mut().start();
+        let seq = start_load(&mut state.borrow_mut(), "de_DE");
         let mut run = std::pin::pin!(run_meta_chain(&state, &backend, &clock, "de_DE", seq));
         let mut cx = Context::from_waker(Waker::noop());
         assert!(run.as_mut().poll(&mut cx).is_pending());
         clock.0.set(12_000);
         wait_immediate(run);
         assert_eq!(
-            state.borrow().meta_ask(12_000 + FAILURE_LOCK_MS - 1),
+            state
+                .borrow()
+                .meta_ask("de_DE", 12_000 + FAILURE_LOCK_MS - 1),
             MetaAsk::Refused("CDN down".to_owned())
         );
         assert_eq!(
-            state.borrow().meta_ask(12_000 + FAILURE_LOCK_MS),
-            MetaAsk::Restart
+            state.borrow().meta_ask("de_DE", 12_000 + FAILURE_LOCK_MS),
+            MetaAsk::Begin
         );
     }
 
@@ -918,13 +1013,13 @@ mod tests {
         let backend = MetaScript::new([Ok(meta_of("16.18.1"))]);
         let state = RefCell::new(StaticDataState::default());
         // Before the first load the first load is joined; nothing starts.
-        let open = state.borrow_mut().open_meta(0);
+        let open = state.borrow_mut().open_meta("en_US", 0);
         assert_eq!(open.start, MetaStart::Chain(1));
         assert_eq!(open.began, None);
         assert_eq!(backend.count("get_static_meta"), 0);
         // Ready, however long ago: met, nothing restarts.
         wait_immediate(reload(&state, &backend, &clock(), "en_US"));
-        let open = state.borrow_mut().open_meta(10 * FAILURE_LOCK_MS);
+        let open = state.borrow_mut().open_meta("en_US", 10 * FAILURE_LOCK_MS);
         assert_eq!(open.start, MetaStart::Loaded);
         assert_eq!(open.began, None);
         assert_eq!(backend.count("get_static_meta"), 1);
@@ -945,7 +1040,7 @@ mod tests {
 
             let seq = state
                 .borrow_mut()
-                .open_meta(FAILURE_LOCK_MS)
+                .open_meta("de_DE", FAILURE_LOCK_MS)
                 .began
                 .expect("the lock is over");
             backend.park_first_meta.set(true);
@@ -1040,58 +1135,176 @@ mod tests {
     }
 
     #[test]
+    fn back_to_a_failed_language_inside_its_lock_sends_no_request_while_the_other_one_is_held() {
+        // A fails, B is held in its meta request, and the language goes back
+        // to A before the minute is over.
+        let backend = MetaScript::new([Err("CDN down".to_owned()), Ok(meta_of("b-patch"))]);
+        let clock = TestClock::default();
+        let state = RefCell::new(StaticDataState::default());
+        clock.0.set(1_000);
+        wait_immediate(reload(&state, &backend, &clock, "de_DE"));
+        backend.park_first_meta.set(true);
+        let mut held_b = std::pin::pin!(reload(&state, &backend, &clock, "es_ES"));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(held_b.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(backend.count("get_static_meta"), 2);
+
+        clock.0.set(1_000 + FAILURE_LOCK_MS - 1);
+        wait_immediate(reload(&state, &backend, &clock, "de_DE"));
+        assert_eq!(
+            backend.count("get_static_meta"),
+            2,
+            "no third meta request: A is locked"
+        );
+        assert_eq!(
+            state.borrow().meta,
+            CatalogState::Error("CDN down".to_owned()),
+            "the language shows the failure at once"
+        );
+        // A surface that asks now is refused too, and B's late answer changes
+        // nothing: B is not the requested language any more.
+        assert_eq!(
+            state.borrow_mut().open_meta("de_DE", clock.0.get()).start,
+            MetaStart::Failed("CDN down".to_owned())
+        );
+        wait_immediate(held_b);
+        assert_eq!(
+            state.borrow().meta,
+            CatalogState::Error("CDN down".to_owned())
+        );
+        assert_eq!(state.borrow().meta_outcome(2), Some(Ok(())));
+
+        // The lock is over: the same request starts the load itself.
+        clock.0.set(1_000 + FAILURE_LOCK_MS);
+        let backend = MetaScript::new([Ok(meta_of("a-patch"))]);
+        wait_immediate(reload(&state, &backend, &clock, "de_DE"));
+        assert!(
+            matches!(&state.borrow().meta, CatalogState::Ready(meta) if meta.version == "a-patch")
+        );
+        assert_eq!(backend.count("get_static_meta"), 1);
+    }
+
+    #[test]
+    fn the_original_load_of_a_repeated_language_tells_its_own_result_and_the_newest_one_installs() {
+        let mut state = StaticDataState::default();
+        let first = start_load(&mut state, "de_DE");
+        assert_eq!(
+            state.open_meta("de_DE", 0).start,
+            MetaStart::Chain(first),
+            "a surface joins the first load"
+        );
+        let second = start_load(&mut state, "es_ES");
+        let third = start_load(&mut state, "de_DE");
+        assert_eq!((first, second, third), (1, 2, 3));
+
+        // The first load fails while the requested language is de_DE again:
+        // its surface hears the failure, the catalog state stays with the
+        // third load.
+        assert!(!state.apply_meta(first, Err("CDN down".to_owned()), 10));
+        assert_eq!(state.meta_outcome(first), Some(Err("CDN down".to_owned())));
+        assert_eq!(state.meta, CatalogState::Loading);
+        // B was overtaken whatever it got.
+        assert!(!state.apply_meta(second, Err("b down".to_owned()), 11));
+        assert_eq!(state.meta_outcome(second), Some(Ok(())));
+        // A request now joins the running third load, the lock notwithstanding.
+        assert_eq!(state.meta_ask("de_DE", 12), MetaAsk::Join(third));
+        assert!(state.apply_meta(third, Ok(StaticMeta::default()), 13));
+        assert!(matches!(state.meta, CatalogState::Ready(_)));
+    }
+
+    #[test]
     fn a_surface_asking_for_the_names_starts_on_the_state_of_the_meta_chain() {
         let mut state = StaticDataState::default();
         let now = 1_000;
         assert_eq!(
-            state.meta_ask(now),
+            state.meta_ask("de_DE", now),
             MetaAsk::Join(1),
             "before the first load the first load is joined"
         );
-        let first = state.start();
-        assert_eq!(state.meta_ask(now), MetaAsk::Join(first));
+        assert_eq!(state.peek_meta("de_DE", now), Some(MetaStart::Chain(1)));
+        let first = start_load(&mut state, "de_DE");
+        assert_eq!(state.meta_ask("de_DE", now), MetaAsk::Join(first));
         state.apply_meta(first, Ok(StaticMeta::default()), now);
-        assert_eq!(state.meta_ask(now), MetaAsk::Loaded);
+        assert_eq!(state.meta_ask("de_DE", now), MetaAsk::Loaded);
 
-        let reload = state.start();
+        let reload = start_load(&mut state, "es_ES");
         assert_ne!(reload, first);
-        assert_eq!(state.meta_ask(now), MetaAsk::Join(reload));
+        assert_eq!(state.meta_ask("es_ES", now), MetaAsk::Join(reload));
         state.apply_meta(reload, Err("CDN down".to_owned()), now);
         assert_eq!(
-            state.meta_ask(now),
+            state.meta_ask("es_ES", now),
             MetaAsk::Refused("CDN down".to_owned()),
-            "a failed chain fails the surface while the lock is on"
+            "a failed language fails the surface while the lock is on"
         );
         assert_eq!(
-            state.meta_ask(now + FAILURE_LOCK_MS),
-            MetaAsk::Restart,
+            state.meta_ask("es_ES", now + FAILURE_LOCK_MS),
+            MetaAsk::Begin,
             "and starts over once it is over"
         );
         // Looking is no starting: the state did not move.
         assert_eq!(state.meta, CatalogState::Error("CDN down".to_owned()));
+        assert_eq!(
+            state.peek_meta("es_ES", now),
+            Some(MetaStart::Failed("CDN down".to_owned())),
+            "a request that changes nothing needs no write"
+        );
+        assert_eq!(
+            state.peek_meta("es_ES", now + FAILURE_LOCK_MS),
+            None,
+            "a request that begins a load does"
+        );
+        assert_eq!(
+            state.peek_meta("de_DE", now),
+            None,
+            "another language than the requested one changes the request"
+        );
 
         let restart = state
-            .open_meta(now + FAILURE_LOCK_MS)
+            .open_meta("es_ES", now + FAILURE_LOCK_MS)
             .began
             .expect("the ask restarts the chain");
         assert_eq!(
-            state.meta_ask(now + FAILURE_LOCK_MS),
+            state.meta_ask("es_ES", now + FAILURE_LOCK_MS),
             MetaAsk::Join(restart),
             "the restart is a chain of its own, joined right away"
         );
     }
 
     #[test]
+    fn a_refusal_still_moves_the_requested_language_so_it_is_not_a_read() {
+        let mut state = StaticDataState::default();
+        let failed = start_load(&mut state, "de_DE");
+        state.apply_meta(failed, Err("CDN down".to_owned()), 10);
+        start_load(&mut state, "es_ES");
+        // The de_DE request would be refused, yet it makes de_DE the requested
+        // language: the held es_ES load is overtaken by it.
+        assert_eq!(
+            state.meta_ask("de_DE", 11),
+            MetaAsk::Refused("CDN down".to_owned())
+        );
+        assert_eq!(state.peek_meta("de_DE", 11), None);
+        assert_eq!(
+            state.open_meta("de_DE", 11).start,
+            MetaStart::Failed("CDN down".to_owned())
+        );
+        assert_eq!(
+            state.peek_meta("de_DE", 11),
+            Some(MetaStart::Failed("CDN down".to_owned())),
+            "now it is the requested language and asking changes nothing"
+        );
+    }
+
+    #[test]
     fn a_meta_chain_tells_its_own_outcome_to_the_surface_that_joined_it() {
         let mut state = StaticDataState::default();
-        let first = state.start();
+        let first = start_load(&mut state, "de_DE");
         assert_eq!(state.meta_outcome(first), None, "still running");
         state.apply_meta(first, Err("CDN down".to_owned()), 0);
         assert_eq!(state.meta_outcome(first), Some(Err("CDN down".to_owned())));
 
         // The next load starts and even ends before anybody looked: the
         // failure is still told, the new load has no outcome until it ends.
-        let second = state.start();
+        let second = start_load(&mut state, "es_ES");
         assert_eq!(state.meta_outcome(first), Some(Err("CDN down".to_owned())));
         assert_eq!(state.meta_outcome(second), None);
         state.apply_meta(second, Ok(StaticMeta::default()), 1);
@@ -1102,8 +1315,8 @@ mod tests {
     #[test]
     fn a_chain_that_a_newer_one_overtook_is_met_only_when_it_really_completes() {
         let mut state = StaticDataState::default();
-        let old = state.start();
-        let new = state.start();
+        let old = start_load(&mut state, "de_DE");
+        let new = start_load(&mut state, "es_ES");
         assert_eq!(
             state.meta_outcome(old),
             None,

@@ -2,7 +2,13 @@
   "specs": {
     "next/shell.spec.js": "all",
     "next/data.spec.js": "all",
+    "next/builds.spec.js": "all",
+    "next/settings.spec.js": "all",
+    "champ-detail.spec.js": [
+      "Erststart-Onboarding erscheint einmalig und merkt sich den Abschluss"
+    ],
     "versions.spec.js": [
+      "Settings shows the version the running preview runtime serves (not a stale literal)",
       "tests hit the local preview server on the configured test port (not a remote/GitHub URL)",
       "preview runtime advertises the same version to the app and to the badge"
     ],
@@ -15,6 +21,15 @@
     "next/champs-left.spec.js": "all",
     "interaction-contract.spec.js": [
       "Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape"
+    ],
+    "next/profile.spec.js": "all",
+    "profile-repair.spec.js": [
+      "identity actions precede historical ranks and tabs: own, ranks=false",
+      "identity actions precede historical ranks and tabs: own, ranks=true",
+      "identity actions precede historical ranks and tabs: foreign, ranks=false",
+      "identity actions precede historical ranks and tabs: foreign, ranks=true",
+      "identity actions precede historical ranks and tabs: cached, ranks=false",
+      "identity actions precede historical ranks and tabs: cached, ranks=true"
     ]
   }
 }

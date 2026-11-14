@@ -12,6 +12,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+pub mod profile;
+
 /// `status` — lifecycle of one backend source (data dragon, game watcher, LCU).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -579,4 +581,269 @@ pub struct MayhemTiersEventPayload {
     pub cached: bool,
     pub status: MayhemPoolStatuses,
     pub error: Option<String>,
+}
+
+/// `loading-screen` — the state of one loading-screen session. Mirrors the
+/// JSON of `loadscreen_manager.rs::payload`; the backend always emits every
+/// key, `players` is `[]` while the session is inactive.
+///
+/// Receivers compare `generation` and `revision` and drop late payloads: an
+/// older snapshot never replaces a newer one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadingScreenSnapshot {
+    /// Exactly in `awaitTarget`, `loading` and `reconnecting`.
+    pub active: bool,
+    /// Session counter; a new game bumps it.
+    pub generation: u64,
+    /// Monotonic within a generation, starting at 1.
+    pub revision: u64,
+    pub lifecycle: LoadingLifecycle,
+    pub presentation: LoadingPresentation,
+    /// Why the tracks are suppressed or the session ended; `null` when none.
+    pub reason: Option<LoadingReason>,
+    /// Raw mode of the gameflow session, e.g. `"CLASSIC"`.
+    pub mode: Option<String>,
+    pub map_id: Option<i64>,
+    pub players: Vec<LoadingPlayer>,
+}
+
+/// `LoadingLifecycle` of `state.rs`, spelled as the backend serializes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LoadingLifecycle {
+    Idle,
+    Armed,
+    AwaitTarget,
+    Loading,
+    Reconnecting,
+    Started,
+    Ended,
+}
+
+/// `LoadingPresentation` of `state.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LoadingPresentation {
+    Hidden,
+    Visible,
+    LoadingSuppressed,
+}
+
+/// `LoadingReason` of `state.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LoadingReason {
+    Disabled,
+    LiveOnly,
+    AlreadyStarted,
+    UnsupportedLayout,
+    AwaitTarget,
+    NotForeground,
+    IdentityPending,
+    RosterPending,
+    Reconnecting,
+    SessionEnded,
+}
+
+/// One player row of a loading screen. The roster fields come first; the
+/// profile fields arrive one request at a time, so each of them is absent
+/// until its reply was merged and is skipped on serialize.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadingPlayer {
+    /// 1 or 2, in gameflow order.
+    pub team: i64,
+    /// Card position inside the team, 0 to 4.
+    pub slot: i64,
+    /// `true` for the local player.
+    #[serde(rename = "self")]
+    pub is_self: bool,
+    pub bot: bool,
+    pub champion_id: i64,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub division: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lp: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wins: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub losses: Option<i64>,
+    /// Tier of the previous split, when the client reports one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prev_tier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mastery_points: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mastery_level: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recent_games: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recent_result_games: Option<i64>,
+    /// Share of the recent games won, 0 to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recent_win_rate: Option<f64>,
+    /// Up to ten results, newest first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recent_results: Option<Vec<LoadingRecentResult>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub champ_games: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub champ_result_games: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub champ_wins: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub champ_losses: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub champ_kda_games: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub champ_kda: Option<LoadingChampKda>,
+}
+
+/// One recent game of a player: the result and the champion, `null` when the
+/// match history did not carry it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadingRecentResult {
+    pub win: bool,
+    pub champion_id: Option<i64>,
+}
+
+/// Average kills, deaths and assists on the current champion.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoadingChampKda {
+    pub k: f64,
+    pub d: f64,
+    pub a: f64,
+}
+
+/// `fetch_probuilds` — the latest pro matches of a champion, at most 15. The
+/// backend always carries every key of a match, with `null` where the provider
+/// had no value, and the type re-serializes that shape. The preview mock
+/// leaves the keys it has no data for out; those read as absent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProBuildsResponse {
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub matches: Vec<ProMatch>,
+}
+
+/// A list the backend copies straight from the provider: the list itself and
+/// every slot may be `null`. The positions carry meaning (slot 0 of the
+/// primary runes is the keystone, and the old UI stores the lists as sent), so
+/// the wire form stays as received and the render lists are derived from it.
+/// A key the preview mock leaves out reads as `null`.
+pub type Slots = Option<Vec<Option<i64>>>;
+
+/// The slot of the keystone in `ProRunes::primary`.
+pub const KEYSTONE_SLOT: usize = 0;
+
+/// The ids that exist in a slot list, in order; `null` slots and a `null`
+/// list contribute nothing.
+fn present(slots: &Slots) -> impl Iterator<Item = i64> + '_ {
+    slots.iter().flatten().flatten().copied()
+}
+
+/// One pro match. The lists the backend builds itself (`skillOrder`,
+/// `finalBuild`, `itemPath`) tolerate a `null` and read as empty; the lists it
+/// copies from the provider (`spells`, the runes) keep their `null`s.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProMatch {
+    #[serde(default)]
+    pub match_id: Option<Value>,
+    pub win: Option<bool>,
+    pub name: Option<String>,
+    pub team: Option<String>,
+    pub league: Option<String>,
+    pub kills: Option<i64>,
+    pub deaths: Option<i64>,
+    pub assists: Option<i64>,
+    #[serde(default)]
+    pub cs: Option<i64>,
+    #[serde(default)]
+    pub gold: Option<i64>,
+    #[serde(default)]
+    pub duration_sec: Option<i64>,
+    /// Epoch milliseconds of the match.
+    pub timestamp: Option<f64>,
+    pub opponent_champion_id: Option<i64>,
+    #[serde(default)]
+    pub spells: Slots,
+    #[serde(default)]
+    pub runes: ProRunes,
+    /// One skill key per champion level.
+    #[serde(default, deserialize_with = "list_or_empty")]
+    pub skill_order: Vec<String>,
+    /// The seven item slots at the end of the game, empty slots left out.
+    #[serde(default, deserialize_with = "list_or_empty")]
+    pub final_build: Vec<i64>,
+    /// Purchases in chronological order.
+    #[serde(default, deserialize_with = "list_or_empty")]
+    pub item_path: Vec<i64>,
+}
+
+impl ProMatch {
+    /// The summoner spell ids that exist, in order.
+    pub fn spell_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        present(&self.spells)
+    }
+}
+
+/// The rune page of a pro match, as the backend sends it: the primary page
+/// always has four slots, the secondary page two, and an empty slot is `null`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProRunes {
+    #[serde(default)]
+    pub primary: Slots,
+    #[serde(default)]
+    pub secondary: Slots,
+    #[serde(default)]
+    pub shards: Slots,
+    #[serde(default)]
+    pub primary_style: Option<i64>,
+    #[serde(default)]
+    pub sub_style: Option<i64>,
+}
+
+impl ProRunes {
+    /// The primary runes that exist with their slot, so the keystone stays
+    /// recognizable when an earlier slot is empty ([`KEYSTONE_SLOT`]).
+    pub fn primary_slots(&self) -> impl Iterator<Item = (usize, i64)> + '_ {
+        self.primary
+            .iter()
+            .flatten()
+            .enumerate()
+            .filter_map(|(slot, id)| id.map(|id| (slot, id)))
+    }
+
+    /// The secondary rune ids that exist, in order.
+    pub fn secondary_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        present(&self.secondary)
+    }
+
+    /// Every slot of the stat shard list in order, empty ones included: the
+    /// old UI labels each slot of the list, so an empty one reads as an
+    /// unknown shard instead of vanishing.
+    pub fn shard_slots(&self) -> impl Iterator<Item = Option<i64>> + '_ {
+        self.shards.iter().flatten().copied()
+    }
+}
+
+/// A list the backend builds as an array of present values: a `null` list is
+/// tolerated and reads as empty, a `null` entry is dropped.
+fn list_or_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let entries: Option<Vec<Option<T>>> = Option::deserialize(deserializer)?;
+    Ok(entries.into_iter().flatten().flatten().collect())
 }

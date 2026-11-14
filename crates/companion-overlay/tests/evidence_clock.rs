@@ -1,0 +1,623 @@
+//! The age of gated evidence is judged on one clock: the event is stamped the
+//! way the pipe loop stamps it (`receive_event`) and the frame reads `now`
+//! the way `OverlayApp::ui` does, with the clocks moved by hand. Before the
+//! stamp and the frame shared a clock, no gated panel was ever fresh in the
+//! real process, and no test saw it, because each injected both times itself.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use companion_core::prefs::Mutation;
+use companion_ipc::events::{AppEvent, EventName};
+use companion_overlay::app::{receive_event, OverlayApp, Shell};
+use companion_overlay::preview::Scenario;
+use companion_overlay::store::{OverlayState, PageClock, WallClock};
+use companion_overlay::theme::install_fonts;
+use egui_kittest::{kittest::Queryable, Harness};
+use serde_json::{json, Value};
+
+/// A panel that asks for both halves of the evidence check (the inhibitor
+/// rows and layer follow `liveEvidenceAllowed`).
+const INHIBITORS: &str = "panel:inhibitors";
+/// A panel the JS paints without any evidence age: the item value panel, named
+/// by its team label. It draws nothing without a roster, so a test that wants
+/// it sends [`duel`].
+const ITEM_DIFF: &str = "Your team";
+/// The heal relics share the `timers` hold id with the timeline; the rig
+/// switches the timer switch off, so only they paint under this label.
+const RELICS: &str = "panel:timers";
+/// The augment cards, which live on the lifetimes their snapshot leaves.
+const AUGMENTS: &str = "panel:augment-badges";
+const TTL: Duration = Duration::from_millis(1_200);
+
+/// Both clocks of a test, moved by hand and independently of each other. The
+/// monotonic one starts at a few seconds so an age never hides behind a zero.
+#[derive(Clone)]
+struct HandClock {
+    monotonic_ms: Arc<AtomicU64>,
+    unix_ms: Arc<AtomicU64>,
+}
+
+impl HandClock {
+    fn new() -> Self {
+        Self {
+            monotonic_ms: Arc::new(AtomicU64::new(5_000)),
+            unix_ms: Arc::new(AtomicU64::new(1_800_000_000_000)),
+        }
+    }
+
+    fn advance(&self, by: Duration) {
+        self.advance_monotonic(by);
+        self.advance_unix(by);
+    }
+
+    fn advance_monotonic(&self, by: Duration) {
+        self.monotonic_ms
+            .fetch_add(by.as_millis() as u64, Ordering::SeqCst);
+    }
+
+    fn advance_unix(&self, by: Duration) {
+        self.unix_ms
+            .fetch_add(by.as_millis() as u64, Ordering::SeqCst);
+    }
+
+    fn unix_now(&self) -> u64 {
+        self.unix_ms.load(Ordering::SeqCst)
+    }
+
+    fn page_clock(&self) -> PageClock {
+        let ms = Arc::clone(&self.monotonic_ms);
+        PageClock::from_fn(move || ms.load(Ordering::SeqCst) as f64 / 1000.0)
+    }
+
+    fn wall_clock(&self) -> WallClock {
+        let ms = Arc::clone(&self.unix_ms);
+        WallClock::from_fn(move || ms.load(Ordering::SeqCst) as f64)
+    }
+}
+
+struct NoShell;
+
+impl Shell for NoShell {
+    fn save_panel_pos(&self, _mutation: Mutation) {}
+
+    fn finish_move_mode(&self) {}
+}
+
+fn event(name: EventName, payload: Value) -> AppEvent {
+    AppEvent {
+        name,
+        payload: serde_json::value::to_raw_value(&payload).expect("payload serializes"),
+    }
+}
+
+/// A rig whose panels are switched on, held open and allowed by the master
+/// switch: only the age of their evidence decides whether they paint.
+struct Rig {
+    harness: Harness<'static, OverlayApp>,
+    shared: Arc<Mutex<OverlayState>>,
+    clock: HandClock,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let clock = HandClock::new();
+        let state = Self::state(&clock);
+        Self::with_state(state, clock)
+    }
+
+    /// The store of the rig on the hand clocks, panels switched on.
+    fn state(clock: &HandClock) -> OverlayState {
+        let mut state = OverlayState::new()
+            .with_page_clock(clock.page_clock())
+            .with_wall_clock(clock.wall_clock());
+        state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
+        let always = |key: &str| json!({ "mode": "always", "key": key });
+        state.apply_storage_snapshot([
+            (
+                "overlayHold_v1",
+                json!({
+                    "timers": always("Tab"),
+                    "inhibitors": always("Tab"),
+                    "itemdiff": always("Tab"),
+                    "augment-badges": always("Tab"),
+                })
+                .to_string(),
+            ),
+            ("timers_v1", "0".to_owned()),
+            ("mayhemTier_v1", "1".to_owned()),
+            ("relicTracker_v1", json!({ "enabled": true }).to_string()),
+        ]);
+        state
+    }
+
+    fn with_state(state: OverlayState, clock: HandClock) -> Self {
+        let shared = Arc::new(Mutex::new(state.clone()));
+        let app = OverlayApp::new(state, true).with_shared(Arc::clone(&shared));
+        let harness = Harness::builder()
+            .with_size(egui::vec2(1280.0, 720.0))
+            .build_eframe(move |cc| {
+                install_test_fonts(&cc.egui_ctx);
+                app
+            });
+        Self {
+            harness,
+            shared,
+            clock,
+        }
+    }
+
+    /// An event of the pipe loop, through the entry the loop uses.
+    fn receive(&self, name: EventName, payload: Value) {
+        let mut state = self.shared.lock().expect("state");
+        receive_event(&mut state, &event(name, payload), None, &NoShell);
+    }
+
+    /// A `live` tick observed at `observed_at` Unix milliseconds.
+    fn receive_live_observed_at(&self, observed_at: u64) {
+        self.receive(EventName::Live, live_tick(json!(observed_at)));
+    }
+
+    /// A `live` tick observed just now.
+    fn receive_live(&self) {
+        self.receive_live_observed_at(self.clock.unix_now());
+    }
+
+    fn painted(&mut self, label: &str) -> bool {
+        self.harness.run_steps(2);
+        self.harness.query_all_by_label(label).next().is_some()
+    }
+}
+
+fn install_test_fonts(ctx: &egui::Context) {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/assets/fonts");
+    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
+    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
+    install_fonts(ctx, regular, bold);
+}
+
+fn live_tick(observed_at: Value) -> Value {
+    json!({ "inGame": true, "gameTime": 961, "observedAtUnixMs": observed_at })
+}
+
+/// A `live` tick of a one-against-one roster, which the item value panel
+/// draws; the observation time is left out when `observed_at` is `None`.
+fn duel(observed_at: Option<u64>) -> Value {
+    let player = |team: &str| {
+        json!({
+            "key": format!("{team}:0"), "isMe": false, "champion": format!("Champ {team}"),
+            "championKey": null, "team": team, "kills": 0, "deaths": 0, "assists": 0,
+            "items": [{ "id": 1001, "count": 1, "slot": 0 }],
+        })
+    };
+    let mut live = json!({
+        "inGame": true, "gameTime": 961, "sessionKey": "s", "gameMode": "CLASSIC",
+        "team": "ORDER", "players": [player("ORDER"), player("CHAOS")],
+    });
+    if let Some(observed_at) = observed_at {
+        live["observedAtUnixMs"] = json!(observed_at);
+    }
+    live
+}
+
+/// A `relic-timers` snapshot of the shape ui/overlay.js accepts.
+fn relic_snapshot(revision: u64, observed_at: u64) -> Value {
+    json!({
+        "schemaVersion": 1,
+        "sessionKey": "match-1",
+        "revision": revision,
+        "status": "tracking",
+        "reason": null,
+        "relics": (1..=4).map(|slot| json!({
+            "id": format!("heal:{slot}"),
+            "state": "unknown",
+            "pickupGameTime": null,
+            "nextSpawnGameTime": null,
+            "assumption": null,
+        })).collect::<Vec<_>>(),
+        "observedAtUnixMs": observed_at,
+    })
+}
+
+#[test]
+fn a_gated_panel_is_fresh_for_an_event_the_loop_just_stamped() {
+    let mut rig = Rig::new();
+    assert!(!rig.painted(INHIBITORS), "nothing arrived yet");
+
+    rig.receive_live();
+    assert!(
+        rig.painted(INHIBITORS),
+        "an event stamped by the loop must count as fresh in the next frame"
+    );
+}
+
+#[test]
+fn the_panel_leaves_the_screen_when_the_ttl_has_run_out() {
+    let mut rig = Rig::new();
+    rig.receive_live();
+
+    rig.clock.advance(TTL);
+    assert!(
+        rig.painted(INHIBITORS),
+        "an age of exactly the TTL is still fresh"
+    );
+
+    rig.clock.advance(Duration::from_millis(1));
+    assert!(
+        !rig.painted(INHIBITORS),
+        "one millisecond later it is stale"
+    );
+
+    rig.receive_live();
+    assert!(rig.painted(INHIBITORS), "a new event brings it back");
+}
+
+#[test]
+fn a_payload_observed_too_long_ago_is_stale_although_it_just_arrived() {
+    // ui/overlay.js:952 — the monotonic and the Unix age both have to be in
+    // [0, TTL]; a snapshot the host sends again does not renew the old
+    // observation.
+    let mut rig = Rig::new();
+    let observed = rig.clock.unix_now();
+
+    rig.receive_live_observed_at(observed);
+    assert!(rig.painted(INHIBITORS), "observed just now");
+
+    rig.clock.advance(TTL);
+    rig.receive_live_observed_at(observed);
+    assert!(
+        rig.painted(INHIBITORS),
+        "observed exactly the TTL ago is still fresh on the Unix half"
+    );
+
+    rig.clock.advance(Duration::from_millis(1));
+    rig.receive_live_observed_at(observed);
+    assert!(
+        !rig.painted(INHIBITORS),
+        "received now, but observed longer ago than the TTL"
+    );
+
+    rig.receive_live();
+    assert!(
+        rig.painted(INHIBITORS),
+        "a new observation brings the panel back"
+    );
+}
+
+#[test]
+fn an_observation_from_the_future_is_no_evidence() {
+    let mut rig = Rig::new();
+    rig.receive_live_observed_at(rig.clock.unix_now() + 1);
+    assert!(!rig.painted(INHIBITORS));
+}
+
+#[test]
+fn a_payload_without_a_usable_observation_time_is_no_evidence() {
+    // ui/overlay.js:953 — only a finite number counts. A fresh receipt does
+    // not stand in for the missing observation. (NaN cannot be written in
+    // JSON; the gate's own oracle covers it.)
+    let mut rig = Rig::new();
+    let unusable = [
+        ("absent", json!({ "inGame": true, "gameTime": 961 })),
+        ("null", live_tick(Value::Null)),
+        ("a string", live_tick(json!("1800000000000"))),
+        ("a boolean", live_tick(json!(true))),
+        ("an array", live_tick(json!([1_800_000_000_000_u64]))),
+    ];
+    for (why, payload) in unusable {
+        rig.receive(EventName::Live, payload);
+        assert!(
+            !rig.painted(INHIBITORS),
+            "an observation time that is {why} is no evidence"
+        );
+    }
+
+    rig.receive_live();
+    assert!(
+        rig.painted(INHIBITORS),
+        "the same stream with a real observation time is"
+    );
+}
+
+#[test]
+fn panels_without_an_age_check_stay_while_the_gated_ones_leave() {
+    // `render` (next buy), `renderItemValue` and the others never consult
+    // evidenceRemainingMs: an old or missing observation does not hide them.
+    let mut rig = Rig::new();
+    rig.receive(EventName::Live, duel(Some(rig.clock.unix_now() - 60_000)));
+    assert!(rig.painted(ITEM_DIFF), "old observation");
+    assert!(!rig.painted(INHIBITORS), "the gated panel is gone");
+
+    rig.receive(EventName::Live, duel(None));
+    rig.clock.advance(Duration::from_secs(60));
+    assert!(rig.painted(ITEM_DIFF), "no observation, an old receipt");
+    assert!(!rig.painted(INHIBITORS));
+}
+
+/// An `augment-selection` payload with the timing fields the cards live on.
+fn augment_payload(ttl: u64, fresh: u64, visibility: u64, identity: u64) -> Value {
+    json!({
+        "evidenceTtlMs": ttl,
+        "freshnessAgeMs": fresh,
+        "visibilityAgeMs": visibility,
+        "identityAgeMs": identity,
+    })
+}
+
+#[test]
+fn the_augment_cards_live_on_the_full_ttl_from_their_arrival() {
+    // augment-selection.js:253 — a snapshot of age zero is shown for the
+    // whole TTL, and `now() < deadline` is strict.
+    let mut rig = Rig::new();
+    rig.receive(EventName::AugmentSelection, augment_payload(1_200, 0, 0, 0));
+    assert!(rig.painted(AUGMENTS), "just arrived");
+
+    rig.clock.advance(Duration::from_millis(1_199));
+    assert!(rig.painted(AUGMENTS), "one millisecond before the TTL");
+
+    rig.clock.advance(Duration::from_millis(1));
+    assert!(!rig.painted(AUGMENTS), "at the TTL");
+}
+
+#[test]
+fn the_augment_cards_leave_when_the_age_the_payload_reports_is_used_up() {
+    // A snapshot that was already 1000 ms old when it arrived has 200 ms
+    // left, not a fresh 1200 ms from its arrival.
+    let mut rig = Rig::new();
+    rig.receive(EventName::AugmentSelection, augment_payload(1_200, 0, 0, 0));
+    rig.clock.advance(Duration::from_millis(1_000));
+    rig.receive(
+        EventName::AugmentSelection,
+        augment_payload(1_200, 1_000, 1_000, 1_000),
+    );
+    assert!(rig.painted(AUGMENTS), "just arrived");
+
+    rig.clock.advance(Duration::from_millis(199));
+    assert!(rig.painted(AUGMENTS), "199 ms of the remaining 200");
+
+    rig.clock.advance(Duration::from_millis(2));
+    assert!(
+        !rig.painted(AUGMENTS),
+        "201 ms after the arrival, though 1201 ms would not have passed on a fresh TTL"
+    );
+}
+
+#[test]
+fn the_older_of_the_visibility_and_identity_ages_sets_a_second_deadline() {
+    // augment-selection.js:254. The evidence deadline has 1200 ms left; the
+    // visibility deadline only 200.
+    for (visibility, identity) in [(100, 1_000), (1_000, 100)] {
+        let mut rig = Rig::new();
+        rig.receive(
+            EventName::AugmentSelection,
+            augment_payload(1_200, 0, visibility, identity),
+        );
+        rig.clock.advance(Duration::from_millis(199));
+        assert!(rig.painted(AUGMENTS), "{visibility}/{identity}: 199 ms");
+
+        rig.clock.advance(Duration::from_millis(1));
+        assert!(
+            !rig.painted(AUGMENTS),
+            "{visibility}/{identity}: the visibility deadline passed"
+        );
+    }
+}
+
+#[test]
+fn the_payload_ttl_counts_up_to_the_shells_own() {
+    // augment-selection.js:237 — `min(evidenceTtlMs ?? 1200, 1200)`.
+    for (ttl, lives_ms) in [(5_000, 1_200), (500, 500)] {
+        let mut rig = Rig::new();
+        rig.receive(EventName::AugmentSelection, augment_payload(ttl, 0, 0, 0));
+        rig.clock.advance(Duration::from_millis(lives_ms - 1));
+        assert!(
+            rig.painted(AUGMENTS),
+            "ttl {ttl}: just before {lives_ms} ms"
+        );
+
+        rig.clock.advance(Duration::from_millis(1));
+        assert!(!rig.painted(AUGMENTS), "ttl {ttl}: at {lives_ms} ms");
+    }
+}
+
+#[test]
+fn an_augment_snapshot_without_usable_timing_is_never_shown() {
+    let mut rig = Rig::new();
+    for (why, payload) in [
+        ("no timing fields", json!({ "observedAtUnixMs": null })),
+        (
+            "no freshness age",
+            json!({ "visibilityAgeMs": 0, "identityAgeMs": 0 }),
+        ),
+        (
+            "no visibility age",
+            json!({ "freshnessAgeMs": 0, "identityAgeMs": 0 }),
+        ),
+        (
+            "no identity age",
+            json!({ "freshnessAgeMs": 0, "visibilityAgeMs": 0 }),
+        ),
+        (
+            "a negative age",
+            json!({ "freshnessAgeMs": -1, "visibilityAgeMs": 0, "identityAgeMs": 0 }),
+        ),
+    ] {
+        rig.receive(EventName::AugmentSelection, payload);
+        assert!(!rig.painted(AUGMENTS), "{why}");
+    }
+
+    rig.receive(EventName::AugmentSelection, augment_payload(1_200, 0, 0, 0));
+    assert!(rig.painted(AUGMENTS), "the same stream with usable timing");
+}
+
+#[test]
+fn a_duplicate_relic_snapshot_renews_nothing() {
+    // ui/overlay.js:1023 — only a higher revision replaces the snapshot and
+    // the arrival stamp. The clocks move independently: the monotonic one
+    // runs out while the observation is still young on the wall clock, which
+    // is exactly where a renewed stamp would show. The live stream is kept
+    // fresh, so that only the relic stamp decides.
+    let mut rig = Rig::new();
+    rig.receive_live();
+    let snapshot = relic_snapshot(5, rig.clock.unix_now());
+    rig.receive(EventName::RelicTimers, snapshot.clone());
+    assert!(rig.painted(RELICS), "a new revision is evidence");
+
+    rig.clock.advance_monotonic(TTL + Duration::from_millis(1));
+    rig.receive_live();
+    assert!(!rig.painted(RELICS), "the receipt ran out");
+
+    rig.receive(EventName::RelicTimers, snapshot);
+    assert!(
+        !rig.painted(RELICS),
+        "the same revision again renews nothing"
+    );
+
+    rig.receive(
+        EventName::RelicTimers,
+        relic_snapshot(6, rig.clock.unix_now()),
+    );
+    assert!(rig.painted(RELICS), "a higher revision does");
+}
+
+#[test]
+fn an_older_relic_revision_is_dropped() {
+    let mut rig = Rig::new();
+    rig.receive_live();
+    rig.receive(
+        EventName::RelicTimers,
+        relic_snapshot(8, rig.clock.unix_now()),
+    );
+    assert!(rig.painted(RELICS));
+
+    rig.clock.advance_monotonic(TTL + Duration::from_millis(1));
+    rig.receive_live();
+    rig.receive(
+        EventName::RelicTimers,
+        relic_snapshot(7, rig.clock.unix_now()),
+    );
+    assert!(
+        !rig.painted(RELICS),
+        "revision 7 after revision 8 replaces nothing"
+    );
+}
+
+#[test]
+fn the_heal_relics_need_fresh_live_evidence_next_to_their_own() {
+    // ui/overlay.js:1074 and :1084 — the heal layer needs `liveEvidenceAllowed`
+    // and `relicRemainingMs`; the two streams renew independently.
+    let mut rig = Rig::new();
+    rig.receive(
+        EventName::RelicTimers,
+        relic_snapshot(1, rig.clock.unix_now()),
+    );
+    assert!(
+        !rig.painted(RELICS),
+        "a fresh relic snapshot with no live evidence at all"
+    );
+
+    rig.receive_live();
+    assert!(rig.painted(RELICS), "both streams are fresh");
+
+    // The relic stream renews, the live stream runs out.
+    rig.clock.advance(Duration::from_millis(1_000));
+    rig.receive(
+        EventName::RelicTimers,
+        relic_snapshot(2, rig.clock.unix_now()),
+    );
+    rig.clock.advance(Duration::from_millis(201));
+    assert!(
+        !rig.painted(RELICS),
+        "stale live removes the relics although the relic snapshot is fresh"
+    );
+
+    rig.receive_live();
+    assert!(rig.painted(RELICS), "live evidence is back");
+
+    // The live stream renews, the relic stream runs out.
+    rig.clock.advance(Duration::from_millis(1_201));
+    rig.receive_live();
+    assert!(
+        !rig.painted(RELICS),
+        "stale relics stay gone although live evidence is fresh"
+    );
+}
+
+#[test]
+fn a_relic_snapshot_of_the_wrong_shape_neither_renews_nor_raises_the_highwater() {
+    let mut rig = Rig::new();
+    rig.receive_live();
+    rig.receive(
+        EventName::RelicTimers,
+        relic_snapshot(5, rig.clock.unix_now()),
+    );
+    rig.clock.advance_monotonic(TTL + Duration::from_millis(1));
+    rig.receive_live();
+    assert!(!rig.painted(RELICS));
+
+    let mut wrong = relic_snapshot(6, rig.clock.unix_now());
+    wrong["extra"] = json!(true);
+    rig.receive(EventName::RelicTimers, wrong);
+    assert!(!rig.painted(RELICS), "an extra key rejects the snapshot");
+
+    rig.receive(
+        EventName::RelicTimers,
+        relic_snapshot(6, rig.clock.unix_now()),
+    );
+    assert!(
+        rig.painted(RELICS),
+        "the rejected revision 6 did not raise the highwater"
+    );
+}
+
+#[test]
+fn a_scenario_is_stamped_with_the_wall_clock_of_the_moment_it_plays() {
+    // The recorded scenarios carry `observedAtUnixMs` as null; the JS preview
+    // builds them at send time with a fresh wall clock. Played into the store
+    // the same way they have to count as fresh, or no preview panel that asks
+    // for both halves would ever show.
+    let clock = HandClock::new();
+    let mut state = Rig::state(&clock);
+    let scenario = Scenario::parse(
+        "stamped",
+        &json!([
+            ["live", live_tick(Value::Null)],
+            ["relic-timers", relic_snapshot(1, 0)],
+            ["augment-selection", { "observedAtUnixMs": null }],
+        ])
+        .to_string(),
+    )
+    .expect("scenario parses");
+    let now = state.evidence_now();
+    scenario.play_into(&mut state, now);
+
+    let observed = |raw: &Value| raw["observedAtUnixMs"].as_u64();
+    let live = state.live().expect("live played");
+    assert_eq!(observed(&live.value.raw), Some(clock.unix_now()));
+    let relic = state.relic_timers().expect("relic played");
+    assert_eq!(observed(&relic.value.raw), Some(clock.unix_now()));
+    let augments = state.augment_selection().expect("augments played");
+    assert_eq!(
+        augments.value.raw["observedAtUnixMs"],
+        Value::Null,
+        "only the two streams with a wall-clock half are stamped"
+    );
+
+    let mut rig = Rig::with_state(state, clock);
+    assert!(
+        rig.painted(INHIBITORS),
+        "the played scenario is fresh evidence in the next frame"
+    );
+}
+
+#[test]
+fn a_scenario_payload_that_is_no_object_is_left_alone() {
+    let clock = HandClock::new();
+    let mut state = Rig::state(&clock);
+    let scenario = Scenario::parse("stamped", r#"[["live", null]]"#).expect("scenario parses");
+    let now = state.evidence_now();
+    scenario.play_into(&mut state, now);
+    assert_eq!(state.live().expect("live played").value.raw, Value::Null);
+}

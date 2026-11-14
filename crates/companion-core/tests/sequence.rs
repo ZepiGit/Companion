@@ -30,6 +30,20 @@ fn never_started_and_future_numbers_are_not_current() {
 }
 
 #[test]
+fn the_current_number_is_the_one_a_response_must_carry() {
+    let mut seq = LoadSequence::default();
+    assert_eq!(seq.current(), 0, "nothing started yet");
+    let first = seq.begin();
+    assert_eq!(seq.current(), first);
+    assert!(seq.is_current(seq.current()));
+    seq.begin();
+    assert!(
+        !seq.is_current(first),
+        "the number read before the next begin() is stale"
+    );
+}
+
+#[test]
 fn sequences_are_issued_in_order() {
     let mut seq = LoadSequence::default();
     let a = seq.begin();

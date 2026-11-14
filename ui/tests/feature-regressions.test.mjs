@@ -183,7 +183,7 @@ test("Arena blendet die Spells-Sektion aus statt „No Data Yet“ zu zeigen", (
 });
 
 test("Build-Hotkeys bleiben Companion-only und nutzen den read-only Tastenpoller", () => {
-  const backend = read("src-tauri", "src", "hold_keys.rs");
+  const backend = read("crates", "companion-backend", "src", "hold_keys.rs");
   assert.match(main, /if \(!down \|\| !key \|\| !wasInGame \|\| !LolData\.items\) return/);
   assert.match(main, /LolData\.cycleBuildTarget\(/);
   // The hold-and-build union has exactly one owner: the card module.
@@ -474,7 +474,10 @@ test("Live-Render-Pfade respektieren per Customize ausgeblendete Dashboard-Karte
 
 test("Runtime-Startzustand wird erst nach Registrierung der UI-Listener replayt", () => {
   assert.match(backend_main, /replay_runtime_snapshot/);
-  assert.match(backend_main, /"gameflow"[\s\S]*"locale"[\s\S]*"summoner"[\s\S]*"champ-select"/);
+  assert.match(
+    read("crates", "companion-backend", "src", "host.rs"),
+    /EventName::Gameflow[\s\S]*EventName::Locale[\s\S]*EventName::Summoner[\s\S]*EventName::ChampSelect/
+  );
   assert.match(main, /UI bereit[\s\S]*invoke\("replay_runtime_snapshot"\)/);
 });
 test("Lokaler Multi-Account-Viewer nutzt PUUIDs, begrenzt Snapshots und kennzeichnet Offline-Daten", () => {
@@ -499,8 +502,8 @@ test("Lokaler Multi-Account-Viewer nutzt PUUIDs, begrenzt Snapshots und kennzeic
   assert.match(profile_view, /renderProfile\(cached, true, true\);[\s\S]*showCachedProfileNotice\(cached\)/);
   assert.match(main, /function renderProfile\(d, isForeign = false, isCached = false\)/);
   // The multi-account viewer does not need a rank snapshot.
-  assert.match(read("src-tauri", "src", "profile_parser.rs"), /out\.insert\("puuid"\.into\(\), json!\(puuid\)\)/);
-  assert.match(read("src-tauri", "src", "lcu_client.rs"), /"puuid": s\["puuid"\]/);
+  assert.match(read("crates", "companion-backend", "src", "profile_parser.rs"), /out\.insert\("puuid"\.into\(\), json!\(puuid\)\)/);
+  assert.match(read("crates", "companion-backend", "src", "lcu_client.rs"), /"puuid": s\["puuid"\]/);
   assert.match(css, /\.profile-recent-account\s*\{/);
   assert.match(css, /\.profile-cache-notice\s*\{/);
 });
@@ -753,7 +756,7 @@ test("K-0008 Sim: clear waehrend pending fetch verwirft die spaete Antwort", asy
 
 
 test("Phase 2: Riot-Backfill und Gold-Kurve bleiben ohne Key-Eingabe verdrahtet", () => {
-  const riotRust = read("src-tauri", "src", "riot_api.rs");
+  const riotRust = read("crates", "companion-backend", "src", "riot_api.rs");
   const profileView = read("ui", "profile-view.js");
   const profileCss = read("ui", "profile.css");
 
@@ -772,8 +775,8 @@ test("Phase 2: Riot-Backfill und Gold-Kurve bleiben ohne Key-Eingabe verdrahtet"
   assert.match(storageRust, /CREATE TABLE match_timelines_v5/);
   const mainRust = read("src-tauri", "src", "main.rs");
   assert.doesNotMatch(mainRust, /riot_api::riot_api_status/);
-  assert.match(mainRust, /riot_api::riot_backfill/);
-  assert.match(mainRust, /riot_api::get_match_v5_timeline/);
+  assert.match(mainRust, /commands::riot_backfill/);
+  assert.match(mainRust, /commands::get_match_v5_timeline/);
 
   // Gold panel in the match detail, plus SVG without a chart dependency
   assert.match(profileView, /function appendGoldPanel\(/);
@@ -823,13 +826,13 @@ test("Phase 4: Pick-Advisor ist end-to-end verdrahtet", () => {
   assert.match(main, /if \(seq !== pickSeq\) return/);
 
   // Backend: Modul + Command registriert, Scoring-Konstanten dokumentiert.
-  const advisorRust = read("src-tauri", "src", "pick_advisor.rs");
+  const advisorRust = read("crates", "companion-backend", "src", "pick_advisor.rs");
   assert.match(advisorRust, /pub async fn get_pick_suggestions/);
   assert.match(advisorRust, /const W_OWN: f64 = 0\.40/);
   assert.match(advisorRust, /const W_HEURISTIC: f64 = 0\.25/);
   assert.match(advisorRust, /const W_META: f64 = 0\.35/);
   const mainRust = read("src-tauri", "src", "main.rs");
-  assert.match(mainRust, /pick_advisor::get_pick_suggestions/);
+  assert.match(mainRust, /commands::get_pick_suggestions/);
 
   // Preview-Mock + Styles + i18n
   const mock = read("tools", "preview", ["mock", "bootstrap.js"].join("-"));
@@ -872,10 +875,10 @@ test("P1-Slice 1: Draft-Board ist die einzige Champ-Select-Fläche", () => {
     assert.ok(shared.includes(fn), fn);
   }
   // Backend: full lane list in the synergy envelope; the pick advisor reads it first.
-  const recRust = read("src-tauri", "src", "recommendations.rs");
+  const recRust = read("crates", "companion-backend", "src", "recommendations.rs");
   assert.match(recRust, /fn matchup_envelope\(/);
   assert.match(recRust, /"matchups": matchups,/);
-  const advisorRust = read("src-tauri", "src", "pick_advisor.rs");
+  const advisorRust = read("crates", "companion-backend", "src", "pick_advisor.rs");
   assert.match(advisorRust, /for list in \["matchups", "favored", "counters"\]/);
   // i18n for the scout rows (formerly raw text "Loading..." / "No data").
   const i18n = read("ui", "i18n.js");

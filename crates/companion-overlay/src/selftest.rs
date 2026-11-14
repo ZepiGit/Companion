@@ -6,7 +6,12 @@
 //! desktop transparency through a `BitBlt` capture, and a second viewport
 //! with its own HWND. Ticket 27 adds the `Window`-message phases: simulated
 //! mirrors drive `window::apply` and the check then pins rect, visibility and
-//! ex-styles on real Win32, with and without interactivity. Prints a JSON
+//! ex-styles on real Win32, with and without interactivity. The loadscreen
+//! phases follow: the real `LoadscreenWindow` viewport is opened late, the
+//! host's message waits for it through the production retry
+//! (`apply_pending_window`), and the checks pin the hidden start, the rect,
+//! show and hide without activation, and click-through that survives
+//! `interactive: true`. Prints a JSON
 //! report and exits 0 on success, 1 on failure. The Linux build machine only
 //! cross-compiles this; the Windows CI runs `companion-overlay.exe
 //! --selftest` with both renderers.
@@ -37,22 +42,44 @@ mod imp {
         BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GetWindowLongPtrW,
-        GetWindowRect, IsWindowVisible, RegisterClassW, SetWindowLongPtrW, ShowWindow,
-        GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR, HICON, SW_SHOW, WINDOW_EX_STYLE, WNDCLASSW,
-        WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT, WS_POPUP,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GetForegroundWindow,
+        GetWindowLongPtrW, GetWindowRect, IsWindowVisible, RegisterClassW, SetWindowLongPtrW,
+        ShowWindow, GWLP_HINSTANCE, GWL_EXSTYLE, HCURSOR, HICON, SW_SHOW, WINDOW_EX_STYLE,
+        WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
 
     use companion_ipc::protocol::session::WindowMessage;
     use companion_ipc::protocol::{WindowRect, WindowTarget};
-    use companion_overlay::window;
+    use companion_overlay::panels::loadscreen::LoadscreenWindow;
+    use companion_overlay::store::OverlayState;
+    use companion_overlay::theme::Theme;
+    use companion_overlay::window::{self, LOADSCREEN_TITLE};
 
     use super::super::RendererChoice;
 
     /// Distinct titles so `FindWindowW` can anchor each window unambiguously.
     const OVERLAY_TITLE: PCWSTR = w!("Companion Selftest Overlay");
     const SECOND_TITLE: PCWSTR = w!("Companion Selftest Loadscreen");
+
+    /// Frames the loadscreen phase waits for the viewport's HWND; the 60th
+    /// frame without one ends the run with the checks still false.
+    const LOADSCREEN_OPEN_FRAMES: u32 = 60;
+
+    /// Rects of the loadscreen phases (physical pixels, 100% display scale
+    /// like the overlay phases).
+    const LOADSCREEN_SHOWN: WindowRect = WindowRect {
+        x: 160,
+        y: 160,
+        width: 640,
+        height: 360,
+    };
+    const LOADSCREEN_HIDDEN: WindowRect = WindowRect {
+        x: 200,
+        y: 180,
+        width: 480,
+        height: 270,
+    };
 
     /// All checks of ticket 08 steps 3c-3f plus the ticket 27 window-apply
     /// phases; every field must be true for the selftest to exit 0.
@@ -76,6 +103,19 @@ mod imp {
         window_shown: bool,
         window_hardened: bool,
         window_interactive: bool,
+        // The loadscreen viewport, one check per property.
+        loadscreen_deferred: bool,
+        loadscreen_hidden_start: bool,
+        loadscreen_applied: bool,
+        loadscreen_rect: bool,
+        loadscreen_shown: bool,
+        loadscreen_click_through: bool,
+        loadscreen_inactive: bool,
+        loadscreen_hidden: bool,
+        loadscreen_rect_while_hidden: bool,
+        loadscreen_click_through_hidden: bool,
+        loadscreen_reshown: bool,
+        loadscreen_click_through_reshown: bool,
     }
 
     impl Checks {
@@ -96,6 +136,18 @@ mod imp {
                 && self.window_shown
                 && self.window_hardened
                 && self.window_interactive
+                && self.loadscreen_deferred
+                && self.loadscreen_hidden_start
+                && self.loadscreen_applied
+                && self.loadscreen_rect
+                && self.loadscreen_shown
+                && self.loadscreen_click_through
+                && self.loadscreen_inactive
+                && self.loadscreen_hidden
+                && self.loadscreen_rect_while_hidden
+                && self.loadscreen_click_through_hidden
+                && self.loadscreen_reshown
+                && self.loadscreen_click_through_reshown
         }
     }
 
@@ -126,8 +178,21 @@ mod imp {
         /// 27: interactive=true clears TRANSPARENT and NOACTIVATE, keeps
         /// TOOLWINDOW and TOPMOST.
         WindowInteractive,
-        /// 27: evaluates the interactive-phase check, finish.
+        /// Evaluates the interactive-phase check.
         WindowFinalCheck,
+        /// The host's `Window` message for the loadscreen arrives before its
+        /// viewport exists and must stay pending.
+        LoadscreenPending,
+        /// The viewport is shown every frame; the first frame that finds its
+        /// HWND checks the hidden start and applies the pending message.
+        LoadscreenOpen,
+        /// Rect, visibility, click-through and focus after the message; then a
+        /// hide message.
+        LoadscreenShown,
+        /// Hidden but moved, still click-through; then a show message.
+        LoadscreenHidden,
+        /// Shown again without activation, still click-through, finish.
+        LoadscreenReshown,
         Done,
     }
 
@@ -143,6 +208,11 @@ mod imp {
         overlay_hwnd: Option<HWND>,
         helper_hwnd: Option<HWND>,
         pending_check: Option<WindowCheck>,
+        loadscreen: Option<LoadscreenWindow>,
+        loadscreen_state: OverlayState,
+        theme: Theme,
+        loadscreen_pending: Option<WindowMessage>,
+        loadscreen_hwnd: Option<HWND>,
     }
 
     impl SelftestApp {
@@ -155,6 +225,11 @@ mod imp {
                 overlay_hwnd: None,
                 helper_hwnd: None,
                 pending_check: None,
+                loadscreen: None,
+                loadscreen_state: OverlayState::new(),
+                theme: Theme::terminal(),
+                loadscreen_pending: None,
+                loadscreen_hwnd: None,
             }
         }
 
@@ -377,6 +452,117 @@ mod imp {
             self.set_phase(Phase::WindowFinalCheck, 2);
         }
 
+        /// The loadscreen message the host would mirror: always visible-state
+        /// and rect as given, and `interactive: true` on purpose — the
+        /// production path (`loadscreen_message`) must drop it.
+        fn host_loadscreen_message(visible: bool, rect: WindowRect) -> WindowMessage {
+            window::loadscreen_message(&WindowMessage {
+                target: WindowTarget::Loadscreen,
+                visible,
+                rect,
+                interactive: true,
+            })
+        }
+
+        /// Click-through, out of Alt-Tab, topmost and never activating: the
+        /// four bits the loadscreen must keep whatever the host mirrors.
+        fn loadscreen_click_through(hwnd: HWND) -> bool {
+            let style = ex_style(hwnd);
+            style & WS_EX_TRANSPARENT.0 != 0
+                && style & WS_EX_NOACTIVATE.0 != 0
+                && style & WS_EX_TOOLWINDOW.0 != 0
+                && style & WS_EX_TOPMOST.0 != 0
+        }
+
+        fn loadscreen_at(hwnd: HWND, rect: WindowRect) -> bool {
+            Self::window_rect(hwnd) == Some((rect.x, rect.y, rect.width, rect.height))
+        }
+
+        fn step_loadscreen_pending(&mut self) {
+            // The viewport does not exist yet: the production retry must keep
+            // the message instead of dropping it.
+            self.loadscreen_pending = Some(Self::host_loadscreen_message(true, LOADSCREEN_SHOWN));
+            super::super::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+            self.checks
+                .lock()
+                .expect("checks mutex poisoned")
+                .loadscreen_deferred = self.loadscreen_pending.is_some()
+                && window::hwnd_by_title(LOADSCREEN_TITLE).is_none();
+            self.loadscreen = Some(LoadscreenWindow::new());
+            self.retries = 0;
+            self.set_phase(Phase::LoadscreenOpen, 0);
+        }
+
+        fn step_loadscreen_open(&mut self) {
+            let Some(hwnd) = window::hwnd_by_title(LOADSCREEN_TITLE) else {
+                // Not created yet: the retry tick of the pipe reader.
+                super::super::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+                self.retries += 1;
+                if self.retries >= LOADSCREEN_OPEN_FRAMES {
+                    self.set_phase(Phase::Done, 0);
+                }
+                return;
+            };
+            self.loadscreen_hwnd = Some(hwnd);
+            // Seen before the host's message touched it: the viewport starts
+            // hidden.
+            let hidden_start = !unsafe { IsWindowVisible(hwnd) }.as_bool();
+            super::super::apply_pending_window(&mut self.loadscreen_pending, LOADSCREEN_TITLE);
+            let mut checks = self.checks.lock().expect("checks mutex poisoned");
+            checks.loadscreen_hidden_start = hidden_start;
+            checks.loadscreen_applied = self.loadscreen_pending.is_none();
+            drop(checks);
+            self.set_phase(Phase::LoadscreenShown, 2);
+        }
+
+        fn step_loadscreen_shown(&mut self) {
+            let Some(hwnd) = self.loadscreen_hwnd else {
+                self.set_phase(Phase::Done, 0);
+                return;
+            };
+            {
+                let mut checks = self.checks.lock().expect("checks mutex poisoned");
+                checks.loadscreen_rect = Self::loadscreen_at(hwnd, LOADSCREEN_SHOWN);
+                checks.loadscreen_shown = unsafe { IsWindowVisible(hwnd) }.as_bool();
+                checks.loadscreen_click_through = Self::loadscreen_click_through(hwnd);
+                // SW_SHOWNOACTIVATE: showing the window must not make it the
+                // foreground window.
+                checks.loadscreen_inactive = unsafe { GetForegroundWindow() } != hwnd;
+            }
+            window::apply(
+                hwnd,
+                &Self::host_loadscreen_message(false, LOADSCREEN_HIDDEN),
+            );
+            self.set_phase(Phase::LoadscreenHidden, 2);
+        }
+
+        fn step_loadscreen_hidden(&mut self) {
+            let Some(hwnd) = self.loadscreen_hwnd else {
+                self.set_phase(Phase::Done, 0);
+                return;
+            };
+            {
+                let mut checks = self.checks.lock().expect("checks mutex poisoned");
+                checks.loadscreen_hidden = !unsafe { IsWindowVisible(hwnd) }.as_bool();
+                checks.loadscreen_rect_while_hidden = Self::loadscreen_at(hwnd, LOADSCREEN_HIDDEN);
+                checks.loadscreen_click_through_hidden = Self::loadscreen_click_through(hwnd);
+            }
+            window::apply(hwnd, &Self::host_loadscreen_message(true, LOADSCREEN_SHOWN));
+            self.set_phase(Phase::LoadscreenReshown, 2);
+        }
+
+        fn step_loadscreen_reshown(&mut self) {
+            if let Some(hwnd) = self.loadscreen_hwnd {
+                let mut checks = self.checks.lock().expect("checks mutex poisoned");
+                checks.loadscreen_reshown = unsafe { IsWindowVisible(hwnd) }.as_bool()
+                    && Self::loadscreen_at(hwnd, LOADSCREEN_SHOWN)
+                    && unsafe { GetForegroundWindow() } != hwnd;
+                checks.loadscreen_click_through_reshown = Self::loadscreen_click_through(hwnd);
+            }
+            // Always report and close, like the overlay phases.
+            self.set_phase(Phase::Done, 0);
+        }
+
         fn run_pending_check(&mut self) {
             if let Some(check) = self.pending_check.take() {
                 if let Some(hwnd) = self.overlay_hwnd {
@@ -391,6 +577,11 @@ mod imp {
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
             let ctx = ui.ctx().clone();
             self.draw_scene(ui);
+            // The real loadscreen viewport, exactly as the overlay shell shows
+            // it every frame once it exists (no snapshot: nothing to paint).
+            if let Some(window) = &mut self.loadscreen {
+                let _ = window.show(&ctx, &mut self.loadscreen_state, &self.theme, "en");
+            }
             if self.settle > 0 {
                 self.settle -= 1;
             } else {
@@ -424,11 +615,16 @@ mod imp {
                     }
                     Phase::WindowFinalCheck => {
                         self.run_pending_check();
-                        // The phases are done: always report and close, so a
-                        // failed check still prints JSON and exits 1 instead
-                        // of hanging the CI step.
-                        self.set_phase(Phase::Done, 0);
+                        // Every phase ends in `Done`, so a failed check still
+                        // prints JSON and exits 1 instead of hanging the CI
+                        // step.
+                        self.set_phase(Phase::LoadscreenPending, 0);
                     }
+                    Phase::LoadscreenPending => self.step_loadscreen_pending(),
+                    Phase::LoadscreenOpen => self.step_loadscreen_open(),
+                    Phase::LoadscreenShown => self.step_loadscreen_shown(),
+                    Phase::LoadscreenHidden => self.step_loadscreen_hidden(),
+                    Phase::LoadscreenReshown => self.step_loadscreen_reshown(),
                     Phase::Done => {}
                 }
             }
@@ -490,6 +686,22 @@ mod imp {
                 "shown": checks.window_shown,
                 "hardened": checks.window_hardened,
                 "interactive": checks.window_interactive,
+            },
+            "loadscreen_window": {
+                "deferred_creation_keeps_message": checks.loadscreen_deferred,
+                "hidden_start": checks.loadscreen_hidden_start,
+                "applied_after_retry": checks.loadscreen_applied,
+                "rect": checks.loadscreen_rect,
+                "shown": checks.loadscreen_shown,
+                "click_through_with_interactive": checks.loadscreen_click_through,
+                "not_foreground_after_show": checks.loadscreen_inactive,
+                "hidden": checks.loadscreen_hidden,
+                "rect_while_hidden": checks.loadscreen_rect_while_hidden,
+                "click_through_while_hidden": checks.loadscreen_click_through_hidden,
+                "reshown": checks.loadscreen_reshown,
+                "click_through_reshown": checks.loadscreen_click_through_reshown,
+                // Informational, not a check: what the system says.
+                "system_reduced_motion": window::reduced_motion(),
             },
             "renderer": match renderer {
                 RendererChoice::Wgpu => "wgpu",

@@ -100846,6 +100846,2767 @@
       ]
     },
     {
+      "id": "chain-tier-back-to-a-locked-key-fails-at-once-with-the-other-load-held",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.respond",
+              "load": 0,
+              "err": "CDN down"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "tier.load"
+            },
+            {
+              "op": "settle",
+              "call": 0,
+              "ok": {
+                "source": "op.gg",
+                "queue": "SR",
+                "position": null,
+                "patch": "16.18",
+                "region": "GLOBAL",
+                "tier": "emerald",
+                "stale": false,
+                "champions": [
+                  {
+                    "championId": 103,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  }
+                ]
+              }
+            },
+            {
+              "op": "meta.respond",
+              "load": 1
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "2:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "3:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "4:tier.load",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "5:settle",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "6:meta.respond",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chain-tier-back-to-a-locked-key-starts-again-once-the-lock-is-over",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.respond",
+              "load": 0,
+              "err": "CDN down"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "clock.advance",
+              "ms": 59999
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "clock.advance",
+              "ms": 1
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "tier.load"
+            },
+            {
+              "op": "meta.respond",
+              "load": 2
+            },
+            {
+              "op": "settle",
+              "call": 0,
+              "ok": {
+                "source": "op.gg",
+                "queue": "SR",
+                "position": null,
+                "patch": "16.18",
+                "region": "GLOBAL",
+                "tier": "emerald",
+                "stale": false,
+                "champions": [
+                  {
+                    "championId": 103,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  },
+                  {
+                    "championId": 157,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "2:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "3:clock.advance",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "4:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "5:clock.advance",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "6:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": []
+        },
+        {
+          "step": "7:tier.load",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "8:meta.respond",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "9:settle",
+          "tier": {
+            "state": "table",
+            "names": [
+              "Ahri",
+              "Yasuo"
+            ],
+            "toggle": null,
+            "note": "16.18 · GLOBAL · emerald"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chain-tier-another-key-may-load-inside-the-lock-and-keeps-it-for-the-first",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.respond",
+              "load": 0,
+              "err": "CDN down"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "meta.respond",
+              "load": 1
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "2:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "3:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "4:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": []
+        }
+      ]
+    },
+    {
+      "id": "chain-tier-a-refused-ask-still-makes-its-key-the-desired-one",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.respond",
+              "load": 0,
+              "err": "CDN down"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.respond",
+              "load": 1,
+              "err": "CDN down"
+            },
+            {
+              "op": "tier.load"
+            },
+            {
+              "op": "settle",
+              "call": 0,
+              "ok": {
+                "source": "op.gg",
+                "queue": "SR",
+                "position": null,
+                "patch": "16.18",
+                "region": "GLOBAL",
+                "tier": "emerald",
+                "stale": false,
+                "champions": [
+                  {
+                    "championId": 103,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  }
+                ]
+              }
+            },
+            {
+              "op": "clock.advance",
+              "ms": 60000
+            },
+            {
+              "op": "tier.load",
+              "force": true
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "2:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "3:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "4:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "5:tier.load",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "6:settle",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "7:clock.advance",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "8:tier.load",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            },
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chain-tier-the-lock-is-one-slot-the-failure-of-another-key-replaces-it",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.respond",
+              "load": 0,
+              "err": "CDN down"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "meta.respond",
+              "load": 1,
+              "err": "CDN down"
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "tier.load"
+            },
+            {
+              "op": "meta.respond",
+              "load": 2
+            },
+            {
+              "op": "settle",
+              "call": 0,
+              "ok": {
+                "source": "op.gg",
+                "queue": "SR",
+                "position": null,
+                "patch": "16.18",
+                "region": "GLOBAL",
+                "tier": "emerald",
+                "stale": false,
+                "champions": [
+                  {
+                    "championId": 103,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "2:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "3:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "4:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": []
+        },
+        {
+          "step": "5:tier.load",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "6:meta.respond",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "7:settle",
+          "tier": {
+            "state": "table",
+            "names": [
+              "Ahri"
+            ],
+            "toggle": null,
+            "note": "16.18 · GLOBAL · emerald"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chain-tier-a-success-of-another-key-ends-the-lock-of-the-failed-one",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.respond",
+              "load": 0,
+              "err": "CDN down"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "meta.respond",
+              "load": 1
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "tier.load"
+            },
+            {
+              "op": "meta.respond",
+              "load": 2
+            },
+            {
+              "op": "settle",
+              "call": 0,
+              "ok": {
+                "source": "op.gg",
+                "queue": "SR",
+                "position": null,
+                "patch": "16.18",
+                "region": "GLOBAL",
+                "tier": "emerald",
+                "stale": false,
+                "champions": [
+                  {
+                    "championId": 103,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "2:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "3:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "4:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": []
+        },
+        {
+          "step": "5:tier.load",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "6:meta.respond",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "7:settle",
+          "tier": {
+            "state": "table",
+            "names": [
+              "Ahri"
+            ],
+            "toggle": null,
+            "note": "16.18 · GLOBAL · emerald"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chain-tier-repeated-key-original-load-failure-reaches-its-attempt",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "tier.load"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "settle",
+              "call": 0,
+              "ok": {
+                "source": "op.gg",
+                "queue": "SR",
+                "position": null,
+                "patch": "16.18",
+                "region": "GLOBAL",
+                "tier": "emerald",
+                "stale": false,
+                "champions": [
+                  {
+                    "championId": 103,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  },
+                  {
+                    "championId": 157,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  }
+                ]
+              }
+            },
+            {
+              "op": "meta.respond",
+              "load": 0,
+              "err": "CDN down"
+            },
+            {
+              "op": "tier.queue",
+              "value": "ARAM"
+            },
+            {
+              "op": "tier.queue",
+              "value": "SR"
+            },
+            {
+              "op": "tier.load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:tier.load",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "2:meta.locale",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "3:meta.locale",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "4:settle",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "5:meta.respond",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "6:tier.queue",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "7:tier.queue",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "8:tier.load",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            },
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chain-tier-repeated-key-original-load-success-meets-its-attempt-while-the-newer-one-runs",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "tier.load"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "settle",
+              "call": 0,
+              "ok": {
+                "source": "op.gg",
+                "queue": "SR",
+                "position": null,
+                "patch": "16.18",
+                "region": "GLOBAL",
+                "tier": "emerald",
+                "stale": false,
+                "champions": [
+                  {
+                    "championId": 103,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  },
+                  {
+                    "championId": 157,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  }
+                ]
+              }
+            },
+            {
+              "op": "meta.respond",
+              "load": 0
+            },
+            {
+              "op": "meta.respond",
+              "load": 2,
+              "err": "CDN down"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:tier.load",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "2:meta.locale",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "3:meta.locale",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "4:settle",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "5:meta.respond",
+          "tier": {
+            "state": "table",
+            "names": [
+              "Ahri",
+              "Yasuo"
+            ],
+            "toggle": null,
+            "note": "16.18 · GLOBAL · emerald"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "6:meta.respond",
+          "tier": {
+            "state": "table",
+            "names": [
+              "Ahri",
+              "Yasuo"
+            ],
+            "toggle": null,
+            "note": "16.18 · GLOBAL · emerald"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chain-tier-repeated-key-the-load-of-the-other-key-is-overtaken-whatever-it-got",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "tier.queue",
+              "value": "ARAM"
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "tier.load"
+            },
+            {
+              "op": "settle",
+              "call": 0,
+              "ok": {
+                "source": "op.gg",
+                "queue": "ARAM",
+                "position": null,
+                "patch": "16.18",
+                "region": "GLOBAL",
+                "tier": "emerald",
+                "stale": false,
+                "champions": [
+                  {
+                    "championId": 157,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  }
+                ]
+              }
+            },
+            {
+              "op": "meta.respond",
+              "load": 1,
+              "err": "CDN down"
+            },
+            {
+              "op": "meta.respond",
+              "load": 2
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "2:tier.queue",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "3:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": []
+        },
+        {
+          "step": "4:tier.load",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "ARAM",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "5:settle",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "ARAM",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "6:meta.respond",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "ARAM",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "7:meta.respond",
+          "tier": {
+            "state": "table",
+            "names": [
+              "Yasuo"
+            ],
+            "toggle": null,
+            "note": "16.18 · GLOBAL · emerald"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "ARAM",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chain-tier-repeated-key-attempt-after-the-original-failure-joins-the-running-load",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.respond",
+              "load": 0,
+              "err": "CDN down"
+            },
+            {
+              "op": "tier.load"
+            },
+            {
+              "op": "settle",
+              "call": 0,
+              "ok": {
+                "source": "op.gg",
+                "queue": "SR",
+                "position": null,
+                "patch": "16.18",
+                "region": "GLOBAL",
+                "tier": "emerald",
+                "stale": false,
+                "champions": [
+                  {
+                    "championId": 103,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  }
+                ]
+              }
+            },
+            {
+              "op": "meta.respond",
+              "load": 2
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "2:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": []
+        },
+        {
+          "step": "3:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": []
+        },
+        {
+          "step": "4:tier.load",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "5:settle",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "6:meta.respond",
+          "tier": {
+            "state": "table",
+            "names": [
+              "Ahri"
+            ],
+            "toggle": null,
+            "note": "16.18 · GLOBAL · emerald"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chain-tier-repeated-key-failure-of-the-newest-load-locks-until-the-original-one-succeeds",
+      "fn": "Date.__champsModelOracle",
+      "args": [
+        "chain",
+        {
+          "champs": [
+            [
+              103,
+              "Ahri"
+            ],
+            [
+              157,
+              "Yasuo"
+            ],
+            [
+              222,
+              "Jinx"
+            ],
+            [
+              51,
+              "Caitlyn"
+            ],
+            [
+              55,
+              "Katarina"
+            ],
+            [
+              64,
+              "Lee Sin"
+            ],
+            [
+              86,
+              "Garen"
+            ],
+            [
+              15,
+              "Sivir"
+            ],
+            [
+              40,
+              "Janna"
+            ]
+          ],
+          "steps": [
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.locale",
+              "value": "es_ES"
+            },
+            {
+              "op": "meta.locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "meta.respond",
+              "load": 2,
+              "err": "CDN down"
+            },
+            {
+              "op": "tier.load"
+            },
+            {
+              "op": "meta.respond",
+              "load": 0
+            },
+            {
+              "op": "tier.load",
+              "force": true
+            },
+            {
+              "op": "settle",
+              "call": 1,
+              "ok": {
+                "source": "op.gg",
+                "queue": "SR",
+                "position": null,
+                "patch": "16.18",
+                "region": "GLOBAL",
+                "tier": "emerald",
+                "stale": false,
+                "champions": [
+                  {
+                    "championId": 157,
+                    "tier": "S",
+                    "winRate": 0.5,
+                    "pickRate": 0.05,
+                    "games": 1000,
+                    "rank": 1
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 1,
+          "invokes": []
+        },
+        {
+          "step": "1:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 2,
+          "invokes": []
+        },
+        {
+          "step": "2:meta.locale",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": []
+        },
+        {
+          "step": "3:meta.respond",
+          "tier": {
+            "state": "empty"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": []
+        },
+        {
+          "step": "4:tier.load",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "5:meta.respond",
+          "tier": {
+            "state": "error",
+            "body": "tiers.failed"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "6:tier.load",
+          "tier": {
+            "state": "loading",
+            "body": "tiers.loading"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            },
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        },
+        {
+          "step": "7:settle",
+          "tier": {
+            "state": "table",
+            "names": [
+              "Yasuo"
+            ],
+            "toggle": null,
+            "note": "16.18 · GLOBAL · emerald"
+          },
+          "hub": {
+            "state": "empty",
+            "names": [],
+            "note": null
+          },
+          "metaLoads": 3,
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            },
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "SR",
+                "role": "ALL",
+                "tier": "emerald",
+                "region": "GLOBAL"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "chain-tier-load-after-a-successful-restart-needs-no-meta",
       "fn": "Date.__champsModelOracle",
       "args": [

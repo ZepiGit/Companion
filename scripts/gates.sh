@@ -32,7 +32,7 @@ stage_js() { (cd "$ROOT" && npm test && npm run oracle:check); }
 stage_live() { (cd "$ROOT" && npm run test:hmr && npm run test:ui); }
 # Ticket 09: builds the Dioxus web shell and runs its Playwright suite (project "next").
 stage_next() { (cd "$ROOT" && npm run next:build && npm run test:next); }
-stage_supply() { (cd "$CARGO_DIR" && cargo deny check && cargo audit --ignore RUSTSEC-2026-0459); }
+stage_supply() { (cd "$CARGO_DIR" && cargo deny check && cargo audit); }
 
 case "${1:-all}" in
   rust) stage_rust ;;

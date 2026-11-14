@@ -2,8 +2,14 @@
 //! panel may paint and then calls it. An empty panel still has an accessible
 //! name, so the snapshot test can find it.
 
+pub mod item_diff;
+pub mod loadscreen;
+
 use crate::gate::Panel;
 use crate::theme::Theme;
+
+pub mod next_buy;
+pub mod skills;
 
 /// What a panel paints from. Panel tickets replace the empty model with the
 /// one from `companion_core::overlay`.

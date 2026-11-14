@@ -1,15 +1,21 @@
 //! Tab rail and tab hulls: `nav#tabs-nav` with roving focus and the five
-//! empty `#tab-*` panels, reproducing ui/index.html and the routing decisions
+//! `#tab-*` panels, reproducing ui/index.html and the routing decisions
 //! of ui/tab-router.js. The decisions (wrapping, Home/End, digit shortcuts)
 //! come from companion-core::shell; this module stays the thin renderer. Tab
-//! contents follow with the dedicated tab surfaces.
+//! contents are the dedicated tab surfaces, mounted into their panels.
 
 use dioxus::prelude::*;
 
+use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
 use companion_core::shell::{roving_next, RovingKey, TabId, MAIN_TABS};
 
+use crate::builds::BuildsTab;
+use crate::data::static_data::CatalogState;
 use crate::i18n_ctx;
+use crate::image::FallbackImg;
+use crate::profile::state::on_rail_click;
+use crate::profile::{host_of, ProfilePanel};
 use crate::state::AppState;
 
 /// The rail tab entries in DOM order: data-tab, i18n label key, English title.
@@ -102,6 +108,12 @@ fn TabButton(
     // Roving focus pattern: the active tab owns the 0 tabindex, the rest stay
     // reachable only through the arrow keys (aria practices for tabs).
     let tabindex: i32 = if active { 0 } else { -1 };
+    // The profile entry carries the displayed account's name as its tooltip
+    // (updateProfileChip in ui/profile-view.js).
+    let title = match (tab, state.profile.chip()) {
+        (TabId::Profile, Some(chip)) => chip.title,
+        _ => title.to_owned(),
+    };
     rsx! {
         button {
             class: if active { "tab active" } else { "tab" },
@@ -112,7 +124,15 @@ fn TabButton(
             aria_selected: if active { "true" } else { "false" },
             aria_controls: "tab-{name}",
             tabindex,
-            onclick: move |_| state.switch_tab(tab),
+            onclick: move |_| {
+                state.switch_tab(tab);
+                // A click on the profile entry while a foreign profile is
+                // open returns to the own account; the reload follows from
+                // the activation above.
+                if tab == TabId::Profile {
+                    on_rail_click(&host_of(&state));
+                }
+            },
 
             TabIcon { tab: tab }
             span { class: "tab-label", "data-i18n": "{label_key}", {i18n_ctx::tr(lang, label_key).as_ref()} }
@@ -145,13 +165,7 @@ fn TabIcon(tab: TabId) -> Element {
             }
         },
         TabId::Profile => rsx! {
-            span { class: "rail-avatar-wrap", "aria-hidden": true,
-                img { id: "profile-chip-icon", class: "rail-avatar", alt: "", hidden: true }
-                svg { class: "rail-avatar-fallback", view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.9", stroke_linecap: "round", stroke_linejoin: "round", "focusable": "false",
-                    circle { cx: "12", cy: "8", r: "3.5" }
-                    path { d: "M5 20c1.4-3.4 3.9-5 7-5s5.6 1.6 7 5" }
-                }
-            }
+            ProfileChipAvatar {}
         },
         TabId::Settings => rsx! {
             svg { view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.9", stroke_linecap: "round", stroke_linejoin: "round", "aria-hidden": true, "focusable": "false",
@@ -162,9 +176,51 @@ fn TabIcon(tab: TabId) -> Element {
     }
 }
 
-/// The five empty tab hulls in `main#main`, with the classes and ARIA wiring
-/// of ui/index.html. `#tab-live` keeps its `dashboard-grid` layout class — the
-/// widget grid lands there with the tab surfaces.
+/// The summoner icon of the rail profile entry (`#profile-chip-icon`): the
+/// displayed account's profile icon, the generic avatar while none is known.
+#[component]
+fn ProfileChipAvatar() -> Element {
+    let state = use_context::<AppState>();
+    let (primary, fallback) = match state.profile.chip().and_then(|chip| chip.icon_id) {
+        Some(id) => {
+            // Only the patch matters for the icon URL: build the lookup from it
+            // instead of cloning the catalogs into every rail render.
+            let version = match &state.data.static_data.state.read().meta {
+                CatalogState::Ready(meta) => Some(meta.version.clone()),
+                _ => None,
+            };
+            let assets = Assets {
+                version,
+                ..Assets::default()
+            };
+            (
+                assets.profile_icon_url(id),
+                assets.profile_icon_fallback_url(id),
+            )
+        }
+        None => (None, None),
+    };
+    rsx! {
+        span { class: "rail-avatar-wrap", "aria-hidden": true,
+            FallbackImg {
+                id: Some("profile-chip-icon".to_owned()),
+                class: "rail-avatar".to_owned(),
+                title: String::new(),
+                primary,
+                fallback,
+            }
+            svg { class: "rail-avatar-fallback", view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.9", stroke_linecap: "round", stroke_linejoin: "round", "focusable": "false",
+                circle { cx: "12", cy: "8", r: "3.5" }
+                path { d: "M5 20c1.4-3.4 3.9-5 7-5s5.6 1.6 7 5" }
+            }
+        }
+    }
+}
+
+/// The five tab panels in `main#main`, with the classes and ARIA wiring of
+/// ui/index.html. `#tab-live` keeps its `dashboard-grid` layout class — the
+/// widget grid lands there with the tab surfaces; a panel holds its tab's
+/// surface once that exists.
 #[component]
 pub fn TabPanels() -> Element {
     let state = use_context::<AppState>();
@@ -207,6 +263,15 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
             // until their surfaces land.
             if tab == TabId::Recs {
                 crate::champs::ChampsTab {}
+            }
+            if tab == TabId::Builds {
+                BuildsTab {}
+            }
+            if tab == TabId::Profile {
+                ProfilePanel {}
+            }
+            if tab == TabId::Settings {
+                crate::settings::SettingsTab {}
             }
         }
     }

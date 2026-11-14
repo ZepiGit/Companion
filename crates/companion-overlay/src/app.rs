@@ -10,23 +10,34 @@
 //! resolves each panel's `overlayHold_v1` entry through
 //! `PanelGate::hold_for` and only opens while the `global-key` set has it.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use companion_core::i18n::{t as tr, Lang};
+use companion_core::items::ItemDb;
+use companion_core::overlay::item_diff::view::ItemDiffView;
+use companion_core::overlay::next_buy::NextBuyModel;
 use companion_core::overlay::panels::{read_panel_pos, PanelPos};
+use companion_core::overlay::skills::SkillsModel;
 use companion_core::prefs::{keys, Mutation, OverlayHold};
+use companion_ipc::events::AppEvent;
 use egui::Color32;
 
+use crate::catalog::ItemCatalog;
 use crate::drag::PanelDrag;
-use crate::gate::{GateInput, Panel, PanelGate};
+use crate::gate::{Deadlines, GateInput, Panel, PanelGate, Stamp, WallObservation};
+use crate::icons::IconCache;
 use crate::layout;
+use crate::panels::item_diff;
+use crate::panels::next_buy;
+use crate::panels::skills;
 use crate::panels::{self, PanelCtx, PanelModel};
-use crate::store::OverlayState;
+use crate::store::{OverlayState, Parsed, RawPayload, Received};
 use crate::theme::Theme;
 
 /// Default of the opacity slider when the key is absent (ui/overlay.js:70).
-pub const DEFAULT_OPACITY_PERCENT: f64 = 55.0;
+pub const DEFAULT_OPACITY_PERCENT: f64 = companion_core::overlay::next_buy::DEFAULT_OPACITY_PERCENT;
 
 /// What the shell needs from its host process: the two things
 /// `ui/overlay.js` invokes that the overlay process must send itself. The
@@ -37,6 +48,13 @@ pub trait Shell: Send + Sync {
     /// write goes out as `storage_set`, and the pref-store ticket is
     /// confirmed or rolled back once the host answered.
     fn save_panel_pos(&self, mutation: Mutation);
+    /// Any other `AppStorage.setItem` the shell makes (the build target a
+    /// hotkey sets, see [`apply_event`]). It leaves through the same FIFO write
+    /// chain as the position, so hosts only know the one chain and the default
+    /// forwards.
+    fn save_pref(&self, mutation: Mutation) {
+        self.save_panel_pos(mutation);
+    }
     /// The "Fertig" button of move mode (ui/overlay.js:1127).
     fn finish_move_mode(&self);
 }
@@ -57,12 +75,20 @@ fn name_key(panel: Panel) -> Option<&'static str> {
     }
 }
 
-/// The language of a panel string. `uiLang_v1` stores a two-letter code, the
-/// locale event may carry `de_DE`; the JS selector validates the same way and
-/// falls back to English (i18n.js `LANGS.some`).
-fn lang_of(language: &str) -> Lang {
-    let code = language.split('_').next().unwrap_or(language);
-    Lang::from_code(code).unwrap_or(Lang::En)
+/// `observedAtUnixMs` of an evidence payload (ui/overlay.js:953). Anything but
+/// a finite number is no observation, and a panel that asks for the wall-clock
+/// half then has no evidence, exactly as `evidenceRemainingMs` returns null.
+fn observed_at_unix_ms(raw: &serde_json::Value) -> Option<f64> {
+    raw.get("observedAtUnixMs")?
+        .as_f64()
+        .filter(|observed| observed.is_finite())
+}
+
+/// The language of a panel string. `OverlayState::language` already holds a
+/// validated code; anything else is English, exactly as `I18N.getLang()` falls
+/// back (a regional code such as `de_DE` is no language code).
+pub(crate) fn lang_of(language: &str) -> Lang {
+    Lang::from_code(language).unwrap_or(Lang::En)
 }
 
 /// The shell. `state` is replaced wholesale by whoever feeds it (the pipe
@@ -80,6 +106,17 @@ pub struct OverlayApp {
     shell: Option<Arc<dyn Shell>>,
     /// The one drag at a time the JS pointer handlers allow.
     drag: PanelDrag,
+    /// The loadscreen viewport; only the live process, which has a host to
+    /// place it, opens one.
+    loadscreen: Option<panels::loadscreen::LoadscreenWindow>,
+    /// The item table the next-buy panel prices with; the host fills it late.
+    catalog: ItemCatalog,
+    /// Item icons the panels draw; the host fills them late as well.
+    icons: IconCache,
+    /// The size each panel had when it was last painted, in CSS px. The JS
+    /// positions and clamps with the measured `offsetWidth`/`offsetHeight`;
+    /// a panel that was never painted falls back to the default size.
+    sizes: HashMap<Panel, (f64, f64)>,
 }
 
 impl OverlayApp {
@@ -92,7 +129,29 @@ impl OverlayApp {
             shared: None,
             shell: None,
             drag: PanelDrag::new(),
+            loadscreen: None,
+            catalog: ItemCatalog::new(),
+            icons: IconCache::detached(),
+            sizes: HashMap::new(),
         }
+    }
+
+    /// The item table the host loads after the shell is up.
+    pub fn with_catalog(mut self, catalog: ItemCatalog) -> Self {
+        self.catalog = catalog;
+        self
+    }
+
+    /// Opens the loadscreen viewport next to the overlay window.
+    pub fn with_loadscreen_window(mut self) -> Self {
+        self.loadscreen = Some(panels::loadscreen::LoadscreenWindow::new());
+        self
+    }
+
+    /// The icon cache the host's fetch task fills.
+    pub fn with_icons(mut self, icons: IconCache) -> Self {
+        self.icons = icons;
+        self
     }
 
     /// The pipe thread writes here; each frame copies the latest state in.
@@ -141,6 +200,7 @@ impl OverlayApp {
     }
 
     fn gate_input(&self, panel: Panel, now: Duration) -> GateInput {
+        let evidence = self.evidence(panel);
         let hold = self
             .state
             .prefs()
@@ -167,7 +227,21 @@ impl OverlayApp {
         GateInput {
             master_enabled: self.state.overlays_allowed(),
             switch_on: self.gate.switch_on(panel, stored),
-            received_at: self.evidence_at(panel),
+            received_at: evidence.map(|received| received.received_at),
+            observed: evidence.and_then(|received| self.observation(received)),
+            live: self.state.live().map(|received| Stamp {
+                received_at: received.received_at,
+                observed: self.observation(received),
+            }),
+            // An event carries no transfer time: the JS counts one only for
+            // the reply of a snapshot request, which this process never makes.
+            deadlines: if panel == Panel::Augments {
+                evidence.and_then(|received| {
+                    Deadlines::from_payload(&received.value.raw, Duration::ZERO)
+                })
+            } else {
+                None
+            },
             now,
             hold_mode: config.mode,
             hold_key: config.key,
@@ -177,24 +251,37 @@ impl OverlayApp {
         }
     }
 
-    /// Receipt time of the evidence the panel paints from. Panels without an
-    /// evidence stream report nothing; the gate ignores it for those.
-    fn evidence_at(&self, panel: Panel) -> Option<Duration> {
+    /// What the payload says about when it was observed, against the wall
+    /// clock of this moment.
+    fn observation(&self, received: &Received<Parsed<RawPayload>>) -> Option<WallObservation> {
+        Some(WallObservation {
+            observed_ms: observed_at_unix_ms(&received.value.raw)?,
+            now_ms: self.state.wall_now_ms(),
+        })
+    }
+
+    /// The evidence the panel paints from. Panels without an evidence stream
+    /// report nothing; `Panel::freshness` decides whether and how the age of
+    /// what is reported counts.
+    fn evidence(&self, panel: Panel) -> Option<&Received<Parsed<RawPayload>>> {
         match panel {
-            Panel::Relics => self
-                .state
-                .relic_timers()
-                .map(|received| received.received_at),
-            Panel::Augments => self
-                .state
-                .augment_selection()
-                .map(|received| received.received_at),
-            Panel::Jungler => self
-                .state
-                .jungle_tracker()
-                .map(|received| received.received_at),
+            Panel::Relics => self.state.relic_timers(),
+            Panel::Augments => self.state.augment_selection(),
+            Panel::Jungler => self.state.jungle_tracker(),
             Panel::Skills | Panel::Wards => None,
-            _ => self.state.live().map(|received| received.received_at),
+            _ => self.state.live(),
+        }
+    }
+
+    /// The loadscreen window has this size. The frame already told its local
+    /// copy of the state; the shared store, which the next frame copies back
+    /// and the pipe thread renders events on, has to learn it too. A size it
+    /// already knows changes nothing there.
+    pub fn report_loadscreen_view(&mut self, width: f64, height: f64) {
+        if let Some(shared) = &self.shared {
+            if let Ok(mut state) = shared.lock() {
+                state.set_loadscreen_view(width, height);
+            }
         }
     }
 
@@ -233,7 +320,9 @@ impl OverlayApp {
     /// the pointer clamped to the viewport, save on release. `move_to`
     /// returns `false`-shaped `None` while nothing is dragged, and the
     /// repaint keeps the dragged panel under the pointer between frames.
-    /// Public so the oracle drives the exact pointer → shell wiring.
+    /// Public so the oracle drives the exact pointer → shell wiring. The
+    /// clamp uses the size of `rect`, the box the panel occupies, like the
+    /// JS `el.offsetWidth`/`offsetHeight` (overlay.js:174-175).
     pub fn wire_drag(
         &mut self,
         ui: &mut egui::Ui,
@@ -241,6 +330,7 @@ impl OverlayApp {
         panel: Panel,
         view: (f64, f64),
     ) {
+        let size = (rect.width() as f64, rect.height() as f64);
         let response = ui.interact(
             rect,
             egui::Id::unique(("panel_drag", panel.hold_id())),
@@ -262,11 +352,7 @@ impl OverlayApp {
             if let Some(pointer) = response.interact_pointer_pos() {
                 if self
                     .drag
-                    .move_to(
-                        (pointer.x as f64, pointer.y as f64),
-                        layout::DEFAULT_PANEL_SIZE,
-                        view,
-                    )
+                    .move_to((pointer.x as f64, pointer.y as f64), size, view)
                     .is_some()
                 {
                     ui.ctx().request_repaint();
@@ -281,11 +367,8 @@ impl OverlayApp {
             // before ending (ui/storage.js saves `el.style.left/top`, which
             // the browser updated on every move).
             if let Some(pointer) = response.interact_pointer_pos() {
-                self.drag.move_to(
-                    (pointer.x as f64, pointer.y as f64),
-                    layout::DEFAULT_PANEL_SIZE,
-                    view,
-                );
+                self.drag
+                    .move_to((pointer.x as f64, pointer.y as f64), size, view);
             }
             if let Some((panel, pos)) = self.drag.end() {
                 self.save_panel_pos(panel, pos);
@@ -314,6 +397,40 @@ impl OverlayApp {
     fn paint_finish_button(&self, ui: &mut egui::Ui, language: &str) {
         paint_finish_button(ui, language, self.shell.as_ref());
     }
+}
+
+/// One event of the pipe loop, applied to the store the way the JS handlers
+/// run: at its arrival, in the order of the events. The build hotkey a key
+/// press triggers is judged right here, against the table, the live payload
+/// and the prefs of this moment, and its target and mode are in the prefs
+/// before the next event is applied. The writes go to `shell` in that same
+/// order, which is the issue order of the storage write chain, so call this
+/// under the lock that guards `state`: the frame's own writes (a dragged
+/// position) take that lock too, and the chain sees one sequence.
+pub fn apply_event(
+    state: &mut OverlayState,
+    event: &AppEvent,
+    now: Duration,
+    items: Option<&ItemDb>,
+    shell: &dyn Shell,
+) {
+    for mutation in state.apply_with(event, now, items) {
+        shell.save_pref(mutation);
+    }
+}
+
+/// An event the pipe loop has just received: stamped with the store's own
+/// clock and applied by [`apply_event`]. The frame judges the age of that
+/// stamp on the same clock, and the loop and the tests share this entry, so
+/// the stamp a frame later compares against is the one production writes.
+pub fn receive_event(
+    state: &mut OverlayState,
+    event: &AppEvent,
+    items: Option<&ItemDb>,
+    shell: &dyn Shell,
+) {
+    let now = state.evidence_now();
+    apply_event(state, event, now, items, shell);
 }
 
 /// `body.moving` chrome (ui/overlay.html:73-87). Free function so the kittest
@@ -389,10 +506,32 @@ impl eframe::App for OverlayApp {
             }
         }
         self.theme.apply(ui.ctx());
-        let now = ui.input(|input| input.time);
-        let now = Duration::from_secs_f64(now);
+        // Not `input.time`: that counts from egui's own start, while the
+        // receipts were stamped on the store's clock.
+        let now = self.state.evidence_now();
         let language = self.state.language();
         let model = PanelModel;
+        let next_buy_model = NextBuyModel::build(
+            self.state.live().map(|live| &live.value.raw),
+            self.catalog.get().as_deref(),
+            self.state.prefs(),
+        );
+        // The champion table loads apart from the item table: the portraits and
+        // the skill panel need it with or without items.
+        let champions = self.catalog.champions();
+        let item_table = self.catalog.get();
+        let item_diff_view = ItemDiffView::build(
+            self.state.live().map(|live| &live.value.raw),
+            item_table.as_deref(),
+            champions.as_deref(),
+            &self.catalog.asset_versions(),
+            self.state.prefs(),
+        );
+        let skills_model = SkillsModel::build(
+            self.state.live().map(|live| &live.value.raw),
+            champions.as_deref(),
+            self.state.prefs(),
+        );
 
         // The viewport in CSS px is the window's logical size; the host
         // mirrors the physical window rect, and egui scales it for us.
@@ -409,10 +548,41 @@ impl eframe::App for OverlayApp {
             .unwrap_or_default();
         let mut stack = layout::Stack::new(view_size.0);
         for panel in Panel::MOVABLE {
+            // The plate is measured before it is placed, so the position and
+            // the clamp use its real size (the JS reads `offsetWidth`, which
+            // is at least 340 px for `#panel`) instead of the placeholder
+            // size. A panel that is hidden now keeps the size of its last
+            // frame; one that never painted has the default.
+            if panel == Panel::Items {
+                if let Some(size) = next_buy::plate_size(ui, &next_buy_model, &self.icons) {
+                    // Rounded up to whole pixels: the clamp must never leave
+                    // a fraction of the plate outside the screen.
+                    self.sizes
+                        .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
+                }
+            }
+            if panel == Panel::ItemDiff {
+                if let Some(view) = &item_diff_view {
+                    let size = item_diff::panel_size(ui, view);
+                    self.sizes
+                        .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
+                }
+            }
+            if panel == Panel::Skills {
+                if let Some(size) = skills::plate_size(ui, &skills_model) {
+                    self.sizes
+                        .insert(panel, (f64::from(size.x.ceil()), f64::from(size.y.ceil())));
+                }
+            }
+            let size = self
+                .sizes
+                .get(&panel)
+                .copied()
+                .unwrap_or(layout::DEFAULT_PANEL_SIZE);
             let mut pos = layout::position(
                 panel,
                 read_panel_pos(&saved, panel.hold_id()),
-                layout::DEFAULT_PANEL_SIZE,
+                size,
                 view_size,
                 &mut stack,
             );
@@ -423,10 +593,7 @@ impl eframe::App for OverlayApp {
             }
             let rect = egui::Rect::from_min_size(
                 egui::pos2(pos.x as f32, pos.y as f32),
-                egui::vec2(
-                    layout::DEFAULT_PANEL_SIZE.0 as f32,
-                    layout::DEFAULT_PANEL_SIZE.1 as f32,
-                ),
+                egui::vec2(size.0 as f32, size.1 as f32),
             );
             if moving {
                 self.paint_move_chrome(ui, rect, panel, &language);
@@ -439,7 +606,17 @@ impl eframe::App for OverlayApp {
                     language: &language,
                     scale: ui.ctx().pixels_per_point(),
                 };
-                paint_panel_at(ui, rect, panel, &model, &ctx);
+                if panel == Panel::Items {
+                    paint_next_buy_at(ui, rect, &next_buy_model, &ctx, &self.icons);
+                } else if panel == Panel::ItemDiff {
+                    if let Some(view) = &item_diff_view {
+                        paint_item_diff_at(ui, rect, view, &self.icons);
+                    }
+                } else if panel == Panel::Skills {
+                    paint_skills_at(ui, rect, &skills_model, &ctx);
+                } else {
+                    paint_panel_at(ui, rect, panel, &model, &ctx);
+                }
             }
         }
 
@@ -461,6 +638,11 @@ impl eframe::App for OverlayApp {
 
         if moving {
             self.paint_finish_button(ui, &language);
+        }
+
+        if let Some(window) = &mut self.loadscreen {
+            let (width, height) = window.show(ui.ctx(), &mut self.state, &self.theme, &language);
+            self.report_loadscreen_view(width, height);
         }
 
         // The pipe reader pushes state from another thread; a slow tick keeps
@@ -488,6 +670,43 @@ fn paint_panel_at(
             .id_salt(("panel_at", panel.hold_id())),
     );
     panels::paint(&mut panel_ui, panel, model, ctx);
+}
+
+/// Paints the next-buy plate inside its positioned slot, the same child Ui on
+/// the fixed rect as every other panel.
+fn paint_next_buy_at(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    model: &NextBuyModel,
+    ctx: &PanelCtx<'_>,
+    icons: &IconCache,
+) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::Items.hold_id())),
+    );
+    next_buy::paint(&mut panel_ui, model, ctx, icons);
+}
+
+/// Paints the item value plate inside its positioned slot.
+fn paint_item_diff_at(ui: &mut egui::Ui, rect: egui::Rect, view: &ItemDiffView, icons: &IconCache) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::ItemDiff.hold_id())),
+    );
+    item_diff::paint(&mut panel_ui, view, icons);
+}
+
+/// Paints the skill order plate inside its positioned slot.
+fn paint_skills_at(ui: &mut egui::Ui, rect: egui::Rect, model: &SkillsModel, ctx: &PanelCtx<'_>) {
+    let mut panel_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(("panel_at", Panel::Skills.hold_id())),
+    );
+    skills::paint(&mut panel_ui, model, ctx);
 }
 
 /// Plate colour at the default opacity, for the snapshot test. Kept here so

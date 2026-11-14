@@ -5,6 +5,9 @@
 //! calls are `#[cfg(windows)]` and only the Windows CI can run them —
 //! `--selftest` proves them on real Win32 ("Offen bis Push").
 //!
+//! The loadscreen viewport goes through the same applier with
+//! [`loadscreen_message`]: it is always click-through.
+//!
 //! One call of [`native::apply`] is the minimal rebuild of what `src-tauri`
 //! does to its overlay windows today (`win_overlay.rs:300-340`,
 //! `overlay_window.rs`): `SetWindowPos` onto the mirrored rect, show without
@@ -22,6 +25,40 @@
 //! `apply_diff`), which would drop the hand-set bits, so the hardening runs
 //! again right after every change — the same reason `reassert_hardening`
 //! exists in `src-tauri`.
+
+use companion_ipc::protocol::session::WindowMessage;
+
+/// Window title of the loadscreen viewport; the applier finds its HWND by it.
+pub const LOADSCREEN_TITLE: &str = "LoL Companion Loadscreen";
+
+/// Inner size of the loadscreen viewport when it is created, in points. It is
+/// also the size the page model assumes until a frame has reported the real one.
+pub const LOADSCREEN_INITIAL_SIZE: (f32, f32) = (1280.0, 720.0);
+
+/// The `Window` message the loadscreen window applies. The loadscreen never
+/// takes input, so whatever interactivity the host mirrored (it follows the
+/// overlay's move mode) is dropped: the window stays click-through and never
+/// takes focus away from the game.
+pub fn loadscreen_message(message: &WindowMessage) -> WindowMessage {
+    WindowMessage {
+        interactive: false,
+        ..*message
+    }
+}
+
+/// Whether the system asks for reduced motion: the "show animations in
+/// Windows" switch (`SPI_GETCLIENTAREAANIMATION`) is off. The page maps the
+/// same preference through `prefers-reduced-motion: reduce`. Other targets have
+/// no such switch; there motion stays on.
+#[cfg(windows)]
+pub fn reduced_motion() -> bool {
+    native::client_area_animation_off()
+}
+
+#[cfg(not(windows))]
+pub fn reduced_motion() -> bool {
+    false
+}
 
 /// The raw Win32 ex-style bits this applier owns (`winuser.h`). The windows
 /// crate is a target-only dependency, and the hardened ex-style must be pure
@@ -61,9 +98,9 @@ mod native {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
         FindWindowW, GetWindowLongPtrW, IsWindowVisible, SetWindowLongPtrW, SetWindowPos,
-        ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TRANSPARENT,
+        ShowWindow, SystemParametersInfoW, GWL_EXSTYLE, HWND_TOPMOST, SPI_GETCLIENTAREAANIMATION,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
+        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
 
     use super::{
@@ -139,6 +176,21 @@ mod native {
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
         }
+    }
+
+    /// `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`: `true` when the
+    /// user switched animations off. A failed query reads as "animations on".
+    pub fn client_area_animation_off() -> bool {
+        let mut enabled: i32 = 1;
+        let queried = unsafe {
+            SystemParametersInfoW(
+                SPI_GETCLIENTAREAANIMATION,
+                0,
+                Some((&mut enabled as *mut i32).cast::<std::ffi::c_void>()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+        };
+        queried.is_ok() && enabled == 0
     }
 
     /// Whether the window is currently visible, the check the selftest pins.

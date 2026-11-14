@@ -811,6 +811,49 @@ test("a failed restart locks the next attempts again, counted from its own failu
   expect(await page.evaluate(() => window.__meta.calls)).toBe(3);
 });
 
+test("going back to a language whose meta load failed fails at once while the other language's load is held", async ({ page }) => {
+  await skewClock(page);
+  await openChamps(page);
+  await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();
+  await controlMeta(page);
+  // The first language fails.
+  await page.evaluate(() => {
+    window.__meta.mode = "down";
+    window.previewRuntime.emit("locale", { locale: "de_DE" });
+  });
+  const card = page.locator("#tier-list-container .state-card--error");
+  await expect(card).toBeVisible();
+  await expect.poll(async () => page.evaluate(() => window.__meta.calls)).toBe(1);
+  // A second language starts and is held.
+  await page.evaluate(() => {
+    window.__meta.mode = "held";
+    window.previewRuntime.emit("locale", { locale: "es_ES" });
+  });
+  await expect.poll(async () => page.evaluate(() => window.__meta.held.length)).toBe(1);
+  // The language goes back to the first one inside its lock: no third meta
+  // request, the failure shows at once.
+  await page.evaluate(() => {
+    window.__meta.mode = "ok";
+    window.previewRuntime.emit("locale", { locale: "de_DE" });
+  });
+  await expect(card).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__meta.calls)).toBe(2);
+  // The held load of the other language ends later and changes nothing.
+  await page.evaluate(() => window.__meta.held[0].reject(new Error("CDN down")));
+  await page.waitForTimeout(300);
+  await expect(card).toBeVisible();
+  expect(await page.evaluate(() => window.__meta.calls)).toBe(2);
+  // Once the minute is over the retry starts the load again.
+  await page.evaluate(() => {
+    window.__skewMs += 61_000;
+  });
+  await card.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();
+  expect(await page.evaluate(() => window.__meta.calls)).toBe(3);
+  expect((await callsOf(page, "get_static_meta")).at(-1)).toEqual({ locale: "de_DE" });
+});
+
 test("an attempt waits for the meta load it joined even when a newer load overtakes it", async ({ page }) => {
   await openChamps(page);
   await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();

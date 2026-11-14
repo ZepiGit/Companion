@@ -20,7 +20,10 @@ companion-core = { path = "../crates/companion-core" }
 companion-ipc = { path = "../crates/companion-ipc" }
 # Static catalogs and the image cache (ticket 25). Path dependency only.
 companion-backend = { path = "../crates/companion-backend" }
-rusqlite = { version = "0.32", features = ["bundled"] }
+# The Win32 layer of the overlay windows (foreground hook, hardening,
+# fullscreen hint). Path dependency only.
+companion-win = { path = "../crates/companion-win" }
+rusqlite = { version = "0.41", features = ["bundled"] }
 tokio = { version = "1", features = ["time", "fs", "net", "io-util", "sync", "process", "rt"] }
 tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
 native-tls = "0.2"

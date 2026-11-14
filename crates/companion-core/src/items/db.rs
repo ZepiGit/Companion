@@ -109,6 +109,7 @@ pub struct ItemDb {
     pub(super) name_index: BTreeMap<String, Vec<i64>>,
     pub(super) version: Option<String>,
     pub(super) item_version: Option<String>,
+    pub(super) meta_version: Option<String>,
     pub(super) champion_slugs: BTreeMap<i64, String>,
 }
 
@@ -133,6 +134,13 @@ impl ItemDb {
         self
     }
 
+    /// `LolData.metaVersion`: the patch of the champion snapshot, which the
+    /// champion portraits are named after.
+    pub fn with_meta_version(mut self, meta_version: Option<String>) -> Self {
+        self.meta_version = meta_version;
+        self
+    }
+
     /// `LolData.champs` reduced to what items read: champion id -> slug.
     pub fn with_champion_slugs(mut self, champion_slugs: BTreeMap<i64, String>) -> Self {
         self.champion_slugs = champion_slugs;
@@ -141,6 +149,28 @@ impl ItemDb {
 
     pub fn items(&self) -> &BTreeMap<i64, Item> {
         &self.items
+    }
+
+    /// `LolData.version`, `None` while unset or empty (the JS reads both as
+    /// absent).
+    pub fn version(&self) -> Option<&str> {
+        self.version
+            .as_deref()
+            .filter(|version| !version.is_empty())
+    }
+
+    /// `LolData.itemVersion`, `None` while unset or empty.
+    pub fn item_version(&self) -> Option<&str> {
+        self.item_version
+            .as_deref()
+            .filter(|version| !version.is_empty())
+    }
+
+    /// `LolData.metaVersion`, `None` while unset or empty.
+    pub fn meta_version(&self) -> Option<&str> {
+        self.meta_version
+            .as_deref()
+            .filter(|version| !version.is_empty())
     }
 
     pub fn item(&self, id: i64) -> Option<&Item> {

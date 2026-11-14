@@ -1,0 +1,904 @@
+//! The seam between the backend modules and the shell that runs them.
+//!
+//! The LCU, live client, game watcher, loading-screen, tracker and overlay
+//! modules were written against Tauri's `AppHandle`: it looked up state,
+//! emitted events, spawned tasks, ran closures on the UI thread and reached the
+//! overlay windows. The backend must not depend on Tauri, so those modules
+//! take a [`Handle`] instead. State and events come from [`Backend`];
+//! everything that only the shell can do (its windows, the Win32 layer, its
+//! directories) is a method of [`Host`], which the shell implements once.
+//!
+//! The calls into modules that live in this crate are methods of [`Handle`]
+//! itself. They keep the names the hooks had, so their callers did not change
+//! when the modules moved in.
+
+use crate::backend::Backend;
+use crate::lock_ext::LockExt;
+use crate::overlay_windows::{shell_state, LoadscreenSwitch, OverlaySwitch, OverlayWindows};
+use crate::state::OverlayControl;
+use companion_ipc::EventName;
+use serde_json::{json, Value};
+use std::ops::Deref;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// Screen rectangle in pixels, the shell-independent twin of the Win32 layer's
+/// `RectPx`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RectPx {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+/// The game window the loading screen is bound to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadingTarget {
+    pub hwnd: isize,
+    pub pid: u32,
+}
+
+/// Result of one read-only look for the game window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoadingTargetProbe {
+    Present {
+        target: LoadingTarget,
+        bounds: Option<RectPx>,
+        foreground: bool,
+    },
+    Absent,
+    Unknown,
+}
+
+/// Lifecycle resets the relic tracker receives from its integrations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RelicReset {
+    /// The game ended (terminal gameflow phase). Moves the tracker to waiting/off.
+    GameEnd,
+    /// Live evidence is current but invalid. Moves the tracker to unavailable with this reason.
+    Invalidate(&'static str),
+}
+
+/// The `loadscreen` window and the Win32 probe that positions it. Every call is
+/// a thin pass-through, so the decisions stay in `loadscreen_manager`.
+pub trait LoadscreenWindow: Send + Sync {
+    /// Looks for the game window; `previous` keeps a bound target pinned to
+    /// its process.
+    fn probe_loading_target(&self, previous: Option<LoadingTarget>) -> LoadingTargetProbe;
+    /// Whether the window exists at all.
+    fn exists(&self) -> bool;
+    fn outer_position(&self) -> Option<(i32, i32)>;
+    fn inner_size(&self) -> Option<(u32, u32)>;
+    /// The size the anchor mirror read; the same as `inner_size` for this
+    /// undecorated window.
+    fn outer_size(&self) -> Option<(u32, u32)>;
+    fn is_visible(&self) -> Option<bool>;
+    fn set_position(&self, x: i32, y: i32);
+    fn set_size(&self, width: u32, height: u32);
+    fn set_ignore_cursor_events(&self, ignore: bool);
+    fn show(&self) -> Result<(), String>;
+    fn hide(&self);
+    /// Puts the window back at the top of the topmost band.
+    fn reassert_topmost(&self);
+    /// Reapplies the window styles that keep the overlays out of Alt-Tab.
+    fn reassert_hardening(&self);
+}
+
+/// Everything the backend modules need from the process that hosts them.
+pub trait Host: Send + Sync + 'static {
+    /// Borrowed view over the backend state and the event bus.
+    fn backend(&self) -> Backend<'_>;
+    /// The shell's own loading-screen window, used while the webview renderer
+    /// paints. [`Handle::loadscreen_window`] picks between it and the overlay
+    /// process's window.
+    fn shell_loadscreen_window(&self) -> &dyn LoadscreenWindow;
+    /// The shell's own overlay window, used while the webview renderer paints.
+    /// [`Handle::overlay_windows`] picks between it and the overlay process's
+    /// window.
+    fn shell_overlay_window(&self) -> &dyn OverlayWindows;
+    /// Runs `job` on the thread that owns the windows. `Err` when that thread
+    /// is gone.
+    fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
+    /// Calls `handler` with the JSON payload of every `app-storage-changed`
+    /// event from now on.
+    fn on_app_storage_changed_boxed(&self, handler: Box<dyn Fn(&str) + Send + Sync>);
+    /// The app cache directory (asset caches).
+    fn app_cache_dir(&self) -> Result<PathBuf, String>;
+
+    /// Re-arms the fullscreen hint for the next match.
+    fn reset_fullscreen_hint(&self);
+    fn league_game_is_foreground(&self) -> bool;
+    /// Reasserts the overlay in the topmost band and checks for fullscreen.
+    /// `false` when no game window was found.
+    fn reassert_and_check(&self) -> bool;
+    /// Reapplies the window styles that keep both overlay windows out of
+    /// Alt-Tab. Runs on the UI thread after a window change.
+    fn reassert_hardening(&self);
+    /// Process id that owns the game window; `None` without one.
+    fn league_game_pid(&self) -> Option<u32>;
+    /// Client area of the game window in screen pixels.
+    fn league_game_client_bounds(&self) -> Option<RectPx>;
+    /// The monitor the game window is on.
+    fn league_monitor_rect(&self) -> Option<RectPx>;
+}
+
+/// Cloneable, `'static` stand-in for the shell's app handle: the long-running
+/// tasks own one. Derefs to [`Host`]; the runtime is the one the shell runs its
+/// tasks on, so spawning from a thread outside it (the UI thread) works.
+#[derive(Clone)]
+pub struct Handle {
+    host: Arc<dyn Host>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl Handle {
+    pub fn new(host: impl Host, runtime: tokio::runtime::Handle) -> Self {
+        Self {
+            host: Arc::new(host),
+            runtime,
+        }
+    }
+
+    /// The runtime tasks are spawned on.
+    pub fn runtime(&self) -> tokio::runtime::Handle {
+        self.runtime.clone()
+    }
+
+    pub fn run_on_main_thread(&self, job: impl FnOnce() + Send + 'static) -> Result<(), String> {
+        self.host.run_on_main_thread_boxed(Box::new(job))
+    }
+
+    pub fn on_app_storage_changed(&self, handler: impl Fn(&str) + Send + Sync + 'static) {
+        self.host.on_app_storage_changed_boxed(Box::new(handler));
+    }
+
+    /// The overlay window the window logic acts on: the shell's while the
+    /// webview renderer paints, the overlay process's once it does.
+    pub fn overlay_windows(&self) -> Box<dyn OverlayWindows + '_> {
+        let native = self.backend().native_windows;
+        Box::new(OverlaySwitch {
+            shell: self.host.shell_overlay_window(),
+            native: native.is_active().then_some(&native.overlay),
+        })
+    }
+
+    /// [`Handle::overlay_windows`], or `None` when the overlay window does not
+    /// exist.
+    pub fn overlay_window(&self) -> Option<Box<dyn OverlayWindows + '_>> {
+        let windows = self.overlay_windows();
+        windows.exists().then_some(windows)
+    }
+
+    /// The loading-screen window, picked like [`Handle::overlay_windows`].
+    pub fn loadscreen_window(&self) -> Box<dyn LoadscreenWindow + '_> {
+        let native = self.backend().native_windows;
+        Box::new(LoadscreenSwitch {
+            shell: self.host.shell_loadscreen_window(),
+            native: native.is_active().then_some(&native.loadscreen),
+        })
+    }
+
+    /// Hands both overlay windows to the overlay process when the native
+    /// renderer starts. On the UI thread, where the window logic makes its
+    /// window changes, so none of them falls between reading the shell's
+    /// windows and switching: the overlay process's windows take over the shell
+    /// windows' current state and send it right away (what the anchor mirror
+    /// sent when a session started), the window logic drives them from then on,
+    /// and only then are the shell's windows hidden — their pages draw nothing
+    /// under the native renderer. A second call changes nothing.
+    pub fn activate_native_windows(&self) -> Result<(), String> {
+        let handle = self.clone();
+        self.run_on_main_thread(move || handle.switch_to_native_windows())
+    }
+
+    fn switch_to_native_windows(&self) {
+        let native = self.backend().native_windows;
+        if native.is_active() {
+            return;
+        }
+        let overlay = self.host.shell_overlay_window();
+        let loadscreen = self.host.shell_loadscreen_window();
+        let move_mode = self
+            .backend()
+            .state
+            .overlay_move_mode
+            .load(std::sync::atomic::Ordering::Acquire);
+        let overlay_state = overlay
+            .exists()
+            .then(|| {
+                shell_state(
+                    overlay.is_visible(),
+                    overlay.outer_position(),
+                    overlay.outer_size(),
+                    move_mode,
+                )
+            })
+            .flatten();
+        let loadscreen_state = loadscreen
+            .exists()
+            .then(|| {
+                shell_state(
+                    loadscreen.is_visible(),
+                    loadscreen.outer_position(),
+                    loadscreen.outer_size(),
+                    false,
+                )
+            })
+            .flatten();
+        native.activate_with(overlay_state, loadscreen_state);
+        overlay.hide();
+        loadscreen.hide();
+    }
+
+    pub fn show_overlay(&self) {
+        crate::overlay_window::show_overlay(self);
+    }
+
+    pub fn hide_overlay(&self) {
+        crate::overlay_window::hide_overlay(self);
+    }
+
+    pub fn assert_overlay_on_top(&self) {
+        crate::overlay_window::assert_overlay_on_top(self);
+    }
+
+    /// Read-only HUD metadata and the real client geometry. The existing parser caches
+    /// game.cfg for five seconds. A missing value stays null on purpose.
+    pub fn minimap_hud(&self) -> Option<Value> {
+        let bounds = self.league_game_client_bounds()?;
+        let path = crate::game_config::find_lol_config_path().ok()?;
+        let config = crate::game_config::parse_game_config(&path).ok()?;
+        Some(json!({
+            "gameClientRectPx":{"x":bounds.left,"y":bounds.top,
+                "width":bounds.right-bounds.left,"height":bounds.bottom-bounds.top},
+            "gameForeground":self.league_game_is_foreground(),
+            "flipMinimap":config.flip_minimap,"minimapScaleMilli":config.minimap_scale_milli,
+            "globalScaleMilli":config.global_scale_milli
+        }))
+    }
+
+    pub fn jungle_poll_ticket(&self) -> u64 {
+        crate::jungle_tracker::poll_ticket(self)
+    }
+
+    pub fn jungle_on_game_end(&self) {
+        crate::jungle_tracker::on_game_end(self);
+    }
+
+    pub fn jungle_on_live(&self, raw: &Arc<Value>, context: &Value) {
+        crate::jungle_tracker::on_live(self, raw, context);
+    }
+
+    pub fn relic_generation(&self) -> u64 {
+        crate::relic_tracker::generation(self.backend().relic_tracker)
+    }
+
+    pub fn reset_relic_tracker(&self, reset: RelicReset) {
+        crate::relic_tracker::reset_relic_tracker(self, reset);
+    }
+
+    pub fn observe_relics(&self, raw: &Arc<Value>, context: &Value, ticket: u64) {
+        crate::relic_tracker::observe_relics(self, raw, context, ticket);
+    }
+
+    /// The native overlay bridge is Windows-only; elsewhere there is nothing
+    /// to invalidate.
+    pub fn native_overlay_invalidate(&self) {
+        #[cfg(windows)]
+        self.backend().native_overlay.invalidate();
+    }
+
+    /// The evidence binding of this live reply, already serialized; `None`
+    /// when the bridge did not accept it (always outside Windows).
+    pub fn native_overlay_record_live(
+        &self,
+        requested_control: OverlayControl,
+        context: &Value,
+        observed: Option<u64>,
+        hud: Option<&Value>,
+    ) -> Option<Value> {
+        #[cfg(windows)]
+        {
+            crate::native_overlay_bridge::record_live(
+                self,
+                requested_control,
+                context,
+                observed,
+                hud,
+            )
+            .and_then(|binding| serde_json::to_value(binding).ok())
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (requested_control, context, observed, hud);
+            None
+        }
+    }
+
+    /// The augment badges capture the game window, so they run on Windows only.
+    pub fn augment_overlay_on_live(
+        &self,
+        game_mode: &str,
+        champion: &str,
+        raw_champion: &str,
+        context: &Value,
+    ) {
+        #[cfg(windows)]
+        crate::augment_overlay::on_live(self, game_mode, champion, raw_champion, context);
+        #[cfg(not(windows))]
+        let _ = (game_mode, champion, raw_champion, context);
+    }
+
+    pub fn augment_overlay_on_game_end(&self) {
+        #[cfg(windows)]
+        crate::augment_overlay::on_game_end(self);
+    }
+}
+
+impl Deref for Handle {
+    type Target = dyn Host;
+
+    fn deref(&self) -> &Self::Target {
+        &*self.host
+    }
+}
+
+/// Re-sends the runtime state that may have been published before the renderer
+/// listened (the delayed storage start): LCU status, gameflow, locale,
+/// summoner, champ select and the loading screen.
+///
+/// It publishes through [`crate::events::EventBus::publish_sync`], the path
+/// every live runtime event takes, so the replayed state is delivered in one
+/// order with them and no older event can arrive after it. The snapshot is
+/// cloned under the runtime lock and published after the guard is dropped: the
+/// listeners behind the sink take that lock themselves.
+pub fn replay_runtime_snapshot(app: &Handle) -> Result<(), String> {
+    let backend = app.backend();
+    let snapshot = backend.state.runtime.lock_recover().clone();
+    if let Some(status) = snapshot.lcu_status {
+        backend.events.publish_sync(
+            EventName::Status,
+            serde_json::json!({ "source": "lcu", "state": status }),
+        )?;
+    }
+    for (event, payload) in [
+        (EventName::Gameflow, snapshot.gameflow),
+        (EventName::Locale, snapshot.locale),
+        (EventName::Summoner, snapshot.summoner),
+        (EventName::ChampSelect, snapshot.champ_select),
+    ] {
+        if let Some(payload) = payload {
+            backend.events.publish_sync(event, payload)?;
+        }
+    }
+    crate::loadscreen_manager::replay_loading_screen(app);
+    Ok(())
+}
+
+/// A shell stand-in for the tests of the modules that take a [`Handle`]. Every
+/// hook writes its name into one shared log, so a test reads the call order.
+#[cfg(test)]
+pub(crate) mod fake {
+    use super::*;
+    use crate::backend::BackendParts;
+    use crate::data_dragon::ChampMap;
+    use crate::events::spawn_forwarder;
+    use companion_ipc::AppEvent;
+    use std::sync::{Mutex, TryLockError};
+
+    pub(crate) type Log = Arc<Mutex<Vec<String>>>;
+
+    #[derive(Default)]
+    pub(crate) struct FakeWindow {
+        pub(crate) missing: bool,
+        pub(crate) position: Option<(i32, i32)>,
+        pub(crate) size: Option<(u32, u32)>,
+        pub(crate) visible: Option<bool>,
+        pub(crate) probe: Option<LoadingTargetProbe>,
+        pub(crate) log: Log,
+    }
+
+    impl FakeWindow {
+        fn note(&self, call: impl Into<String>) {
+            self.log.lock().unwrap().push(call.into());
+        }
+    }
+
+    impl LoadscreenWindow for FakeWindow {
+        fn probe_loading_target(&self, _previous: Option<LoadingTarget>) -> LoadingTargetProbe {
+            self.note("probe_loading_target");
+            self.probe.unwrap_or(LoadingTargetProbe::Unknown)
+        }
+        fn exists(&self) -> bool {
+            !self.missing
+        }
+        fn outer_position(&self) -> Option<(i32, i32)> {
+            self.position
+        }
+        fn inner_size(&self) -> Option<(u32, u32)> {
+            self.size
+        }
+        fn outer_size(&self) -> Option<(u32, u32)> {
+            self.size
+        }
+        fn is_visible(&self) -> Option<bool> {
+            self.visible
+        }
+        fn set_position(&self, x: i32, y: i32) {
+            self.note(format!("set_position({x},{y})"));
+        }
+        fn set_size(&self, width: u32, height: u32) {
+            self.note(format!("set_size({width},{height})"));
+        }
+        fn set_ignore_cursor_events(&self, ignore: bool) {
+            self.note(format!("set_ignore_cursor_events({ignore})"));
+        }
+        fn show(&self) -> Result<(), String> {
+            self.note("show");
+            Ok(())
+        }
+        fn hide(&self) {
+            self.note("hide");
+        }
+        fn reassert_topmost(&self) {
+            self.note("reassert_topmost");
+        }
+        fn reassert_hardening(&self) {
+            self.note("reassert_hardening");
+        }
+    }
+
+    /// The shell's overlay window in the tests. It logs every call into its
+    /// own log and keeps the state a real window has after it, so a test can
+    /// also read what the anchor mirror read from the shell window before.
+    #[derive(Default)]
+    pub(crate) struct FakeOverlay {
+        pub(crate) missing: bool,
+        pub(crate) primary: Option<(i32, i32, u32, u32)>,
+        pub(crate) state: Arc<Mutex<Option<crate::overlay_windows::WindowState>>>,
+        pub(crate) log: Log,
+    }
+
+    impl FakeOverlay {
+        fn note(&self, call: impl Into<String>) {
+            self.log.lock().unwrap().push(call.into());
+        }
+
+        fn change(&self, change: impl FnOnce(&mut crate::overlay_windows::WindowState)) {
+            let mut state = self.state.lock().unwrap();
+            change(state.get_or_insert(Self::FRESH));
+        }
+
+        /// A window nobody placed yet: hidden at its configured size.
+        const FRESH: crate::overlay_windows::WindowState = crate::overlay_windows::WindowState {
+            visible: false,
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            focusable: false,
+            ignore_cursor_events: false,
+        };
+
+        fn current(&self) -> crate::overlay_windows::WindowState {
+            self.state.lock().unwrap().unwrap_or(Self::FRESH)
+        }
+    }
+
+    impl OverlayWindows for FakeOverlay {
+        fn exists(&self) -> bool {
+            !self.missing
+        }
+        fn is_visible(&self) -> Option<bool> {
+            Some(self.current().visible)
+        }
+        fn outer_position(&self) -> Option<(i32, i32)> {
+            let state = self.current();
+            Some((state.x, state.y))
+        }
+        fn outer_size(&self) -> Option<(u32, u32)> {
+            let state = self.current();
+            Some((state.width, state.height))
+        }
+        fn set_position(&self, x: i32, y: i32) {
+            self.note(format!("set_position({x},{y})"));
+            self.change(|state| {
+                state.x = x;
+                state.y = y;
+            });
+        }
+        fn set_size(&self, width: u32, height: u32) {
+            self.note(format!("set_size({width},{height})"));
+            self.change(|state| {
+                state.width = width;
+                state.height = height;
+            });
+        }
+        fn set_focusable(&self, focusable: bool) {
+            self.note(format!("set_focusable({focusable})"));
+            self.change(|state| state.focusable = focusable);
+        }
+        fn set_ignore_cursor_events(&self, ignore: bool) {
+            self.note(format!("set_ignore_cursor_events({ignore})"));
+            self.change(|state| state.ignore_cursor_events = ignore);
+        }
+        fn show(&self) {
+            self.note("show");
+            self.change(|state| state.visible = true);
+        }
+        fn hide(&self) {
+            self.note("hide");
+            self.change(|state| state.visible = false);
+        }
+        fn reassert_topmost(&self) {
+            self.note("reassert_topmost");
+        }
+        fn hwnd(&self, target: companion_ipc::protocol::WindowTarget) -> Option<isize> {
+            Some(match target {
+                companion_ipc::protocol::WindowTarget::Overlay => 1,
+                companion_ipc::protocol::WindowTarget::Loadscreen => 2,
+            })
+        }
+        fn primary_monitor(&self) -> Option<(i32, i32, u32, u32)> {
+            self.note("primary_monitor");
+            self.primary
+        }
+    }
+
+    pub(crate) struct FakeHost {
+        parts: BackendParts,
+        champions: ChampMap,
+        rec_cache: crate::recommendations::RecCache,
+        mayhem_tiers: crate::mayhem::MayhemTiers,
+        augment_tiers: crate::augment_provider::AugmentTierCache,
+        jungle_route: crate::jungle_route::JungleRouteCache,
+        jungle_tracker: crate::jungle_tracker::JungleTracker,
+        relic_tracker: crate::relic_tracker::RelicTracker,
+        native_windows: crate::overlay_windows::NativeWindows,
+        #[cfg(windows)]
+        augment_overlay: crate::augment_overlay::AugmentOverlay,
+        #[cfg(windows)]
+        native_overlay: crate::native_overlay_bridge::NativeOverlayBridge,
+        pub(crate) window: FakeWindow,
+        pub(crate) overlay: FakeOverlay,
+        /// What the Win32 probes answer; shared, so a test can change them
+        /// after the host moved into its handle.
+        pub(crate) foreground: Arc<std::sync::atomic::AtomicBool>,
+        pub(crate) monitor: Arc<Mutex<Option<RectPx>>>,
+        log: Log,
+    }
+
+    impl FakeHost {
+        pub(crate) fn new(window: FakeWindow) -> (Self, Log) {
+            let log = window.log.clone();
+            let host = Self {
+                parts: BackendParts::default(),
+                champions: ChampMap::default(),
+                rec_cache: Default::default(),
+                mayhem_tiers: Default::default(),
+                augment_tiers: Default::default(),
+                jungle_route: Default::default(),
+                jungle_tracker: Default::default(),
+                relic_tracker: Default::default(),
+                native_windows: Default::default(),
+                #[cfg(windows)]
+                augment_overlay: Default::default(),
+                #[cfg(windows)]
+                native_overlay: Default::default(),
+                window,
+                overlay: FakeOverlay::default(),
+                foreground: Default::default(),
+                monitor: Default::default(),
+                log: log.clone(),
+            };
+            (host, log)
+        }
+
+        fn note(&self, call: &str) {
+            self.log.lock().unwrap().push(call.into());
+        }
+    }
+
+    impl Host for FakeHost {
+        fn backend(&self) -> Backend<'_> {
+            Backend {
+                state: &self.parts.state,
+                settings: &self.parts.settings,
+                storage: &self.parts.storage,
+                events: &self.parts.events,
+                champions: &self.champions,
+                rec_cache: &self.rec_cache,
+                mayhem_tiers: &self.mayhem_tiers,
+                augment_tiers: &self.augment_tiers,
+                jungle_route: &self.jungle_route,
+                jungle_tracker: &self.jungle_tracker,
+                relic_tracker: &self.relic_tracker,
+                native_windows: &self.native_windows,
+                #[cfg(windows)]
+                augment_overlay: &self.augment_overlay,
+                #[cfg(windows)]
+                native_overlay: &self.native_overlay,
+            }
+        }
+        fn shell_loadscreen_window(&self) -> &dyn LoadscreenWindow {
+            &self.window
+        }
+        fn shell_overlay_window(&self) -> &dyn OverlayWindows {
+            &self.overlay
+        }
+        fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+            self.note("run_on_main_thread");
+            job();
+            Ok(())
+        }
+        fn on_app_storage_changed_boxed(&self, _handler: Box<dyn Fn(&str) + Send + Sync>) {
+            self.note("on_app_storage_changed");
+        }
+        fn app_cache_dir(&self) -> Result<PathBuf, String> {
+            Err("no cache directory in tests".into())
+        }
+        fn reset_fullscreen_hint(&self) {
+            self.note("reset_fullscreen_hint");
+        }
+        fn league_game_is_foreground(&self) -> bool {
+            self.note("league_game_is_foreground");
+            self.foreground.load(std::sync::atomic::Ordering::Acquire)
+        }
+        fn reassert_and_check(&self) -> bool {
+            self.note("reassert_and_check");
+            false
+        }
+        fn reassert_hardening(&self) {
+            self.note("host.reassert_hardening");
+        }
+        fn league_game_pid(&self) -> Option<u32> {
+            None
+        }
+        fn league_game_client_bounds(&self) -> Option<RectPx> {
+            None
+        }
+        fn league_monitor_rect(&self) -> Option<RectPx> {
+            self.note("league_monitor_rect");
+            *self.monitor.lock().unwrap()
+        }
+    }
+
+    /// A handle over a [`FakeHost`] with the given window, plus the call log.
+    /// Needs a tokio runtime, so call it from `#[tokio::test]`.
+    pub(crate) fn handle(window: FakeWindow) -> (Handle, Log) {
+        let (host, log) = FakeHost::new(window);
+        (Handle::new(host, tokio::runtime::Handle::current()), log)
+    }
+
+    /// One event as a shell listener saw it, together with the gameflow phase
+    /// the runtime state held at that moment. The phase is what the relic reset
+    /// compares the event against.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub(crate) struct Delivery {
+        pub(crate) name: EventName,
+        pub(crate) payload: String,
+        pub(crate) runtime_phase: Option<String>,
+    }
+
+    pub(crate) type Deliveries = Arc<Mutex<Vec<Delivery>>>;
+
+    /// Wires the bus the way the shell does: the sink takes the direct path
+    /// (`publish_sync`) and a forwarder task takes the queued one (`publish`).
+    /// Both record into one list, so a test sees which path an event took by
+    /// when it arrives. A listener that waits for the runtime lock would
+    /// deadlock in the shell; here it records `<runtime locked>` instead of
+    /// hanging the test.
+    pub(crate) fn wire_shell(app: &Handle) -> Deliveries {
+        let deliveries = Deliveries::default();
+        let record = {
+            let (app, deliveries) = (app.clone(), Arc::clone(&deliveries));
+            move |event: Arc<AppEvent>| {
+                let runtime_phase = match app.backend().state.runtime.try_lock() {
+                    Ok(runtime) => phase_of(runtime.gameflow.as_ref()),
+                    Err(TryLockError::Poisoned(poisoned)) => {
+                        phase_of(poisoned.into_inner().gameflow.as_ref())
+                    }
+                    Err(TryLockError::WouldBlock) => Some("<runtime locked>".to_owned()),
+                };
+                deliveries.lock().unwrap().push(Delivery {
+                    name: event.name,
+                    payload: event.payload.get().to_owned(),
+                    runtime_phase,
+                });
+            }
+        };
+        let bus = app.backend().events;
+        let sink = record.clone();
+        bus.set_sink(move |event| {
+            sink(event);
+            Ok(())
+        })
+        .unwrap();
+        // Not joined: the task ends with the test runtime.
+        let _ = spawn_forwarder(bus, record);
+        deliveries
+    }
+
+    fn phase_of(gameflow: Option<&Value>) -> Option<String> {
+        gameflow.and_then(|value| value["phase"].as_str().map(str::to_owned))
+    }
+
+    /// Lets the queued path deliver whatever it holds. The direct path needs no
+    /// wait; an event that only shows up after this went through the queue.
+    pub(crate) async fn settle() {
+        for _ in 0..64 {
+            tokio::task::yield_now().await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fake::{handle, settle, wire_shell, FakeWindow};
+    use super::replay_runtime_snapshot;
+    use crate::game_watcher::emit_status;
+    use crate::lock_ext::LockExt;
+    use companion_ipc::EventName;
+    use serde_json::json;
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::broadcast::error::TryRecvError;
+
+    /// A replay delivers the current state in order with the live events around
+    /// it. The newer event published right after must reach the shell behind the
+    /// replayed state, never in front of it, or an older state would end up as
+    /// the last word (the draft board would clear and the replayed snapshot
+    /// would then be dropped as a duplicate).
+    #[tokio::test]
+    async fn a_replay_is_delivered_in_order_with_the_events_around_it() {
+        let (app, _log) = handle(FakeWindow::default());
+        let seen = wire_shell(&app);
+        let events = app.backend().events;
+        events
+            .publish_sync(EventName::Gameflow, json!({ "phase": "Lobby" }))
+            .unwrap();
+        {
+            let mut runtime = app.backend().state.runtime.lock_recover();
+            runtime.lcu_status = Some("connected".into());
+            runtime.gameflow = Some(json!({ "phase": "ChampSelect" }));
+            runtime.champ_select = Some(json!({ "active": true, "seq": 7 }));
+        }
+        replay_runtime_snapshot(&app).unwrap();
+        events
+            .publish_sync(EventName::Gameflow, json!({ "phase": "GameStart" }))
+            .unwrap();
+        settle().await;
+
+        let seen = seen.lock().unwrap();
+        let order: Vec<_> = seen.iter().map(|d| (d.name, d.payload.as_str())).collect();
+        assert_eq!(
+            order,
+            [
+                (EventName::Gameflow, r#"{"phase":"Lobby"}"#),
+                (EventName::Status, r#"{"source":"lcu","state":"connected"}"#),
+                (EventName::Gameflow, r#"{"phase":"ChampSelect"}"#),
+                (EventName::ChampSelect, r#"{"active":true,"seq":7}"#),
+                (
+                    EventName::LoadingScreen,
+                    seen.get(4).map_or("", |d| d.payload.as_str())
+                ),
+                (EventName::Gameflow, r#"{"phase":"GameStart"}"#),
+            ]
+        );
+    }
+
+    /// The shell's emit can fail (a closed webview, a payload Tauri refuses).
+    /// The replay command used to end with that error; it must still do so, and
+    /// stop at the failed event instead of replaying the rest of the state.
+    async fn replay_with_a_sink_that_fails_on(
+        failing: EventName,
+    ) -> (Result<(), String>, Vec<EventName>) {
+        let (app, _log) = handle(FakeWindow::default());
+        let delivered = Arc::new(Mutex::new(Vec::new()));
+        {
+            let delivered = Arc::clone(&delivered);
+            app.backend()
+                .events
+                .set_sink(move |event| {
+                    delivered.lock().unwrap().push(event.name);
+                    if event.name == failing {
+                        Err(format!("emit of {} failed", event.name))
+                    } else {
+                        Ok(())
+                    }
+                })
+                .unwrap();
+        }
+        {
+            let mut runtime = app.backend().state.runtime.lock_recover();
+            runtime.lcu_status = Some("connected".into());
+            runtime.gameflow = Some(json!({ "phase": "ChampSelect" }));
+            runtime.locale = Some(json!({ "locale": "de_DE" }));
+            runtime.summoner = Some(json!({ "name": "x" }));
+            runtime.champ_select = Some(json!({ "active": true, "seq": 7 }));
+        }
+        let result = replay_runtime_snapshot(&app);
+        settle().await;
+        let delivered = delivered.lock().unwrap().clone();
+        (result, delivered)
+    }
+
+    #[tokio::test]
+    async fn a_failed_replay_emit_ends_the_replay_with_that_error_and_stops() {
+        let (result, delivered) = replay_with_a_sink_that_fails_on(EventName::Gameflow).await;
+        assert_eq!(result, Err("emit of gameflow failed".to_owned()));
+        assert_eq!(
+            delivered,
+            [EventName::Status, EventName::Gameflow],
+            "nothing may be replayed after the failed event"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_status_emit_ends_the_replay_before_any_other_event() {
+        let (result, delivered) = replay_with_a_sink_that_fails_on(EventName::Status).await;
+        assert_eq!(result, Err("emit of status failed".to_owned()));
+        assert_eq!(delivered, [EventName::Status]);
+    }
+
+    #[tokio::test]
+    async fn a_failure_on_the_last_replayed_event_still_ends_with_the_error() {
+        let (result, delivered) = replay_with_a_sink_that_fails_on(EventName::ChampSelect).await;
+        assert_eq!(result, Err("emit of champ-select failed".to_owned()));
+        assert_eq!(
+            delivered,
+            [
+                EventName::Status,
+                EventName::Gameflow,
+                EventName::Locale,
+                EventName::Summoner,
+                EventName::ChampSelect
+            ],
+            "the loading screen replay is skipped after the failure"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_idle_lcu_status_is_published_once_and_other_sources_every_time() {
+        let (app, _log) = handle(FakeWindow::default());
+        let mut events = app.backend().events.subscribe();
+        for _ in 0..3 {
+            emit_status(&app, "lcu", "client_offline");
+        }
+        emit_status(&app, "lcu", "connecting");
+        emit_status(&app, "ddragon", "ok");
+        emit_status(&app, "ddragon", "ok");
+        let mut seen = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            assert_eq!(event.name, EventName::Status);
+            seen.push(event.payload.get().to_string());
+        }
+        assert_eq!(
+            seen,
+            [
+                r#"{"source":"lcu","state":"client_offline"}"#,
+                r#"{"source":"lcu","state":"connecting"}"#,
+                r#"{"source":"ddragon","state":"ok"}"#,
+                r#"{"source":"ddragon","state":"ok"}"#,
+            ]
+        );
+        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn the_handle_spawns_on_its_own_runtime_from_any_thread() {
+        let (app, _log) = handle(FakeWindow::default());
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::spawn({
+            let app = app.clone();
+            move || {
+                app.runtime().spawn(async move {
+                    let _ = tx.send(42);
+                });
+            }
+        })
+        .join()
+        .unwrap();
+        assert_eq!(rx.await.unwrap(), 42);
+    }
+}

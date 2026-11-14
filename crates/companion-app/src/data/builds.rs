@@ -10,10 +10,12 @@
 //! byte-level contract with the old UI and the overlays, and fields this
 //! layer does not know (`src`, `patch`, `fav`, ...) must survive a
 //! read-modify-write untouched. `preserve_order` (enabled through
-//! companion-core) keeps the key order of the stored document; [`js_ordered`]
-//! restores the one reordering `JSON.stringify` applies on top, integer-like
-//! keys (champion ids) first in ascending order.
+//! companion-core) keeps the key order of the stored document;
+//! `companion_core::builds_model::js_ordered` restores the one reordering
+//! `JSON.stringify` applies on top, integer-like keys (champion ids) first in
+//! ascending order.
 
+use companion_core::builds_model::js_ordered;
 use companion_core::prefs::keys as PrefKeys;
 use dioxus::prelude::ReadableExt;
 use serde_json::{json, Map, Value};
@@ -37,26 +39,6 @@ fn truthy(value: &Value) -> bool {
         Value::String(text) => !text.is_empty(),
         Value::Array(_) | Value::Object(_) => true,
     }
-}
-
-/// Whether a key is a canonical array index, which JS objects enumerate
-/// first (ascending) before all other keys.
-fn is_array_index(key: &str) -> bool {
-    let canonical = key == "0" || (!key.starts_with('0') && !key.is_empty());
-    canonical
-        && key.bytes().all(|byte| byte.is_ascii_digit())
-        && key
-            .parse::<u64>()
-            .is_ok_and(|index| index < u64::from(u32::MAX))
-}
-
-/// The key order `JSON.stringify` emits for an object that gained a key:
-/// integer-like keys ascending, then the rest in insertion order.
-fn js_ordered(map: Map<String, Value>) -> Map<String, Value> {
-    let (mut indexed, named): (Vec<_>, Vec<_>) =
-        map.into_iter().partition(|(key, _)| is_array_index(key));
-    indexed.sort_by_key(|(key, _)| key.parse::<u64>().expect("an array index parses"));
-    indexed.into_iter().chain(named).collect()
 }
 
 fn items_or_empty(value: Option<&Value>) -> Value {
@@ -543,6 +525,35 @@ mod tests {
     }
 
     #[test]
+    fn keys_added_to_a_stored_map_land_in_the_order_json_stringify_writes() {
+        // A container for champion 7 joins {"200", "tag"}: integer-like keys
+        // come first and ascending, which the stored text must show.
+        let mut doc = json!({
+            "default": container("Standard", None, None),
+            "perChamp": { "200": container("Build 1", None, None), "tag": {} },
+        });
+        scope_container(&mut doc, Scope::Champ(7)).expect("the container is created");
+        let keys: Vec<&str> = doc["perChamp"]
+            .as_object()
+            .expect("an object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, ["7", "200", "tag"]);
+
+        let mut store = store_with(&[("skillOrder_v1", r#"{"200":{"order":["Q"]},"x":{}}"#)]);
+        let mut access = StoreAccess::new(&mut store);
+        set_skill_order(&mut access, Some(7), Some(&json!({ "order": ["W"] })));
+        let written = writes(access);
+        let text = written[0].1.as_deref().expect("a set");
+        assert!(
+            text.find(r#""7""#) < text.find(r#""200""#)
+                && text.find(r#""200""#) < text.find(r#""x""#),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn the_flex_target_stores_a_bare_number_and_clears_on_none() {
         let mut store = store_with(&[]);
         let mut access = StoreAccess::new(&mut store);
@@ -557,25 +568,5 @@ mod tests {
                 ("flexTarget_v1".to_owned(), None),
             ]
         );
-    }
-
-    #[test]
-    fn js_key_order_puts_array_indices_first() {
-        let map: Map<String, Value> = [
-            ("b", 1),
-            ("131", 2),
-            ("a", 3),
-            ("15", 4),
-            ("015", 5),
-            ("4294967295", 6),
-            ("0", 7),
-        ]
-        .into_iter()
-        .map(|(key, value)| (key.to_owned(), json!(value)))
-        .collect();
-        let keys: Vec<String> = js_ordered(map).keys().cloned().collect();
-        // "015" has a leading zero and 4294967295 is no array index (2^32-1):
-        // both stay named keys in insertion order.
-        assert_eq!(keys, ["0", "15", "131", "b", "a", "015", "4294967295"]);
     }
 }

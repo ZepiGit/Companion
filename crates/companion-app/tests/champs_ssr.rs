@@ -149,7 +149,9 @@ fn ssr_renders_the_customize_switches_hidden() {
     let html = render(|| rsx! { App {} });
     assert!(html.contains(r#"id="champs-customize-btn""#));
     assert!(html.contains(r#"aria-expanded="false""#));
-    assert_eq!(count(&html, r#"role="switch""#), 8);
+    // Other tabs render switches of their own: the customize grid is the one
+    // that carries `data-elem`.
+    assert_eq!(count(&html, r#"data-elem=""#), 8);
     for elem in [
         "runes",
         "spells",

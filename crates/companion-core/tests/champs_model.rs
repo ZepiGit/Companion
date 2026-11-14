@@ -546,10 +546,14 @@ enum Pending {
 }
 
 /// The meta chain the oracle's window runs (`LolData.loadMeta`): the catalog
-/// is loaded when a case begins, `meta.locale` starts a load, `meta.respond`
-/// completes the nth of them, `clock.advance` moves the clock the lock reads.
+/// is loaded for `en_US` when a case begins, `meta.locale` requests a language
+/// (and starts a load unless that language is loaded, running or locked),
+/// `meta.respond` completes the nth load, `clock.advance` moves the clock the
+/// lock reads.
 struct Chain {
     meta: MetaChain,
+    /// The requested language: what a tier attempt asks the meta for.
+    locale: String,
     /// The loads started since the case began, like the fetch triples the
     /// window counts. The harness's own boot load has the number 1 in `meta`,
     /// so load `n` of the oracle is number `n + 2`.
@@ -580,10 +584,14 @@ impl Chain {
             })
             .unwrap_or_default();
         let mut meta = MetaChain::default();
-        let boot = meta.begin();
+        let boot = meta
+            .request("en_US", 0)
+            .began
+            .expect("the boot load begins");
         meta.complete(boot, Ok(()), 0);
         Self {
             meta,
+            locale: "en_US".to_owned(),
             meta_loads: 0,
             now: 0,
             champs: roster(spec),
@@ -618,7 +626,7 @@ impl Chain {
         let meta = if self.tier.is_cached(&key, force) {
             MetaStart::Loaded
         } else {
-            let open = self.meta.open(self.now);
+            let open = self.meta.request(&self.locale, self.now);
             if open.began.is_some() {
                 self.meta_loads += 1;
             }
@@ -638,9 +646,11 @@ impl Chain {
         }
     }
 
-    fn switch_locale(&mut self) {
-        self.meta.begin();
-        self.meta_loads += 1;
+    fn switch_locale(&mut self, step: &Value) {
+        self.locale = step["value"].as_str().unwrap().to_owned();
+        if self.meta.request(&self.locale, self.now).began.is_some() {
+            self.meta_loads += 1;
+        }
     }
 
     fn respond_meta(&mut self, step: &Value) {
@@ -690,7 +700,7 @@ impl Chain {
                 }
                 None => self.hub_rendered = true,
             },
-            "meta.locale" => self.switch_locale(),
+            "meta.locale" => self.switch_locale(step),
             "meta.respond" => self.respond_meta(step),
             "clock.advance" => self.now += step["ms"].as_u64().unwrap(),
             "hub.refresh" => {
@@ -913,17 +923,29 @@ fn run(case: &GoldenCase) -> Value {
 #[test]
 fn every_golden_case_is_reproduced() {
     let mut count = 0;
+    let mut diverging = Vec::new();
     for case in cases() {
         let actual = run(case);
         let outcome = std::panic::catch_unwind(|| assert_json_close(&actual, &case.result));
         if outcome.is_err() {
-            panic!(
+            diverging.push(format!(
                 "golden case {} ({}) diverges:\nactual   {actual}\nexpected {}",
                 case.id, case.function, case.result
-            );
+            ));
         }
         count += 1;
     }
+    assert!(
+        diverging.is_empty(),
+        "{} of {count} golden cases diverge: {}\n{}",
+        diverging.len(),
+        diverging
+            .iter()
+            .map(|text| text.lines().next().unwrap_or_default().to_owned())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        diverging[0]
+    );
     assert!(count >= 200, "the whole golden file ran ({count} cases)");
 }
 
