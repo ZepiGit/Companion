@@ -211,13 +211,16 @@ pub struct WindowWatch {
 }
 
 impl WindowWatch {
-    /// Looks at the window, every frame whether or not plates are due. The
-    /// first position the window reports is the one it already had, not a
-    /// change; any later difference of origin or size is a draw.
+    /// Looks at the window, every frame whether or not plates are due. What
+    /// the very first frame sees is the window as it already was, whether or
+    /// not it knows its position yet: not a change. Every later difference of
+    /// origin (including an unknown origin that resolves, or a known one that
+    /// is lost) or of size is a draw, as `refreshOverlayOrigin` draws
+    /// (ui/overlay.js:817-826).
     pub fn observe(&mut self, state: &OverlayState, ctx: &egui::Context, view: (f64, f64)) {
         let now = (origin_of(ctx), view);
         match self.seen {
-            None if now.0.is_none() => {}
+            None => self.seen = Some(now),
             Some(before) if before == now => {}
             Some(_) => {
                 self.redraw = Some(RedrawStamp {
@@ -226,7 +229,6 @@ impl WindowWatch {
                 });
                 self.seen = Some(now);
             }
-            None => self.seen = Some(now),
         }
     }
 

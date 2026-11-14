@@ -770,6 +770,16 @@ impl Rig {
     }
 
     fn with_prefs(size: egui::Vec2, scale: f32, prefs: &[(&str, &str)]) -> Self {
+        Self::build(size, scale, prefs, true)
+    }
+
+    /// A window that has reported no position when its first frames run, as
+    /// the real one before the host and the window system have placed it.
+    fn unpositioned() -> Self {
+        Self::build(egui::vec2(1920.0, 1080.0), 1.0, &[], false)
+    }
+
+    fn build(size: egui::Vec2, scale: f32, prefs: &[(&str, &str)], positioned: bool) -> Self {
         let mono_ms = Arc::new(AtomicU64::new(5_000));
         let moved_ms = Arc::new(AtomicU64::new(0));
         let clock = Arc::clone(&mono_ms);
@@ -799,13 +809,18 @@ impl Rig {
                 install_test_fonts(&cc.egui_ctx);
                 app
             });
-        // The window reports where it sits: the desktop origin.
-        harness
-            .input_mut()
-            .viewports
-            .get_mut(&egui::ViewportId::ROOT)
-            .expect("the root viewport")
-            .inner_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size));
+        if positioned {
+            // The window reports where it sits, the desktop origin, and the
+            // frame that sees it runs before any test step: the position was
+            // there from the start, which is not a change.
+            harness
+                .input_mut()
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .expect("the root viewport")
+                .inner_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size));
+            harness.run_steps(1);
+        }
         Self {
             harness,
             shared,
@@ -854,6 +869,16 @@ impl Rig {
             .lock()
             .expect("state")
             .set_window_visible(visible);
+    }
+
+    /// The window has reported no position (yet, or any more).
+    fn lose_window_position(&mut self) {
+        self.harness
+            .input_mut()
+            .viewports
+            .get_mut(&egui::ViewportId::ROOT)
+            .expect("the root viewport")
+            .inner_rect = None;
     }
 
     /// The window reports another position.
@@ -1205,6 +1230,120 @@ fn the_first_frame_after_an_accepted_snapshot_invents_no_draw() {
     rig.advance(150);
     rig.frame();
     assert!(rig.visible(), "rated at 900 ms, shown at 1050 ms");
+}
+
+/// A store on a hand-moved clock with the overlays allowed and one offer
+/// accepted at 5.9 s, and the window watch looking at a window that reports
+/// `inner_rect` at 6.05 s.
+fn watch_after_an_offer(
+    first: Option<egui::Rect>,
+    then: Option<egui::Rect>,
+) -> (augment_badges::WindowWatch, OverlayState) {
+    let mono_ms = Arc::new(AtomicU64::new(5_900));
+    let clock = Arc::clone(&mono_ms);
+    let mut state = OverlayState::new()
+        .with_page_clock(PageClock::from_fn(move || {
+            clock.load(Ordering::SeqCst) as f64 / 1000.0
+        }))
+        .with_wall_clock(WallClock::from_fn(|| WALL_MS));
+    state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
+    receive_event(
+        &mut state,
+        &event(EventName::AugmentSelection, short_lived_ratings(3, 1)),
+        None,
+        &NoShell,
+    );
+    assert!(
+        state.augment_redraw().is_some(),
+        "the snapshot was accepted"
+    );
+    mono_ms.store(6_050, Ordering::SeqCst);
+    let mut watch = augment_badges::WindowWatch::default();
+    for inner_rect in [first, then] {
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1920.0, 1080.0),
+            )),
+            ..egui::RawInput::default()
+        };
+        input
+            .viewports
+            .get_mut(&egui::ViewportId::ROOT)
+            .expect("the root viewport")
+            .inner_rect = inner_rect;
+        let output = ctx.run_ui(input, |ui| {
+            watch.observe(&state, ui.ctx(), (1920.0, 1080.0));
+        });
+        output.drop_without_applying_deltas();
+    }
+    (watch, state)
+}
+
+#[test]
+fn the_very_first_observation_of_a_known_window_is_no_draw() {
+    // The first position a window reports is the one it already had: the
+    // accepted snapshot (5.9 s) stays the latest draw at 6.05 s.
+    let at_origin = Some(egui::Rect::from_min_size(
+        egui::Pos2::ZERO,
+        egui::vec2(1920.0, 1080.0),
+    ));
+    let (watch, state) = watch_after_an_offer(at_origin, at_origin);
+    assert_eq!(watch.last_redraw(&state), state.augment_redraw());
+    // The first observation that knows nothing, then the first position, is a
+    // draw: it resolves the origin at 6.05 s.
+    let (watch, state) = watch_after_an_offer(None, at_origin);
+    let draw = watch.last_redraw(&state).expect("a draw");
+    assert_eq!(draw.at, Duration::from_millis(6_050));
+}
+
+#[test]
+fn the_first_valid_origin_after_an_unknown_one_is_a_draw() {
+    // overlay.js:817-826, 898-899 — with an unknown origin the selection
+    // handler calls `refreshOverlayOrigin()`, which assigns the resolved origin
+    // and draws: the cards are rated at that moment, not at the acceptance.
+    // Ratings of 1 s, accepted at a source age of 900 ms, the origin resolves
+    // at 1050 ms while the evidence (1.2 s) is fresh: no plates.
+    let mut rig = Rig::unpositioned();
+    rig.frame();
+    rig.advance(900);
+    rig.offer(short_lived_ratings(3, 1));
+    rig.advance(150);
+    rig.frame();
+    assert!(!rig.visible(), "no origin, no plates");
+    rig.move_window_to(egui::pos2(0.0, 0.0));
+    rig.frame();
+    assert!(
+        !rig.visible(),
+        "rated anew at 1050 ms, when the origin resolved"
+    );
+
+    // The same sequence inside the life of the ratings keeps the plates.
+    let mut rig = Rig::unpositioned();
+    rig.frame();
+    rig.advance(900);
+    rig.offer(short_lived_ratings(3, 1));
+    rig.advance(50);
+    rig.move_window_to(egui::pos2(0.0, 0.0));
+    rig.frame();
+    assert!(
+        rig.visible(),
+        "rated at 950 ms, inside the life of the ratings"
+    );
+
+    // A valid origin that is lost and found again is a draw as well.
+    let mut rig = Rig::hd();
+    rig.offer(short_lived_ratings(3, 1));
+    rig.frame();
+    assert!(rig.visible());
+    rig.lose_window_position();
+    rig.advance(500);
+    rig.frame();
+    rig.advance(550);
+    rig.move_window_to(egui::pos2(0.0, 0.0));
+    rig.frame();
+    assert!(!rig.visible(), "rated anew at 1050 ms");
 }
 
 #[test]
