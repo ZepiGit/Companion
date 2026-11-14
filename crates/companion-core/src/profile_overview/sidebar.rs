@@ -256,7 +256,7 @@ pub fn recap_model_of_rows(rows: &[HistoryRow]) -> RecapModel {
     let matches: Vec<MatchRow> = rows.iter().map(HistoryRow::match_row).collect();
     let modes: Vec<&str> = rows
         .iter()
-        .map(|row| game_context(row.queue_id, row.game_mode.as_deref(), None).mode)
+        .map(|row| game_context(row.queue_id.get(), row.game_mode.as_deref(), None).mode)
         .collect();
     recap_of(&matches, &modes)
 }

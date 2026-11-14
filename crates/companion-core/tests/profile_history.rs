@@ -19,6 +19,7 @@ use companion_core::profile_history::data::{
 use companion_core::profile_history::detail::{
     detail_context, find_self, panel_participant, teams, LoadoutPart, PlayerName, TeamsEnv,
 };
+use companion_core::profile_history::field::Field;
 use companion_core::profile_history::gold::{fmt_minutes, gold_at, gold_curve};
 use companion_core::profile_history::perf::perf_chart;
 use companion_core::profile_history::row::{row_view, RowEnv, RowView};
@@ -36,6 +37,8 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
 /// The pinned oracle clock (tools/oracle/load-ui.mjs ORACLE_NOW_MS).
+const FULL_RUNES_JSON: &str = r#"{"keystone":8005,"primary":[8005,8009,9104,8014],"secondary":[8126,8137],"primaryStyle":8000,"secondaryStyle":8100,"shards":[5008,5010,5011]}"#;
+
 const ORACLE_NOW_MS: f64 = 1_700_000_000_000.0;
 
 fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> T {
@@ -228,18 +231,8 @@ fn match_rows_reproduce_the_js_golden() {
         };
         let t = |key: &str| oracle.t(key);
         let view = row_view(&row_of(&args[0]), &env, &t);
-        let mut actual = project_row(&view, &t);
-        let mut expected = expected.clone();
-        if lang != "en" {
-            // The relative time follows the UI language in the JS
-            // (`Intl.RelativeTimeFormat`); the port has English only until a
-            // per-language formatter lands in `profile_history::time`. The gap
-            // is pinned: the golden speaks the language, the port English.
-            assert_eq!(view.time, "2 hours ago", "{id}: the gap is the language");
-            assert_eq!(expected["time"], json!("vor 2 Stunden"), "{id}");
-            actual["time"] = Value::Null;
-            expected["time"] = Value::Null;
-        }
+        let actual = project_row(&view, &t);
+        let expected = expected.clone();
         assert_case(id, &actual, &expected);
     }
 }
@@ -354,6 +347,85 @@ fn the_rune_board_reproduces_the_js_golden() {
     }
 }
 
+/// The titles of the chosen options of a recorded board, tree selector rows
+/// left out, in drawing order; and the number of option images.
+fn chosen_and_total(board: &Value) -> (Vec<String>, usize) {
+    let (mut chosen, mut total) = (Vec::new(), 0);
+    for line in board["cols"]
+        .as_array()
+        .expect("columns")
+        .iter()
+        .flat_map(|col| col.as_array().expect("lines"))
+    {
+        let groups: Vec<&Value> = match (line["options"].as_array(), line["shards"].as_array()) {
+            (Some(options), _)
+                if line["line"]
+                    .as_str()
+                    .is_some_and(|name| name.ends_with("trees")) =>
+            {
+                total += options.len();
+                continue;
+            }
+            (Some(options), _) => options.iter().collect(),
+            (None, Some(rows)) => rows
+                .iter()
+                .flat_map(|row| row.as_array().expect("row"))
+                .collect(),
+            _ => continue,
+        };
+        total += groups.len();
+        chosen.extend(
+            groups
+                .iter()
+                .filter(|option| option["on"] == json!(true))
+                .map(|option| option["title"].as_str().expect("a title").to_owned()),
+        );
+    }
+    (chosen, total)
+}
+
+#[test]
+fn the_full_rune_board_needs_trees_the_catalog_does_not_carry() {
+    // The old UI keeps the runesReforged document it fetches from Data Dragon
+    // itself (shared.js `loadMeta`) and draws every option of every slot with
+    // the chosen ones lit. `get_static_meta` flattens that document into an id
+    // index — the slots are gone — so the port draws the compact board. The
+    // recorded full board pins what is missing: the same chosen runes, plus
+    // the unchosen options and the tree selector rows.
+    let oracle = Oracle::load();
+    let t = |key: &str| oracle.t(key);
+    let compact_golden = oracle
+        .op("runeBoard")
+        .into_iter()
+        .find(|(id, _, _)| *id == "board-full")
+        .expect("recorded")
+        .2
+        .clone();
+    let full = oracle
+        .op("runeBoardTrees")
+        .into_iter()
+        .find(|(id, _, _)| *id == "board-tree-full")
+        .expect("recorded")
+        .2
+        .clone();
+    let (compact_chosen, compact_total) = chosen_and_total(&compact_golden);
+    let (full_chosen, full_total) = chosen_and_total(&full);
+    assert_eq!(compact_chosen, full_chosen, "the same runes are lit");
+    assert!(full_total > compact_total + 6, "the full board draws the unchosen options and the selectors: {full_total} vs {compact_total}");
+    // What the port draws is the compact recording.
+    let ours = rune_board(
+        Some(&serde_json::from_str::<Value>(FULL_RUNES_JSON).expect("json")),
+        &oracle.assets,
+        &t,
+    )
+    .expect("a board");
+    assert_eq!(ours.columns.len(), 2);
+    assert_eq!(
+        compact_golden["cols"].as_array().expect("columns").len(),
+        ours.columns.len()
+    );
+}
+
 #[test]
 fn the_player_rune_strip_reproduces_the_js_golden() {
     let oracle = Oracle::load();
@@ -416,7 +488,7 @@ fn the_skill_panel_reproduces_the_js_golden() {
     for (id, args, expected) in cases {
         let row = row_of(&args[2]);
         let me: Option<Participant> = (!args[1].is_null()).then(|| parse(&args[1]));
-        let actual = match panel_participant(row.game_id, me.as_ref()) {
+        let actual = match panel_participant(row.game_id.get(), me.as_ref()) {
             None => json!({ "present": false }),
             Some(participant_id) => {
                 let points = match &args[0] {
@@ -429,7 +501,7 @@ fn the_skill_panel_reproduces_the_js_golden() {
                 match skill_panel(&points, &t) {
                     None => json!({ "present": false, "removed": true }),
                     Some(panel) => {
-                        let champion_id = me.as_ref().and_then(|me| me.champion_id);
+                        let champion_id = me.as_ref().and_then(|me| me.champion_id.get());
                         let mut prio = Vec::new();
                         for (index, key) in panel.priority.iter().enumerate() {
                             if index > 0 {
@@ -477,7 +549,7 @@ fn the_gold_curve_reproduces_the_js_golden() {
         let row = row_of(&args[2]);
         let me: Option<Participant> = (!args[1].is_null()).then(|| parse(&args[1]));
         let connected = args.get(3).is_none_or(|flag| flag != &json!(false));
-        let curve = panel_participant(row.game_id, me.as_ref())
+        let curve = panel_participant(row.game_id.get(), me.as_ref())
             .filter(|_| connected)
             .and_then(|participant_id| {
                 let timeline: V5Timeline = match &args[0] {
@@ -560,7 +632,7 @@ fn the_teams_of_a_detail_reproduce_the_js_golden() {
         let me = find_self(&participants, &row, account.as_ref());
         let context = detail_context(&row, &detail);
         let env = TeamsEnv {
-            game_id: row.game_id,
+            game_id: row.game_id.get(),
             context: &context,
             assets: &oracle.assets,
             lang: "en",
@@ -588,7 +660,7 @@ fn the_teams_of_a_detail_reproduce_the_js_golden() {
                         "toggle": toggle,
                         "toggleAttrs": toggle.then(|| json!({
                             "expanded": "false",
-                            "controls": format!("md-player-detail-{}-{}", row.game_id.expect("a game id"), player.participant_id.expect("a participant id")),
+                            "controls": format!("md-player-detail-{}-{}", row.game_id.get().expect("a game id"), player.participant_id.expect("a participant id")),
                             "title": label,
                             "label": format!("{label}: {}", player.display_name),
                             "type": "button",
@@ -648,7 +720,7 @@ fn the_history_source_rule_reproduces_the_js_golden() {
         let (shown, source) = select_history(stored, &live, queue_id);
         let note = HistoryNote::after_fill(shown.len(), source);
         let actual = json!({
-            "shown": if shown.is_empty() { json!([]) } else { json!([shown.iter().map(|row| row.game_id).collect::<Vec<_>>()]) },
+            "shown": if shown.is_empty() { json!([]) } else { json!([shown.iter().map(|row| row.game_id.get()).collect::<Vec<_>>()]) },
             "empty": shown.is_empty().then(|| json!({ "kind": "nodata", "title": "state.nodata", "body": "history.empty" })),
             "notes": [note.text(&t)],
         });
@@ -678,8 +750,8 @@ fn the_queue_filter_keeps_only_the_chosen_queue_of_the_live_window() {
     let live: Vec<HistoryRow> = [(1, Some(420)), (2, Some(440)), (3, Some(420)), (4, None)]
         .iter()
         .map(|(game_id, queue_id)| HistoryRow {
-            game_id: Some(*game_id),
-            queue_id: *queue_id,
+            game_id: Some(*game_id).into(),
+            queue_id: (*queue_id).into(),
             ..HistoryRow::default()
         })
         .collect();
@@ -687,7 +759,7 @@ fn the_queue_filter_keeps_only_the_chosen_queue_of_the_live_window() {
         select_history(Some(Vec::new()), &live, queue_id)
             .0
             .iter()
-            .map(|row| row.game_id)
+            .map(|row| row.game_id.get())
             .collect::<Vec<_>>()
     };
     assert_eq!(ids(Some(420)), [Some(1), Some(3)]);
@@ -853,20 +925,48 @@ fn the_row_time_needs_a_real_timestamp() {
 
 #[test]
 fn the_typed_rows_read_leniently_and_write_back_their_keys() {
-    // A mistyped field reads as unknown instead of failing the row, and a
-    // row written again keeps exactly the keys it had (no nulls appear).
+    // A mistyped field reads as a key that was not there instead of failing
+    // the row, and a row written again keeps exactly the keys it had — an
+    // explicit null included.
     let row: HistoryRow = parse(&json!({
-        "gameId": 5, "championId": "x", "kills": "7", "win": "true", "items": [3153, 0, 1.5, null], "spells": [4, null],
+        "gameId": 5, "championId": "x", "kills": "7", "win": "true", "position": null,
+        "items": [3153, 0, 1.5, null], "spells": [4, null], "runes": null,
     }));
-    assert_eq!(row.game_id, Some(5));
-    assert_eq!(row.champion_id, None);
-    assert_eq!(row.kills, None);
-    assert_eq!(row.win, None);
-    assert_eq!(row.items, Some(vec![3153, 0]));
-    assert_eq!(row.spells, Some(vec![Some(4), None]));
+    assert_eq!(row.game_id.get(), Some(5));
+    assert_eq!(
+        row.champion_id,
+        Field::Missing,
+        "a string is no champion id"
+    );
+    assert_eq!(row.kills, Field::Missing);
+    assert_eq!(row.win, Field::Missing);
+    assert_eq!(
+        row.position,
+        Field::Null,
+        "an explicit null is kept apart from a missing key"
+    );
+    assert_eq!(row.runes, Field::Null);
+    assert_eq!(row.items.value(), Some(&vec![3153, 0]));
+    assert_eq!(row.spells.value(), Some(&vec![Some(4), None]));
     let written = serde_json::to_value(&row).expect("a row serializes");
     assert_eq!(
         written,
-        json!({ "gameId": 5, "items": [3153, 0], "spells": [4, null] })
+        json!({ "gameId": 5, "position": null, "items": [3153, 0], "spells": [4, null], "runes": null })
     );
+}
+
+#[test]
+fn every_state_of_a_field_roundtrips() {
+    // Missing, null and a value, for each lenient reader.
+    for payload in [
+        json!({}),
+        json!({ "gameId": null, "puuid": null, "kills": null, "win": null, "items": null, "spells": null, "runes": null }),
+        json!({ "gameId": 1, "puuid": "p", "kills": 2, "win": false, "items": [1], "spells": [null, 4], "runes": { "keystone": 1 } }),
+    ] {
+        let row: HistoryRow = parse(&payload);
+        assert_eq!(
+            serde_json::to_value(&row).expect("a row serializes"),
+            payload
+        );
+    }
 }

@@ -39,40 +39,44 @@ use self::state::{
 };
 use crate::i18n_ctx;
 use crate::profile::recap::Recap;
-use crate::profile::{host_of, lang_code, AssetsMemo};
+use crate::profile::state::ProfileHost;
+use crate::profile::{host_of, lang_code, use_snapshot_assets};
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
 /// Starts one fill of the list as a task of its own: the chain outlives the
 /// component that started it, and only the newest fill renders.
-pub fn spawn_fill(app: &AppState, mount: u64) {
+pub fn spawn_fill(app: &AppState, build: u64) {
     let host = host_of(app);
     spawn_forever(async move {
-        fill_history(&host, host.app.profile.backend.as_ref(), mount).await;
+        fill_history(&host, host.app.profile.backend.as_ref(), build).await;
     });
 }
 
-/// The manual sync of the bar.
-pub fn spawn_sync(app: &AppState, mount: u64) {
+/// The manual sync of the bar, for the build on the page when it was clicked.
+pub fn spawn_sync(app: &AppState) {
     let host = host_of(app);
     spawn_forever(async move {
-        run_sync(&host, host.app.profile.backend.as_ref(), mount).await;
+        let build = host.with_history(|history| history.current_build());
+        run_sync(&host, host.app.profile.backend.as_ref(), build).await;
     });
 }
 
-/// The Riot backfill of the bar.
-pub fn spawn_backfill(app: &AppState, mount: u64) {
+/// The Riot backfill of the bar, for the build on the page when it was
+/// clicked.
+pub fn spawn_backfill(app: &AppState) {
     let host = host_of(app);
     spawn_forever(async move {
-        run_backfill(&host, host.app.profile.backend.as_ref(), mount).await;
+        let build = host.with_history(|history| history.current_build());
+        run_backfill(&host, host.app.profile.backend.as_ref(), build).await;
     });
 }
 
 /// The detail request of a row that was just opened.
-pub fn spawn_detail(app: &AppState, game_id: i64) {
+pub fn spawn_detail(app: &AppState, game_id: i64, request: u64) {
     let host = host_of(app);
     spawn_forever(async move {
-        load_detail(&host, host.app.profile.backend.as_ref(), game_id).await;
+        load_detail(&host, host.app.profile.backend.as_ref(), game_id, request).await;
     });
 }
 
@@ -93,11 +97,12 @@ pub fn spawn_timeline_v5(app: &AppState, game_id: i64) {
     });
 }
 
-/// The `match-history` event: rebuilds the list of the own overview.
+/// The `match-history` event: rebuilds the bar and the list of the own
+/// overview.
 pub fn handle_match_history(app: &AppState) {
     let host = host_of(app);
-    if let Some(mount) = on_match_history(&host) {
-        spawn_fill(app, mount);
+    if let Some(build) = on_match_history(&host) {
+        spawn_fill(app, build);
     }
 }
 
@@ -122,37 +127,47 @@ pub fn ShapeNode(shape: SvgShape) -> Element {
 #[component]
 pub fn HistorySection(live: Vec<HistoryRow>, lang: Lang) -> Element {
     let app = use_context::<AppState>();
-    let mount = use_hook({
+    // The host number belongs to this component; the builds of its bar and
+    // body come and go with every `match-history` event.
+    let host_number = use_hook({
         let app = app.clone();
         move || {
             let mut history = app.profile.history;
-            let mount = history.write().begin_host(live);
-            spawn_fill(&app, mount);
-            mount
+            let (host_number, build) = {
+                let mut state = history.write();
+                let host_number = state.begin_host(live);
+                (host_number, state.current_build())
+            };
+            spawn_fill(&app, build);
+            host_number
         }
     });
     use_drop({
         let app = app.clone();
         move || {
             let mut history = app.profile.history;
-            history.write().end_host(mount);
+            history.write().end_host(host_number);
         }
     });
-    rsx! { HistoryView { mount, lang } }
+    rsx! { HistoryView { lang } }
 }
 
 /// The page of the history: the filter bar and the body, as the state holds
 /// them.
 #[component]
-pub fn HistoryView(mount: u64, lang: Lang) -> Element {
+pub fn HistoryView(lang: Lang) -> Element {
     let app = use_context::<AppState>();
-    let (body, generation) = {
+    let (body, generation, build) = {
         let history = app.profile.history.read();
-        (history.body.clone(), history.generation)
+        (
+            history.body.clone(),
+            history.generation,
+            history.current_build(),
+        )
     };
     rsx! {
         div { id: "profile-history", class: "profile-history",
-            HistoryBar { mount, lang }
+            HistoryBar { build_id: build, lang }
             div { class: "history-body",
                 match body {
                     HistoryBody::Pending => rsx! {},
@@ -176,9 +191,9 @@ pub fn HistoryView(mount: u64, lang: Lang) -> Element {
 /// the wheel and the keyboard stay inside it.
 #[component]
 pub fn MatchesSection(rows: Vec<HistoryRow>, generation: u64, lang: Lang) -> Element {
-    let assets = use_context::<AssetsMemo>();
+    let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
-    let chart = perf_chart(&rows, &assets.read(), lang_code(lang), &t);
+    let chart = perf_chart(&rows, &assets, lang_code(lang), &t);
     rsx! {
         if let Some(chart) = chart {
             div { class: "profile-section",

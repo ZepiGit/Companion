@@ -17,6 +17,7 @@
 mod common;
 
 use common::{assert_json_close, repo_root};
+use companion_core::profile_history::field::Field;
 use companion_ipc::{
     GameIdArgs, GetMatchHistoryArgs, HistoryRow, MatchDetail, RiotBackfillArgs, SyncAnswer,
     Timeline, V5Timeline,
@@ -55,36 +56,27 @@ fn roundtrip<T: Serialize + DeserializeOwned + std::fmt::Debug>(payload: &Value)
     typed
 }
 
-fn without_nulls(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => Value::Object(
-            map.iter()
-                .filter(|(_, item)| !item.is_null())
-                .map(|(key, item)| (key.clone(), without_nulls(item)))
-                .collect(),
-        ),
-        Value::Array(items) => Value::Array(items.iter().map(without_nulls).collect()),
-        other => other.clone(),
-    }
-}
-
 #[test]
 fn the_stored_history_roundtrips_row_by_row() {
     let rows: Vec<HistoryRow> = roundtrip(&fixture("history_rows_db"));
     assert_eq!(rows.len(), 5);
-    assert_eq!(rows[0].game_id, Some(7_301_234_567));
-    assert_eq!(rows[0].damage_dealt, Some(24_500.0));
-    assert_eq!(rows[0].win, Some(true));
+    assert_eq!(rows[0].game_id, Field::Value(7_301_234_567));
+    assert_eq!(rows[0].damage_dealt, Field::Value(24_500.0));
+    assert_eq!(rows[0].win, Field::Value(true));
     assert_eq!(
         rows[2].placement,
-        Some(3),
+        Field::Value(3),
         "an Arena row keeps its placement"
     );
-    assert_eq!(rows[3].damage_dealt, None, "a schema-v2 row has no damage");
-    assert_eq!(rows[4].win, None, "a remake has no result");
+    assert_eq!(
+        rows[3].damage_dealt,
+        Field::Missing,
+        "a schema-v2 row has no damage"
+    );
+    assert_eq!(rows[4].win, Field::Missing, "a remake has no result");
     assert_eq!(
         rows[4].items,
-        Some(vec![]),
+        Field::Value(vec![]),
         "an empty item list stays a list"
     );
 }
@@ -94,7 +86,7 @@ fn the_client_window_roundtrips() {
     let rows: Vec<HistoryRow> = roundtrip(&fixture("history_rows_live"));
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].position.as_deref(), Some("ADC"));
-    assert_eq!(rows[1].subteam_id, Some(2));
+    assert_eq!(rows[1].subteam_id, Field::Value(2));
 }
 
 #[test]
@@ -110,12 +102,13 @@ fn a_match_detail_roundtrips_from_both_producers() {
     );
     let stored: MatchDetail = roundtrip(&fixture("match_details_db"));
     let stored_parts = stored.participants.as_ref().expect("participants");
-    assert_eq!(stored_parts[0].profile_icon_id, Some(4568));
+    assert_eq!(stored_parts[0].profile_icon_id, Field::Value(4568));
     assert_eq!(
-        stored_parts[1].puuid, None,
+        stored_parts[1].puuid,
+        Field::Missing,
         "a substitute key is never sent as a puuid"
     );
-    assert_eq!(stored.duration_sec, Some(1100.0));
+    assert_eq!(stored.duration_sec, Field::Value(1100.0));
 }
 
 #[test]
@@ -123,7 +116,7 @@ fn the_timelines_roundtrip() {
     let timeline: Timeline = roundtrip(&fixture("timeline"));
     let skills = timeline.skills_of(1);
     assert_eq!(skills.len(), 5);
-    assert_eq!(skills[4].slot, Some(4));
+    assert_eq!(skills[4].slot, Field::Value(4));
     assert!(
         timeline.skills_of(9).is_empty(),
         "an unknown player has no skills"
@@ -133,10 +126,13 @@ fn the_timelines_roundtrip() {
     assert_eq!(own.gold.as_ref().map(Vec::len), Some(3));
     let kill = &own.events.as_ref().expect("events")[0];
     assert_eq!(kill.kind.as_deref(), Some("kill"));
-    assert_eq!((kill.killer_id, kill.victim_id), (Some(4), Some(6)));
     assert_eq!(
-        v5.participant(6).and_then(|p| p.events.clone()),
-        Some(vec![])
+        (kill.killer_id, kill.victim_id),
+        (Field::Value(4), Field::Value(6))
+    );
+    assert_eq!(
+        v5.participant(6).map(|p| p.events.clone()),
+        Some(Field::Value(vec![]))
     );
 }
 
@@ -155,48 +151,74 @@ fn the_answers_of_the_sync_commands_roundtrip() {
     }
     let stopped: SyncAnswer = roundtrip(&answers["backfillStopped"]);
     assert_eq!(stopped.error.as_deref(), Some("HTTP 429"));
-    assert_eq!(stopped.stopped_at, Some(40));
+    assert_eq!(stopped.stopped_at, Field::Value(40));
 }
 
 #[test]
-fn the_preview_fixtures_read_and_write_back_without_their_nulls() {
+fn the_preview_fixtures_read_and_write_back_unchanged() {
+    // The mock writes an explicit `null` where the backend omits the key
+    // (`position: null` of an ARAM row), and tags its timeline with the game it
+    // answers for. Both stay exactly as written.
     let matches = preview("fixture-matches");
     assert!(
         matches
             .as_array()
             .expect("rows")
             .iter()
-            .any(|row| row["position"].is_null()),
-        "the mock writes an explicit null where the backend omits the key"
+            .any(|row| row["position"].is_null() && row.get("position").is_some()),
+        "the mock writes an explicit null"
     );
-    let rows: Vec<HistoryRow> = serde_json::from_value(matches.clone()).expect("the rows read");
+    let rows: Vec<HistoryRow> = roundtrip(&matches);
     assert_eq!(rows.len(), 8);
-    assert_json_close(
-        &serde_json::to_value(&rows).expect("they write"),
-        &without_nulls(&matches),
-    );
+    assert!(rows.iter().any(|row| row.position == Field::Null));
+    assert!(rows.iter().any(|row| row.position.is_some()));
 
-    let detail: MatchDetail = serde_json::from_value(preview("fixture-detail")).expect("it reads");
-    assert_json_close(
-        &serde_json::to_value(&detail).expect("it writes"),
-        &preview("fixture-detail"),
-    );
-    assert_eq!(detail.participants.as_ref().map(Vec::len), Some(10));
+    let detail: MatchDetail = roundtrip(&preview("fixture-detail"));
+    assert_eq!(detail.participants.value().map(Vec::len), Some(10));
 
-    // The mock tags its timeline with the game id it answers for; the backend
-    // writes the participants only.
-    let mut tagged = preview("fixture-timeline");
-    assert_eq!(
-        tagged.as_object_mut().expect("an object").remove("gameId"),
-        Some(json!(9_000_001))
-    );
-    let timeline: Timeline = roundtrip(&tagged);
+    let timeline: Timeline = roundtrip(&preview("fixture-timeline"));
+    assert_eq!(timeline.game_id, Field::Value(9_000_001));
     assert_eq!(timeline.skills_of(2).len(), 12);
     let v5: V5Timeline = roundtrip(&preview("fixture-timeline-v5"));
     assert_eq!(
-        v5.participant(4)
-            .and_then(|p| p.gold.as_ref().map(Vec::len)),
+        v5.participant(4).and_then(|p| p.gold.value().map(Vec::len)),
         Some(8)
+    );
+}
+
+#[test]
+fn an_explicit_null_stays_apart_from_a_missing_key_in_every_payload() {
+    // The producers omit what they do not know; anything that writes a null
+    // (the mock, a hand-made fixture) must come back with it.
+    let row = json!({ "gameId": 1, "position": null, "kills": null, "win": null, "items": null, "spells": null, "runes": null });
+    assert_eq!(
+        serde_json::to_value(serde_json::from_value::<HistoryRow>(row.clone()).expect("reads"))
+            .expect("writes"),
+        row
+    );
+    let detail = json!({ "gameId": null, "participants": [{ "participantId": 1, "puuid": null, "name": null, "teamId": null }] });
+    assert_eq!(
+        serde_json::to_value(serde_json::from_value::<MatchDetail>(detail.clone()).expect("reads"))
+            .expect("writes"),
+        detail
+    );
+    let timeline = json!({ "participants": { "1": { "items": null, "skills": [{ "t": null, "slot": null }] } } });
+    assert_eq!(
+        serde_json::to_value(serde_json::from_value::<Timeline>(timeline.clone()).expect("reads"))
+            .expect("writes"),
+        timeline
+    );
+    let v5 = json!({ "participants": { "1": { "gold": [{ "t": null, "g": 5 }], "events": [{ "t": 1, "type": "kill", "killerId": null, "victimId": 2, "assists": null }] } } });
+    assert_eq!(
+        serde_json::to_value(serde_json::from_value::<V5Timeline>(v5.clone()).expect("reads"))
+            .expect("writes"),
+        v5
+    );
+    let answer = json!({ "synced": null, "total": 3, "error": null });
+    assert_eq!(
+        serde_json::to_value(serde_json::from_value::<SyncAnswer>(answer.clone()).expect("reads"))
+            .expect("writes"),
+        answer
     );
 }
 
@@ -211,16 +233,16 @@ fn a_mistyped_row_still_reads_and_a_mistyped_timeline_point_reads_as_unknown() {
     let first = &rows[0];
     assert_eq!(
         (first.game_id, first.kills, first.win),
-        (Some(1), None, None)
+        (Field::Value(1), Field::Missing, Field::Missing)
     );
-    assert_eq!(first.items, None);
+    assert_eq!(first.items, Field::Missing);
     let v5: V5Timeline = serde_json::from_value(json!({
         "participants": { "1": { "gold": [{ "t": "x", "g": 5 }, 3], "events": "none" } }
     }))
     .expect("it reads");
     let player = v5.participant(1).expect("the player");
     assert_eq!(player.gold.as_ref().map(Vec::len), Some(2));
-    assert_eq!(player.events, None);
+    assert_eq!(player.events, Field::Missing);
 }
 
 #[test]

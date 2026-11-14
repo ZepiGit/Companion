@@ -11,17 +11,16 @@ use dioxus::prelude::*;
 use super::spawn_timeline;
 use super::state::TimelineView;
 use crate::i18n_ctx;
-use crate::profile::image::FallbackImg;
-use crate::profile::AssetsMemo;
+use crate::image::FallbackImg;
+use crate::profile::use_snapshot_assets;
 use crate::state::AppState;
 
 /// One ability tile: the real ability image (from championFull.json, with the
 /// retry of every image) and the letter as a permanent fallback and key hint.
 #[component]
 fn AbilityTile(champion_id: Option<i64>, ability: &'static str, small: bool) -> Element {
-    let assets = use_context::<AssetsMemo>();
+    let assets = use_snapshot_assets();
     let url = champion_id.and_then(|id| {
-        let assets = assets.read();
         let champion = assets.champ_by_id(id)?;
         assets.ability_icon_url_of(champion, ability)
     });

@@ -17,19 +17,19 @@ const HEIGHT: f64 = 110.0;
 pub fn gold_at(gold: &[GoldPoint], t: f64) -> Option<f64> {
     let mut previous: Option<&GoldPoint> = None;
     for point in gold {
-        let at = point.t.unwrap_or(0.0);
+        let at = point.t.get().unwrap_or(0.0);
         if at == t {
-            return point.g;
+            return point.g.get();
         }
         if at > t {
             let previous = previous?;
-            let span = match at - previous.t.unwrap_or(0.0) {
+            let span = match at - previous.t.get().unwrap_or(0.0) {
                 span if span == 0.0 || span.is_nan() => 1.0,
                 span => span,
             };
-            let fraction = (t - previous.t.unwrap_or(0.0)) / span;
-            let before = previous.g.unwrap_or(0.0);
-            return Some((before + fraction * (point.g.unwrap_or(0.0) - before)).round());
+            let fraction = (t - previous.t.get().unwrap_or(0.0)) / span;
+            let before = previous.g.get().unwrap_or(0.0);
+            return Some((before + fraction * (point.g.get().unwrap_or(0.0) - before)).round());
         }
         previous = Some(point);
     }
@@ -63,10 +63,10 @@ pub fn gold_curve(
     let gold = participant.gold.as_deref().filter(|gold| gold.len() >= 2)?;
     let tmax = gold
         .iter()
-        .fold(1.0_f64, |max, point| max.max(point.t.unwrap_or(0.0)));
+        .fold(1.0_f64, |max, point| max.max(point.t.get().unwrap_or(0.0)));
     let gmax = gold
         .iter()
-        .fold(1.0_f64, |max, point| max.max(point.g.unwrap_or(0.0)));
+        .fold(1.0_f64, |max, point| max.max(point.g.get().unwrap_or(0.0)));
     let x = |t: f64| js_fixed(6.0 + (t / tmax) * (WIDTH - 12.0), 1);
     let y = |g: f64| js_fixed(HEIGHT - 6.0 - (g / gmax) * (HEIGHT - 14.0), 1);
 
@@ -80,8 +80,8 @@ pub fn gold_curve(
         .map(|point| {
             format!(
                 "{},{}",
-                x(point.t.unwrap_or(0.0)),
-                y(point.g.unwrap_or(0.0))
+                x(point.t.get().unwrap_or(0.0)),
+                y(point.g.get().unwrap_or(0.0))
             )
         })
         .collect();
@@ -99,10 +99,10 @@ pub fn gold_curve(
     // Kill markers: circles on the curve at the event time, with the gold
     // interpolated.
     for event in participant.events.iter().flatten() {
-        if event.kind.as_deref() != Some("kill") || event.victim_id.is_none() {
+        if event.kind.as_deref() != Some("kill") || event.victim_id.get().is_none() {
             continue;
         }
-        let at = event.t.unwrap_or(0.0);
+        let at = event.t.get().unwrap_or(0.0);
         let Some(amount) = gold_at(gold, at) else {
             continue;
         };

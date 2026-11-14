@@ -99,13 +99,14 @@ pub struct SkillPanel {
 pub fn skill_panel(points: &[SkillPoint], t: &dyn Fn(&str) -> String) -> Option<SkillPanel> {
     let mut sorted: Vec<&SkillPoint> = points.iter().collect();
     sorted.sort_by(|a, b| {
-        a.t.unwrap_or(0.0)
-            .partial_cmp(&b.t.unwrap_or(0.0))
+        a.t.get()
+            .unwrap_or(0.0)
+            .partial_cmp(&b.t.get().unwrap_or(0.0))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     let raw: Vec<&'static str> = sorted
         .iter()
-        .filter_map(|point| slot_letter(point.slot))
+        .filter_map(|point| slot_letter(point.slot.get()))
         .collect();
     if raw.is_empty() {
         return None;

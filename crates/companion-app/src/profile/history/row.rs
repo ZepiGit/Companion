@@ -19,8 +19,8 @@ use dioxus::prelude::*;
 use super::detail::MatchDetailPanel;
 use super::spawn_detail;
 use crate::i18n_ctx;
-use crate::profile::image::FallbackImg;
-use crate::profile::{lang_code, now_ms, AssetsMemo};
+use crate::image::FallbackImg;
+use crate::profile::{lang_code, now_ms, use_snapshot_assets};
 use crate::state::AppState;
 
 /// An image of the row: the catalog URL, with the retry of every image.
@@ -66,10 +66,9 @@ fn RunesBox(preview: RunesPreview) -> Element {
 #[component]
 pub fn MatchEntry(row: HistoryRow, lang: Lang) -> Element {
     let app = use_context::<AppState>();
-    let assets = use_context::<AssetsMemo>();
+    let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let view = {
-        let assets = assets.read();
         let env = RowEnv {
             assets: &assets,
             lang: lang_code(lang),
@@ -97,8 +96,9 @@ pub fn MatchEntry(row: HistoryRow, lang: Lang) -> Element {
             }
             built.set(true);
             let mut history = app.profile.history;
-            if history.write().open_panel(game_id) {
-                spawn_detail(&app, game_id);
+            let request = history.write().open_panel(game_id);
+            if let Some(request) = request {
+                spawn_detail(&app, game_id, request);
             }
         }
     });

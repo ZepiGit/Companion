@@ -11,6 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::data::HistoryRow;
+use super::field::Field;
 
 /// The most matches read at once: what the stats line can carry without the
 /// list growing endlessly (the backend caps the count at 200).
@@ -47,7 +48,7 @@ pub fn select_history(
         Some(rows) if !rows.is_empty() => (rows, HistorySource::Stored),
         _ => (
             live.iter()
-                .filter(|row| queue_id.is_none() || row.queue_id == queue_id)
+                .filter(|row| queue_id.is_none() || row.queue_id.get() == queue_id)
                 .take(HISTORY_LIMIT as usize)
                 .cloned()
                 .collect(),
@@ -126,7 +127,12 @@ pub fn sync_outcome(answer: Result<SyncAnswer, String>) -> RunOutcome {
             note: HistoryNote::SyncFailed(error),
             reload: false,
         },
-        Ok(answer) => match answer.error.filter(|error| !error.is_empty()) {
+        Ok(answer) => match answer
+            .error
+            .value()
+            .filter(|error| !error.is_empty())
+            .cloned()
+        {
             Some(error) => RunOutcome {
                 note: if error == "disconnected" {
                     HistoryNote::Disconnected
@@ -136,7 +142,7 @@ pub fn sync_outcome(answer: Result<SyncAnswer, String>) -> RunOutcome {
                 reload: false,
             },
             None => RunOutcome {
-                note: match answer.synced.unwrap_or(0) {
+                note: match answer.synced.get().unwrap_or(0) {
                     n if n > 0 => HistoryNote::SyncedNew(n),
                     _ => HistoryNote::UpToDate,
                 },
@@ -156,9 +162,14 @@ pub fn backfill_outcome(answer: Result<SyncAnswer, String>) -> RunOutcome {
             reload: false,
         },
         Ok(answer) => RunOutcome {
-            note: match answer.error.filter(|error| !error.is_empty()) {
+            note: match answer
+                .error
+                .value()
+                .filter(|error| !error.is_empty())
+                .cloned()
+            {
                 Some(error) => HistoryNote::BackfillPartial(error),
-                None => match answer.synced.unwrap_or(0) {
+                None => match answer.synced.get().unwrap_or(0) {
                     n if n > 0 => HistoryNote::BackfillDone(n),
                     _ => HistoryNote::UpToDate,
                 },
@@ -172,19 +183,19 @@ pub fn backfill_outcome(answer: Result<SyncAnswer, String>) -> RunOutcome {
 /// and `riot_backfill` (`synced`, `total`, `stoppedAt`, and `error` when a run
 /// stopped early): the bar reads how many games were added and why a run
 /// stopped. A command that cannot run at all answers with an error instead.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncAnswer {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub synced: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub detail_backfilled: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stopped_at: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Field::is_missing")]
+    pub synced: Field<i64>,
+    #[serde(default, skip_serializing_if = "Field::is_missing")]
+    pub total: Field<i64>,
+    #[serde(default, skip_serializing_if = "Field::is_missing")]
+    pub detail_backfilled: Field<i64>,
+    #[serde(default, skip_serializing_if = "Field::is_missing")]
+    pub stopped_at: Field<i64>,
+    #[serde(default, skip_serializing_if = "Field::is_missing")]
+    pub error: Field<String>,
 }
 
 /// The stored region (`recRegion_v1`), `GLOBAL` while none is chosen.

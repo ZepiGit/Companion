@@ -180,6 +180,43 @@ test("the match-history event reloads the own list and leaves a foreign profile 
   await expect(page.locator(".history-bar")).toHaveCount(0);
 });
 
+// The store answers only once the test says so, so a list that changes after
+// the event can only come from a request the bar made after it.
+const STORED_LATER = `(answer, args) => window.__stored ? (${STORED})(answer, args) : answer`;
+
+test("after the match-history event a queue change still updates the list and the note", async ({ page }) => {
+  await overrideCommands(page, { get_match_history: STORED_LATER });
+  await openProfile(page);
+  const own = (await invokeCalls(page, "get_match_history")).length;
+  await page.evaluate(() => window.previewRuntime.emit("match-history", {}));
+  await expect.poll(async () => (await invokeCalls(page, "get_match_history")).length).toBe(own + 1);
+  await expect(page.locator(".match-row")).toHaveCount(ROWS);
+
+  await page.evaluate(() => { window.__stored = true; });
+  await page.locator("#history-queue").selectOption("420");
+  await expect(page.locator(".match-row")).toHaveCount(3);
+  await expect(page.locator("#history-note")).toHaveText("3 games stored locally");
+  await expect(page.locator(".recap-summary")).toContainText("3 games");
+  await expect(page.locator(".perf-block")).toHaveCount(1);
+});
+
+test("after the match-history event the sync button still reloads the list and the note", async ({ page }) => {
+  await overrideCommands(page, { get_match_history: STORED_LATER });
+  await openProfile(page);
+  const own = (await invokeCalls(page, "get_match_history")).length;
+  await page.evaluate(() => window.previewRuntime.emit("match-history", {}));
+  await expect.poll(async () => (await invokeCalls(page, "get_match_history")).length).toBe(own + 1);
+  await expect(page.locator(".match-row")).toHaveCount(ROWS);
+
+  await page.evaluate(() => { window.__stored = true; });
+  const sync = page.locator(".history-sync").first();
+  await sync.click();
+  await expect(page.locator(".match-row")).toHaveCount(3);
+  await expect(page.locator("#history-note")).not.toHaveText("Live from client — not synced yet");
+  await expect(page.locator(".recap-summary")).toContainText("3 games");
+  await expect(sync).toBeEnabled();
+});
+
 test("a row opens with Enter and Space, and showing it again does not fetch it again", async ({ page }) => {
   await openProfile(page);
   // The second row is gameId 9_000_001: the fixtures provide its detail and timelines.

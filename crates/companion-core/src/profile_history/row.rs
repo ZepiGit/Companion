@@ -116,7 +116,7 @@ fn queue_label(row: &HistoryRow, context: &GameContext, t: &dyn Fn(&str) -> Stri
     if matches!(context.mode, "ARAM" | "MAYHEM" | "ARENA" | "UNKNOWN") {
         return mode_label(context.mode, t);
     }
-    let key = match row.queue_id {
+    let key = match row.queue_id.get() {
         Some(420) => Some("queue.solo"),
         Some(440) => Some("queue.flex"),
         Some(450) => Some("queue.aram"),
@@ -233,15 +233,15 @@ fn stat_text(value: Option<f64>) -> String {
 /// `matchRow`: the view of one game.
 pub fn row_view(row: &HistoryRow, env: &RowEnv<'_>, t: &dyn Fn(&str) -> String) -> RowView {
     let context = game_context(
-        row.queue_id,
+        row.queue_id.get(),
         row.game_mode.as_deref(),
         row.position.as_deref(),
     );
-    let (state, result) = match_result(row.win, row.placement, context.mode, t);
+    let (state, result) = match_result(row.win.get(), row.placement.get(), context.mode, t);
     let triple = KdaTriple {
-        kills: row.kills,
-        deaths: row.deaths,
-        assists: row.assists,
+        kills: row.kills.get(),
+        deaths: row.deaths.get(),
+        assists: row.assists.get(),
     };
 
     let badges = match_badges(&row.match_row(), context.mode)
@@ -270,10 +270,10 @@ pub fn row_view(row: &HistoryRow, env: &RowEnv<'_>, t: &dyn Fn(&str) -> String) 
 
     // CS with CS/min after it. Without a usable duration only the raw value
     // shows; no rate is invented.
-    let minutes = row.duration_sec.and_then(profile_duration_minutes);
-    let cs = row.cs.and_then(profile_number);
-    let gold = row.gold.and_then(profile_number);
-    let damage = row.damage_dealt.and_then(profile_number);
+    let minutes = row.duration_sec.get().and_then(profile_duration_minutes);
+    let cs = row.cs.get().and_then(profile_number);
+    let gold = row.gold.get().and_then(profile_number);
+    let damage = row.damage_dealt.get().and_then(profile_number);
     let cs_text = match (cs, minutes) {
         (None, _) => UNKNOWN.to_owned(),
         (Some(cs), None) => js_number_string(cs),
@@ -285,6 +285,7 @@ pub fn row_view(row: &HistoryRow, env: &RowEnv<'_>, t: &dyn Fn(&str) -> String) 
     };
     let duration = row
         .duration_sec
+        .get()
         .and_then(profile_number)
         .filter(|seconds| *seconds > 0.0 && *seconds <= 10800.0)
         .map_or_else(|| UNKNOWN.to_owned(), fmt_time);
@@ -322,20 +323,20 @@ pub fn row_view(row: &HistoryRow, env: &RowEnv<'_>, t: &dyn Fn(&str) -> String) 
     }
 
     RowView {
-        game_id: row.game_id,
+        game_id: row.game_id.get(),
         state,
-        champion: champion_icon(env.assets, row.champion_id),
-        level: row.level.map(js_number_string),
+        champion: champion_icon(env.assets, row.champion_id.get()),
+        level: row.level.get().map(js_number_string),
         queue: queue_label(row, &context, t),
         result,
-        time: profile_time_ago(row.created_at, env.now_ms, env.lang),
+        time: profile_time_ago(row.created_at.get(), env.now_ms, env.lang),
         lane: context.role.map(|role| lane_label(role, t)),
         badges,
         runes,
         spells,
         items,
         stats,
-        kda: [row.kills, row.deaths, row.assists]
+        kda: [row.kills.get(), row.deaths.get(), row.assists.get()]
             .map(|value| stat_text(value.and_then(profile_number))),
         ratio: format!(
             "{} {}",

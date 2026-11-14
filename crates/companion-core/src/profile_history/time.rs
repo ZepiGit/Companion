@@ -1,25 +1,19 @@
 //! The relative time of a match row (`profileTimeAgo`, ui/profile-view.js:595).
 //!
 //! `timeAgo` of ui/dom.js formats through `Intl.RelativeTimeFormat` in the UI
-//! language. This crate has no locale data, and the per-language strings are
-//! not in the main line yet, so [`time_label`] is the one place the language
-//! enters: English for every language (French through the baguette Easter
-//! egg, like dom.js), until a per-language formatter replaces its body.
+//! language; [`crate::relative_time`] rebuilds those strings for every UI
+//! language, so the language enters here exactly as it does in the JS.
 
-use crate::format::time_ago;
-use crate::i18n::baguettify;
+use crate::i18n::Lang;
+use crate::relative_time::time_ago_in;
 
 /// The largest instant a JS `Date` can hold (ms since the epoch).
 const MAX_DATE_MS: f64 = 8.64e15;
 
-/// `timeAgo(ts)` for the language of the UI.
+/// `timeAgo(ts)` for the language code of the UI; an unknown code reads as
+/// English, like the language selector.
 pub fn time_label(timestamp: f64, now: f64, lang: &str) -> String {
-    let english = time_ago(timestamp, now);
-    if lang == "fr" {
-        baguettify(&english)
-    } else {
-        english
-    }
+    time_ago_in(timestamp, now, Lang::from_code(lang).unwrap_or(Lang::En))
 }
 
 /// `profileTimeAgo`: the time since a game; `–` for a missing, zero,

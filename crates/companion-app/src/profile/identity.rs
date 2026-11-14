@@ -17,12 +17,12 @@ use crate::profile::accounts::FavoriteToggle;
 use crate::profile::local_time::use_local_year;
 use crate::profile::ranks::SeasonStripe;
 use crate::profile::search::SearchRow;
-use crate::profile::AssetsMemo;
+use crate::profile::use_snapshot_assets;
 
 /// `.profile-hero`: background, head and season stripe of the shown profile.
 #[component]
 pub fn Hero(data: ProfilePayload, lang: Lang) -> Element {
-    let assets = use_context::<AssetsMemo>();
+    let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let mut search_open = use_signal(|| false);
     // The splash whose load has been reported: a new background starts without
@@ -30,15 +30,12 @@ pub fn Hero(data: ProfilePayload, lang: Lang) -> Element {
     let mut loaded_background = use_signal(|| None::<String>);
     let background = data
         .background_skin_id
-        .and_then(|id| assets.read().profile_background_url(id));
+        .and_then(|id| assets.profile_background_url(id));
     let (icon, icon_fallback) = match data.profile_icon_id {
-        Some(id) => {
-            let assets = assets.read();
-            (
-                assets.profile_icon_url(id),
-                assets.profile_icon_fallback_url(id),
-            )
-        }
+        Some(id) => (
+            assets.profile_icon_url(id),
+            assets.profile_icon_fallback_url(id),
+        ),
         None => (None, None),
     };
     let game_name = data.game_name.clone().filter(|name| !name.is_empty());
@@ -147,6 +144,7 @@ mod tests {
     use super::*;
     use crate::dom_tests::Page;
     use crate::profile::local_time::{LocalZone, PinnedClock, PinnedYear};
+    use crate::profile::AssetsMemo;
     use crate::state::AppState;
 
     type Skin = Rc<Cell<Option<Signal<i64>>>>;

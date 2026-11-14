@@ -6,9 +6,14 @@
 //! The board is the compact one: every option the player chose, plus the
 //! three rows of stat shards. The old UI draws the full runes-reforged tree
 //! (all options of every slot, the chosen ones lit) when the catalog carries
-//! it, and falls back to this compact form without; the catalog of this app
-//! (`get_static_meta`) carries the flat rune index only, so the full tree has
-//! no data to draw from.
+//! it, and falls back to this compact form without. The old UI gets
+//! `LolData.runeTrees` by fetching `runesReforged.json` from the CDN itself
+//! (`loadMeta`, ui/shared.js:507). The backend downloads the same file for
+//! `get_static_meta` but flattens it into the rune index (`parse_meta`,
+//! static_data.rs), so no existing response carries the trees or the slots:
+//! the full board has no data to draw from until the catalog keeps them. The
+//! golden `board-tree-full` records what the old UI draws with trees, and
+//! `the_full_rune_board_needs_trees_the_catalog_does_not_carry` pins the gap.
 
 use serde_json::Value;
 

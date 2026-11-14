@@ -6,6 +6,9 @@
 
 use dioxus::prelude::*;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
 use companion_core::shell::{roving_next, RovingKey, TabId, MAIN_TABS};
@@ -178,17 +181,35 @@ fn TabIcon(tab: TabId) -> Element {
 
 /// The summoner icon of the rail profile entry (`#profile-chip-icon`): the
 /// displayed account's profile icon, the generic avatar while none is known.
+///
+/// `updateProfileChip` builds the source once per call (ui/profile-view.js:
+/// 275-288, 308-310): with the patch unknown it waits for the catalog and
+/// sets the icon once, and a patch that changes later does not touch it. The
+/// version the icon was built with is kept for the icon id it belongs to; a new
+/// account or icon id builds again.
 #[component]
-fn ProfileChipAvatar() -> Element {
+pub(crate) fn ProfileChipAvatar() -> Element {
     let state = use_context::<AppState>();
+    let built = use_hook(|| Rc::new(RefCell::new(None::<(i64, String)>)));
     let (primary, fallback) = match state.profile.chip().and_then(|chip| chip.icon_id) {
         Some(id) => {
-            // Only the patch matters for the icon URL: build the lookup from it
-            // instead of cloning the catalogs into every rail render.
-            let version = match &state.data.static_data.state.read().meta {
-                CatalogState::Ready(meta) => Some(meta.version.clone()),
-                _ => None,
-            };
+            let known = built
+                .borrow()
+                .as_ref()
+                .filter(|(icon, _)| *icon == id)
+                .map(|(_, version)| version.clone());
+            let version = known.or_else(|| {
+                // Only the patch matters for the icon URL: build the lookup from it
+                // instead of cloning the catalogs into every rail render.
+                let live = match &state.data.static_data.state.read().meta {
+                    CatalogState::Ready(meta) => Some(meta.version.clone()),
+                    _ => None,
+                };
+                if let Some(version) = &live {
+                    *built.borrow_mut() = Some((id, version.clone()));
+                }
+                live
+            });
             let assets = Assets {
                 version,
                 ..Assets::default()

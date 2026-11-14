@@ -242,6 +242,21 @@ const CATALOG = {
   },
 };
 
+const RUNE_TREES = [
+  { id: 8000, name: "Precision", icon: "perk-images/Styles/7201_Precision.png", slots: [
+    { runes: [{ id: 8005 }, { id: 8021 }, { id: 8010 }] },
+    { runes: [{ id: 8009 }, { id: 9111 }] },
+    { runes: [{ id: 9104 }, { id: 9105 }] },
+    { runes: [{ id: 8014 }, { id: 8017 }] },
+  ] },
+  { id: 8100, name: "Domination", icon: "perk-images/Styles/7200_Domination.png", slots: [
+    { runes: [{ id: 8112 }, { id: 8128 }] },
+    { runes: [{ id: 8126 }, { id: 8139 }] },
+    { runes: [{ id: 8137 }, { id: 8141 }] },
+    { runes: [{ id: 8135 }, { id: 8105 }] },
+  ] },
+];
+
 function install(catalog) {
   const spec = catalog ?? CATALOG;
   vm.runInContext(
@@ -355,11 +370,18 @@ FixedDate.__profileHistoryOracle = (op, ...args) => {
       install();
       return projectRunesPreview(call("matchRunesPreview", args[0]));
     }
-    case "runeBoard": {
+    case "runeBoard":
+    case "runeBoardTrees": {
       install();
+      // The old UI keeps the runesReforged document it fetches from Data
+      // Dragon (shared.js loadMeta); with it the board draws every option of
+      // every slot. The `Trees` op records that branch.
+      vm.runInContext(`LolData.runeTrees = ${op === "runeBoardTrees" ? JSON.stringify(RUNE_TREES) : "null"};`, sandbox);
       const board = call("mdRuneBoardV2", args[0]);
       if (!board) return null;
       const option = (node) => {
+        // The tree selector row holds bare images.
+        if (node.tag === "img") return { cls: node.className, src: node.src ?? null, title: node.title, on: hasClass(node, "on"), mark: false };
         const img = node.children.find((child) => child.tag === "img");
         const dot = node.children.find((child) => child.tag === "span" && child.className.startsWith("shard-dot"));
         return {
@@ -658,6 +680,11 @@ const history = (n, over = (i) => ({})) => Array.from({ length: n }, (_, i) => r
 const rowCases = [
   c("row-rift-full", "row", row()),
   c("row-rift-de", "row", row(), "de"),
+  c("row-rift-es", "row", row({ createdAt: ago(30 * HOUR) }), "es"),
+  c("row-rift-ko", "row", row({ createdAt: ago(75 * HOUR) }), "ko"),
+  c("row-rift-de-days", "row", row({ createdAt: ago(75 * HOUR) }), "de"),
+  c("row-rift-de-now", "row", row({ createdAt: ago(5_000) }), "de"),
+  c("row-rift-ko-minutes", "row", row({ createdAt: ago(30 * 60_000) }), "ko"),
   c("row-aram", "row", row({ queueId: 450, gameMode: "ARAM", position: null, runes: undefined })),
   c("row-arena-placement", "row", row({ queueId: 1700, gameMode: "CHERRY", placement: 3, win: false, position: undefined })),
   c("row-arena-placement-zero", "row", row({ queueId: 1700, gameMode: "CHERRY", placement: 0 })),
@@ -776,6 +803,9 @@ const runeCases = [
   c("runes-preview-extra-primaries", "runesPreview", { keystone: 8005, primary: [8005, 8009, 9104, 8014, 8112, 8126], secondary: [8126, 8137, 8112], shards: [] }),
   c("runes-preview-unknown-shard", "runesPreview", { keystone: 8005, primary: [8005], shards: [5999] }),
   c("board-full", "runeBoard", FULL_RUNES),
+  c("board-tree-full", "runeBoardTrees", FULL_RUNES),
+  c("board-tree-keystone-only", "runeBoardTrees", { keystone: 8005 }),
+  c("board-tree-unknown-tree", "runeBoardTrees", { keystone: 7777, primary: [7777], secondary: [7776] }),
   c("board-null", "runeBoard", null),
   c("board-keystone-only", "runeBoard", { keystone: 8005 }),
   c("board-no-shards", "runeBoard", { keystone: 8005, primary: [8005, 8009], secondary: [8126] }),

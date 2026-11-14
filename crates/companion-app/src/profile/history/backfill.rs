@@ -37,8 +37,8 @@ fn read_answer(value: Value) -> SyncAnswer {
 /// `runSync`: pulls the games of the client into the local store, then
 /// reloads the list. The flag keeps a second click — on either button — from
 /// pulling the same pages twice.
-pub async fn run_sync(host: &impl ProfileHost, backend: &impl Backend, mount: u64) {
-    if !host.with_history(|history| history.begin_run(SyncKind::Lcu, mount)) {
+pub async fn run_sync(host: &impl ProfileHost, backend: &impl Backend, build: u64) {
+    if !host.with_history(|history| history.begin_run(SyncKind::Lcu, build)) {
         return;
     }
     let answer = backend
@@ -48,7 +48,7 @@ pub async fn run_sync(host: &impl ProfileHost, backend: &impl Backend, mount: u6
     let outcome = sync_outcome(answer);
     host.with_history(|history| history.set_note(outcome.note));
     if outcome.reload {
-        fill_history(host, backend, mount).await;
+        fill_history(host, backend, build).await;
     }
     host.with_history(|history| history.end_run());
 }
@@ -57,8 +57,8 @@ pub async fn run_sync(host: &impl ProfileHost, backend: &impl Backend, mount: u6
 /// longer than the client sync (rate limits). Progress stays when a run
 /// stops on an error, because the writes are idempotent, so the list reloads
 /// after every answer.
-pub async fn run_backfill(host: &impl ProfileHost, backend: &impl Backend, mount: u64) {
-    if !host.with_history(|history| history.begin_run(SyncKind::Riot, mount)) {
+pub async fn run_backfill(host: &impl ProfileHost, backend: &impl Backend, build: u64) {
+    if !host.with_history(|history| history.begin_run(SyncKind::Riot, build)) {
         return;
     }
     let region =
@@ -75,22 +75,22 @@ pub async fn run_backfill(host: &impl ProfileHost, backend: &impl Backend, mount
     let outcome = backfill_outcome(answer);
     host.with_history(|history| history.set_note(outcome.note));
     if outcome.reload {
-        fill_history(host, backend, mount).await;
+        fill_history(host, backend, build).await;
     }
     host.with_history(|history| history.end_run());
 }
 
 /// `.history-bar`: queue choice, the sync buttons and the status line.
 #[component]
-pub fn HistoryBar(mount: u64, lang: Lang) -> Element {
+pub fn HistoryBar(build_id: u64, lang: Lang) -> Element {
     let app = use_context::<AppState>();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let (queue_id, busy_lcu, busy_riot, note) = {
         let history = app.profile.history.read();
         (
             history.queue_id,
-            history.busy(SyncKind::Lcu, mount),
-            history.busy(SyncKind::Riot, mount),
+            history.busy(SyncKind::Lcu, build_id),
+            history.busy(SyncKind::Riot, build_id),
             history.note.text(&t),
         )
     };
@@ -116,18 +116,20 @@ pub fn HistoryBar(mount: u64, lang: Lang) -> Element {
             } else {
                 value.parse::<i64>().ok()
             };
+            // The list is read for the build the bar belongs to now: the
+            // `match-history` event may have rebuilt it since the bar rendered.
             let mut history = app.profile.history;
-            history.write().queue_id = queue;
-            spawn_fill(&app, mount);
+            let build = history.write().change_queue(queue);
+            spawn_fill(&app, build);
         }
     };
     let sync = {
         let app = app.clone();
-        move |_| spawn_sync(&app, mount)
+        move |_| spawn_sync(&app)
     };
     let backfill = {
         let app = app.clone();
-        move |_| spawn_backfill(&app, mount)
+        move |_| spawn_backfill(&app)
     };
     rsx! {
         div { class: "history-bar",

@@ -79,7 +79,7 @@ pub struct TeamView {
 /// with an id and a player the match knows by participant id.
 pub fn panel_participant(game_id: Option<i64>, me: Option<&Participant>) -> Option<i64> {
     game_id?;
-    me?.participant_id
+    me?.participant_id.get()
 }
 
 /// The participants of a detail; empty without a list.
@@ -111,7 +111,7 @@ pub fn find_self(
 /// row's, the lane comes from the row (`{ ...m, ...detail }`).
 pub fn detail_context(row: &HistoryRow, detail: &MatchDetail) -> crate::context::GameContext {
     game_context(
-        detail.queue_id.or(row.queue_id),
+        detail.queue_id.get().or(row.queue_id.get()),
         detail.game_mode.as_deref().or(row.game_mode.as_deref()),
         row.position.as_deref(),
     )
@@ -194,7 +194,7 @@ fn player_view(
     } = *env;
     let mode = context.mode;
     let runes_applicable = context.runes_applicable;
-    let champion = champion_icon(assets, part.champion_id);
+    let champion = champion_icon(assets, part.champion_id.get());
     let display_name = part
         .name
         .as_deref()
@@ -217,7 +217,7 @@ fn player_view(
     };
     PlayerView {
         index,
-        participant_id: part.participant_id,
+        participant_id: part.participant_id.get(),
         is_me,
         champion_name: champion.title.clone(),
         champion,
@@ -225,6 +225,7 @@ fn player_view(
         name,
         placement: part
             .placement
+            .get()
             .filter(|place| mode == "ARENA" && *place > 0)
             .map(|place| {
                 replace_tokens(&t("profile.match.placement"), &[("n", place.to_string())])
@@ -232,15 +233,16 @@ fn player_view(
         loadout: loadout(part, runes_applicable, assets),
         kda: format!(
             "{}/{}/{}",
-            stat(part.kills),
-            stat(part.deaths),
-            stat(part.assists)
+            stat(part.kills.get()),
+            stat(part.deaths.get()),
+            stat(part.assists.get())
         ),
         damage: part
             .damage_dealt
+            .get()
             .and_then(profile_number)
             .map_or_else(|| UNKNOWN.to_owned(), |damage| fmt_compact(damage, lang)),
-        expandable: game_id.is_some() && part.participant_id.is_some(),
+        expandable: game_id.is_some() && part.participant_id.get().is_some(),
     }
 }
 

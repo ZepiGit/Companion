@@ -12,13 +12,14 @@ use std::rc::Rc;
 use companion_core::assets_url::Assets;
 use companion_core::prefs::PrefStore;
 use companion_core::profile_history::data::{HistoryRow, MatchDetail, Timeline, V5Timeline};
+use companion_core::profile_history::field::Field;
 use companion_core::profile_history::source::{HistoryNote, HistorySource};
 use companion_ipc::ProfilePayload;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
 use super::detail::MatchDetailPanel;
-use super::state::{HistoryBody, HistoryState, PanelLoad};
+use super::state::{HistoryBody, HistoryState, PanelLoad, PanelSlot};
 use super::{HistoryView, MatchesSection};
 use crate::profile::state::{ProfileState, ProfileView};
 use crate::profile::{AssetsMemo, ProfilePanel};
@@ -139,7 +140,7 @@ fn shown(rows: Vec<HistoryRow>, source: HistorySource) -> Seed {
 }
 
 fn view() -> impl Fn() -> Element + Clone + 'static {
-    || rsx! { HistoryView { mount: 1, lang: Lang::En } }
+    || rsx! { HistoryView { lang: Lang::En } }
 }
 
 #[test]
@@ -374,7 +375,7 @@ fn a_row_lays_out_its_columns_in_the_order_of_the_grid() {
 #[test]
 fn a_row_without_a_game_id_is_display_only() {
     let mut rows = rows_of(&golden("fixture-matches"));
-    rows[0].game_id = None;
+    rows[0].game_id = Field::Missing;
     let html = render_in_app(shown(rows[..1].to_vec(), HistorySource::Live), view());
     assert_eq!(count(&html, "match-row"), 1);
     assert!(
@@ -453,7 +454,13 @@ fn panel(load: PanelLoad) -> String {
     }))
     .expect("a profile");
     let seed: Seed = Rc::new(move |history, profile, _| {
-        history.panels.insert(9_000_001, load.clone());
+        history.panels.insert(
+            9_000_001,
+            PanelSlot {
+                request: 1,
+                load: load.clone(),
+            },
+        );
         profile.view = ProfileView::Own;
         profile.show_profile(own.clone(), false, false);
         // The timelines of the same game: the skill grid and the gold curve.
@@ -591,17 +598,21 @@ fn a_detail_without_runes_applies_the_no_runes_class() {
     // A mode without runes (Arena, Mayhem) draws no board and tags the panel.
     let rows = rows_of(&golden("fixture-matches"));
     let mut row = rows[1].clone();
-    row.queue_id = Some(1700);
-    row.game_mode = Some("CHERRY".to_owned());
+    row.queue_id = Field::Value(1700);
+    row.game_mode = Field::Value("CHERRY".to_owned());
     // The detail names the mode as well and wins over the row.
     let mut arena: MatchDetail =
         serde_json::from_value(golden("fixture-detail")).expect("a detail");
-    arena.queue_id = Some(1700);
-    arena.game_mode = Some("CHERRY".to_owned());
+    arena.queue_id = Field::Value(1700);
+    arena.game_mode = Field::Value("CHERRY".to_owned());
     let seed: Seed = Rc::new(move |history, _, _| {
-        history
-            .panels
-            .insert(9_000_001, PanelLoad::Ready(Rc::new(arena.clone())));
+        history.panels.insert(
+            9_000_001,
+            PanelSlot {
+                request: 1,
+                load: PanelLoad::Ready(Rc::new(arena.clone())),
+            },
+        );
     });
     let html = render_in_app(seed, move || {
         let row = row.clone();
@@ -619,13 +630,20 @@ fn a_detail_without_runes_applies_the_no_runes_class() {
 #[test]
 fn a_missing_board_in_a_rune_mode_says_so() {
     let mut bare: MatchDetail = serde_json::from_value(golden("fixture-detail")).expect("a detail");
-    for part in bare.participants.as_mut().expect("participants") {
-        part.runes = None;
+    let Field::Value(parts) = &mut bare.participants else {
+        panic!("participants")
+    };
+    for part in parts {
+        part.runes = Field::Missing;
     }
     let seed: Seed = Rc::new(move |history, profile, _| {
-        history
-            .panels
-            .insert(9_000_001, PanelLoad::Ready(Rc::new(bare.clone())));
+        history.panels.insert(
+            9_000_001,
+            PanelSlot {
+                request: 1,
+                load: PanelLoad::Ready(Rc::new(bare.clone())),
+            },
+        );
         profile.view = ProfileView::Own;
         profile.show_profile(
             serde_json::from_value(json!({ "puuid": "preview-own-puuid" })).expect("a profile"),

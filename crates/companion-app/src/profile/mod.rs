@@ -27,6 +27,8 @@ mod web_hooks;
 #[cfg(test)]
 mod chain_tests;
 #[cfg(test)]
+mod late_assets_tests;
+#[cfg(test)]
 mod ssr_tests;
 #[cfg(test)]
 mod test_support;
@@ -61,10 +63,27 @@ use crate::profile::teammates::TeammatesCard;
 use crate::state::{AppBackend, AppState};
 use crate::state_card::StateCard;
 
-/// The asset catalog the components read: the champion names and icons and
+/// The asset catalog the tab keeps up to date: the champion names and icons and
 /// the Data Dragon patch of the profile icons. One memo per tab, so the
-/// catalog is not cloned per component.
+/// catalog is not cloned per component. Components do not read it while they
+/// render — they take [`use_snapshot_assets`].
 pub type AssetsMemo = Memo<Assets>;
+
+/// The catalog as it was when the calling component was built. The old UI
+/// builds the source of an image once per render (`profileIconImage`,
+/// `imgEl`); a CDN or catalog answer that arrives later only updates
+/// `LolData`, and the next normal render picks it up — it never rebuilds what
+/// is on the page (the comment at ui/profile-view.js:397-400 and
+/// `loadProfileMeta`). A component that read the live memo instead would move
+/// the source of every image it renders when the catalog changes: restarting
+/// an image that is already retrying or on its fallback, and adding rune and
+/// spell blocks to rows built without them. A genuinely new identity (another
+/// icon id, another account) starts a new render, which takes a new snapshot.
+pub fn use_snapshot_assets() -> Rc<Assets> {
+    let live = use_context::<AssetsMemo>();
+    // `peek`: the component must not subscribe to the catalog.
+    use_hook(move || Rc::new(live.peek().clone()))
+}
 
 /// The profile tab's handle on the app state: the tab state, the activation
 /// counter and the backend the chains talk to.
@@ -421,7 +440,7 @@ fn Overview(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> Element
 /// left out on purpose — the local SQLite only holds the own history.
 #[component]
 fn ForeignColumn(displayed: Displayed, lang: Lang) -> Element {
-    let assets = use_context::<AssetsMemo>();
+    let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let data = displayed.data;
     let ranked = data.ranked.clone().unwrap_or_default();
@@ -446,8 +465,8 @@ fn ForeignColumn(displayed: Displayed, lang: Lang) -> Element {
                 div { class: "profile-mastery",
                     for entry in mastery {
                         {
-                            let champion = assets.read().champ_by_id(entry.champion_id).map(|champ| champ.name.clone());
-                            let icon = assets.read().champ_icon_url(entry.champion_id);
+                            let champion = assets.champ_by_id(entry.champion_id).map(|champ| champ.name.clone());
+                            let icon = assets.champ_icon_url(entry.champion_id);
                             rsx! {
                                 div { key: "{entry.champion_id}", class: "mastery-cell",
                                     FallbackImg { class: "mastery-icon".to_owned(), title: champion.unwrap_or_default(), primary: icon }

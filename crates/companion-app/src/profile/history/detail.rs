@@ -25,8 +25,8 @@ use super::row::IconImg;
 use super::state::PanelLoad;
 use super::timeline::SkillPanel;
 use crate::i18n_ctx;
-use crate::profile::image::FallbackImg;
-use crate::profile::{lang_code, spawn_open_foreign, AssetsMemo};
+use crate::image::FallbackImg;
+use crate::profile::{lang_code, spawn_open_foreign, use_snapshot_assets};
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
@@ -35,7 +35,13 @@ use crate::state_card::StateCard;
 pub fn MatchDetailPanel(row: HistoryRow, game_id: i64, hidden: bool, lang: Lang) -> Element {
     let app = use_context::<AppState>();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
-    let load = app.profile.history.read().panels.get(&game_id).cloned();
+    let load = app
+        .profile
+        .history
+        .read()
+        .panels
+        .get(&game_id)
+        .map(|slot| slot.load.clone());
     let id = format!("match-detail-{game_id}");
     match load {
         // The panel of a closed list: nothing to show.
@@ -89,7 +95,7 @@ fn DetailBody(
     lang: Lang,
 ) -> Element {
     let app = use_context::<AppState>();
-    let assets = use_context::<AssetsMemo>();
+    let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     // The displayed account is not necessarily the logged-in account.
     let account = app
@@ -107,19 +113,18 @@ fn DetailBody(
     let me = find_self(participants, &row, account.as_ref());
     let context = detail_context(&row, &detail);
     let me_part = me.map(|index| &participants[index]);
-    let assets_guard = assets.read();
     let board = context
         .runes_applicable
-        .then(|| rune_board(me_part.and_then(|me| me.runes.as_ref()), &assets_guard, &t));
+        .then(|| rune_board(me_part.and_then(|me| me.runes.value()), &assets, &t));
     let env = TeamsEnv {
-        game_id: row.game_id,
+        game_id: row.game_id.get(),
         context: &context,
-        assets: &assets_guard,
+        assets: &assets,
         lang: lang_code(lang),
     };
     let team_views = teams(participants, me, &env, &t);
-    let panels = panel_participant(row.game_id, me_part)
-        .map(|participant_id| (participant_id, me_part.and_then(|me| me.champion_id)));
+    let panels = panel_participant(row.game_id.get(), me_part)
+        .map(|participant_id| (participant_id, me_part.and_then(|me| me.champion_id.get())));
     let class = if context.runes_applicable {
         "match-detail"
     } else {
@@ -128,9 +133,8 @@ fn DetailBody(
     let runes_applicable = context.runes_applicable;
     let strips: Vec<Vec<StripItem>> = participants
         .iter()
-        .map(|part| detail_strip(runes_applicable, part.runes.as_ref(), &assets_guard))
+        .map(|part| detail_strip(runes_applicable, part.runes.as_ref(), &assets))
         .collect();
-    drop(assets_guard);
     rsx! {
         div { id: "{id}", class: "{class}", hidden,
             div { class: "md-main",
