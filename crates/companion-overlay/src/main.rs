@@ -29,8 +29,8 @@ use companion_core::overlay::next_buy::in_game;
 use companion_core::prefs::{Mutation, WriteCommand};
 #[cfg(windows)]
 use companion_ipc::commands::{
-    CommandName, GetJungleRouteArgs, GetJungleTrackerSnapshotArgs, JungleRouteSide,
-    SetOverlayMoveModeArgs, StorageRemoveArgs, StorageSetArgs,
+    CommandName, GetJungleRouteArgs, JungleRouteSide, SetOverlayMoveModeArgs, StorageRemoveArgs,
+    StorageSetArgs,
 };
 #[cfg(windows)]
 use companion_ipc::events::EventName;
@@ -270,6 +270,9 @@ struct PipeShell {
     minimap: tokio::sync::mpsc::UnboundedSender<serde_json::Value>,
     /// The store a route answer is committed to.
     shared: Arc<std::sync::Mutex<OverlayState>>,
+    /// The answers to the tracker's snapshot requests, which the event loop
+    /// commits after the events that were queued before them.
+    answers: tokio::sync::mpsc::UnboundedSender<companion_overlay::hydration::Answer>,
 }
 
 #[cfg(windows)]
@@ -349,23 +352,14 @@ impl Shell for PipeShell {
     }
 
     fn fetch_jungler_snapshot(&self, id: HydrationId) {
-        let session = self.session.clone();
-        let shared = Arc::clone(&self.shared);
-        // `invoke("get_jungle_tracker_snapshot")` of ui/jungle-tracker.js:991:
-        // the event loop never waits for the answer, and a failed call is the
+        // The event loop never waits for the answer, and a failed call is the
         // tracker's to ask again after its retry time.
-        self.runtime.spawn(async move {
-            let args = serde_json::to_value(GetJungleTrackerSnapshotArgs {})
-                .expect("get_jungle_tracker_snapshot args serialize");
-            let answer = session
-                .invoke(CommandName::GetJungleTrackerSnapshot.as_str(), args)
-                .await
-                .map_err(|error| error.to_string());
-            shared
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .commit_jungler_snapshot(id, answer);
-        });
+        companion_overlay::hydration::fetch_snapshot(
+            self.session.clone(),
+            &self.runtime,
+            id,
+            self.answers.clone(),
+        );
     }
 }
 
@@ -525,12 +519,14 @@ fn spawn_pipe_app() -> OverlayApp {
                         .rejected();
                 },
             );
+            let (answers_tx, mut answers) = tokio::sync::mpsc::unbounded_channel();
             let _ = shell_for_pipe.inner.set(Arc::new(PipeShell {
                 writes: write_chain,
                 session: backend.session().clone(),
                 runtime: handle,
                 minimap: minimap_tx,
                 shared: Arc::clone(&shared),
+                answers: answers_tx,
             }));
             // The events below are applied with this shell: a build hotkey
             // saves its target when its key event arrives, into the same
@@ -573,43 +569,61 @@ fn spawn_pipe_app() -> OverlayApp {
             let mut pending_window: Option<WindowMessage> = None;
             let mut pending_loadscreen: Option<WindowMessage> = None;
             let mut retry = tokio::time::interval(WINDOW_RETRY);
+            // Everything an event decides is decided here, in the order the
+            // events arrive and under the store's lock: the hotkeys against
+            // the table of this moment (main.js:5889), their writes into the
+            // chain, and the load tickets.
+            let mut handle_event = |event: companion_ipc::events::AppEvent| {
+                let ticket = {
+                    let mut state = shared
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    receive_event(
+                        &mut state,
+                        &event,
+                        catalog_sync.catalog().get().as_deref(),
+                        shell,
+                    );
+                    match event.name {
+                        // ui/overlay.js:74 — the client's language decides
+                        // which item table is loaded.
+                        EventName::Locale => state
+                            .locale()
+                            .and_then(|locale| locale.value.locale.clone())
+                            .and_then(|locale| catalog_sync.request(Some(locale))),
+                        // ui/overlay.js:753-761 — a tick of a game asks again
+                        // for a table that is missing.
+                        EventName::Live => catalog_sync
+                            .on_live(state.live().is_some_and(|live| in_game(&live.value.raw))),
+                        _ => None,
+                    }
+                };
+                spawn_catalog_load(&catalog_sync, ticket);
+            };
             loop {
                 tokio::select! {
                     item = events.next() => match item {
-                        Some(Ok(event)) => {
-                            // Everything an event decides is decided here, in
-                            // the order the events arrive and under the
-                            // store's lock: the hotkeys against the table of
-                            // this moment (main.js:5889), their writes into
-                            // the chain, and the load tickets.
-                            let ticket = {
-                                let mut state = shared
-                                    .lock()
-                                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                                receive_event(
-                                    &mut state,
-                                    &event,
-                                    catalog_sync.catalog().get().as_deref(),
-                                    shell,
-                                );
-                                match event.name {
-                                    // ui/overlay.js:74 — the client's language
-                                    // decides which item table is loaded.
-                                    EventName::Locale => state
-                                        .locale()
-                                        .and_then(|locale| locale.value.locale.clone())
-                                        .and_then(|locale| catalog_sync.request(Some(locale))),
-                                    // ui/overlay.js:753-761 — a tick of a game
-                                    // asks again for a table that is missing.
-                                    EventName::Live => catalog_sync.on_live(
-                                        state.live().is_some_and(|live| in_game(&live.value.raw)),
-                                    ),
-                                    _ => None,
-                                }
-                            };
-                            spawn_catalog_load(&catalog_sync, ticket);
-                        }
+                        Some(Ok(event)) => handle_event(event),
                         _ => break,
+                    },
+                    // The tracker's snapshot answer reaches the store here
+                    // and nowhere else: the events that were queued before it
+                    // are applied first, as the page applies them.
+                    Some(answer) = answers.recv() => {
+                        let settled = companion_overlay::hydration::settle(
+                            &mut events,
+                            answer,
+                            &mut handle_event,
+                            |id, answer| {
+                                shared
+                                    .lock()
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                    .commit_jungler_snapshot(id, answer);
+                            },
+                        );
+                        if settled == companion_overlay::hydration::Settled::Ended {
+                            break;
+                        }
                     },
                     item = windows.next() => match item {
                         Some(Ok(window)) => match window.target {

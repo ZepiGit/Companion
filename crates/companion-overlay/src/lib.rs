@@ -13,6 +13,8 @@ pub mod drag;
 pub mod gate;
 /// How the primary button's presses are read from a frame's input events.
 pub mod gesture;
+/// The tracker's snapshot answer, applied after the events queued before it.
+pub mod hydration;
 pub mod icons;
 /// The shell side of the static jungle route: its gates and the ring's clock.
 pub mod jungle_route;

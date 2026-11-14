@@ -175,3 +175,35 @@ Drei Befunde der Prüfung (sol, CHANGES_REQUIRED). Die Abweichungen 1, 2, 3 (Sti
 **Gates** (Worktree-Wurzel, auf dem Endstand): `scripts/gates.sh rust` Exit 0 (2260 Tests), `win` Exit 0, `js` Exit 0 (720/720, `overlay_jungler_panel.json ok (88 cases)`, `overlay_theme.json ok`).
 
 **Offen bis Push (zusätzlich).** Windows-Laufzeit der Hydration: `PipeShell::fetch_jungler_snapshot` → `get_jungle_tracker_snapshot` im Hauptprozess und die Buchung im geteilten Store nur per Cross-Clippy gebaut; ob der Befehl vor dem ersten Frame antwortet (die Karte erscheint dann mit dem ersten Frame nach der Antwort).
+
+#### Runde 2
+
+**Befund (major):** `main.rs` buchte die Hydrationsantwort aus einem eigenen Task (`commit_jungler_snapshot`), die Events liefen durch die Event-Schleife. Der Transport ordnet beide Wege nicht: der Reader legt ein Event in den Puffer (`event_tx.send`) und weckt den Antwort-Warter (`sender.send(outcome)`), die Antwort kann also vor dem Event verarbeitet werden. Folge: die Antwort mit Revision R kam als `Source::Snapshot` zuerst (ein alter Frame oder eine alte Sichtung bekommt keinen Empfang), das Event mit R fiel danach an der Revisionsregel (`revision <= held.revision`) heraus, und Ebene und Streifen blieben aus, obwohl das Live-Event einen frischen Empfang gegeben hätte. Die Seite wendet das Event zuerst mit `accept(..., "event")` an (`ui/jungle-tracker.js:431-460`).
+
+**Änderung.** Neues Modul `crates/companion-overlay/src/hydration.rs` (plattformneutral, damit der Transport unter Linux prüfbar ist):
+- `fetch_snapshot` ruft `get_jungle_tracker_snapshot` im eigenen Task und gibt die Antwort nur in einen Kanal (`UnboundedSender<Answer>`); der Task berührt den Store nicht mehr.
+- `settle` ist der einzige Weg der Antwort in den Store: Es wendet zuerst jedes bereits wartende Event an (nicht blockierend gepollt, Reihenfolge wie im Strom) und bucht dann die Antwort. Das trägt, weil der Reader ein Event vor dem Dekodieren der nächsten Zeile einreiht: eine Antwort, die die Schleife erreicht hat, steht hinter allen Events, die der Host vor ihr schickte. Endet oder scheitert der Strom beim Anwenden, meldet `settle` `Settled::Ended`, und die Schleife endet wie bei einem eigenen `events.next()`-Ende.
+- `main.rs`: `PipeShell.answers` (Sender), die Event-Schleife hat einen Zweig `answers.recv()`, der `settle` mit demselben Event-Handler aufruft, den auch der `events.next()`-Zweig nutzt (als Closure `handle_event` herausgezogen, kein zweiter Pfad). Die Revisionsregel bleibt unverändert im Core (`Tracker::accept`), es gibt kein zusätzliches Rendern: ein Event rendert einmal, die Antwort nach ihm als Wiederholung nicht.
+
+**Tests** (`crates/companion-overlay/tests/jungler_hydration.rs`, ein roher Host auf der Leitung, der Event und Antwort in einem Schreibvorgang sendet, die Events bleiben bis `settle` unverbraucht):
+- `an_event_queued_before_the_answer_gives_the_frame_its_receipt` (Event R vor Antwort R, Frame zehn Sekunden alt: die Ebene steht, keine zweite Anfrage, der Strom ist leer),
+- `an_answer_alone_gives_an_old_frame_no_receipt` (Kontrolle: ohne Event keine Ebene),
+- `every_event_queued_before_the_answer_is_applied_in_order` (R1, R2, Antwort R2: Revision 2 aus dem Event),
+- `a_failed_answer_still_follows_the_queued_events`,
+- `a_session_that_ended_after_the_answer_ends_the_loop_with_the_events_applied` (`Settled::Ended`).
+
+**Rot zuerst.** Mit einem `settle`, das die Antwort ohne Abholen der Events bucht (Stand vor der Änderung), waren drei der damals vier Tests rot (FAILED: `an_event_queued_before_…`, `every_event_queued_before_…`, `a_failed_answer_still_…`); die Kontrolle blieb grün. Danach kam die Implementierung.
+
+**Mutationsproben** (Original danach zurückgeprüft):
+
+| Mutation | Rot |
+|---|---|
+| Antwort ohne Abholen der Events | `an_event_queued_before_…`, `a_failed_answer_still_…`, `every_event_queued_before_…` |
+| Antwort vor den wartenden Events gebucht | `an_event_queued_before_…`, `every_event_queued_before_…` |
+| nur das erste wartende Event | `every_event_queued_before_…` |
+| beendeter Strom als offen gemeldet | `a_session_that_ended_after_…` (Test dafür ergänzt, die Probe überlebte zuerst) |
+| Fehler im Strom wird übergangen | `a_session_that_ended_after_…` |
+
+**Gates** (Worktree-Wurzel): `scripts/gates.sh rust` Exit 0 (2265 Tests, 0 fehlgeschlagen), `win` Exit 0 (Cross-Clippy baut die geänderte `main.rs`), `js` Exit 0.
+
+**Offen.** Die Schleife in `main.rs` ist Windows-only und nur per Cross-Clippy gebaut; die Reihenfolge-Regel selbst (`settle`) läuft unter Linux im Test über eine echte `ClientSession`. Die Verdrahtung des `answers`-Zweigs ist dort nicht ausgeführt.
