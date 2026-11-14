@@ -268,6 +268,12 @@ pub fn current_flex_target(state: &AppState) -> Option<Value> {
 /// refused action saves nothing.
 pub fn dispatch(state: &AppState, action: companion_core::builds_model::BuildAction) {
     use companion_core::build::BuildData;
+    // The old handlers call `renderManager()` after a build-level action
+    // whether or not it changed the document.
+    if action.redraws_manager() {
+        let mut redraws = state.data.builds_redraws;
+        redraws += 1;
+    }
     state.with_store(|store| {
         let Ok(before) = serde_json::from_value::<BuildData>(get_builds(store)) else {
             return;

@@ -23,6 +23,9 @@ pub struct DataLayer {
     pub champion: champion::ChampionSelection,
     /// The left column of the Champs tab: lists, hub, drawer and their loads.
     pub champs: crate::champs::ChampsState,
+    /// Counts the manager redraws of the builds tab (`renderManager()` after a
+    /// build-level action); each one rebuilds the memoized pro list.
+    pub builds_redraws: dioxus::prelude::Signal<u64>,
 }
 
 impl DataLayer {
@@ -31,6 +34,7 @@ impl DataLayer {
             champs: crate::champs::ChampsState::new(backend.clone()),
             static_data: static_data::StaticData::new(backend),
             champion: champion::ChampionSelection::new(),
+            builds_redraws: dioxus::prelude::Signal::new(0),
         }
     }
 }

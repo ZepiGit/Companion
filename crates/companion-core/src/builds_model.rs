@@ -131,6 +131,31 @@ pub enum BuildAction {
 }
 
 impl BuildAction {
+    /// Whether the old UI redraws the whole manager after this action
+    /// (`renderManager()`): the build-level actions do; the item edits only
+    /// redraw the build list (`renderBuild()`) and a tag only its row
+    /// (`renderTags()`). A manager redraw also rebuilds the memoized pro list.
+    pub fn redraws_manager(&self) -> bool {
+        match self {
+            Self::New { .. }
+            | Self::Rename { .. }
+            | Self::Delete { .. }
+            | Self::Select { .. }
+            | Self::SetLive { .. }
+            | Self::ToggleFavorite { .. }
+            | Self::ImportItems { .. }
+            | Self::ImportPro { .. }
+            | Self::SaveProFavorite { .. }
+            | Self::Adopt { .. } => true,
+            Self::AddItem { .. }
+            | Self::Remove { .. }
+            | Self::ToggleItem { .. }
+            | Self::Move { .. }
+            | Self::Step { .. }
+            | Self::ToggleTag { .. } => false,
+        }
+    }
+
     fn champion(&self) -> i64 {
         match self {
             Self::New { champion, .. }
@@ -642,6 +667,53 @@ pub fn js_ordered(map: Map<String, Value>) -> Map<String, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The old handlers: `renderManager()` after the build-level actions,
+    /// `renderBuild()` after an item edit, `renderTags()` after a tag.
+    #[test]
+    fn only_the_build_level_actions_redraw_the_manager() {
+        let redraws = [
+            BuildAction::New {
+                champion: 1,
+                name: "B".to_owned(),
+            },
+            BuildAction::Rename {
+                champion: 1,
+                name: "B".to_owned(),
+            },
+            BuildAction::Delete { champion: 1 },
+            BuildAction::Select {
+                champion: 1,
+                index: 0,
+            },
+            BuildAction::SetLive { champion: 1 },
+            BuildAction::ToggleFavorite {
+                champion: 1,
+                index: 0,
+            },
+            BuildAction::ImportItems {
+                champion: 1,
+                ids: vec![1],
+            },
+        ];
+        for action in redraws {
+            assert!(action.redraws_manager(), "{action:?}");
+        }
+        let edits = [
+            BuildAction::AddItem { champion: 1, id: 1 },
+            BuildAction::Remove {
+                champion: 1,
+                position: 0,
+            },
+            BuildAction::ToggleItem {
+                champion: 1,
+                position: 0,
+            },
+        ];
+        for action in edits {
+            assert!(!action.redraws_manager(), "{action:?}");
+        }
+    }
 
     fn data(text: &str) -> BuildData {
         serde_json::from_str(text).expect("a builds document")

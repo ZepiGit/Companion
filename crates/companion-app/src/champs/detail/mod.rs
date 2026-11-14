@@ -353,6 +353,10 @@ impl DetailHandle {
             AfterMeta::Restarted(next) => self.ask_meta(state, next),
             AfterMeta::Failed => self.log_failure(),
             AfterMeta::Proceed { pro, rec } => {
+                // The load empties the pro list (`proHost.innerHTML = ""`):
+                // no row of the old list stays open, also not for Escape.
+                let mut open = self.pro_open;
+                open.set(None);
                 if let Some(pro) = pro {
                     self.spawn_pro(state, pro);
                 }

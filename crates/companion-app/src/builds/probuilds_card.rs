@@ -89,24 +89,58 @@ pub fn pro_summary(m: &ProMatch) -> Value {
     })
 }
 
-/// Loads the pro matches when the champion or the mode changes. Leaving Rift
-/// hides the card; a champion without a catalog entry waits for the catalog.
+/// A new list of rows (`renderProBuilds`): every row closed, the toggle
+/// collapsed, the rows mounted anew, so no detail exists until a row opens.
+pub fn rebuild_pro_list(ctx: &BuildsCtx) {
+    let mut expanded = ctx.pro_expanded;
+    let mut open = ctx.pro_open;
+    let mut generation = ctx.pro_gen;
+    expanded.set(false);
+    open.set(None);
+    generation += 1;
+}
+
+/// `loadBuildsProbuilds`, run where the old UI runs it: on every manager
+/// redraw (`renderManager()`: a champion pick, a build-level action, a language
+/// change, a reloaded catalog) and on a mode change. A champion the memo holds
+/// renders from it, which is a list rebuild without a fetch; leaving Rift hides
+/// the card and empties the list. The fetch itself goes out once per champion
+/// (`ProLoad`), and its answer is a list rebuild as well.
 pub fn use_pro_loader(ctx: &BuildsCtx) {
     let ctx = ctx.clone();
+    // The slug changes when the catalog of the champion arrives; other catalog
+    // loads are no redraw of the manager.
+    let slug = {
+        let ctx = ctx.clone();
+        use_memo(move || {
+            let champion = ctx.scope.read().as_ref().map(|pick| pick.id)?;
+            let loaded = ctx.state.data.static_data.state.read();
+            match &loaded.meta {
+                CatalogState::Ready(meta) => meta
+                    .champions
+                    .get(&champion)
+                    .map(|champ| champ.slug.clone()),
+                _ => None,
+            }
+        })
+    };
+    // The language as a value: the store carries every other key as well.
+    let lang = {
+        let state = ctx.state.clone();
+        use_memo(move || state.lang())
+    };
     use_effect(move || {
         let champion = ctx.scope.read().as_ref().map(|pick| pick.id);
         let rift = *ctx.rift.read();
-        let slug = champion.and_then(|id| {
-            let loaded = ctx.state.data.static_data.state.read();
-            match &loaded.meta {
-                CatalogState::Ready(meta) => {
-                    meta.champions.get(&id).map(|champ| champ.slug.clone())
-                }
-                _ => None,
-            }
-        });
+        let slug = slug.read().clone();
+        // The other redraws of the manager.
+        let _ = *ctx.state.data.builds_redraws.read();
+        let _ = *lang.read();
         let mut pro = ctx.pro;
         let seq = pro.write().sync(champion, rift);
+        // Whatever this run draws — the memoized answer, the loading card or
+        // the hidden card — the rows of before are gone.
+        rebuild_pro_list(&ctx);
         let (Some(seq), Some(champion), Some(slug)) = (seq, champion, slug) else {
             return;
         };
@@ -130,13 +164,8 @@ pub fn use_pro_loader(ctx: &BuildsCtx) {
             };
             let mut pro = ctx.pro;
             if pro.write().arrive(seq, champion, shown, result) {
-                // A new answer starts collapsed, like a fresh render.
-                let mut expanded = ctx.pro_expanded;
-                let mut open = ctx.pro_open;
-                let mut generation = ctx.pro_gen;
-                expanded.set(false);
-                open.set(None);
-                generation += 1;
+                // A new answer is a new list.
+                rebuild_pro_list(&ctx);
             }
         });
     });

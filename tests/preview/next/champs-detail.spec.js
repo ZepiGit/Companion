@@ -697,6 +697,40 @@ test("one Escape closes only the first open pro row of the document, the next on
   await expect(buildsOpen).toHaveCount(0);
 });
 
+// main.js empties #rec-probuilds when a load passes its names (outside Rift
+// the list stays empty) and builds new rows when a pro answer arrives: no row
+// of the old list stays open, also not for the Escape key.
+test("a load that empties the pro list leaves no open row behind", async ({ page }) => {
+  await holdCommands(page, []);
+  await openPage(page);
+  await page.locator("#rec-probuilds .pb-head").first().click();
+  await expect(page.locator("#rec-probuilds .pb-row.open")).toHaveCount(1);
+  await setMode(page, "aram");
+  await expect(page.locator('.rec-section[data-elem="probuilds"]')).toBeHidden();
+  await expect(page.locator("#rec-probuilds .pb-row")).toHaveCount(0);
+
+  // Back in Rift the champion page waits for its pro answer (held), while the
+  // Builds tab shows its memo. A row open there is the only open row: one
+  // Escape closes it.
+  await setHeld(page, ["fetch_probuilds"]);
+  await page.locator('.tab[data-tab="builds"]').click();
+  await setMode(page, "rift");
+  await expect.poll(() => heldCount(page, "fetch_probuilds", { championId: 103 })).toBeGreaterThan(0);
+  const buildsRow = page.locator("#builds-probuilds .pb-row").first();
+  await buildsRow.locator(".pb-head").click();
+  await expect(buildsRow).toHaveClass(/open/);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(0);
+
+  // Back on the champion page the new list has no open row.
+  await settle(page, "fetch_probuilds", { championId: 103 });
+  await page.locator('.tab[data-tab="recs"]').click();
+  await expect(page.locator("#rec-probuilds .pb-row")).toHaveCount(15);
+  await expect(page.locator("#rec-probuilds .pb-row.open")).toHaveCount(0);
+  await expect(page.locator("#rec-probuilds .pb-detail .rune-icon")).toHaveCount(0);
+});
+
 // The second names load of the client locale renames the keystone (and gives
 // it an icon no other image of the page uses) and the first row's opponent.
 async function renameOnLocale(page) {

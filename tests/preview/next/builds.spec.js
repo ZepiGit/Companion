@@ -634,6 +634,86 @@ test("outside Rift the pro card hides and a returning Rift shows it again withou
   expect(calls).toBe(1);
 });
 
+// renderManager() rebuilds the memoized pro list (loadBuildsProbuilds →
+// renderBuildsProResult → renderProBuilds): six rows, none open, the toggle
+// collapsed, no detail until a row opens again. It runs on a mode switch, on
+// the build mutations that redraw the manager and on a language change; item
+// edits only redraw the build list.
+async function expandAndOpen(page) {
+  const list = page.locator("#builds-probuilds");
+  await expect(list.locator(".pb-row")).toHaveCount(15);
+  await page.locator("#builds-probuilds-toggle").click();
+  await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "true");
+  await list.locator(".pb-row").nth(7).locator(".pb-head").click();
+  await expect(list.locator(".pb-row").nth(7)).toHaveClass(/open/);
+  await expect(list.locator(".pb-row").nth(7).locator(".pb-detail .rune-icon")).not.toHaveCount(0);
+}
+
+async function expectRebuiltList(page) {
+  const list = page.locator("#builds-probuilds");
+  await expect(list.locator(".pb-row:visible")).toHaveCount(6);
+  await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "false");
+  await expect(list).not.toHaveClass(/is-expanded/);
+  await expect(list.locator(".pb-row.open")).toHaveCount(0);
+  await expect(list.locator(".pb-detail .rune-icon")).toHaveCount(0);
+}
+
+const proFetches = (page) =>
+  page.evaluate(() => window.previewRuntime.invokeCalls.filter((call) => call.command === "fetch_probuilds").length);
+
+test("after a trip to ARAM the memoized pro list comes back collapsed with no row open", async ({ page }) => {
+  // Every load of the keystone icon fails, and nothing caches the failure.
+  const requests = { count: 0 };
+  await page.route(/Electrocute\.png/, (route) => {
+    requests.count += 1;
+    return route.fulfill({ status: 200, contentType: "image/png", headers: { "cache-control": "no-store" }, body: "not an image" });
+  });
+  await withChampion(page);
+  await expandAndOpen(page);
+  await expect(page.locator("#builds-probuilds .pb-row.open .rune-icon.keystone")).toHaveClass(/img-missing/);
+  expect(requests.count).toBe(2);
+  await page.locator("#mode-alt-toggle").click();
+  await expect(page.locator("#builds-probuilds-card")).toBeHidden();
+  await page.locator('.mode-btn[data-mode="rift"]').click();
+  await expect(page.locator("#builds-probuilds-card")).toBeVisible();
+  await expectRebuiltList(page);
+  expect(await proFetches(page)).toBe(1);
+  // The first opening builds a new detail with new image attempts.
+  const row = page.locator("#builds-probuilds .pb-row").first();
+  await row.locator(".pb-head").click();
+  await expect(row.locator(".pb-detail .rune-icon.keystone")).toHaveClass(/img-missing/);
+  expect(requests.count).toBe(4);
+});
+
+test("a manager redraw rebuilds the memoized pro list, an item edit does not", async ({ page }) => {
+  await withChampion(page);
+  // An item edit only redraws the build list.
+  await expandAndOpen(page);
+  await addBySearch(page, "Archangel");
+  await expect(page.locator("#build-list li")).not.toHaveCount(0);
+  await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(1);
+  await expect(page.locator("#builds-probuilds-toggle")).toHaveAttribute("aria-expanded", "true");
+
+  // A new build redraws the manager.
+  page.once("dialog", (dialog) => dialog.accept("Second"));
+  await page.locator("#build-new").click();
+  await expect(page.locator("#build-chips .chip")).toHaveCount(2);
+  await expectRebuiltList(page);
+
+  // So does choosing a build chip.
+  await expandAndOpen(page);
+  await page.locator("#build-chips .chip").first().click();
+  await expectRebuiltList(page);
+
+  // And a language change.
+  await expandAndOpen(page);
+  await page.evaluate(() => window.__TAURI__.core.invoke("storage_set", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
+  await expect(page.locator('[data-i18n="builds.orderTitle"]')).toHaveText("Build-Reihenfolge");
+  await expectRebuiltList(page);
+  expect(await proFetches(page)).toBe(1);
+});
+
 test("a failing pro request shows an error card and never the provider name", async ({ page }) => {
   await openBuilds(page);
   await page.evaluate(() => window.previewRuntime.setCommandFailure("fetch_probuilds", "probuildstats.com: HTTP 503"));
