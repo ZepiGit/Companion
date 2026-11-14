@@ -4,7 +4,6 @@
 #[path = "shims/augment_catalog.rs"]
 mod augment_catalog;
 mod augment_overlay;
-mod augment_picks;
 #[path = "shims/augment_provider.rs"]
 mod augment_provider;
 mod commands;
@@ -12,28 +11,24 @@ mod commands;
 mod data_dragon;
 mod event_tap;
 mod game_config;
-#[path = "shims/game_context.rs"]
-mod game_context;
+#[path = "shims/game_watcher.rs"]
 mod game_watcher;
 mod hold_keys;
+mod host;
 mod jungle_tracker;
+#[path = "shims/lcu_client.rs"]
 mod lcu_client;
+#[path = "shims/live_client.rs"]
 mod live_client;
+#[path = "shims/loadscreen_manager.rs"]
 mod loadscreen_manager;
-mod local_http;
 mod lock_ext;
-#[path = "shims/match_history.rs"]
-mod match_history;
 mod native_overlay_bridge;
 mod overlay_host;
 mod overlay_window;
-#[path = "shims/profile_parser.rs"]
-mod profile_parser;
 #[path = "shims/recommendations.rs"]
 mod recommendations;
 mod relic_tracker;
-#[path = "shims/season_archive.rs"]
-mod season_archive;
 mod settings;
 mod state;
 mod static_data_cmd;
@@ -59,14 +54,9 @@ pub(crate) fn publish_relic_snapshot(
     let _ = app.emit(relic_tracker::EVENT, snapshot);
 }
 
-/// Lifecycle resets the relic tracker receives from its integrations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RelicReset {
-    /// The game ended (terminal gameflow phase). Moves the tracker to waiting/off.
-    GameEnd,
-    /// Live evidence is current but invalid. Moves the tracker to unavailable with this reason.
-    Invalidate(&'static str),
-}
+/// Lifecycle resets the relic tracker receives from its integrations; the live
+/// client in `companion-backend` raises them.
+pub(crate) use companion_backend::host::RelicReset;
 
 /// A reset with no bound session has nothing to clear, so it is skipped. Idle
 /// polls (no game, clock at 0 on the loading screen) return the same invalid
@@ -422,34 +412,12 @@ fn restore_game_config() -> Result<(), String> {
 }
 
 /// Re-emits LCU states that may already have been emitted during the delayed SQLite
-/// boot. Clone the snapshot under the runtime mutex, and call `app.emit` only after
-/// the guard is dropped. Otherwise Tauri can request the same mutex again,
-/// reentrantly, on the synchronous command path.
+/// boot. The backend publishes them on the same direct path as the live runtime
+/// events (see `companion_backend::host::replay_runtime_snapshot`), so a replay
+/// never overtakes or is overtaken by an event of the watcher modules.
 #[tauri::command]
-fn replay_runtime_snapshot(
-    app: AppHandle,
-    app_state: State<state::AppState>,
-) -> Result<(), String> {
-    let snapshot = app_state.runtime.lock_recover().clone();
-    if let Some(status) = snapshot.lcu_status {
-        app.emit(
-            "status",
-            serde_json::json!({ "source": "lcu", "state": status }),
-        )
-        .map_err(|e| e.to_string())?;
-    }
-    for (event, payload) in [
-        ("gameflow", snapshot.gameflow),
-        ("locale", snapshot.locale),
-        ("summoner", snapshot.summoner),
-        ("champ-select", snapshot.champ_select),
-    ] {
-        if let Some(payload) = payload {
-            app.emit(event, payload).map_err(|e| e.to_string())?;
-        }
-    }
-    loadscreen_manager::replay_loading_screen(&app);
-    Ok(())
+fn replay_runtime_snapshot(app: AppHandle) -> Result<(), String> {
+    companion_backend::host::replay_runtime_snapshot(&host::handle(&app))
 }
 
 /// The fifteen commands the overlay process may call (`contract.md` section 3).
@@ -565,7 +533,7 @@ async fn dispatch_overlay(
             Ok(Value::Null)
         }
         "replay_runtime_snapshot" => {
-            replay_runtime_snapshot(app.clone(), app.state())?;
+            replay_runtime_snapshot(app.clone())?;
             Ok(Value::Null)
         }
         "get_item_db" => {
@@ -606,8 +574,23 @@ fn config_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 /// event through `app.emit`. See `EventTap::forward_bus_event` for how the
 /// tap's own listener keeps the re-emit from reaching the pipe twice without
 /// dropping any foreign event delivered in the same window.
+///
+/// Two routes lead there. The runtime events of the watcher modules
+/// (`publish_sync`) go through the bus sink: `forward_bus_event` runs inside the
+/// publishing call, so the Rust listeners (`gameflow`) and the webview queue see
+/// them in call order before the publisher continues, as the direct `app.emit`
+/// of those modules did; a failed emit comes back as the result of the publish
+/// (the replay command passes it on, the watchers discard it as before). The
+/// queued events (`publish`, the storage changes)
+/// keep the ordered forwarder task.
 fn start_bus_forwarder(app: AppHandle) {
     let tap = app.state::<event_tap::EventTap>().inner().clone();
+    let bus = app.state::<companion_backend::events::EventBus>();
+    let sink_tap = tap.clone();
+    let sink_app = app.clone();
+    if let Err(error) = bus.set_sink(move |event| sink_tap.forward_bus_event(&sink_app, event)) {
+        tracing::error!("Event-Senke nicht gesetzt: {error}");
+    }
     let app_for_events = app.clone();
     // `block_on` enters the async runtime's context, so spawn_forwarder can
     // spawn its task from the setup hook. The subscription is taken inside
@@ -615,10 +598,13 @@ fn start_bus_forwarder(app: AppHandle) {
     // (see its doc and the `a_forwarder_publish_to_before_its_first_scheduling`
     // oracle, which fails if the subscription moves back into the task).
     tauri::async_runtime::block_on(async {
-        companion_backend::events::spawn_forwarder(
-            app.state::<companion_backend::events::EventBus>().inner(),
-            move |event| tap.forward_bus_event(&app_for_events, event),
-        );
+        companion_backend::events::spawn_forwarder(bus.inner(), move |event| {
+            let name = event.name;
+            // Nobody waits for a queued event, so its failure is only logged.
+            if let Err(error) = tap.forward_bus_event(&app_for_events, event) {
+                tracing::warn!("Bus-Event {name} nicht weitergeleitet: {error}");
+            }
+        });
     });
 }
 
@@ -752,16 +738,16 @@ fn main() {
             commands::get_jungle_route,
             get_relic_timers_snapshot,
             set_relic_tracker_enabled,
-            game_watcher::get_profile,
-            game_watcher::get_match_detail,
-            game_watcher::get_match_timeline,
-            game_watcher::search_summoner,
-            game_watcher::get_profile_for,
-            game_watcher::import_runes,
-            game_watcher::import_spells,
-            game_watcher::get_season_ranks,
-            game_watcher::get_collection,
-            game_watcher::get_collection_asset,
+            commands::get_profile,
+            commands::get_match_detail,
+            commands::get_match_timeline,
+            commands::search_summoner,
+            commands::get_profile_for,
+            commands::import_runes,
+            commands::import_spells,
+            commands::get_season_ranks,
+            commands::get_collection,
+            commands::get_collection_asset,
             commands::sync_match_history,
             commands::get_match_history,
             commands::get_match_details,
@@ -803,6 +789,8 @@ fn main() {
             app.manage(backend.settings);
             app.manage(backend.storage);
             app.manage(backend.events);
+            // The moved watcher modules reach the shell through this handle.
+            host::install(app.handle());
             start_bus_forwarder(app.handle().clone());
             // Stays idle unless the renderer switch is `native`. The webview
             // path is unchanged when it is not.
@@ -894,11 +882,11 @@ fn main() {
                 companion_backend::mayhem::preload(&commands::backend(&preload_app)).await
             });
 
-            let handle = app.handle().clone();
+            let handle = host::handle(app.handle());
             // Share the champion map as managed state. The watcher fills it from
             // Data Dragon at startup, and the get_draft_intel command reads it.
             let champs = app.state::<data_dragon::ChampMap>().inner().clone();
-            tauri::async_runtime::spawn(crate::game_watcher::run(handle, champs));
+            tauri::async_runtime::spawn(companion_backend::game_watcher::run(handle, champs));
 
             // Global, read-only key state for overlay hold and optional item-target
             // hotkeys. Runs on its own thread, started once. It stays idle until the

@@ -1,4 +1,4 @@
-//! Game watcher: the Tauri backend module that follows the League client and the game.
+//! Game watcher: the backend module that follows the League client and the game.
 //!
 //! Strictly read-only: no writes to the League client, no memory reads, no
 //! injection. It opens only local HTTPS and WebSocket connections to Riot's own
@@ -23,11 +23,14 @@
 //!                  otherwise null. players[].position follows the same rule.
 //!                  Cross-API fallback only when the gameId is identical and positive.
 //!                  Game end: only { inGame: false }
+use crate::backend::Backend;
 use crate::data_dragon::ChampMap;
+use crate::host::Handle;
 use crate::lcu_client::*;
 use crate::live_client::*;
 use crate::local_http::{local_client, url_encode};
 use crate::lock_ext::LockExt;
+use crate::match_history::LcuReader;
 use crate::profile_parser::{
     build_foreign_profile, insert_summoner_identity, parse_mastery_top5, parse_match_detail,
     parse_profile_matches, ranked_queue,
@@ -35,22 +38,21 @@ use crate::profile_parser::{
 use crate::state::{AppState, Lcu};
 use crate::storage::Storage;
 use base64::Engine;
+use companion_ipc::EventName;
 use rusqlite::params;
 use serde_json::{json, Value};
 use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
-use tauri::Emitter;
-use tauri::{AppHandle, Manager};
 
 /// Sends a status update to the frontend. For source "lcu" it is deduplicated: the
 /// watcher loop calls it every few seconds while idle (no client, no game) with the
 /// same state ("client_offline"). Without dedupe, every tick would wake the WebView
 /// although nothing changed. Only "lcu" is affected, since it is the only continuous
 /// poll source among the events.
-pub(crate) fn emit_status(app: &AppHandle, source: &str, status: &str) {
+pub(crate) fn emit_status(app: &Handle, source: &str, status: &str) {
     if source == "lcu" {
-        let app_state = app.state::<AppState>();
+        let app_state = app.backend().state;
         let changed = {
             let mut runtime = app_state.runtime.lock_recover();
             if runtime.lcu_status.as_deref() == Some(status) {
@@ -61,11 +63,17 @@ pub(crate) fn emit_status(app: &AppHandle, source: &str, status: &str) {
             }
         };
         if changed {
-            let _ = app.emit("status", json!({ "source": source, "state": status }));
+            let _ = app.backend().events.publish_sync(
+                EventName::Status,
+                json!({ "source": source, "state": status }),
+            );
         }
         return;
     }
-    let _ = app.emit("status", json!({ "source": source, "state": status }));
+    let _ = app.backend().events.publish_sync(
+        EventName::Status,
+        json!({ "source": source, "state": status }),
+    );
 }
 
 /// Whether a match is running. The live poll maintains this. Drag mode uses it so
@@ -166,6 +174,29 @@ impl LcuWriteApi for HttpLcuWriteApi<'_> {
 
     fn patch<'a>(&'a self, path: &'a str, body: &'a Value) -> LcuFuture<'a> {
         Box::pin(lcu_patch(self.lcu, path, body))
+    }
+}
+
+/// The LCU access of the match-history sync, backed by the watcher's credential lookup.
+pub struct WatcherLcu<'a>(pub &'a AppState);
+
+impl LcuReader for WatcherLcu<'_> {
+    async fn fetch(&self, path: &str) -> Option<Value> {
+        lcu_fetch(self.0, path).await
+    }
+
+    async fn fetch_detail(&self, path: &str) -> crate::match_history::DetailFetch {
+        match lcu_detail_fetch(self.0, path).await {
+            crate::lcu_client::DetailFetch::Available(detail) => {
+                crate::match_history::DetailFetch::Available(detail)
+            }
+            crate::lcu_client::DetailFetch::Permanent => {
+                crate::match_history::DetailFetch::Permanent
+            }
+            crate::lcu_client::DetailFetch::Transient => {
+                crate::match_history::DetailFetch::Transient
+            }
+        }
     }
 }
 
@@ -323,7 +354,7 @@ pub async fn fetch_profile(state: &AppState) -> Value {
 /// Other players' profiles (summoner search) must not be recorded. Errors are ignored
 /// on purpose. This is a best-effort log, and the profile view must never fail because
 /// of it.
-fn record_rank_snapshots(app: &AppHandle, profile: &Value) {
+fn record_rank_snapshots(backend: &Backend<'_>, profile: &Value) {
     let Some(puuid) = profile["puuid"].as_str().filter(|p| !p.is_empty()) else {
         return;
     };
@@ -333,7 +364,7 @@ fn record_rank_snapshots(app: &AppHandle, profile: &Value) {
             continue;
         }
         let _ = crate::match_history::record_rank_snapshot(
-            &app.state::<Storage>(),
+            backend.storage,
             puuid,
             key,
             entry["tier"].as_str().map(str::to_string),
@@ -348,12 +379,11 @@ fn record_rank_snapshots(app: &AppHandle, profile: &Value) {
 /// Tauri command: fetch the summoner profile for the profile view. A thin wrapper
 /// around `fetch_profile`. Null means the client is not connected. The current rank is
 /// also logged as a snapshot, and the backend deduplicates it.
-#[tauri::command]
-pub async fn get_profile(app: AppHandle) -> Option<Value> {
-    match fetch_profile(&app.state::<AppState>()).await {
+pub async fn get_profile(backend: &Backend<'_>) -> Option<Value> {
+    match fetch_profile(backend.state).await {
         Value::Null => None,
         val => {
-            record_rank_snapshots(&app, &val);
+            record_rank_snapshots(backend, &val);
             Some(val)
         }
     }
@@ -387,9 +417,8 @@ pub async fn fetch_match_detail(state: &AppState, game_id: i64) -> Value {
 /// `fetch_match_detail`. Null means the client is not connected or the game was not
 /// found. Tauri camelCases the command arguments, so the frontend calls
 /// invoke("get_match_detail", { gameId }).
-#[tauri::command]
-pub async fn get_match_detail(app: AppHandle, game_id: i64) -> Option<Value> {
-    match fetch_match_detail(&app.state::<AppState>(), game_id).await {
+pub async fn get_match_detail(backend: &Backend<'_>, game_id: i64) -> Option<Value> {
+    match fetch_match_detail(backend.state, game_id).await {
         Value::Null => None,
         val => Some(val),
     }
@@ -544,10 +573,8 @@ pub async fn fetch_match_timeline(storage: &Storage, state: &AppState, game_id: 
 /// `fetch_match_timeline`. Null means the client is not connected or the timeline is not
 /// available. Tauri camelCases the command arguments, so the frontend calls
 /// invoke("get_match_timeline", { gameId }).
-#[tauri::command]
-pub async fn get_match_timeline(app: AppHandle, game_id: i64) -> Option<Value> {
-    let storage = app.state::<Storage>();
-    match fetch_match_timeline(&storage, &app.state::<AppState>(), game_id).await {
+pub async fn get_match_timeline(backend: &Backend<'_>, game_id: i64) -> Option<Value> {
+    match fetch_match_timeline(backend.storage, backend.state, game_id).await {
         Value::Null => None,
         val => Some(val),
     }
@@ -676,9 +703,8 @@ pub async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
 /// `fetch_summoner_search`. Null means the client is disconnected or nothing was found.
 /// Tauri camelCases the command arguments, so the frontend calls
 /// invoke("search_summoner", { query }).
-#[tauri::command]
-pub async fn search_summoner(app: AppHandle, query: String) -> Option<Value> {
-    match fetch_summoner_search(&app.state::<AppState>(), query).await {
+pub async fn search_summoner(backend: &Backend<'_>, query: String) -> Option<Value> {
+    match fetch_summoner_search(backend.state, query).await {
         Value::Null => None,
         val => Some(val),
     }
@@ -750,9 +776,8 @@ pub async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
 /// `fetch_foreign_profile`. Null means the client is disconnected or the summoner was not
 /// found. Tauri camelCases the command arguments, so the frontend calls
 /// invoke("get_profile_for", { puuid }).
-#[tauri::command]
-pub async fn get_profile_for(app: AppHandle, puuid: String) -> Option<Value> {
-    match fetch_foreign_profile(&app.state::<AppState>(), puuid).await {
+pub async fn get_profile_for(backend: &Backend<'_>, puuid: String) -> Option<Value> {
+    match fetch_foreign_profile(backend.state, puuid).await {
         Value::Null => None,
         val => Some(val),
     }
@@ -781,23 +806,29 @@ pub(crate) fn lcu_idle_backoff(idle_streak: u32) -> Duration {
 /// BEFORE the game. The sync therefore retries at increasing delays and stops once an
 /// attempt brings something new. If no attempt adds anything (custom game, ARAM remake,
 /// aborted match), it stops without inventing data.
-pub(crate) fn spawn_history_sync(app: &AppHandle) {
+pub(crate) fn spawn_history_sync(app: &Handle) {
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
+    app.runtime().spawn(async move {
         for delay in [5u64, 15, 30] {
             tokio::time::sleep(Duration::from_secs(delay)).await;
-            let storage = app.state::<crate::storage::Storage>();
-            let app_state = app.state::<AppState>();
-            match crate::match_history::sync(&storage, &app_state).await {
+            let storage = app.backend().storage;
+            let app_state = app.backend().state;
+            match crate::match_history::sync(storage, &WatcherLcu(app_state)).await {
                 Ok(res) => {
                     let synced = res["synced"].as_i64().unwrap_or(0);
                     if synced > 0 {
-                        let _ = app.emit("match-history", res);
+                        let _ = app
+                            .backend()
+                            .events
+                            .publish_sync(EventName::MatchHistory, res);
                         return;
                     }
                 }
                 Err(error) => {
-                    let _ = app.emit("match-history", json!({ "error": error }));
+                    let _ = app
+                        .backend()
+                        .events
+                        .publish_sync(EventName::MatchHistory, json!({ "error": error }));
                     return;
                 }
             }
@@ -935,16 +966,15 @@ async fn import_spells_with(
     Ok(())
 }
 
-#[tauri::command]
 pub async fn import_runes(
-    app: tauri::AppHandle,
+    backend: &Backend<'_>,
     name: String,
     primary_style: i64,
     sub_style: i64,
     perks: Vec<i64>,
 ) -> Result<(), String> {
     let lcu = {
-        let state = app.state::<crate::state::AppState>();
+        let state = backend.state;
         let guard = state.current_lcu.lock_recover();
         guard.clone()
     };
@@ -960,10 +990,9 @@ pub async fn import_runes(
     .await
 }
 
-#[tauri::command]
-pub async fn import_spells(app: tauri::AppHandle, spell1: i64, spell2: i64) -> Result<(), String> {
+pub async fn import_spells(backend: &Backend<'_>, spell1: i64, spell2: i64) -> Result<(), String> {
     let lcu = {
-        let state = app.state::<crate::state::AppState>();
+        let state = backend.state;
         let guard = state.current_lcu.lock_recover();
         guard.clone()
     };
@@ -1140,10 +1169,9 @@ fn older_season_ends_from_history(entries: &[Value]) -> Vec<Value> {
 /// means the player's own account (current-ranked-stats). Otherwise it uses
 /// ranked-stats/{puuid}. Always returns an array. An empty array means no ranked data
 /// is known, and the frontend hides the row.
-#[tauri::command]
-pub async fn get_season_ranks(app: AppHandle, puuid: Option<String>) -> Value {
+pub async fn get_season_ranks(backend: &Backend<'_>, puuid: Option<String>) -> Value {
     let lcu = {
-        let state = app.state::<AppState>();
+        let state = backend.state;
         let guard = state.current_lcu.lock_recover();
         guard.clone()
     };
@@ -1215,8 +1243,8 @@ pub async fn get_season_ranks(app: AppHandle, puuid: Option<String>) -> Value {
     // writes to rank_history (record_rank_snapshots), so the query stays empty for other
     // players, as intended.
     if !history_puuid.is_empty() {
-        let entries: Vec<Value> = app
-            .state::<Storage>()
+        let entries: Vec<Value> = backend
+            .storage
             .with_connection(|conn| {
                 let mut stmt = conn
                     .prepare(
@@ -1604,10 +1632,13 @@ async fn first_id_inventory(lcu: &Lcu, paths: &[String]) -> Option<Vec<i64>> {
 /// rarity come from the CDragon cache. The frontend resolves the images itself (Data
 /// Dragon splash and icons). Ward emblems load through [`get_collection_asset`] as data
 /// URIs, because the CSP does not allow the CDragon CDN host directly.
-#[tauri::command]
-pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Option<bool>) -> Value {
+pub async fn get_collection(
+    backend: &Backend<'_>,
+    puuid: Option<String>,
+    catalog: Option<bool>,
+) -> Value {
     let lcu = {
-        let state = app.state::<AppState>();
+        let state = backend.state;
         let guard = state.current_lcu.lock_recover();
         guard.clone()
     };
@@ -1714,8 +1745,7 @@ pub async fn get_collection(app: AppHandle, puuid: Option<String>, catalog: Opti
 /// Loads a collection image as a data URI. It is strictly limited to the CDragon CDN
 /// (SSRF protection). The host is not allowed in the app CSP for img, so ward emblems
 /// go through the backend. Any other URL fails with an error and makes no request.
-#[tauri::command]
-pub async fn get_collection_asset(app: AppHandle, url: String) -> Result<String, String> {
+pub async fn get_collection_asset(backend: &Backend<'_>, url: String) -> Result<String, String> {
     const MAX_ASSET_BYTES: u64 = 5 * 1024 * 1024;
     let parsed = reqwest::Url::parse(&url).map_err(|_| "Asset-URL ungültig".to_string())?;
     if parsed.scheme() != "https"
@@ -1728,7 +1758,7 @@ pub async fn get_collection_asset(app: AppHandle, url: String) -> Result<String,
     }
     // The AppHandle is kept only to match the command lifecycle. No state is needed. The
     // signature leaves room for caching through AppState later.
-    let _ = &app;
+    let _ = &backend;
     // Images are already compressed. Without transport compression, the Content-Length
     // limit can still be checked before the download.
     let resp = crate::recommendations::http()
@@ -1776,9 +1806,11 @@ pub async fn get_collection_asset(app: AppHandle, url: String) -> Result<String,
 
 /// Starts the watcher: loads Data Dragon metadata, polls the live client and keeps the
 /// LCU connection alive for its whole life. Runs until the process exits.
-pub(crate) async fn run(app: AppHandle, champs: ChampMap) {
-    tauri::async_runtime::spawn(crate::data_dragon::load(champs.clone(), app.clone()));
-    tauri::async_runtime::spawn(poll_live_client(app.clone()));
+pub async fn run(app: Handle, champs: ChampMap) {
+    let loader = app.clone();
+    app.runtime()
+        .spawn(async move { crate::data_dragon::load(&loader.backend()).await });
+    app.runtime().spawn(poll_live_client(app.clone()));
     lcu_lifecycle(app, champs).await;
 }
 

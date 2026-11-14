@@ -38938,6 +38938,520 @@
       }
     },
     {
+      "id": "portrait-without-an-item-table",
+      "fn": "Date.__itemDiffViewOracle",
+      "args": [
+        {
+          "live": {
+            "inGame": true,
+            "sessionKey": "s",
+            "gameMode": "CLASSIC",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "ORDER:0",
+                "isMe": false,
+                "champion": "Champ ORDER0",
+                "championKey": "Ahri",
+                "team": "ORDER",
+                "kills": 0,
+                "deaths": 0,
+                "assists": 0,
+                "items": [
+                  {
+                    "id": 1001,
+                    "count": 1,
+                    "slot": 0
+                  },
+                  {
+                    "id": 777777,
+                    "count": 1,
+                    "slot": 1
+                  }
+                ]
+              },
+              {
+                "key": "CHAOS:0",
+                "isMe": false,
+                "champion": "Champ CHAOS0",
+                "championKey": null,
+                "team": "CHAOS",
+                "kills": 0,
+                "deaths": 0,
+                "assists": 0,
+                "items": []
+              }
+            ]
+          },
+          "noItemTable": true,
+          "champs": {
+            "103": "Ahri"
+          },
+          "versions": {
+            "version": "16.18.2",
+            "itemVersion": null,
+            "metaVersion": "16.18.0"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Item difference",
+        "left": {
+          "sum": "0",
+          "sumTitle": "Item value",
+          "label": "Your team",
+          "incomplete": "Incomplete"
+        },
+        "right": {
+          "sum": "0",
+          "sumTitle": "Item value",
+          "label": "Enemy team",
+          "incomplete": "Incomplete"
+        },
+        "delta": {
+          "kind": "incomplete",
+          "text": "Incomplete data",
+          "title": "Item value difference: Incomplete data",
+          "aria": "Item value difference: Incomplete data",
+          "arrow": null,
+          "rotated": null
+        },
+        "kills": [
+          "0",
+          "Kills",
+          "0"
+        ],
+        "rows": [
+          {
+            "left": {
+              "me": false,
+              "portrait": "https://ddragon.leagueoflegends.com/cdn/16.18.0/img/champion/Ahri.png",
+              "name": "Champ ORDER0",
+              "nameTitle": "Champ ORDER0",
+              "value": {
+                "text": "—",
+                "title": "Item value unknown",
+                "unknown": true,
+                "aria": "Item value unknown"
+              },
+              "slots": [
+                {
+                  "trinket": false,
+                  "filled": true,
+                  "unknown": false,
+                  "title": "1001",
+                  "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.2/img/item/1001.png",
+                  "alt": "1001",
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": true,
+                  "unknown": false,
+                  "title": "777777",
+                  "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.2/img/item/777777.png",
+                  "alt": "777777",
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": true,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Trinket: Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                }
+              ]
+            },
+            "right": {
+              "me": false,
+              "portrait": null,
+              "name": "Champ CHAOS0",
+              "nameTitle": "Champ CHAOS0",
+              "value": {
+                "text": "0",
+                "title": "Item value",
+                "unknown": false,
+                "aria": null
+              },
+              "slots": [
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": true,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Trinket: Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                }
+              ]
+            }
+          },
+          {
+            "left": null,
+            "right": null
+          },
+          {
+            "left": null,
+            "right": null
+          },
+          {
+            "left": null,
+            "right": null
+          },
+          {
+            "left": null,
+            "right": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-portrait-without-the-champion-table",
+      "fn": "Date.__itemDiffViewOracle",
+      "args": [
+        {
+          "live": {
+            "inGame": true,
+            "sessionKey": "s",
+            "gameMode": "CLASSIC",
+            "team": "ORDER",
+            "players": [
+              {
+                "key": "ORDER:0",
+                "isMe": false,
+                "champion": "Champ ORDER0",
+                "championKey": "Ahri",
+                "team": "ORDER",
+                "kills": 0,
+                "deaths": 0,
+                "assists": 0,
+                "items": [
+                  {
+                    "id": 1001,
+                    "count": 1,
+                    "slot": 0
+                  }
+                ]
+              },
+              {
+                "key": "CHAOS:0",
+                "isMe": false,
+                "champion": "Champ CHAOS0",
+                "championKey": null,
+                "team": "CHAOS",
+                "kills": 0,
+                "deaths": 0,
+                "assists": 0,
+                "items": []
+              }
+            ]
+          },
+          "noItemTable": true,
+          "versions": {
+            "version": "16.18.2",
+            "itemVersion": null,
+            "metaVersion": "16.18.0"
+          }
+        }
+      ],
+      "result": {
+        "hidden": false,
+        "title": "Item difference",
+        "left": {
+          "sum": "0",
+          "sumTitle": "Item value",
+          "label": "Your team",
+          "incomplete": "Incomplete"
+        },
+        "right": {
+          "sum": "0",
+          "sumTitle": "Item value",
+          "label": "Enemy team",
+          "incomplete": "Incomplete"
+        },
+        "delta": {
+          "kind": "incomplete",
+          "text": "Incomplete data",
+          "title": "Item value difference: Incomplete data",
+          "aria": "Item value difference: Incomplete data",
+          "arrow": null,
+          "rotated": null
+        },
+        "kills": [
+          "0",
+          "Kills",
+          "0"
+        ],
+        "rows": [
+          {
+            "left": {
+              "me": false,
+              "portrait": null,
+              "name": "Champ ORDER0",
+              "nameTitle": "Champ ORDER0",
+              "value": {
+                "text": "—",
+                "title": "Item value unknown",
+                "unknown": true,
+                "aria": "Item value unknown"
+              },
+              "slots": [
+                {
+                  "trinket": false,
+                  "filled": true,
+                  "unknown": false,
+                  "title": "1001",
+                  "icon": "https://ddragon.leagueoflegends.com/cdn/16.18.2/img/item/1001.png",
+                  "alt": "1001",
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": true,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Trinket: Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                }
+              ]
+            },
+            "right": {
+              "me": false,
+              "portrait": null,
+              "name": "Champ CHAOS0",
+              "nameTitle": "Champ CHAOS0",
+              "value": {
+                "text": "0",
+                "title": "Item value",
+                "unknown": false,
+                "aria": null
+              },
+              "slots": [
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": false,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                },
+                {
+                  "trinket": true,
+                  "filled": false,
+                  "unknown": false,
+                  "title": "Trinket: Empty slot",
+                  "icon": null,
+                  "alt": null,
+                  "count": null
+                }
+              ]
+            }
+          },
+          {
+            "left": null,
+            "right": null
+          },
+          {
+            "left": null,
+            "right": null
+          },
+          {
+            "left": null,
+            "right": null
+          },
+          {
+            "left": null,
+            "right": null
+          }
+        ]
+      }
+    },
+    {
       "id": "item-name-is-text",
       "fn": "Date.__itemDiffViewOracle",
       "args": [

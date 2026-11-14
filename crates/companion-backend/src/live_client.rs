@@ -1,22 +1,21 @@
-use crate::data_dragon::{ChampInfo, ChampMap};
+use crate::data_dragon::ChampInfo;
+use crate::host::Handle;
 use crate::local_http::local_client;
 use crate::lock_ext::{LockExt, RwLockExt};
-use crate::relic_tracker::RelicTracker;
 use crate::state::{AppState, LoadingState, QueueModeState};
+use companion_ipc::EventName;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager};
 
 use crate::game_watcher::live_poll_backoff;
-use crate::overlay_window::{assert_overlay_on_top, hide_overlay, show_overlay};
 use std::time::Duration;
 
 /// Polls the Live Client Data API, which exists only while a game is running.
 /// It is independent of the LCU, so it also covers a crashed client while the game runs.
-pub(crate) async fn poll_live_client(app: AppHandle) {
-    let state = app.state::<AppState>();
+pub(crate) async fn poll_live_client(app: Handle) {
+    let state = app.backend().state;
     let http = local_client();
     let mut in_game = false;
     let mut idle_streak: u32 = 0;
@@ -28,19 +27,19 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
         let request_queue_generation = state.queue_generation.load(Ordering::SeqCst);
         let request_lcu = state.current_lcu.lock_recover().clone();
         let native_evidence_control = state.overlay_snapshot();
-        let jungle_ticket = crate::jungle_tracker::poll_ticket(&app);
+        let jungle_ticket = app.jungle_poll_ticket();
         // Bind the relic generation BEFORE the request. A late response must not
         // reconfigure a newer session or reset after an off/on toggle.
         let relic_request = RelicRequest {
             loading_generation: request_generation,
             queue_generation: request_queue_generation,
-            ticket: crate::relic_tracker::generation(&app.state::<RelicTracker>()),
+            ticket: app.relic_generation(),
         };
         match http.get(LIVE_CLIENT_URL).send().await {
             Ok(resp) if resp.status().is_success() => {
                 let Ok(v) = resp.json::<Value>().await.map(Arc::new) else {
                     relic_failure(&app, relic_request, LiveFailure::Unavailable);
-                    crate::jungle_tracker::on_game_end(&app);
+                    app.jungle_on_game_end();
                     tokio::time::sleep(Duration::from_secs(1)).await;
                     continue;
                 };
@@ -53,11 +52,11 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     }
                 };
                 if !same_transport
-                    || !live_reply_is_current(&state, request_generation, request_queue_generation)
+                    || !live_reply_is_current(state, request_generation, request_queue_generation)
                     || state.loading.lock_recover().connection_revision
                         != loading_ticket.connection_revision
                 {
-                    crate::jungle_tracker::on_game_end(&app);
+                    app.jungle_on_game_end();
                     continue;
                 }
                 idle_streak = 0;
@@ -68,7 +67,7 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                 let players = v["allPlayers"].as_array();
                 let me_player = active_player(&v);
                 let champion_id = {
-                    let champs = app.state::<ChampMap>();
+                    let champs = app.backend().champions;
                     let map = champs.read_recover();
                     me_player.and_then(|player| champion_id(player, &map))
                 };
@@ -99,8 +98,8 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                 };
                 context["sessionKey"] = json!(session.key());
                 context["championId"] = json!(champion_id);
-                if !live_reply_is_current(&state, request_generation, request_queue_generation) {
-                    crate::jungle_tracker::on_game_end(&app);
+                if !live_reply_is_current(state, request_generation, request_queue_generation) {
+                    app.jungle_on_game_end();
                     continue;
                 }
                 let same_transport = {
@@ -112,7 +111,7 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     }
                 };
                 if same_transport
-                    && live_reply_is_current(&state, request_generation, request_queue_generation)
+                    && live_reply_is_current(state, request_generation, request_queue_generation)
                     && crate::loadscreen_manager::request_is_current(&app, loading_ticket)
                 {
                     let events = v["events"]["Events"]
@@ -134,9 +133,8 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                 if game_time <= 0.0 || !game_time.is_finite() {
                     // A missing, non-finite, or non-positive clock means no relic capture.
                     relic_failure(&app, relic_request, LiveFailure::InvalidClock);
-                    crate::jungle_tracker::on_game_end(&app);
-                    app.state::<crate::native_overlay_bridge::NativeOverlayBridge>()
-                        .invalidate();
+                    app.jungle_on_game_end();
+                    app.native_overlay_invalidate();
                     crate::loadscreen_manager::sync_window(&app);
                     tokio::time::sleep(Duration::from_millis(250)).await;
                     continue;
@@ -146,14 +144,14 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     state
                         .in_game
                         .store(true, std::sync::atomic::Ordering::Relaxed);
-                    if crate::win_overlay::league_game_is_foreground() {
-                        show_overlay(&app);
+                    if app.league_game_is_foreground() {
+                        app.show_overlay();
                     }
                 }
                 // Reassert the overlay in the topmost band and check fullscreen. Only when
                 // no League game window is found does the older simple overlay toggle run as a fallback.
-                if !crate::win_overlay::reassert_and_check(&app) {
-                    assert_overlay_on_top(&app);
+                if !app.reassert_and_check() {
+                    app.assert_overlay_on_top();
                 }
                 let game_mode = context["gameMode"].as_str().unwrap_or("").to_string();
                 let mode = context["mode"].as_str().unwrap_or("UNKNOWN").to_string();
@@ -185,8 +183,8 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                             .collect()
                     })
                     .unwrap_or_default();
-                if !live_reply_is_current(&state, request_generation, request_queue_generation) {
-                    crate::jungle_tracker::on_game_end(&app);
+                if !live_reply_is_current(state, request_generation, request_queue_generation) {
+                    app.jungle_on_game_end();
                     continue;
                 }
                 // The active player's team (ORDER or CHAOS), taken directly from the known
@@ -207,8 +205,7 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                 };
                 context["role"] = json!(my_position);
                 // The existing detector still checks the strict augment queue.
-                crate::augment_overlay::on_live(
-                    &app,
+                app.augment_overlay_on_live(
                     &game_mode,
                     champ,
                     me_player
@@ -249,24 +246,23 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                     "R": ab["R"]["abilityLevel"].as_i64().unwrap_or(0),
                     "level": active["level"].as_i64().unwrap_or(0),
                 });
-                let hud = minimap_hud();
+                let hud = app.minimap_hud();
                 context["hud"] = json!(hud);
                 context["overlayRevision"] = json!(native_evidence_control.revision);
                 context["jungleTicket"] = json!(jungle_ticket);
                 bind_raw_map(&mut context, &v);
-                crate::jungle_tracker::on_live(&app, &v, &context);
-                if live_reply_is_current(&state, request_generation, request_queue_generation) {
-                    observe_relics(&app, &v, &context, relic_request.ticket);
+                app.jungle_on_live(&v, &context);
+                if live_reply_is_current(state, request_generation, request_queue_generation) {
+                    app.observe_relics(&v, &context, relic_request.ticket);
                 }
-                let evidence_binding = crate::native_overlay_bridge::record_live(
-                    &app,
+                let evidence_binding = app.native_overlay_record_live(
                     native_evidence_control,
                     &context,
                     observed_at_unix_ms,
                     hud.as_ref(),
                 );
-                let _ = app.emit(
-                    "live",
+                let _ = app.backend().events.publish_sync(
+                    EventName::Live,
                     json!({
                         "inGame": true,
                         "gameTime": game_time,
@@ -300,20 +296,19 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                 );
             }
             _ => {
-                if !live_reply_is_current(&state, request_generation, request_queue_generation) {
-                    crate::jungle_tracker::on_game_end(&app);
+                if !live_reply_is_current(state, request_generation, request_queue_generation) {
+                    app.jungle_on_game_end();
                     continue;
                 }
                 // A transport error does not confirm the game ended. It is only unavailable.
                 relic_failure(&app, relic_request, LiveFailure::Unavailable);
                 // No game, or the endpoint is gone. Invalidate the native overlay bridge.
-                app.state::<crate::native_overlay_bridge::NativeOverlayBridge>()
-                    .invalidate();
+                app.native_overlay_invalidate();
                 // Count the failed attempt. live_poll_backoff lengthens the pause instead of
                 // firing at the dead port every second forever.
                 idle_streak = idle_streak.saturating_add(1);
                 session.observe_boundary(false);
-                crate::jungle_tracker::on_game_end(&app);
+                app.jungle_on_game_end();
                 if in_game {
                     in_game = false;
                     state
@@ -321,9 +316,12 @@ pub(crate) async fn poll_live_client(app: AppHandle) {
                         .store(false, std::sync::atomic::Ordering::Relaxed);
                     // A single API failure never reactivates the loading screen. Only the next real
                     // ChampSelect or gameId session resets it.
-                    hide_overlay(&app);
-                    crate::augment_overlay::on_game_end(&app);
-                    let _ = app.emit("live", json!({ "inGame": false }));
+                    app.hide_overlay();
+                    app.augment_overlay_on_game_end();
+                    let _ = app
+                        .backend()
+                        .events
+                        .publish_sync(EventName::Live, json!({ "inGame": false }));
                 }
             }
         }
@@ -467,21 +465,6 @@ fn minimap_history_complete(data: &Value, game_time: f64) -> bool {
         })
 }
 
-/// Read-only HUD metadata and the real client geometry. The existing parser caches
-/// game.cfg for five seconds. A missing value stays null on purpose.
-fn minimap_hud() -> Option<Value> {
-    let bounds = crate::win_overlay::league_game_client_bounds()?;
-    let path = crate::game_config::find_lol_config_path().ok()?;
-    let config = crate::game_config::parse_game_config(&path).ok()?;
-    Some(json!({
-        "gameClientRectPx":{"x":bounds.left,"y":bounds.top,
-            "width":bounds.right-bounds.left,"height":bounds.bottom-bounds.top},
-        "gameForeground":crate::win_overlay::league_game_is_foreground(),
-        "flipMinimap":config.flip_minimap,"minimapScaleMilli":config.minimap_scale_milli,
-        "globalScaleMilli":config.global_scale_milli
-    }))
-}
-
 fn live_reply_is_current(state: &AppState, loading_generation: u64, queue_generation: u64) -> bool {
     state.loading.lock_recover().generation == loading_generation
         && state.queue_generation.load(Ordering::SeqCst) == queue_generation
@@ -513,22 +496,22 @@ fn relic_failure_reset(
     request: RelicRequest,
     current_ticket: u64,
     failure: LiveFailure,
-) -> Option<crate::RelicReset> {
+) -> Option<crate::host::RelicReset> {
     if request.ticket != current_ticket
         || !live_reply_is_current(state, request.loading_generation, request.queue_generation)
     {
         return None;
     }
-    Some(crate::RelicReset::Invalidate(match failure {
+    Some(crate::host::RelicReset::Invalidate(match failure {
         LiveFailure::Unavailable => "live_unavailable",
         LiveFailure::InvalidClock => "invalid_live_clock",
     }))
 }
 
-fn relic_failure(app: &AppHandle, request: RelicRequest, failure: LiveFailure) {
-    let current = crate::relic_tracker::generation(&app.state::<RelicTracker>());
-    if let Some(reset) = relic_failure_reset(&app.state::<AppState>(), request, current, failure) {
-        crate::reset_relic_tracker(app, reset);
+fn relic_failure(app: &Handle, request: RelicRequest, failure: LiveFailure) {
+    let current = app.relic_generation();
+    if let Some(reset) = relic_failure_reset(app.backend().state, request, current, failure) {
+        app.reset_relic_tracker(reset);
     }
 }
 
@@ -540,31 +523,6 @@ fn bind_raw_map(context: &mut Value, raw: &Value) {
     context["mapTerrain"] = json!(raw["gameData"]["mapTerrain"]
         .as_str()
         .filter(|terrain| terrain.len() <= 64));
-}
-
-/// The worker starts only when relic_tracker has accepted this reply as a binding (master,
-/// raw Map12 = mapId, ARAM or KIWI, queue, terrain, session, positive clock, geometry).
-/// There is no second, different gate here.
-fn relic_worker_bound(
-    snapshot: &crate::relic_tracker::RelicTimersSnapshot,
-    context: &Value,
-) -> bool {
-    snapshot.session_key.as_deref().is_some_and(|session| {
-        !session.trim().is_empty() && context["sessionKey"].as_str() == Some(session)
-    })
-}
-
-fn observe_relics(app: &AppHandle, raw: &Arc<Value>, context: &Value, ticket: u64) {
-    if let Some(snapshot) = crate::relic_tracker::on_live(app, raw, context, ticket) {
-        crate::publish_relic_snapshot(app, &snapshot);
-    }
-    let tracker = app.state::<RelicTracker>();
-    if app.state::<AppState>().overlay_snapshot().enabled
-        && relic_worker_bound(&crate::relic_tracker::get_snapshot(&tracker), context)
-    {
-        // relic_tracker owns the singleton guard and the repeated context and resource checks.
-        crate::relic_tracker::spawn_observer(app.clone(), crate::publish_relic_snapshot);
-    }
 }
 
 #[cfg(test)]
@@ -622,7 +580,7 @@ fn live_context_bound(
         "mode":crate::game_context::mode_with_map(queue_id, raw_mode, map_id)})
 }
 
-pub(crate) fn active_player(data: &Value) -> Option<&Value> {
+pub fn active_player(data: &Value) -> Option<&Value> {
     let active = &data["activePlayer"];
     let players = data["allPlayers"].as_array()?;
     for field in ["riotId", "riotIdGameName", "summonerName"] {
@@ -645,7 +603,7 @@ pub(crate) fn active_player(data: &Value) -> Option<&Value> {
     None
 }
 
-pub(crate) fn champion_id(player: &Value, champs: &HashMap<i64, ChampInfo>) -> Option<i64> {
+pub fn champion_id(player: &Value, champs: &HashMap<i64, ChampInfo>) -> Option<i64> {
     if let Some(id) = player["championId"]
         .as_i64()
         .or_else(|| player["championID"].as_i64())
@@ -1874,11 +1832,11 @@ mod tests {
         };
         assert_eq!(
             relic_failure_reset(&state, request, 5, LiveFailure::Unavailable),
-            Some(crate::RelicReset::Invalidate("live_unavailable"))
+            Some(crate::host::RelicReset::Invalidate("live_unavailable"))
         );
         assert_eq!(
             relic_failure_reset(&state, request, 5, LiveFailure::InvalidClock),
-            Some(crate::RelicReset::Invalidate("invalid_live_clock"))
+            Some(crate::host::RelicReset::Invalidate("invalid_live_clock"))
         );
         // A quick off/on or a new binding during the request: discard only.
         assert_eq!(
@@ -1910,23 +1868,9 @@ mod tests {
         for failure in [LiveFailure::Unavailable, LiveFailure::InvalidClock] {
             assert!(!matches!(
                 relic_failure_reset(&state, request, 0, failure),
-                Some(crate::RelicReset::GameEnd)
+                Some(crate::host::RelicReset::GameEnd)
             ));
         }
-    }
-
-    #[test]
-    fn w2_relic_worker_requires_tracker_binding_of_this_session() {
-        let mut snapshot = crate::relic_tracker::RelicTimersSnapshot::default();
-        let context = json!({"sessionKey":"live:3"});
-        assert!(!relic_worker_bound(&snapshot, &context));
-        snapshot.session_key = Some("live:2".into());
-        assert!(!relic_worker_bound(&snapshot, &context));
-        snapshot.session_key = Some("live:3".into());
-        assert!(relic_worker_bound(&snapshot, &context));
-        assert!(!relic_worker_bound(&snapshot, &json!({"sessionKey":null})));
-        snapshot.session_key = Some(" ".into());
-        assert!(!relic_worker_bound(&snapshot, &json!({"sessionKey":" "})));
     }
 
     #[test]

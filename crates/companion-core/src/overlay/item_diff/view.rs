@@ -2,7 +2,8 @@
 //! side of `ui/item-diff.js` and the `renderItemValue` adapter of
 //! `ui/overlay.js`.
 //!
-//! The live payload, the item table and the stored prefs go in; texts, icon
+//! The live payload, the item table, the champion table and the stored prefs go
+//! in; texts, icon
 //! URLs and the markers for unknown or incomplete inventories come out. The
 //! numbers are those of [`super::compute`]: the value of the carried
 //! inventory, never the team's gold (DECISIONS D-66). The golden file
@@ -23,6 +24,7 @@ use super::{SLOT_COUNT, TEAM_SIZE, TRINKET_SLOT};
 use crate::format::js_number_string;
 use crate::i18n::{t, ui_lang, Lang};
 use crate::items::ItemDb;
+use crate::overlay::skills::ChampionTable;
 use crate::prefs::PrefStore;
 
 /// `TIMER_MODES` of ui/overlay.js: the modes the panel is drawn in.
@@ -174,6 +176,7 @@ impl ItemDiffView {
     pub fn build(
         live: Option<&Value>,
         items: Option<&ItemDb>,
+        champions: Option<&ChampionTable>,
         versions: &AssetVersions,
         prefs: &PrefStore,
     ) -> Option<Self> {
@@ -189,12 +192,13 @@ impl ItemDiffView {
             let item = items?.item(whole_id(id)?)?;
             Some(item.gold as f64)
         })?;
-        Some(Self::of(&model, items, versions, ui_lang(prefs)))
+        Some(Self::of(&model, items, champions, versions, ui_lang(prefs)))
     }
 
     fn of(
         model: &ItemDiffModel,
         items: Option<&ItemDb>,
+        champions: Option<&ChampionTable>,
         versions: &AssetVersions,
         lang: Lang,
     ) -> Self {
@@ -217,11 +221,11 @@ impl ItemDiffView {
                     left: row
                         .left
                         .as_ref()
-                        .map(|player| player_view(player, items, versions, lang)),
+                        .map(|player| player_view(player, items, champions, versions, lang)),
                     right: row
                         .right
                         .as_ref()
-                        .map(|player| player_view(player, items, versions, lang)),
+                        .map(|player| player_view(player, items, champions, versions, lang)),
                 })
                 .collect(),
         }
@@ -290,6 +294,7 @@ fn delta_view(delta: Option<f64>, lang: Lang) -> DeltaView {
 fn player_view(
     player: &PlayerModel,
     items: Option<&ItemDb>,
+    champions: Option<&ChampionTable>,
     versions: &AssetVersions,
     lang: Lang,
 ) -> PlayerView {
@@ -309,7 +314,7 @@ fn player_view(
     let inventory_unknown = player.value.is_none() && player.slots.iter().all(Option::is_none);
     PlayerView {
         is_me: player.is_me,
-        portrait_url: portrait_url(player.champion_key.as_deref(), items, versions),
+        portrait_url: portrait_url(player.champion_key.as_deref(), champions, versions),
         name: player.champion.clone(),
         value,
         slots: (0..SLOT_COUNT)
@@ -392,14 +397,16 @@ fn item_icon_url(id: f64, items: Option<&ItemDb>, versions: &AssetVersions) -> O
 }
 
 /// `portraitUrl(championKey)` of ui/item-diff.js: only an exact slug match
-/// builds a URL, never a slug guessed from a localized name.
+/// builds a URL, never a slug guessed from a localized name. The slugs are the
+/// champion table's (`LolData.champs`), which loads apart from the item table:
+/// a portrait needs no item table.
 fn portrait_url(
     champion_key: Option<&str>,
-    items: Option<&ItemDb>,
+    champions: Option<&ChampionTable>,
     versions: &AssetVersions,
 ) -> Option<String> {
     let key = champion_key.filter(|key| !key.is_empty())?;
-    if !items?.has_champion_slug(key) {
+    if !champions?.slugs().values().any(|slug| slug == key) {
         return None;
     }
     let version = versions.portrait()?;

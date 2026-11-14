@@ -173,11 +173,6 @@ impl ItemDb {
             .filter(|version| !version.is_empty())
     }
 
-    /// Whether `LolData.champs` holds a champion with exactly this slug.
-    pub fn has_champion_slug(&self, slug: &str) -> bool {
-        self.champion_slugs.values().any(|known| known == slug)
-    }
-
     pub fn item(&self, id: i64) -> Option<&Item> {
         self.items.get(&id)
     }

@@ -255,6 +255,9 @@ pub fn champion_summary_from_matches(rows: Option<&[MatchRow]>) -> Vec<ChampionS
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LpPoint {
+    /// Empty while the snapshot has no rank (placement games): the
+    /// `get_rank_history` mapper omits the field then.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tier: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub division: Option<String>,
@@ -408,7 +411,10 @@ pub fn profile_recap(matches: &[MatchRow], modes: &[&str]) -> Recap {
     let mut a = 0.0_f64;
     let mut cs = 0.0_f64;
     let mut dur_sec = 0.0_f64;
-    let mut by_champ: BTreeMap<Option<i64>, (i64, i64, i64)> = BTreeMap::new(); // (games, wins, results)
+    // (champion, (games, wins, results)) in first-seen order: the JS `Map`
+    // iterates by insertion, and the stable sort below keeps that order on
+    // equal game counts.
+    let mut by_champ: Vec<(Option<i64>, (i64, i64, i64))> = Vec::new();
     for (m, mode) in matches
         .iter()
         .enumerate()
@@ -441,7 +447,14 @@ pub fn profile_recap(matches: &[MatchRow], modes: &[&str]) -> Recap {
             cs += m.cs.unwrap_or(0.0);
             dur_sec += m.duration_sec.unwrap_or(0.0);
         }
-        let entry = by_champ.entry(m.champion_id).or_insert((0, 0, 0));
+        let index = match by_champ.iter().position(|(id, _)| *id == m.champion_id) {
+            Some(index) => index,
+            None => {
+                by_champ.push((m.champion_id, (0, 0, 0)));
+                by_champ.len() - 1
+            }
+        };
+        let entry = &mut by_champ[index].1;
         entry.0 += 1;
         if let Some(win) = m.win {
             entry.2 += 1;
@@ -479,23 +492,46 @@ pub fn profile_recap(matches: &[MatchRow], modes: &[&str]) -> Recap {
 
 // ---- teammates (ui/profile-view.js:1908) -----------------------------------
 
-#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Teammate {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub puuid: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag_line: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<i64>,
-    #[serde(default)]
-    pub wins: Option<f64>,
-    #[serde(default)]
+    /// `Some(None)` is the producer's explicit `"wins": null` (some shared
+    /// games have no result), `None` a key it never wrote. The wire keeps the
+    /// two apart; the readers take `.flatten()`.
+    #[serde(
+        default,
+        deserialize_with = "present_or_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub wins: Option<Option<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result_games: Option<i64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_played_at: Option<f64>,
+    /// The last known profile icon of the player; the card shows a monogram
+    /// while it is unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_icon_id: Option<i64>,
+}
+
+/// Reads a key that is present: its value, or `None` inside for `null`. The
+/// `default` attribute covers the key that is not there at all, so a plain
+/// `Option<Option<T>>` field (which serde reads `null` into the outer `None`)
+/// keeps the two cases apart.
+fn present_or_null<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }
 
 impl Teammate {

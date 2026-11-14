@@ -11,7 +11,9 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -19,10 +21,11 @@ use std::time::Duration;
 use companion_core::items::ItemDb;
 use companion_core::overlay::item_diff::view::{AssetVersions, ItemDiffView};
 use companion_core::overlay::next_buy::item_db_from_replies;
+use companion_core::overlay::skills::ChampionTable;
 use companion_core::prefs::{Mutation, WriteCommand};
 use companion_ipc::events::{AppEvent, EventName};
 use companion_overlay::app::{apply_event, OverlayApp, Shell};
-use companion_overlay::catalog::{asset_versions_of, ItemCatalog};
+use companion_overlay::catalog::{asset_versions_of, CatalogSync, Followed, ItemCatalog};
 use companion_overlay::icons::IconCache;
 use companion_overlay::panels::item_diff::{self, Colors};
 use companion_overlay::store::OverlayState;
@@ -30,9 +33,11 @@ use companion_overlay::theme::{
     css_color, css_mono, has_bold, install_fonts_with, read_font_files, system_mono_path,
     FontFiles, Theme, CSS_MONO_FAMILY,
 };
+use companion_overlay::writes::WriteHost;
 use egui::accesskit::Role;
 use egui_kittest::{kittest::Queryable, Harness};
 use serde_json::{json, Value};
+use tokio::sync::Notify;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -60,9 +65,9 @@ fn spec_of(id: &str) -> Value {
         .clone()
 }
 
-/// The preview catalog behind the Playwright overlay specs, with the
-/// champions of `champs` (`{ id: slug }`) like `get_static_meta` answers.
-fn item_db(champs: &Value) -> ItemDb {
+/// The `get_item_db` reply of the preview catalog behind the Playwright
+/// overlay specs.
+fn items_reply() -> Value {
     let path = repo_root().join("ui/tests/fixtures/items-preview-16.18.1.json");
     let fixture: Value =
         serde_json::from_str(&std::fs::read_to_string(&path).expect("preview catalog exists"))
@@ -74,7 +79,13 @@ fn item_db(champs: &Value) -> ItemDb {
         "en_US",
     )
     .expect("catalog normalizes");
-    let reply = serde_json::to_value(db.items()).expect("items serialize");
+    serde_json::to_value(db.items()).expect("items serialize")
+}
+
+/// The preview catalog, with the champions of `champs` (`{ id: slug }`) like
+/// `get_static_meta` answers.
+fn item_db(champs: &Value) -> ItemDb {
+    let reply = items_reply();
     let champions: serde_json::Map<String, Value> = champs
         .as_object()
         .map(|champs| {
@@ -90,6 +101,22 @@ fn item_db(champs: &Value) -> ItemDb {
 
 fn db_of(spec: &Value) -> ItemDb {
     item_db(&spec["champs"])
+}
+
+/// The champion table the shell holds for the case's `champs`, loaded apart
+/// from the item table (`get_static_meta` against `get_item_db`).
+fn champions_of(spec: &Value) -> ChampionTable {
+    let champions: serde_json::Map<String, Value> = spec["champs"]
+        .as_object()
+        .map(|champs| {
+            champs
+                .iter()
+                .map(|(id, slug)| (id.clone(), json!({ "slug": slug })))
+                .collect()
+        })
+        .unwrap_or_default();
+    ChampionTable::from_meta(&json!({ "champions": champions }))
+        .expect("the reply has a champion object")
 }
 
 /// The store after the scenario's `live` event, at `received`, with the
@@ -123,6 +150,7 @@ fn view_in(spec: &Value, db: &ItemDb) -> ItemDiffView {
     ItemDiffView::build(
         spec.get("live"),
         Some(db),
+        Some(&champions_of(spec)),
         &asset_versions_of(db),
         state_of(spec, Duration::ZERO).prefs(),
     )
@@ -1112,6 +1140,7 @@ fn shell_rig(spec: &Value, extra: &[(&str, &str)]) -> ShellRig {
 fn shell_rig_with(spec: &Value, extra: &[(&str, &str)], db: ItemDb, icons: IconCache) -> ShellRig {
     let catalog = ItemCatalog::new();
     catalog.set(db);
+    catalog.set_champions(champions_of(spec));
     shell_rig_on(spec, extra, catalog, icons)
 }
 
@@ -1133,7 +1162,7 @@ fn shell_rig_on(
         .with_shared(Arc::clone(&shared))
         .with_shell(Arc::clone(&shell) as Arc<dyn Shell>)
         .with_catalog(catalog.clone());
-    // 50 ms frames: the 1200 ms evidence life lasts about twenty of them.
+    // 50 ms frames, so a few dozen of them are well over a second of idle.
     let harness = Harness::builder()
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(0.05)
@@ -1209,7 +1238,7 @@ fn the_shell_names_item_icons_after_the_patch_without_an_item_table() {
     assert!(urls.iter().any(|url| url == berserkers), "{urls:?}");
     assert!(
         urls.iter().all(|url| !url.contains("/champion/")),
-        "portraits need the slug table: {urls:?}"
+        "portraits need the champion table: {urls:?}"
     );
 
     // The patch of the item snapshot wins over the latest one.
@@ -1224,6 +1253,173 @@ fn the_shell_names_item_icons_after_the_patch_without_an_item_table() {
     assert!(urls_with(AssetVersions::default()).is_empty());
 }
 
+/// A host with fixed replies; the item answer can be held back until the test
+/// lets it go, like a slow `get_item_db` next to a quick `get_static_meta`.
+struct ScriptedHost {
+    items: Result<Value, String>,
+    meta: Result<Value, String>,
+    items_gate: Mutex<Option<Arc<Notify>>>,
+}
+
+impl ScriptedHost {
+    fn new(items: Result<Value, String>, meta: Result<Value, String>) -> Arc<Self> {
+        Arc::new(Self {
+            items,
+            meta,
+            items_gate: Mutex::new(None),
+        })
+    }
+
+    fn holds_items(&self) -> Arc<Notify> {
+        let gate = Arc::new(Notify::new());
+        *self.items_gate.lock().expect("gate") = Some(Arc::clone(&gate));
+        gate
+    }
+}
+
+impl WriteHost for ScriptedHost {
+    fn invoke(
+        &self,
+        command: &'static str,
+        _args: Value,
+    ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + Send>> {
+        let (reply, gate) = match command {
+            "get_item_db" => (
+                self.items.clone(),
+                self.items_gate.lock().expect("gate").take(),
+            ),
+            "get_static_meta" => (self.meta.clone(), None),
+            other => (Err(format!("unexpected command {other}")), None),
+        };
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.notified().await;
+            }
+            reply
+        })
+    }
+}
+
+/// The `get_static_meta` reply of a case: its roster as the champion table,
+/// and the patch of the champion snapshot.
+fn meta_reply(spec: &Value, version: &str) -> Value {
+    let champions: serde_json::Map<String, Value> = spec["champs"]
+        .as_object()
+        .expect("the case names its champions")
+        .iter()
+        .map(|(id, slug)| (id.clone(), json!({ "slug": slug })))
+        .collect();
+    json!({ "version": version, "champions": champions, "runes": {}, "spells": {} })
+}
+
+const AHRI_AT_17_9: &str = "https://ddragon.leagueoflegends.com/cdn/16.17.9/img/champion/Ahri.png";
+const BERSERKERS_AT_18_1: &str =
+    "https://ddragon.leagueoflegends.com/cdn/16.18.1/img/item/3006.png";
+
+fn drain(requests: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> Vec<String> {
+    let mut urls = Vec::new();
+    while let Ok(url) = requests.try_recv() {
+        urls.push(url);
+    }
+    urls
+}
+
+#[tokio::test]
+async fn a_failing_item_load_still_leaves_the_portraits_the_champion_table_brings() {
+    // shared.js:253-256 — `load` and `loadMeta` run apart; `champs` and the
+    // champion patch are there when the items failed, and the portrait needs
+    // nothing else (item-diff.js `portraitUrl`).
+    let spec = spec_of("w2-base");
+    let host = ScriptedHost::new(
+        Err("items down".to_owned()),
+        Ok(meta_reply(&spec, "16.17.9")),
+    );
+    let sync = CatalogSync::new(ItemCatalog::new(), host);
+    assert_eq!(
+        sync.follow(None).await,
+        Err("items down".to_owned()),
+        "the load reports the item failure"
+    );
+    assert!(sync.catalog().get().is_none(), "no item table");
+    assert!(sync.catalog().champions().is_some(), "the champions are in");
+
+    let (cache, mut requests) = IconCache::new();
+    let mut rig = shell_rig_on(&spec, &[], sync.catalog().clone(), cache);
+    rig.harness.run_steps(3);
+    rig.harness.get_by_label("Your team");
+    let urls = drain(&mut requests);
+    assert!(urls.iter().any(|url| url == AHRI_AT_17_9), "{urls:?}");
+    assert_eq!(
+        urls.iter().filter(|url| url.contains("/champion/")).count(),
+        10,
+        "one portrait per player of the roster: {urls:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_champion_patch_arrives_before_the_item_table_and_names_the_portraits() {
+    // The meta answers while `get_item_db` is held back: the patch and the
+    // champion table are on the panel's side first, the item icons follow with
+    // the table, and the table's arrival takes the champion patch away from
+    // nothing.
+    let spec = spec_of("w2-base");
+    let host = ScriptedHost::new(Ok(items_reply()), Ok(meta_reply(&spec, "16.17.9")));
+    let items_gate = host.holds_items();
+    let sync = CatalogSync::new(ItemCatalog::new(), host);
+    let ticket = sync.request(None).expect("loads");
+    let load = tokio::spawn({
+        let sync = sync.clone();
+        async move { sync.load(&ticket).await }
+    });
+    for _ in 0..400 {
+        if sync.catalog().champions().is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(sync.catalog().champions().is_some(), "the meta never came");
+    assert!(sync.catalog().get().is_none(), "the items are still held");
+    assert_eq!(
+        sync.catalog().asset_versions(),
+        AssetVersions {
+            meta_version: Some("16.17.9".to_owned()),
+            ..AssetVersions::default()
+        },
+        "only the champion patch is known yet"
+    );
+
+    let (cache, mut requests) = IconCache::new();
+    let mut rig = shell_rig_on(&spec, &[], sync.catalog().clone(), cache);
+    rig.harness.run_steps(3);
+    let before = drain(&mut requests);
+    assert!(before.iter().any(|url| url == AHRI_AT_17_9), "{before:?}");
+    assert!(
+        before.iter().all(|url| !url.contains("/item/")),
+        "no item patch is known yet: {before:?}"
+    );
+
+    items_gate.notify_one();
+    assert_eq!(
+        load.await.expect("task"),
+        Ok(Followed::Installed { meta_error: None })
+    );
+    rig.harness.run_steps(3);
+    let after = drain(&mut requests);
+    assert!(
+        after.iter().any(|url| url == BERSERKERS_AT_18_1),
+        "{after:?}"
+    );
+    assert_eq!(
+        sync.catalog().asset_versions().meta_version.as_deref(),
+        Some("16.17.9"),
+        "the table does not name the champion patch and must not take it away"
+    );
+    assert!(
+        after.iter().all(|url| !url.contains("/champion/")),
+        "the portraits were asked for once: {after:?}"
+    );
+}
+
 #[test]
 fn the_shell_paints_the_panel_for_fresh_evidence() {
     // overlay-w2.spec.js:11 — `.item-diff` visible with five rows.
@@ -1236,13 +1432,15 @@ fn the_shell_paints_the_panel_for_fresh_evidence() {
 }
 
 #[test]
-fn stale_evidence_takes_the_panel_off_the_screen() {
-    // The gate lets evidence live for 1200 ms (overlay.js:18); an old `live`
-    // must never leave stale totals on the screen.
+fn old_evidence_leaves_the_panel_on_the_screen_until_the_next_live_event() {
+    // `renderItemValue` (overlay.js:697) asks for no evidence age: the panel
+    // stays on the last `live` event (ticket 68, `Freshness::None`), and the
+    // next event replaces what it shows.
     let mut rig = running("w2-base");
     rig.harness.get_by_label("Your team");
     rig.harness.run_steps(30);
-    assert!(rig.harness.query_by_label("Your team").is_none());
+    rig.harness.get_by_label("Your team");
+    rig.harness.get_by_label("16200");
     let now = rig.harness.ctx.input(|input| input.time);
     let live = spec_of("w2-slots-and-kills-alt")["live"].clone();
     rig.shared
@@ -1251,6 +1449,7 @@ fn stale_evidence_takes_the_panel_off_the_screen() {
         .apply(&event(EventName::Live, live), Duration::from_secs_f64(now));
     rig.harness.run_steps(1);
     rig.harness.get_by_label("Your team");
+    assert_eq!(count(&rig.harness, "12"), 2, "the new event is on screen");
 }
 
 #[test]

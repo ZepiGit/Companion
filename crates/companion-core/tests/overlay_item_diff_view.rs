@@ -22,6 +22,7 @@ use companion_core::overlay::item_diff::view::{
     whole, AssetVersions, DeltaKind, ItemDiffView, PlayerView, Side, SlotState, SlotView, TeamView,
 };
 use companion_core::overlay::next_buy::item_db_from_replies;
+use companion_core::overlay::skills::ChampionTable;
 use companion_core::prefs::PrefStore;
 use serde_json::{json, Value};
 
@@ -72,14 +73,28 @@ fn catalog_of(spec: &Value) -> Option<ItemDb> {
     .expect("the preview catalog normalizes");
     let mut items = serde_json::to_value(normalized.items()).expect("items serialize");
     apply_edits(&mut items, &spec["itemEdits"]);
-    let meta = spec["champs"].as_object().map(|champs| {
+    Some(
+        item_db_from_replies(&items, champion_meta_of(spec).as_ref())
+            .expect("the edited table is a catalog"),
+    )
+}
+
+/// The `get_static_meta` reply the case's `LolData.champs` stands for.
+fn champion_meta_of(spec: &Value) -> Option<Value> {
+    spec["champs"].as_object().map(|champs| {
         let champions: serde_json::Map<String, Value> = champs
             .iter()
             .map(|(id, slug)| (id.clone(), json!({ "slug": slug })))
             .collect();
         json!({ "champions": champions })
-    });
-    Some(item_db_from_replies(&items, meta.as_ref()).expect("the edited table is a catalog"))
+    })
+}
+
+/// The champion table the shell holds for the case: loaded apart from the item
+/// table, so a case without items can still have one (`LolData.champs` is set
+/// by `loadMeta`, not by `load`).
+fn champions_of(spec: &Value) -> Option<ChampionTable> {
+    ChampionTable::from_meta(&champion_meta_of(spec)?)
 }
 
 /// The three patches `LolData` holds for the case, handed to the view as the
@@ -215,8 +230,18 @@ fn run(case: &GoldenCase) -> Value {
     let spec = &case.args[0];
     let db = catalog_of(spec);
     let prefs = prefs_of(spec);
+    let champions = champions_of(spec);
     let versions = versions_of(spec);
-    view_json(ItemDiffView::build(spec.get("live"), db.as_ref(), &versions, &prefs).as_ref())
+    view_json(
+        ItemDiffView::build(
+            spec.get("live"),
+            db.as_ref(),
+            champions.as_ref(),
+            &versions,
+            &prefs,
+        )
+        .as_ref(),
+    )
 }
 
 #[test]
@@ -265,7 +290,7 @@ fn whole_numbers_round_like_math_round() {
 
 /// Cases the port must keep; a dropped case fails here instead of silently
 /// shrinking the golden file.
-const REQUIRED_CASES: [&str; 24] = [
+const REQUIRED_CASES: [&str; 26] = [
     "w2-base",
     "w2-slots-and-kills-alt",
     "w2-unknown-enemy",
@@ -286,6 +311,8 @@ const REQUIRED_CASES: [&str; 24] = [
     "patch-no-table-item-and-latest",
     "patch-no-table-latest-only",
     "portrait-exact-slug-only",
+    "portrait-without-an-item-table",
+    "no-portrait-without-the-champion-table",
     "language-fr",
     "language-de_DE",
     "mode-UNKNOWN-hides",

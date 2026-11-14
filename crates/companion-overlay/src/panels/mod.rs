@@ -9,6 +9,7 @@ use crate::gate::Panel;
 use crate::theme::Theme;
 
 pub mod next_buy;
+pub mod skills;
 
 /// What a panel paints from. Panel tickets replace the empty model with the
 /// one from `companion_core::overlay`.

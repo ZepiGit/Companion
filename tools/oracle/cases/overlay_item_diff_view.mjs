@@ -422,6 +422,18 @@ const cases = [
       noItemTable: true,
       versions,
     })),
+  // The champion table (`LolData.champs`, set by `loadMeta`) and the item table
+  // (`load`) arrive apart: with the items missing, a portrait still builds from
+  // the champion snapshot's patch, and without the champions it does not.
+  render("portrait-without-an-item-table", probe([item(1001), item(777777, 1, 1)], { championKey: "Ahri" }), {
+    noItemTable: true,
+    champs: { 103: "Ahri" },
+    versions: { version: "16.18.2", itemVersion: null, metaVersion: "16.18.0" },
+  }),
+  render("no-portrait-without-the-champion-table", probe([item(1001)], { championKey: "Ahri" }), {
+    noItemTable: true,
+    versions: { version: "16.18.2", itemVersion: null, metaVersion: "16.18.0" },
+  }),
   render("item-name-is-text", probe([item(1001)]), {
     itemEdits: [{ path: "1001.name", set: '<img src=x onerror="1">' }],
   }),
