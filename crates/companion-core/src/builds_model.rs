@@ -117,6 +117,17 @@ pub enum BuildAction {
         patch: Option<String>,
         asset_version: Option<String>,
     },
+    /// "Save as build" of the champion page: the recommendation becomes the
+    /// build `name` (replacing one of that name) and the active one. `src` is
+    /// the provider as sent (`None` leaves the key out like an `undefined`
+    /// does), `patch` the source patch stamp.
+    Adopt {
+        champion: i64,
+        name: String,
+        ids: Vec<i64>,
+        src: Option<Value>,
+        patch: Option<String>,
+    },
 }
 
 impl BuildAction {
@@ -136,7 +147,8 @@ impl BuildAction {
             | Self::ToggleTag { champion, .. }
             | Self::ImportItems { champion, .. }
             | Self::ImportPro { champion, .. }
-            | Self::SaveProFavorite { champion, .. } => *champion,
+            | Self::SaveProFavorite { champion, .. }
+            | Self::Adopt { champion, .. } => *champion,
         }
     }
 }
@@ -243,7 +255,59 @@ fn run(container: &mut Map<String, Value>, action: BuildAction) -> bool {
             asset_version,
             ..
         } => save_pro_favorite(container, name.as_deref(), ids, pro, patch, asset_version),
+        BuildAction::Adopt {
+            name,
+            ids,
+            src,
+            patch,
+            ..
+        } => adopt(container, name, ids, src, patch),
     }
+}
+
+/// `adoptBuild`'s write: `{ name, items, off: [], src, patch }` replaces the
+/// build of that name or is appended, and becomes the active build.
+fn adopt(
+    container: &mut Map<String, Value>,
+    name: String,
+    ids: Vec<i64>,
+    src: Option<Value>,
+    patch: Option<String>,
+) -> bool {
+    if ids.is_empty() {
+        return false;
+    }
+    let mut build = Map::new();
+    build.insert("name".to_owned(), json!(name));
+    build.insert("items".to_owned(), json!(ids));
+    build.insert("off".to_owned(), json!([]));
+    if let Some(src) = src {
+        build.insert("src".to_owned(), src);
+    }
+    build.insert(
+        "patch".to_owned(),
+        patch
+            .filter(|patch| !patch.is_empty())
+            .map_or(Value::Null, Value::String),
+    );
+    let Some(builds) = builds_mut(container) else {
+        return false;
+    };
+    let existing = builds
+        .iter()
+        .position(|entry| entry.get("name").and_then(Value::as_str) == Some(name.as_str()));
+    let index = match existing {
+        Some(index) => {
+            builds[index] = Value::Object(build);
+            index
+        }
+        None => {
+            builds.push(Value::Object(build));
+            builds.len() - 1
+        }
+    };
+    container.insert("active".to_owned(), json!(index));
+    true
 }
 
 fn new_build(container: &mut Map<String, Value>, name: &str) -> bool {

@@ -1,0 +1,78 @@
+{
+  "source": "op.gg",
+  "position": "ADC",
+  "synergies": [
+    {
+      "championId": 412,
+      "position": "SUPPORT",
+      "winRate": 0.534,
+      "games": 920
+    },
+    {
+      "championId": 117,
+      "position": null,
+      "winRate": 0.512,
+      "games": 61
+    }
+  ],
+  "favored": [
+    {
+      "championId": 81,
+      "position": "ADC",
+      "winRate": 0.5278884462151394,
+      "games": 1004
+    },
+    {
+      "championId": 51,
+      "position": "ADC",
+      "winRate": 0.4681818181818182,
+      "games": 880
+    },
+    {
+      "championId": 22,
+      "position": "ADC",
+      "winRate": 0.0,
+      "games": null
+    }
+  ],
+  "counters": [
+    {
+      "championId": 22,
+      "position": "ADC",
+      "winRate": 0.0,
+      "games": null
+    },
+    {
+      "championId": 51,
+      "position": "ADC",
+      "winRate": 0.4681818181818182,
+      "games": 880
+    },
+    {
+      "championId": 81,
+      "position": "ADC",
+      "winRate": 0.5278884462151394,
+      "games": 1004
+    }
+  ],
+  "matchups": [
+    {
+      "championId": 81,
+      "position": "ADC",
+      "winRate": 0.5278884462151394,
+      "games": 1004
+    },
+    {
+      "championId": 51,
+      "position": "ADC",
+      "winRate": 0.4681818181818182,
+      "games": 880
+    },
+    {
+      "championId": 22,
+      "position": "ADC",
+      "winRate": 0.0,
+      "games": null
+    }
+  ]
+}

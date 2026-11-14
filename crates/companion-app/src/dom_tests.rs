@@ -171,6 +171,15 @@ impl Page {
         self.settle();
     }
 
+    /// How many listeners of that name the page registered so far, removed
+    /// elements included.
+    pub fn listener_count(&self, name: &str) -> usize {
+        self.listeners
+            .iter()
+            .filter(|(listener, _)| listener == name)
+            .count()
+    }
+
     /// The `nth` image event of that name, in the order the elements were
     /// created. `error` is a failed load, `load` a finished one.
     pub fn fire_image(&mut self, name: &str, nth: usize) {

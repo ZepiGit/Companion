@@ -15,7 +15,7 @@ use std::rc::Rc;
 use companion_core::assets_url::Assets;
 use companion_core::build::BuildData;
 use companion_core::builds_model::{
-    apply, filter_champions, item_db_from_catalog, BuildAction, BuildList, ProLoad, QuickPick,
+    filter_champions, item_db_from_catalog, BuildAction, BuildList, ProLoad, QuickPick,
     QuickPickContext,
 };
 use companion_core::i18n::Lang;
@@ -141,18 +141,7 @@ impl BuildsCtx {
     /// Applies one action to the stored document and saves it when it
     /// changed. Refused actions save nothing.
     pub fn dispatch(&self, action: BuildAction) {
-        self.state.with_store(|store| {
-            let Ok(before) = serde_json::from_value::<BuildData>(store_builds::get_builds(store))
-            else {
-                return;
-            };
-            let after = apply(before.clone(), action);
-            if after != before {
-                if let Ok(value) = serde_json::to_value(&after) {
-                    store_builds::save_builds(store, &value);
-                }
-            }
-        });
+        store_builds::dispatch(&self.state, action);
     }
 }
 
@@ -183,6 +172,13 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
     // moves the edited champion, like `selectChampion` sets `uiScope`.
     use_effect(move || {
         if let Some(pick) = current.read().clone() {
+            scope.set(Some(pick));
+        }
+    });
+    // Another tab hands a champion over (the champion page's "Save as build").
+    let request = state.data.champion.scope_request;
+    use_effect(move || {
+        if let Some(pick) = request.read().clone() {
             scope.set(Some(pick));
         }
     });

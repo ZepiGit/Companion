@@ -135,6 +135,12 @@ impl AppState {
         i18n_ctx::lang_of(&self.prefs.read())
     }
 
+    /// The UI language without subscribing the caller (event handlers and
+    /// tasks that only read it).
+    pub fn lang_peek(&self) -> Lang {
+        i18n_ctx::lang_of(&self.prefs.peek())
+    }
+
     /// The storage mirror signal; theme and later tabs read it reactively.
     pub fn prefs(&self) -> Signal<PrefStore> {
         self.prefs
@@ -310,8 +316,14 @@ impl AppState {
             }
             EventName::Gameflow => {
                 if let Ok(payload) = serde_json::from_str::<GameflowPayload>(payload) {
+                    self.data.champion.gameflow(&payload.phase);
                     let mut phase = self.phase;
                     phase.set(payload.phase);
+                }
+            }
+            EventName::ChampSelect => {
+                if let Ok(payload) = serde_json::from_str::<Value>(payload) {
+                    self.data.champion.champ_select(self, &payload);
                 }
             }
             EventName::Live => {

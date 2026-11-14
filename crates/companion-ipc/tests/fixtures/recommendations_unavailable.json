@@ -1,0 +1,88 @@
+{
+  "championId": 131,
+  "position": "MID",
+  "context": {
+    "championId": 131,
+    "mode": "RIFT",
+    "modeVariant": null,
+    "role": "MID",
+    "position": "MID",
+    "queue": "SR",
+    "tier": "emerald",
+    "region": "EUW"
+  },
+  "requestedContext": {
+    "championId": 131,
+    "mode": "RIFT",
+    "modeVariant": null,
+    "role": "MID",
+    "position": "MID",
+    "queue": "SR",
+    "tier": "emerald",
+    "region": "EUW"
+  },
+  "provider": null,
+  "patch": null,
+  "patchStatus": "unknown",
+  "status": "unavailable",
+  "partial": true,
+  "core": [],
+  "starter": [],
+  "boots": [],
+  "spells": [],
+  "runePages": [],
+  "skills": null,
+  "late": [],
+  "itemPopularity": [],
+  "sections": {
+    "runePages": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "spells": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "skills": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "starter": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "boots": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "core": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "late": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "itemPopularity": {
+      "status": "unavailable",
+      "reason": "no_item_statistics"
+    },
+    "itemRecommendations": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "trends": {
+      "status": "unavailable",
+      "reason": "mode-trends-unavailable"
+    }
+  },
+  "diagnostics": [
+    {
+      "provider": "opgg",
+      "status": "unavailable",
+      "reason": "context-mismatch",
+      "observedAt": 1794664329
+    }
+  ],
+  "resolvedAt": 1794664329
+}

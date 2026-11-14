@@ -27,8 +27,9 @@ use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::state_card::StateCard;
 
-/// Rows shown before the toggle expands the list.
-const INITIAL_ROWS: usize = 6;
+/// Rows shown before the toggle expands the list (the window of
+/// `renderProBuilds`, shared with the champion page).
+const INITIAL_ROWS: usize = companion_core::rec_model::PRO_INITIAL_ROWS;
 
 /// The stat shard labels of the old UI (`LolData.SHARDS`).
 const SHARD_LABELS: [(i64, &str); 9] = [

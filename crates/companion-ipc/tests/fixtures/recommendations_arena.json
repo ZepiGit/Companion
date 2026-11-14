@@ -1,0 +1,309 @@
+{
+  "provider": "op.gg",
+  "championId": 131,
+  "patch": "16.18",
+  "position": "ARENA",
+  "positions": [
+    "ARENA"
+  ],
+  "runePages": [],
+  "spells": [],
+  "skills": {
+    "priority": [
+      "Q",
+      "W",
+      "E"
+    ],
+    "order": [
+      "Q",
+      "W",
+      "E",
+      "Q",
+      "Q",
+      "R",
+      "Q",
+      "Q",
+      "W",
+      "R",
+      "W",
+      "W",
+      "W",
+      "E",
+      "E"
+    ],
+    "pickRate": 0.8559,
+    "winRate": 0.6039194303675669
+  },
+  "starter": [],
+  "boots": [
+    {
+      "ids": [
+        223020
+      ],
+      "pickRate": 0.7135,
+      "games": 16387
+    },
+    {
+      "ids": [
+        223158
+      ],
+      "pickRate": 0.1235,
+      "games": 2837
+    }
+  ],
+  "core": [
+    {
+      "ids": [
+        222510,
+        223115,
+        223089
+      ],
+      "games": 768,
+      "pickRate": 0.0272
+    },
+    {
+      "ids": [
+        222510,
+        223089,
+        224645
+      ],
+      "games": 556,
+      "pickRate": 0.0197
+    },
+    {
+      "ids": [
+        222510,
+        223089,
+        223157
+      ],
+      "games": 302,
+      "pickRate": 0.0107
+    }
+  ],
+  "prism": [
+    {
+      "ids": [
+        444636
+      ],
+      "pickRate": 0.14325892354916991,
+      "games": 8914
+    },
+    {
+      "ids": [
+        447113
+      ],
+      "pickRate": 0.11780209890233516,
+      "games": 7330
+    },
+    {
+      "ids": [
+        447108
+      ],
+      "pickRate": 0.0984041270912685,
+      "games": 6123
+    }
+  ],
+  "late": [
+    223089,
+    223020,
+    222510
+  ],
+  "itemPopularity": [
+    {
+      "id": 223089,
+      "pickRate": 0.0846,
+      "games": 19111,
+      "metric": "last-item-pick-rate",
+      "source": "op.gg:last_items"
+    },
+    {
+      "id": 223020,
+      "pickRate": 0.0728,
+      "games": 16458,
+      "metric": "last-item-pick-rate",
+      "source": "op.gg:last_items"
+    },
+    {
+      "id": 222510,
+      "pickRate": 0.0607,
+      "games": 13720,
+      "metric": "last-item-pick-rate",
+      "source": "op.gg:last_items"
+    }
+  ],
+  "trends": {
+    "status": "unavailable",
+    "reason": "mode-trends-unavailable",
+    "mode": "ARENA",
+    "position": null,
+    "patch": null,
+    "metrics": {
+      "winRate": [],
+      "pickRate": [],
+      "banRate": []
+    },
+    "gameLength": [],
+    "sections": {
+      "trends": {
+        "status": "unavailable",
+        "reason": "mode-trends-unavailable"
+      }
+    }
+  },
+  "context": {
+    "championId": 131,
+    "mode": "ARENA",
+    "modeVariant": null,
+    "queue": "ARENA",
+    "position": null,
+    "role": null,
+    "region": "GLOBAL",
+    "tier": "all",
+    "patch": "16.18",
+    "population": "ARENA",
+    "sourcePatch": "16.18"
+  },
+  "itemRecommendations": null,
+  "fetchedAt": 1794664329,
+  "stale": false,
+  "requestedContext": {
+    "championId": 131,
+    "mode": "ARENA",
+    "modeVariant": null,
+    "role": null,
+    "position": "ARENA",
+    "queue": "ARENA",
+    "tier": "emerald",
+    "region": "GLOBAL"
+  },
+  "patchStatus": "current",
+  "provenance": {
+    "skills": {
+      "championId": 131,
+      "mode": "ARENA",
+      "modeVariant": null,
+      "queue": "ARENA",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "all",
+      "patch": "16.18",
+      "population": "ARENA",
+      "sourcePatch": "16.18",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "boots": {
+      "championId": 131,
+      "mode": "ARENA",
+      "modeVariant": null,
+      "queue": "ARENA",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "all",
+      "patch": "16.18",
+      "population": "ARENA",
+      "sourcePatch": "16.18",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "core": {
+      "championId": 131,
+      "mode": "ARENA",
+      "modeVariant": null,
+      "queue": "ARENA",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "all",
+      "patch": "16.18",
+      "population": "ARENA",
+      "sourcePatch": "16.18",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "late": {
+      "championId": 131,
+      "mode": "ARENA",
+      "modeVariant": null,
+      "queue": "ARENA",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "all",
+      "patch": "16.18",
+      "population": "ARENA",
+      "sourcePatch": "16.18",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    },
+    "itemPopularity": {
+      "championId": 131,
+      "mode": "ARENA",
+      "modeVariant": null,
+      "queue": "ARENA",
+      "position": null,
+      "role": null,
+      "region": "GLOBAL",
+      "tier": "all",
+      "patch": "16.18",
+      "population": "ARENA",
+      "sourcePatch": "16.18",
+      "provider": "op.gg",
+      "stale": false,
+      "fetchedAt": 1794664329
+    }
+  },
+  "partial": true,
+  "sections": {
+    "runePages": {
+      "status": "not-applicable",
+      "reason": "mode-has-no-section"
+    },
+    "spells": {
+      "status": "not-applicable",
+      "reason": "mode-has-no-section"
+    },
+    "skills": {
+      "status": "available"
+    },
+    "starter": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "boots": {
+      "status": "available"
+    },
+    "core": {
+      "status": "available"
+    },
+    "late": {
+      "status": "available"
+    },
+    "itemPopularity": {
+      "status": "available"
+    },
+    "itemRecommendations": {
+      "status": "unavailable",
+      "reason": "source-section-empty"
+    },
+    "trends": {
+      "status": "unavailable",
+      "reason": "mode-trends-unavailable"
+    }
+  },
+  "region": "GLOBAL",
+  "tier": "all",
+  "queue": "ARENA",
+  "selection": {
+    "strategy": "automatic",
+    "candidates": 1
+  },
+  "diagnostics": [],
+  "resolvedAt": 1794664329
+}

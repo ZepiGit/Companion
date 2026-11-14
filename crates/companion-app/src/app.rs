@@ -81,7 +81,8 @@ pub fn App() -> Element {
     // inside the shell, the bridge the ones that land on <body> while nothing
     // holds the focus. Both run on every renderer.
     let pro_row_open = crate::builds::provide_pro_row_open();
-    crate::builds::escape::use_pro_row_escape_bridge(pro_row_open);
+    let pro_rows = [state.data.champs.detail.pro_open, pro_row_open];
+    crate::builds::escape::use_pro_row_escape_bridge(pro_rows);
 
     // Mount gate of the preview server (vite.next.config.mjs): the injected
     // stylesheet keeps the page's load event open until the mounted app
@@ -138,7 +139,7 @@ pub fn App() -> Element {
             class: "companion-root",
             "data-theme": "terminal",
             onkeydown: move |event| {
-                crate::builds::escape::close_open_row_on_escape(pro_row_open, &event.key());
+                crate::builds::escape::close_open_row_on_escape(pro_rows, &event.key());
             },
 
             style { dangerous_inner_html: "{SHELL_CSS}{WRAPPER_CSS}" }

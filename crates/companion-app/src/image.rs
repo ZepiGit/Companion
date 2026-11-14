@@ -193,6 +193,8 @@ pub fn FallbackImg(
     alt: Option<String>,
     primary: Option<String>,
     fallback: Option<String>,
+    /// An inline style the old renderer sets on the element.
+    style: Option<String>,
     on_load: Option<EventHandler<()>>,
     on_error: Option<EventHandler<()>>,
 ) -> Element {
@@ -248,6 +250,7 @@ pub fn FallbackImg(
             title: if title.is_empty() { None } else { Some(title.clone()) },
             alt: alt.unwrap_or_else(|| title.clone()),
             decoding: "async",
+            style,
             src,
             hidden,
             onload: loaded,

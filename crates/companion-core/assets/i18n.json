@@ -1295,6 +1295,24 @@
     "es": "Auto-Importar",
     "ko": "자동 가져오기"
   },
+  "import.failed": {
+    "en": "Import failed — is the League client open?",
+    "de": "Import fehlgeschlagen — ist der League-Client offen?",
+    "es": "La importación falló: ¿está abierto el cliente de League?",
+    "ko": "가져오기 실패 — 리그 클라이언트가 열려 있나요?"
+  },
+  "import.incomplete": {
+    "en": "Rune page incomplete — runes not imported",
+    "de": "Runenseite unvollständig — Runen nicht importiert",
+    "es": "Página de runas incompleta: runas no importadas",
+    "ko": "룬 페이지가 불완전하여 룬을 가져오지 않았습니다"
+  },
+  "import.sent": {
+    "en": "Runes and summoner spells sent to the client",
+    "de": "Runen und Beschwörerzauber an den Client übergeben",
+    "es": "Runas y hechizos enviados al cliente",
+    "ko": "룬과 소환사 주문을 클라이언트로 보냈습니다"
+  },
   "items.acquisition.offer": {
     "en": "Anvil offer",
     "de": "Amboss-Angebot",

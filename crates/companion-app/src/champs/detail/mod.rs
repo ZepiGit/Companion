@@ -1,0 +1,836 @@
+//! The right column of the Champs tab: the champion head, the detail tabs
+//! (jump anchors), the empty box and the champion page with its action row,
+//! build variants, spells, starting and completed items, the rune board, the
+//! skill order, the ProBuilds list and the matchup card.
+//!
+//! What the page shows and when an answer may show is decided in
+//! `companion_core::rec_model` (`DetailPage`): every load carries a sequence
+//! number, and an answer of an older load — `Ok` or `Err` — never renders.
+//! This module wires the chain to the backend and to the catalog loads and
+//! paints the views; the views are built when the old UI builds its DOM, so a
+//! catalog that arrives later never moves an image that is already there.
+//! A rebuild of a section mounts its content anew, with fresh image attempts:
+//! the content sits in a keyed one-item list (`for g in [generation] { … }`),
+//! because Dioxus keeps a single keyed node and its state when only its key
+//! changes.
+
+pub mod actions;
+pub mod items;
+pub mod matchups;
+pub mod probuilds;
+pub mod runes;
+pub mod skills;
+pub mod spells;
+pub mod variants;
+pub mod web_hooks;
+
+#[cfg(test)]
+mod chain_tests;
+#[cfg(test)]
+mod remount_tests;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use companion_core::assets_url::Assets;
+use companion_core::builds_model::item_db_from_catalog;
+use companion_core::champs_model::{rec_region, rec_tier, MetaStart};
+use companion_core::i18n::Lang;
+use companion_core::items::ItemDb;
+use companion_core::prefs::keys as PrefKeys;
+use companion_core::rec_model::{
+    browse_context, element_key, element_on, AfterItems, AfterMeta, AfterRec, BodyText,
+    BrowseContext, CardView, DetailPage, EmptyBox, PageInputs, ProRequest, RecRequest, SynRequest,
+};
+use companion_ipc::backend::Backend;
+use companion_ipc::payloads::recommendations::{RecommendationsPayload, SynergiesPayload};
+use companion_ipc::payloads::ProBuildsResponse;
+use companion_ipc::CommandName;
+use dioxus::prelude::*;
+use serde_json::Value;
+
+use super::StateCell;
+use crate::data::static_data::CatalogState;
+use crate::i18n_ctx;
+use crate::state::{log_info, AppBackend, AppState};
+
+/// The page state with the ProBuilds answer type of the wire.
+pub type Page = DetailPage<ProBuildsResponse>;
+
+/// The detail tab that is active (`#champion-detail-tabs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DetailTab {
+    #[default]
+    Build,
+    Runes,
+    Matchups,
+    Trends,
+}
+
+/// What the running load waits for besides its commands: the meta load it
+/// joined (`await LolData.loadMeta()`) and the item table (`await
+/// LolData.load()`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Waits {
+    /// `(seq, chain)`: the load `seq` waits for the meta load `chain`.
+    pub meta: Option<(u64, u64)>,
+    /// The load that waits for the item table.
+    pub items: Option<u64>,
+}
+
+/// The right column's state and its load chain.
+#[derive(Clone)]
+pub struct DetailHandle {
+    backend: Rc<AppBackend>,
+    pub page: Signal<Page>,
+    pub waits: Signal<Waits>,
+    pub tab: Signal<DetailTab>,
+    /// The open ProBuilds row (an accordion: at most one).
+    pub pro_open: Signal<Option<usize>>,
+}
+
+/// The browse context of `champion` as the page reads it right now
+/// (`browseDataContext`).
+pub fn context_of(state: &AppState, champion: Option<i64>) -> BrowseContext {
+    let prefs = state.prefs();
+    let prefs = prefs.peek();
+    let rec_pos = state.data.champs.rec_pos.peek().clone();
+    let asset_version = asset_version(state);
+    browse_context(
+        champion,
+        companion_core::shell::normalize_mode(prefs.get(PrefKeys::MODE_V1)),
+        &rec_pos,
+        &rec_region(prefs.get(PrefKeys::REC_REGION_V1)),
+        &rec_tier(prefs.get(PrefKeys::REC_TIER_V1)),
+        asset_version.as_deref(),
+    )
+}
+
+/// `LolData.itemVersion || LolData.version`: the asset version the loaded
+/// item rows carry (the first row by id, like the item table's snapshot), or
+/// the patch of the loaded meta.
+pub fn asset_version(state: &AppState) -> Option<String> {
+    let loaded = state.data.static_data.state.peek();
+    let from_rows = loaded
+        .item_rows
+        .as_ref()
+        .and_then(Value::as_object)
+        .and_then(|rows| {
+            rows.iter()
+                .filter_map(|(id, row)| Some((id.parse::<i64>().ok()?, row)))
+                .min_by_key(|(id, _)| *id)
+                .and_then(|(_, row)| row.get("assetVersion")?.as_str().map(str::to_owned))
+        })
+        .filter(|version| !version.is_empty());
+    from_rows.or_else(|| match &loaded.meta {
+        CatalogState::Ready(meta) => {
+            Some(meta.version.clone()).filter(|version| !version.is_empty())
+        }
+        _ => None,
+    })
+}
+
+/// The item table with the shop rules, built from the loaded rows.
+pub fn item_db(state: &AppState) -> Option<ItemDb> {
+    let loaded = state.data.static_data.state.peek();
+    let CatalogState::Ready(meta) = &loaded.meta else {
+        return None;
+    };
+    let slugs = meta
+        .champions
+        .iter()
+        .map(|(id, champ)| (*id, champ.slug.clone()))
+        .collect();
+    item_db_from_catalog(loaded.item_rows.as_ref()?, &meta.version, slugs).ok()
+}
+
+/// Runs `apply` with the page inputs of this moment: the catalogs, the
+/// language, the mode, the lane scope, the rank, the search text and the
+/// element switches.
+pub fn with_inputs<R>(
+    state: &AppState,
+    db: &ItemDb,
+    assets: &Assets,
+    apply: impl FnOnce(&PageInputs<'_>) -> R,
+) -> R {
+    let prefs = state.prefs();
+    let store = prefs.peek().clone();
+    let on = move |elem: &str| element_on(store.get(&element_key(elem)));
+    let rec_pos = state.data.champs.rec_pos.peek().clone();
+    let input = state.data.champs.rec_input.peek().clone();
+    let (tier, mode, lang) = {
+        let prefs = prefs.peek();
+        (
+            rec_tier(prefs.get(PrefKeys::REC_TIER_V1)),
+            companion_core::shell::normalize_mode(prefs.get(PrefKeys::MODE_V1)),
+            i18n_ctx::lang_of(&prefs),
+        )
+    };
+    let inputs = PageInputs {
+        assets,
+        db,
+        lang,
+        mode,
+        rec_pos: &rec_pos,
+        rec_tier: &tier,
+        input: &input,
+        on: &on,
+    };
+    apply(&inputs)
+}
+
+/// `fetch_recommendations`: the answer must have the shape of the wire type;
+/// the page then reads the JSON the backend sent.
+pub async fn fetch_recommendations(backend: &impl Backend, args: Value) -> Result<Value, String> {
+    let value = backend
+        .invoke(CommandName::FetchRecommendations, args)
+        .await?;
+    serde_json::from_value::<RecommendationsPayload>(value.clone())
+        .map_err(|error| error.to_string())?;
+    Ok(value)
+}
+
+/// `fetch_probuilds`.
+pub async fn fetch_probuilds(
+    backend: &impl Backend,
+    args: Value,
+) -> Result<ProBuildsResponse, String> {
+    let value = backend.invoke(CommandName::FetchProbuilds, args).await?;
+    serde_json::from_value::<ProBuildsResponse>(value).map_err(|error| error.to_string())
+}
+
+/// `fetch_synergies`, checked against the wire type like the recommendation.
+pub async fn fetch_synergies(backend: &impl Backend, args: Value) -> Result<Value, String> {
+    let value = backend.invoke(CommandName::FetchSynergies, args).await?;
+    serde_json::from_value::<SynergiesPayload>(value.clone()).map_err(|error| error.to_string())?;
+    Ok(value)
+}
+
+/// One provider answer of load `req.seq`, applied with the context of the
+/// moment it arrived.
+pub async fn run_rec(
+    cell: &impl StateCell<Page>,
+    backend: &impl Backend,
+    req: RecRequest,
+    now: impl Fn() -> BrowseContext,
+    lang: impl Fn() -> Lang,
+) -> AfterRec {
+    let result = fetch_recommendations(backend, req.args).await;
+    let now = now();
+    let lang = lang();
+    cell.with_state(|page| page.rec_settled(req.seq, result, &now, lang))
+}
+
+/// One ProBuilds answer of load `req.seq`; `true` when it rendered.
+pub async fn run_pro(
+    cell: &impl StateCell<Page>,
+    backend: &impl Backend,
+    req: ProRequest,
+    now: impl Fn() -> BrowseContext,
+    clock_ms: impl Fn() -> u64,
+    lang: impl Fn() -> Lang,
+) -> (bool, Option<String>) {
+    let result = fetch_probuilds(backend, req.args).await.map(|response| {
+        let rows = response.matches.len();
+        (response, rows)
+    });
+    let failure = result.as_ref().err().cloned();
+    let now = now();
+    let (now_ms, lang) = (clock_ms(), lang());
+    let shown =
+        cell.with_state(|page| page.pro_settled(req.seq, &req.key, result, &now, now_ms, lang));
+    (shown, failure)
+}
+
+/// The JS text of a thrown error in a log line (`"Empfehlungen: " + error`).
+fn failure_text(page: &Page) -> Option<String> {
+    match &page.empty {
+        EmptyBox::Card { card, .. } => card.diagnostic.as_ref().map(|d| d.text.clone()),
+        EmptyBox::Hero(_) => None,
+    }
+}
+
+impl DetailHandle {
+    pub fn new(backend: Rc<AppBackend>) -> Self {
+        Self {
+            backend,
+            page: Signal::new(Page::default()),
+            waits: Signal::new(Waits::default()),
+            tab: Signal::new(DetailTab::Build),
+            pro_open: Signal::new(None),
+        }
+    }
+
+    /// `loadRecommendations(championId)`.
+    pub fn load(&self, state: &AppState, champion: i64) {
+        let now = context_of(state, Some(champion));
+        let seq = self.page.with_state(|page| page.begin(champion, now));
+        self.ask_meta(state, seq);
+    }
+
+    /// A control of the page asks for a new load of the shown champion (the
+    /// lane tabs, the rank, the region, the mode chip).
+    pub fn reload(&self, state: &AppState) {
+        let champion = self.page.peek().champion;
+        if let Some(champion) = champion {
+            self.load(state, champion);
+        }
+    }
+
+    /// `selectChampion`: the load, the head without a recommendation and, on
+    /// a pick (not the start restore), the build view.
+    pub fn select(&self, state: &AppState, champion: i64, show_build: bool) {
+        self.load(state, champion);
+        self.with_page_inputs(state, |page, inputs| page.update_head(None, inputs));
+        if show_build {
+            let mut tab = self.tab;
+            tab.set(DetailTab::Build);
+        }
+    }
+
+    fn with_page_inputs<R>(
+        &self,
+        state: &AppState,
+        apply: impl FnOnce(&mut Page, &PageInputs<'_>) -> R,
+    ) -> R {
+        let assets = state.data.static_data.state.peek().assets();
+        let db = item_db(state).unwrap_or_default();
+        let mut page = self.page;
+        with_inputs(state, &db, &assets, |inputs| {
+            apply(&mut page.write(), inputs)
+        })
+    }
+
+    /// The load joins the meta load the catalog serves the language with.
+    fn ask_meta(&self, state: &AppState, seq: u64) {
+        match state.data.static_data.open_meta() {
+            MetaStart::Loaded => self.settle_meta(state, seq, Ok(())),
+            MetaStart::Failed(error) => self.settle_meta(state, seq, Err(error)),
+            MetaStart::Chain(chain) => {
+                let mut waits = self.waits;
+                waits.write().meta = Some((seq, chain));
+                // The load may have completed already.
+                self.check_meta(state);
+            }
+        }
+    }
+
+    /// The meta load the running load waits for completed: its outcome goes
+    /// to the load.
+    pub fn check_meta(&self, state: &AppState) {
+        let Some((seq, chain)) = self.waits.peek().meta else {
+            return;
+        };
+        let Some(outcome) = state.data.static_data.state.peek().meta_outcome(chain) else {
+            return;
+        };
+        let mut waits = self.waits;
+        waits.write().meta = None;
+        self.settle_meta(state, seq, outcome);
+    }
+
+    fn settle_meta(&self, state: &AppState, seq: u64, result: Result<(), String>) {
+        let now = context_of(state, self.page.peek().champion);
+        let champion = self.page.peek().champion;
+        let champ = champion.and_then(|id| {
+            state
+                .data
+                .static_data
+                .state
+                .peek()
+                .assets()
+                .champs
+                .and_then(|champs| champs.get(&id).cloned())
+        });
+        let lang = state.lang_peek();
+        let outcome = self
+            .page
+            .with_state(|page| page.meta_settled(seq, result, &now, champ.as_ref(), lang));
+        match outcome {
+            AfterMeta::Stale => {}
+            AfterMeta::Restarted(next) => self.ask_meta(state, next),
+            AfterMeta::Failed => self.log_failure(),
+            AfterMeta::Proceed { pro, rec } => {
+                if let Some(pro) = pro {
+                    self.spawn_pro(state, pro);
+                }
+                self.spawn_rec(state, rec);
+            }
+        }
+    }
+
+    fn log_failure(&self) {
+        if let Some(text) = failure_text(&self.page.peek()) {
+            log_info(&format!("Empfehlungen: {text}"));
+        }
+    }
+
+    fn spawn_rec(&self, state: &AppState, req: RecRequest) {
+        let this = self.clone();
+        let state = state.clone();
+        spawn(async move {
+            let backend = this.backend.clone();
+            let champion = this.page.peek().champion;
+            let after = run_rec(
+                &this.page,
+                backend.as_ref(),
+                req.clone(),
+                || context_of(&state, champion),
+                || state.lang_peek(),
+            )
+            .await;
+            match after {
+                AfterRec::WaitItems => this.ask_items(&state, req.seq),
+                AfterRec::Restarted(next) => this.ask_meta(&state, next),
+                AfterRec::Failed => this.log_failure(),
+                AfterRec::Stale | AfterRec::Unavailable => {}
+            }
+        });
+    }
+
+    fn spawn_pro(&self, state: &AppState, req: ProRequest) {
+        let this = self.clone();
+        let state = state.clone();
+        spawn(async move {
+            let backend = this.backend.clone();
+            let champion = this.page.peek().champion;
+            let (shown, failure) = run_pro(
+                &this.page,
+                backend.as_ref(),
+                req,
+                || context_of(&state, champion),
+                crate::builds::wall_clock_ms,
+                || state.lang_peek(),
+            )
+            .await;
+            if shown {
+                // A new list starts collapsed with every row closed.
+                let mut open = this.pro_open;
+                open.set(None);
+                if let Some(error) = failure {
+                    log_info(&format!("Pro match data: {error}"));
+                }
+            }
+        });
+    }
+
+    /// The load waits for the item table, unless it is there or failed.
+    fn ask_items(&self, state: &AppState, seq: u64) {
+        let mut waits = self.waits;
+        waits.write().items = Some(seq);
+        self.check_items(state);
+    }
+
+    /// The item table the running load waits for settled.
+    pub fn check_items(&self, state: &AppState) {
+        let Some(seq) = self.waits.peek().items else {
+            return;
+        };
+        let result = match &state.data.static_data.state.peek().items {
+            CatalogState::Loading => return,
+            CatalogState::Ready(_) => Ok(()),
+            CatalogState::Error(error) => Err(error.clone()),
+        };
+        let mut waits = self.waits;
+        waits.write().items = None;
+        self.settle_items(state, seq, result);
+    }
+
+    fn settle_items(&self, state: &AppState, seq: u64, result: Result<(), String>) {
+        let champion = self.page.peek().champion;
+        let now = context_of(state, champion);
+        // The table the rules read; without the rows the load fails like a
+        // failed item load.
+        let db = item_db(state);
+        let result = match (result, &db) {
+            (Ok(()), None) => Err("get_item_db lieferte keine Items".to_owned()),
+            (result, _) => result,
+        };
+        let db = db.unwrap_or_default();
+        let assets = state.data.static_data.state.peek().assets();
+        let mut page = self.page;
+        let outcome = with_inputs(state, &db, &assets, |inputs| {
+            page.write().items_settled(seq, result, &now, inputs)
+        });
+        match outcome {
+            AfterItems::Rendered { syn } => {
+                if let Some(syn) = syn {
+                    self.spawn_syn(state, syn);
+                }
+            }
+            AfterItems::Restarted(next) => self.ask_meta(state, next),
+            AfterItems::Failed => self.log_failure(),
+            AfterItems::Stale => {}
+        }
+    }
+
+    fn spawn_syn(&self, state: &AppState, req: SynRequest) {
+        let this = self.clone();
+        let state = state.clone();
+        spawn(async move {
+            let result = fetch_synergies(this.backend.as_ref(), req.args.clone()).await;
+            let champion = this.page.peek().champion;
+            let now = context_of(&state, champion);
+            let failure = result.as_ref().err().cloned();
+            let current = this.page.peek().is_current(req.seq) && req.key == now.key(true);
+            let assets = state.data.static_data.state.peek().assets();
+            let db = item_db(&state).unwrap_or_default();
+            let mut page = this.page;
+            with_inputs(&state, &db, &assets, |inputs| {
+                page.write()
+                    .syn_settled(req.seq, &req.key, result, &now, inputs)
+            });
+            if let (Some(error), true) = (failure, current) {
+                log_info(&format!("Synergien: {error}"));
+            }
+        });
+    }
+
+    /// `applyElementVisibility()`.
+    pub fn apply_visibility(&self, state: &AppState) {
+        self.with_page_inputs(state, |page, inputs| {
+            page.apply_visibility(inputs.mode, inputs.rec_pos, inputs.on);
+        });
+    }
+
+    /// `onAppModeChange`: the visibility follows the mode at once and the
+    /// shown champion loads in the new mode.
+    pub fn mode_changed(&self, state: &AppState) {
+        self.reload(state);
+        self.apply_visibility(state);
+    }
+
+    /// The statements of `onI18nApply` for the column.
+    pub fn language_changed(&self, state: &AppState) {
+        self.with_page_inputs(state, |page, inputs| page.language_changed(inputs));
+    }
+
+    /// The retry of the error and unavailable cards.
+    pub fn retry(&self, state: &AppState) {
+        self.reload(state);
+    }
+}
+
+/// The right column: `.champs-right` of ui/index.html.
+#[component]
+pub fn DetailColumn() -> Element {
+    let state = use_context::<AppState>();
+    let detail = state.data.champs.detail.clone();
+
+    // A champion pick (search, quick pick, tier row) and the start restore
+    // load the champion; a pick also shows the build view.
+    {
+        let state = state.clone();
+        let detail = detail.clone();
+        let previous = use_hook(|| Rc::new(RefCell::new(0_u64)));
+        use_effect(move || {
+            let (count, show_build) = *state.data.champion.picks.read();
+            if count == *previous.borrow() {
+                return;
+            }
+            *previous.borrow_mut() = count;
+            let Some(pick) = state.data.champion.current.peek().clone() else {
+                return;
+            };
+            detail.select(&state, pick.id, show_build);
+        });
+    }
+
+    // The meta load and the item table the running load waits for.
+    {
+        let state = state.clone();
+        let detail = detail.clone();
+        use_effect(move || {
+            let _catalog = state.data.static_data.state.read();
+            let _waits = detail.waits.read();
+            drop(_catalog);
+            drop(_waits);
+            detail.check_meta(&state);
+            detail.check_items(&state);
+        });
+    }
+
+    // A language switch redraws what `onI18nApply` redraws. The first run is
+    // the mount.
+    {
+        let state = state.clone();
+        let detail = detail.clone();
+        let previous = use_hook(|| Rc::new(RefCell::new(None::<Lang>)));
+        use_effect(move || {
+            let lang = state.lang();
+            let changed = previous
+                .borrow_mut()
+                .replace(lang)
+                .is_some_and(|old| old != lang);
+            if changed {
+                detail.language_changed(&state);
+            }
+        });
+    }
+
+    web_hooks::use_web_hooks(&state);
+
+    let lang = state.lang();
+    let page = detail.page.read();
+    let head = page.head.clone();
+    let applied = page.applied.clone();
+    let content_hidden = page.content_hidden;
+    let empty_hidden = page.empty_hidden;
+    let empty = page.empty.clone();
+    let save_hidden = page.view.as_ref().is_none_or(|view| view.save_hidden);
+    let meta = page.meta.clone();
+    let head_gen = page.head_gen;
+    drop(page);
+    let tab = *detail.tab.read();
+    let trends = tab == DetailTab::Trends;
+
+    let live_state = state.clone();
+    let save_state = state.clone();
+    rsx! {
+        div { class: "champs-right",
+            div { id: "rec-champion-head", class: "rec-champion-head", hidden: head.hidden,
+                // The icon is built at each head update, like `setImgSrc` in
+                // `updateRecChampionHead`. A key alone does not remount a
+                // single node; a keyed one-item list does.
+                for generation in [head_gen] {
+                    crate::image::FallbackImg {
+                        key: "{generation}",
+                        id: Some("rec-champion-icon".to_owned()),
+                        class: "rec-champion-icon".to_owned(),
+                        title: String::new(),
+                        primary: head.icon.clone(),
+                    }
+                }
+                div { class: "rec-champion-copy",
+                    strong { id: "rec-champion-name", "{head.name}" }
+                    span { id: "rec-champion-context", "{head.context}" }
+                }
+                div { class: "rec-champion-actions",
+                    button {
+                        id: "rec-act-save",
+                        class: "adopt-primary",
+                        hidden: save_hidden,
+                        "data-i18n": "rec.adopt",
+                        title: "Save start + best core + boots + situational items as a build",
+                        onclick: move |_| actions::save_as_build(&save_state),
+                        {i18n_ctx::tr(lang, "rec.adopt").as_ref()}
+                    }
+                    button {
+                        id: "rec-act-live",
+                        class: "mini",
+                        "data-i18n": "rec.actions.useLive",
+                        onclick: move |_| live_state.switch_tab(companion_core::shell::TabId::Live),
+                        {i18n_ctx::tr(lang, "rec.actions.useLive").as_ref()}
+                    }
+                }
+            }
+            DetailTabs { applied_runes_key: applied.runes_view_key, applied_runes_controls: applied.runes_view_controls, matchups_hidden: applied.matchups_view_hidden, tab, lang }
+            EmptyBoxView { empty, hidden: empty_hidden, lang }
+            div { id: "rec-content", hidden: content_hidden,
+                div { class: "rec-action-row", id: "rec-action-row",
+                    div { class: "rec-action-meta", id: "rec-action-meta",
+                        "{meta.text}"
+                        if let Some(provenance) = meta.provenance.clone() {
+                            details { class: "data-provenance",
+                                summary { "{provenance.summary}" }
+                                dl { class: "data-provenance-list",
+                                    for (dt , dd) in provenance.rows {
+                                        dt { "{dt}" }
+                                        dd { "{dd}" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    actions::ActionButtons { lang }
+                }
+                div { id: "champion-build-panel", hidden: trends,
+                    div { class: "loadout-split champion-loadout",
+                        div { class: "champion-loadout-right",
+                            variants::VariantsSection { lang }
+                            spells::SpellsSection { lang }
+                            items::StarterSection { lang }
+                            items::CompletedSection { lang }
+                        }
+                        div { class: "champion-loadout-left",
+                            runes::RunesSection { lang }
+                            skills::SkillsSection { lang }
+                        }
+                    }
+                    probuilds::ProBuildsSection { lang }
+                    matchups::MatchupsSection { lang }
+                }
+                section {
+                    id: "champion-trends-panel",
+                    class: "champion-trends",
+                    role: "region",
+                    "aria-labelledby": "champion-view-trends",
+                    "aria-busy": "false",
+                    hidden: !trends,
+                    div { id: "champion-trends-content" }
+                }
+            }
+        }
+    }
+}
+
+/// The detail tabs: Build, Runes (Variants in the alternate modes) and
+/// Matchups scroll to their section; Trends swaps the panel.
+#[component]
+fn DetailTabs(
+    applied_runes_key: &'static str,
+    applied_runes_controls: &'static str,
+    matchups_hidden: bool,
+    tab: DetailTab,
+    lang: Lang,
+) -> Element {
+    let state = use_context::<AppState>();
+    let detail = state.data.champs.detail.clone();
+    let label = i18n_ctx::tr(lang, "champions.detailNav").into_owned();
+    let show = move |view: DetailTab, target: &'static str| {
+        let mut current = detail.tab;
+        current.set(view);
+        if view != DetailTab::Trends {
+            actions::scroll_into_view(target);
+        }
+    };
+    let button = |view: DetailTab,
+                  id: &'static str,
+                  controls: &'static str,
+                  key: &'static str,
+                  hidden: bool| {
+        let active = tab == view;
+        rsx! {
+            button {
+                class: if active { "inner-tab active" } else { "inner-tab" },
+                "type": "button",
+                id: "{id}",
+                "aria-current": if active { Some("page") } else { None },
+                "aria-controls": "{controls}",
+                "aria-expanded": if view == DetailTab::Trends { Some(if active { "true" } else { "false" }) } else { None },
+                "data-champion-view": match view { DetailTab::Build => "build", DetailTab::Runes => "runes", DetailTab::Matchups => "matchups", DetailTab::Trends => "trends" },
+                "data-i18n": "{key}",
+                hidden,
+                onclick: move |_| show(view, controls),
+                {i18n_ctx::tr(lang, key).as_ref()}
+            }
+        }
+    };
+    rsx! {
+        nav {
+            class: "champion-inner-tabs",
+            id: "champion-detail-tabs",
+            "aria-label": "{label}",
+            "data-i18n-aria": "champions.detailNav",
+            {button(DetailTab::Build, "champion-view-build", "champion-build-panel", "champions.view.build", false)}
+            {button(DetailTab::Runes, "champion-view-runes", applied_runes_controls, applied_runes_key, false)}
+            {button(DetailTab::Matchups, "champion-view-matchups", "sec-matchups", "champions.view.matchups", matchups_hidden)}
+            {button(DetailTab::Trends, "champion-view-trends", "champion-trends-panel", "champions.view.trends", false)}
+        }
+    }
+}
+
+/// `#rec-empty`: the hero, or a state card with its diagnostics.
+#[component]
+fn EmptyBoxView(empty: EmptyBox, hidden: bool, lang: Lang) -> Element {
+    let state = use_context::<AppState>();
+    match empty {
+        EmptyBox::Hero(drawn) => rsx! {
+            div { id: "rec-empty", class: "rec-empty rec-empty-hero", hidden,
+                svg {
+                    view_box: "0 0 24 24",
+                    width: "44",
+                    height: "44",
+                    class: "rec-empty-icon",
+                    "aria-hidden": "true",
+                    circle { cx: "11", cy: "11", r: "7" }
+                    path { d: "M21 21l-4.3-4.3" }
+                }
+                div { class: "rec-empty-title", {i18n_ctx::tr(drawn, "rec.emptyTitle").as_ref()} }
+                div { class: "rec-empty-text", {i18n_ctx::tr(drawn, "rec.empty").as_ref()} }
+            }
+        },
+        EmptyBox::Card { card, diagnostics } => {
+            let retry_state = state.clone();
+            rsx! {
+                div { id: "rec-empty", class: "rec-empty", hidden,
+                    CardPaint {
+                        card,
+                        lang,
+                        on_action: move |_| retry_state.data.champs.detail.retry(&retry_state),
+                    }
+                    for diagnostic in diagnostics {
+                        details { class: "data-provenance",
+                            summary { "{diagnostic.summary}" }
+                            pre { class: "provider-diagnostic", "{diagnostic.text}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A state card of the page (`stateCard`), with a body written once, the
+/// action button and the diagnostics disclosure where the old UI adds them.
+#[component]
+pub fn CardPaint(card: CardView, lang: Lang, on_action: Option<EventHandler<()>>) -> Element {
+    let title = i18n_ctx::tr(lang, card.title_key).into_owned();
+    rsx! {
+        div { class: "state-card state-card--{card.kind}", role: card.role(),
+            span { class: "state-card-label", "data-i18n": card.title_key, "{title}" }
+            match card.body.clone() {
+                Some(BodyText::Key(key)) => rsx! {
+                    p { class: "state-card-body", "data-i18n": key, {i18n_ctx::tr(lang, key).as_ref()} }
+                },
+                Some(BodyText::Frozen { tag: "div", text }) => rsx! { div { class: "state-card-body", "{text}" } },
+                Some(BodyText::Frozen { text, .. }) => rsx! { p { class: "state-card-body", "{text}" } },
+                None => rsx! {},
+            }
+            if let Some(key) = card.action_key {
+                button {
+                    class: "mini",
+                    "data-i18n": key,
+                    onclick: move |_| {
+                        if let Some(handler) = on_action {
+                            handler.call(());
+                        }
+                    },
+                    {i18n_ctx::tr(lang, key).as_ref()}
+                }
+            }
+            if let Some(diagnostic) = card.diagnostic.clone() {
+                details { class: "data-provenance",
+                    summary { "{diagnostic.summary}" }
+                    pre { class: "provider-diagnostic", "{diagnostic.text}" }
+                }
+            }
+        }
+    }
+}
+
+/// The hide button of a section in the edit mode (`card-hide-btn`).
+#[component]
+pub fn HideButton(elem: &'static str, lang: Lang) -> Element {
+    let state = use_context::<AppState>();
+    let label = i18n_ctx::tr(lang, "customize.hideWidget").into_owned();
+    rsx! {
+        button {
+            class: "card-hide-btn",
+            "type": "button",
+            title: "{label}",
+            "data-i18n-title": "customize.hideWidget",
+            "aria-label": "{label}",
+            "data-i18n-aria": "customize.hideWidget",
+            onclick: move |_| {
+                if !*state.data.champs.editing.peek() {
+                    return;
+                }
+                state.set_pref(&element_key(elem), "0");
+                state.data.champs.detail.apply_visibility(&state);
+                log_info(&format!("Anzeige {elem}: aus"));
+            },
+            "\u{2715}"
+        }
+    }
+}
