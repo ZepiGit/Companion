@@ -6,7 +6,7 @@
 
 use crate::backend::Backend;
 use crate::lock_ext::LockExt;
-use crate::recommendations::{now_secs, UA};
+use crate::recommendations::now_secs;
 use companion_ipc::events::EventName;
 use futures_util::lock::Mutex as AsyncMutex;
 use serde_json::{json, Value};
@@ -143,11 +143,14 @@ impl MayhemTiers {
         data
     }
 
-    fn store(&self, data: Value) {
-        *self.data.lock_recover() = data.clone();
-        if let Some(path) = self.path.lock_recover().clone() {
-            if let Ok(serialized) = serde_json::to_string(&data) {
-                let _ = std::fs::write(path, serialized);
+    /// Writes the cache file through tokio's blocking pool, so a slow disk never
+    /// stalls the async worker. A failed write is dropped: the in-memory pools
+    /// stay authoritative and the next successful refresh writes the file again.
+    async fn persist(&self, data: &Value) {
+        let path = self.path.lock_recover().clone();
+        if let Some(path) = path {
+            if let Ok(serialized) = serde_json::to_string(data) {
+                let _ = tokio::fs::write(path, serialized).await;
             }
         }
     }
@@ -191,9 +194,10 @@ impl MayhemTiers {
         let (aram_result, arena_result) = futures_util::future::join(aram_fetch, arena_fetch).await;
 
         self.apply_refresh(data, aram_result, arena_result, now)
+            .await
     }
 
-    fn apply_refresh(
+    async fn apply_refresh(
         &self,
         mut data: Value,
         aram_result: Option<anyhow::Result<FetchedPool>>,
@@ -210,12 +214,16 @@ impl MayhemTiers {
         let arena = merge_pool(&mut data, "arena", arena_fresh, arena_result, now);
         let updated = pool_updated(&data, "aram").max(pool_updated(&data, "arena"));
         data["updated"] = json!(updated);
-        if any_success {
-            self.store(data);
-        }
-
         let report = RefreshReport { aram, arena };
+        if any_success {
+            *self.data.lock_recover() = data.clone();
+        }
+        // The new pools and the report that describes them become visible
+        // together; the file write below is the only await.
         *self.report.lock_recover() = report.clone();
+        if any_success {
+            self.persist(&data).await;
+        }
         report
     }
 }
@@ -361,13 +369,7 @@ pub async fn preload(backend: &Backend<'_>) {
 
 fn http() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent(UA)
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("reqwest client")
-    })
+    CLIENT.get_or_init(|| crate::http::external(Duration::from_secs(20)).expect("reqwest client"))
 }
 
 /// Fetch one mode and parse the current Svelte SSR cards. An empty parse is an
@@ -531,8 +533,8 @@ mod tests {
         assert_eq!(data["arenaUpdated"], 1);
     }
 
-    #[test]
-    fn all_failed_refresh_updates_report_without_writing() {
+    #[tokio::test]
+    async fn all_failed_refresh_updates_report_without_writing() {
         let path = std::env::temp_dir().join("lolcompanion-mayhem-all-failed.json");
         std::fs::write(&path, "unchanged cache bytes").unwrap();
         let state = MayhemTiers::default();
@@ -542,12 +544,14 @@ mod tests {
             "aram":[{"id":1}],"arena":[{"id":2}]
         });
         *state.data.lock_recover() = data.clone();
-        let report = state.apply_refresh(
-            data.clone(),
-            Some(Err(anyhow::anyhow!("ARAM unavailable"))),
-            Some(Err(anyhow::anyhow!("Arena unavailable"))),
-            90_000,
-        );
+        let report = state
+            .apply_refresh(
+                data.clone(),
+                Some(Err(anyhow::anyhow!("ARAM unavailable"))),
+                Some(Err(anyhow::anyhow!("Arena unavailable"))),
+                90_000,
+            )
+            .await;
         assert!(report.aram.stale && report.arena.stale);
         assert_eq!(report.aram.error.as_deref(), Some("ARAM unavailable"));
         assert_eq!(report.arena.error.as_deref(), Some("Arena unavailable"));
@@ -558,15 +562,17 @@ mod tests {
             "unchanged cache bytes"
         );
 
-        let report = state.apply_refresh(
-            data,
-            Some(Ok(FetchedPool {
-                entries: vec![json!({"id":3})],
-                metadata: json!({"dataVersion":"fresh"}),
-            })),
-            Some(Err(anyhow::anyhow!("Arena unavailable"))),
-            90_001,
-        );
+        let report = state
+            .apply_refresh(
+                data,
+                Some(Ok(FetchedPool {
+                    entries: vec![json!({"id":3})],
+                    metadata: json!({"dataVersion":"fresh"}),
+                })),
+                Some(Err(anyhow::anyhow!("Arena unavailable"))),
+                90_001,
+            )
+            .await;
         assert!(!report.aram.cached && report.arena.stale);
         let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(stored["aram"][0]["id"], 3);

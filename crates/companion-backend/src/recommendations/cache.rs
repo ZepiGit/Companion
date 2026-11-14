@@ -1,0 +1,567 @@
+//! Disk-backed response cache shared by all provider adapters.
+
+use crate::lock_ext::LockExt;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// Cache for provider responses. They barely change within a patch. The cache is
+/// persisted to disk with epoch-based TTLs instead of process-local Instants, so
+/// recommendations survive an app restart within the TTL and are not refetched.
+///
+/// The shared state sits behind `Arc`s because the disk write runs as a job on a
+/// blocking thread that outlives the call that queued it.
+#[derive(Default)]
+pub struct RecCache {
+    pub(super) map: Arc<Mutex<HashMap<String, (u64, Value)>>>,
+    path: Mutex<Option<PathBuf>>,
+    /// Time of the last successful disk write. Gates coalescing in `persist`.
+    last_persist: Arc<Mutex<Option<Instant>>>,
+    /// Set when a write was skipped because of the persist interval, or failed.
+    /// The next cache access writes it, even without another cache_put.
+    /// Otherwise the last state could never reach disk.
+    dirty: Arc<AtomicBool>,
+    /// A write job is queued or running. At most one exists, so writes cannot
+    /// overtake each other and truncate a newer file.
+    writing: Arc<AtomicBool>,
+}
+
+pub(super) const TTL_SECS: u64 = 3600;
+
+/// Longest TTL of any entry. It is also the retention limit when the persisted
+/// cache is loaded, so old parse: keys from the removed Parse.bot sources expire
+/// on their own. Freshness is decided per caller by `cache_get`.
+const MAX_TTL_SECS: u64 = 24 * 3600;
+
+/// Minimum time between two disk writes of the RecCache. A backfill sync creates
+/// dozens of keys per second. Without this gate, every cache_put would rewrite the
+/// whole cache file.
+const PERSIST_MIN_INTERVAL: Duration = Duration::from_secs(30);
+
+/// Epoch seconds for TTL calculations. Shared across the crate so mayhem.rs does
+/// not keep a second copy of the time base that could drift.
+pub(crate) fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+impl RecCache {
+    /// Call at app start. Loads the existing cache (dropping expired entries) and
+    /// remembers the path for later writes.
+    pub fn init_persistence(&self, path: PathBuf) {
+        if let Ok(s) = std::fs::read_to_string(&path) {
+            if let Ok(loaded) = serde_json::from_str::<HashMap<String, (u64, Value)>>(&s) {
+                let now = now_secs();
+                let mut map = self.map.lock_recover();
+                // Merge into existing (possibly newer) entries instead of overwriting
+                // them. Otherwise a fetch that landed in memory before init_persistence
+                // would be lost (cold-start race). Entries are kept up to MAX_TTL_SECS.
+                // op.gg entries are only a stale fallback after 1 h, since cache_get
+                // checks freshness. Parse.bot entries stay fresh for their 12 h TTL,
+                // so a restart must not cost credits there.
+                for (k, (t, v)) in loaded {
+                    if now.saturating_sub(t) < MAX_TTL_SECS {
+                        map.entry(k).or_insert((t, v));
+                    }
+                }
+            }
+        }
+        *self.path.lock_recover() = Some(path);
+    }
+
+    fn persist(&self) {
+        let Some(path) = self.path.lock_recover().clone() else {
+            return;
+        };
+        // Check the interval gate before queueing. Writes closer together than
+        // PERSIST_MIN_INTERVAL are skipped and marked dirty. The next cache access
+        // flushes them (maybe_flush), so the last state reaches disk even without
+        // another cache_put. Freshness and stale contracts are unchanged.
+        {
+            let last = self.last_persist.lock_recover();
+            if last.is_some_and(|at| at.elapsed() < PERSIST_MIN_INTERVAL) {
+                self.dirty.store(true, Ordering::Release);
+                return;
+            }
+        }
+        // A put that lands while a write is queued or running is marked dirty and
+        // flushed by a later access, like one skipped by the interval.
+        if self.writing.swap(true, Ordering::AcqRel) {
+            self.dirty.store(true, Ordering::Release);
+            return;
+        }
+        let job = PersistJob {
+            map: Arc::clone(&self.map),
+            last_persist: Arc::clone(&self.last_persist),
+            dirty: Arc::clone(&self.dirty),
+            writing: Arc::clone(&self.writing),
+            path,
+        };
+        // On an async worker the write must not stall the runtime, so it goes to
+        // the blocking pool. Without a runtime there is no worker to protect.
+        match tokio::runtime::Handle::try_current() {
+            Ok(runtime) => {
+                runtime.spawn_blocking(move || job.run());
+            }
+            Err(_) => job.run(),
+        }
+    }
+
+    /// Flushes a write that the interval gate skipped. The next cache access
+    /// calls persist again, and the gate decides whether that write happens.
+    fn maybe_flush(&self) {
+        if self.dirty.load(Ordering::Acquire) {
+            self.persist();
+        }
+    }
+}
+
+/// One disk write of the cache. It owns clones of the shared state, so it can run
+/// on a blocking thread without borrowing the `RecCache`.
+struct PersistJob {
+    map: Arc<Mutex<HashMap<String, (u64, Value)>>>,
+    last_persist: Arc<Mutex<Option<Instant>>>,
+    dirty: Arc<AtomicBool>,
+    writing: Arc<AtomicBool>,
+    path: PathBuf,
+}
+
+impl PersistJob {
+    fn run(&self) {
+        // Hold the map lock only while serializing, not during the disk write. The
+        // I/O would otherwise block every other cache access. Drop expired entries
+        // here so the file does not keep growing with dead keys.
+        let snapshot = {
+            let mut map = self.map.lock_recover();
+            let now = now_secs();
+            map.retain(|_, (t, _)| now.saturating_sub(*t) < MAX_TTL_SECS);
+            // Cleared under the lock the puts insert under: everything marked dirty
+            // from here on is newer than this snapshot.
+            self.dirty.store(false, Ordering::Release);
+            serde_json::to_string(&*map)
+        };
+        let written = snapshot.is_ok_and(|s| {
+            // Atomic: a crash mid-write leaves the old file instead of half a JSON
+            // document, which init_persistence would have to discard silently.
+            let tmp = self.path.with_extension("tmp");
+            std::fs::write(&tmp, &s).is_ok() && std::fs::rename(&tmp, &self.path).is_ok()
+        });
+        if written {
+            // Set the gate time only after a successful write. A failed write does
+            // not consume the interval, so the next access retries immediately.
+            *self.last_persist.lock_recover() = Some(Instant::now());
+        } else {
+            // Unchanged resolved puts only flush when dirty, so a failed write must
+            // stay pending for the next access to retry it.
+            self.dirty.store(true, Ordering::Release);
+        }
+    }
+}
+
+impl Drop for PersistJob {
+    /// Also runs when the blocking pool drops a job it never started, so a
+    /// shut-down runtime cannot leave the cache unable to write again.
+    fn drop(&mut self) {
+        self.writing.store(false, Ordering::Release);
+    }
+}
+
+pub(super) fn cache_get(cache: &RecCache, key: &str) -> Option<Value> {
+    cache_get_ttl(cache, key, TTL_SECS)
+}
+
+/// Reads the cache with the freshness each caller asks for (Parse.bot: 12 h instead of 1 h).
+pub(crate) fn cache_get_ttl(cache: &RecCache, key: &str, ttl_secs: u64) -> Option<Value> {
+    cache.maybe_flush();
+    let map = cache.map.lock_recover();
+    map.get(key)
+        .filter(|(t, _)| now_secs().saturating_sub(*t) < ttl_secs.min(MAX_TTL_SECS))
+        .map(|(_, v)| v.clone())
+}
+
+pub(crate) fn cache_get_stale(cache: &RecCache, key: &str) -> Option<Value> {
+    cache.maybe_flush();
+    let map = cache.map.lock_recover();
+    map.get(key).map(|(_, v)| v.clone())
+}
+
+pub(crate) fn cache_put(cache: &RecCache, key: String, v: Value) {
+    cache.map.lock_recover().insert(key, (now_secs(), v));
+    cache.persist();
+}
+
+fn resolved_update_is_redundant(previous: &Value, next: &Value) -> bool {
+    let timestamp = |key: &str| matches!(key, "resolvedAt" | "fetchedAt" | "observedAt");
+    match (previous, next) {
+        (Value::Object(previous), Value::Object(next)) => {
+            previous.iter().all(|(key, previous)| {
+                next.get(key).is_some_and(|next| {
+                    if timestamp(key) {
+                        // A decreasing timestamp is not redundant.
+                        match (previous.as_u64(), next.as_u64()) {
+                            (Some(previous), Some(next)) => next >= previous,
+                            _ => previous == next,
+                        }
+                    } else {
+                        resolved_update_is_redundant(previous, next)
+                    }
+                })
+            }) && next
+                .keys()
+                .all(|key| timestamp(key) || previous.contains_key(key))
+        }
+        (Value::Array(previous), Value::Array(next)) => {
+            previous.len() == next.len()
+                && previous
+                    .iter()
+                    .zip(next)
+                    .all(|(a, b)| resolved_update_is_redundant(a, b))
+        }
+        _ => previous == next,
+    }
+}
+
+pub(super) fn cache_put_resolved(cache: &RecCache, key: String, value: Value) {
+    let changed = {
+        let mut map = cache.map.lock_recover();
+        let unchanged = map
+            .get(&key)
+            .is_some_and(|(_, previous)| resolved_update_is_redundant(previous, &value));
+        // Timestamp-only updates need no new write; pending writes may still flush.
+        map.insert(key, (now_secs(), value));
+        !unchanged
+    };
+    if changed {
+        cache.persist();
+    } else {
+        cache.maybe_flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lock_ext::LockExt;
+    use crate::recommendations::*;
+    use serde_json::{json, Value};
+    use std::collections::HashMap;
+    use std::sync::atomic::Ordering;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    /// A put skipped by the persist interval reaches disk on the next read, even
+    /// without another put. The coalescing test does not cover this path.
+    #[test]
+    fn cache_put_persistence_flushes_dirty_on_next_read() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-dirty-flush.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+
+        cache_put(&cache, "key1".into(), json!({ "a": 1 })); // writes
+        cache_put(&cache, "key2".into(), json!({ "b": 2 })); // gated, marked dirty
+        assert!(
+            !std::fs::read_to_string(&path).unwrap().contains("key2"),
+            "innerhalb des Intervalls darf key2 noch nicht auf Disk sein"
+        );
+        // Let the interval pass without another put.
+        *cache.last_persist.lock_recover() =
+            Some(Instant::now() - PERSIST_MIN_INTERVAL - Duration::from_secs(1));
+        // A read-only access triggers the deferred flush.
+        assert_eq!(cache_get(&cache, "key2"), Some(json!({ "b": 2 })));
+        let final_map: HashMap<String, (u64, Value)> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(final_map.contains_key("key1"));
+        assert!(final_map.contains_key("key2"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A failed write stays pending, so an unchanged resolved put or the next read
+    /// retries it once the disk is writable again.
+    #[test]
+    fn failed_persist_stays_dirty_until_a_later_access_writes_it() {
+        let dir = std::env::temp_dir().join("lolcompanion-recache-failed-write");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("rec_cache.json");
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+        let value = json!({ "builds": [1], "resolvedAt": 10 });
+
+        cache_put_resolved(&cache, "k".into(), value.clone()); // directory missing: write fails
+        assert!(cache.dirty.load(Ordering::Acquire));
+        assert!(!path.exists());
+
+        std::fs::create_dir_all(&dir).unwrap();
+        cache_put_resolved(&cache, "k".into(), value); // unchanged payload, still retries
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        assert!(std::fs::read_to_string(&path).unwrap().contains("\"k\""));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Two puts within the 30 s persist interval cause one disk write. After the
+    /// gate is reset, writes resume.
+    #[test]
+    fn cache_put_persistence_coalesces() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-coalesce.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+
+        cache_put(&cache, "key1".into(), json!({ "a": 1 }));
+        let first_meta = std::fs::metadata(&path).expect("erster Put schreibt die Datei");
+        let after_first: HashMap<String, (u64, Value)> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(after_first.contains_key("key1"));
+
+        // The second put falls inside the interval, so nothing is written: the
+        // mtime is unchanged and key2 is only in memory.
+        cache_put(&cache, "key2".into(), json!({ "b": 2 }));
+        let second_meta = std::fs::metadata(&path).unwrap();
+        assert_eq!(
+            first_meta.modified().unwrap(),
+            second_meta.modified().unwrap(),
+            "zweiter Put innerhalb des Intervalls darf nicht schreiben"
+        );
+        let after_second = std::fs::read_to_string(&path).unwrap();
+        assert!(!after_second.contains("key2"));
+
+        // Open the gate explicitly (the field is visible to the module). The next
+        // put writes again, and the file holds both keys.
+        *cache.last_persist.lock_recover() = None;
+        cache_put(&cache, "key3".into(), json!({ "c": 3 }));
+        let final_map: HashMap<String, (u64, Value)> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(final_map.contains_key("key1"));
+        assert!(final_map.contains_key("key2"));
+        assert!(final_map.contains_key("key3"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn resolved_cache_skips_timestamp_only_writes_and_flushes_current_memory() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-resolved.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+        let now = now_secs();
+        let requested =
+            json!({"championId":1,"queue":"ARAM","position":"ARAM","tier":"all","region":"EUW"});
+        let mut value = json!({
+            "championId":1,"context":{"championId":1,"mode":"ARAM","queue":"ARAM","tier":"all","region":"KR"},
+            "requestedContext":requested,"resolvedAt":now - 301,"fetchedAt":now - 180,
+            "provenance":{"core":{"fetchedAt":now - 180}},"core":[{"ids":[1]}]
+        });
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        let disk_before = std::fs::read(&path).unwrap();
+        assert!(auto_cached(&cache, "resolved", &requested, false).is_none());
+        cache.map.lock_recover().get_mut("resolved").unwrap().0 = now - 500;
+
+        value["resolvedAt"] = json!(now);
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        assert_eq!(std::fs::read(&path).unwrap(), disk_before);
+        assert!(cache.map.lock_recover()["resolved"].0 >= now);
+        assert_eq!(
+            auto_cached(&cache, "resolved", &requested, false),
+            Some(value.clone())
+        );
+
+        let restarted = RecCache::default();
+        restarted.init_persistence(path.clone());
+        assert!(auto_cached(&restarted, "resolved", &requested, false).is_none());
+        let persisted = cache_get(&restarted, "resolved").unwrap();
+        assert_eq!(persisted["fetchedAt"], value["fetchedAt"]);
+        assert_eq!(persisted["provenance"], value["provenance"]);
+        assert!(candidate_fresh(&persisted));
+
+        cache_put(&cache, "pending".into(), json!(true));
+        assert!(cache.dirty.load(Ordering::Acquire));
+        *cache.last_persist.lock_recover() = None;
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        let flushed: HashMap<String, (u64, Value)> =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(flushed["resolved"].1, value);
+        assert!(flushed.contains_key("pending"));
+
+        value["provenance"]["core"]["fetchedAt"] = json!(now - 179);
+        value["fetchedAt"] = json!(now - 179);
+        value["diagnostics"] = json!([{"reason":"timeout","observedAt":now - 20}]);
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        assert!(
+            cache.dirty.load(Ordering::Acquire),
+            "new diagnostic is a payload change"
+        );
+        *cache.last_persist.lock_recover() = None;
+        cache.maybe_flush();
+        value["fetchedAt"] = json!(now - 178);
+        value["provenance"]["core"]["fetchedAt"] = json!(now - 178);
+        value["diagnostics"][0]["observedAt"] = json!(now);
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        assert_eq!(cache_get(&cache, "resolved"), Some(value.clone()));
+        value["core"][0]["ids"] = json!([2]);
+        cache_put_resolved(&cache, "resolved".into(), value.clone());
+        assert!(
+            cache.dirty.load(Ordering::Acquire),
+            "changed payload must be persisted"
+        );
+        *cache.last_persist.lock_recover() = None;
+        cache.maybe_flush();
+        let flushed: HashMap<String, (u64, Value)> =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(flushed["resolved"].1, value);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn resolved_payload_comparison_preserves_content_and_order() {
+        let payload = json!({"matchups":[{"championId":1,"fetchedAt":10},{"championId":2}]});
+        let mut next = payload.clone();
+        next["resolvedAt"] = json!(20);
+        next["matchups"][0]["fetchedAt"] = json!(20);
+        assert!(resolved_update_is_redundant(&payload, &next));
+        assert!(!resolved_update_is_redundant(&next, &payload));
+        next["matchups"][0]["fetchedAt"] = json!(9);
+        assert!(!resolved_update_is_redundant(&payload, &next));
+        next["matchups"][0]["fetchedAt"] = json!(20);
+        next["stale"] = json!(true);
+        assert!(!resolved_update_is_redundant(&payload, &next));
+        assert!(!resolved_update_is_redundant(&next, &payload));
+        next.as_object_mut().unwrap().remove("stale");
+        next["matchups"].as_array_mut().unwrap().reverse();
+        assert!(!resolved_update_is_redundant(&payload, &next));
+        assert!(!resolved_update_is_redundant(&json!([]), &json!([1])));
+    }
+
+    #[test]
+    fn stale_cache_returns_expired_data() {
+        use crate::lock_ext::LockExt;
+        let cache = RecCache::default();
+        // Insert an entry timestamped 4000 seconds ago (TTL is 3600 s).
+        let old_time = now_secs().saturating_sub(4000);
+        let key = "rec:opgg:103:MID:emerald:EUW".to_string();
+        cache.map.lock_recover().insert(
+            key.clone(),
+            (old_time, json!({ "provider": "op.gg", "championId": 103 })),
+        );
+
+        // cache_get ignores expired entries and returns None.
+        assert!(cache_get(&cache, &key).is_none());
+
+        // cache_get_stale still returns the expired entry.
+        let stale = cache_get_stale(&cache, &key);
+        assert!(stale.is_some());
+        assert_eq!(stale.unwrap()["championId"], 103);
+    }
+
+    /// Calls `persist` from a plain thread that sits inside the test runtime, the
+    /// way a cache access on an async worker does. Returns whether the call came
+    /// back within two seconds. A call that waits for the disk write, or for the
+    /// map lock the snapshot needs, does not.
+    fn persist_returns_promptly(cache: &Arc<RecCache>) -> bool {
+        let (done, returned) = std::sync::mpsc::channel();
+        let cache = Arc::clone(cache);
+        let runtime = tokio::runtime::Handle::current();
+        std::thread::spawn(move || {
+            let _enter = runtime.enter();
+            cache.persist();
+            let _ = done.send(());
+        });
+        returned.recv_timeout(Duration::from_secs(2)).is_ok()
+    }
+
+    async fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+        for _ in 0..1000 {
+            if condition() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("timed out waiting for {what}");
+    }
+
+    /// The disk write runs on a blocking thread. A cache access on an async worker
+    /// must not wait for the map lock the snapshot needs, let alone for the write.
+    #[tokio::test]
+    async fn persist_queues_the_write_instead_of_blocking_the_caller() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-queued.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = Arc::new(RecCache::default());
+        cache.init_persistence(path.clone());
+        cache
+            .map
+            .lock_recover()
+            .insert("k".into(), (now_secs(), json!(1)));
+
+        let held = cache.map.lock_recover();
+        let returned = persist_returns_promptly(&cache);
+        drop(held);
+        assert!(returned, "persist waited for the snapshot");
+
+        wait_until("the queued write", || path.exists()).await;
+        assert!(std::fs::read_to_string(&path).unwrap().contains("\"k\""));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A put that lands while a write is queued rides on that write: the entry is
+    /// not lost, and the cache is not left marked dirty for it.
+    #[tokio::test]
+    async fn a_put_during_a_queued_write_rides_on_that_write() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-rides-along.json");
+        let _ = std::fs::remove_file(&path);
+        let cache = Arc::new(RecCache::default());
+        cache.init_persistence(path.clone());
+
+        {
+            let mut held = cache.map.lock_recover();
+            held.insert("first".into(), (now_secs(), json!(1)));
+            assert!(persist_returns_promptly(&cache), "the write was not queued");
+            held.insert("second".into(), (now_secs(), json!(2)));
+            assert!(persist_returns_promptly(&cache), "the second put blocked");
+        }
+
+        wait_until("the queued write", || path.exists()).await;
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(written.contains("\"first\"") && written.contains("\"second\""));
+        assert!(
+            !cache.dirty.load(Ordering::Acquire),
+            "the snapshot already covered the second put"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A write that fails on the blocking thread stays pending: it does not use up
+    /// the interval, and a later access retries it once the disk is writable.
+    #[tokio::test]
+    async fn failed_background_write_stays_pending_until_a_later_access_retries() {
+        let dir = std::env::temp_dir().join("lolcompanion-recache-failed-background-write");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("rec_cache.json");
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+
+        cache_put(&cache, "k".into(), json!({ "a": 1 })); // directory missing: the write fails
+        wait_until("the failed write to be recorded", || {
+            cache.dirty.load(Ordering::Acquire)
+        })
+        .await;
+        assert!(cache.last_persist.lock_recover().is_none());
+        assert!(!path.exists());
+
+        std::fs::create_dir_all(&dir).unwrap();
+        wait_until("a later access to retry the write", || {
+            let _ = cache_get(&cache, "k");
+            path.exists()
+        })
+        .await;
+        assert!(std::fs::read_to_string(&path).unwrap().contains("\"k\""));
+        assert!(!cache.dirty.load(Ordering::Acquire));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
