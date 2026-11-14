@@ -27,7 +27,16 @@ rusqlite = { version = "0.41", features = ["bundled"] }
 tokio = { version = "1", features = ["time", "fs", "net", "io-util", "sync", "process", "rt"] }
 tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
 native-tls = "0.2"
-reqwest = { version = "0.12", features = ["json", "gzip"] }
+# Same version and features as companion-backend (see the comment there): native-tls
+# stays the TLS backend although 0.13 defaults to rustls.
+reqwest = { version = "0.13", default-features = false, features = [
+    "charset",
+    "http2",
+    "system-proxy",
+    "native-tls-no-alpn",
+    "json",
+    "gzip",
+] }
 base64 = "0.22"
 png = "0.18.1"
 sha2 = "0.10"

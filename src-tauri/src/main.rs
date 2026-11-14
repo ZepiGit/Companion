@@ -321,6 +321,37 @@ fn start_bus_forwarder(app: AppHandle) {
     });
 }
 
+/// Both normal exit paths (tray Quit, closing the main window) end here.
+/// `app.exit(0)` ends the process without waiting for the blocking pool, where the
+/// cache writes run, so the flush comes first. The app must still look closed at
+/// once, so every window and the tray icon go away before the flush, and the
+/// flush waits at most `startup::FLUSH_BOUND` (3 s). The order lives in
+/// `startup::quit_sequence`, where a test pins it.
+fn quit_after_flush(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        companion_backend::startup::quit_sequence(
+            || hide_everything(&app),
+            companion_backend::startup::flush_caches(&commands::backend(&app)),
+            || app.exit(0),
+        )
+        .await;
+    });
+}
+
+/// Everything the user can see, except what the exit itself would take down:
+/// the Tauri windows (main, overlay, loadscreen), the overlay process's windows
+/// while the native renderer paints, and the tray icon.
+fn hide_everything(app: &AppHandle) {
+    for window in app.webview_windows().values() {
+        let _ = window.hide();
+    }
+    companion_backend::startup::hide_overlays_for_exit(&host::handle(app));
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_visible(false);
+    }
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
@@ -593,7 +624,7 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),
-                    "quit" => app.exit(0),
+                    "quit" => quit_after_flush(app),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -612,11 +643,14 @@ fn main() {
         })
         // Closing the main window (X) quits the app. It does not keep running in
         // the tray. The watcher and overlays stop with it. app.exit(0) tears down
-        // all windows and tasks.
+        // all windows and tasks. The close is held back only so the process can flush
+        // its caches first; `quit_after_flush` hides every window at once, so it
+        // looks as closed as before.
         .on_window_event(|window, event| {
             if window.label() == "main" {
-                if let WindowEvent::CloseRequested { .. } = event {
-                    window.app_handle().exit(0);
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    quit_after_flush(window.app_handle());
                 }
             }
         })

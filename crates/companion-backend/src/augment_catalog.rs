@@ -162,11 +162,7 @@ pub fn names_by_id(catalog: &[CatalogEntry]) -> HashMap<i64, String> {
 }
 
 static CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
-    reqwest::Client::builder()
-        .user_agent(crate::recommendations::UA)
-        .timeout(Duration::from_secs(10))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
+    crate::http::external_with_redirect(Duration::from_secs(10), reqwest::redirect::Policy::none())
         .ok()
 });
 
