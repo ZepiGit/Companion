@@ -7339,6 +7339,417 @@
           ]
         }
       ]
+    },
+    {
+      "id": "item-load-warm-language-switch-keeps-the-table-when-the-new-patch-fails",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.19.1",
+              "16.18.1"
+            ]
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "network",
+              "items": {
+                "16.19.1:de_DE": "missing"
+              }
+            },
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 60000
+            },
+            {
+              "op": "network",
+              "items": {
+                "16.19.1:de_DE": "ok"
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "available",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "versions",
+            "item 16.19.1 en_US",
+            "plugin 16.19",
+            "catalog 16.19"
+          ]
+        },
+        {
+          "step": "1:locale",
+          "state": "available",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": []
+        },
+        {
+          "step": "2:network",
+          "state": "available",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "stale",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "item 16.19.1 de_DE"
+          ]
+        },
+        {
+          "step": "4:advance",
+          "state": "stale",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "5:network",
+          "state": "stale",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "6:load",
+          "state": "available",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "de_DE",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.19.1 de_DE"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-locale-switch-inside-the-evidence-window-keeps-its-end",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ],
+            "evidence": {
+              "16.18": {
+                "plugin": "empty"
+              }
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 30000
+            },
+            {
+              "op": "locale",
+              "value": "de_DE"
+            },
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 30000
+            },
+            {
+              "op": "network",
+              "evidence": {
+                "16.18": {
+                  "plugin": "full"
+                }
+              }
+            },
+            {
+              "op": "load"
+            }
+          ]
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 60000,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        },
+        {
+          "step": "1:advance",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 30000,
+          "fetched": []
+        },
+        {
+          "step": "2:locale",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 30000,
+          "fetched": []
+        },
+        {
+          "step": "3:load",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "de_DE",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 30000,
+          "fetched": [
+            "item 16.18.1 de_DE"
+          ]
+        },
+        {
+          "step": "4:advance",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "de_DE",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "5:network",
+          "state": "partial",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "de_DE",
+          "evidenceComplete": false,
+          "itemCount": 76,
+          "needsEvidence": true,
+          "tickDueAfterMs": 0,
+          "fetched": []
+        },
+        {
+          "step": "6:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "de_DE",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "item 16.18.1 de_DE",
+            "plugin 16.18",
+            "catalog 16.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "item-load-new-patch-without-an-id-keeps-its-old-row-out-of-the-shop",
+      "fn": "Date.__nextBuyOracle",
+      "args": [
+        "itemLoad",
+        {
+          "network": {
+            "versions": [
+              "16.18.1"
+            ],
+            "removed": {
+              "16.19.1": [
+                "1001"
+              ]
+            }
+          },
+          "steps": [
+            {
+              "op": "load"
+            },
+            {
+              "op": "advance",
+              "ms": 21600000
+            },
+            {
+              "op": "network",
+              "versions": [
+                "16.19.1",
+                "16.18.1"
+              ]
+            },
+            {
+              "op": "load"
+            }
+          ],
+          "probe": 1001
+        }
+      ],
+      "result": [
+        {
+          "step": "0:load",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "versions",
+            "item 16.18.1 en_US",
+            "plugin 16.18",
+            "catalog 16.18"
+          ],
+          "probe": {
+            "name": "Boots",
+            "assetVersion": "16.18.1",
+            "legal": true,
+            "reason": "direct-purchase"
+          }
+        },
+        {
+          "step": "1:advance",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [],
+          "probe": {
+            "name": "Boots",
+            "assetVersion": "16.18.1",
+            "legal": true,
+            "reason": "direct-purchase"
+          }
+        },
+        {
+          "step": "2:network",
+          "state": "available",
+          "itemVersion": "16.18.1",
+          "version": "16.18.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [],
+          "probe": {
+            "name": "Boots",
+            "assetVersion": "16.18.1",
+            "legal": true,
+            "reason": "direct-purchase"
+          }
+        },
+        {
+          "step": "3:load",
+          "state": "available",
+          "itemVersion": "16.19.1",
+          "version": "16.19.1",
+          "locale": "en_US",
+          "evidenceComplete": true,
+          "itemCount": 76,
+          "needsEvidence": false,
+          "tickDueAfterMs": null,
+          "fetched": [
+            "versions",
+            "item 16.19.1 en_US",
+            "plugin 16.19",
+            "catalog 16.19"
+          ],
+          "probe": {
+            "name": "Boots",
+            "assetVersion": "16.18.1",
+            "legal": false,
+            "reason": "asset-version-mismatch"
+          }
+        }
+      ]
     }
   ]
 }

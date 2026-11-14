@@ -7,8 +7,10 @@
 //! item table keyed by id, the meta object, a plain error text. With it:
 //!
 //! - `get_item_db` answers an envelope `{ items, version, manifestVersion,
-//!   manifestStale, manifestRecheckAfterMs, evidenceComplete, fallbackError?,
-//!   retryAfterMs? }`; `items` is the table of before.
+//!   manifestStale, manifestRecheckAfterMs, evidenceComplete,
+//!   evidenceRecheckAfterMs, fallbackError?, retryAfterMs? }`; `items` is the
+//!   table of before, `evidenceRecheckAfterMs` the time until the check of the
+//!   table's evidence ends (shared by every language of the patch).
 //! - `get_static_meta` answers the meta object of before with the manifest
 //!   fields (and `fallbackError`, `retryAfterMs`) added.
 //! - a failed load is an error whose text is a JSON object `{ error,
@@ -23,6 +25,7 @@
 //! `null` when a payload is written again.
 
 use companion_core::item_status::{FailureReport, ItemReport, ManifestNews};
+use companion_core::meta_chain::MetaResult;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -95,6 +98,10 @@ pub struct ItemDbPayload {
     /// Both parts of the optional CommunityDragon evidence were usable.
     #[serde(default, skip_serializing_if = "Field::is_absent")]
     pub evidence_complete: Field<bool>,
+    /// Milliseconds after the reply until the check of the evidence of the
+    /// table's patch ends (`evidence.revalidateAt`).
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub evidence_recheck_after_ms: Field<u64>,
     /// Why the newest patch did not load, when the table is its
     /// predecessor's.
     #[serde(default, skip_serializing_if = "Field::is_absent")]
@@ -135,6 +142,46 @@ impl ItemDbPayload {
                 .copied()
                 .unwrap_or_else(table_evidence),
             retry_after_ms: self.retry_after_ms.copied(),
+            evidence_recheck_after_ms: self.evidence_recheck_after_ms.copied(),
+        }
+    }
+}
+
+/// The status fields of a `get_static_meta` reply: the manifest, and, when
+/// the catalog is the manifest's predecessor's, why the newest patch failed
+/// and the server's wait.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaStatus {
+    /// The patch the catalog is of.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub version: Field<String>,
+    #[serde(flatten)]
+    pub manifest: ManifestStatus,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub fallback_error: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub retry_after_ms: Field<u64>,
+}
+
+impl MetaStatus {
+    /// The status of a `get_static_meta` reply; a reply without the fields
+    /// (an older host) says nothing.
+    pub fn of_reply(reply: &Value) -> Self {
+        serde_json::from_value(reply.clone()).unwrap_or_default()
+    }
+
+    /// How the load ended, for `companion_core::meta_chain`: the catalog of
+    /// the patch asked for, or the predecessor's when the reply names why the
+    /// newest patch failed.
+    pub fn result(&self) -> MetaResult {
+        match (self.fallback_error.value(), self.version.value()) {
+            (Some(error), Some(version)) => MetaResult::Fallback {
+                version: version.clone(),
+                error: error.clone(),
+                retry_after_ms: self.retry_after_ms.copied(),
+            },
+            _ => MetaResult::Loaded,
         }
     }
 }

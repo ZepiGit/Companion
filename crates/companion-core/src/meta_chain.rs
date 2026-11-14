@@ -15,14 +15,30 @@
 //! The failure lock is one slot: the key, error and deadline of the last
 //! failure that passed the guards (`_metaFailedKey`, `_metaFailedUntil`); it
 //! holds while other keys load, only a failure of another key that passes the
-//! guards replaces it and only a success clears it.
+//! guards replaces it and only a success clears it. It lasts the backoff or
+//! the server's longer `Retry-After` (ui/shared.js:605, 614).
 //!
 //! The host resolves the manifest, so the patch of a load is known when its
 //! answer arrives: a request is keyed with the patch the caller knows, and the
 //! answer corrects the key of its load (and the desired key, when the newest
 //! request began or joined that load). While the caller's manifest is due for a
 //! recheck the patch may have moved: a request is then neither met by the
-//! catalog nor refused by the lock, it goes to the host (`due`).
+//! catalog nor refused by the lock, it goes to the host (`due`). `loadMeta`
+//! resolves `loadVersion()` before it builds its key (ui/shared.js:484-486), so
+//! such a request does not join a load asked before the manifest was due
+//! either: it begins its own, whose answer names the patch, and until that
+//! answer the patch of the newest request is open, so no load asked before
+//! counts. Requests made while the manifest is due join each other's load, as
+//! they share one `loadVersion()`.
+//!
+//! A load may answer with the catalog of the manifest's predecessor
+//! ([`MetaResult::Fallback`]). On a cold start (no catalog held) that catalog
+//! is installed under its own patch and the newest key is locked with the
+//! failure of the newest patch (ui/shared.js:500-501, 599-605): inside the lock
+//! the catalog of its language meets the request, after it the newest patch is
+//! asked again. With a catalog held only the newest patch is tried, so the
+//! predecessor's catalog stands for that patch's failure and the catalog held
+//! stays.
 //!
 //! Load numbers only tell the loads apart for the surface that joined one, and
 //! keep an older load from replacing content a newer one installed. The
@@ -116,11 +132,46 @@ pub enum Applied {
     Keep,
 }
 
+/// How a load ended, as the host answered it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MetaResult {
+    /// The catalog of the patch the load was asked for.
+    Loaded,
+    /// The catalog of the manifest's predecessor `version`: the newest patch
+    /// failed with `error`, and the server asked to wait `retry_after_ms`.
+    Fallback {
+        version: String,
+        error: String,
+        retry_after_ms: Option<u64>,
+    },
+    /// No catalog.
+    Failed {
+        error: String,
+        retry_after_ms: Option<u64>,
+    },
+}
+
+impl From<Result<(), String>> for MetaResult {
+    fn from(result: Result<(), String>) -> Self {
+        match result {
+            Ok(()) => Self::Loaded,
+            Err(error) => Self::Failed {
+                error,
+                retry_after_ms: None,
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Load {
     key: MetaKey,
+    /// Asked while the manifest was due: its answer names the patch anew.
+    due: bool,
     /// How the load ended for the surface that joined it; `None` while it runs.
     outcome: Option<Result<(), String>>,
+    /// The load passed the guards when it ended.
+    counted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,10 +191,14 @@ pub struct MetaChain {
     /// The load the newest request began or joined: its answer names the
     /// patch of the desired key.
     desired_load: Option<u64>,
+    /// The newest request was made while the manifest was due and its load
+    /// has not answered: the patch of the desired key is not known yet.
+    desired_open: bool,
     /// The load a request for the same key joins: the newest one begun, until
     /// it completes (`_metaLoading`).
     running: Option<(MetaKey, u64)>,
-    /// The key and load number of the catalog the caller holds.
+    /// The key and load number of the catalog the caller holds; the key names
+    /// the patch the catalog is of.
     installed: Option<(MetaKey, u64)>,
     failure: Option<Failure>,
     /// Every load begun, so a late completion finds its key and a surface its
@@ -163,11 +218,12 @@ impl MetaChain {
     /// whatever the answer is, and a request nothing serves begins a new
     /// load, synchronously, so the caller starts its fetch and the surface is
     /// bound to it. While the caller's manifest is `due`, neither the catalog
-    /// nor the lock answers the request. The catalog held stays until a load
-    /// installs another.
+    /// nor the lock answers the request, and only a load asked while it was
+    /// due is joined. The catalog held stays until a load installs another.
     pub fn request_due(&mut self, key: impl Into<MetaKey>, due: bool, now_ms: u64) -> MetaOpen {
         let key = key.into();
         self.desired = Some(key.clone());
+        self.desired_open = due;
         match self.ask_due(&key, due, now_ms) {
             MetaAsk::Join(chain) => {
                 self.desired_load = Some(chain);
@@ -177,7 +233,7 @@ impl MetaChain {
                 }
             }
             MetaAsk::Begin => {
-                let chain = self.begin(key);
+                let chain = self.begin(key, due);
                 self.desired_load = Some(chain);
                 MetaOpen {
                     start: MetaStart::Chain(chain),
@@ -201,7 +257,8 @@ impl MetaChain {
     }
 
     /// What a request for `key` at `now_ms` would get, without changing
-    /// anything. A due manifest leaves only the join of a running load.
+    /// anything. A due manifest leaves only the join of a running load that
+    /// was asked while it was due as well.
     pub fn ask_due(&self, key: impl Into<MetaKey>, due: bool, now_ms: u64) -> MetaAsk {
         let key = key.into();
         if !due
@@ -213,7 +270,8 @@ impl MetaChain {
             return MetaAsk::Loaded;
         }
         if let Some((running, chain)) = &self.running {
-            if *running == key {
+            let resolved_alike = !due || self.loads.get(chain).is_some_and(|load| load.due);
+            if *running == key && resolved_alike {
                 return MetaAsk::Join(*chain);
             }
         }
@@ -251,7 +309,8 @@ impl MetaChain {
         self.desired.as_ref()
     }
 
-    /// The key of the catalog the caller holds.
+    /// The key of the catalog the caller holds: its language and the patch it
+    /// is of.
     pub fn installed(&self) -> Option<&MetaKey> {
         self.installed.as_ref().map(|(key, _)| key)
     }
@@ -260,21 +319,13 @@ impl MetaChain {
     /// reports no manifest: only the key guard applies; see
     /// [`complete_heard`](Self::complete_heard).
     pub fn complete(&mut self, chain: u64, result: Result<(), String>, now_ms: u64) -> Applied {
-        self.complete_with(chain, result, None, now_ms)
+        self.complete_with(chain, result.into(), None, now_ms)
     }
 
     /// The load `chain` is done with `result` at `now_ms`; its answer named
     /// the patch `heard` (if it did), and `version_now` is the newest patch
-    /// known once that answer was heard (`LolData.version`). The answer
-    /// corrects the key of its load, and the desired key when the newest
-    /// request began or joined it; an answer that names no patch (a transport
-    /// error) is of the patch the load was asked for, or, asked before any
-    /// patch was known, of the one learned meanwhile. The load counts only if its key is still
-    /// the desired one and its patch the newest known: then its result is
-    /// what the surface that joined it gets, a failure starts the lock of its
-    /// key and a success clears the lock. A load that fails the guards
-    /// resolves as success without any effect. A number that was never
-    /// issued, or a load that completed already, changes nothing.
+    /// known once that answer was heard (`LolData.version`). See
+    /// [`complete_result`](Self::complete_result).
     pub fn complete_heard(
         &mut self,
         chain: u64,
@@ -283,13 +334,43 @@ impl MetaChain {
         version_now: Option<&str>,
         now_ms: u64,
     ) -> Applied {
+        self.complete_with(chain, result.into(), Some((heard, version_now)), now_ms)
+    }
+
+    /// The load `chain` is done with `result` at `now_ms`; its answer named
+    /// the patch `heard` (if it did), and `version_now` is the newest patch
+    /// known once that answer was heard (`LolData.version`). The answer
+    /// corrects the key of its load, and the desired key when the newest
+    /// request began or joined it; an answer that names no patch (a transport
+    /// error) is of the patch the load was asked for, or, asked before any
+    /// patch was known, of the one learned meanwhile. The load counts only if
+    /// its key is still the desired one, its patch the newest known, and the
+    /// patch of the newest request is not still open: then its result is what
+    /// the surface that joined it gets, a failure starts the lock of its key,
+    /// a fallback installs or fails as the module documentation says, and a
+    /// success clears the lock. A load that fails the guards resolves as
+    /// success without any effect. A number that was never issued, or a load
+    /// that completed already, changes nothing.
+    pub fn complete_result(
+        &mut self,
+        chain: u64,
+        result: MetaResult,
+        heard: Option<&str>,
+        version_now: Option<&str>,
+        now_ms: u64,
+    ) -> Applied {
         self.complete_with(chain, result, Some((heard, version_now)), now_ms)
+    }
+
+    /// Whether the load `chain` passed the guards when it completed.
+    pub fn counted(&self, chain: u64) -> bool {
+        self.loads.get(&chain).is_some_and(|load| load.counted)
     }
 
     fn complete_with(
         &mut self,
         chain: u64,
-        result: Result<(), String>,
+        result: MetaResult,
         versions: Option<(Option<&str>, Option<&str>)>,
         now_ms: u64,
     ) -> Applied {
@@ -307,16 +388,17 @@ impl MetaChain {
             load.key.version = version;
         }
         let key = load.key.clone();
+        let asked_due = load.due;
         if self.desired_load == Some(chain) {
             if let Some(desired) = self.desired.as_mut() {
                 desired.version = key.version.clone();
             }
+            self.desired_open = false;
         }
         let newest_patch =
             versions.is_none_or(|(_, version_now)| version_now == key.version.as_deref());
-        let counts = self.desired.as_ref() == Some(&key) && newest_patch;
-        let load = self.loads.get_mut(&chain).expect("the load exists");
-        load.outcome = Some(if counts { result.clone() } else { Ok(()) });
+        let open = self.desired_open && !asked_due;
+        let counts = self.desired.as_ref() == Some(&key) && newest_patch && !open;
         if self
             .running
             .as_ref()
@@ -324,28 +406,57 @@ impl MetaChain {
         {
             self.running = None;
         }
+        // Only a cold start installs the predecessor's catalog.
+        let result = match result {
+            MetaResult::Fallback {
+                error,
+                retry_after_ms,
+                ..
+            } if self.installed.is_some() => MetaResult::Failed {
+                error,
+                retry_after_ms,
+            },
+            result => result,
+        };
+        let outcome = match (&result, counts) {
+            (MetaResult::Failed { error, .. }, true) => Err(error.clone()),
+            _ => Ok(()),
+        };
+        let load = self.loads.get_mut(&chain).expect("the load exists");
+        load.outcome = Some(outcome);
+        load.counted = counts;
         if !counts {
             return Applied::Keep;
         }
         match result {
-            Ok(()) => {
+            MetaResult::Loaded => {
                 self.failure = None;
-                // An older load never replaces what a newer one installed.
-                let older = self
-                    .installed
-                    .as_ref()
-                    .is_some_and(|(_, number)| *number > chain);
-                if older {
-                    return Applied::Keep;
-                }
-                self.installed = Some((key, chain));
-                Applied::Install
+                self.install(key, chain)
             }
-            Err(error) => {
+            MetaResult::Fallback {
+                version,
+                error,
+                retry_after_ms,
+            } => {
                 self.failure = Some(Failure {
                     key: key.clone(),
                     error,
-                    until_ms: now_ms.saturating_add(FAILURE_LOCK_MS),
+                    until_ms: lock_end(now_ms, retry_after_ms),
+                });
+                let held = MetaKey {
+                    version: Some(version),
+                    locale: key.locale,
+                };
+                self.install(held, chain)
+            }
+            MetaResult::Failed {
+                error,
+                retry_after_ms,
+            } => {
+                self.failure = Some(Failure {
+                    key: key.clone(),
+                    error,
+                    until_ms: lock_end(now_ms, retry_after_ms),
                 });
                 let held = self
                     .installed
@@ -360,22 +471,45 @@ impl MetaChain {
         }
     }
 
+    /// The catalog of `key` from the load `chain` is the one held now, unless
+    /// a newer load installed one already.
+    fn install(&mut self, key: MetaKey, chain: u64) -> Applied {
+        let older = self
+            .installed
+            .as_ref()
+            .is_some_and(|(_, number)| *number > chain);
+        if older {
+            return Applied::Keep;
+        }
+        self.installed = Some((key, chain));
+        Applied::Install
+    }
+
     /// What the load `chain` did for the surface that joined it: `None` until
     /// the load really completed, whatever other loads did meanwhile.
     pub fn outcome(&self, chain: u64) -> Option<Result<(), String>> {
         self.loads.get(&chain)?.outcome.clone()
     }
 
-    fn begin(&mut self, key: MetaKey) -> u64 {
+    fn begin(&mut self, key: MetaKey, due: bool) -> u64 {
         self.latest += 1;
         self.loads.insert(
             self.latest,
             Load {
                 key: key.clone(),
+                due,
                 outcome: None,
+                counted: false,
             },
         );
         self.running = Some((key, self.latest));
         self.latest
     }
+}
+
+/// When a failure at `now_ms` stops locking its key: the backoff, or the
+/// server's longer wait (`Math.max(Date.now() + REVALIDATE_BACKOFF_MS,
+/// error.retryAt)`).
+fn lock_end(now_ms: u64, retry_after_ms: Option<u64>) -> u64 {
+    now_ms.saturating_add(FAILURE_LOCK_MS.max(retry_after_ms.unwrap_or(0)))
 }

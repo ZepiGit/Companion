@@ -5,9 +5,11 @@
 //! `crates/companion-backend/tests/item_freshness.rs`.
 
 use companion_core::item_status::{
-    failed_until_ms, next_check_ms, CatalogStatus, FailureReport, ItemAsk, ItemLoads, ItemReport,
-    Manifest, ManifestNews, REVALIDATE_BACKOFF_MS, VERSION_TTL_MS,
+    evidence_next_check_ms, failed_until_ms, merge_item_rows, next_check_ms, CatalogStatus,
+    FailureReport, Installed, ItemAsk, ItemLoads, ItemReport, Manifest, ManifestNews,
+    REVALIDATE_BACKOFF_MS, VERSION_TTL_MS,
 };
+use serde_json::json;
 
 const NEW: &str = "16.19.1";
 const OLD: &str = "16.18.1";
@@ -29,6 +31,7 @@ fn report(version: &str, manifest: &str, complete: bool) -> ItemReport {
         manifest: Some(news(manifest)),
         evidence_complete: complete,
         retry_after_ms: None,
+        evidence_recheck_after_ms: None,
     }
 }
 
@@ -66,6 +69,7 @@ impl Books {
         }
         self.loads
             .installed(generation, report, &self.manifest, now)
+            .is_table()
     }
 
     fn fail(&mut self, generation: u64, failure: &FailureReport, now: u64) -> bool {
@@ -291,6 +295,7 @@ fn while_the_manifest_is_due_the_host_is_asked_even_for_a_fresh_table() {
             manifest: None,
             evidence_complete: true,
             retry_after_ms: None,
+            evidence_recheck_after_ms: None,
         },
         T0,
     );
@@ -398,9 +403,12 @@ fn a_load_whose_patch_the_manifest_moved_past_installs_nothing() {
     let newer = books.manifest.call();
     books.manifest.hear(newer, &news(NEW), T0 + 1);
     books.manifest.hear(older, &news(OLD), T0 + 2);
-    assert!(!books
-        .loads
-        .installed(load, &report(OLD, OLD, true), &books.manifest, T0 + 2));
+    assert_eq!(
+        books
+            .loads
+            .installed(load, &report(OLD, OLD, true), &books.manifest, T0 + 2),
+        Installed::Overtaken
+    );
     assert!(!books.loads.is_running(), "it is no longer on its way");
     assert!(matches!(books.request(EN, T0 + 3), ItemAsk::Begin(_)));
 }
@@ -450,6 +458,7 @@ fn a_report_of_an_older_host_lets_the_evidence_decide_and_keys_without_a_patch()
         manifest: None,
         evidence_complete: false,
         retry_after_ms: None,
+        evidence_recheck_after_ms: None,
     };
     assert!(!bare.is_fallback());
     books.install(EN, &bare, T0);
@@ -480,4 +489,206 @@ fn a_table_set_by_hand_outdates_the_load_and_is_asked_for_by_the_first_tick_when
     loads.set_by_hand(None, true);
     assert_eq!(loads.status(), CatalogStatus::Ready);
     assert_eq!(loads.tick_due_ms(&manifest), None);
+}
+
+#[test]
+fn only_a_cold_start_installs_the_table_of_the_predecessor() {
+    // `!this.itemVersion && ...` (ui/shared.js:354-355): with a table in use a
+    // load tries only the newest patch, so the predecessor's table the host
+    // served is a failure of the newest patch.
+    let mut books = Books::default();
+    assert!(books.install(EN, &report(NEW, NEW, true), T0));
+    let load = books.begin(DE, T0 + 1);
+    let order = books.manifest.call();
+    let fallback = report(OLD, NEW, true);
+    books
+        .manifest
+        .hear(order, fallback.manifest.as_ref().unwrap(), T0 + 2);
+    assert_eq!(
+        books
+            .loads
+            .installed(load, &fallback, &books.manifest, T0 + 2),
+        Installed::Refused
+    );
+    assert_eq!(books.loads.status(), CatalogStatus::Stale);
+    assert_eq!(books.loads.table_version(), Some(NEW));
+    assert_eq!(books.loads.table_locale().map(String::as_str), Some(EN));
+    assert_eq!(
+        books.request(DE, T0 + 2 + REVALIDATE_BACKOFF_MS - 1),
+        ItemAsk::Blocked
+    );
+    assert!(matches!(
+        books.request(DE, T0 + 2 + REVALIDATE_BACKOFF_MS),
+        ItemAsk::Begin(_)
+    ));
+
+    // A cold start installs it, `stale`.
+    let mut books = Books::default();
+    assert!(books.install(EN, &report(OLD, NEW, true), T0));
+    assert_eq!(books.loads.status(), CatalogStatus::Stale);
+    assert_eq!(books.loads.table_version(), Some(OLD));
+}
+
+#[test]
+fn a_request_after_the_manifest_window_does_not_join_a_load_asked_before() {
+    // `load` resolves `loadVersion()` before its key (ui/shared.js:333-336):
+    // after the window the patch may have moved, so the load of the old
+    // window is overtaken by a new one, and requests of the new window share
+    // their load.
+    let mut books = Books::default();
+    let mut short = report(OLD, OLD, true);
+    short.manifest.as_mut().unwrap().recheck_after_ms = Some(1_000);
+    books.install(EN, &short, T0);
+    let mut books = Books {
+        loads: ItemLoads::default(),
+        manifest: books.manifest,
+    };
+    let old = books.begin(EN, T0 + 10);
+    let new = books.begin(EN, T0 + 1_000);
+    assert_ne!(old, new);
+    assert_eq!(books.request(EN, T0 + 1_001), ItemAsk::Join);
+    assert!(!books.answer(old, &report(OLD, OLD, true), T0 + 1_002));
+    assert!(books.answer(new, &report(NEW, NEW, true), T0 + 1_003));
+    assert_eq!(books.loads.table_version(), Some(NEW));
+}
+
+#[test]
+fn the_next_check_is_the_end_of_the_evidence_check_when_the_host_names_it() {
+    // `_itemNextCheck = evidence.revalidateAt || ...` (ui/shared.js:380).
+    assert_eq!(evidence_next_check_ms(false, Some(30_000), T0), T0 + 30_000);
+    assert_eq!(evidence_next_check_ms(true, Some(5), T0), T0 + 5);
+    assert_eq!(
+        evidence_next_check_ms(false, None, T0),
+        next_check_ms(false, T0)
+    );
+    assert_eq!(
+        evidence_next_check_ms(true, None, T0),
+        next_check_ms(true, T0)
+    );
+    let mut books = Books::default();
+    let mut partial = report(OLD, OLD, false);
+    partial.evidence_recheck_after_ms = Some(30_000);
+    books.install(DE, &partial, T0);
+    assert_eq!(books.tick_due_after(T0), Some(30_000));
+    assert_eq!(books.request(DE, T0 + 29_999), ItemAsk::Fresh);
+    assert!(matches!(books.request(DE, T0 + 30_000), ItemAsk::Begin(_)));
+}
+
+#[test]
+fn the_rows_of_a_new_table_keep_the_ids_it_lacks_with_their_own_patch() {
+    // `this.items = { ...(this.items || {}), ...next.items }`.
+    let held = json!({
+        "1001": { "name": "Boots", "assetVersion": OLD },
+        "3074": { "name": "Hydra (old)", "assetVersion": OLD },
+        "2003": { "name": "Potion" },
+    });
+    let next = json!({ "3074": { "name": "Hydra", "assetVersion": NEW } });
+    let merged = merge_item_rows(Some(&held), Some(OLD), &next);
+    assert_eq!(
+        merged["3074"],
+        json!({ "name": "Hydra", "assetVersion": NEW })
+    );
+    assert_eq!(
+        merged["1001"],
+        json!({ "name": "Boots", "assetVersion": OLD })
+    );
+    assert_eq!(
+        merged["2003"],
+        json!({ "name": "Potion", "assetVersion": OLD }),
+        "a narrow row names the patch of the table it came from"
+    );
+    assert_eq!(merge_item_rows(None, None, &next), next);
+    assert_eq!(merge_item_rows(Some(&json!([])), Some(OLD), &next), next);
+}
+
+fn fixture_table(version: &str) -> companion_core::items::ItemDb {
+    let mut fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/items-16.18.1.json"))
+            .expect("the item fixture parses");
+    fixture["dataDragon"]["version"] = json!(version);
+    companion_core::items::ItemDb::from_data_dragon(
+        &fixture["dataDragon"],
+        Some(&fixture["evidence"]),
+        version,
+        "en_US",
+    )
+    .expect("the fixture normalizes")
+}
+
+fn rift() -> companion_core::items::ItemContext {
+    companion_core::items::ItemContext::from_json(&json!({ "mode": "RIFT", "mapId": 11 }))
+}
+
+#[test]
+fn a_merged_table_keeps_historic_rows_that_its_rules_never_sell() {
+    use companion_core::items::{Purpose, Reason};
+    let held = fixture_table(OLD).with_versions(Some(OLD.to_owned()), Some(OLD.to_owned()));
+    let mut rows = serde_json::to_value(fixture_table(NEW).items()).expect("rows");
+    let (gone, _) = held
+        .items()
+        .iter()
+        .find(|(id, _)| {
+            held.availability(**id, &rift(), Purpose::Shop).reason == Reason::DirectPurchase
+        })
+        .map(|(id, item)| (*id, item.name.clone()))
+        .expect("a sold row");
+    rows.as_object_mut()
+        .expect("a table")
+        .remove(&gone.to_string());
+    let next = companion_core::overlay::next_buy::item_db_from_replies(&rows, None)
+        .expect("a table")
+        .with_versions(Some(NEW.to_owned()), Some(NEW.to_owned()));
+    let merged = next.merged_over(&held);
+    assert_eq!(merged.items().len(), held.items().len());
+    assert_eq!(
+        merged.item(gone).map(|item| item.asset_version.as_str()),
+        Some(OLD)
+    );
+    assert_eq!(
+        merged.availability(gone, &rift(), Purpose::Shop).reason,
+        Reason::AssetVersionMismatch
+    );
+    assert_eq!(merged.item_version(), Some(NEW));
+}
+
+#[test]
+fn the_builds_table_of_merged_rows_sells_and_finds_only_the_installed_patch() {
+    use companion_core::builds_model::item_db_from_catalog_at;
+    use companion_core::items::{Purpose, Reason};
+    let mut held = serde_json::to_value(fixture_table(OLD).items()).expect("rows");
+    let next = serde_json::to_value(fixture_table(NEW).items()).expect("rows");
+    let ids: Vec<String> = next.as_object().expect("a table").keys().cloned().collect();
+    let gone = ids[0].clone();
+    let mut next = next;
+    next.as_object_mut().expect("a table").remove(&gone);
+    held.as_object_mut()
+        .expect("a table")
+        .retain(|id, _| *id == gone);
+    let merged = merge_item_rows(Some(&held), Some(OLD), &next);
+    let db = item_db_from_catalog_at(&merged, NEW, Some(NEW), Default::default()).expect("a table");
+    let gone: i64 = gone.parse().expect("an id");
+    assert_eq!(
+        db.item(gone).map(|item| item.asset_version.as_str()),
+        Some(OLD)
+    );
+    assert_eq!(
+        db.availability(gone, &rift(), Purpose::Shop).reason,
+        Reason::AssetVersionMismatch
+    );
+    assert!(db.name_index().values().flatten().all(|id| *id != gone));
+    assert_eq!(db.item_version(), Some(NEW));
+    // A narrow row names its own patch when it carries one.
+    let narrow = json!({
+        "1001": { "name": "Boots", "gold": 300, "maps": { "11": true }, "assetVersion": OLD },
+        "1004": { "name": "Faerie Charm", "gold": 200, "maps": { "11": true } },
+    });
+    let db = item_db_from_catalog_at(&narrow, NEW, Some(NEW), Default::default()).expect("a table");
+    assert_eq!(
+        db.item(1001).map(|item| item.asset_version.as_str()),
+        Some(OLD)
+    );
+    assert_eq!(
+        db.item(1004).map(|item| item.asset_version.as_str()),
+        Some(NEW)
+    );
 }

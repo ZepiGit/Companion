@@ -291,6 +291,21 @@ args!(CatalogArgs {
     with_status: Option<bool> = "withStatus",
 });
 
+/// The arguments of a catalog command (`get_item_db`, `get_static_meta`)
+/// bound as the Tauri wrapper binds them: `(locale, withStatus)`, or the error
+/// of the first parameter that fails. The overlay pipe dispatch binds through
+/// here, so its callers read the same answer as a webview's.
+pub fn catalog_args(
+    cmd: CommandName,
+    args: &Value,
+) -> Result<(Option<String>, Option<bool>), String> {
+    let bound = CatalogArgs::bind(&Binder {
+        command: cmd.as_str(),
+        args: args.as_object(),
+    })?;
+    Ok((bound.locale, bound.with_status))
+}
+
 /// Declares [`Call`], one variant per command with the arguments it was bound
 /// to, and the `match` that binds them. Both come from the one list below, and
 /// `Binder::call` has no wildcard: a command added to `companion-ipc` does not

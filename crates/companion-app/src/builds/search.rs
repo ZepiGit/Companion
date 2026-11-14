@@ -239,6 +239,15 @@ async fn load_quick_pick(ctx: BuildsCtx, request: QuickRequest) {
         .backend()
         .invoke(CommandName::FetchRecommendations, args)
         .await;
+    // `await LolData.load()` before a recommendation shows (ui/main.js:2357):
+    // the item table the quick pick filters with is loaded again once its
+    // time is up, without waiting for a language switch.
+    if result
+        .as_ref()
+        .is_ok_and(|rec| rec["status"].as_str() != Some("unavailable"))
+    {
+        ctx.state.data.static_data.load_items().await;
+    }
     let now = now_ms().await;
     // The page may have moved on while the request ran.
     let Some(current) = ctx.quick_request.peek().clone() else {

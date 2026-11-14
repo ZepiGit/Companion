@@ -172,15 +172,19 @@ where
         Err(error) => return Err(manifest.failure(error, None, &clock)),
     };
     let current = match load_items(fetch, cache_dir, version, version, locale, &clock).await {
-        Ok((db, evidence_complete)) => {
+        Ok(loaded) => {
             return Ok(ItemDbLoad {
-                db,
                 report: ItemReport {
                     version: Some(version.to_owned()),
                     manifest: Some(manifest.news(&clock)),
-                    evidence_complete,
+                    evidence_complete: loaded.evidence_complete,
                     retry_after_ms: None,
+                    evidence_recheck_after_ms: Some(remaining_ms(
+                        Some(loaded.evidence_until),
+                        clock(),
+                    )),
                 },
+                db: loaded.db,
                 fallback_error: None,
             })
         }
@@ -191,14 +195,15 @@ where
         return Err(manifest.failure(current, retry_after_ms, &clock));
     };
     match load_items(fetch, cache_dir, previous, version, locale, &clock).await {
-        Ok((db, evidence_complete)) => Ok(ItemDbLoad {
-            db,
+        Ok(loaded) => Ok(ItemDbLoad {
             report: ItemReport {
                 version: Some(previous.to_owned()),
                 manifest: Some(manifest.news(&clock)),
-                evidence_complete,
+                evidence_complete: loaded.evidence_complete,
                 retry_after_ms,
+                evidence_recheck_after_ms: Some(remaining_ms(Some(loaded.evidence_until), clock())),
             },
+            db: loaded.db,
             fallback_error: Some(format!("{current:#}")),
         }),
         Err(error) => Err(manifest.failure(error.context(current), retry_after_ms, &clock)),
@@ -312,6 +317,7 @@ pub fn item_db_reply(load: &ItemDbLoad) -> Value {
             .map(ManifestStatus::of)
             .unwrap_or_default(),
         evidence_complete: Field::Value(load.report.evidence_complete),
+        evidence_recheck_after_ms: field_of(load.report.evidence_recheck_after_ms),
         fallback_error: field_of(load.fallback_error.clone()),
         retry_after_ms: field_of(load.report.retry_after_ms),
     };
@@ -658,8 +664,17 @@ pub fn clear_version_cache() {
     *versions_cache().state.lock().expect("versions state") = ManifestState::default();
 }
 
+/// An item table as [`load_items`] built it.
+struct LoadedItems {
+    db: ItemDb,
+    /// Both parts of its evidence were usable.
+    evidence_complete: bool,
+    /// When the check of its patch's evidence ends.
+    evidence_until: Instant,
+}
+
 /// The item table of `version`, the newest patch of the manifest being
-/// `latest`, and whether both parts of its evidence were usable.
+/// `latest`, with the state of its evidence.
 async fn load_items<F: Fetch, C>(
     fetch: &F,
     cache_dir: &Path,
@@ -667,7 +682,7 @@ async fn load_items<F: Fetch, C>(
     latest: &str,
     locale: &str,
     clock: &C,
-) -> anyhow::Result<(ItemDb, bool)>
+) -> anyhow::Result<LoadedItems>
 where
     C: Fn() -> Instant + Send + Sync,
 {
@@ -684,7 +699,7 @@ where
     // Evidence is optional: a missing, failed or unusable part leaves its slot
     // empty, the item table still builds, and a missing catalog is not
     // counter-evidence (shared.js:306).
-    let (plugin, catalog) = evidence(
+    let (plugin, catalog, evidence_until) = evidence(
         fetch,
         &patch,
         [
@@ -708,10 +723,11 @@ where
         .with_context(|| format!("item.json {version} {locale}"))?;
     // `from_data_dragon` leaves the version fields empty; the loader is what
     // knows which patch was requested and which one actually loaded.
-    Ok((
-        db.with_versions(Some(latest.to_owned()), Some(version.to_owned())),
-        complete,
-    ))
+    Ok(LoadedItems {
+        db: db.with_versions(Some(latest.to_owned()), Some(version.to_owned())),
+        evidence_complete: complete,
+        evidence_until,
+    })
 }
 
 /// A plugin list is usable with at least one row (`pluginValid`,
@@ -752,33 +768,38 @@ pub fn clear_evidence_cache() {
 }
 
 /// The two parts of the optional evidence of `patch`, each `None` when it is
-/// not usable. A usable part is kept on disk (`files`: the path and url of the
-/// plugin list, then of the catalog) and never fetched again. A part that is
-/// missing, failed or unusable is fetched once more only after the window of
-/// the last check: a minute when that check left a part unusable, six hours
-/// when both were usable (ui/shared.js:265, 277). Each fetch is one attempt
-/// (`attempts: 1`), and a part that answers unusable is not written down, so
-/// an earlier unusable copy on disk never counts.
+/// not usable, and when the check of that patch ends. A usable part is kept on
+/// disk (`files`: the path and url of the plugin list, then of the catalog)
+/// and never fetched again. A part that is missing, failed or unusable is
+/// fetched once more only after the window of the last check: a minute when
+/// that check left a part unusable, six hours when both were usable
+/// (ui/shared.js:265, 277). The check is one per patch, whatever the language
+/// (`_itemEvidence`), so a load inside its window ends with it
+/// (`revalidateAt: entry.until`). Each fetch is one attempt (`attempts: 1`),
+/// and a part that answers unusable is not written down, so an earlier
+/// unusable copy on disk never counts.
 async fn evidence<F: Fetch, C>(
     fetch: &F,
     patch: &str,
     files: [(&Path, &str); 2],
     clock: &C,
-) -> (Option<Value>, Option<Value>)
+) -> (Option<Value>, Option<Value>, Instant)
 where
     C: Fn() -> Instant + Send + Sync,
 {
     let [(plugin_path, plugin_url), (catalog_path, catalog_url)] = files;
     let mut plugin = read_cached(plugin_path).filter(plugin_usable);
     let mut catalog = read_cached(catalog_path).filter(catalog_usable);
-    let open = {
+    let window_end = {
         let checks = evidence_checks().lock().expect("evidence checks");
         let check = checks.iter().find(|check| check.patch == patch);
         if let Some(check) = check {
             plugin = plugin.or_else(|| check.plugin.clone());
             catalog = catalog.or_else(|| check.catalog.clone());
         }
-        check.is_none_or(|check| clock() >= check.until)
+        check
+            .map(|check| check.until)
+            .filter(|until| clock() < *until)
     };
     // Whatever was usable once is the document; write down what only the
     // check remembered (another locale fetched it).
@@ -789,8 +810,8 @@ where
             }
         }
     }
-    if (plugin.is_some() && catalog.is_some()) || !open {
-        return (plugin, catalog);
+    if let Some(until) = window_end {
+        return (plugin, catalog, until);
     }
     if plugin.is_none() {
         plugin = fetch_usable(fetch, plugin_url, plugin_path, plugin_usable).await;
@@ -803,18 +824,19 @@ where
     } else {
         VERSIONS_ERROR_BACKOFF
     };
+    let until = clock() + window;
     let mut checks = evidence_checks().lock().expect("evidence checks");
     checks.retain(|check| check.patch != patch);
     checks.push_back(EvidenceCheck {
         patch: patch.to_owned(),
-        until: clock() + window,
+        until,
         plugin: plugin.clone(),
         catalog: catalog.clone(),
     });
     while checks.len() > 2 {
         checks.pop_front();
     }
-    (plugin, catalog)
+    (plugin, catalog, until)
 }
 
 /// One attempt at an optional document: kept on disk when it is usable,

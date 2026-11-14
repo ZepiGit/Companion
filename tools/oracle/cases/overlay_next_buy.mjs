@@ -39,9 +39,11 @@
 //              "<patch>" or "<patch>:<locale>" -> an answer for item.json,
 //              `evidence` "<major.minor>" -> { plugin, catalog } answers; an
 //              answer is "ok"/"full", "missing" (404), "empty", "thin", an
-//              HTTP status, or { status, retryAfter } in seconds) and the
-//              steps: "load" (`LolData.load()`), "advance" (ms), "network"
+//              HTTP status, or { status, retryAfter } in seconds; `removed`
+//              "<patch>" -> the ids its item.json lacks) and the steps: "load" (`LolData.load()`), "advance" (ms), "network"
 //              (merged into the network), "locale" (stores locale_v1)
+//   probe      itemLoad cases: an id whose row and shop verdict every step
+//              records as well
 //
 // The item table is the preview catalog the Playwright overlay specs use
 // (ui/tests/fixtures/items-preview-16.18.1.json), normalized by the real
@@ -371,7 +373,9 @@ function routeOf(network, url) {
     const [, patch, locale] = match;
     const listed = Array.isArray(network.versions) && network.versions.includes(patch);
     const answer = network.items?.[`${patch}:${locale}`] ?? network.items?.[patch] ?? (listed ? "ok" : "missing");
-    return { label: `item ${patch} ${locale}`, response: responseOf(answer, { ...FIXTURE.dataDragon, version: patch }) };
+    const data = { ...FIXTURE.dataDragon.data };
+    for (const id of network.removed?.[patch] ?? []) delete data[id];
+    return { label: `item ${patch} ${locale}`, response: responseOf(answer, { ...FIXTURE.dataDragon, version: patch, data }) };
   }
   match = /^https:\/\/raw\.communitydragon\.org\/([^/]+)(\/.*)$/.exec(url);
   if (match) {
@@ -452,6 +456,19 @@ async function itemLoadOp(spec) {
       tickDueAfterMs: tick.needsEvidence ? Math.max(0, tick.nextAttempt - now) : null,
       fetched,
     });
+    // The row of one id as the table keeps it, and whether the shop of the
+    // Rift may sell it (`itemAvailability`, ui/shared.js:688-717).
+    if (spec.probe !== undefined) {
+      out[out.length - 1].probe = vm.runInContext(
+        `(() => {
+          const row = LolData.items?.[${JSON.stringify(String(spec.probe))}];
+          if (!row) return null;
+          const verdict = LolData.itemAvailability(${JSON.stringify(String(spec.probe))}, { mode: "RIFT", mapId: 11 }, "shop");
+          return { name: row.name, assetVersion: row.assetVersion, legal: verdict.legal, reason: verdict.reason };
+        })()`,
+        sandbox,
+      );
+    }
   }
   return out;
 }
@@ -695,7 +712,7 @@ function itemLoadCases() {
   const advance = (ms) => ({ op: "advance", ms });
   const items = (answers) => ({ op: "network", items: answers });
   const evidence = (answers) => ({ op: "network", evidence: answers });
-  const itemLoad = (id, network, steps) => call(`item-load-${id}`, "itemLoad", { network, steps });
+  const itemLoad = (id, network, steps, extra = {}) => call(`item-load-${id}`, "itemLoad", { network, steps, ...extra });
   return [
     itemLoad("complete", { versions: [OLD] }, [load]),
     itemLoad("fallback-is-stale", { versions: both, items: { [NEW]: "missing" } }, [load]),
@@ -728,6 +745,21 @@ function itemLoadCases() {
       [load, advance(60000), { op: "network", versions: [OLD] }, load]),
     itemLoad("new-manifest-patch-loads-the-new-table", { versions: [OLD] },
       [load, advance(6 * 3600 * 1000), { op: "network", versions: both }, load]),
+    // Only a cold start tries the manifest's predecessor (`!this.itemVersion`,
+    // ui/shared.js:354-355): a later load whose newest patch fails keeps the
+    // table in use, even when the predecessor would load.
+    itemLoad("warm-language-switch-keeps-the-table-when-the-new-patch-fails", { versions: both },
+      [load, { op: "locale", value: "de_DE" }, items({ [`${NEW}:de_DE`]: "missing" }), load, advance(60000), items({ [`${NEW}:de_DE`]: "ok" }), load]),
+    // The evidence of a patch is checked once for every language
+    // (`_itemEvidence`): a load of another language inside the window of that
+    // check is due when the check is, not a full window later.
+    itemLoad("locale-switch-inside-the-evidence-window-keeps-its-end", { versions: [OLD], evidence: { "16.18": { plugin: "empty" } } },
+      [load, advance(30000), { op: "locale", value: "de_DE" }, load, advance(30000), evidence({ "16.18": { plugin: "full" } }), load]),
+    // Historic ids stay readable after a new patch removed them (`this.items =
+    // { ...this.items, ...next.items }`) with the patch they came from, and
+    // the shop rules never sell them.
+    itemLoad("new-patch-without-an-id-keeps-its-old-row-out-of-the-shop", { versions: [OLD], removed: { [NEW]: ["1001"] } },
+      [load, advance(6 * 3600 * 1000), { op: "network", versions: both }, load], { probe: 1001 }),
   ];
 }
 

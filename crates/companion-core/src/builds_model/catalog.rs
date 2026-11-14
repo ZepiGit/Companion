@@ -20,9 +20,28 @@ const FINISHED_BOOTS_GOLD: i64 = 900;
 /// The item table of a `get_item_db` response. `version` is the latest asset
 /// version (it stamps narrow rows); `champion_slugs` lets champion-bound
 /// items resolve. Rows without a name are skipped; no usable row is an error.
+/// The installed patch is the one of the first row; see
+/// [`item_db_from_catalog_at`].
 pub fn item_db_from_catalog(
     rows: &Value,
     version: &str,
+    champion_slugs: BTreeMap<i64, String>,
+) -> Result<ItemDb, String> {
+    item_db_from_catalog_at(rows, version, None, champion_slugs)
+}
+
+/// [`item_db_from_catalog`] for rows that may hold historic ids the newest
+/// table lacks (`this.items = { ...this.items, ...next.items }`,
+/// ui/shared.js:373-375): `item_version` is the patch of the table in use
+/// (`LolData.itemVersion`), so a row of another patch is never sold
+/// (ui/shared.js:700-701), and only the rows of that patch are found by name
+/// (`this.nameIndex = next.nameIndex`). A narrow row names its own patch when
+/// it carries `assetVersion`. Without `item_version` the first row's patch is
+/// the installed one.
+pub fn item_db_from_catalog_at(
+    rows: &Value,
+    version: &str,
+    item_version: Option<&str>,
     champion_slugs: BTreeMap<i64, String>,
 ) -> Result<ItemDb, String> {
     let table = rows
@@ -52,14 +71,22 @@ pub fn item_db_from_catalog(
     if items.is_empty() {
         return Err("get_item_db lieferte keine Items".to_owned());
     }
+    let item_version = item_version
+        .map(str::to_owned)
+        .or_else(|| items.values().next().map(|item| item.asset_version.clone()));
     let mut name_index: BTreeMap<String, Vec<i64>> = BTreeMap::new();
     for (id, item) in &items {
+        if item_version
+            .as_deref()
+            .is_some_and(|installed| item.asset_version != installed)
+        {
+            continue;
+        }
         name_index
             .entry(normalize(&item.name))
             .or_default()
             .push(*id);
     }
-    let item_version = items.values().next().map(|item| item.asset_version.clone());
     Ok(ItemDb::from_parts(items, name_index)
         .with_versions(Some(version.to_owned()), item_version)
         .with_champion_slugs(champion_slugs))
@@ -110,7 +137,11 @@ fn narrow(row: &Value, version: &str, is_component: bool) -> Option<Item> {
         } else {
             Acquisition::Unavailable
         },
-        asset_version: version.to_owned(),
+        asset_version: row["assetVersion"]
+            .as_str()
+            .filter(|patch| !patch.is_empty())
+            .unwrap_or(version)
+            .to_owned(),
         locale: String::new(),
         provenance: Provenance {
             schema: "get_item_db-narrow".to_owned(),

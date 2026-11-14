@@ -3134,5 +3134,6 @@
   "manifestStale": false,
   "manifestRecheckAfterMs": 21600000,
   "evidenceComplete": true,
+  "evidenceRecheckAfterMs": 21600000,
   "fallbackError": "https://ddragon.leagueoflegends.com/cdn/16.19.1/data/en_US/item.json: HTTP 404 for https://ddragon.leagueoflegends.com/cdn/16.19.1/data/en_US/item.json"
 }

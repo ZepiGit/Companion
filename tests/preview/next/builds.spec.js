@@ -695,3 +695,47 @@ test("the language switch retranslates the tab", async ({ page }) => {
   await expect(page.locator("#build-delete")).toHaveText("L\u00f6schen");
   await expect(page.locator("#build-champ")).toHaveAttribute("placeholder", /Champion/);
 });
+
+// `await LolData.load()` before a recommendation shows (ui/main.js:2357): a
+// partial item table is fresh for a minute; the first quick pick after it
+// asks for the table again, without any language switch.
+test("a quick pick a minute after a partial item table loads the table again", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__skewMs = 0;
+    const realNow = Date.now.bind(Date);
+    Date.now = () => realNow() + window.__skewMs;
+    // The mock's table without the optional evidence: `partial`, checked
+    // again in a minute.
+    let tauri;
+    Object.defineProperty(window, "__TAURI__", {
+      configurable: true,
+      get: () => tauri,
+      set(value) {
+        const original = value.core.invoke;
+        value.core.invoke = async (name, args) => {
+          const answer = await original(name, args);
+          return name === "get_item_db" && args?.withStatus === true
+            ? { ...answer, evidenceComplete: false, evidenceRecheckAfterMs: 60_000 }
+            : answer;
+        };
+        tauri = value;
+      },
+    });
+  });
+  const calls = (command) =>
+    page.evaluate((name) => window.previewRuntime.invokeCalls.filter((call) => call.command === name).length, command);
+  await withChampion(page);
+  await expect(page.locator("#build-item-qp-grid .qp-tile")).toHaveCount(3);
+  expect(await page.evaluate(() => window.__companionData?.itemStatus)).toBe("partial");
+  expect(await calls("get_item_db")).toBe(1);
+
+  await page.evaluate(() => {
+    window.__skewMs = 61_000;
+  });
+  await chooseChampion(page, "Jinx");
+  await expect(page.locator("#build-item-qp-grid .qp-tile-name").first()).toHaveText("Yun Tal Wildarrows");
+  await expect.poll(() => calls("get_item_db")).toBe(2);
+  expect(await calls("get_static_meta")).toBe(1);
+  expect((await page.evaluate(() => window.previewRuntime.invokeCalls.filter((call) => call.command === "get_item_db")))[1].args)
+    .toEqual({ locale: expect.any(String), withStatus: true });
+});

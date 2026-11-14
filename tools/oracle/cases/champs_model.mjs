@@ -713,6 +713,13 @@ const chainCases = [
   ["tier-new-patch-load-that-fails-fails-its-attempt", { ...CHAIN_BASE, steps: [PATCH("16.19.1"), { op: "tier.load" }, META_ERR(0), { op: "settle", call: 0, ok: TIER_LIST([103]) }, { op: "tier.load", force: true }] }],
   ["tier-new-patch-is-not-refused-by-the-lock-of-the-old-one", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), META_ERR(0), PATCH("16.19.1"), LOCALE("de_DE"), { op: "tier.load" }, META_OK(1), { op: "settle", call: 0, ok: TIER_LIST([103]) }] }],
   ["tier-new-patch-lock-holds-for-the-new-key", { ...CHAIN_BASE, steps: [PATCH("16.19.1"), LOCALE("de_DE"), META_ERR(0), { op: "tier.load" }, { op: "clock.advance", ms: 60000 }, { op: "tier.load", force: true }, META_OK(1), { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
+  // `loadMeta` resolves `loadVersion()` before it builds the key: an attempt
+  // for the language whose load of the old patch still runs is keyed with the
+  // new patch, starts a load of its own instead of joining the old one, and
+  // the old load's answer, success or failure, resolves without effect.
+  ["tier-attempt-after-the-manifest-moved-does-not-join-the-old-patch-load", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), PATCH("16.19.1"), { op: "tier.load" }, { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(0), META_OK(1)] }],
+  ["tier-old-patch-failure-of-the-same-language-does-not-fail-the-new-attempt", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), PATCH("16.19.1"), { op: "tier.load" }, { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_ERR(0), META_OK(1)] }],
+  ["tier-language-again-after-the-manifest-moved-loads-the-new-patch", { ...CHAIN_BASE, steps: [LOCALE("de_DE"), { op: "tier.load" }, PATCH("16.19.1"), LOCALE("de_DE"), { op: "settle", call: 0, ok: TIER_LIST([103]) }, META_OK(0), META_ERR(1), { op: "tier.load", force: true }, { op: "settle", call: 1, ok: TIER_LIST([157]) }] }],
   ["overview-follows-the-mode-queue", { ...CHAIN_BASE, mode: "aram", steps: [{ op: "tier.overview" }, { op: "settle", call: 0, ok: { queue: "ARAM", champions: [tierEntry(103, "S")] } }] }],
   ["overview-in-mayhem-keeps-the-queue-and-loads-nothing", { ...CHAIN_BASE, mode: "mayhem", steps: [{ op: "tier.overview" }] }],
   ["hub-refresh-ready", { ...CHAIN_BASE, steps: [{ op: "hub.refresh" }, { op: "settle", call: 0, ok: { aram: [aug(1, "A", "S")], arena: [] } }] }],

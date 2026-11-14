@@ -1110,7 +1110,9 @@ async fn a_table_of_the_previous_patch_reports_both_patches_so_it_reads_stale() 
     };
     let order = known.call();
     known.hear(order, manifest, 0);
-    assert!(books.installed(generation, &load.report, &known, 0));
+    assert!(books
+        .installed(generation, &load.report, &known, 0)
+        .is_table());
     assert_eq!(
         books.status(),
         companion_core::item_status::CatalogStatus::Stale

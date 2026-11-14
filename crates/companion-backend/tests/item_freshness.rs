@@ -8,10 +8,11 @@
 //! network), the reply crosses the seam as the JSON the command writes for
 //! `withStatus`, the consumer parses it with `companion-ipc` and keeps the
 //! books with `companion_core::item_status`, as the overlay catalog and the
-//! app data layer do. After every step the status, the two patches, the
-//! table's language, the evidence flag, the table size, whether a live tick
-//! needs evidence and how long until it asks again must equal what the JS
-//! recorded.
+//! app data layer do (a new table keeps the rows of the old one it lacks).
+//! After every step the status, the two patches, the table's language, the
+//! evidence flag, the table size, whether a live tick needs evidence, how long
+//! until it asks again and, for a case with a `probe`, the row of that id and
+//! its shop verdict must equal what the JS recorded.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -20,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime};
 use companion_backend::fetch::{Fetch, FetchError};
 use companion_backend::static_data;
 use companion_core::item_status::{evidence_complete_of, ItemAsk, ItemLoads, Manifest};
-use companion_core::items::ItemDb;
+use companion_core::items::{ItemContext, ItemDb, Purpose};
 use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_ipc::payloads::catalog::{ItemDbPayload, StaticLoadFailure};
 use serde_json::{json, Value};
@@ -108,6 +109,14 @@ impl Network {
                 .unwrap_or_else(|| json!(if listed { "ok" } else { "missing" }));
             let mut body = self.fixture["dataDragon"].clone();
             body["version"] = json!(patch);
+            if let (Some(rows), Some(removed)) = (
+                body["data"].as_object_mut(),
+                spec["removed"][patch].as_array(),
+            ) {
+                for id in removed.iter().filter_map(Value::as_str) {
+                    rows.remove(id);
+                }
+            }
             return answer_of(&answer, &body, Value::Null);
         }
         let rest = url
@@ -216,6 +225,13 @@ impl Consumer {
                     .expect("an envelope");
                 let db = item_db_from_replies(&payload.items, None).expect("a table");
                 let report = payload.report(|| evidence_complete_of(&db));
+                let db = db.with_versions(
+                    report
+                        .manifest
+                        .as_ref()
+                        .and_then(|news| news.version.clone()),
+                    report.version.clone(),
+                );
                 if let Some(news) = &report.manifest {
                     if self.manifest.hear(order, news, now) {
                         self.loads.heard(&self.manifest);
@@ -224,8 +240,13 @@ impl Consumer {
                 if self
                     .loads
                     .installed(generation, &report, &self.manifest, now)
+                    .is_table()
                 {
                     self.evidence_complete = Some(report.evidence_complete);
+                    let db = match &self.table {
+                        Some(held) => db.merged_over(held),
+                        None => db,
+                    };
                     self.table = Some(db);
                 }
             }
@@ -241,6 +262,22 @@ impl Consumer {
                 self.loads.failed(generation, &report, &self.manifest, now);
             }
         }
+    }
+
+    /// The row of `id` as the table in use keeps it and whether the Rift
+    /// shop may sell it, the `probe` of the oracle.
+    fn probe(&self, id: i64) -> Value {
+        let Some((db, item)) = self.table.as_ref().and_then(|db| Some((db, db.item(id)?))) else {
+            return Value::Null;
+        };
+        let context = ItemContext::from_json(&json!({ "mode": "RIFT", "mapId": 11 }));
+        let verdict = db.availability(id, &context, Purpose::Shop);
+        json!({
+            "name": item.name,
+            "assetVersion": item.asset_version,
+            "legal": verdict.legal,
+            "reason": verdict.reason,
+        })
     }
 
     fn record(&self, step: &str, now: u64) -> Value {
@@ -305,7 +342,11 @@ async fn run_case(case: &Value) -> Vec<Value> {
             "locale" => locale = step["value"].as_str().expect("locale").to_owned(),
             other => panic!("unknown step {other}"),
         }
-        out.push(consumer.record(&format!("{index}:{op}"), clock.now_ms()));
+        let mut record = consumer.record(&format!("{index}:{op}"), clock.now_ms());
+        if let Some(id) = spec["probe"].as_i64() {
+            record["probe"] = consumer.probe(id);
+        }
+        out.push(record);
     }
     let _ = std::fs::remove_dir_all(&dir);
     out
@@ -371,9 +412,17 @@ fn the_network_of_the_oracle_is_routed_like_the_js() {
             "versions": ["16.19.1", "16.18.1"],
             "items": { "16.19.1": "missing", "16.18.1:de_DE": { "status": 429, "retryAfter": 300 } },
             "evidence": { "16.18": { "plugin": "empty", "catalog": "thin" } },
+            "removed": { "16.18.1": ["1001"] },
         })),
         fixture: preview_fixture(),
     };
+    match network.route(&format!("{DD}/cdn/16.18.1/data/es_ES/item.json")) {
+        Answer::Body(body) => {
+            assert!(body["data"].get("1001").is_none(), "a removed id is gone");
+            assert!(body["data"].get("3020").is_some());
+        }
+        other => panic!("the listed patch serves its table, got {other:?}"),
+    }
     assert_eq!(
         network.route(&format!("{DD}/api/versions.json")),
         Answer::Body(json!(["16.19.1", "16.18.1"]))

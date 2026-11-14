@@ -553,7 +553,9 @@
         // `withStatus` asks for the load status next to the table, the envelope
         // the backend answers with: the fixture's patch is the newest one.
         if (args?.withStatus !== true) return items;
-        return { items, version: data.version, ...previewManifest(data.version), evidenceComplete: metadata.evidence?.complete === true };
+        const evidenceComplete = metadata.evidence?.complete === true;
+        // The check of the fixture's evidence ends with the window the backend gives it.
+        return { items, version: data.version, ...previewManifest(data.version), evidenceComplete, evidenceRecheckAfterMs: evidenceComplete ? 6 * 60 * 60 * 1000 : 60 * 1000 };
       }
       case "get_static_meta": {
         const metadata = await itemMetadata();

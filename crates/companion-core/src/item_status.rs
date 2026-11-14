@@ -106,6 +106,58 @@ pub fn next_check_ms(evidence_complete: bool, now_ms: u64) -> u64 {
     })
 }
 
+/// When the table of a load at `now_ms` is checked again: when the check of
+/// its evidence ends (`evidence.revalidateAt`, ui/shared.js:277-278, 380), as
+/// the host reports it in ms after the reply, else as [`next_check_ms`]
+/// reckons it from the load. The check of a patch is shared by every
+/// language, so a load of another language inside its window keeps its end.
+pub fn evidence_next_check_ms(
+    evidence_complete: bool,
+    evidence_recheck_after_ms: Option<u64>,
+    now_ms: u64,
+) -> u64 {
+    match evidence_recheck_after_ms {
+        Some(after) => now_ms.saturating_add(after),
+        None => next_check_ms(evidence_complete, now_ms),
+    }
+}
+
+/// The item rows after a load (`this.items = { ...(this.items || {}),
+/// ...next.items }`, ui/shared.js:373-375): every row of `next`, and every
+/// row of `held` whose id `next` lacks, so a historic id (an old match, an
+/// import) stays readable. A kept row names the patch it came from: its own
+/// `assetVersion`, or `held_version` when it carries none (the narrow rows of
+/// an older host). The rules of the table read the patch of every row against
+/// the table's own (ui/shared.js:700-701), so no kept row is sold.
+pub fn merge_item_rows(
+    held: Option<&serde_json::Value>,
+    held_version: Option<&str>,
+    next: &serde_json::Value,
+) -> serde_json::Value {
+    let (Some(held), Some(next_rows)) = (held.and_then(|held| held.as_object()), next.as_object())
+    else {
+        return next.clone();
+    };
+    let mut merged = next_rows.clone();
+    for (id, row) in held {
+        if merged.contains_key(id) {
+            continue;
+        }
+        let mut row = row.clone();
+        if let (Some(fields), Some(version)) = (row.as_object_mut(), held_version) {
+            let named = fields
+                .get("assetVersion")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|patch| !patch.is_empty());
+            if !named {
+                fields.insert("assetVersion".to_owned(), version.into());
+            }
+        }
+        merged.insert(id.clone(), row);
+    }
+    serde_json::Value::Object(merged)
+}
+
 /// Until when a failure at `now_ms` blocks its key (ui/shared.js:382, 391):
 /// the backoff, or the server's `Retry-After` when that is later.
 pub fn failed_until_ms(now_ms: u64, retry_after_ms: Option<u64>) -> u64 {
@@ -205,6 +257,9 @@ pub struct ItemReport {
     /// The `Retry-After` of the newest patch's failure when the table is its
     /// predecessor's.
     pub retry_after_ms: Option<u64>,
+    /// When the check of the table's evidence ends, in ms after the reply
+    /// (`evidence.revalidateAt`); `None` from a host that does not say.
+    pub evidence_recheck_after_ms: Option<u64>,
 }
 
 impl ItemReport {
@@ -254,6 +309,35 @@ struct Failed<L> {
     until_ms: u64,
 }
 
+/// The load on its way: its language, and whether it was asked while the
+/// manifest was due, so its reply resolves the patch anew.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Running<L> {
+    locale: L,
+    due: bool,
+}
+
+/// What an item reply did to the table in use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Installed {
+    /// Its table is the one in use now.
+    Table,
+    /// A table of the manifest's predecessor while a table is in use: only a
+    /// cold start falls back (`!this.itemVersion`, ui/shared.js:354-355), so
+    /// it counts as a failure of the newest patch, the table in use stays and
+    /// turns `Stale`, and the newest key is blocked.
+    Refused,
+    /// The load no longer counts; nothing changed.
+    Overtaken,
+}
+
+impl Installed {
+    /// Whether the caller installs the reply's table.
+    pub fn is_table(self) -> bool {
+        self == Self::Table
+    }
+}
+
 /// The item loads of one window: the table in use, its status and times, the
 /// language asked for last and the load on its way. `L` is the caller's
 /// language value (the host's own default included). Every load takes a
@@ -262,7 +346,7 @@ struct Failed<L> {
 pub struct ItemLoads<L> {
     generation: u64,
     desired: Option<L>,
-    running: Option<L>,
+    running: Option<Running<L>>,
     table: Option<Table<L>>,
     status: CatalogStatus,
     next_check_ms: u64,
@@ -323,17 +407,21 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
     /// way no longer counts, and the request is answered by a fresh table of
     /// that language, by the block after its failure, by the load of it on its
     /// way, or by a new load. While the manifest is due the host is asked
-    /// whatever is known: it may name a new patch.
+    /// whatever is known: it may name a new patch, the way `load` resolves
+    /// `loadVersion()` before it builds its key (ui/shared.js:333-336), so
+    /// such a request joins only a load asked while the manifest was due as
+    /// well, and a load asked before is overtaken by a new one.
     pub fn request(&mut self, locale: L, manifest: &Manifest, now_ms: u64) -> ItemAsk {
         self.desired = Some(locale.clone());
+        let due = manifest.is_due(now_ms);
         if self
             .running
             .as_ref()
-            .is_some_and(|running| *running != locale)
+            .is_some_and(|running| running.locale != locale || (due && !running.due))
         {
             self.outdate();
         }
-        let known = !manifest.is_due(now_ms);
+        let known = !due;
         if known && now_ms < self.next_check_ms {
             if let Some(table) = self.table.as_ref().filter(|table| {
                 table.locale.as_ref() == Some(&locale)
@@ -355,7 +443,7 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         if self.running.is_some() {
             return ItemAsk::Join;
         }
-        ItemAsk::Begin(self.begin(locale))
+        ItemAsk::Begin(self.begin(locale, due))
     }
 
     /// The live tick of ui/overlay.js:753-761 at `now_ms`: when the table
@@ -407,23 +495,41 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         Some(manifest_due.max(next_check).max(failed))
     }
 
-    /// The load `generation` installed its table at `now_ms` with `report`
+    /// The load `generation` answered with a table at `now_ms` with `report`
     /// (ui/shared.js:372-382), `manifest` being what is known once its reply
-    /// was heard. `false` when the load no longer counts: a newer one started,
-    /// or the manifest moved past the patch it asked for (`version ===
-    /// this.version` guard); then nothing changes but that it is no longer on
-    /// its way.
+    /// was heard. [`Installed::Overtaken`] when the load no longer counts: a
+    /// newer one started, or the manifest moved past the patch it asked for
+    /// (`version === this.version` guard); then nothing changes but that it
+    /// is no longer on its way. A table of the manifest's predecessor installs
+    /// only on a cold start; with a table in use it is
+    /// [`Installed::Refused`], a failure of the newest patch.
     pub fn installed(
         &mut self,
         generation: u64,
         report: &ItemReport,
         manifest: &Manifest,
         now_ms: u64,
-    ) -> bool {
+    ) -> Installed {
         let Some(locale) = self.finish(generation, report.manifest.as_ref(), manifest) else {
-            return false;
+            return Installed::Overtaken;
         };
         let fallback = report.is_fallback();
+        let newest = || {
+            report
+                .manifest
+                .as_ref()
+                .and_then(|news| news.version.clone())
+        };
+        if fallback && self.table.is_some() {
+            // The catch of a warm load (ui/shared.js:388-394).
+            self.failed = Some(Failed {
+                version: newest(),
+                locale,
+                until_ms: failed_until_ms(now_ms, report.retry_after_ms),
+            });
+            self.status = CatalogStatus::Stale;
+            return Installed::Refused;
+        }
         let stale = fallback || report.manifest.as_ref().is_some_and(|news| news.stale);
         self.status = if stale {
             CatalogStatus::Stale
@@ -432,12 +538,13 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         } else {
             CatalogStatus::Partial
         };
-        self.next_check_ms = next_check_ms(report.evidence_complete, now_ms);
+        self.next_check_ms = evidence_next_check_ms(
+            report.evidence_complete,
+            report.evidence_recheck_after_ms,
+            now_ms,
+        );
         self.failed = fallback.then(|| Failed {
-            version: report
-                .manifest
-                .as_ref()
-                .and_then(|news| news.version.clone()),
+            version: newest(),
             locale: locale.clone(),
             until_ms: failed_until_ms(now_ms, report.retry_after_ms),
         });
@@ -446,7 +553,7 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
             locale: Some(locale),
             evidence_complete: report.evidence_complete,
         });
-        true
+        Installed::Table
     }
 
     /// The load `generation` failed at `now_ms` (ui/shared.js:388-394): its
@@ -522,9 +629,9 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         })
     }
 
-    fn begin(&mut self, locale: L) -> u64 {
+    fn begin(&mut self, locale: L, due: bool) -> u64 {
         self.generation += 1;
-        self.running = Some(locale);
+        self.running = Some(Running { locale, due });
         self.generation
     }
 
@@ -546,7 +653,7 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         if !self.is_current(generation) {
             return None;
         }
-        let locale = self.running.take()?;
+        let locale = self.running.take()?.locale;
         let overtaken = news.is_some_and(|news| news.version.as_deref() != manifest.version());
         (!overtaken).then_some(locale)
     }

@@ -15,7 +15,7 @@ use std::rc::Rc;
 use companion_core::assets_url::Assets;
 use companion_core::build::BuildData;
 use companion_core::builds_model::{
-    apply, filter_champions, item_db_from_catalog, BuildAction, BuildList, ProLoad, QuickPick,
+    apply, filter_champions, item_db_from_catalog_at, BuildAction, BuildList, ProLoad, QuickPick,
     QuickPickContext,
 };
 use companion_core::i18n::Lang;
@@ -29,7 +29,7 @@ use serde_json::Value;
 
 use crate::data::builds as store_builds;
 use crate::data::champion::ChampionPick;
-use crate::data::static_data::CatalogState;
+use crate::data::static_data::{CatalogState, StaticDataState};
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::state::AppState;
@@ -188,25 +188,33 @@ const EMPTY_DOCUMENT: &str =
 /// catalogs.
 pub fn use_item_db(state: &AppState) -> Memo<Option<Shared<ItemDb>>> {
     let catalogs = state.data.static_data.state;
-    use_memo(move || {
-        let loaded = catalogs.read();
-        let CatalogState::Ready(meta) = &loaded.meta else {
-            return None;
-        };
-        let slugs = meta
-            .champions
-            .iter()
-            .map(|(id, champ)| (*id, champ.slug.clone()))
-            .collect();
-        // The newest patch (`LolData.version`) is the manifest's, which the
-        // meta of a predecessor patch does not name.
-        let latest = loaded
-            .latest_patch()
-            .unwrap_or_else(|| meta.version.clone());
-        item_db_from_catalog(loaded.item_rows.as_ref()?, &latest, slugs)
-            .ok()
-            .map(|db| Shared(Rc::new(db)))
-    })
+    use_memo(move || item_db_of(&catalogs.read()).map(|db| Shared(Rc::new(db))))
+}
+
+/// The item table the rules of the tab read, from the catalogs in use: the
+/// rows with the champion slugs, the newest patch (`LolData.version`, the
+/// manifest's, which the meta of a predecessor patch does not name) and the
+/// patch of the table in use (`LolData.itemVersion`), so a historic row the
+/// newest table lacks is never sold.
+pub fn item_db_of(loaded: &StaticDataState) -> Option<ItemDb> {
+    let CatalogState::Ready(meta) = &loaded.meta else {
+        return None;
+    };
+    let slugs = meta
+        .champions
+        .iter()
+        .map(|(id, champ)| (*id, champ.slug.clone()))
+        .collect();
+    let latest = loaded
+        .latest_patch()
+        .unwrap_or_else(|| meta.version.clone());
+    item_db_from_catalog_at(
+        loaded.item_rows.as_ref()?,
+        &latest,
+        loaded.item_version(),
+        slugs,
+    )
+    .ok()
 }
 
 /// Builds the tab's state, on the wall clock.

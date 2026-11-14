@@ -171,6 +171,8 @@ async fn dispatch_overlay(
     cmd: &str,
     args: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    use companion_backend::command_args::catalog_args;
+    use companion_ipc::CommandName;
     use overlay_host::{arg, COMMAND_REFUSED};
     use serde_json::{Map, Value};
     use tauri::Manager;
@@ -251,20 +253,15 @@ async fn dispatch_overlay(
             replay_runtime_snapshot(app.clone())?;
             Ok(Value::Null)
         }
+        // The catalog commands bind like their Tauri wrappers: a wrong type is
+        // the same argument error, never a silently omitted parameter.
         "get_item_db" => {
-            let locale = args
-                .get("locale")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let with_status = args.get("withStatus").and_then(Value::as_bool);
+            let (locale, with_status) = catalog_args(CommandName::GetItemDb, &Value::Object(args))?;
             Ok(commands::get_item_db(app.clone(), locale, with_status).await?)
         }
         "get_static_meta" => {
-            let locale = args
-                .get("locale")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let with_status = args.get("withStatus").and_then(Value::as_bool);
+            let (locale, with_status) =
+                catalog_args(CommandName::GetStaticMeta, &Value::Object(args))?;
             Ok(commands::get_static_meta(app.clone(), locale, with_status).await?)
         }
         "get_image" => {

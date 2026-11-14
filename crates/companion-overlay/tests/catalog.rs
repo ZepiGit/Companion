@@ -67,6 +67,10 @@ struct FakeHost {
     /// The error text of a failing item request, when it is not the plain
     /// "host busy" of an older host.
     failure_text: Mutex<Option<String>>,
+    /// `get_static_meta` answers served one per call before `meta`.
+    meta_queue: Mutex<std::collections::VecDeque<Result<Value, String>>>,
+    /// When set, the next `get_static_meta` answer waits for this gate.
+    meta_gate: Mutex<Option<Arc<Notify>>>,
 }
 
 impl FakeHost {
@@ -152,13 +156,21 @@ impl WriteHost for FakeHost {
                 })
             }
             "get_static_meta" => {
-                let reply = self
-                    .meta
-                    .lock()
-                    .expect("meta")
-                    .clone()
-                    .unwrap_or_else(|| Err("no meta".to_owned()));
-                Box::pin(async move { reply })
+                let queued = self.meta_queue.lock().expect("meta queue").pop_front();
+                let reply = queued.unwrap_or_else(|| {
+                    self.meta
+                        .lock()
+                        .expect("meta")
+                        .clone()
+                        .unwrap_or_else(|| Err("no meta".to_owned()))
+                });
+                let gate = self.meta_gate.lock().expect("meta gate").take();
+                Box::pin(async move {
+                    if let Some(gate) = gate {
+                        gate.notified().await;
+                    }
+                    reply
+                })
             }
             other => {
                 let other = other.to_owned();
@@ -1439,5 +1451,250 @@ async fn a_table_that_names_an_older_patch_does_not_move_the_newest_one_back() {
         sync.catalog().asset_versions(),
         patches(OLD, NEW, OLD),
         "the table's own patch is known, the newest one stays"
+    );
+}
+
+fn meta_calls(host: &FakeHost, locale: &str) -> usize {
+    host.calls()
+        .iter()
+        .filter(|(name, args)| {
+            name == "get_static_meta" && args["locale"].as_str().unwrap_or("") == locale
+        })
+        .count()
+}
+
+/// A `get_static_meta` answer of a host asked `withStatus`: the champions of
+/// patch `version`, the manifest naming `manifest`.
+fn meta_answer(version: &str, manifest: &str) -> Value {
+    let mut meta = champions();
+    meta["version"] = json!(version);
+    meta["manifestVersion"] = json!(manifest);
+    meta["manifestStale"] = json!(false);
+    meta["manifestRecheckAfterMs"] = json!(6 * 3600 * 1000);
+    if version != manifest {
+        meta["fallbackError"] = json!("championFull: CDN HTTP 503");
+    }
+    meta
+}
+
+fn meta_failure(manifest: &str) -> String {
+    json!({ "error": "CDN HTTP 503", "manifestVersion": manifest, "manifestStale": false, "manifestRecheckAfterMs": 6 * 3600 * 1000 })
+        .to_string()
+}
+
+#[tokio::test]
+async fn the_champion_lock_holds_for_its_patch_and_language_only() {
+    // `_metaFailedKey` is `${version}:${loc}` (ui/shared.js:492-493): once the
+    // manifest names a new patch, the language that failed on the old one is
+    // asked again inside the minute.
+    let host = FakeHost::new();
+    host.answers("de_DE", envelope(preview_items(), OLD, OLD, true));
+    host.meta_queue
+        .lock()
+        .expect("meta queue")
+        .push_back(Err(meta_failure(OLD)));
+    let clock = TestClock::at(Duration::from_secs(3600));
+    let sync = CatalogSync::with_clock(ItemCatalog::new(), host.clone(), clock.clone());
+    sync.follow(Some("de_DE".to_owned()))
+        .await
+        .expect("the items load");
+    assert_eq!(meta_calls(&host, "de_DE"), 1);
+
+    // Inside the minute the same key is refused.
+    clock.advance(Duration::from_secs(1));
+    assert_eq!(
+        sync.follow(Some("de_DE".to_owned())).await,
+        Ok(Followed::Unchanged)
+    );
+    assert_eq!(meta_calls(&host, "de_DE"), 1, "the same key stays locked");
+
+    // An English load names the new patch; its champions are still on their
+    // way, so nothing clears the lock.
+    host.answers("en_US", envelope(newest_patch_items(), NEW, NEW, true));
+    let gate = Arc::new(Notify::new());
+    *host.meta_gate.lock().expect("meta gate") = Some(Arc::clone(&gate));
+    host.meta_queue
+        .lock()
+        .expect("meta queue")
+        .extend([Ok(meta_answer(NEW, NEW)), Ok(meta_answer(NEW, NEW))]);
+    let english = sync
+        .request(Some("en_US".to_owned()))
+        .expect("English loads");
+    let pending = {
+        let sync = sync.clone();
+        tokio::spawn(async move { sync.load(&english).await })
+    };
+    for _ in 0..400 {
+        if sync.catalog().asset_versions().version.as_deref() == Some(NEW) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(
+        sync.catalog().asset_versions().version.as_deref(),
+        Some(NEW)
+    );
+
+    // Back to German inside the minute: the lock is of the old patch.
+    clock.advance(Duration::from_secs(1));
+    host.answers("de_DE", envelope(newest_patch_items(), NEW, NEW, true));
+    sync.follow(Some("de_DE".to_owned()))
+        .await
+        .expect("German loads");
+    assert_eq!(
+        meta_calls(&host, "de_DE"),
+        2,
+        "the new patch of the language is not refused by the old patch's lock"
+    );
+    gate.notify_one();
+    pending.await.expect("the English load ends").ok();
+}
+
+#[tokio::test]
+async fn a_champion_answer_of_the_old_patch_after_the_new_one_is_known_installs_nothing() {
+    // `if (... this.version !== version ...) return;` (ui/shared.js:587): a
+    // load of the old patch that answers after a later load named the new
+    // patch resolves without effect, and the next event asks again.
+    let host = FakeHost::new();
+    host.answers(
+        "",
+        envelope(items_with_evidence(true, false), OLD, OLD, false),
+    );
+    let gate = Arc::new(Notify::new());
+    *host.meta_gate.lock().expect("meta gate") = Some(Arc::clone(&gate));
+    host.meta_queue
+        .lock()
+        .expect("meta queue")
+        .extend([Ok(meta_answer(OLD, OLD)), Ok(meta_answer(NEW, NEW))]);
+    let clock = TestClock::at(Duration::from_secs(3600));
+    let sync = CatalogSync::with_clock(ItemCatalog::new(), host.clone(), clock.clone());
+    let ticket = sync.request(None).expect("both parts load");
+    let first = {
+        let sync = sync.clone();
+        tokio::spawn(async move { sync.load(&ticket).await })
+    };
+    host.until_asked("get_static_meta", "").await;
+    for _ in 0..400 {
+        if sync.catalog().get().is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(sync.catalog().status(), CatalogStatus::Partial);
+
+    // A tick a minute later asks for the items alone; its answer names the
+    // new patch.
+    host.answers("", envelope(newest_patch_items(), NEW, NEW, true));
+    clock.advance(BACKOFF);
+    let retry = sync
+        .on_live(true)
+        .expect("the partial table is asked again");
+    sync.load(&retry).await.expect("the newest table loads");
+    assert_eq!(sync.catalog().status(), CatalogStatus::Ready);
+
+    // The old patch's champion answer arrives now.
+    gate.notify_one();
+    first.await.expect("the first load ends").ok();
+    assert!(
+        sync.catalog().champions().is_none(),
+        "the champions of the old patch are not installed"
+    );
+    let again = sync.request(None).expect("the champions are asked again");
+    sync.load(&again).await.expect("the newest champions load");
+    assert!(sync.catalog().champions().is_some());
+    assert_eq!(meta_calls(&host, ""), 2);
+}
+
+#[tokio::test]
+async fn a_fallback_champion_table_is_asked_again_after_its_lock_only() {
+    // ui/shared.js:488-495, 599-605: the predecessor's champions stay in use,
+    // the newest key is locked for the backoff, and the first event after it
+    // asks again.
+    let host = FakeHost::new();
+    host.answers("", envelope(newest_patch_items(), NEW, NEW, true));
+    host.meta_queue
+        .lock()
+        .expect("meta queue")
+        .extend([Ok(meta_answer(OLD, NEW)), Ok(meta_answer(NEW, NEW))]);
+    let clock = TestClock::at(Duration::from_secs(3600));
+    let sync = CatalogSync::with_clock(ItemCatalog::new(), host.clone(), clock.clone());
+    sync.follow(None).await.expect("the fallback loads");
+    assert!(sync.catalog().champions().is_some());
+
+    clock.advance(BACKOFF - Duration::from_secs(1));
+    assert_eq!(sync.follow(None).await, Ok(Followed::Unchanged));
+    assert_eq!(meta_calls(&host, ""), 1, "the lock asks nobody");
+    clock.advance(Duration::from_secs(1));
+    sync.follow(None).await.expect("the newest champions load");
+    assert_eq!(meta_calls(&host, ""), 2);
+    assert_eq!(
+        sync.catalog().asset_versions().meta_version.as_deref(),
+        Some(NEW)
+    );
+}
+
+#[tokio::test]
+async fn a_language_switch_whose_newest_patch_fails_keeps_the_table_of_the_newest_patch() {
+    // Only a cold start tries the predecessor (`!this.itemVersion`,
+    // ui/shared.js:354-355): a later load whose newest patch failed keeps the
+    // table in use, `stale`, and blocks that key for the backoff.
+    let host = FakeHost::new();
+    host.answers("en_US", envelope(newest_patch_items(), NEW, NEW, true));
+    let mut german = previous_patch_items();
+    german["6653"]["name"] = json!("Liandrys Qual (16.18)");
+    host.answers("de_DE", envelope(german, OLD, NEW, true));
+    let clock = TestClock::at(Duration::from_secs(3600));
+    let sync = CatalogSync::with_clock(ItemCatalog::new(), host.clone(), clock.clone());
+    sync.follow(Some("en_US".to_owned()))
+        .await
+        .expect("English loads");
+    clock.advance(Duration::from_secs(1));
+    let _ = sync.follow(Some("de_DE".to_owned())).await;
+    assert_eq!(target_name(sync.catalog()), "Liandry's Torment");
+    assert_eq!(sync.catalog().status(), CatalogStatus::Stale);
+    let db = sync.catalog().get().expect("a table");
+    assert_eq!(db.item_version(), Some(NEW));
+    clock.advance(BACKOFF - Duration::from_secs(1));
+    assert!(sync.on_live(true).is_none(), "the newest key is blocked");
+    clock.advance(Duration::from_secs(1));
+    assert!(sync.on_live(true).is_some());
+}
+
+#[tokio::test]
+async fn a_new_patch_keeps_the_rows_it_removed_out_of_the_shop() {
+    // `this.items = { ...(this.items || {}), ...next.items }`
+    // (ui/shared.js:373-375): a historic id keeps its name and patch, and the
+    // rules of the current table never sell it (ui/shared.js:700-701).
+    let host = FakeHost::new();
+    host.answers("", envelope(preview_items(), OLD, OLD, true));
+    let clock = TestClock::at(Duration::from_secs(3600));
+    let sync = CatalogSync::with_clock(ItemCatalog::new(), host.clone(), clock.clone());
+    sync.follow(None).await.expect("the old patch loads");
+    let mut newest = newest_patch_items();
+    newest.as_object_mut().expect("a table").remove("6653");
+    host.answers("", envelope(newest, NEW, NEW, true));
+    clock.advance(Duration::from_secs(6 * 3600));
+    sync.follow(None).await.expect("the new patch loads");
+    let db = sync.catalog().get().expect("a table");
+    assert_eq!(db.item_version(), Some(NEW));
+    let historic = db.item(6653).expect("the removed id stays readable");
+    assert_eq!(historic.name, "Liandry's Torment");
+    assert_eq!(historic.asset_version, OLD);
+    let context =
+        companion_core::items::ItemContext::from_json(&json!({ "mode": "RIFT", "mapId": 11 }));
+    assert_eq!(
+        db.availability(6653, &context, companion_core::items::Purpose::Shop)
+            .reason,
+        companion_core::items::Reason::AssetVersionMismatch
+    );
+    let current = db
+        .items()
+        .iter()
+        .find(|(id, item)| **id != 6653 && item.asset_version == NEW)
+        .map(|(id, _)| *id)
+        .expect("a current row");
+    assert_eq!(
+        db.item(current).map(|item| item.asset_version.as_str()),
+        Some(NEW)
     );
 }

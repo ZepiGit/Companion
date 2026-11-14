@@ -12,8 +12,9 @@ mod common;
 
 use common::assert_json_close;
 use companion_core::item_status::ManifestNews;
+use companion_core::meta_chain::MetaResult;
 use companion_ipc::payloads::catalog::{
-    status_args, ItemDbPayload, StaticLoadFailure, WITH_STATUS,
+    status_args, ItemDbPayload, MetaStatus, StaticLoadFailure, WITH_STATUS,
 };
 use companion_ipc::payloads::Field;
 use companion_ipc::StaticMetaPayload;
@@ -190,4 +191,49 @@ fn the_status_is_asked_for_with_one_argument_next_to_the_locale() {
         json!({ "locale": "de_DE", "withStatus": true })
     );
     assert_eq!(status_args(None), json!({ "withStatus": true }));
+}
+
+#[test]
+fn the_envelope_names_when_the_evidence_check_ends() {
+    let reply = fixture("item_db_status_backend.json");
+    let report = ItemDbPayload::from_reply(reply)
+        .expect("an envelope")
+        .report(|| true);
+    assert_eq!(report.evidence_recheck_after_ms, Some(21_600_000));
+    let bare = ItemDbPayload::from_reply(json!({ "1001": { "name": "Boots" } }))
+        .expect("a bare table")
+        .report(|| false);
+    assert_eq!(
+        bare.evidence_recheck_after_ms, None,
+        "an older host does not say"
+    );
+}
+
+#[test]
+fn the_meta_of_the_real_loader_reads_as_the_fallback_it_is() {
+    let reply = fixture("static_meta_status_backend.json");
+    let status = MetaStatus::of_reply(&reply);
+    assert_eq!(
+        status.result(),
+        MetaResult::Fallback {
+            version: reply["version"].as_str().expect("a patch").to_owned(),
+            error: reply["fallbackError"].as_str().expect("why").to_owned(),
+            retry_after_ms: reply["retryAfterMs"].as_u64(),
+        }
+    );
+    assert_eq!(
+        status.manifest.news().and_then(|news| news.version),
+        reply["manifestVersion"].as_str().map(str::to_owned)
+    );
+    let mut loaded = reply.clone();
+    loaded
+        .as_object_mut()
+        .expect("an object")
+        .remove("fallbackError");
+    assert_eq!(MetaStatus::of_reply(&loaded).result(), MetaResult::Loaded);
+    assert_eq!(
+        MetaStatus::of_reply(&json!({ "version": "16.18.1", "champions": {} })).result(),
+        MetaResult::Loaded,
+        "an older host's meta is the patch it was asked for"
+    );
 }

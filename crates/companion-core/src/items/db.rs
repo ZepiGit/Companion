@@ -151,6 +151,29 @@ impl ItemDb {
         &self.items
     }
 
+    /// This table after a load, with the rows of `held` (the table in use
+    /// before) whose ids it lacks: `this.items = { ...(this.items || {}),
+    /// ...next.items }` (ui/shared.js:373-375). The name index, the patches
+    /// and the champions stay this table's (`this.nameIndex =
+    /// next.nameIndex`); a kept row keeps the patch it came from, or takes
+    /// `held`'s own when it names none, so the rules of this table never sell
+    /// it (ui/shared.js:700-701).
+    pub fn merged_over(mut self, held: &ItemDb) -> Self {
+        for (id, item) in &held.items {
+            if self.items.contains_key(id) {
+                continue;
+            }
+            let mut item = item.clone();
+            if item.asset_version.is_empty() {
+                if let Some(version) = held.item_version() {
+                    item.asset_version = version.to_owned();
+                }
+            }
+            self.items.insert(*id, item);
+        }
+        self
+    }
+
     /// `LolData.version`, `None` while unset or empty (the JS reads both as
     /// absent).
     pub fn version(&self) -> Option<&str> {
